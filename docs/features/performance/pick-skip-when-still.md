@@ -64,6 +64,11 @@ stored one is over 50 ms old, is held in Apex's window procedure:
    procedure hands each to the game's as it was held, without Apex's input handling. A mouse message another program
    posts meanwhile is new input, never taken for a held one.
 
+Only left button presses are held. Right, middle and X button presses never are: in live mode right and middle drags turn
+the camera, and a held press made the camera start late after a still moment. Whether a right
+click reads the stored pick somewhere (a Build/Buy cancel) is not verified; if it does, it gets the stored result, up to
+250 ms old. The `pick_click_holds` counter counts left presses only.
+
 Mouse messages after a held press (moves, the release) are held too, so their order stays; key messages are not held.
 A hold ends after 200 ms at most, when no pick can come (no resolved cursor position, picking off), and when the switch
 is turned off. Held presses are counted (`pick_click_holds`, the developer log line).
