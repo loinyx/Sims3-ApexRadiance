@@ -2203,7 +2203,7 @@ public static partial class Strings
         ["The save's experience can't be put in place"] = "セーブの体験を適用できません",
         ["This save's experience"] = "このセーブの体験",
         ["Weather"] = "天気",
-        ["{0} days. Change it in the game's Options while you play this save: it stays with the save."] = "{0} 日。このセーブのプレイ中にゲームのオプションで変更してください。変更はこのセーブに残ります。",
+        ["{0} days · change it in the game's Options while you play"] = "{0} 日 · プレイ中にゲームのオプションで変更",
         ["{0}-day lifespan"] = "寿命 {0} 日",
         ["{0}-day seasons"] = "季節 {0} 日",
         ["Use this save's experience"] = "このセーブの体験を使う",

@@ -2201,7 +2201,7 @@ public static partial class Strings
         ["The save's experience can't be put in place"] = "저장 파일의 경험을 적용할 수 없습니다",
         ["This save's experience"] = "이 저장 파일의 경험",
         ["Weather"] = "날씨",
-        ["{0} days. Change it in the game's Options while you play this save: it stays with the save."] = "{0}일. 이 저장 파일을 플레이하는 동안 게임 옵션에서 바꾸세요. 바꾼 값은 이 저장 파일에 남습니다.",
+        ["{0} days · change it in the game's Options while you play"] = "{0}일 · 플레이 중 게임 옵션에서 변경",
         ["{0}-day lifespan"] = "수명 {0}일",
         ["{0}-day seasons"] = "계절 {0}일",
         ["Use this save's experience"] = "이 저장 파일의 경험 사용",

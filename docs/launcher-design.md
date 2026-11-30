@@ -71,6 +71,8 @@ corners and colours off the scale may only become fewer.
 - `MainWindow.ShowDialog` gives every dialog its shape (`Dialogs.Dress`): an icon tile and a title of 20, the words at 14, three
   widths (440, 560, 680), buttons 40 high at the right with the one that goes on last. A dialog says its icon in `Tag`, with `!`
   before it for what needs care; the keyboard starts on Cancel when the action deletes.
+- A body that can be taller than the window goes in `DialogScroll`: it scrolls inside the dialog, its bar in a gutter of
+  its own. Make it fit first (a `Segmented` instead of a choice list, rows in two columns); the scroll is the fallback.
 - A message (`SetInfo`) is a neutral card with a Lucide icon in its tone. What came of an action floats at the bottom of Mods and
   Saves: a success goes by itself after 7 s, what can be undone and the rest stay until they are closed.
 - Menus, tooltips and lists that open share one surface; a field is 36 high, its label at 14 above it.

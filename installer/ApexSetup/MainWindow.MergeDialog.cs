@@ -138,7 +138,7 @@ public sealed partial class MainWindow
             steps.Inlines.Add(Part("2  " + T("Confirm"), step == 2));
             d.SecondaryButtonText = step == 2 && hadChoices ? T("Back") : "";
         }
-        d.Content = new ScrollViewer { Content = body, MaxHeight = Math.Clamp(Content.XamlRoot.Size.Height - 220, 300, 640), Margin = new Thickness(0, 0, -14, 0), Padding = new Thickness(0, 0, 14, 0) };
+        d.Content = DialogScroll(body);
 
         // ---- the plan, off the window's thread, a moment after the last change ----
         bool CanRun() => trouble is null && plans.Count > 0 && plans.All(p => p.CanRun) && scripts?.CanRun != false;

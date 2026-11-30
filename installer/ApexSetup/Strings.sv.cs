@@ -2209,7 +2209,7 @@ public static partial class Strings
         ["The save's experience can't be put in place"] = "Sparfilens upplevelse kunde inte användas",
         ["This save's experience"] = "Den här sparfilens upplevelse",
         ["Weather"] = "Väder",
-        ["{0} days. Change it in the game's Options while you play this save: it stays with the save."] = "{0} dagar. Ändra det i spelets Inställningar medan du spelar den här sparfilen: det stannar hos den.",
+        ["{0} days · change it in the game's Options while you play"] = "{0} dagar · ändra det i spelets Inställningar medan du spelar",
         ["{0}-day lifespan"] = "Livslängd på {0} dagar",
         ["{0}-day seasons"] = "Årstider på {0} dagar",
         ["Use this save's experience"] = "Använd den här sparfilens upplevelse",

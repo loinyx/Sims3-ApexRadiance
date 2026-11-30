@@ -2209,7 +2209,7 @@ public static partial class Strings
         ["The save's experience can't be put in place"] = "Impossibile applicare l'esperienza del salvataggio",
         ["This save's experience"] = "Esperienza di questo salvataggio",
         ["Weather"] = "Meteo",
-        ["{0} days. Change it in the game's Options while you play this save: it stays with the save."] = "{0} giorni. Cambiala nelle Opzioni del gioco mentre giochi questo salvataggio: resta con lui.",
+        ["{0} days · change it in the game's Options while you play"] = "{0} giorni · cambiala nelle Opzioni del gioco mentre giochi",
         ["{0}-day lifespan"] = "Vita di {0} giorni",
         ["{0}-day seasons"] = "Stagioni di {0} giorni",
         ["Use this save's experience"] = "Usa l'esperienza di questo salvataggio",

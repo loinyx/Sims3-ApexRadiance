@@ -2198,7 +2198,7 @@ public static partial class Strings
         ["The save's experience can't be put in place"] = "无法应用存档的体验",
         ["This save's experience"] = "这个存档的体验",
         ["Weather"] = "天气",
-        ["{0} days. Change it in the game's Options while you play this save: it stays with the save."] = "{0} 天。玩这个存档时在游戏的选项中更改，它会留在这个存档。",
+        ["{0} days · change it in the game's Options while you play"] = "{0} 天 · 游戏中在游戏选项里更改",
         ["{0}-day lifespan"] = "寿命 {0} 天",
         ["{0}-day seasons"] = "每季 {0} 天",
         ["Use this save's experience"] = "使用这个存档的体验",

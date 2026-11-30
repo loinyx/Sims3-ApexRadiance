@@ -2204,7 +2204,7 @@ public static partial class Strings
         ["The save's experience can't be put in place"] = "Nastavení uložené hry nelze použít",
         ["This save's experience"] = "Nastavení této uložené hry",
         ["Weather"] = "Počasí",
-        ["{0} days. Change it in the game's Options while you play this save: it stays with the save."] = "{0} dní. Změňte to v Možnostech hry při hraní této uložené hry: zůstane u ní.",
+        ["{0} days · change it in the game's Options while you play"] = "{0} dní · změňte to v Možnostech hry při hraní",
         ["{0}-day lifespan"] = "Život {0} dní",
         ["{0}-day seasons"] = "Roční období po {0} dnech",
         ["Use this save's experience"] = "Používat nastavení této uložené hry",

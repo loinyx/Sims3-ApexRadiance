@@ -20,6 +20,7 @@ public sealed partial class MainWindow
         ("wand-sparkles", "Supernaturals", ["enablevampires", "enablewerewolves", "enablefairies", "enablewitches"]),
         ("book-open", "Story progression", ["enablestoryprogression"]),
         ("star", "Celebrities", ["enablecelebrities"]),
+        ("paw-print", "Pets", ["enablepets", "enablehorses"]),
     ];
     static readonly string[] LifeStages = ["agingstagelengthbaby", "agingstagelengthtoddler", "agingstagelengthchild", "agingstagelengthteen",
         "agingstagelengthyoungadult", "agingstagelengthadult", "agingstagelengthelder"];
@@ -121,18 +122,33 @@ public sealed partial class MainWindow
         var values = SaveExperiences.Snapshot(docs, graphics: false);
         foreach (var (k, v) in e.Game) values[k] = v;
         if (values.Count == 0) { await Message(T("The game's options weren't found"), T("Start the game once, then come back.")); return; }
-        var rows = new StackPanel();
+        // the lifespan across, then the switches in two columns: the whole of it fits a window 720 high without scrolling
         var life = LifeStages.Sum(k => int.TryParse(values.GetValueOrDefault(k), out var d) ? d : 0);
-        rows.Children.Add(Row("calendar-clock", T("Lifespan"), T("{0} days. Change it in the game's Options while you play this save: it stays with the save.", life), null));
-        foreach (var (icon, title, keys) in ExperienceToggles)
-            rows.Children.Add(Toggle(icon, T(title), "", OnIn(values, keys), on => { foreach (var k in keys) values[k] = on ? "1" : "0"; }));
-        void Say() => rows.Visibility = own ? Visibility.Visible : Visibility.Collapsed;
-        var body = new StackPanel { Spacing = Design.Space.SectionToBody, Width = Design.Dialogs.Medium };
-        body.Children.Add(ChoiceList([("gamepad-2", T("The game's options"), T("The same for every save")), ("save", T("Only for this save"), T("Changes made in the game while you play it stay with it"))], own ? 1 : 0,
-            k => { own = k == 1; Say(); }));
+        var columns = new Grid { ColumnSpacing = Design.Space.Grid };
+        columns.ColumnDefinitions.Add(new ColumnDefinition());
+        columns.ColumnDefinitions.Add(new ColumnDefinition());
+        var halves = new[] { new StackPanel(), new StackPanel() };
+        Grid.SetColumn(halves[1], 1);
+        foreach (var h in halves) columns.Children.Add(h);
+        var half = (ExperienceToggles.Length + 1) / 2;
+        for (var i = 0; i < ExperienceToggles.Length; i++)
+        {
+            var (icon, title, keys) = ExperienceToggles[i];
+            halves[i < half ? 0 : 1].Children.Add(Toggle(icon, T(title), "", OnIn(values, keys), on => { foreach (var k in keys) values[k] = on ? "1" : "0"; }));
+        }
+        var rows = new StackPanel { Spacing = Design.Space.Grid, Children = { new StackPanel { Children = { Row("calendar-clock", T("Lifespan"), T("{0} days · change it in the game's Options while you play", life), null) } }, columns } };
+        var says = Muted("");
+        void Say()
+        {
+            rows.Visibility = own ? Visibility.Visible : Visibility.Collapsed;
+            says.Text = own ? T("Changes made in the game while you play it stay with it") : T("The same for every save");
+        }
+        var body = new StackPanel { Spacing = Design.Space.SectionToBody, Width = Design.Dialogs.Large };
+        body.Children.Add(new Design.Segmented([("gamepad-2", T("The game's options")), ("save", T("Only for this save"))], own ? 1 : 0, k => { own = k == 1; Say(); }, fill: true));
+        body.Children.Add(says);
         body.Children.Add(rows);
         Say();
-        var d = new ContentDialog { Tag = "gamepad-2", Title = T("Game options of {0}", FamilyName(l.Save, l.Info)), Content = body, PrimaryButtonText = T("Save"), CloseButtonText = T("Cancel"),
+        var d = new ContentDialog { Tag = "gamepad-2", Title = T("Game options of {0}", FamilyName(l.Save, l.Info)), Content = DialogScroll(body), PrimaryButtonText = T("Save"), CloseButtonText = T("Cancel"),
             DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot };
         if (await ShowDialog(d) != ContentDialogResult.Primary) return;
         e = SaveExperiences.Of(save); // (as it is now: the dialog was open a while)
@@ -146,9 +162,12 @@ public sealed partial class MainWindow
         var save = l.Save.Name;
         var e = SaveExperiences.Of(save);
         var own = e.Graphics.Count > 0;
-        var body = new StackPanel { Width = Design.Dialogs.Medium };
-        body.Children.Add(ChoiceList([("monitor", T("The game's graphics"), T("The same for every save")), ("save", T("Only for this save"), T("The graphics the game has now, and what you change in the game while you play it"))], own ? 1 : 0,
-            k => own = k == 1));
+        var says = Muted("");
+        void Say() => says.Text = own ? T("The graphics the game has now, and what you change in the game while you play it") : T("The same for every save");
+        var body = new StackPanel { Spacing = Design.Space.SectionToBody, Width = Design.Dialogs.Medium };
+        body.Children.Add(new Design.Segmented([("monitor", T("The game's graphics")), ("save", T("Only for this save"))], own ? 1 : 0, k => { own = k == 1; Say(); }, fill: true));
+        body.Children.Add(says);
+        Say();
         var d = new ContentDialog { Tag = "monitor", Title = T("Graphics of {0}", FamilyName(l.Save, l.Info)), Content = body, PrimaryButtonText = T("Save"), CloseButtonText = T("Cancel"),
             DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot };
         if (await ShowDialog(d) != ContentDialogResult.Primary) return;
@@ -191,7 +210,7 @@ public sealed partial class MainWindow
         var back = new CheckBox { IsChecked = _settings.ExperienceRestore, Content = new TextBlock { Text = T("Go back to the game's options when it closes"), TextWrapping = TextWrapping.Wrap } };
         back.Visibility = changes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var body = new StackPanel { Spacing = Design.Space.X4, Width = Design.Dialogs.Medium, Children = { Body(T("The game opens with this save's experience. Only what differs now changes:")), rows, back } };
-        var d = new ContentDialog { Tag = "play", Title = T("Play {0}", _savesNow?.Entries.FirstOrDefault(x => x.Look?.Save.Name == save)?.Name ?? save), Content = body, PrimaryButtonText = T("Play"), CloseButtonText = T("Cancel"),
+        var d = new ContentDialog { Tag = "play", Title = T("Play {0}", _savesNow?.Entries.FirstOrDefault(x => x.Look?.Save.Name == save)?.Name ?? save), Content = DialogScroll(body), PrimaryButtonText = T("Play"), CloseButtonText = T("Cancel"),
             DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot };
         if (await ShowDialog(d) != ContentDialogResult.Primary) return false;
         if (back.IsChecked != _settings.ExperienceRestore) { _settings.ExperienceRestore = back.IsChecked == true; _settings.Save(); }

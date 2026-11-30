@@ -122,7 +122,7 @@ The save's page has *This save's experience*, three rows in one card:
 
 - **Mods**: a mod profile Play switches to ([Mods](mods.md)), or the mods as they are.
 - **Game**: the game's options, or the save's own. Its own start as the game's options of that moment and show switches
-  for aging, seasons, weather, lunar cycle, supernaturals, story progression and celebrities; the lifespan is changed in
+  for aging, seasons, weather, lunar cycle, supernaturals, story progression, celebrities and pets, in two columns; the lifespan is changed in
   the game's own Options while the save is played.
 - **Graphics**: the game's, or the save's own (the graphics keys of `Options.ini` of that moment).
 

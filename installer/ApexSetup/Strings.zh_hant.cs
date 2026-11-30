@@ -2179,7 +2179,7 @@ public static partial class Strings
         ["The save's experience can't be put in place"] = "無法套用存檔的體驗",
         ["This save's experience"] = "這個存檔的體驗",
         ["Weather"] = "天氣",
-        ["{0} days. Change it in the game's Options while you play this save: it stays with the save."] = "{0} 天。玩這個存檔時在遊戲的選項中變更，它會留在這個存檔。",
+        ["{0} days · change it in the game's Options while you play"] = "{0} 天 · 遊戲中在遊戲選項裡變更",
         ["{0}-day lifespan"] = "壽命 {0} 天",
         ["{0}-day seasons"] = "每季 {0} 天",
         ["Use this save's experience"] = "使用這個存檔的體驗",

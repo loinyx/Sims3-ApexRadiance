@@ -2212,7 +2212,7 @@ public static partial class Strings
         ["The save's experience can't be put in place"] = "Δεν ήταν δυνατή η εφαρμογή της εμπειρίας της αποθήκευσης",
         ["This save's experience"] = "Εμπειρία αυτής της αποθήκευσης",
         ["Weather"] = "Καιρός",
-        ["{0} days. Change it in the game's Options while you play this save: it stays with the save."] = "{0} ημέρες. Αλλάξτε το στις Επιλογές του παιχνιδιού ενώ παίζετε αυτή την αποθήκευση: μένει σε αυτή.",
+        ["{0} days · change it in the game's Options while you play"] = "{0} ημέρες · αλλάζει στις Επιλογές του παιχνιδιού ενώ παίζετε",
         ["{0}-day lifespan"] = "Ζωή {0} ημερών",
         ["{0}-day seasons"] = "Εποχές {0} ημερών",
         ["Use this save's experience"] = "Χρήση της εμπειρίας αυτής της αποθήκευσης",

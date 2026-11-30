@@ -2207,7 +2207,7 @@ public static partial class Strings
         ["The save's experience can't be put in place"] = "Kan ikke bruke lagringens opplevelse",
         ["This save's experience"] = "Denne lagringens opplevelse",
         ["Weather"] = "Vær",
-        ["{0} days. Change it in the game's Options while you play this save: it stays with the save."] = "{0} dager. Endre det i spillets Innstillinger mens du spiller denne lagringen: det blir med den.",
+        ["{0} days · change it in the game's Options while you play"] = "{0} dager · endre det i spillets Innstillinger mens du spiller",
         ["{0}-day lifespan"] = "Levetid på {0} dager",
         ["{0}-day seasons"] = "Årstider på {0} dager",
         ["Use this save's experience"] = "Bruk denne lagringens opplevelse",

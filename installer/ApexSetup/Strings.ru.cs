@@ -2199,7 +2199,7 @@ public static partial class Strings
         ["The save's experience can't be put in place"] = "Не удалось применить настройки сохранения",
         ["This save's experience"] = "Настройки этого сохранения",
         ["Weather"] = "Погода",
-        ["{0} days. Change it in the game's Options while you play this save: it stays with the save."] = "{0} дн. Измените это в параметрах игры, играя в это сохранение: значение останется с ним.",
+        ["{0} days · change it in the game's Options while you play"] = "{0} дн. · меняется в параметрах игры во время игры",
         ["{0}-day lifespan"] = "Жизнь: {0} дн.",
         ["{0}-day seasons"] = "Времена года: {0} дн.",
         ["Use this save's experience"] = "Использовать настройки этого сохранения",

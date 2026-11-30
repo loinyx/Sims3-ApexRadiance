@@ -2213,7 +2213,7 @@ public static partial class Strings
         ["The save's experience can't be put in place"] = "A mentés élménye nem alkalmazható",
         ["This save's experience"] = "Ennek a mentésnek az élménye",
         ["Weather"] = "Időjárás",
-        ["{0} days. Change it in the game's Options while you play this save: it stays with the save."] = "{0} nap. A játék Beállításaiban változtathatod meg, amíg ezt a mentést játszod: a mentésnél marad.",
+        ["{0} days · change it in the game's Options while you play"] = "{0} nap · a játék Beállításaiban változtatható játék közben",
         ["{0}-day lifespan"] = "{0} napos élettartam",
         ["{0}-day seasons"] = "{0} napos évszakok",
         ["Use this save's experience"] = "Ennek a mentésnek az élményét használja",

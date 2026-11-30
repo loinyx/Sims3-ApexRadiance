@@ -2201,7 +2201,7 @@ public static partial class Strings
         ["The save's experience can't be put in place"] = "Tallennuksen kokemusta ei voi ottaa käyttöön",
         ["This save's experience"] = "Tämän tallennuksen kokemus",
         ["Weather"] = "Sää",
-        ["{0} days. Change it in the game's Options while you play this save: it stays with the save."] = "{0} päivää. Muuta sitä pelin Asetuksista pelatessasi tätä tallennusta: se jää tallennukselle.",
+        ["{0} days · change it in the game's Options while you play"] = "{0} päivää · muuta pelin Asetuksista pelatessa",
         ["{0}-day lifespan"] = "{0} päivän elinikä",
         ["{0}-day seasons"] = "{0} päivän vuodenajat",
         ["Use this save's experience"] = "Käytä tämän tallennuksen kokemusta",

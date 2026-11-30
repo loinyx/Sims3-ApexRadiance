@@ -2619,8 +2619,8 @@ public sealed partial class MainWindow : Window
 
     async Task ReadLicence(string name, string text)
     {
-        var body = new TextBlock { Text = text.Trim(), FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 12, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Foreground = Res("ApexSoftTextBrush") };
-        var d = new ContentDialog { Tag = "file-code", Title = name, Content = new ScrollViewer { Content = body, Width = Design.Dialogs.Medium, MaxHeight = 420, Margin = new Thickness(0, 0, -16, 0), Padding = new Thickness(0, 0, 16, 0) }, CloseButtonText = T("Close"), XamlRoot = Content.XamlRoot };
+        var body = new TextBlock { Width = Design.Dialogs.Medium, Text = text.Trim(), FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 12, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Foreground = Res("ApexSoftTextBrush") };
+        var d = new ContentDialog { Tag = "file-code", Title = name, Content = DialogScroll(body, 420), CloseButtonText = T("Close"), XamlRoot = Content.XamlRoot };
         await ShowDialog(d);
     }
 
@@ -2749,6 +2749,14 @@ public sealed partial class MainWindow : Window
     // WinUI allows one open ContentDialog: a newer one closes the open one (a Confirm closed so reads as Cancel)
     ContentDialog? _dialog;
     Task<ContentDialogResult>? _dialogShown;
+    // a dialog's body that can be taller than the window: it scrolls on its own, as high as the window allows, with the
+    // scroll bar in a gutter of its own beside the content (the dialog's own scrolling cut the last row off)
+    ScrollViewer DialogScroll(UIElement body, double max = 640) => new()
+    {
+        Content = body, MaxHeight = Math.Clamp(Content.XamlRoot.Size.Height - 220, 280, max), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        Margin = new Thickness(0, 0, -Design.Space.X4, 0), Padding = new Thickness(0, 0, Design.Space.X4, 0),
+    };
+
     async Task<ContentDialogResult> ShowDialog(ContentDialog d)
     {
         while (_dialog is { } open) { open.Hide(); await _dialogShown!; }

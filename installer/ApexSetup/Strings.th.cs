@@ -2179,7 +2179,7 @@ public static partial class Strings
         ["The save's experience can't be put in place"] = "ใช้ประสบการณ์ของเซฟไม่ได้",
         ["This save's experience"] = "ประสบการณ์ของเซฟนี้",
         ["Weather"] = "สภาพอากาศ",
-        ["{0} days. Change it in the game's Options while you play this save: it stays with the save."] = "{0} วัน เปลี่ยนได้ในตัวเลือกของเกมระหว่างเล่นเซฟนี้ ค่าจะอยู่กับเซฟนี้",
+        ["{0} days · change it in the game's Options while you play"] = "{0} วัน · เปลี่ยนได้ในตัวเลือกของเกมระหว่างเล่น",
         ["{0}-day lifespan"] = "อายุขัย {0} วัน",
         ["{0}-day seasons"] = "ฤดูกาลละ {0} วัน",
         ["Use this save's experience"] = "ใช้ประสบการณ์ของเซฟนี้",
