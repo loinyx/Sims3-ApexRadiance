@@ -21,6 +21,7 @@ public static partial class Strings
         ["Next"] = "Další",
         ["Get started"] = "Začít",
         ["Finish"] = "Dokončit",
+        ["Still open: {0}"] = "Stále otevřeno: {0}",
         ["The launcher needs an internet connection to download files."] = "Spouštěč potřebuje připojení k internetu, aby mohl stáhnout soubory.",
         ["Lighting, picture and performance for The Sims 3"] = "Osvětlení, obraz a výkon pro The Sims 3",
         ["What the launcher does"] = "Co spouštěč dělá",

@@ -21,6 +21,7 @@ public static partial class Strings
         ["Next"] = "Tovább",
         ["Get started"] = "Kezdjük",
         ["Finish"] = "Befejezés",
+        ["Still open: {0}"] = "Még nyitva: {0}",
         ["The launcher needs an internet connection to download files."] =
             "A launchernek internetkapcsolatra van szüksége a fájlok letöltéséhez.",
         ["Lighting, picture and performance for The Sims 3"] = "Világítás, kép és teljesítmény a The Sims 3-hoz",

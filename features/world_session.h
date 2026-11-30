@@ -76,6 +76,8 @@ inline bool IsActive() {
 constexpr int kMinDepthWrites = 48;
 constexpr unsigned long long kDrawnMs = 500; // was 1000: the effects came too late
 constexpr unsigned long long kSparseMs = 2000; // a sparse world (fewer than kMinDepthWrites a frame): drawn this long, all else ready
+constexpr int kHeavyWrites = 300;             // a world drawn in full: load screens draw 100 depth-writing draws at most
+constexpr unsigned long long kHeavyMs = 3000;  // that long in a row
 // Night Lighting's "world live" (terrain drawn; true when it is off), registered by Depth Blur; null = not required. It was
 // the after-load refresh ("load settled") until 06/10: effects came 3 .. 10 s after the map showed
 inline bool (*g_loadSettled)() = nullptr;
@@ -114,7 +116,15 @@ inline bool InWorld() {
     if (worldKnown && settled && writes > 0) {
         if (!sparseSince) sparseSince = now;
     } else sparseSince = 0;
-    open = settled && ((drawnSince && now - drawnSince >= kDrawnMs) || (sparseSince && now - sparseSince >= kSparseMs));
+    // A world drawn in full (kHeavyWrites depth-writing draws a frame for kHeavyMs; load screens draw 100 at most) opens
+    // without Night Lighting's "world live": a save opened straight from the command line (Apex Launcher's save Play)
+    // left that signal on its 120 s fallback, and Color, Ambient Occlusion and Edge Smoothing waited for it
+    static unsigned long long heavySince = 0;
+    if (worldKnown && writes >= kHeavyWrites) {
+        if (!heavySince) heavySince = now;
+    } else heavySince = 0;
+    open = (settled && ((drawnSince && now - drawnSince >= kDrawnMs) || (sparseSince && now - sparseSince >= kSparseMs)))
+        || (heavySince && now - heavySince >= kHeavyMs);
     return open;
 }
 // Diagnostics: every input of the gate above, as one log fragment (render thread)

@@ -21,6 +21,7 @@ public static partial class Strings
         ["Next"] = "다음",
         ["Get started"] = "시작하기",
         ["Finish"] = "마침",
+        ["Still open: {0}"] = "아직 열려 있음: {0}",
         ["The launcher needs an internet connection to download files."] = "런처가 파일을 다운로드하려면 인터넷 연결이 필요해요.",
         ["Lighting, picture and performance for The Sims 3"] = "The Sims 3를 위한 조명, 화질, 성능",
         ["What the launcher does"] = "런처가 하는 일",

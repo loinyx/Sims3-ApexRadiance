@@ -5,6 +5,7 @@ One page per published version of Apex Radiance (`ApexRadiance.asi`, repository
 GitHub release text in a common layout. Unreleased work is described in the feature pages with the status
 "In development"; it gets a page here only when it is published.
 
+- [4.1.8](4.1.8.md): Apex Launcher 2.3.7 names what is still open when the game has to be closed; the EA app version's direct start also needs the wininet.dll loader.
 - [4.1.7](4.1.7.md): Apex Launcher 2.3.6: its own update joins Home's update button instead of a dialog.
 - [4.1.6](4.1.6.md): Apex Launcher 2.3.5 and Apex Radiance 4.1.6: a save opened on the EA app version no longer starts paused.
 - [4.1.5](4.1.5.md): Apex Launcher 2.3.4: Home's note that the game closed on its own can be closed, and a game started by the test runner is no longer counted as the player's.

@@ -276,7 +276,9 @@ public sealed partial class MainWindow
         MenuTheme(g);
         // (the EA app copy waits for the EA app to start it: busy meanwhile, so no install starts under it)
         _busy = true;
-        var apexVersion = _state?.ApexVersion;
+        // (the direct EA app start needs Apex Radiance loaded before the game reads its arguments: the wininet.dll loader
+        // the launcher installs loads it that early; another loader may load it too late, and the save would start paused)
+        var apexVersion = Scan.Loaders(g.Bin).Contains("wininet.dll", StringComparer.OrdinalIgnoreCase) ? _state?.ApexVersion : null;
         try { p = await Task.Run(() => Launch.Start(g, save, apexVersion)); }
         catch (Exception e) { _busy = false; App.Log(e); await Message(T("The game did not start"), ErrorText(e)); return; }
         _busy = false;

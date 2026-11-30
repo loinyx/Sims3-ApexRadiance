@@ -123,6 +123,14 @@ public static class Games
     // (and the RTX Remix bridge's server, which holds Game\Bin\.trex while it runs; another Remix game's counts too)
     public static readonly string[] Processes = { "TS3W", "TS3", "Sims3Launcher", "Sims3LauncherW", "ts3wrap", "NvRemixBridge" };
     // one process snapshot for all the names (each GetProcessesByName takes a whole snapshot), every handle closed
+    // which of those are open now, as file names (Sims3Launcher.exe), so a "close the game" notice can say what still runs
+    public static List<string> RunningNames()
+    {
+        var all = Process.GetProcesses();
+        try { return all.Select(p => p.ProcessName).Where(n => Processes.Contains(n, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Select(n => n + ".exe").ToList(); }
+        finally { foreach (var p in all) p.Dispose(); }
+    }
+
     static bool DefaultIsRunning()
     {
         var all = Process.GetProcesses();

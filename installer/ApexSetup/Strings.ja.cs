@@ -21,6 +21,7 @@ public static partial class Strings
         ["Next"] = "次へ",
         ["Get started"] = "始める",
         ["Finish"] = "完了",
+        ["Still open: {0}"] = "まだ開いています: {0}",
         ["The launcher needs an internet connection to download files."] = "ランチャーがファイルをダウンロードするには、インターネット接続が必要です。",
         ["Lighting, picture and performance for The Sims 3"] = "The Sims 3 のためのライティング、画質、パフォーマンス",
         ["What the launcher does"] = "ランチャーが行うこと",
