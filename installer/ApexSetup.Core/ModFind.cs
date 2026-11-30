@@ -415,7 +415,7 @@ public static class ModFind
                 foreach (var o in merge.Originals)
                 {
                     ct.ThrowIfCancellationRequested();
-                    var original = Path.GetFullPath(Path.Combine(merge.Dir, Path.GetRelativePath("Mods", o.Rel)));
+                    var original = Path.GetFullPath(ModMerge.KeptPath(merge, o));
                     // (the record is a file anyone can edit: only what is inside the merge's own folder)
                     if (!original.StartsWith(Path.GetFullPath(merge.Dir) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
                     foreach (var n in Holds(original))
