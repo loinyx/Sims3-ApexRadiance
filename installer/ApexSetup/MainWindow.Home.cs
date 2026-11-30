@@ -45,6 +45,11 @@ public sealed partial class MainWindow
             below.Children.Add(Banner(InfoBarSeverity.Warning, last.End == SessionEnd.Crash ? T("The game closed on its own") : T("Ran out of memory"),
                 Played(last.Played) + " · " + T("memory peaked at {0}", ModRow.SizeText(last.PeakBytes)), T("Open this save again"), async () => await PlayAsync(newest.Name),
                 () => { _settings.SessionDismissed = last.Started; _settings.Save(); }));
+        // a report a developer answered or fixed, once, until it is seen or closed
+        if (SentNow.FirstOrDefault(r => r.Unread && r.State is "answered" or "fixed") is { } news)
+            below.Children.Add(Banner(news.State == "fixed" ? InfoBarSeverity.Success : InfoBarSeverity.Informational,
+                news.State == "fixed" ? T("Your report was fixed") : T("A developer answered your report"), news.Title + (news.ReplyBy is { Length: > 0 } by ? " · " + by : ""),
+                T("See"), OpenReports, () => { news.Unread = false; try { SentReports.Store(SentNow); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); } HealthBadgeNow(); }));
         if (saves.Count > 0) below.Children.Add(HomeSaves(saves.Take(4).ToList()));
         below.Children.Add(HomePictures());
         host.Children.Add(below);

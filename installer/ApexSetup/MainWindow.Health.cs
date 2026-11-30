@@ -68,6 +68,7 @@ public sealed partial class MainWindow
         host.Children.Add(body);
         if (home) HealthHome(body);
         else if (_healthPage == HistoryPage) HealthHistory(body);
+        else if (_healthPage == ReportsPage) HealthReports(body);
         else HealthAreaPage(body, Enum.Parse<HealthArea>(_healthPage));
     }
 
@@ -142,9 +143,6 @@ public sealed partial class MainWindow
         copy.Width = 36;
         ToolTipService.SetToolTip(copy, T("Copy report"));
         actions.Children.Add(copy);
-        var send = PillButton(Labeled("bug", T("Send logs")), T("Send logs"), () => _ = SendLogsDialog());
-        AutomationProperties.SetAutomationId(send, "HealthSendLogs");
-        actions.Children.Add(send);
         top.Children.Add(actions);
         top.Children.Add(Center(_checked == default ? T("Checking…") : T("Last checked {0}", _checked.ToString("t", LangCulture())), 12, Res("ApexMutedBrush")));
         body.Children.Add(top);
@@ -172,6 +170,8 @@ public sealed partial class MainWindow
             }
             body.Children.Add(list);
         }
+
+        body.Children.Add(ReportRow());
 
         var checks = new StackPanel { Spacing = 4 };
         checks.Children.Add(SectionTitle(T("Checks")));
@@ -316,7 +316,7 @@ public sealed partial class MainWindow
 
     void IgnoreDone(bool on, bool note, Action undo)
     {
-        HealthBadge.Visibility = _healthState != HealthState.Ready ? Visibility.Visible : Visibility.Collapsed;
+        HealthBadgeNow();
         _healthNote = !note ? null : on ? (T("Ignored. It won't appear again."), T("Undo"), undo) : (T("Showing again"), null, null);
         BuildHealth();
     }

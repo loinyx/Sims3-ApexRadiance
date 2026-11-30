@@ -17,6 +17,52 @@ static class SendLogsTests
         Relay(check);
         CaptchaTests(check);
         ContractTests(check);
+        ReportsTests(check);
+    }
+
+    // the game's captures in the zip, and a report's state read from its GitHub issue
+    static void ReportsTests(Action<bool, string> check)
+    {
+        var docs = Path.Combine(Path.GetTempPath(), "ReportsTest-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            var root = GameCaptures.Root(docs);
+            var a = Path.Combine(root, "2026-11-30 21-14-05 Recording");
+            var b = Path.Combine(root, "2026-11-29 09-00-00 Light capture (2)");
+            Directory.CreateDirectory(Path.Combine(a, "Textures"));
+            Directory.CreateDirectory(b);
+            File.WriteAllText(Path.Combine(a, "User notes.txt"), "Title: Kitchen dark\n\n" + Path.Combine(@"C:\Users", Environment.UserName, "x"));
+            File.WriteAllBytes(Path.Combine(a, "Screenshot.png"), [1, 2, 3, 0, 255]);
+            File.WriteAllBytes(Path.Combine(a, "Textures", "t.dds"), new byte[100]);
+            var list = GameCaptures.List(docs);
+            check(list.Count == 2 && list[0].Title == "Kitchen dark" && list[0].Kind == "Recording" && list[0].When == new DateTime(2026, 11, 30, 21, 14, 5)
+                && list[0].Shot is not null && list[1].Kind == "Light capture" && list[1].Title == "", "reports: captures listed newest first with title, kind, time and picture");
+            var zip = SendLogs.Zip(Path.Combine(docs, "out"), [], [], "head", [list[0]]);
+            using (var z = System.IO.Compression.ZipFile.OpenRead(zip))
+            {
+                var names = z.Entries.Select(e => e.FullName).ToList();
+                var png = z.GetEntry("captures/2026-11-30 21-14-05 Recording/Screenshot.png");
+                using var r = new StreamReader(z.GetEntry("captures/2026-11-30 21-14-05 Recording/User notes.txt")!.Open());
+                var notes = r.ReadToEnd();
+                check(png?.Length == 5 && names.Contains("captures/2026-11-30 21-14-05 Recording/Textures/t.dds") && !notes.Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase),
+                    "reports: a ticked capture goes in whole, pictures unchanged and its text scrubbed");
+            }
+        }
+        finally { try { Directory.Delete(docs, true); } catch (IOException) { } }
+
+        static System.Text.Json.Nodes.JsonNode J(string s) => System.Text.Json.Nodes.JsonNode.Parse(s)!;
+        static System.Text.Json.Nodes.JsonArray A(string s) => (System.Text.Json.Nodes.JsonArray)J(s);
+        var open = J("{\"state\":\"open\",\"user\":{\"login\":\"relay-bot\"},\"labels\":[{\"name\":\"bug\"}],\"assignees\":[]}");
+        check(SentReports.Read(open, A("[]")).State == "sent", "reports: a new issue is Sent");
+        check(SentReports.Read(J("{\"state\":\"open\",\"user\":{\"login\":\"relay-bot\"},\"labels\":[{\"name\":\"lighting\"}]}"), A("[]")).State == "seen", "reports: a label of a developer is Seen");
+        var bot = A("[{\"author_association\":\"OWNER\",\"user\":{\"login\":\"relay-bot\"},\"body\":\"files\"}]");
+        check(SentReports.Read(open, bot).State == "sent", "reports: the relay's own comment is not an answer");
+        var dev = SentReports.Read(open, A("[{\"author_association\":\"MEMBER\",\"user\":{\"login\":\"loinyx\"},\"created_at\":\"2026-11-30T12:00:00Z\",\"body\":\"> quote\\n**Thanks**, see [the fix](https://x)\"}]"));
+        check(dev.State == "answered" && dev.By == "loinyx" && dev.Reply == "Thanks, see the fix" && dev.At == new DateTime(2026, 11, 30, 12, 0, 0, DateTimeKind.Utc), "reports: a developer's comment is Answered, its text plain: " + dev.Reply);
+        check(SentReports.Read(J("{\"state\":\"closed\",\"state_reason\":\"completed\"}"), A("[]")).State == "fixed"
+            && SentReports.Read(J("{\"state\":\"closed\",\"state_reason\":\"not_planned\"}"), A("[]")).State == "notplanned", "reports: a closed issue is Fixed or Not planned");
+        check(SentReports.ApiOf("https://github.com/loinyx/Sims3-ApexRadiance/issues/42") == "https://api.github.com/repos/loinyx/Sims3-ApexRadiance/issues/42"
+            && SentReports.ApiOf("https://evil.test/loinyx/x/issues/1") is null, "reports: only a GitHub issue address is read");
     }
 
     sealed class Fake(Func<HttpRequestMessage, (HttpStatusCode, string)> f) : HttpMessageHandler

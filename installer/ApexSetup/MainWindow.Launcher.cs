@@ -36,7 +36,7 @@ public sealed partial class MainWindow
     void RefreshLauncher()
     {
         WindowTitle.Text = Maintenance ? T("Apex Launcher (administrator)") : "Apex Launcher";
-        HealthBadge.Visibility = _game is not null && _healthState != HealthState.Ready ? Visibility.Visible : Visibility.Collapsed;
+        HealthBadgeNow();
         switch (_step)
         {
             case Home: BuildHome(); break;
@@ -98,7 +98,7 @@ public sealed partial class MainWindow
                     // (only the screens that show health are built again: Mods and the Gallery keep what the player is doing)
                     // (Worlds, What's new and Settings show none: rebuilt, they would close an open list or cut a slider's drag)
                     if (_step is Home or HealthScreen or SavesScreen) RefreshLauncher();
-                    else HealthBadge.Visibility = _game is not null && _healthState != HealthState.Ready ? Visibility.Visible : Visibility.Collapsed;
+                    else HealthBadgeNow();
                 }
                 finally { done.TrySetResult(); }
             })) done.TrySetResult();

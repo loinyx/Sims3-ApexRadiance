@@ -75,7 +75,17 @@ public static class SendLogs
     }
 
     // writes report-<time>.zip into dir; returns its path
-    public static string Zip(string dir, List<Item> kept, List<Item> dropped, string header)
+    public static string Zip(string dir, List<Item> kept, List<Item> dropped, string header) => Zip(dir, kept, dropped, header, []);
+
+    // the newest crash file from the last 12 hours, if the game or Apex Radiance wrote one
+    public static Item? RecentCrash(IEnumerable<Item> items, DateTime now) =>
+        items.Where(i => (i.Name.Contains("xcpt", StringComparison.OrdinalIgnoreCase) || i.Name.Contains("Crash", StringComparison.OrdinalIgnoreCase)) && now - i.Written < TimeSpan.FromHours(12))
+             .OrderByDescending(i => i.Written).FirstOrDefault();
+
+    static readonly string[] TextKinds = [".txt", ".log", ".csv", ".toml", ".ini", ".xml", ".json", ".md"];
+
+    // the captures the player ticked go in whole, under captures/<folder>; their text files are scrubbed like the logs
+    public static string Zip(string dir, List<Item> kept, List<Item> dropped, string header, IReadOnlyList<GameCapture> captures)
     {
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, $"report-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
@@ -92,8 +102,32 @@ public static class SendLogs
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { manifest.AppendLine($"  {i.Name}: could not be read"); }
         }
+        foreach (var c in captures)
+        {
+            var folder = Path.GetFileName(c.Dir);
+            manifest.AppendLine($"  captures/{folder} ({c.Size / 1024} KB)" + (c.Title.Length > 0 ? $": {c.Title}" : ""));
+            foreach (var f in Directory.EnumerateFiles(c.Dir, "*", SearchOption.AllDirectories))
+            {
+                var entry = "captures/" + folder + "/" + Path.GetRelativePath(c.Dir, f).Replace(Path.DirectorySeparatorChar, '/');
+                try
+                {
+                    if (TextKinds.Contains(Path.GetExtension(f).ToLowerInvariant()))
+                    {
+                        using var w = new StreamWriter(zip.CreateEntry(entry, CompressionLevel.Optimal).Open(), new UTF8Encoding(false));
+                        w.Write(Scrub(Read(new Item(f, entry, new FileInfo(f).Length, default))));
+                    }
+                    else
+                    {
+                        using var from = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                        using var to = zip.CreateEntry(entry, Path.GetExtension(f).Equals(".png", StringComparison.OrdinalIgnoreCase) ? CompressionLevel.NoCompression : CompressionLevel.Optimal).Open();
+                        from.CopyTo(to);
+                    }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { manifest.AppendLine($"  {entry}: could not be read"); }
+            }
+        }
         if (dropped.Count > 0) { manifest.AppendLine("Left out (over the 24 MB limit):"); foreach (var i in dropped) manifest.AppendLine($"  {i.Name} ({i.Size / 1024} KB)"); }
-        manifest.AppendLine("User name and PC name are replaced by <USER> and <PC>. Saves and mods are never included.");
+        manifest.AppendLine("User name and PC name are replaced by <USER> and <PC> in text files. Saves and mods are never included.");
         using (var w = new StreamWriter(zip.CreateEntry("manifest.txt").Open(), new UTF8Encoding(false))) w.Write(Scrub(manifest.ToString()));
         return path;
     }
