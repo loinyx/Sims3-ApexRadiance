@@ -781,7 +781,7 @@ public sealed partial class MainWindow
         var games = _games.Select(x => Scan.DocumentsFor(x.Game)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         try
         {
-            var left = await Task.Run(() => Backups.MoveRoot(Path.Combine(f.Path, "Apex Launcher backups"), games));
+            var left = await Task.Run(() => Backups.MoveRoot(Backups.Target(f.Path), games));
             _settings.BackupsDir = LauncherSettings.Load().BackupsDir; // (Settings saves its own copy later)
             if (left.Count > 0) await Message(T("Some files stayed in the old folder"), T("{0} files are in use or already there. They are still in {1}.", left.Count, Path.GetDirectoryName(left[0]) ?? ""));
         }

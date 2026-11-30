@@ -1452,6 +1452,27 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
                 Backups.Reload();
                 Check(first != second && Path.GetFileName(second).StartsWith("The Sims 3 (") && Backups.Of(Ea("one")) == second && Backups.Of(Ea("aside")) == first,
                     "backups: a Documents folder swapped with another by name keeps its own folder in Backups");
+                // the Backups folder moved to one the player picks, then back to the usual one, each game's folder following
+                var pinned = Backups.Pinned;
+                Backups.Pinned = null; Backups.Reload();
+                try
+                {
+                    var usual = Backups.Root;
+                    var ours = Backups.Of(Ea("aside"));
+                    File.WriteAllText(Path.Combine(ours, "kept.txt"), "x");
+                    var picked = Path.Combine(xp, "picked");
+                    var away = Backups.MoveRoot(Backups.Target(picked), []);
+                    var there = Backups.Of(Ea("aside"));
+                    var keptThere = File.Exists(Path.Combine(there, "kept.txt"));
+                    var crowded = Path.Combine(xp, "crowded");
+                    Directory.CreateDirectory(crowded); File.WriteAllText(Path.Combine(crowded, "other.txt"), "x");
+                    var home = Backups.MoveRoot(Backups.Target(usual), []);
+                    Check(away.Count == 0 && there == Path.Combine(picked, Path.GetFileName(ours)) && keptThere
+                          && home.Count == 0 && Backups.Root == usual && !Backups.Chosen && File.Exists(Path.Combine(Backups.Of(Ea("aside")), "kept.txt"))
+                          && Backups.Target(crowded) == Path.Combine(crowded, "Apex Launcher backups"),
+                        "backups: the folder moves to an empty one picked and back to the usual one; a folder holding other things gets one of its own");
+                }
+                finally { Backups.Pinned = pinned; Backups.Reload(); }
             }
             finally { Paths.LocalAppData = keepData; Directory.Delete(xp, true); }
         }

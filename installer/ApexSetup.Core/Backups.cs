@@ -134,6 +134,15 @@ public static class Backups
         return left;
     }
 
+    // the folder a pick of the player's means: the one picked when it is empty or the usual one, else a folder of the
+    // launcher's own in it (a folder holding other things is never filled loose)
+    public static string Target(string picked)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(picked));
+        bool Empty() { try { return !Directory.Exists(full) || !Directory.EnumerateFileSystemEntries(full).Any(); } catch (IOException) { return false; } catch (UnauthorizedAccessException) { return false; } }
+        return full.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(DefaultRoot)), StringComparison.OrdinalIgnoreCase) || Empty() ? full : Path.Combine(full, "Apex Launcher backups");
+    }
+
     // the whole Backups folder to another one chosen by the player, file by file; returns the files that stayed
     public static List<string> MoveRoot(string to, IEnumerable<string> games)
     {
