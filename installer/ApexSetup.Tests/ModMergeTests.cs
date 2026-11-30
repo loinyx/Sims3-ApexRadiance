@@ -1054,6 +1054,16 @@ static class ModMergeTests
                 "edit: the one kept under a free name comes back to its own folder, an added mod is kept flat too");
             ModMerge.Split(docs, flatOut.Remerged!.Merged);
             check(Same(beforeFlat, Snap(docs)) && NoStore(), "split: every original kept flat goes back to its own folder, identical " + Diff(beforeFlat, Snap(docs)));
+            // a record whose kept name leaves its folder is no merge of the launcher's
+            var badKept = ModMerge.Run(ModMerge.Plan(docs, [M(A), M(twinA)], "Bad kept", "Packages", false), null, default).Merged;
+            var badJson = Path.Combine(ModMerge.Folder(docs), "Bad kept", "merge.json");
+            var goodJson = File.ReadAllText(badJson);
+            File.WriteAllText(badJson, goodJson.Replace("\"Stored\": \"a.package\"", "\"Stored\": \"..\\a.package\""));
+            ModMerge.Recover(docs);
+            check(goodJson.Contains("\"Stored\": \"a.package\"") && !ModMerge.IsMerged(badKept), "merge: a record whose kept name points outside its folder is no merge");
+            File.WriteAllText(badJson, goodJson);
+            ModMerge.Recover(docs);
+            ModMerge.Split(docs, badKept);
             var gone = ModMerge.Run(ModMerge.Plan(docs, [M(A), M(twinA)], "Gone", "Packages", false), null, default).Merged;
             File.Delete(gone.Path);
             check(ModMerge.Orphans(docs) is [var flatLost] && ModMerge.PutBack(docs, flatLost) == 2 && Same(beforeFlat, Snap(docs)) && NoStore(),
