@@ -97,7 +97,7 @@ public sealed partial class MainWindow
             _modRows = mods.Select(m => new ModRow(m, _modFindings.TryGetValue(m.Path, out var l) ? l : [])
             {
                 IsNew = since is { } s && Added(m) > s,
-                Inside = m.FileType == "package" ? ModMerge.Info(docs, m)?.Originals.Count ?? 0 : 0,
+                InsideNames = m.FileType == "package" ? ModMerge.Info(docs, m)?.Originals.Select(o => o.Rel).ToList() ?? [] : [],
                 DuplicateOf = dups.TryGetValue(m.Path, out var d) ? Path.GetFileNameWithoutExtension(d) : null,
                 DetectedKinds = kinds.TryGetValue(m.Path, out var k) && k.Kinds.Any() ? k.Kinds.Select(x => x.ToString()).ToList()
                     : [m.FileType == "asi" ? "Asi" : m.Kind.ToString()],
@@ -314,6 +314,7 @@ public sealed partial class MainWindow
             || ModNotes.TagsOf(m.Rel).Any(t => t.Contains(q, StringComparison.OrdinalIgnoreCase))
             || (CreatorOf(m)?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
             || r.Kinds.Any(k => KindLabel(k).Contains(q, StringComparison.OrdinalIgnoreCase))
+            || r.InsideNames.Any(n => n.Contains(q, StringComparison.OrdinalIgnoreCase))
             || _contentNames.TryGetValue(m.Path, out var c) && c.Any(n => n.Contains(q, StringComparison.OrdinalIgnoreCase))))
             return false;
         if (_fFiles.Count > 0 && !_fFiles.Contains(m.FileType)) return false;
