@@ -6,6 +6,29 @@ Saves, Game settings, and Space and caches. Each tile opens its own page with th
 *Ignore* for a notice the player does not want to see. *Blocked* means only that Apex Radiance itself cannot load; the
 game still starts without it.
 
+*Send logs* zips the logs of the game (ScriptError and crash files), Sims 3 Modernization (`ts3native` logs and ini),
+Apex Radiance, the bridge and Sims3SettingsSetter into `ApexReports\report-<time>.zip` in the game's Documents folder.
+The user name, profile path and PC name become `<USER>` and `<PC>`; saves and mods are never included; the newest files
+stay within 24 MB and `manifest.txt` names what was left out. The dialog says the logs go to the Apex Radiance / Sims 3
+Modernization developers and are kept 30 days. The player signs in first (Discord, or GitHub), the launcher uploads the zip
+to a relay and shows the report id and the issue link. The session token is kept encrypted with DPAPI (current Windows
+user) in `%LOCALAPPDATA%\Apex Launcher\relay-session.bin`; *Sign out* in the dialog deletes it and ends the session. The relay
+address is the `RelayUrl` setting in `settings.json` (default `https://reports.pantonial.dev`, see `RelayClient.DefaultBaseUrl`). The relay is
+private infrastructure run by the maintainer, not part of this repository.
+
+The zip is uploaded with the exact headers the relay signs (`upload_headers`: length and the base64 SHA-256 checksum). A repeat of the
+same zip within 24 h is answered as already reported, with the existing issue link. If the server cannot open the issue (502)
+the launcher asks again once after a few seconds. A 429 is never retried: each one counts against the account, so only the wait is shown.
+
+Failures say what happened (login expired, banned or account too new, report too large, too many reports with the wait,
+server full, file rejected, no connection). On any failure the zip stays in `ApexReports` and the launcher offers the
+earlier way: a prefilled GitHub issue (Apex Radiance or Sims 3 Modernization) and the zip selected in Explorer.
+
+When the server wants a human check it answers 428; the launcher opens a small window with Microsoft WebView2 (the
+Windows 11 runtime) on `<relay>/v1/captcha` (Cloudflare Turnstile), accepts the token only from a page on the relay's own
+origin, and sends the report again once with it. A refused token (403 `captcha_failed`) says so and allows one more try. Cancel,
+or a PC without the WebView2 runtime, ends the send, keeps the zip and offers the GitHub issue as above.
+
 ## Status
 
 | | |
@@ -13,8 +36,8 @@ game still starts without it.
 | Availability | Released in 4.1.0; one page per check and ignored notices: Released in 4.1.1 |
 | Default | Checked at start and before Play; safe fixes offered before Play (*Apply safe fixes without asking*, off) |
 | Menu | Health (a badge on the sidebar entry when something needs a look); the health card on [Home](home-and-play.md) |
-| Configuration | `settings.json` `IgnoredFindings`, `IgnoredConflicts`, `FixWithoutAsking`; `sessions.json` |
-| Source | [`MainWindow.Health.cs`](../../../installer/ApexSetup/MainWindow.Health.cs), [`Crystal.cs`](../../../installer/ApexSetup/Crystal.cs), [`Health.cs`](../../../installer/ApexSetup.Core/Health.cs), [`Compat.cs`](../../../installer/ApexSetup.Core/Compat.cs), [`Verify.cs`](../../../installer/ApexSetup.Core/Verify.cs), [`ScriptErrors.cs`](../../../installer/ApexSetup.Core/ScriptErrors.cs), [`CrashTimeline.cs`](../../../installer/ApexSetup.Core/CrashTimeline.cs), [`CrashEvidence.cs`](../../../installer/ApexSetup.Core/CrashEvidence.cs), [`PlaceChecks.cs`](../../../installer/ApexSetup.Core/PlaceChecks.cs), [`GameCaches.cs`](../../../installer/ApexSetup.Core/GameCaches.cs) |
+| Configuration | `settings.json` `IgnoredFindings`, `IgnoredConflicts`, `FixWithoutAsking`, `RelayUrl`; `sessions.json` |
+| Source | [`MainWindow.Health.cs`](../../../installer/ApexSetup/MainWindow.Health.cs), [`Crystal.cs`](../../../installer/ApexSetup/Crystal.cs), [`Health.cs`](../../../installer/ApexSetup.Core/Health.cs), [`Compat.cs`](../../../installer/ApexSetup.Core/Compat.cs), [`Verify.cs`](../../../installer/ApexSetup.Core/Verify.cs), [`ScriptErrors.cs`](../../../installer/ApexSetup.Core/ScriptErrors.cs), [`CrashTimeline.cs`](../../../installer/ApexSetup.Core/CrashTimeline.cs), [`CrashEvidence.cs`](../../../installer/ApexSetup.Core/CrashEvidence.cs), [`PlaceChecks.cs`](../../../installer/ApexSetup.Core/PlaceChecks.cs), [`GameCaches.cs`](../../../installer/ApexSetup.Core/GameCaches.cs), [`SendLogs.cs`](../../../installer/ApexSetup.Core/SendLogs.cs), [`RelayClient.cs`](../../../installer/ApexSetup.Core/RelayClient.cs) |
 
 ## The problem
 
