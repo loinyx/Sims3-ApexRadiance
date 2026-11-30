@@ -311,7 +311,13 @@ public sealed partial class MainWindow
             var again = await Confirm(low ? T("You saved and quit with memory running low") : T("The game closed unexpectedly"),
                 low ? T("Starting again frees the memory. The game opens where you saved.") : T("Your last save is safe. You can open it again and go on from there."),
                 T("Open this save again"));
-            if (again && Saves.Newest(Docs) is { } last) await StartGameAsync(g, last.Name);
+            // (the save played, unless the player saved another one during the session; with its own experience again)
+            var reopen = Saves.Newest(Docs) is { } last && (save is null || last.LastPlayed >= info.Started) ? last.Name : save;
+            if (again && reopen is not null)
+            {
+                _xpPlay = SaveExperiences.Of(reopen) is { Empty: false, Off: false } x ? (reopen, null, x) : null;
+                await StartGameAsync(g, reopen);
+            }
         }
     }
 
