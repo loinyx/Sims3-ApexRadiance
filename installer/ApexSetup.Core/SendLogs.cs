@@ -107,3 +107,16 @@ public static class SendLogs
         return url;
     }
 }
+
+// When the relay cannot be used the zip stays on disk and the player reports through GitHub as before: the prefilled issue page + the zip in Explorer.
+public static class SendLogsFallback
+{
+    public static string Run(string repo, string zip, string info, Action<string, string?> open)
+    {
+        var text = SendLogs.Scrub($"{info}\n\n## What happened?\n\n\n\nDrag the {Path.GetFileName(zip)} file from the Explorer window that just opened into this box.\n");
+        var url = SendLogs.IssueUrl(repo, "Problem report", text, "bug");
+        open("explorer.exe", $"/select,\"{zip}\"");
+        open(url, null);
+        return url;
+    }
+}

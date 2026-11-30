@@ -7,10 +7,18 @@ Saves, Game settings, and Space and caches. Each tile opens its own page with th
 game still starts without it.
 
 *Send logs* zips the logs of the game (ScriptError and crash files), Sims 3 Modernization (`ts3native` logs and ini),
-Apex Radiance, the bridge and Sims3SettingsSetter into `ApexReportseport-<time>.zip` in the game's Documents folder.
+Apex Radiance, the bridge and Sims3SettingsSetter into `ApexReports\report-<time>.zip` in the game's Documents folder.
 The user name, profile path and PC name become `<USER>` and `<PC>`; saves and mods are never included; the newest files
-stay within 24 MB and `manifest.txt` names what was left out. The launcher then opens a prefilled GitHub issue for Apex
-Radiance or Sims 3 Modernization and shows the zip in Explorer; the player signs in on GitHub and drags the zip in.
+stay within 24 MB and `manifest.txt` names what was left out. The dialog says the logs go to the Apex Radiance / Sims 3
+Modernization developers and are kept 30 days. The player signs in first (Discord, or GitHub), the launcher uploads the zip
+to a relay and shows the report id and the issue link. The session token is kept encrypted with DPAPI (current Windows
+user) in `%LOCALAPPDATA%\Apex Launcher\relay-session.bin`; *Sign out* in the dialog deletes it and ends the session. The relay
+address is the `RelayUrl` setting in `settings.json` (default `RelayClient.DefaultBaseUrl`, a placeholder until the relay is
+deployed). The relay is private infrastructure run by the maintainer, not part of this repository.
+
+Failures say what happened (login expired, banned or account too new, report too large, too many reports with the wait,
+server full, file rejected, no connection). On any failure the zip stays in `ApexReports` and the launcher offers the
+earlier way: a prefilled GitHub issue (Apex Radiance or Sims 3 Modernization) and the zip selected in Explorer.
 
 ## Status
 
@@ -19,8 +27,8 @@ Radiance or Sims 3 Modernization and shows the zip in Explorer; the player signs
 | Availability | Released in 4.1.0; one page per check and ignored notices: Released in 4.1.1 |
 | Default | Checked at start and before Play; safe fixes offered before Play (*Apply safe fixes without asking*, off) |
 | Menu | Health (a badge on the sidebar entry when something needs a look); the health card on [Home](home-and-play.md) |
-| Configuration | `settings.json` `IgnoredFindings`, `IgnoredConflicts`, `FixWithoutAsking`; `sessions.json` |
-| Source | [`MainWindow.Health.cs`](../../../installer/ApexSetup/MainWindow.Health.cs), [`Crystal.cs`](../../../installer/ApexSetup/Crystal.cs), [`Health.cs`](../../../installer/ApexSetup.Core/Health.cs), [`Compat.cs`](../../../installer/ApexSetup.Core/Compat.cs), [`Verify.cs`](../../../installer/ApexSetup.Core/Verify.cs), [`ScriptErrors.cs`](../../../installer/ApexSetup.Core/ScriptErrors.cs), [`CrashTimeline.cs`](../../../installer/ApexSetup.Core/CrashTimeline.cs), [`CrashEvidence.cs`](../../../installer/ApexSetup.Core/CrashEvidence.cs), [`PlaceChecks.cs`](../../../installer/ApexSetup.Core/PlaceChecks.cs), [`GameCaches.cs`](../../../installer/ApexSetup.Core/GameCaches.cs) |
+| Configuration | `settings.json` `IgnoredFindings`, `IgnoredConflicts`, `FixWithoutAsking`, `RelayUrl`; `sessions.json` |
+| Source | [`MainWindow.Health.cs`](../../../installer/ApexSetup/MainWindow.Health.cs), [`Crystal.cs`](../../../installer/ApexSetup/Crystal.cs), [`Health.cs`](../../../installer/ApexSetup.Core/Health.cs), [`Compat.cs`](../../../installer/ApexSetup.Core/Compat.cs), [`Verify.cs`](../../../installer/ApexSetup.Core/Verify.cs), [`ScriptErrors.cs`](../../../installer/ApexSetup.Core/ScriptErrors.cs), [`CrashTimeline.cs`](../../../installer/ApexSetup.Core/CrashTimeline.cs), [`CrashEvidence.cs`](../../../installer/ApexSetup.Core/CrashEvidence.cs), [`PlaceChecks.cs`](../../../installer/ApexSetup.Core/PlaceChecks.cs), [`GameCaches.cs`](../../../installer/ApexSetup.Core/GameCaches.cs), [`SendLogs.cs`](../../../installer/ApexSetup.Core/SendLogs.cs), [`RelayClient.cs`](../../../installer/ApexSetup.Core/RelayClient.cs) |
 
 ## The problem
 
