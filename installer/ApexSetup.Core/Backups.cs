@@ -18,17 +18,59 @@ public static class Backups
     public static string Root => Pinned ?? (_root is { } r && r.For == Paths.LocalAppData ? r.Root
         : (_root = (Paths.LocalAppData, LauncherSettings.Load().BackupsDir is { Length: > 0 } d ? d : DefaultRoot)).Value.Root);
     public static bool Chosen => LauncherSettings.Load().BackupsDir is { Length: > 0 };
-    public static void Reload() => _root = null;
+    public static void Reload() { _root = null; lock (Known) Claimed.Clear(); }
 
-    // the game's folder in it: "The Sims 3", with the parent's name when it is not the usual Electronic Arts
+    // The game's folder in it, found by the Documents folder's own identity: a small "Apex Launcher.id" in it, the same id
+    // in the folder it owns. A Documents folder renamed, or swapped with another one by name (a player who keeps one per
+    // game), keeps its own backups. The first is "The Sims 3" (with the parent's name when it is not the usual Electronic
+    // Arts), another one "The Sims 3 (2)"; a folder older versions filled has no id yet and goes to the first that asks.
+    public const string IdFile = "Apex Launcher.id";
+    static readonly Dictionary<string, string> Claimed = new(StringComparer.OrdinalIgnoreCase); // (by Documents folder and Root)
     public static string Of(string docs)
     {
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(docs));
+        var root = Root;
+        lock (Known)
+        {
+            if (Claimed.TryGetValue(full + "|" + root, out var had)) return had;
+            var dir = Claim(full, root);
+            Claimed[full + "|" + root] = dir;
+            Known[dir] = full;
+            return dir;
+        }
+    }
+
+    static string? IdIn(string dir)
+    {
+        try { return File.Exists(Path.Combine(dir, IdFile)) ? File.ReadAllText(Path.Combine(dir, IdFile)).Trim() : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    static string Claim(string full, string root)
+    {
         var parent = Path.GetFileName(Path.GetDirectoryName(full)) ?? "";
         var name = Path.GetFileName(full) + (parent.Equals("Electronic Arts", StringComparison.OrdinalIgnoreCase) || parent.Length == 0 ? "" : $" ({parent})");
-        var dir = Path.Combine(Root, name);
-        lock (Known) Known[dir] = full;
-        return dir;
+        var id = IdIn(full);
+        if (id is { Length: > 0 } && Directory.Exists(root))
+            foreach (var d in Directory.EnumerateDirectories(root))
+                if (id.Equals(IdIn(d), StringComparison.OrdinalIgnoreCase)) return d;
+        // (nothing is written for a Documents folder that is not there, nor in a test run: the plain name then)
+        if (!Directory.Exists(full) || Engine.DryRun) return Path.Combine(root, name);
+        for (var n = 1; ; n++)
+        {
+            var dir = Path.Combine(root, n == 1 ? name : $"{name} ({n})");
+            var owner = IdIn(dir);
+            if (owner is { Length: > 0 }) continue; // (another Documents folder's)
+            try
+            {
+                id ??= Guid.NewGuid().ToString("N");
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(Path.Combine(dir, IdFile), id);
+                if (IdIn(full) != id) File.WriteAllText(Path.Combine(full, IdFile), id);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); } // (by its name, unclaimed)
+            return dir;
+        }
     }
     public static string Of(string docs, string kind) => Path.Combine(Of(docs), kind);
 
@@ -110,7 +152,7 @@ public static class Backups
         s.BackupsDir = there.Equals(Path.GetFullPath(DefaultRoot), StringComparison.OrdinalIgnoreCase) ? null : there;
         s.Save();
         Reload();
-        lock (Known) Known.Clear();
+        lock (Known) { Known.Clear(); Claimed.Clear(); }
         return left;
     }
 }

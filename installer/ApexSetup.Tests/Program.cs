@@ -1443,6 +1443,15 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
                       && list.Single(m => m.Name == "Off.package") is { Enabled: false } off && off.Rel == Path.Combine("Mods", "Packages", "Off.package")
                       && SaveCopies.DocsOfSave(Path.Combine(SaveCopies.StoredDir(bdocs), "Kept.sims3")) == Path.GetFullPath(bdocs),
                     "backups: older folders move to one Backups folder per game, a file already there stays, a mod moved there is still off");
+                // two Documents folders of the same name, swapped by renaming (one per game): each keeps its own folder
+                string Ea(string at) => Path.Combine(xp, at, "Electronic Arts", "The Sims 3");
+                Directory.CreateDirectory(Ea("one")); Directory.CreateDirectory(Ea("two"));
+                var (first, second) = (Backups.Of(Ea("one")), Backups.Of(Ea("two")));
+                Directory.Move(Path.Combine(xp, "one"), Path.Combine(xp, "aside"));
+                Directory.Move(Path.Combine(xp, "two"), Path.Combine(xp, "one"));
+                Backups.Reload();
+                Check(first != second && Path.GetFileName(second).StartsWith("The Sims 3 (") && Backups.Of(Ea("one")) == second && Backups.Of(Ea("aside")) == first,
+                    "backups: a Documents folder swapped with another by name keeps its own folder in Backups");
             }
             finally { Paths.LocalAppData = keepData; Directory.Delete(xp, true); }
         }
