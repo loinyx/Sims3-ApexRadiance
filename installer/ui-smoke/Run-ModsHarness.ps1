@@ -28,7 +28,8 @@ $names = $src | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_.Name)
 
 $env:APEX_SETUP_DOCUMENTS = $docs; $env:APEX_LAUNCHER_LOCALAPPDATA = $data; $env:APEX_LAUNCHER_PORTABLE = '1'; $env:APEX_LAUNCHER_LANG = 'en'
 Remove-Item Env:APEX_SETUP_DRY_RUN -ErrorAction SilentlyContinue
-Get-Process ApexLauncher -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+# (only a copy of this exe: the player's own launcher keeps running)
+Get-Process ApexLauncher -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Resolve-Path $Exe).Path } | Stop-Process -Force -ErrorAction SilentlyContinue
 $p = Start-Process $Exe -ArgumentList "`"$Game`"" -PassThru
 Start-Sleep 10; $p.Refresh(); $h = $p.MainWindowHandle
 if ($h -eq 0) { throw "No window" }
@@ -90,7 +91,7 @@ function Step($what, [scriptblock]$do, [scriptblock]$ok) {
   if ($good) { Write-Output ("ok   {0}" -f $what) } else { Write-Output ("FAIL {0}" -f $what); $script:fails++ }
 }
 $set = Join-Path $pk 'Set'
-$off = Join-Path $docs 'Mods\Disabled (Apex Launcher)\Packages\Set'
+$backups = Join-Path $data "Apex Launcher\Backups\Docs ($(Split-Path $Out -Leaf))"; $off = Join-Path $backups 'Mods turned off\Packages\Set'
 $first = $names[0]; $second = $names[1]; $third = $names[2]
 
 Step "open Mods and the Set folder" { Click 'Mods'; Start-Sleep 3; Pick "Set $($src.Count)" } { (Find $first) -ne $null }
@@ -103,7 +104,7 @@ Step "undo the rename" { Click 'Undo' } { Test-Path (Join-Path $set "$third.pack
 Step "merge three mods, verified, with a log" {
   Pick $names[3]; Pick $names[4] -Add; Pick $names[5] -Add
   Click 'Merge into one package…'; Start-Sleep 2; Dialog 'PrimaryButton'; Start-Sleep 6; Dialog 'CloseButton' } {
-  (Get-ChildItem $set -Filter '*merged*.package').Count -eq 1 -and (Get-ChildItem (Join-Path $docs 'Merged (Apex Launcher)') -Recurse -Filter merge.json).Count -eq 1 }
+  (Get-ChildItem $set -Filter '*merged*.package').Count -eq 1 -and (Get-ChildItem (Join-Path $backups 'Merges') -Recurse -Filter merge.json).Count -eq 1 }
 Step "split the merge back" {
   $m = (Get-ChildItem $set -Filter '*merged*.package')[0].BaseName; Pick $m; Click 'Split into mods'; Dialog 'PrimaryButton'; Start-Sleep 4 } {
   (Get-ChildItem $set -Filter '*merged*.package').Count -eq 0 -and (Test-Path (Join-Path $set "$($names[4]).package")) }

@@ -2219,5 +2219,6 @@ public static partial class Strings
         ["Everything in one package"] = "Всё в одном пакете",
         ["It stays as it is, outside the merge"] = "Остаётся как есть, вне объединения",
         ["They stay as they are, outside the merge"] = "Остаются как есть, вне объединения",
+        ["Other options"] = "Другие параметры",
     };
 }

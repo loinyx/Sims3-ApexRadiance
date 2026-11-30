@@ -2221,5 +2221,6 @@ public static partial class Strings
         ["Everything in one package"] = "Kaikki yhdessä paketissa",
         ["It stays as it is, outside the merge"] = "Se pysyy ennallaan yhdistelmän ulkopuolella",
         ["They stay as they are, outside the merge"] = "Ne pysyvät ennallaan yhdistelmän ulkopuolella",
+        ["Other options"] = "Muut asetukset",
     };
 }

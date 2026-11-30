@@ -2232,5 +2232,6 @@ public static partial class Strings
         ["Everything in one package"] = "Όλα σε ένα πακέτο",
         ["It stays as it is, outside the merge"] = "Μένει όπως είναι, έξω από τη συγχώνευση",
         ["They stay as they are, outside the merge"] = "Μένουν όπως είναι, έξω από τη συγχώνευση",
+        ["Other options"] = "Άλλες επιλογές",
     };
 }

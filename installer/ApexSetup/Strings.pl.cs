@@ -2199,5 +2199,6 @@ public static partial class Strings
         ["Everything in one package"] = "Wszystko w jednym pakiecie",
         ["It stays as it is, outside the merge"] = "Zostaje bez zmian, poza scaleniem",
         ["They stay as they are, outside the merge"] = "Zostają bez zmian, poza scaleniem",
+        ["Other options"] = "Inne opcje",
     };
 }

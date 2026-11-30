@@ -30,14 +30,18 @@ change.
 
 1. **Plan** (`ModMerge`). The chosen packages are read once. A resource held identically by several packages goes in
    once. Mods that change the same game data in different ways stay out until the player puts them in and orders them
-   (the first in the order wins). Script mods stay out unless included. Name maps are joined. The output is split into
+   (the first in the order wins). Script mods are asked about first, above the order: in a separate package (the
+   default when there are several), in the merge, or left out; the last way chosen is remembered
+   (`LauncherSettings.MergeScripts`). Name maps are joined. The output is split into
    parts of 1 GB (`PartBytes`; *Name 1*, *Name 2*), and mods that clash share a part.
 2. **Run.** Check, Write (every stored byte copied as it is), Verify (the new file read back and every resource hashed
    against the originals), Move originals, Finish (rename into place). Cancel works until the move; after that a
    failure rolls back. Each run writes `logs\merge-<time>.log` in the data folder.
-3. **Where things go.** The originals move to `Merged (Apex Launcher)\<name>` next to Mods, which no `Resource.cfg`
-   reads, with `merge.json` recording the merged file, its SHA-256 and the originals. A merge that is off lives under
-   the Disabled folder. Launchers up to 2.1 kept the originals under `Mods\`; they are moved on start.
+3. **Where things go.** The originals move to `Backups\<game>\Merges\<name>` ([Data and files](data-and-files.md)),
+   which no `Resource.cfg` reads, with `merge.json` recording the merged file, its SHA-256 and the originals. A merge
+   that is off lives in `Mods turned off`. A change still waiting names its paths under the game's folder in Backups as
+   `@backups\...`. Launchers up to 2.1 kept the originals under `Mods\`, and up to 2.3 in `Merged (Apex Launcher)` next
+   to it; each merge moves whole on start, except one with a change still waiting, which is read where it is.
 4. **Edit in one go** (`ModMergeTakeOut`, `MergeDraft`): take mods out (back on, back off, or to the Recycle Bin), add,
    replace, reorder and rename, held as a draft until *Save* or *Discard*. The planned moves are written to
    `merge.json` before any file moves; a merge left with fewer than 2 mods is dissolved. *Add mods* lists the player's

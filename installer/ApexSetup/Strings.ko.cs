@@ -2221,5 +2221,6 @@ public static partial class Strings
         ["Everything in one package"] = "모두 하나의 패키지로",
         ["It stays as it is, outside the merge"] = "병합하지 않고 그대로 둡니다",
         ["They stay as they are, outside the merge"] = "병합하지 않고 그대로 둡니다",
+        ["Other options"] = "기타 옵션",
     };
 }

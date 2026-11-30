@@ -2223,5 +2223,6 @@ public static partial class Strings
         ["Everything in one package"] = "すべてを 1 つのパッケージに",
         ["It stays as it is, outside the merge"] = "結合に含めず、そのまま残します",
         ["They stay as they are, outside the merge"] = "結合に含めず、そのまま残します",
+        ["Other options"] = "その他のオプション",
     };
 }

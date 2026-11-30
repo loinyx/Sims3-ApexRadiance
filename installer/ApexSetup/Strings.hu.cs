@@ -2233,5 +2233,6 @@ public static partial class Strings
         ["Everything in one package"] = "Minden egy csomagban",
         ["It stays as it is, outside the merge"] = "Úgy marad, ahogy van, az egyesítésen kívül",
         ["They stay as they are, outside the merge"] = "Úgy maradnak, ahogy vannak, az egyesítésen kívül",
+        ["Other options"] = "Egyéb beállítások",
     };
 }

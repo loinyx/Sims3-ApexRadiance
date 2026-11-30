@@ -584,7 +584,7 @@ public sealed partial class MainWindow
         const int W = 320, H = 180;
         var px = new byte[W * H * 4];
         for (int i = 0; i < px.Length; i += 4) { px[i] = 0x2E; px[i + 1] = 0x2A; px[i + 2] = 0x28; px[i + 3] = 0xFF; }
-        var temp = file + ".part";
+        var temp = $"{file}.{Guid.NewGuid():N}.part"; // (two asks for the same picture at once each write their own)
         using (var target = File.Create(temp))
         {
             var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.JpegEncoderId, target.AsRandomAccessStream());
@@ -616,7 +616,7 @@ public sealed partial class MainWindow
             };
             using var pixels = await decoder.GetSoftwareBitmapAsync(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Ignore, transform,
                 Windows.Graphics.Imaging.ExifOrientationMode.RespectExifOrientation, Windows.Graphics.Imaging.ColorManagementMode.DoNotColorManage);
-            var temp = file + ".part";
+            var temp = $"{file}.{Guid.NewGuid():N}.part"; // (two asks for the same picture at once each write their own)
             using (var target = File.Create(temp))
             {
                 var output = target.AsRandomAccessStream();

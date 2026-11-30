@@ -2231,5 +2231,6 @@ public static partial class Strings
         ["Everything in one package"] = "Tout dans un seul paquet",
         ["It stays as it is, outside the merge"] = "Il reste tel quel, hors de la fusion",
         ["They stay as they are, outside the merge"] = "Ils restent tels quels, hors de la fusion",
+        ["Other options"] = "Autres options",
     };
 }

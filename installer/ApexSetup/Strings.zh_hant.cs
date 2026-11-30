@@ -2199,5 +2199,6 @@ public static partial class Strings
         ["Everything in one package"] = "全部放進一個包",
         ["It stays as it is, outside the merge"] = "維持原樣，不參與合併",
         ["They stay as they are, outside the merge"] = "維持原樣，不參與合併",
+        ["Other options"] = "其他選項",
     };
 }

@@ -2221,5 +2221,6 @@ public static partial class Strings
         ["Everything in one package"] = "Alt i én pakke",
         ["It stays as it is, outside the merge"] = "Den forbliver, som den er, uden for fletningen",
         ["They stay as they are, outside the merge"] = "De forbliver, som de er, uden for fletningen",
+        ["Other options"] = "Andre indstillinger",
     };
 }

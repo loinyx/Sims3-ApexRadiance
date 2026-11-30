@@ -102,6 +102,13 @@ public sealed partial class MainWindow
         return string.Join(" · ", parts);
     }
 
+    // what Play says of a changed option: the switch it belongs to, the lifespan, or the rest together
+    static string ChangedName(string key) =>
+        ExperienceToggles.FirstOrDefault(x => x.Keys.Contains(key, StringComparer.OrdinalIgnoreCase)) is { Title: { } title } ? T(title)
+        : LifeStages.Contains(key, StringComparer.OrdinalIgnoreCase) || key.Equals("aginginterval", StringComparison.OrdinalIgnoreCase) ? T("Lifespan")
+        : key.EndsWith("length", StringComparison.OrdinalIgnoreCase) && key is not "lunarcyclelength" and not "lunarphaselength" ? T("Seasons")
+        : T("Other options");
+
     // the save's game options: the game's own, or its own from the ones the game has now; its own are kept from the game
     // too, so what the player changes in the game's Options while playing the save stays with the save
     async Task GameOptionsOf(SaveLook l)
@@ -179,7 +186,7 @@ public sealed partial class MainWindow
         if (plan is not null)
             rows.Children.Add(Row("layers", T("Profile {0}", e.ModProfile!), T("Mods to turn on: {0}. Mods to turn off: {1}.", plan.TurnOn.Count, plan.TurnOff.Count), null));
         var game = changes.Where(c => !SaveExperiences.IsGraphics(c.Key)).ToList();
-        if (game.Count > 0) rows.Children.Add(Row("gamepad-2", T("Game options"), GameSummary(e.Game), null));
+        if (game.Count > 0) rows.Children.Add(Row("gamepad-2", T("Game options"), string.Join(", ", game.Select(c => ChangedName(c.Key)).Distinct()), null));
         if (changes.Count > game.Count) rows.Children.Add(Row("monitor", T("Graphics"), T("Its own graphics"), null));
         var back = new CheckBox { IsChecked = _settings.ExperienceRestore, Content = new TextBlock { Text = T("Go back to the game's options when it closes"), TextWrapping = TextWrapping.Wrap } };
         back.Visibility = changes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;

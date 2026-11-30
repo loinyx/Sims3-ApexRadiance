@@ -2229,5 +2229,6 @@ public static partial class Strings
         ["Everything in one package"] = "Allt i ett paket",
         ["It stays as it is, outside the merge"] = "Den förblir som den är, utanför sammanslagningen",
         ["They stay as they are, outside the merge"] = "De förblir som de är, utanför sammanslagningen",
+        ["Other options"] = "Andra inställningar",
     };
 }

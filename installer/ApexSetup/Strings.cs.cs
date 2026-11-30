@@ -2224,5 +2224,6 @@ public static partial class Strings
         ["Everything in one package"] = "Vše v jednom balíčku",
         ["It stays as it is, outside the merge"] = "Zůstane, jak je, mimo sloučení",
         ["They stay as they are, outside the merge"] = "Zůstanou, jak jsou, mimo sloučení",
+        ["Other options"] = "Další možnosti",
     };
 }
