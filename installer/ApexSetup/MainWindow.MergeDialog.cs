@@ -114,7 +114,7 @@ public sealed partial class MainWindow
         // two steps: the choices (the conflicts, the script mods), only when there are any; then the merge itself to confirm
         var step = 2;
         var hadChoices = false; string? clashKey = null;
-        var steps = new TextBlock { FontSize = Design.TextSize.Caption, Visibility = Visibility.Collapsed };
+        var steps = new TextBlock { FontSize = Design.TextSize.Caption, Foreground = Res("ApexMutedBrush"), Visibility = Visibility.Collapsed };
         var clashHost = new StackPanel { Spacing = Design.Space.HeadToBody };
         var choicesPanel = new StackPanel { Spacing = Design.Space.HeadToBody, Children = { clashHost, scriptHost } };
         var confirm = new StackPanel { Spacing = Design.Space.X4 };
@@ -125,17 +125,7 @@ public sealed partial class MainWindow
             choicesPanel.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
             confirm.Visibility = step == 2 ? Visibility.Visible : Visibility.Collapsed;
             steps.Visibility = hadChoices ? Visibility.Visible : Visibility.Collapsed;
-            steps.Inlines.Clear();
-            // (the step shown in the text's own colour, the other muted)
-            Microsoft.UI.Xaml.Documents.Run Part(string text, bool now)
-            {
-                var r = new Microsoft.UI.Xaml.Documents.Run { Text = text, FontWeight = now ? FontWeights.SemiBold : FontWeights.Normal };
-                if (!now) r.Foreground = Res("ApexMutedBrush");
-                return r;
-            }
-            steps.Inlines.Add(Part("1  " + T("Choices"), step == 1));
-            steps.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "   ›   " });
-            steps.Inlines.Add(Part("2  " + T("Confirm"), step == 2));
+            steps.Text = T("Step {0} of {1}", step, 2);
             d.SecondaryButtonText = step == 2 && hadChoices ? T("Back") : "";
         }
         d.Content = DialogScroll(body);
@@ -297,13 +287,14 @@ public sealed partial class MainWindow
                 string Plain(MergeChoice x) => Path.GetFileNameWithoutExtension(x.Mod.Name);
                 var things = g.Max(x => x.Meets!.Resources);
                 var head = g.Count == 2 ? T("{0} and {1} change the same {2} things", Plain(g[0]), Plain(g[1]), things) : T("{0} mods change the same things", g.Count);
-                var items = g.Select(x => ("package", Plain(x), T("Counts where they overlap; the others go in for the rest"))).ToList();
+                // (each mod by what tells it apart: its kind, its folder and size; what the choice does is said once, above)
+                var items = g.Select(x => (ModRow.IconOf(x.Mod.Kind), Plain(x), ModRow.Place(x.Mod) + " · " + ModRow.SizeText(x.Mod.Size))).ToList();
                 items.Add(("ban", g.Count == 2 ? T("Leave both out") : T("Leave them all out"), g.Count == 2 ? T("They stay as they are, outside the merge") : T("They stay as they are, outside the merge")));
                 var on = g.All(x => !x.In) ? g.Count : Math.Max(0, g.FindIndex(x => x.In));
                 var part = new StackPanel { Spacing = Design.Space.SectionToBody };
                 part.Children.Add(new StackPanel { Spacing = Design.Space.TitleToSub, Children = {
                     new TextBlock { Text = head, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap },
-                    Muted(T("Only one can count where they overlap.")) } });
+                    Muted(g.Count == 2 ? T("The one you pick counts where they overlap; the other still goes in for the rest.") : T("The one you pick counts where they overlap; the others still go in for the rest.")) } });
                 part.Children.Add(ChoiceList(items, on, k =>
                 {
                     foreach (var x in g) x.Pick = k < g.Count ? true : false;
