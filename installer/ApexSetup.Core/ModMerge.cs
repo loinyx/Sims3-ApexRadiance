@@ -72,6 +72,7 @@ public sealed class MergeOriginal
     public long Size { get; set; }
     public string Sha256 { get; set; } = "";
     public ModNote? Note { get; set; }
+    public string? Stored { get; set; }                 // its file name in the merge's folder (null: an older merge, kept under its place in Mods)
 }
 public sealed class MergeRecord
 {
@@ -132,6 +133,16 @@ public static partial class ModMerge
     static MergeReason R(string key, params string[] args) => new(key, args);
     static string Slash(string p) => p.Replace('\\', '/');
     static string UnderMods(string rel) => Path.GetRelativePath("Mods", rel);
+    public static string KeptPath(MergeRecord r, MergeOriginal o) => Path.Combine(r.Dir, o.Stored ?? UnderMods(o.Rel));
+    // a free file name in a merge's folder: the original's own, else "name (2).package" (one name from two folders)
+    static string StoreName(string dir, string rel, ISet<string> used)
+    {
+        var (stem, ext) = (Path.GetFileNameWithoutExtension(rel), Path.GetExtension(rel));
+        var n = stem + ext;
+        for (var i = 2; used.Contains(n) || File.Exists(Path.Combine(dir, n)) || Directory.Exists(Path.Combine(dir, n)); i++) n = $"{stem} ({i}){ext}";
+        used.Add(n);
+        return n;
+    }
 
     public const string ClashReason = "Changes the same game data as {0}. A merge keeps only one version.";
     public const string ScriptReason = "A script mod: left out unless you include scripts.";
@@ -435,18 +446,18 @@ public static partial class ModMerge
             // 4. the originals into the merge folder (no cancel from here: a rollback instead)
             log.WriteLine("step move");
             log.Flush();
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var record = new MergeRecord
             {
                 Version = 2, Priority = plan.Order.ToList(), Name = plan.Name, Merged = plan.TargetRel, Sha256 = sha, Size = new FileInfo(tmp).Length, Resources = written.Count, Created = DateTime.UtcNow,
-                Originals = plan.Sources.Select((s, i) => new MergeOriginal { Rel = s.Mod.Rel, Size = s.Size, Sha256 = hashes[i], Note = ModNotes.Get(s.Mod.Rel) }).ToList(),
+                Originals = plan.Sources.Select((s, i) => new MergeOriginal { Rel = s.Mod.Rel, Size = s.Size, Sha256 = hashes[i], Note = ModNotes.Get(s.Mod.Rel), Stored = StoreName(plan.StoreDir, s.Mod.Rel, used) }).ToList(),
             };
             Directory.CreateDirectory(plan.StoreDir);
             record.Dir = plan.StoreDir;
             Save(record);
-            foreach (var s in plan.Sources)
+            foreach (var (s, o) in plan.Sources.Zip(record.Originals))
             {
-                var to = Path.Combine(plan.StoreDir, UnderMods(s.Mod.Rel));
-                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                var to = KeptPath(record, o);
                 Fs.Retry(() => File.Move(s.Mod.Path, to));
                 moves.Add((s.Mod.Path, to));
                 log.WriteLine($"moved {s.Mod.Rel}");
@@ -717,7 +728,7 @@ public static partial class ModMerge
                 var taken = false;
                 foreach (var o in r.Originals)
                 {
-                    var from = Path.Combine(r.Dir, UnderMods(o.Rel));
+                    var from = KeptPath(r, o);
                     var to = Path.Combine(docs, o.Rel);
                     if (!File.Exists(from)) continue;
                     if (File.Exists(to)) { taken = true; continue; }
@@ -891,7 +902,7 @@ public static partial class ModMerge
         var taken = new List<string>();
         foreach (var o in rec.Originals)
         {
-            var from = Path.Combine(rec.Dir, UnderMods(o.Rel));
+            var from = StorePath(rec, o);
             var to = Path.Combine(home, UnderMods(o.Rel));
             var same = File.Exists(to) && Sha(to) == o.Sha256;
             // (gone from the store but back in its place, by hash: a split that stopped halfway put it back)

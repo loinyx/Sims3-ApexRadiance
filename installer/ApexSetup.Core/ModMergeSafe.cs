@@ -226,7 +226,7 @@ public static partial class ModMerge
         using var read = new Contents();
         var kept = new Dictionary<(uint, uint, ulong), ModConflicts.Entry>();
         foreach (var e in ModConflicts.Package.Open(merged).Entries) kept.TryAdd((e.Type, e.Group, e.Instance), e);
-        var own = r.Originals.Select(o => Path.Combine(r.Dir, UnderMods(o.Rel))).Where(File.Exists)
+        var own = r.Originals.Select(o => KeptPath(r, o)).Where(File.Exists)
             .Select(p => (Path: p, Keys: ModConflicts.Package.Open(p).Entries.Where(e => Content((e.Type, e.Group, e.Instance))).ToLookup(e => (e.Type, e.Group, e.Instance)))).ToList();
         var shared = own.SelectMany(o => o.Keys.Select(k => k.Key)).GroupBy(k => k).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
         return own.Where(o => o.Keys.Any(g => shared.Contains(g.Key) && (!kept.TryGetValue(g.Key, out var k) || !g.Any(e => read.Same(o.Path, e, merged, k)))))
@@ -289,14 +289,16 @@ public static partial class ModMerge
             var n = 0;
             foreach (var from in o.Files.Where(File.Exists))
             {
-                var rel = Path.GetRelativePath(o.Dir, from);
+                // (its place from the record; without one, where it lies in the folder, and one kept flat to Packages, which the game loads)
+                var orig = rec?.Originals.FirstOrDefault(x => Path.GetFullPath(KeptPath(rec, x)).Equals(Path.GetFullPath(from), StringComparison.OrdinalIgnoreCase));
+                var rel = orig is not null ? UnderMods(orig.Rel) : Path.GetRelativePath(o.Dir, from) is var r && Path.GetDirectoryName(r) is "" ? Path.Combine("Packages", r) : r;
                 var to = Path.Combine(docs, "Mods", rel);
                 Directory.CreateDirectory(Path.GetDirectoryName(to)!);
                 if (File.Exists(to) && Sha(to) == Sha(from)) Fs.Retry(() => File.Delete(from)); // (an identical copy is already in place)
                 else { to = Mods.Free(to, Path.Combine(Mods.Disabled(docs), Path.GetDirectoryName(rel) ?? "")); Fs.Retry(() => File.Move(from, to)); }
                 log.WriteLine($"put back {rel} as {Path.GetRelativePath(docs, to)}");
                 n++;
-                if (rec?.Originals.FirstOrDefault(x => UnderMods(x.Rel).Equals(rel, StringComparison.OrdinalIgnoreCase))?.Note is { } note && ModNotes.Get(Path.Combine("Mods", rel)) is null) ModNotes.Put(Path.Combine("Mods", rel), note);
+                if (orig?.Note is { } note && ModNotes.Get(Path.Combine("Mods", rel)) is null) ModNotes.Put(Path.Combine("Mods", rel), note);
             }
             DeleteStore(o.Dir);
             Forget(docs);
