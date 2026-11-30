@@ -44,6 +44,17 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // a short window: the mod details' head (picture, name, tabs) scrolls with the rest, so the part that scrolls is not a
+        // sliver; the footer with the actions stays
+        ModDetailsPane.SizeChanged += (_, e) =>
+        {
+            var low = e.NewSize.Height < 760;
+            var inside = ModDetailsHead.Parent == ModDetailsScrolled;
+            if (low == inside) return;
+            ((Panel)ModDetailsHead.Parent).Children.Remove(ModDetailsHead);
+            if (low) ModDetailsScrolled.Children.Insert(0, ModDetailsHead);
+            else ((Grid)ModDetailsPane.Child).Children.Insert(0, ModDetailsHead);
+        };
         // (a test run can pick the theme; otherwise it is Windows')
         if (Environment.GetEnvironmentVariable("APEX_LAUNCHER_THEME") is { } pick) Root.RequestedTheme = pick == "light" ? ElementTheme.Light : ElementTheme.Dark;
         else ApplyMode();
@@ -2752,6 +2763,15 @@ public sealed partial class MainWindow : Window
     // WinUI allows one open ContentDialog: a newer one closes the open one (a Confirm closed so reads as Cancel)
     ContentDialog? _dialog;
     Task<ContentDialogResult>? _dialogShown;
+    // a list inside a pane or a page that scrolls already: the outer scroll is the only one (a second one inside stopped
+    // short of the last row and took the wheel); in a scrolling parent it lays every row out anyway
+    static T OneScroll<T>(T list) where T : ListViewBase
+    {
+        ScrollViewer.SetVerticalScrollMode(list, ScrollMode.Disabled);
+        ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+        return list;
+    }
+
     // a dialog's body that can be taller than the window: it scrolls on its own, as high as the window allows, with the
     // scroll bar in a gutter of its own beside the content (the dialog's own scrolling cut the last row off)
     ScrollViewer DialogScroll(UIElement body, double max = 640) => new()
