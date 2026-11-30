@@ -69,6 +69,7 @@ public sealed partial class MainWindow
         if (home) HealthHome(body);
         else if (_healthPage == HistoryPage) HealthHistory(body);
         else if (_healthPage == ReportsPage) HealthReports(body);
+        else if (_healthPage == ReportsHelpPage) HealthReportsHelp(body);
         else HealthAreaPage(body, Enum.Parse<HealthArea>(_healthPage));
     }
 

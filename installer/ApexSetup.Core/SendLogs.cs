@@ -105,6 +105,23 @@ public static class SendLogs
         return null;
     }
 
+    // after a report arrived: the captures it took and the crash and error files it sent go to the Recycle Bin. Settings
+    // (toml, ini) and running logs stay: they are in use, and the next report needs them
+    public static bool Disposable(Item i) => i.Name.Contains("xcpt", StringComparison.OrdinalIgnoreCase) || i.Name.Contains("_Crash.", StringComparison.OrdinalIgnoreCase)
+        || i.Name.Contains("ScriptError_", StringComparison.OrdinalIgnoreCase) || i.Name.Contains("_Error_", StringComparison.OrdinalIgnoreCase);
+
+    public static (int Captures, int Files, long Bytes) RecycleSent(IEnumerable<GameCapture> captures, IEnumerable<Item> sent, Action<string> recycle)
+    {
+        var (caps, files, bytes) = (0, 0, 0L);
+        foreach (var c in captures)
+            try { recycle(c.Dir); caps++; bytes += c.Size; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or SetupException) { }
+        foreach (var i in sent.Where(Disposable))
+            try { recycle(i.Path); files++; bytes += i.Size; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or SetupException) { }
+        return (caps, files, bytes);
+    }
+
     static readonly string[] TextKinds = [".txt", ".log", ".csv", ".toml", ".ini", ".xml", ".json", ".md"];
 
     // the captures the player ticked go in whole, under captures/<folder>; their text files are scrubbed like the logs

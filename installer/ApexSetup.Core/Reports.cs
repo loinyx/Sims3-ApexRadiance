@@ -53,6 +53,10 @@ public sealed class SentReport
     public string? ReplyBy { get; set; }
     public string? Reply { get; set; }
     public DateTime? ReplyAt { get; set; }
+    public DateTime? SeenAt { get; set; }    // the first label or assignee a developer gave the issue
+    public DateTime? ClosedAt { get; set; }
+    public int Captures { get; set; }
+    public int Logs { get; set; }
     public bool Unread { get; set; }      // the state changed since the player last looked
     public DateTime Checked { get; set; }
 }
@@ -93,14 +97,25 @@ public static class SentReports
     {
         string S(JsonNode? n, string k) { try { return n?[k]?.GetValue<string>() ?? ""; } catch (InvalidOperationException) { return ""; } }
         if (S(issue, "state") == "closed")
-            return (S(issue, "state_reason") switch { "not_planned" => "notplanned", "duplicate" => "duplicate", _ => "fixed" }, null, null, null);
+            return (S(issue, "state_reason") switch { "not_planned" => "notplanned", "duplicate" => "duplicate", _ => "fixed" }, null, null, When(S(issue, "closed_at")));
         var author = S(issue["user"], "login");
         var dev = comments.LastOrDefault(c => S(c, "author_association") is "OWNER" or "MEMBER" or "COLLABORATOR" && S(c?["user"], "login") != author);
         if (dev is not null)
-            return ("answered", S(dev["user"], "login"), Plain(S(dev, "body")), DateTime.TryParse(S(dev, "created_at"), null, System.Globalization.DateTimeStyles.RoundtripKind, out var at) ? at.ToUniversalTime() : null);
+            return ("answered", S(dev["user"], "login"), Plain(S(dev, "body")), When(S(dev, "created_at")));
         var labels = (issue["labels"] as JsonArray ?? []).Select(l => S(l, "name")).Where(n => n is not ("" or "bug" or "report")).ToList();
         var assigned = (issue["assignees"] as JsonArray)?.Count > 0;
         return (labels.Count > 0 || assigned ? "seen" : "sent", null, null, null);
+    }
+
+    static DateTime? When(string s) => DateTime.TryParse(s, null, System.Globalization.DateTimeStyles.RoundtripKind, out var at) ? at.ToUniversalTime() : null;
+
+    // when a developer first labelled or took the issue, from its events
+    public static DateTime? SeenOf(JsonArray events)
+    {
+        foreach (var e in events)
+            try { if (e?["event"]?.GetValue<string>() is "labeled" or "assigned" && When(e["created_at"]?.GetValue<string>() ?? "") is { } at) return at; }
+            catch (InvalidOperationException) { }
+        return null;
     }
 
     // a reply's first words as plain text: no quotes, code, links or markup
@@ -128,7 +143,10 @@ public static class SentReports
                 if (issue is null) continue;
                 var (state, by, reply, at) = Read(issue, comments);
                 r.Checked = DateTime.UtcNow;
+                // (when it was seen: the issue's first label or assignee, read once)
+                if (r.SeenAt is null && state != "sent" && await Get(http, api + "/events?per_page=100", ct) is JsonArray events) r.SeenAt = SeenOf(events);
                 if (state == r.State && reply == r.Reply) continue;
+                if (Finished.Contains(state)) (r.ClosedAt, at) = (at, null);
                 (r.State, r.ReplyBy, r.Reply, r.ReplyAt, r.Unread) = (state, by ?? r.ReplyBy, reply ?? r.Reply, at ?? r.ReplyAt, true);
                 changed = true;
             }
