@@ -171,7 +171,7 @@ public sealed partial class MainWindow
             body.Children.Add(list);
         }
 
-        body.Children.Add(ReportRow());
+        body.Children.Add(ReportTile());
 
         var checks = new StackPanel { Spacing = 4 };
         checks.Children.Add(SectionTitle(T("Checks")));
@@ -212,26 +212,33 @@ public sealed partial class MainWindow
         if (bad > 0 || unread || gone > 0) how.Children.Add(new TextBlock { Text = state, FontSize = 13, Foreground = Res(brush), VerticalAlignment = VerticalAlignment.Center });
         var go = Lucide.Icon("chevron-right", 14, Res("ApexMutedBrush"));
         foreach (var (e, i) in new (FrameworkElement, int)[] { (icon, 0), (name, 1), (how, 2), (go, 3) }) { Grid.SetColumn(e, i); e.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(e); }
-        var b = new Button { Content = g, Padding = new Thickness(0), CornerRadius = new CornerRadius(Design.Radius.Card), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Tone("Card", 0xE6)), BorderBrush = new SolidColorBrush(Pick(0x12FFFFFF, 0x14000000)) };
-        // (its own hover, as every row: the template's would flash the theme's lighter fill first)
-        b.Resources["ButtonBackgroundPointerOver"] = Res("ApexHoverBrush");
-        b.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Tone("Strip"));
-        b.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Pick(0x24FFFFFF, 0x24000000));
+        var b = TileButton(g);
         b.Click += (_, _) => HealthGo(area.ToString());
         AutomationProperties.SetName(b, AreaName(area) + ", " + state);
         AutomationProperties.SetAutomationId(b, "Health" + area);
         return b;
     }
 
+    // a row of Health that opens something as a whole: the areas' tiles, Report a problem
+    Button TileButton(UIElement content)
+    {
+        var b = new Button { Content = content, Padding = new Thickness(0), CornerRadius = new CornerRadius(Design.Radius.Card), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Tone("Card", 0xE6)), BorderBrush = new SolidColorBrush(Pick(0x12FFFFFF, 0x14000000)) };
+        // (its own hover, as every row: the template's would flash the theme's lighter fill first)
+        b.Resources["ButtonBackgroundPointerOver"] = Res("ApexHoverBrush");
+        b.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Tone("Strip"));
+        b.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Pick(0x24FFFFFF, 0x24000000));
+        return b;
+    }
+
     // ---------- the pages ----------
 
-    void HealthHead(StackPanel body, string title, string sub)
+    void HealthHead(StackPanel body, string title, string sub, FrameworkElement? act = null)
     {
         var back = BackButtonTo(T("Health"), () => HealthGo(""), "HealthBack");
         var head = new StackPanel { Spacing = 4 };
         head.Children.Add(back);
-        head.Children.Add(PageHead(title, sub.Length > 0 ? char.ToUpper(sub[0], LangCulture()) + sub[1..] : null));
+        head.Children.Add(PageHead(title, sub.Length > 0 ? char.ToUpper(sub[0], LangCulture()) + sub[1..] : null, act));
         body.Children.Add(head);
         if (NoteStrip() is not { } strip) return;
         strip.Margin = new Thickness(0, -14, 0, -14);

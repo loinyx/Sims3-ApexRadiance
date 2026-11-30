@@ -82,6 +82,29 @@ public static class SendLogs
         items.Where(i => (i.Name.Contains("xcpt", StringComparison.OrdinalIgnoreCase) || i.Name.Contains("Crash", StringComparison.OrdinalIgnoreCase)) && now - i.Written < TimeSpan.FromHours(12))
              .OrderByDescending(i => i.Written).FirstOrDefault();
 
+    // whose code the game stopped in, from Apex's own crash file of the last 12 hours ("Exception C0000005 at 1A2B3C4D Module+0x123"):
+    // "apex", "modernization", or null when it was neither or no such file exists
+    public static string? Culprit(IEnumerable<Item> items, DateTime now)
+    {
+        var crash = items.Where(i => i.Name.EndsWith("ApexRadiance_Crash.txt", StringComparison.OrdinalIgnoreCase) && now - i.Written < TimeSpan.FromHours(12))
+                         .OrderByDescending(i => i.Written).FirstOrDefault();
+        if (crash is null) return null;
+        try { return CulpritOf(File.ReadLines(crash.Path).Take(8)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public static string? CulpritOf(IEnumerable<string> lines)
+    {
+        foreach (var l in lines)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(l, @"^Exception [0-9A-F]+ at [0-9A-F]+ (.+?)\+0x[0-9A-F]+");
+            if (!m.Success) continue;
+            var module = m.Groups[1].Value.ToLowerInvariant();
+            return module is "apexradiance.asi" or "s3ssapex.asi" ? "apex" : module.StartsWith("ts3native", StringComparison.Ordinal) ? "modernization" : null;
+        }
+        return null;
+    }
+
     static readonly string[] TextKinds = [".txt", ".log", ".csv", ".toml", ".ini", ".xml", ".json", ".md"];
 
     // the captures the player ticked go in whole, under captures/<folder>; their text files are scrubbed like the logs

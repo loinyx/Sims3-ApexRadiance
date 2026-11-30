@@ -63,6 +63,10 @@ static class SendLogsTests
             && SentReports.Read(J("{\"state\":\"closed\",\"state_reason\":\"not_planned\"}"), A("[]")).State == "notplanned", "reports: a closed issue is Fixed or Not planned");
         check(SentReports.ApiOf("https://github.com/loinyx/Sims3-ApexRadiance/issues/42") == "https://api.github.com/repos/loinyx/Sims3-ApexRadiance/issues/42"
             && SentReports.ApiOf("https://evil.test/loinyx/x/issues/1") is null, "reports: only a GitHub issue address is read");
+        check(SendLogs.CulpritOf(["Apex Radiance 4.2.0 crash report", "Exception C0000005 at 1A2B3C4D ApexRadiance.asi+0x1F00, reading 00000000"]) == "apex"
+            && SendLogs.CulpritOf(["Exception C0000005 at 0FF00010 ts3native.asi+0x10"]) == "modernization"
+            && SendLogs.CulpritOf(["Exception C0000005 at 00401000 TS3W.exe+0x1000"]) is null
+            && SendLogs.CulpritOf(["Exception C0000005 at 0BAD0000 (private memory)"]) is null, "reports: the crash's module names the mod to send to, or none");
     }
 
     sealed class Fake(Func<HttpRequestMessage, (HttpStatusCode, string)> f) : HttpMessageHandler
