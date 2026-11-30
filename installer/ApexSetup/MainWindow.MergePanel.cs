@@ -466,7 +466,7 @@ public sealed partial class MainWindow
     void WhatItReplaces(MergeRecord merge, string rel, Action<string> say)
     {
         if (_gameIndex is not { } gi) return;
-        var kept = Path.Combine(merge.Dir, Path.GetRelativePath("Mods", rel));
+        var kept = merge.Originals.FirstOrDefault(o => o.Rel.Equals(rel, StringComparison.OrdinalIgnoreCase)) is { } o ? ModMerge.KeptPath(merge, o) : "";
         if (_innerReplaces.TryGetValue(kept, out var known)) { if (known.Length > 0) say(known); return; }
         if (!File.Exists(kept)) return;
         _ = Task.Run(() => DefaultReplacements.Analyze(gi, kept)).ContinueWith(t =>

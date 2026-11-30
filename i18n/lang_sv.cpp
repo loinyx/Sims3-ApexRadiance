@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Varje effekts brytare sitter vid sidans titel, och sidan går att läsa när den är av"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Det som behöver ses över utanför Apex visas i Översikt i stället för på en sida som kommer och går"},
     {"Shaders is out of beta", "Shaders är inte längre i beta"},
+    {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher: originalmoddarna i en sammanslagning ligger direkt i dess säkerhetskopiemapp"},
+    {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1: säkerhetskopior av sammanslagningar utan mappar i mappar"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher: varje sparfil kan ha egen modprofil, egna spelinställningar och egen grafik"},
     {"Apex Launcher: every backup sits in one folder, outside Mods", "Apex Launcher: alla säkerhetskopior ligger i en mapp, utanför Moddar"},
     {"Apex Launcher: merging asks about conflicts and script mods first, so every mod goes in", "Apex Launcher: sammanslagning frågar först om konflikter och skriptmoddar, så alla moddar kommer med"},

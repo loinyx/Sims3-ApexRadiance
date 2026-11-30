@@ -5,6 +5,7 @@ One page per published version of Apex Radiance (`ApexRadiance.asi`, repository
 GitHub release text in a common layout. Unreleased work is described in the feature pages with the status
 "In development"; it gets a page here only when it is published.
 
+- [4.2.1](4.2.1.md): Apex Launcher 2.4.1 keeps a merge's originals right in its backup folder instead of folders inside folders.
 - [4.2.0](4.2.0.md): Apex Launcher 2.4.0 with a save's own experience (mod profile, game options, graphics), every backup in one folder outside Mods and merges in two steps.
 - [4.1.9](4.1.9.md): Apex Launcher 2.3.8 with eight pull requests by Rodney Pantonial: worlds without administrator, mods' per-save data in backups, the restart host's exact save, an instant camera turn and the out-of-process groundwork.
 - [4.1.8](4.1.8.md): Apex Launcher 2.3.7 names what is still open when the game has to be closed; the EA app version's direct start also needs the wininet.dll loader.

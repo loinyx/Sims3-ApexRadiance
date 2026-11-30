@@ -39,7 +39,9 @@ change.
    against the originals), Move originals, Finish (rename into place). Cancel works until the move; after that a
    failure rolls back. Each run writes `logs\merge-<time>.log` in the data folder.
 3. **Where things go.** The originals move to `Backups\<game>\Merges\<name>` ([Data and files](data-and-files.md)),
-   which no `Resource.cfg` reads, with `merge.json` recording the merged file, its SHA-256 and the originals. A merge
+   which no `Resource.cfg` reads, each right in that folder (`a (2).package` when two have one name; `Stored` in
+   `merge.json` names it), with `merge.json` recording the merged file, its SHA-256 and each original's place in Mods. Merges
+   of launchers up to 2.4.0 keep their originals under their places (`<name>\Packages\...`) and are read there. A merge
    that is off lives in `Mods turned off`. A change still waiting names its paths under the game's folder in Backups as
    `@backups\...`. Launchers up to 2.1 kept the originals under `Mods\`, and up to 2.3 in `Merged (Apex Launcher)` next
    to it; each merge moves whole on start, except one with a change still waiting, which is read where it is.
