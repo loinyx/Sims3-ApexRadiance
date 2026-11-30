@@ -2224,5 +2224,6 @@ public static partial class Strings
         ["Leave both out"] = "Beide weglaten",
         ["Leave them all out"] = "Allemaal weglaten",
         ["Only one can count where they overlap."] = "Maar één kan tellen waar ze overlappen.",
+        ["Its own options"] = "Eigen opties",
     };
 }

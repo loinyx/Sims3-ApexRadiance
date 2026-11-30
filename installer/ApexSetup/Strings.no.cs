@@ -2231,5 +2231,6 @@ public static partial class Strings
         ["Leave both out"] = "Utelat begge",
         ["Leave them all out"] = "Utelat alle",
         ["Only one can count where they overlap."] = "Bare én kan gjelde der de overlapper.",
+        ["Its own options"] = "Egne innstillinger",
     };
 }

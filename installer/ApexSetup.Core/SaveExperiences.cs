@@ -11,7 +11,7 @@ public sealed class SaveExperience
     public Dictionary<string, string> Game { get; set; } = new(StringComparer.OrdinalIgnoreCase);     // Options.ini [options] keys
     public Dictionary<string, string> Graphics { get; set; } = new(StringComparer.OrdinalIgnoreCase); // the same file's graphics keys
     public bool Off { get; set; }                            // turned off: kept, but Play leaves the game as it is
-    public bool Empty => ModProfile is null && Game.Count == 0 && Graphics.Count == 0;
+    [System.Text.Json.Serialization.JsonIgnore] public bool Empty => ModProfile is null && Game.Count == 0 && Graphics.Count == 0;
 }
 
 // What Play changed for a save, kept until the game closes (also across a launcher restart) to put the options back

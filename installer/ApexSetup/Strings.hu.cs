@@ -2237,5 +2237,6 @@ public static partial class Strings
         ["Leave both out"] = "Mindkettő kimarad",
         ["Leave them all out"] = "Mind kimarad",
         ["Only one can count where they overlap."] = "Ahol átfedik egymást, csak egy lehet érvényes.",
+        ["Its own options"] = "Saját beállítások",
     };
 }

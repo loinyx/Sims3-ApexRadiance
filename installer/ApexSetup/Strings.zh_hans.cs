@@ -2222,5 +2222,6 @@ public static partial class Strings
         ["Leave both out"] = "两个都不合并",
         ["Leave them all out"] = "全部不合并",
         ["Only one can count where they overlap."] = "重叠处只能有一个生效。",
+        ["Its own options"] = "自己的选项",
     };
 }

@@ -2228,5 +2228,6 @@ public static partial class Strings
         ["Leave both out"] = "Vynechat oba",
         ["Leave them all out"] = "Vynechat všechny",
         ["Only one can count where they overlap."] = "Tam, kde se překrývají, může platit jen jeden.",
+        ["Its own options"] = "Vlastní možnosti",
     };
 }

@@ -2227,5 +2227,6 @@ public static partial class Strings
         ["Leave both out"] = "両方とも含めない",
         ["Leave them all out"] = "すべて含めない",
         ["Only one can count where they overlap."] = "重なる部分で有効にできるのは 1 つだけです。",
+        ["Its own options"] = "独自のオプション",
     };
 }

@@ -2236,5 +2236,6 @@ public static partial class Strings
         ["Leave both out"] = "Να μείνουν και τα δύο έξω",
         ["Leave them all out"] = "Να μείνουν όλα έξω",
         ["Only one can count where they overlap."] = "Μόνο ένα μπορεί να ισχύει όπου επικαλύπτονται.",
+        ["Its own options"] = "Δικές της επιλογές",
     };
 }

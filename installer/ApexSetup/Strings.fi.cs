@@ -2225,5 +2225,6 @@ public static partial class Strings
         ["Leave both out"] = "Jätä molemmat pois",
         ["Leave them all out"] = "Jätä kaikki pois",
         ["Only one can count where they overlap."] = "Vain yksi voi päteä päällekkäisissä kohdissa.",
+        ["Its own options"] = "Omat asetukset",
     };
 }

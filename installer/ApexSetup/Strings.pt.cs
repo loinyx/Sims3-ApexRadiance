@@ -2250,5 +2250,6 @@ public static partial class Strings
         ["Leave both out"] = "Deixar os dois de fora",
         ["Leave them all out"] = "Deixar todos de fora",
         ["Only one can count where they overlap."] = "Só um pode valer onde eles se sobrepõem.",
+        ["Its own options"] = "Opções próprias",
     };
 }

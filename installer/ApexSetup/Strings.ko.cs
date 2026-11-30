@@ -2225,5 +2225,6 @@ public static partial class Strings
         ["Leave both out"] = "둘 다 빼기",
         ["Leave them all out"] = "모두 빼기",
         ["Only one can count where they overlap."] = "겹치는 부분에서는 하나만 적용됩니다.",
+        ["Its own options"] = "고유 옵션",
     };
 }

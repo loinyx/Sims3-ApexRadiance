@@ -2203,5 +2203,6 @@ public static partial class Strings
         ["Leave both out"] = "兩個都不合併",
         ["Leave them all out"] = "全部不合併",
         ["Only one can count where they overlap."] = "重疊處只能有一個生效。",
+        ["Its own options"] = "自己的選項",
     };
 }

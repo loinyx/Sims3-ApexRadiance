@@ -2203,5 +2203,6 @@ public static partial class Strings
         ["Leave both out"] = "ไม่รวมทั้งสอง",
         ["Leave them all out"] = "ไม่รวมทั้งหมด",
         ["Only one can count where they overlap."] = "ในส่วนที่ทับกันใช้ได้เพียงตัวเดียว",
+        ["Its own options"] = "ตัวเลือกของตัวเอง",
     };
 }

@@ -2223,5 +2223,6 @@ public static partial class Strings
         ["Leave both out"] = "Не включать оба",
         ["Leave them all out"] = "Не включать все",
         ["Only one can count where they overlap."] = "Там, где они пересекаются, может действовать только один.",
+        ["Its own options"] = "Свои параметры",
     };
 }

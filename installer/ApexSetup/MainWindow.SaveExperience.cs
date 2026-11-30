@@ -94,13 +94,16 @@ public sealed partial class MainWindow
     static string GameSummary(IReadOnlyDictionary<string, string> o)
     {
         int Days(string k) => int.TryParse(o.GetValueOrDefault(k), out var d) ? d : 0;
+        // (only what the save sets: a key it has no value of is the game's own)
+        bool Has(params string[] keys) => keys.Any(o.ContainsKey);
         var parts = new List<string>();
-        if (!OnIn(o, ["enableaging"])) parts.Add(T("No aging"));
+        if (Has("enableaging") && !OnIn(o, ["enableaging"])) parts.Add(T("No aging"));
         else if (LifeStages.Sum(Days) is > 0 and var life) parts.Add(T("{0}-day lifespan", life));
-        parts.Add(!OnIn(o, ExperienceToggles[1].Keys) ? T("No seasons") : Days("springlength") is > 0 and var season ? T("{0}-day seasons", season) : T("Seasons"));
-        parts.Add(OnIn(o, ExperienceToggles[4].Keys) ? T("Supernaturals on") : T("Supernaturals off"));
-        parts.Add(OnIn(o, ["enablestoryprogression"]) ? T("Story progression on") : T("Story progression off"));
-        return string.Join(" · ", parts);
+        if (Has(ExperienceToggles[1].Keys))
+            parts.Add(!OnIn(o, ExperienceToggles[1].Keys) ? T("No seasons") : Days("springlength") is > 0 and var season ? T("{0}-day seasons", season) : T("Seasons"));
+        if (Has(ExperienceToggles[4].Keys)) parts.Add(OnIn(o, ExperienceToggles[4].Keys) ? T("Supernaturals on") : T("Supernaturals off"));
+        if (Has("enablestoryprogression")) parts.Add(OnIn(o, ["enablestoryprogression"]) ? T("Story progression on") : T("Story progression off"));
+        return parts.Count > 0 ? string.Join(" · ", parts) : T("Its own options");
     }
 
     // what Play says of a changed option: the switch it belongs to, the lifespan, or the rest together
