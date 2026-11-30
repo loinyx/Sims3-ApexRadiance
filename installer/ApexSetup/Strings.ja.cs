@@ -2216,5 +2216,9 @@ public static partial class Strings
         ["Go back to the game's options"] = "ゲームのオプションに戻す",
         ["{0} plays with the game's options"] = "{0} はゲームのオプションを使います",
         ["Off: this save plays with the game's options. Its own stay here for when you turn it back on."] = "オフ: このセーブはゲームのオプションを使います。独自の設定は再びオンにするまでここに残ります。",
+        ["Some files stayed in the old folder"] = "一部のファイルが元のフォルダーに残りました",
+        ["{0} files are in use or already there. They are still in {1}."] = "{0} 個のファイルが使用中か、移動先に既にあります。{1} に残っています。",
+        ["The backups were not moved"] = "バックアップは移動されませんでした",
+        ["Choose a folder outside the Backups folder."] = "バックアップフォルダーの外にあるフォルダーを選んでください。",
     };
 }

@@ -1,0 +1,115 @@
+namespace ApexSetup;
+
+// Everything the launcher keeps aside, in one folder outside the game's Mods: Documents\Apex Launcher\Backups (or the
+// folder chosen in Settings), one folder per game Documents folder, and in it a folder for each kind. Older versions kept
+// these next to the game's own folders: Move takes them over once, and what could not move stays readable where it was.
+public static class Backups
+{
+    public const string SaveBackups = "Save backups", SavesKept = "Saves kept", ModsOff = "Mods turned off", Merges = "Merges",
+        GameSettings = "Game settings", GameCaches = "Game caches";
+
+    // (a launcher on a data folder of its own, a test or a sandbox, keeps them there: never in the player's Documents)
+    static string DefaultRoot => Path.GetFullPath(Paths.LocalAppData).TrimEnd('\\').Equals(Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
+        ? Path.Combine(Scan.PlayerShellFolder("Personal") ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Apex Launcher", "Backups")
+        : Path.Combine(Paths.Data, "Backups");
+
+    static (string For, string Root)? _root; // (by data folder: tests and a sandbox change it)
+    public static string Root => _root is { } r && r.For == Paths.LocalAppData ? r.Root
+        : (_root = (Paths.LocalAppData, LauncherSettings.Load().BackupsDir is { Length: > 0 } d ? d : DefaultRoot)).Value.Root;
+    public static bool Chosen => LauncherSettings.Load().BackupsDir is { Length: > 0 };
+    public static void Reload() => _root = null;
+
+    // the game's folder in it: "The Sims 3", with the parent's name when it is not the usual Electronic Arts
+    public static string Of(string docs)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(docs));
+        var parent = Path.GetFileName(Path.GetDirectoryName(full)) ?? "";
+        var name = Path.GetFileName(full) + (parent.Equals("Electronic Arts", StringComparison.OrdinalIgnoreCase) || parent.Length == 0 ? "" : $" ({parent})");
+        var dir = Path.Combine(Root, name);
+        lock (Known) Known[dir] = full;
+        return dir;
+    }
+    public static string Of(string docs, string kind) => Path.Combine(Of(docs), kind);
+
+    // the Documents folder whose folder this is (a mod turned off is found from its path alone)
+    static readonly Dictionary<string, string> Known = new(StringComparer.OrdinalIgnoreCase);
+    public static string? DocsOf(string path)
+    {
+        var p = Path.GetFullPath(path);
+        lock (Known)
+            foreach (var (dir, docs) in Known)
+                if (p.StartsWith(dir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return docs;
+        return null;
+    }
+
+    // the folders older versions used, and where each goes now (merges move whole, in ModMerge)
+    public static List<(string From, string To)> OldPlaces(string docs) =>
+    [
+        (Path.Combine(docs, "Saves backups (Apex Launcher)"), Of(docs, SaveBackups)),
+        (Path.Combine(docs, "Saves kept (Apex Launcher)"), Of(docs, SavesKept)),
+        (Path.Combine(docs, "Mods", "Disabled (Apex Launcher)"), Of(docs, ModsOff)),
+        (Path.Combine(docs, "Apex Radiance", "game settings"), Of(docs, GameSettings)),
+    ];
+
+    // Moves what older versions kept into the Backups folder, file by file (a file of the same name there is never replaced:
+    // that one stays). Nothing is deleted. Returns the files that stay where they were.
+    public static List<string> Move(string docs, Func<string, bool>? skip = null)
+    {
+        var left = new List<string>();
+        foreach (var (from, to) in OldPlaces(docs))
+        {
+            if (!Directory.Exists(from)) continue;
+            // (the save backups moved to a folder of the player's own choice stay there)
+            if (from.EndsWith("Saves backups (Apex Launcher)", StringComparison.Ordinal) && BackupChoices.Load().FolderOf(docs) is not null) continue;
+            left.AddRange(MoveTree(from, to, skip));
+        }
+        var caches = Path.Combine(Paths.Data, "cache-backup");
+        if (Directory.Exists(caches)) left.AddRange(MoveTree(caches, Path.Combine(Root, GameCaches), skip));
+        return left;
+    }
+
+    internal static List<string> MoveTree(string from, string to, Func<string, bool>? skip = null)
+    {
+        var left = new List<string>();
+        // the whole folder at once when it can (same drive, nothing there yet)
+        if (!Directory.Exists(to) && skip is null)
+        {
+            try { Directory.CreateDirectory(Path.GetDirectoryName(to)!); Fs.Retry(() => Directory.Move(from, to)); return left; }
+            catch (IOException) { } // (another drive, or a file held open: file by file)
+            catch (UnauthorizedAccessException) { }
+        }
+        foreach (var f in Directory.EnumerateFiles(from, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 }).ToList())
+        {
+            var there = Path.Combine(to, Path.GetRelativePath(from, f));
+            if (File.Exists(there) || skip?.Invoke(f) == true) { left.Add(f); continue; }
+            try { Directory.CreateDirectory(Path.GetDirectoryName(there)!); Fs.Retry(() => File.Move(f, there)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); left.Add(f); }
+        }
+        // the folders it emptied
+        foreach (var d in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length).Append(from))
+            try { if (!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        return left;
+    }
+
+    // the whole Backups folder to another one chosen by the player, file by file; returns the files that stayed
+    public static List<string> MoveRoot(string to, IEnumerable<string> games)
+    {
+        Engine.CheckWritable();
+        var (from, there) = (Path.TrimEndingDirectorySeparator(Path.GetFullPath(Root)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(to)));
+        bool Under(string a, string b) => (a + Path.DirectorySeparatorChar).StartsWith(b + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        if (Under(there, from) || Under(from, there)) throw new SetupException("Choose a folder outside the Backups folder.");
+        foreach (var docs in games)
+            foreach (var game in new[] { Path.Combine(docs, "Saves"), Path.Combine(docs, "Mods") })
+                if (Under(there, Path.GetFullPath(game))) throw new SetupException("Choose a folder the game does not use.");
+        var left = new List<string>();
+        Directory.CreateDirectory(there);
+        if (Directory.Exists(from))
+            foreach (var d in Directory.GetDirectories(from)) left.AddRange(MoveTree(d, Path.Combine(there, Path.GetFileName(d))));
+        var s = LauncherSettings.Load();
+        s.BackupsDir = there.Equals(Path.GetFullPath(DefaultRoot), StringComparison.OrdinalIgnoreCase) ? null : there;
+        s.Save();
+        Reload();
+        lock (Known) Known.Clear();
+        return left;
+    }
+}

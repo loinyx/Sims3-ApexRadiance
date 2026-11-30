@@ -300,9 +300,9 @@ public static class SaveBackups
             foreach (var game in new[] { Path.Combine(docs, "Saves"), Path.Combine(docs, "Mods") })
                 if ((to + Path.DirectorySeparatorChar).StartsWith(Path.GetFullPath(game) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new SetupException("Choose a folder the game does not use.");
             if (BackupChoices.Sure().Others(docs).Any(f => f.Equals(to, StringComparison.OrdinalIgnoreCase))) throw new SetupException("Another game already keeps its backups in this folder. Choose another folder.");
-            // (nor another game's own folder, which has no choice of its own to be found by)
-            if (Path.GetFileName(to).Equals(Path.GetFileName(Saves.OwnBackupDir(docs)), StringComparison.OrdinalIgnoreCase) && !to.Equals(Path.GetFullPath(Saves.OwnBackupDir(docs)), StringComparison.OrdinalIgnoreCase)
-                && Directory.Exists(Path.Combine(Path.GetDirectoryName(to)!, "Saves"))) throw new SetupException("Another game already keeps its backups in this folder. Choose another folder.");
+            // (nor another game's own folder in Backups, which has no choice of its own to be found by)
+            if ((to + Path.DirectorySeparatorChar).StartsWith(Path.GetFullPath(Backups.Root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                && !to.Equals(Path.GetFullPath(Saves.OwnBackupDir(docs)), StringComparison.OrdinalIgnoreCase)) throw new SetupException("Another game already keeps its backups in this folder. Choose another folder.");
             var reach = Directory.Exists(from);
             if (!reach && !leave && BackupChoices.Load().FolderOf(docs) is not null) throw new SetupException("The backup folder isn't available: {0}", from);
             var zips = SaveCopies.ZipFiles(docs).Select(z => z.Path).ToList();
@@ -351,7 +351,7 @@ public static class SaveBackups
     {
         Engine.CheckDry();
         // (the save as it is takes mods' data along; the game's previous version is older than that data)
-        if (p.Kind == CopyKind.Now) { SaveCopies.Zip(p.Path, to, null, overwrite: true, companions: SaveCompanions.Files(Path.GetDirectoryName(Path.GetDirectoryName(p.Path)!)!, Path.GetFileNameWithoutExtension(p.Path))); return; }
+        if (p.Kind == CopyKind.Now) { SaveCopies.Zip(p.Path, to, null, overwrite: true, companions: SaveCompanions.Files(SaveCopies.DocsOfSave(p.Path), Path.GetFileNameWithoutExtension(p.Path))); return; }
         if (p.Kind != CopyKind.Launcher) { SaveCopies.Zip(p.Path, to, null, overwrite: true); return; }
         if (Path.GetFullPath(to).Equals(Path.GetFullPath(p.Path), StringComparison.OrdinalIgnoreCase)) return;
         var part = to + ".part";

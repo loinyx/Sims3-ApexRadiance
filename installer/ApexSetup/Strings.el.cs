@@ -2225,5 +2225,9 @@ public static partial class Strings
         ["Go back to the game's options"] = "Επιστροφή στις επιλογές του παιχνιδιού",
         ["{0} plays with the game's options"] = "Η {0} χρησιμοποιεί τις επιλογές του παιχνιδιού",
         ["Off: this save plays with the game's options. Its own stay here for when you turn it back on."] = "Ανενεργή: αυτή η αποθήκευση χρησιμοποιεί τις επιλογές του παιχνιδιού. Οι δικές της μένουν εδώ για όταν την ενεργοποιήσετε ξανά.",
+        ["Some files stayed in the old folder"] = "Κάποια αρχεία έμειναν στον παλιό φάκελο",
+        ["{0} files are in use or already there. They are still in {1}."] = "{0} αρχεία είναι σε χρήση ή υπάρχουν ήδη εκεί. Παραμένουν στο {1}.",
+        ["The backups were not moved"] = "Τα αντίγραφα ασφαλείας δεν μετακινήθηκαν",
+        ["Choose a folder outside the Backups folder."] = "Επιλέξτε φάκελο έξω από τον φάκελο αντιγράφων ασφαλείας.",
     };
 }

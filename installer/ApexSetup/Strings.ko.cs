@@ -2214,5 +2214,9 @@ public static partial class Strings
         ["Go back to the game's options"] = "게임 옵션으로 되돌리기",
         ["{0} plays with the game's options"] = "{0}은(는) 게임 옵션을 사용합니다",
         ["Off: this save plays with the game's options. Its own stay here for when you turn it back on."] = "꺼짐: 이 저장 파일은 게임 옵션을 사용합니다. 고유 설정은 다시 켤 때까지 여기에 남아 있습니다.",
+        ["Some files stayed in the old folder"] = "일부 파일이 이전 폴더에 남았습니다",
+        ["{0} files are in use or already there. They are still in {1}."] = "파일 {0}개가 사용 중이거나 이미 있습니다. {1}에 그대로 있습니다.",
+        ["The backups were not moved"] = "백업을 옮기지 못했습니다",
+        ["Choose a folder outside the Backups folder."] = "백업 폴더 밖의 폴더를 선택하세요.",
     };
 }

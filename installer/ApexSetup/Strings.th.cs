@@ -2192,5 +2192,9 @@ public static partial class Strings
         ["Go back to the game's options"] = "กลับไปใช้ตัวเลือกของเกม",
         ["{0} plays with the game's options"] = "{0} ใช้ตัวเลือกของเกม",
         ["Off: this save plays with the game's options. Its own stay here for when you turn it back on."] = "ปิดอยู่: เซฟนี้ใช้ตัวเลือกของเกม ค่าของเซฟเองจะเก็บไว้ที่นี่จนกว่าคุณจะเปิดอีกครั้ง",
+        ["Some files stayed in the old folder"] = "บางไฟล์ยังอยู่ในโฟลเดอร์เดิม",
+        ["{0} files are in use or already there. They are still in {1}."] = "มี {0} ไฟล์ที่กำลังใช้งานหรือมีอยู่แล้ว ไฟล์เหล่านี้ยังอยู่ใน {1}",
+        ["The backups were not moved"] = "ไม่ได้ย้ายข้อมูลสำรอง",
+        ["Choose a folder outside the Backups folder."] = "เลือกโฟลเดอร์ที่อยู่นอกโฟลเดอร์ข้อมูลสำรอง",
     };
 }

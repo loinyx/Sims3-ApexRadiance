@@ -18,7 +18,8 @@ public sealed record ModFile(string Path, string Rel, long Size, ModKind Kind, b
 public static class Mods
 {
     public const string DisabledName = "Disabled (Apex Launcher)";
-    public static string Disabled(string docs) => Path.Combine(docs, "Mods", DisabledName);
+    public static string Disabled(string docs) => Backups.Of(docs, Backups.ModsOff);
+    static string OldDisabled(string docs) => Path.Combine(docs, "Mods", DisabledName); // (before 4.2: inside Mods)
 
     // resource types that say what a package is, read from its index (checked on a player's 80 mods)
     const uint S3sa = 0x073FAA07, Casp = 0x034AEECB, Objd = 0x319E4F1D, Objk = 0x02DC343F, Ftpt = 0xD382BF57, Lite = 0x03B4C61D,
@@ -33,16 +34,20 @@ public static class Mods
     {
         var list = new List<ModFile>();
         var mods = Path.Combine(docs, "Mods");
-        var off = Disabled(docs);
+        var (off, oldOff) = (Disabled(docs), OldDisabled(docs));
         var managed = Manifest.Load(g.Bin).Files.Select(f => Path.IsPathRooted(f.Path) ? f.Path : Path.Combine(g.Bin, f.Path))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (Directory.Exists(mods))
             foreach (var p in Files(mods, "*.package").Where(p => !ModMerge.Keeps(docs, p)))
             {
-                var isOff = p.StartsWith(off + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-                var rel = Path.Combine("Mods", Path.GetRelativePath(isOff ? off : mods, p));
+                // (one an older launcher turned off and that could not move to Backups yet)
+                var isOff = p.StartsWith(oldOff + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+                var rel = Path.Combine("Mods", Path.GetRelativePath(isOff ? oldOff : mods, p));
                 list.Add(new ModFile(p, rel, Size(p), kinds ? KindOf(p) : ModKind.Package, !isOff, managed.Contains(p)));
             }
+        if (Directory.Exists(off))
+            foreach (var p in Files(off, "*.package"))
+                list.Add(new ModFile(p, Path.Combine("Mods", Path.GetRelativePath(off, p)), Size(p), kinds ? KindOf(p) : ModKind.Package, false, managed.Contains(p)));
         foreach (var p in new[] { g.Bin, Path.Combine(g.Bin, "scripts"), Path.Combine(g.Bin, "plugins") }.Where(Directory.Exists)
                      .SelectMany(d => Directory.EnumerateFiles(d, "*.asi")))
             list.Add(new ModFile(p, Path.GetRelativePath(g.Root, p), Size(p), ModKind.Asi, true, true));
@@ -95,9 +100,6 @@ public static class Mods
         Engine.CheckWritable(); // (dry run, or the game running: the game holds its packages open)
         if (m.Enabled == on) return m.Path;
         var under = Path.GetRelativePath("Mods", m.Rel);
-        // (a Resource.cfg that also reads the switched-off folder would keep loading the mod: said, not pretended)
-        if (!on && ModLibrary.LoadedBy(docs) is { } loaded && loaded(Path.Combine(DisabledName, under)))
-            throw new SetupException(@"Mods\Resource.cfg also loads the folder for switched-off mods, so the game would still load it. Narrow Resource.cfg's PackedFile lines first.");
         var target = Free(Path.Combine(on ? Path.Combine(docs, "Mods") : Disabled(docs), under));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         Fs.Retry(() => File.Move(m.Path, target)); // (an antivirus or OneDrive scan holds a file a moment)

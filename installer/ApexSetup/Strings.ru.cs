@@ -2212,5 +2212,9 @@ public static partial class Strings
         ["Go back to the game's options"] = "Вернуться к параметрам игры",
         ["{0} plays with the game's options"] = "{0} использует параметры игры",
         ["Off: this save plays with the game's options. Its own stay here for when you turn it back on."] = "Выключено: это сохранение использует параметры игры. Его собственные сохранятся здесь, пока вы их снова не включите.",
+        ["Some files stayed in the old folder"] = "Некоторые файлы остались в старой папке",
+        ["{0} files are in use or already there. They are still in {1}."] = "Файлов используется или уже есть там: {0}. Они по-прежнему в {1}.",
+        ["The backups were not moved"] = "Резервные копии не перемещены",
+        ["Choose a folder outside the Backups folder."] = "Выберите папку вне папки резервных копий.",
     };
 }

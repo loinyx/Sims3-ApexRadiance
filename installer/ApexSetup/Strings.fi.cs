@@ -2214,5 +2214,9 @@ public static partial class Strings
         ["Go back to the game's options"] = "Palaa pelin asetuksiin",
         ["{0} plays with the game's options"] = "{0} käyttää pelin asetuksia",
         ["Off: this save plays with the game's options. Its own stay here for when you turn it back on."] = "Pois päältä: tämä tallennus käyttää pelin asetuksia. Sen omat säilyvät täällä, kun otat sen taas käyttöön.",
+        ["Some files stayed in the old folder"] = "Osa tiedostoista jäi vanhaan kansioon",
+        ["{0} files are in use or already there. They are still in {1}."] = "{0} tiedostoa on käytössä tai jo siellä. Ne ovat yhä kansiossa {1}.",
+        ["The backups were not moved"] = "Varmuuskopioita ei siirretty",
+        ["Choose a folder outside the Backups folder."] = "Valitse kansio varmuuskopiokansion ulkopuolelta.",
     };
 }

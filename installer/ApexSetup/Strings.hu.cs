@@ -2226,5 +2226,9 @@ public static partial class Strings
         ["Go back to the game's options"] = "Vissza a játék beállításaihoz",
         ["{0} plays with the game's options"] = "{0} a játék beállításait használja",
         ["Off: this save plays with the game's options. Its own stay here for when you turn it back on."] = "Kikapcsolva: ez a mentés a játék beállításait használja. A sajátjai itt maradnak, amíg újra be nem kapcsolod.",
+        ["Some files stayed in the old folder"] = "Néhány fájl a régi mappában maradt",
+        ["{0} files are in use or already there. They are still in {1}."] = "{0} fájl használatban van vagy már ott van. Továbbra is itt vannak: {1}.",
+        ["The backups were not moved"] = "A biztonsági mentések nem kerültek át",
+        ["Choose a folder outside the Backups folder."] = "Válassz a biztonsági mentések mappáján kívüli mappát.",
     };
 }

@@ -2222,5 +2222,9 @@ public static partial class Strings
         ["Go back to the game's options"] = "Gå tillbaka till spelets inställningar",
         ["{0} plays with the game's options"] = "{0} använder spelets inställningar",
         ["Off: this save plays with the game's options. Its own stay here for when you turn it back on."] = "Av: den här sparfilen använder spelets inställningar. Dess egna sparas här tills du slår på den igen.",
+        ["Some files stayed in the old folder"] = "Några filer blev kvar i den gamla mappen",
+        ["{0} files are in use or already there. They are still in {1}."] = "{0} filer används eller finns redan där. De ligger kvar i {1}.",
+        ["The backups were not moved"] = "Säkerhetskopiorna flyttades inte",
+        ["Choose a folder outside the Backups folder."] = "Välj en mapp utanför mappen med säkerhetskopior.",
     };
 }

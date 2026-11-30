@@ -105,7 +105,8 @@ public sealed class MergePending
 public static partial class ModMerge
 {
     public const string FolderName = "Merged (Apex Launcher)";
-    public static string Folder(string docs) => Path.Combine(docs, FolderName);
+    public static string Folder(string docs) => Backups.Of(docs, Backups.Merges);
+    static string DocsFolder(string docs) => Path.Combine(docs, FolderName); // (2.2 to 4.1: next to Mods)
 
     // the name offered for a new merge in a folder of Mods: this one, or it with the first number no file or merge there has
     public static string FreeName(string docs, string folderRel, string name)
@@ -116,9 +117,8 @@ public static partial class ModMerge
         for (var i = 2; ; i++) if (!Taken($"{name} {i}")) return $"{name} {i}";
     }
     static string OldFolder(string docs) => Path.Combine(docs, "Mods", FolderName); // (where 2.1 and older kept them)
-    public const string ShownFolder = "The Sims 3\\" + FolderName;
     // an original kept by a merge, not one of the player's mods now
-    public static bool Keeps(string docs, string path) => new[] { Folder(docs), OldFolder(docs) }
+    public static bool Keeps(string docs, string path) => Places(docs)
         .Any(d => Path.GetFullPath(path).StartsWith(Path.GetFullPath(d) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
     public const long MaxBytes = int.MaxValue; // (the game is 32-bit and the index offsets are 32-bit)
     const int MaxEntries = 200_000;
@@ -738,9 +738,9 @@ public static partial class ModMerge
             var started = System.Diagnostics.Process.GetCurrentProcess().StartTime;
             // (a merge still waiting for its file keeps its temporary files, and so does a change that could not be undone yet)
             var waiting = Records(docs).Where(r => !Present(docs, r)).SelectMany(r => new[] { Path.Combine(Path.GetDirectoryName(Path.Combine(docs, r.Merged))!, r.Name + ".package.tmp-"), Path.Combine(docs, r.Merged) + ".tmp-" })
-                .Concat(Records(docs).Where(r => r.Pending is not null).SelectMany(r => r.Pending!.Moves.SelectMany(m => new[] { m.From, m.To }).Append(r.Pending.Tmp ?? "").Where(x => x.Length > 0).Select(x => Path.GetFullPath(Path.Combine(docs, x))))).ToList();
-            if (Directory.Exists(mods))
-                foreach (var t in Directory.EnumerateFiles(mods, "*.package.tmp-*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }).ToList())
+                .Concat(Records(docs).Where(r => r.Pending is not null).SelectMany(r => r.Pending!.Moves.SelectMany(m => new[] { m.From, m.To }).Append(r.Pending.Tmp ?? "").Where(x => x.Length > 0).Select(x => PendingFull(docs, x)))).ToList();
+            foreach (var dir in new[] { mods, Mods.Disabled(docs) }.Where(Directory.Exists))
+                foreach (var t in Directory.EnumerateFiles(dir, "*.package.tmp-*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }).ToList())
                     if (File.GetLastWriteTime(t) < started && !waiting.Any(w => t.StartsWith(w, StringComparison.OrdinalIgnoreCase)))
                         Fs.Retry(() => File.Delete(t));
         }
@@ -750,26 +750,38 @@ public static partial class ModMerge
         Forget(docs);
     }
 
-    // the merges an older launcher kept inside Mods go next to it, where no Resource.cfg loads them; one that can't (a file in
-    // use, a Mods folder on another drive) stays and is still read from there
+    // a path a waiting change names: under the game's Documents, or under its folder in Backups ("@backups\...")
+    const string InBackups = "@backups";
+    static string PendingRel(string docs, string full) =>
+        Path.GetFullPath(full).StartsWith(Path.GetFullPath(Backups.Of(docs)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            ? Path.Combine(InBackups, Path.GetRelativePath(Backups.Of(docs), full)) : Path.GetRelativePath(docs, full);
+    static string PendingFull(string docs, string rel) =>
+        rel.StartsWith(InBackups + Path.DirectorySeparatorChar, StringComparison.Ordinal) ? Path.GetFullPath(Path.Combine(Backups.Of(docs), rel[(InBackups.Length + 1)..]))
+            : Path.GetFullPath(Path.Combine(docs, rel));
+
+    // every folder merges are kept in: Backups, then where older launchers kept them
+    static string[] Places(string docs) => [Folder(docs), DocsFolder(docs), OldFolder(docs)];
+
+    // the merges an older launcher kept go to Backups, each whole (one with a change still waiting stays until it is undone);
+    // one that can't (a file in use, another drive) stays and is still read from there
     static void MoveOut(string docs)
     {
-        var old = OldFolder(docs);
-        if (!Directory.Exists(old)) return;
-        try
-        {
-            Directory.CreateDirectory(Folder(docs));
-            foreach (var d in Directory.GetDirectories(old))
-                try
-                {
-                    var to = Path.Combine(Folder(docs), Path.GetFileName(d));
-                    if (!Directory.Exists(to)) Directory.Move(d, to); // (no waiting: across drives it never works, and the next start tries again)
-                }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
-            foreach (var d in new[] { old, Folder(docs) })
-                if (!Directory.EnumerateFileSystemEntries(d).Any()) Fs.Retry(() => Directory.Delete(d));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+        foreach (var old in new[] { DocsFolder(docs), OldFolder(docs) }.Where(Directory.Exists))
+            try
+            {
+                Directory.CreateDirectory(Folder(docs));
+                foreach (var d in Directory.GetDirectories(old))
+                    try
+                    {
+                        var to = Path.Combine(Folder(docs), Path.GetFileName(d));
+                        var json = Path.Combine(d, "merge.json");
+                        if (Directory.Exists(to) || File.Exists(json) && File.ReadAllText(json).Contains("\"Moves\"")) continue;
+                        Directory.Move(d, to); // (no waiting: across drives it never works, and the next start tries again)
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+                if (!Directory.EnumerateFileSystemEntries(old).Any()) Fs.Retry(() => Directory.Delete(old));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
         Forget(docs);
     }
 
@@ -807,7 +819,7 @@ public static partial class ModMerge
             if (_records.TryGetValue(docs, out var l)) return l;
             l = new();
             var read = true;
-            foreach (var folder in new[] { Folder(docs), OldFolder(docs) }.Where(Directory.Exists))
+            foreach (var folder in Places(docs).Where(Directory.Exists))
                 foreach (var d in Directory.EnumerateDirectories(folder))
                     try
                     {
@@ -839,7 +851,7 @@ public static partial class ModMerge
         var p = Path.GetFullPath(m.Path);
         if (p.EndsWith(Path.DirectorySeparatorChar + m.Rel, StringComparison.OrdinalIgnoreCase)) return p[..^(m.Rel.Length + 1)];
         var off = Path.DirectorySeparatorChar + Path.Combine("Mods", Mods.DisabledName, UnderMods(m.Rel));
-        return p.EndsWith(off, StringComparison.OrdinalIgnoreCase) ? p[..^off.Length] : null;
+        return p.EndsWith(off, StringComparison.OrdinalIgnoreCase) ? p[..^off.Length] : Backups.DocsOf(p);
     }
 
     public static MergeRecord? Info(string docs, ModFile m) => Records(docs).FirstOrDefault(r => r.Merged.Equals(m.Rel, StringComparison.OrdinalIgnoreCase));

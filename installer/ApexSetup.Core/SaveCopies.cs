@@ -19,7 +19,9 @@ public static class SaveCopies
 {
     public const string BeforeClean = "before-clean", BeforeRestore = "before-restore"; // a zip's Note
     public const string StoredName = "Saves kept (Apex Launcher)";
-    public static string StoredDir(string docs) => Path.Combine(docs, StoredName);
+    public static string StoredDir(string docs) => Backups.Of(docs, Backups.SavesKept);
+    // the Documents folder of a save in the game's Saves or kept out of it
+    public static string DocsOfSave(string dir) => Backups.DocsOf(dir) ?? Path.GetDirectoryName(Path.GetDirectoryName(dir)!)!;
     static string SavesDir(string docs) => Path.Combine(docs, "Saves");
     // (folders on their way in or out wait inside the saves folder: the same drive as the saves, whatever the folder links
     // to. Every listing here and in Apex takes only *.sims3 folders; unverified that the game does the same, though it
@@ -599,10 +601,10 @@ public static class SaveCopies
         lock (Gate)
         {
             Recycle(s.Dir);
-            Companions(() => SaveCompanions.Delete(Path.GetDirectoryName(Path.GetDirectoryName(s.Dir)!)!, s.Name));
+            Companions(() => SaveCompanions.Delete(DocsOfSave(s.Dir), s.Name));
             // (out of the game nothing shows the game's previous version alone, and it would hold the name: it goes too)
             var kept = Path.GetDirectoryName(s.Dir)!;
-            if (Path.GetFileName(kept) != StoredName) return;
+            if (Path.GetFileName(kept) is not (StoredName or Backups.SavesKept)) return;
             if (Directory.Exists(s.Dir + ".backup")) Recycle(s.Dir + ".backup");
             DropEmpty(kept);
         }

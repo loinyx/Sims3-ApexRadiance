@@ -1421,6 +1421,27 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
                     "a save's experience: Play writes its options, closing the game puts the earlier ones back, the file's line ends kept");
                 SaveExperiences.Set("Rugabaixa.sims3", new SaveExperience());
                 Check(!SaveExperiences.Load().Saves.ContainsKey("Rugabaixa.sims3"), "an emptied experience is removed");
+                // what older launchers kept next to the game's folders moves to Backups; a file already there is never replaced
+                var bdocs = Path.Combine(xp, "Electronic Arts", "The Sims 3");
+                void Put(string rel, string text) { var f = Path.Combine(bdocs, rel); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, text); }
+                Put(@"Saves backups (Apex Launcher)\Family 1.zip", "zip");
+                Put(@"Mods\Disabled (Apex Launcher)\Packages\Off.package", "off");
+                Put(@"Saves kept (Apex Launcher)\Kept.sims3\Meta.data", "kept");
+                Put(@"Apex Radiance\game settings\Options.ini", "first");
+                var clash = Path.Combine(Backups.Of(bdocs, Backups.GameSettings), "Options.ini");
+                Directory.CreateDirectory(Path.GetDirectoryName(clash)!);
+                File.WriteAllText(clash, "already");
+                var bleft = Backups.Move(bdocs);
+                var list = Mods.List(new Game(xp, xp, "TS3.exe", Edition.EA, "1.69"), bdocs, kinds: false);
+                Check(Backups.Of(bdocs) == Path.Combine(Paths.Data, "Backups", "The Sims 3")
+                      && File.ReadAllText(Path.Combine(Backups.Of(bdocs, Backups.SaveBackups), "Family 1.zip")) == "zip"
+                      && File.Exists(Path.Combine(Backups.Of(bdocs, Backups.ModsOff), "Packages", "Off.package"))
+                      && File.Exists(Path.Combine(Backups.Of(bdocs, Backups.SavesKept), "Kept.sims3", "Meta.data"))
+                      && File.ReadAllText(clash) == "already" && bleft.Count == 1 && File.ReadAllText(bleft[0]) == "first"
+                      && !Directory.Exists(Path.Combine(bdocs, "Mods", "Disabled (Apex Launcher)")) && !Directory.Exists(Path.Combine(bdocs, "Saves backups (Apex Launcher)"))
+                      && list.Single(m => m.Name == "Off.package") is { Enabled: false } off && off.Rel == Path.Combine("Mods", "Packages", "Off.package")
+                      && SaveCopies.DocsOfSave(Path.Combine(SaveCopies.StoredDir(bdocs), "Kept.sims3")) == Path.GetFullPath(bdocs),
+                    "backups: older folders move to one Backups folder per game, a file already there stays, a mod moved there is still off");
             }
             finally { Paths.LocalAppData = keepData; Directory.Delete(xp, true); }
         }

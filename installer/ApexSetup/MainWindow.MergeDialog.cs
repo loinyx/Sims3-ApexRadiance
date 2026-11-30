@@ -100,7 +100,7 @@ public sealed partial class MainWindow
         partsRow.Visibility = Visibility.Collapsed;
 
         var body = new StackPanel { Spacing = 16, Width = 560 };
-        foreach (var e in new UIElement[] { box, status, notices, order, leftOut, scriptHost, partsRow, Muted(T("The originals are kept in {0}. Split puts them back as they were.", ModMerge.ShownFolder)) }) body.Children.Add(e);
+        foreach (var e in new UIElement[] { box, status, notices, order, leftOut, scriptHost, partsRow, Muted(T("The originals are kept in {0}. Split puts them back as they were.", ModMerge.Folder(Docs))) }) body.Children.Add(e);
         d.Content = new ScrollViewer { Content = body, MaxHeight = Math.Clamp(Content.XamlRoot.Size.Height - 220, 300, 640), Margin = new Thickness(0, 0, -14, 0), Padding = new Thickness(0, 0, 14, 0) };
 
         // ---- the plan, off the window's thread, a moment after the last change ----

@@ -2213,5 +2213,9 @@ public static partial class Strings
         ["Go back to the game's options"] = "Terug naar de opties van de game",
         ["{0} plays with the game's options"] = "{0} gebruikt de opties van de game",
         ["Off: this save plays with the game's options. Its own stay here for when you turn it back on."] = "Uit: dit spel gebruikt de opties van de game. De eigen opties blijven bewaard voor als je het weer aanzet.",
+        ["Some files stayed in the old folder"] = "Sommige bestanden zijn in de oude map gebleven",
+        ["{0} files are in use or already there. They are still in {1}."] = "{0} bestanden zijn in gebruik of staan er al. Ze staan nog in {1}.",
+        ["The backups were not moved"] = "De back-ups zijn niet verplaatst",
+        ["Choose a folder outside the Backups folder."] = "Kies een map buiten de back-upmap.",
     };
 }

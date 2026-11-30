@@ -235,7 +235,7 @@ public static partial class ModMerge
     // Files: the originals still kept, as paths in Dir
     public sealed record Orphan(string Name, string Dir, IReadOnlyList<string> Files);
 
-    static IEnumerable<string> Stores(string docs) => new[] { Folder(docs), OldFolder(docs) }.Where(Directory.Exists).SelectMany(Directory.EnumerateDirectories);
+    static IEnumerable<string> Stores(string docs) => Places(docs).Where(Directory.Exists).SelectMany(Directory.EnumerateDirectories);
 
     static bool Present(string docs, MergeRecord r) => File.Exists(Path.Combine(docs, r.Merged)) || File.Exists(Path.Combine(Mods.Disabled(docs), UnderMods(r.Merged)))
         || Records(docs).Any(x => x.Dir != r.Dir && x.Originals.Any(o => o.Rel.Equals(r.Merged, StringComparison.OrdinalIgnoreCase) && o.Sha256 == r.Sha256)); // (a merge inside another merge)

@@ -768,6 +768,21 @@ public sealed partial class MainWindow
 
     // ---------- Settings ----------
 
+    // Settings' Backups: everything the launcher keeps aside, to another folder
+    async Task MoveBackupsRoot()
+    {
+        if (await new Microsoft.Windows.Storage.Pickers.FolderPicker(AppWindow.Id).PickSingleFolderAsync() is not { } f) return;
+        var games = _games.Select(x => Scan.DocumentsFor(x.Game)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        try
+        {
+            var left = await Task.Run(() => Backups.MoveRoot(Path.Combine(f.Path, "Apex Launcher backups"), games));
+            _settings.BackupsDir = LauncherSettings.Load().BackupsDir; // (Settings saves its own copy later)
+            if (left.Count > 0) await Message(T("Some files stayed in the old folder"), T("{0} files are in use or already there. They are still in {1}.", left.Count, Path.GetDirectoryName(left[0]) ?? ""));
+        }
+        catch (Exception e) { App.Log(e); await Message(T("The backups were not moved"), ErrorText(e)); }
+        BuildSettings();
+    }
+
     void BuildSettings()
     {
         var host = ScreenSettings;
@@ -828,6 +843,9 @@ public sealed partial class MainWindow
         change = Button(T("Change"), () => OnLanguage(change!, new RoutedEventArgs()));
         host.Children.Add(Row("languages", T("Language"), Languages.First(l => l.Code == Lang).Name, change));
         host.Children.Add(Row("folder", T("Game folder"), _game?.Root ?? T("No game chosen"), Id(Button(T("Change"), () => Show(GameStep)), "SettingsGame")));
+        var backups = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2,
+            Children = { Button(T("Open"), () => OpenFolder(Backups.Root)), Id(Button(T("Change"), () => Safe(MoveBackupsRoot())), "SettingsBackups") } };
+        host.Children.Add(Row("archive", T("Backups"), Backups.Root, backups));
         host.Children.Add(Row("file-down", T("Logs"), T("Attach them when you ask for help"), Button(T("Open log folder"), () => OpenFolder(App.LogDir))));
         host.Children.Add(Row("wrench", T("Repair or remove"), T("Repair the game, remove a component or go back to a restore point"), Id(Button(T("Open"), () => Show(Manage)), "SettingsManage")));
         host.Children.Add(InstallModeRow());

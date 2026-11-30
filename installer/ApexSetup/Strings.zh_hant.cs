@@ -2192,5 +2192,9 @@ public static partial class Strings
         ["Go back to the game's options"] = "恢復為遊戲的選項",
         ["{0} plays with the game's options"] = "{0} 使用遊戲的選項",
         ["Off: this save plays with the game's options. Its own stay here for when you turn it back on."] = "已關閉：這個存檔使用遊戲的選項。它自己的設定會保留在這裡，等你再次開啟。",
+        ["Some files stayed in the old folder"] = "部分檔案留在原資料夾",
+        ["{0} files are in use or already there. They are still in {1}."] = "{0} 個檔案正在使用或已存在。它們仍在 {1}。",
+        ["The backups were not moved"] = "備份沒有移動",
+        ["Choose a folder outside the Backups folder."] = "請選擇備份資料夾以外的資料夾。",
     };
 }

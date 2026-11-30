@@ -50,11 +50,13 @@ static class ModMergeTests
     static string Sha(string p) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(p)));
     // every file under a folder and its hash: the "no trace" check
     // (an antivirus drops and removes its own NAME.PACKAGE.tmp while scanning: not counted)
+    // a game's Documents folder and its folder in Backups (turned-off mods, merges), as one
     static Dictionary<string, string> Snap(string dir)
     {
         var o = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
-            if (!f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) o[Path.GetRelativePath(dir, f)] = Sha(f);
+        foreach (var (root, tag) in new[] { (dir, ""), (Backups.Of(dir), "[Backups]") }.Where(x => Directory.Exists(x.Item1)))
+            foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                if (!f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) o[tag + Path.GetRelativePath(root, f)] = Sha(f);
         return o;
     }
     // (not what an antivirus puts beside a file it scans and takes away at once)
@@ -97,6 +99,11 @@ static class ModMergeTests
     }
 
     static void CopyDir(string from, string to)
+    {
+        if (Directory.Exists(Backups.Of(from)) && !Backups.Of(from).StartsWith(from, StringComparison.OrdinalIgnoreCase)) CopyTree(Backups.Of(from), Backups.Of(to));
+        CopyTree(from, to);
+    }
+    static void CopyTree(string from, string to)
     {
         foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
         {
@@ -492,16 +499,17 @@ static class ModMergeTests
         // can an antivirus's own file that is gone again)
         void Shot(string from, string to)
         {
-            foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
-                try { var t = Path.Combine(to, Path.GetRelativePath(from, f)); Directory.CreateDirectory(Path.GetDirectoryName(t)!); File.Copy(f, t); }
-                catch (IOException) { }
+            foreach (var (a, b) in new[] { (from, to), (Backups.Of(from), Backups.Of(to)) }.Where(x => Directory.Exists(x.Item1)))
+                foreach (var f in Directory.EnumerateFiles(a, "*", SearchOption.AllDirectories))
+                    try { var t = Path.Combine(b, Path.GetRelativePath(a, f)); Directory.CreateDirectory(Path.GetDirectoryName(t)!); File.Copy(f, t); }
+                    catch (IOException) { }
         }
         // (the test's Recycle Bin; an antivirus's own file beside one it scans is not counted)
         void Empty() { foreach (var f in Files(recycled)) try { File.Delete(f); } catch (IOException) { } }
         // (a later start of the launcher: what an earlier run left is older than it)
         void Restart(string docs)
         {
-            foreach (var f in Files(docs, "*.tmp-*", SearchOption.AllDirectories))
+            foreach (var f in new[] { docs, Backups.Of(docs) }.Where(Directory.Exists).SelectMany(d => Files(d, "*.tmp-*", SearchOption.AllDirectories)))
                 try { File.SetLastWriteTime(f, DateTime.Now.AddDays(-1)); } catch (IOException) { } // (an antivirus's own file beside one it scans, gone again)
             ModMerge.Recover(docs);
         }

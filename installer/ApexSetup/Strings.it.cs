@@ -2222,5 +2222,9 @@ public static partial class Strings
         ["Go back to the game's options"] = "Torna alle opzioni del gioco",
         ["{0} plays with the game's options"] = "{0} usa le opzioni del gioco",
         ["Off: this save plays with the game's options. Its own stay here for when you turn it back on."] = "Disattivata: questo salvataggio usa le opzioni del gioco. Le sue restano qui per quando la riattivi.",
+        ["Some files stayed in the old folder"] = "Alcuni file sono rimasti nella cartella precedente",
+        ["{0} files are in use or already there. They are still in {1}."] = "{0} file sono in uso o già presenti. Sono ancora in {1}.",
+        ["The backups were not moved"] = "I backup non sono stati spostati",
+        ["Choose a folder outside the Backups folder."] = "Scegli una cartella fuori dalla cartella dei backup.",
     };
 }

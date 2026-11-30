@@ -2217,5 +2217,9 @@ public static partial class Strings
         ["Go back to the game's options"] = "Vrátit se k možnostem hry",
         ["{0} plays with the game's options"] = "{0} používá možnosti hry",
         ["Off: this save plays with the game's options. Its own stay here for when you turn it back on."] = "Vypnuto: tato uložená hra používá možnosti hry. Její vlastní zůstanou zde, než je znovu zapnete.",
+        ["Some files stayed in the old folder"] = "Některé soubory zůstaly ve staré složce",
+        ["{0} files are in use or already there. They are still in {1}."] = "Souborů v použití nebo už tam: {0}. Jsou stále v {1}.",
+        ["The backups were not moved"] = "Zálohy nebyly přesunuty",
+        ["Choose a folder outside the Backups folder."] = "Vyberte složku mimo složku záloh.",
     };
 }
