@@ -10,6 +10,7 @@ public sealed class SaveExperience
     public string? ModProfile { get; set; }                  // null: the mods as they are
     public Dictionary<string, string> Game { get; set; } = new(StringComparer.OrdinalIgnoreCase);     // Options.ini [options] keys
     public Dictionary<string, string> Graphics { get; set; } = new(StringComparer.OrdinalIgnoreCase); // the same file's graphics keys
+    public bool Off { get; set; }                            // turned off: kept, but Play leaves the game as it is
     public bool Empty => ModProfile is null && Game.Count == 0 && Graphics.Count == 0;
 }
 
@@ -118,6 +119,23 @@ public static class SaveExperiences
         return Options.ToDictionary(o => o.Key, o => GameSettings.IniValue(text, "options", o.Key)?.Trim(), StringComparer.OrdinalIgnoreCase);
     }
 
+    // the game's options of one half (game or graphics) as they are now: what a save takes when it gets its own
+    public static Dictionary<string, string> Snapshot(string docs, bool graphics) =>
+        Now(docs).Where(kv => kv.Value is not null && IsGraphics(kv.Key) == graphics)
+            .ToDictionary(kv => kv.Key, kv => kv.Value!, StringComparer.OrdinalIgnoreCase);
+
+    // after the save was played: what the player changed in the game's options is kept as the save's own
+    public static void Capture(string save, string docs)
+    {
+        var f = Load();
+        if (!f.Saves.TryGetValue(save, out var e) || e.Game.Count + e.Graphics.Count == 0) return;
+        var now = Now(docs);
+        foreach (var half in new[] { e.Game, e.Graphics })
+            foreach (var key in half.Keys.ToList())
+                if (now.GetValueOrDefault(key) is { } v) half[key] = v;
+        Store(f);
+    }
+
     // what Play would change in Options.ini for this experience: key, the game's value now, the save's
     public static List<(string Key, string? From, string To)> Changes(SaveExperience e, IReadOnlyDictionary<string, string?> now) =>
         e.Game.Concat(e.Graphics).Where(kv => !GameSettings.Same(now.GetValueOrDefault(kv.Key), kv.Value))
@@ -144,7 +162,7 @@ public static class SaveExperiences
         return changes.Count;
     }
 
-    // the options Play replaced, put back (a value the player changed in game since is left as it is)
+    // the options Play replaced, put back (what the player changed in game was kept by Capture first)
     public static int Restore()
     {
         var f = Load();
@@ -154,12 +172,9 @@ public static class SaveExperiences
         if (File.Exists(path))
         {
             var text = GameSettings.ReadText(path);
-            var save = f.Saves.GetValueOrDefault(a.Save);
             foreach (var (key, was) in a.Before)
             {
                 if (was is null) continue;
-                var set = save?.Game.GetValueOrDefault(key) ?? save?.Graphics.GetValueOrDefault(key);
-                if (set is not null && !GameSettings.Same(GameSettings.IniValue(text, "options", key)?.Trim(), set)) continue;
                 text = GameSettings.WithIni(text, "options", key, was);
                 n++;
             }

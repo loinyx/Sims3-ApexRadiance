@@ -87,7 +87,7 @@ public sealed partial class MainWindow : Window
         Lang = Environment.GetEnvironmentVariable("APEX_LAUNCHER_LANG") ?? SavedChoice() ?? SystemLanguage(System.Globalization.CultureInfo.CurrentUICulture); // (the variable: UI tests in one language)
         Root.Language = Bcp47(Lang);
         // every screen's buttons follow the game starting or closing (the status and Manage rows are built with that state)
-        _timer.Tick += (_, _) => { if (_session is not null) return; var r = Games.IsRunning(); var closed = _running && !r; if (r != _running) { _running = r; RefreshAll(); } AutoBackupTick(closed); }; // (a watched game: its Session tells the end)
+        _timer.Tick += (_, _) => { if (_session is not null) return; var r = Games.IsRunning(); var closed = _running && !r; if (r != _running) { _running = r; RefreshAll(); } if (closed) ExperienceAfter(); AutoBackupTick(closed); }; // (a watched game: its Session tells the end)
         // closing in the middle of an install or a removal would leave the game half changed
         AppWindow.Closing += (w, a) =>
         {
@@ -104,6 +104,7 @@ public sealed partial class MainWindow : Window
 
     async Task StartAsync()
     {
+        ExperienceAfter(); // (a save's options still in place from a session the launcher did not see end)
         _games.AddRange(Games.Detect().Select(Item));
         // the folders picked before (Browse), and the game used last first: an update opens on the game it updates
         var remembered = Games.Remembered();

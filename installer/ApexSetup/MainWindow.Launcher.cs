@@ -259,6 +259,7 @@ public sealed partial class MainWindow
             if (r == ContentDialogResult.Primary) { Show(HealthScreen); return; }
             if (r != ContentDialogResult.Secondary) return;
         }
+        if (!await ExperienceFirst(save)) return;
         await StartGameAsync(g, save);
     }
 
@@ -273,6 +274,7 @@ public sealed partial class MainWindow
         Process p;
         await BackupsBeforePlay();
         PlayPendingOptions(g);
+        ExperienceApply();
         MenuTheme(g);
         // (the EA app copy waits for the EA app to start it: busy meanwhile, so no install starts under it)
         _busy = true;
@@ -295,6 +297,7 @@ public sealed partial class MainWindow
         try { SessionHistory.Add(info); ModViewPrefs.LastPlay = info.Started + info.Played; } catch (Exception e) { App.Log(e); }
         _session = null;
         _running = Games.IsRunning();
+        ExperienceAfter();
         PlayPendingOptions(g);
         AppWindow.Show();
         Activate();
