@@ -19,6 +19,10 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
+constexpr const char* k418Improved[] = {
+    "Apex Launcher: when the game has to be closed, it names what is still open",
+    nullptr};
+
 constexpr const char* k417Improved[] = {
     "Apex Launcher: its own update joins the update button beside Play, with no window of its own",
     nullptr};
@@ -896,6 +900,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"4.1.8", "2026-11-30", nullptr, k418Improved, nullptr, "Apex Launcher 2.3.7: names what is still open when the game has to be closed"},
     {"4.1.7", "2026-11-26", nullptr, k417Improved, nullptr, "Apex Launcher 2.3.6: its own update sits with the others beside Play"},
     {"4.1.6", "2026-11-26", nullptr, nullptr, k416Fixed, "Apex Launcher 2.3.5: saves opened on the EA app version run normally"},
     {"4.1.5", "2026-11-26", nullptr, k415Improved, nullptr, "Apex Launcher 2.3.4: the note that the game closed on its own can be closed"},

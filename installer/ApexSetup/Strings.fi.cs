@@ -21,6 +21,7 @@ public static partial class Strings
         ["Next"] = "Seuraava",
         ["Get started"] = "Aloita",
         ["Finish"] = "Valmis",
+        ["Still open: {0}"] = "Yhä auki: {0}",
         ["The launcher needs an internet connection to download files."] = "Käynnistin tarvitsee internetyhteyden tiedostojen lataamiseen.",
         ["Lighting, picture and performance for The Sims 3"] = "Valaistusta, kuvaa ja suorituskykyä The Sims 3:een",
         ["What the launcher does"] = "Mitä käynnistin tekee",

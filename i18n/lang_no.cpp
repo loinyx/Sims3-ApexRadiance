@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Bryteren for hver effekt står ved sidetittelen, og siden er lesbar når den er av"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Det som trenger en titt utenfor Apex vises i Oversikt i stedet for på en side som kommer og går"},
     {"Shaders is out of beta", "Shadere er ikke lenger i beta"},
+    {"Apex Launcher: when the game has to be closed, it names what is still open", "Apex Launcher: når spillet må være lukket, sier den hva som fortsatt er åpent"},
+    {"Apex Launcher 2.3.7: names what is still open when the game has to be closed", "Apex Launcher 2.3.7: sier hva som fortsatt er åpent når spillet må være lukket"},
     {"Apex Launcher: its own update joins the update button beside Play, with no window of its own", "Apex Launcher: dens egen oppdatering ligger på oppdateringsknappen ved siden av Spill, uten eget vindu"},
     {"Apex Launcher 2.3.6: its own update sits with the others beside Play", "Apex Launcher 2.3.6: dens egen oppdatering ligger sammen med de andre ved siden av Spill"},
     {"Apex Launcher: a save opened on the EA app version no longer starts paused", "Apex Launcher: et lagret spill åpnet i EA-app-versjonen starter ikke lenger på pause"},

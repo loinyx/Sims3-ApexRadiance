@@ -60,7 +60,8 @@ menus after the main menu has loaded.
    `TS3.exe` at once, passing every argument on, without its window. The game reads that switch too (any value starting
    with `t` or `1` is on) and would load the save in Edit Town with time stopped; with `-apexDirect`, Apex Radiance
    (`apex_main.cpp`, from 4.1.6) renames `editInGameMode` in the process's command line before the game reads it. The
-   launcher takes this path only when the installed Apex Radiance is 4.1.6 or later (`Launch.CanStartDirect`); otherwise
+   launcher takes this path only when the installed Apex Radiance is 4.1.6 or later (`Launch.CanStartDirect`) and the
+   loader is `wininet.dll`, which the game imports and so loads Apex Radiance in time (a `dinput8.dll` loader may not); otherwise
    it starts `TS3.exe` as before and the EA app opens the Sims 3 launcher. A save goes first as `-worldFile:<name>.sims3"` (the EA app adds the
    opening quote itself and lowercases the switch). The launcher then waits up to 2 minutes for `TS3.exe`.
 7. **The session** (`Session` in `Launch.cs`). Every 5 s the launcher reads the game's private memory and keeps the

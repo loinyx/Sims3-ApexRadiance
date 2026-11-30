@@ -21,6 +21,7 @@ public static partial class Strings
         ["Next"] = "ถัดไป",
         ["Get started"] = "เริ่มต้น",
         ["Finish"] = "เสร็จสิ้น",
+        ["Still open: {0}"] = "ยังเปิดอยู่: {0}",
         ["The launcher needs an internet connection to download files."] = "ลอนเชอร์ต้องเชื่อมต่ออินเทอร์เน็ตเพื่อดาวน์โหลดไฟล์",
         ["Lighting, picture and performance for The Sims 3"] = "แสง ภาพ และประสิทธิภาพสำหรับ The Sims 3",
         ["What the launcher does"] = "สิ่งที่ลอนเชอร์ทำ",

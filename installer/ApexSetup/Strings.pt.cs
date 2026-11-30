@@ -21,6 +21,7 @@ public static partial class Strings
         ["Next"] = "Avançar",
         ["Get started"] = "Começar",
         ["Finish"] = "Concluir",
+        ["Still open: {0}"] = "Ainda aberto: {0}",
         ["The launcher needs an internet connection to download files."] = "O launcher precisa de internet para baixar os arquivos.",
 
         // welcome

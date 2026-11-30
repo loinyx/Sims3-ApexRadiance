@@ -21,6 +21,7 @@ public static partial class Strings
         ["Next"] = "Επόμενο",
         ["Get started"] = "Έναρξη",
         ["Finish"] = "Τέλος",
+        ["Still open: {0}"] = "Ακόμα ανοιχτό: {0}",
         ["The launcher needs an internet connection to download files."] =
             "Ο launcher χρειάζεται σύνδεση στο Internet για να κατεβάσει αρχεία.",
         ["Lighting, picture and performance for The Sims 3"] = "Φωτισμός, εικόνα και επιδόσεις για το The Sims 3",

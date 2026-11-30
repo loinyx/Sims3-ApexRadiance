@@ -21,6 +21,7 @@ public static partial class Strings
         ["Next"] = "下一步",
         ["Get started"] = "開始",
         ["Finish"] = "完成",
+        ["Still open: {0}"] = "仍在執行：{0}",
         ["The launcher needs an internet connection to download files."] = "啟動器需要網際網路連線才能下載檔案。",
         ["Lighting, picture and performance for The Sims 3"] = "The Sims 3 的照明、畫面與效能",
         ["What the launcher does"] = "啟動器會做什麼",

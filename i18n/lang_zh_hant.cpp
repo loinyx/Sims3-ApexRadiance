@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "每個效果的開關都在頁面標題旁，關閉時頁面仍可閱讀"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Apex 之外需要留意的事項顯示在概覽中，不再是時有時無的頁面"},
     {"Shaders is out of beta", "著色器已結束測試版"},
+    {"Apex Launcher: when the game has to be closed, it names what is still open", "Apex Launcher：需要關閉遊戲時，會列出仍在執行的程式"},
+    {"Apex Launcher 2.3.7: names what is still open when the game has to be closed", "Apex Launcher 2.3.7：需要關閉遊戲時列出仍在執行的程式"},
     {"Apex Launcher: its own update joins the update button beside Play, with no window of its own", "Apex Launcher：自身更新併入「開始遊戲」旁的更新按鈕，不再單獨跳出視窗"},
     {"Apex Launcher 2.3.6: its own update sits with the others beside Play", "Apex Launcher 2.3.6：自身更新與其他更新一起放在「開始遊戲」旁"},
     {"Apex Launcher: a save opened on the EA app version no longer starts paused", "Apex Launcher：在 EA app 版本中開啟的存檔不再以暫停狀態開始"},

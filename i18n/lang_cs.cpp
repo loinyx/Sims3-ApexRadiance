@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Vypínač každého efektu je u názvu jeho stránky a stránka zůstává čitelná, i když je vypnutý"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Co potřebuje pozornost mimo Apex, se zobrazuje v Přehledu místo stránky, která se objevuje a mizí"},
     {"Shaders is out of beta", "Shadery už nejsou v betě"},
+    {"Apex Launcher: when the game has to be closed, it names what is still open", "Apex Launcher: když musí být hra zavřená, řekne, co je ještě otevřené"},
+    {"Apex Launcher 2.3.7: names what is still open when the game has to be closed", "Apex Launcher 2.3.7: řekne, co je ještě otevřené, když musí být hra zavřená"},
     {"Apex Launcher: its own update joins the update button beside Play, with no window of its own", "Apex Launcher: vlastní aktualizace je u tlačítka aktualizace vedle Hrát, bez vlastního okna"},
     {"Apex Launcher 2.3.6: its own update sits with the others beside Play", "Apex Launcher 2.3.6: vlastní aktualizace je s ostatními vedle Hrát"},
     {"Apex Launcher: a save opened on the EA app version no longer starts paused", "Apex Launcher: uložená hra otevřená ve verzi z aplikace EA už nezačíná pozastavená"},

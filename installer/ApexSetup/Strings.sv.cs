@@ -21,6 +21,7 @@ public static partial class Strings
         ["Next"] = "Nästa",
         ["Get started"] = "Kom igång",
         ["Finish"] = "Slutför",
+        ["Still open: {0}"] = "Fortfarande öppet: {0}",
         ["The launcher needs an internet connection to download files."] =
             "Launchern behöver en internetanslutning för att ladda ned filer.",
         ["Lighting, picture and performance for The Sims 3"] = "Ljus, bild och prestanda för The Sims 3",

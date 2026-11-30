@@ -159,6 +159,9 @@ public sealed partial class MainWindow : Window
         offer();
     });
 
+    // a "close the game" notice with what still runs (a Sims 3 launcher or bridge left open in the background is easy to miss)
+    string StillOpen(string notice) => Games.RunningNames() is { Count: > 0 } open ? notice + " " + T("Still open: {0}", string.Join(", ", open)) : notice;
+
     // A newer Apex Radiance Setup in the latest Apex release is downloaded and checked, then offered on the start page;
     // Update Setup puts it in place of this exe and starts it. Any failure leaves this Setup working as it is.
     async Task CheckSetupUpdateAsync()
@@ -494,7 +497,7 @@ public sealed partial class MainWindow : Window
         FooterNote.Text = _step switch
         {
             ComponentsStep or WizardSettings when _running && Wizard => T("Waiting for the game to close\u2026"),
-            GameStep or ComponentsStep when _running => T("Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe) to continue."),
+            GameStep or ComponentsStep when _running => StillOpen(T("Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe) to continue.")),
             GameStep when Wizard && _gameAllSet => T("All set to install."),
             GameSettingsScreen => _running ? T("Close The Sims 3 to continue") : GameSettingsCount() > 0 ? T("Each file is copied before it changes.") : "",
             WizardSettings => T("Each file is copied before it changes."),
@@ -903,7 +906,7 @@ public sealed partial class MainWindow : Window
                     NavigateUri = new Uri($"https://github.com/{Releases.Apex}/releases/tag/{Uri.EscapeDataString(rel.Tag)}") });
             CardRow(UpdateList, left, $"{(Known(c) is { Length: > 0 } v ? v : "?")} \u2192 {Latest(c)}", "ApexSoftTextBrush");
         }
-        if (_running) CardStrip(UpdateList, T("Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe) to update."), null);
+        if (_running) CardStrip(UpdateList, StillOpen(T("Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe) to update.")), null);
 
     }
 
@@ -1124,7 +1127,7 @@ public sealed partial class MainWindow : Window
             // checked at every start: the player learns about a new release here, without visiting GitHub
             var lines = ups.Select(c => T("{0} {1} → {2}", Name(c), Known(c) is { Length: > 0 } v ? v : "?", Latest(c)!));
             SetInfo(WelcomeInfo, InfoBarSeverity.Informational, T("Updates available"),
-                string.Join(", ", lines) + ". " + (_running ? T("Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe) to update.") : T("The Update button installs them.")));
+                string.Join(", ", lines) + ". " + (_running ? StillOpen(T("Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe) to update.")) : T("The Update button installs them.")));
         }
         // (a game with Apex, checked and current: the status card's header says so)
         else WelcomeInfo.IsOpen = false;
@@ -2492,7 +2495,7 @@ public sealed partial class MainWindow : Window
     async Task RestoreAsync(RestorePoint p, bool ask = true, InfoBar? bar = null)
     {
         if (_game is not { } g || _busy) return;
-        if (_running) { SetInfo(bar ?? ManageInfo, InfoBarSeverity.Warning, T("Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe) to continue."), ""); return; }
+        if (_running) { SetInfo(bar ?? ManageInfo, InfoBarSeverity.Warning, StillOpen(T("Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe) to continue.")), ""); return; }
         if (ask && !await Confirm(T("Restore this point?"), T("The launcher puts back the files as they were before this change, and undoes every change made after it. Close the game first."), T("Restore"))) return;
         await Guarded(() =>
         {
