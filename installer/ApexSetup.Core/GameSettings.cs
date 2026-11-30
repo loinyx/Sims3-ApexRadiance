@@ -139,7 +139,7 @@ public static class GameSettings
 
     static string BinCopies(string bin) => Path.Combine(Manifest.DirOf(bin), "game settings");
     // (not in Scan.ApexDir, which changes with the installed ASI)
-    static string DocsCopies(string docs) => Path.Combine(docs, "Apex Radiance", "game settings");
+    internal static string DocsCopies(string docs) => Path.Combine(docs, "Apex Radiance", "game settings");
     internal static void KeepBin(string path, string bin) => Keep(path, BinCopies(bin));
     // a file of Game\Bin, and what was written: one that is something else at the restore was edited since, as is one that
     // was something else before a later write (no note of it then)
@@ -164,7 +164,7 @@ public static class GameSettings
     }
 
     // the file as it was before the launcher's first change; a later change keeps that first copy
-    static void Keep(string path, string dir)
+    internal static void Keep(string path, string dir)
     {
         var copy = Path.Combine(dir, Path.GetFileName(path));
         if (File.Exists(copy)) return;

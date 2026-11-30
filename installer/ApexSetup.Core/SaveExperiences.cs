@@ -1,0 +1,172 @@
+using System.Text.Json;
+
+namespace ApexSetup;
+
+// A save's own experience: the mod profile it plays with, and the game's options (lifespan, seasons, supernaturals...)
+// and graphics it plays with. The game keeps those options in one Options.ini for every save, so Play writes the save's
+// values there before the game starts and, by choice, puts the earlier ones back when the game closes.
+public sealed class SaveExperience
+{
+    public string? ModProfile { get; set; }                  // null: the mods as they are
+    public Dictionary<string, string> Game { get; set; } = new(StringComparer.OrdinalIgnoreCase);     // Options.ini [options] keys
+    public Dictionary<string, string> Graphics { get; set; } = new(StringComparer.OrdinalIgnoreCase); // the same file's graphics keys
+    public bool Empty => ModProfile is null && Game.Count == 0 && Graphics.Count == 0;
+}
+
+// What Play changed for a save, kept until the game closes (also across a launcher restart) to put the options back
+public sealed class SaveExperienceApplied
+{
+    public string Save { get; set; } = "";
+    public string Docs { get; set; } = "";
+    public Dictionary<string, string?> Before { get; set; } = new(StringComparer.OrdinalIgnoreCase); // null: the key was absent
+}
+
+public sealed class SaveExperiencesFile
+{
+    public Dictionary<string, SaveExperience> Saves { get; set; } = new(StringComparer.OrdinalIgnoreCase); // by save folder name
+    public SaveExperienceApplied? Applied { get; set; }
+}
+
+public static class SaveExperiences
+{
+    public enum Group { Aging, PetAging, Seasons, Moon, Supernatural, Town, Autonomy, Graphics }
+    public enum Kind { Toggle, Days, Level }
+
+    // every option the game keeps in Options.ini [options] that a save can have of its own, by group
+    public static readonly (string Key, Group Group, Kind Kind)[] Options =
+    [
+        ("enableaging", Group.Aging, Kind.Toggle),
+        ("agingstagelengthbaby", Group.Aging, Kind.Days), ("agingstagelengthtoddler", Group.Aging, Kind.Days),
+        ("agingstagelengthchild", Group.Aging, Kind.Days), ("agingstagelengthteen", Group.Aging, Kind.Days),
+        ("agingstagelengthyoungadult", Group.Aging, Kind.Days), ("agingstagelengthadult", Group.Aging, Kind.Days),
+        ("agingstagelengthelder", Group.Aging, Kind.Days), ("aginginterval", Group.Aging, Kind.Level),
+        ("agingstagelengthpuppy", Group.PetAging, Kind.Days), ("agingstagelengthdogadult", Group.PetAging, Kind.Days),
+        ("agingstagelengthdogelder", Group.PetAging, Kind.Days), ("agingstagelengthkitten", Group.PetAging, Kind.Days),
+        ("agingstagelengthcatadult", Group.PetAging, Kind.Days), ("agingstagelengthcatelder", Group.PetAging, Kind.Days),
+        ("agingstagelengthfoal", Group.PetAging, Kind.Days), ("agingstagelengthhorseadult", Group.PetAging, Kind.Days),
+        ("agingstagelengthhorseelder", Group.PetAging, Kind.Days),
+        ("springenabled", Group.Seasons, Kind.Toggle), ("springlength", Group.Seasons, Kind.Days),
+        ("summerenabled", Group.Seasons, Kind.Toggle), ("summerlength", Group.Seasons, Kind.Days),
+        ("fallenabled", Group.Seasons, Kind.Toggle), ("falllength", Group.Seasons, Kind.Days),
+        ("winterenabled", Group.Seasons, Kind.Toggle), ("winterlength", Group.Seasons, Kind.Days),
+        ("rainenabled", Group.Seasons, Kind.Toggle), ("snowenabled", Group.Seasons, Kind.Toggle),
+        ("hailenabled", Group.Seasons, Kind.Toggle), ("fogenabled", Group.Seasons, Kind.Toggle),
+        ("iscelcius", Group.Seasons, Kind.Toggle),
+        ("enablelunarcycle", Group.Moon, Kind.Toggle), ("lunarcyclelength", Group.Moon, Kind.Days),
+        ("enablelunarphase", Group.Moon, Kind.Toggle), ("lunarphaselength", Group.Moon, Kind.Days),
+        ("enablevampires", Group.Supernatural, Kind.Toggle), ("enablewerewolves", Group.Supernatural, Kind.Toggle),
+        ("enablefairies", Group.Supernatural, Kind.Toggle), ("enablewitches", Group.Supernatural, Kind.Toggle),
+        ("enabletombresets", Group.Supernatural, Kind.Toggle),
+        ("enablestoryprogression", Group.Town, Kind.Toggle), ("enablecelebrities", Group.Town, Kind.Toggle),
+        ("enableoptoutceleb", Group.Town, Kind.Toggle), ("enablepets", Group.Town, Kind.Toggle),
+        ("enablehorses", Group.Town, Kind.Toggle),
+        ("autonomylevel", Group.Autonomy, Kind.Level), ("petautonomylevel", Group.Autonomy, Kind.Level),
+        ("disableautonomyforselectedsim", Group.Autonomy, Kind.Toggle),
+        ("drawdistance", Group.Graphics, Kind.Level), ("lightingquality", Group.Graphics, Kind.Level),
+        ("simquality", Group.Graphics, Kind.Level), ("texturequality", Group.Graphics, Kind.Level),
+        ("treequality", Group.Graphics, Kind.Level), ("terrainquality", Group.Graphics, Kind.Level),
+        ("visualeffects", Group.Graphics, Kind.Level), ("generalreflections", Group.Graphics, Kind.Level),
+        ("edgesmoothing", Group.Graphics, Kind.Level), ("advancedrendering", Group.Graphics, Kind.Toggle),
+        ("animationsmoothing", Group.Graphics, Kind.Toggle), ("objecthiding", Group.Graphics, Kind.Toggle),
+    ];
+
+    public static bool IsGraphics(string key) => Options.Any(o => o.Key.Equals(key, StringComparison.OrdinalIgnoreCase) && o.Group == Group.Graphics);
+
+    static string FilePath => Path.Combine(Paths.Data, "save-experiences.json");
+
+    public static SaveExperiencesFile Load()
+    {
+        try { return File.Exists(FilePath) ? JsonSerializer.Deserialize(File.ReadAllText(FilePath), SetupJson.Default.SaveExperiencesFile) ?? new() : new(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Engine.Log(e);
+            try { if (File.Exists(FilePath)) File.Copy(FilePath, FilePath + ".corrupt", true); } catch (IOException) { }
+            return new();
+        }
+    }
+
+    static void Store(SaveExperiencesFile f)
+    {
+        Directory.CreateDirectory(Paths.Data);
+        Fs.WriteAtomic(FilePath, JsonSerializer.Serialize(f, SetupJson.Default.SaveExperiencesFile));
+    }
+
+    public static SaveExperience Of(string save) => Load().Saves.TryGetValue(save, out var e) ? e : new();
+
+    // an empty experience is no experience: the save plays with the game's options
+    public static void Set(string save, SaveExperience e)
+    {
+        var f = Load();
+        if (e.Empty) f.Saves.Remove(save); else f.Saves[save] = e;
+        Store(f);
+    }
+
+    // a save renamed or duplicated by the launcher keeps (or copies) its experience
+    public static void Renamed(string from, string to, bool copy = false)
+    {
+        var f = Load();
+        if (!f.Saves.TryGetValue(from, out var e)) return;
+        f.Saves[to] = e;
+        if (!copy) f.Saves.Remove(from);
+        Store(f);
+    }
+
+    // the game's value of each option now (null: not in the file)
+    public static Dictionary<string, string?> Now(string docs)
+    {
+        var text = File.Exists(Engine.OptionsIni(docs)) ? GameSettings.ReadText(Engine.OptionsIni(docs)) : "";
+        return Options.ToDictionary(o => o.Key, o => GameSettings.IniValue(text, "options", o.Key)?.Trim(), StringComparer.OrdinalIgnoreCase);
+    }
+
+    // what Play would change in Options.ini for this experience: key, the game's value now, the save's
+    public static List<(string Key, string? From, string To)> Changes(SaveExperience e, IReadOnlyDictionary<string, string?> now) =>
+        e.Game.Concat(e.Graphics).Where(kv => !GameSettings.Same(now.GetValueOrDefault(kv.Key), kv.Value))
+            .Select(kv => (kv.Key, now.GetValueOrDefault(kv.Key), kv.Value)).ToList();
+
+    // writes the save's options (a first copy of Options.ini is kept, as Game settings does) and records the values they
+    // replaced, so Restore can put them back when the game closes
+    public static int Apply(string save, string docs, SaveExperience e, bool remember)
+    {
+        var path = Engine.OptionsIni(docs);
+        if (!File.Exists(path)) return 0;
+        var changes = Changes(e, Now(docs));
+        if (changes.Count == 0) return 0;
+        var text = GameSettings.ReadText(path);
+        foreach (var c in changes) text = GameSettings.WithIni(text, "options", c.Key, c.To);
+        GameSettings.Keep(path, GameSettings.DocsCopies(docs));
+        var f = Load();
+        // (a restore still due from a session that ended unseen keeps its older values: they are the player's own)
+        var before = f.Applied is { } old && old.Docs == docs ? old.Before : new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var c in changes) before.TryAdd(c.Key, c.From);
+        f.Applied = remember ? new SaveExperienceApplied { Save = save, Docs = docs, Before = before } : null;
+        GameSettings.WriteText(path, text);
+        Store(f);
+        return changes.Count;
+    }
+
+    // the options Play replaced, put back (a value the player changed in game since is left as it is)
+    public static int Restore()
+    {
+        var f = Load();
+        if (f.Applied is not { } a) return 0;
+        var path = Engine.OptionsIni(a.Docs);
+        var n = 0;
+        if (File.Exists(path))
+        {
+            var text = GameSettings.ReadText(path);
+            var save = f.Saves.GetValueOrDefault(a.Save);
+            foreach (var (key, was) in a.Before)
+            {
+                if (was is null) continue;
+                var set = save?.Game.GetValueOrDefault(key) ?? save?.Graphics.GetValueOrDefault(key);
+                if (set is not null && !GameSettings.Same(GameSettings.IniValue(text, "options", key)?.Trim(), set)) continue;
+                text = GameSettings.WithIni(text, "options", key, was);
+                n++;
+            }
+            GameSettings.WriteText(path, text);
+        }
+        f.Applied = null;
+        Store(f);
+        return n;
+    }
+}

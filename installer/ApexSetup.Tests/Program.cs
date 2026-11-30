@@ -1397,6 +1397,33 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
         var quoted = false;
         try { Launch.Args("a\"b"); } catch (ArgumentException) { quoted = true; }
         Check(quoted, "a save name with a quote is refused");
+        {
+            // a save's experience: Play writes its options, the game's closing puts the earlier ones back
+            var keepData = Paths.LocalAppData;
+            var xp = Path.Combine(Path.GetTempPath(), "apex-xp-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(xp);
+            Paths.LocalAppData = Path.Combine(xp, "data");
+            try
+            {
+                var ini = Path.Combine(xp, "Options.ini");
+                File.WriteAllText(ini, "[options]\r\nenableaging = 1\r\nagingstagelengthelder = 17\r\nenablevampires = 1\r\nlightingquality = 3\r\n");
+                var mine = new SaveExperience { Game = { ["agingstagelengthelder"] = "30", ["enablevampires"] = "0" }, Graphics = { ["lightingquality"] = "2" } };
+                SaveExperiences.Set("Rugabaixa.sims3", mine);
+                var now = SaveExperiences.Now(xp);
+                var changes = SaveExperiences.Changes(SaveExperiences.Of("Rugabaixa.sims3"), now);
+                var applied = SaveExperiences.Apply("Rugabaixa.sims3", xp, SaveExperiences.Of("Rugabaixa.sims3"), remember: true);
+                var during = SaveExperiences.Now(xp);
+                var back = SaveExperiences.Restore();
+                var after = SaveExperiences.Now(xp);
+                Check(changes.Count == 3 && applied == 3 && during["agingstagelengthelder"] == "30" && during["enablevampires"] == "0" && during["lightingquality"] == "2"
+                      && back == 3 && after["agingstagelengthelder"] == "17" && after["enablevampires"] == "1" && after["lightingquality"] == "3" && after["enableaging"] == "1"
+                      && File.ReadAllText(ini).Contains("\r\n") && SaveExperiences.Load().Applied is null,
+                    "a save's experience: Play writes its options, closing the game puts the earlier ones back, the file's line ends kept");
+                SaveExperiences.Set("Rugabaixa.sims3", new SaveExperience());
+                Check(!SaveExperiences.Load().Saves.ContainsKey("Rugabaixa.sims3"), "an emptied experience is removed");
+            }
+            finally { Paths.LocalAppData = keepData; Directory.Delete(xp, true); }
+        }
         Check(Session.IsTestRun(@"C:\Games\The Sims 3\Game\Bin\TS3W.exe -NoInactiveIdle -ApexTestAgent:1") && !Session.IsTestRun(@"TS3W.exe -worldFile:""Sunset.sims3""") && !Session.IsTestRun(null),
             "a session does not follow Apex Radiance's test runner as a restart of the game");
         Check(Launch.EaParams(null) == "-editInGameMode:true -apexDirect" && Launch.EaParams("West Arbor") == "-worldFile:West Arbor.sims3\" -editInGameMode:true -apexDirect"
