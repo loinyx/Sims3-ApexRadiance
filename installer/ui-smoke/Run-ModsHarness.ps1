@@ -86,7 +86,9 @@ function Type-Into($name, $text) { $e = Wait-Find $name; if (-not $e) { throw "n
   $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text); Start-Sleep -Milliseconds 400 }
 function Step($what, [scriptblock]$do, [scriptblock]$ok) {
   $script:step++
-  try { & $do; Start-Sleep -Milliseconds 800; $good = & $ok } catch { $good = $false; Write-Output "  error: $($_.Exception.Message)" }
+  # (checked again for up to 3 s: a move on a slow disk or under an antivirus takes a moment; the time is said when it was long)
+  try { & $do; $w = [Diagnostics.Stopwatch]::StartNew(); do { Start-Sleep -Milliseconds 400; $good = & $ok } until ($good -or $w.ElapsedMilliseconds -gt 3000)
+    if ($good -and $w.ElapsedMilliseconds -gt 1000) { Write-Output ("  took {0} ms" -f $w.ElapsedMilliseconds) } } catch { $good = $false; Write-Output "  error: $($_.Exception.Message)" }
   Snap ($what -replace '[^A-Za-z]', '')
   if ($good) { Write-Output ("ok   {0}" -f $what) } else { Write-Output ("FAIL {0}" -f $what); $script:fails++ }
 }
@@ -103,7 +105,10 @@ Step "rename a mod in place" { Pick $third; Click 'Rename'; Type-Into 'New name'
 Step "undo the rename" { Click 'Undo' } { Test-Path (Join-Path $set "$third.package") }
 Step "merge three mods, verified, with a log" {
   Pick $names[3]; Pick $names[4] -Add; Pick $names[5] -Add
-  Click 'Merge into one package…'; Start-Sleep 2; Dialog 'PrimaryButton'; Start-Sleep 6; Dialog 'CloseButton' } {
+  Click 'Merge into one package…'; Start-Sleep 3
+  # (the first step, Choices, when they conflict or hold scripts: Continue, then Merge)
+  if (Find 'Continue') { Dialog 'PrimaryButton'; Start-Sleep 2 }
+  Dialog 'PrimaryButton'; Start-Sleep 6; Dialog 'CloseButton' } {
   (Get-ChildItem $set -Filter '*merged*.package').Count -eq 1 -and (Get-ChildItem (Join-Path $backups 'Merges') -Recurse -Filter merge.json).Count -eq 1 }
 Step "split the merge back" {
   $m = (Get-ChildItem $set -Filter '*merged*.package')[0].BaseName; Pick $m; Click 'Split into mods'; Dialog 'PrimaryButton'; Start-Sleep 4 } {

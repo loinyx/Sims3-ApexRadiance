@@ -2,18 +2,17 @@ using System.Collections.ObjectModel;
 
 namespace ApexSetup;
 
-// One mod of the merge being made. It goes in when the player puts it in, or when it clashes with nothing and the player
-// does not leave it out; one that clashes and is not decided on stays out.
+// One mod of the merge being made. It goes in unless the player leaves it out; where it clashes with another, the one
+// higher in the order counts (the player picks which in the dialog's first step).
 public sealed class MergeChoice(ModFile mod)
 {
     public ModFile Mod { get; } = mod;
-    public bool? Pick { get; set; }                 // put in, left out, or not decided
+    public bool? Pick { get; set; }                 // put in, left out, or as it came (in)
     public MergeMeets? Meets { get; internal set; } // whom it clashes with; null: nobody
     public MergeShare? Share { get; internal set; } // how much of what clashes is its own, when it goes in
     public MergeReason? Why { get; internal set; }  // why it stays out although it would go in (too big for its part)
     public bool Scripts { get; internal set; }      // it goes in the separate package of the script mods
-    public bool Undecided => Meets is not null && Pick is null;
-    public bool In => Pick ?? Meets is null;
+    public bool In => Pick ?? true;
 }
 
 // the rows; thousands of them join in one change (one change each kept the window laying the list out)
@@ -60,7 +59,7 @@ public sealed class MergeChoices
         for (var i = Rows.Count - 1; i >= 0; i--) if (!now.Contains(Rows[i].Mod.Rel)) Rows.RemoveAt(i);
         var had = Rows.Select(r => r.Mod.Rel).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var clash = all.SelectMany(p => p.Meets).DistinctBy(m => m.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(m => m.Key, m => m.Value, StringComparer.OrdinalIgnoreCase);
-        // (the ones that clash come in on top, where the player decides on them; the rest in the game's load order)
+        // (the ones that clash come in on top, together; the rest in the game's load order)
         var fresh = mods.Where(m => !had.Contains(m.Rel)).Select(m => _known.TryGetValue(m.Rel, out var k) ? k : _known[m.Rel] = new(m)).ToList();
         Rows.Join(fresh.Where(r => clash.ContainsKey(r.Mod.Rel)).ToList(), fresh.Where(r => !clash.ContainsKey(r.Mod.Rel)).ToList());
         var shares = all.SelectMany(p => p.Shares).DistinctBy(x => x.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);

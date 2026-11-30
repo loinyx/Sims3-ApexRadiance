@@ -14,8 +14,9 @@ public static class Backups
         : Path.Combine(Paths.Data, "Backups");
 
     static (string For, string Root)? _root; // (by data folder: tests and a sandbox change it)
-    public static string Root => _root is { } r && r.For == Paths.LocalAppData ? r.Root
-        : (_root = (Paths.LocalAppData, LauncherSettings.Load().BackupsDir is { Length: > 0 } d ? d : DefaultRoot)).Value.Root;
+    public static string? Pinned { get; set; } // (a test run's own folder: never the player's Documents)
+    public static string Root => Pinned ?? (_root is { } r && r.For == Paths.LocalAppData ? r.Root
+        : (_root = (Paths.LocalAppData, LauncherSettings.Load().BackupsDir is { Length: > 0 } d ? d : DefaultRoot)).Value.Root);
     public static bool Chosen => LauncherSettings.Load().BackupsDir is { Length: > 0 };
     public static void Reload() => _root = null;
 

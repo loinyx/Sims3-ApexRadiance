@@ -383,18 +383,23 @@ static class ModMergeTests
         var apart = true;
         List<MergePlan> now = [];
         MergePlan? own2 = null;
+        // (as the dialog does: planned again while the rows say something the plan did not know)
         bool Plan(long part = long.MaxValue)
         {
-            var (o, l) = (ch.Order, ch.LeaveOut);
-            now = ModMerge.PlanParts(docs, chosen, "Dlg", Folder, false, o, l, part);
-            own2 = apart ? ModMerge.Plan(docs, now[0].Scripts.ToList(), "Dlg scripts", Folder, true, o, l) : null;
-            return ch.Take(now, own2, o, l);
+            for (var i = 0; i < 4; i++)
+            {
+                var (o, l) = (ch.Order, ch.LeaveOut);
+                now = ModMerge.PlanParts(docs, chosen, "Dlg", Folder, false, o, l, part);
+                own2 = apart ? ModMerge.Plan(docs, now[0].Scripts.ToList(), "Dlg scripts", Folder, true, o, l) : null;
+                if (ch.Take(now, own2, o, l)) return true;
+            }
+            return false;
         }
         MergeChoice Row(string n) => ch.Rows.Single(r => r.Mod.Rel == Rel(n));
         List<string> In() => now.Concat(own2 is null ? [] : [own2]).SelectMany(p => p.Inputs).Select(m => Path.GetFileNameWithoutExtension(m.Name)).ToList();
-        check(Plan() && ch.Rows.Count == 7 && ch.Rows.Take(4).All(r => r.Undecided && !r.In) && Row("p2").Meets is { Resources: 1, Outside.Count: 0 } pm && pm.With.Single() is { Value: 1 } pw && pw.Key == Rel("p4")
-            && Row("p1").Meets is null && Row("p1").In && Row("s1").Scripts && !Row("p2").Scripts && Row("s1").Meets!.With.ContainsKey(Rel("s3")) && In().SequenceEqual(["p1", "p3", "s2"]),
-            "dialog: the mods that conflict come first, say with whom and in how many resources, and stay out until decided on");
+        check(Plan() && ch.Rows.Count == 7 && ch.Rows.Take(4).All(r => r.Meets is not null && r.In) && Row("p2").Meets is { Resources: 1, Outside.Count: 0 } pm && pm.With.Single() is { Value: 1 } pw && pw.Key == Rel("p4")
+            && Row("p1").Meets is null && Row("p1").In && Row("s1").Scripts && !Row("p2").Scripts && Row("s1").Meets!.With.ContainsKey(Rel("s3")) && In().Count == 7,
+            "dialog: the mods that conflict come first, say with whom and in how many resources, and go in by the order");
         // a conflict not known when the plan was asked for: not silently in
         Row("p1").Pick = true;
         check(!ch.Take(now, own2, [Rel("p3"), Rel("p1"), Rel("s2")], []), "dialog: a plan made for another order is not taken as the one on screen");

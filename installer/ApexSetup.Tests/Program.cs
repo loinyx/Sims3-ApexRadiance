@@ -4,6 +4,7 @@ using ApexSetup;
 var root = Path.Combine(Path.GetTempPath(), "ApexSetupTest-" + Guid.NewGuid().ToString("N")[..8]);
 var bin = Path.Combine(root, "The Sims 3", "Game", "Bin");
 var docs = Path.Combine(root, "Docs");
+Backups.Pinned = Path.Combine(root, "Backups"); // (what the launcher keeps aside, in the test's own folder)
 var payload = Path.Combine(root, "payload");
 Directory.CreateDirectory(bin);
 Directory.CreateDirectory(docs);
@@ -1433,7 +1434,7 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
                 File.WriteAllText(clash, "already");
                 var bleft = Backups.Move(bdocs);
                 var list = Mods.List(new Game(xp, xp, "TS3.exe", Edition.EA, "1.69"), bdocs, kinds: false);
-                Check(Backups.Of(bdocs) == Path.Combine(Paths.Data, "Backups", "The Sims 3")
+                Check(Backups.Of(bdocs) == Path.Combine(Backups.Root, "The Sims 3")
                       && File.ReadAllText(Path.Combine(Backups.Of(bdocs, Backups.SaveBackups), "Family 1.zip")) == "zip"
                       && File.Exists(Path.Combine(Backups.Of(bdocs, Backups.ModsOff), "Packages", "Off.package"))
                       && File.Exists(Path.Combine(Backups.Of(bdocs, Backups.SavesKept), "Kept.sims3", "Meta.data"))
