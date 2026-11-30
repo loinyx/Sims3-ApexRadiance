@@ -233,7 +233,7 @@ public static partial class ModMerge
             foreach (var s in fresh) moves.Add((s.Mod.Path, Store(s), Copied(s)));
             moves.Add((merged.Path, aside, false));
             if (plan is not null) moves.Add((tmp!, plan.TargetPath, false));
-            string Rel(string full) => Path.GetRelativePath(docs, full);
+            string Rel(string full) => PendingRel(docs, full);
             rec.Pending = new MergePending { Moves = moves.Select(m => new MergeMove(Rel(m.From), Rel(m.To), m.Copy)).ToList(), Tmp = tmp is null ? null : Rel(tmp) };
             Save(rec);
             journal = true;
@@ -327,8 +327,8 @@ public static partial class ModMerge
     // It can run again on the same record (a start that ended halfway): what is already back is left alone.
     static void Undo(string docs, MergeRecord rec, TextWriter? log)
     {
-        string Full(string rel) => Path.GetFullPath(Path.Combine(docs, rel));
-        bool Ours(string p) => new[] { Path.Combine(docs, "Mods"), Folder(docs) }.Any(d => p.StartsWith(Path.GetFullPath(d) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        string Full(string rel) => PendingFull(docs, rel);
+        bool Ours(string p) => Places(docs).Append(Path.Combine(docs, "Mods")).Append(Mods.Disabled(docs)).Any(d => p.StartsWith(Path.GetFullPath(d) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
         var pending = rec.Pending!;
         var stuck = 0;
         for (var i = pending.Moves.Count - 1; i >= 0; i--)

@@ -98,7 +98,7 @@ public static class Uninstall
     public static List<Game> Games() =>
         ApexSetup.Games.Detect().Concat(ApexSetup.Games.Remembered())
             .GroupBy(g => g.Bin, StringComparer.OrdinalIgnoreCase).Select(x => x.First())
-            .Where(g => Scan.Run(g).ApexVersion is not null || Directory.Exists(Manifest.DirOf(g.Bin)) || Directory.Exists(Mods.Disabled(Scan.DocumentsFor(g))))
+            .Where(g => Scan.Run(g).ApexVersion is not null || Directory.Exists(Manifest.DirOf(g.Bin)) || Backups.Has(Scan.DocumentsFor(g)) || Directory.Exists(Path.Combine(Scan.DocumentsFor(g), "Mods", Mods.DisabledName)))
             .ToList();
 
     // as the player, last: nothing of the launcher left once this process closes (a copy outside the install folder, portable

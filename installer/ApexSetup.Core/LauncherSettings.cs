@@ -10,6 +10,9 @@ public sealed class LauncherSettings
     public bool FixWithoutAsking { get; set; }
     public bool InstallUpdatesOnPlay { get; set; } = true;
     public bool HideWhilePlaying { get; set; } = true;
+    public string? BackupsDir { get; set; }               // the Backups folder the player chose (Backups.Root)
+    public int? MergeScripts { get; set; }                // the last way chosen for script mods in a merge (MergeDialog)
+    public bool ExperienceRestore { get; set; } = true;   // a save's own options are taken back when the game closes
     public bool WelcomedBack { get; set; }
     public bool DesktopShortcut { get; set; } = true;
     public string HomePicture { get; set; } = "gallery"; // the picture on top of Home: "gallery", "household" or "none"

@@ -39,7 +39,7 @@ public static class GameCaches
     static readonly CacheGroup[] OneClick = [CacheGroup.CreateASim, CacheGroup.Scripts, CacheGroup.Worlds, CacheGroup.Thumbnails, CacheGroup.Online,
         CacheGroup.Downloads, CacheGroup.Leftovers];
 
-    public static string BackupRoot => Path.Combine(Paths.Data, "cache-backup");
+    public static string BackupRoot => Path.Combine(ApexSetup.Backups.Root, ApexSetup.Backups.GameCaches);
 
     // groups: what to list (null: what one click clears)
     public static List<CacheFile> List(string docs, IReadOnlyCollection<CacheGroup>? groups = null)

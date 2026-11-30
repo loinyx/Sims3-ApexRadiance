@@ -44,6 +44,17 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // a short window: the mod details' head (picture, name, tabs) scrolls with the rest, so the part that scrolls is not a
+        // sliver; the footer with the actions stays
+        ModDetailsPane.SizeChanged += (_, e) =>
+        {
+            var low = e.NewSize.Height < 760;
+            var inside = ModDetailsHead.Parent == ModDetailsScrolled;
+            if (low == inside) return;
+            ((Panel)ModDetailsHead.Parent).Children.Remove(ModDetailsHead);
+            if (low) ModDetailsScrolled.Children.Insert(0, ModDetailsHead);
+            else ((Grid)ModDetailsPane.Child).Children.Insert(0, ModDetailsHead);
+        };
         // (a test run can pick the theme; otherwise it is Windows')
         if (Environment.GetEnvironmentVariable("APEX_LAUNCHER_THEME") is { } pick) Root.RequestedTheme = pick == "light" ? ElementTheme.Light : ElementTheme.Dark;
         else ApplyMode();
@@ -87,7 +98,7 @@ public sealed partial class MainWindow : Window
         Lang = Environment.GetEnvironmentVariable("APEX_LAUNCHER_LANG") ?? SavedChoice() ?? SystemLanguage(System.Globalization.CultureInfo.CurrentUICulture); // (the variable: UI tests in one language)
         Root.Language = Bcp47(Lang);
         // every screen's buttons follow the game starting or closing (the status and Manage rows are built with that state)
-        _timer.Tick += (_, _) => { if (_session is not null) return; var r = Games.IsRunning(); var closed = _running && !r; if (r != _running) { _running = r; RefreshAll(); } AutoBackupTick(closed); }; // (a watched game: its Session tells the end)
+        _timer.Tick += (_, _) => { if (_session is not null) return; var r = Games.IsRunning(); var closed = _running && !r; if (r != _running) { _running = r; RefreshAll(); } if (closed) ExperienceAfter(); AutoBackupTick(closed); }; // (a watched game: its Session tells the end)
         // closing in the middle of an install or a removal would leave the game half changed
         AppWindow.Closing += (w, a) =>
         {
@@ -104,11 +115,25 @@ public sealed partial class MainWindow : Window
 
     async Task StartAsync()
     {
+        ExperienceAfter(); // (a save's options still in place from a session the launcher did not see end)
         _games.AddRange(Games.Detect().Select(Item));
         // the folders picked before (Browse), and the game used last first: an update opens on the game it updates
         var remembered = Games.Remembered();
         foreach (var r in remembered)
             if (!_games.Any(x => x.Game.Bin.Equals(r.Bin, StringComparison.OrdinalIgnoreCase))) _games.Add(Item(r));
+        // what older versions kept next to the game's folders goes to Backups, once (in the background: a file by file
+        // move to another drive can take a while; what can't move is still read where it is)
+        // (before anything reads them or puts an unfinished change back; never from the administrator window)
+        if (!DryRun && !Maintenance && !Elevation.IsElevated)
+        {
+            var docsList = _games.Select(x => Scan.DocumentsFor(x.Game)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            await Task.Run(() =>
+            {
+                foreach (var d in docsList)
+                    try { if (Backups.Move(d) is { Count: > 0 } left) App.Log(new IOException($"{left.Count} files stay where older versions kept them, first: {left[0]}")); }
+                    catch (Exception e) { App.Log(e); }
+            });
+        }
         if (remembered.FirstOrDefault() is { } last && _games.FindIndex(x => x.Game.Bin.Equals(last.Bin, StringComparison.OrdinalIgnoreCase)) is > 0 and var at)
         {
             var item = _games[at];
@@ -116,9 +141,12 @@ public sealed partial class MainWindow : Window
             _games.Insert(0, item);
         }
         // a game folder on the command line (or a shortcut) comes first
-        if (Environment.GetCommandLineArgs().Skip(1).FirstOrDefault() is { } arg && !arg.StartsWith("--") && Games.FromFolder(arg) is { } given
-            && !_games.Any(x => x.Game.Bin.Equals(given.Bin, StringComparison.OrdinalIgnoreCase)))
+        // (one already known moves up too)
+        if (Environment.GetCommandLineArgs().Skip(1).FirstOrDefault() is { } arg && !arg.StartsWith("--") && Games.FromFolder(arg) is { } given)
+        {
+            _games.RemoveAll(x => x.Game.Bin.Equals(given.Bin, StringComparison.OrdinalIgnoreCase));
             _games.Insert(0, Item(given));
+        }
         // the administrator window (--maintain): the game it was opened for
         if (Elevation.Parse(Environment.GetCommandLineArgs()).Bin is { } mb && Games.FromFolder(mb) is { } mg)
         {
@@ -2606,8 +2634,8 @@ public sealed partial class MainWindow : Window
 
     async Task ReadLicence(string name, string text)
     {
-        var body = new TextBlock { Text = text.Trim(), FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 12, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Foreground = Res("ApexSoftTextBrush") };
-        var d = new ContentDialog { Tag = "file-code", Title = name, Content = new ScrollViewer { Content = body, Width = Design.Dialogs.Medium, MaxHeight = 420, Margin = new Thickness(0, 0, -16, 0), Padding = new Thickness(0, 0, 16, 0) }, CloseButtonText = T("Close"), XamlRoot = Content.XamlRoot };
+        var body = new TextBlock { Width = Design.Dialogs.Medium, Text = text.Trim(), FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 12, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Foreground = Res("ApexSoftTextBrush") };
+        var d = new ContentDialog { Tag = "file-code", Title = name, Content = DialogScroll(body, 420), CloseButtonText = T("Close"), XamlRoot = Content.XamlRoot };
         await ShowDialog(d);
     }
 
@@ -2736,6 +2764,23 @@ public sealed partial class MainWindow : Window
     // WinUI allows one open ContentDialog: a newer one closes the open one (a Confirm closed so reads as Cancel)
     ContentDialog? _dialog;
     Task<ContentDialogResult>? _dialogShown;
+    // a list inside a pane or a page that scrolls already: the outer scroll is the only one (a second one inside stopped
+    // short of the last row and took the wheel); in a scrolling parent it lays every row out anyway
+    static T OneScroll<T>(T list) where T : ListViewBase
+    {
+        ScrollViewer.SetVerticalScrollMode(list, ScrollMode.Disabled);
+        ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+        return list;
+    }
+
+    // a dialog's body that can be taller than the window: it scrolls on its own, as high as the window allows, with the
+    // scroll bar in a gutter of its own beside the content (the dialog's own scrolling cut the last row off)
+    ScrollViewer DialogScroll(UIElement body, double max = 640) => new()
+    {
+        Content = body, MaxHeight = Math.Clamp(Content.XamlRoot.Size.Height - 220, 280, max), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        Margin = new Thickness(0, 0, -Design.Space.X4, 0), Padding = new Thickness(0, 0, Design.Space.X4, 0),
+    };
+
     async Task<ContentDialogResult> ShowDialog(ContentDialog d)
     {
         while (_dialog is { } open) { open.Hide(); await _dialogShown!; }

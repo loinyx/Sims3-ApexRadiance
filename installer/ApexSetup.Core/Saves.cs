@@ -40,7 +40,7 @@ public static class Saves
 
     // the folder the player chose, else the launcher's own in Documents
     public static string BackupDir(string docs) => BackupChoices.Load().FolderOf(docs) ?? OwnBackupDir(docs);
-    public static string OwnBackupDir(string docs) => Path.Combine(docs, "Saves backups (Apex Launcher)");
+    public static string OwnBackupDir(string docs) => ApexSetup.Backups.Of(docs, ApexSetup.Backups.SaveBackups);
 
     // a zip of the save folder, checked file by file before it counts (SaveCopies.Zip); the save itself is only read.
     // note: why the launcher made it by itself (SaveCopies.BeforeClean). The uninstall never deletes these.

@@ -11,11 +11,11 @@ opened as another one, named, pinned, checked, exported and imported. Every chan
 
 | | |
 |---|---|
-| Availability | Saves with their household photo and a backup: Released in 4.1.0; cleaning, rename, duplicate, kept-out and gone saves, automatic backups, restore, import and export: Released in 4.1.1; Game caches, the Clean panel's parts as rows, copies of a save inside it: Released in 4.1.3 |
+| Availability | Saves with their household photo and a backup: Released in 4.1.0; cleaning, rename, duplicate, kept-out and gone saves, automatic backups, restore, import and export: Released in 4.1.1; Game caches, the Clean panel's parts as rows, copies of a save inside it: Released in 4.1.3; a save's own experience and one Backups folder: Released in 4.2.0 |
 | Default | Automatic backups off |
 | Menu | Saves |
-| Configuration | `backups.json`, `save-stars.json`, `save-sizes.json` ([data files](data-and-files.md)) |
-| Source | [`MainWindow.Saves.cs`](../../../installer/ApexSetup/MainWindow.Saves.cs), [`MainWindow.SaveDialogs.cs`](../../../installer/ApexSetup/MainWindow.SaveDialogs.cs), [`MainWindow.SaveBackups.cs`](../../../installer/ApexSetup/MainWindow.SaveBackups.cs), [`Saves.cs`](../../../installer/ApexSetup.Core/Saves.cs), [`SaveInfo.cs`](../../../installer/ApexSetup.Core/SaveInfo.cs), [`SaveHealth.cs`](../../../installer/ApexSetup.Core/SaveHealth.cs), [`SaveClean.cs`](../../../installer/ApexSetup.Core/SaveClean.cs), [`SaveContents.cs`](../../../installer/ApexSetup.Core/SaveContents.cs), [`SaveCopies.cs`](../../../installer/ApexSetup.Core/SaveCopies.cs), [`SaveBackups.cs`](../../../installer/ApexSetup.Core/SaveBackups.cs) |
+| Configuration | `backups.json`, `save-stars.json`, `save-sizes.json`, `save-experiences.json` ([data files](data-and-files.md)) |
+| Source | [`MainWindow.Saves.cs`](../../../installer/ApexSetup/MainWindow.Saves.cs), [`MainWindow.SaveDialogs.cs`](../../../installer/ApexSetup/MainWindow.SaveDialogs.cs), [`MainWindow.SaveBackups.cs`](../../../installer/ApexSetup/MainWindow.SaveBackups.cs), [`Saves.cs`](../../../installer/ApexSetup.Core/Saves.cs), [`SaveInfo.cs`](../../../installer/ApexSetup.Core/SaveInfo.cs), [`SaveHealth.cs`](../../../installer/ApexSetup.Core/SaveHealth.cs), [`SaveClean.cs`](../../../installer/ApexSetup.Core/SaveClean.cs), [`SaveContents.cs`](../../../installer/ApexSetup.Core/SaveContents.cs), [`SaveCopies.cs`](../../../installer/ApexSetup.Core/SaveCopies.cs), [`SaveBackups.cs`](../../../installer/ApexSetup.Core/SaveBackups.cs), [`MainWindow.SaveExperience.cs`](../../../installer/ApexSetup/MainWindow.SaveExperience.cs), [`SaveExperiences.cs`](../../../installer/ApexSetup.Core/SaveExperiences.cs), [`Backups.cs`](../../../installer/ApexSetup.Core/Backups.cs) |
 
 ## The problem
 
@@ -116,6 +116,24 @@ Documents folder. Such a mod declares it in `Documents\...\Save companions (Apex
   (`<place>.apex-old-<id>`) goes back at the next start, or to the Recycle Bin when the new data is in place. Two mods
   that declare the same place are logged at start; on a restore the later one's data stays.
 
+### A save's experience
+
+The save's page has *This save's experience*, three rows in one card:
+
+- **Mods**: a mod profile Play switches to ([Mods](mods.md)), or the mods as they are.
+- **Game**: the game's options, or the save's own. Its own start as the game's options of that moment and show switches
+  for aging, seasons, weather, lunar cycle, supernaturals, story progression, celebrities and pets, in two columns; the lifespan is changed in
+  the game's own Options while the save is played.
+- **Graphics**: the game's, or the save's own (the graphics keys of `Options.ini` of that moment).
+
+The game keeps these options in one `Options.ini` for every save, so Play writes the save's values there first, after a
+dialog that lists only what differs (with *Go back to the game's options when it closes*, on by default). When the game
+closes, what the player changed in the game's Options while playing stays with the save, and the earlier values go back.
+A restore still due from a session the launcher did not see end (it was closed, the game was started again) runs at the
+next start or when the game is seen closed. A switch on the section turns the experience off without forgetting it;
+*More options* copies another save's or goes back to the game's options (with Undo). Rename, Duplicate and Keep out of
+the game carry it. Stored in `save-experiences.json` in the data folder, by save folder name.
+
 ### Automatic backups
 
 When chosen, a backup is made of each save that changed since its newest zip: 10 s after the game closes, before Play
@@ -133,7 +151,7 @@ ones the player made, named or pinned, and each save's newest, never do.
 | Once a day | `Daily` | switch | Off | | The same once a day, while the launcher is open and the game closed |
 | Backups of each save | `Keep` | choice | 5 | 1, 3, 5, 10, 20 (stored 1 to 50) | How many automatic backups of a save stay |
 | Space limit | `LimitGb` | choice | 10 GB | 2, 5, 10, 20, 50 GB, No limit (0) | Past it the oldest automatic backups leave |
-| Folder | `Folders` | folder | `Saves backups (Apex Launcher)` in the game's Documents folder | | Where the backups are, per Documents folder |
+| Folder | `Folders` | folder | `Backups\<game>\Save backups` ([Data and files](data-and-files.md)) | | Where the backups are, per Documents folder |
 | Check each backup | `Check` | switch | On | | Compares the zip with the save after copying |
 | Remember the mods that are on | `RememberMods` | switch | On | | Writes `apex-mods.txt` into each backup |
 
@@ -148,6 +166,9 @@ Per-save choices are kept under `Saves` in the same file.
 
 ## Limitations
 
+- A save's experience changes the game's options only when the save is played from the launcher; a save opened from
+  the game's own menu uses the options as they are. The lifespan is not set in the launcher: how the game's lifespan
+  choice maps to the stage lengths is unverified.
 - The save health limits (300 MB, 50% in 30 days, 14 days) are marked unverified in the code.
 - Keeping a save out of the game is refused when the Saves folder is on another drive.
 - Not yet verified in game: a save restored from a backup made by 2.3, a cleaned save; automatic backups when a real

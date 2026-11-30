@@ -50,11 +50,13 @@ static class ModMergeTests
     static string Sha(string p) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(p)));
     // every file under a folder and its hash: the "no trace" check
     // (an antivirus drops and removes its own NAME.PACKAGE.tmp while scanning: not counted)
+    // a game's Documents folder and its folder in Backups (turned-off mods, merges), as one
     static Dictionary<string, string> Snap(string dir)
     {
         var o = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
-            if (!f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) o[Path.GetRelativePath(dir, f)] = Sha(f);
+        foreach (var (root, tag) in new[] { (dir, ""), (Backups.Of(dir), "[Backups]") }.Where(x => Directory.Exists(x.Item1)))
+            foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                if (!f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) o[tag + Path.GetRelativePath(root, f)] = Sha(f);
         return o;
     }
     // (not what an antivirus puts beside a file it scans and takes away at once)
@@ -97,6 +99,11 @@ static class ModMergeTests
     }
 
     static void CopyDir(string from, string to)
+    {
+        if (Directory.Exists(Backups.Of(from)) && !Backups.Of(from).StartsWith(from, StringComparison.OrdinalIgnoreCase)) CopyTree(Backups.Of(from), Backups.Of(to));
+        CopyTree(from, to);
+    }
+    static void CopyTree(string from, string to)
     {
         foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
         {
@@ -376,18 +383,23 @@ static class ModMergeTests
         var apart = true;
         List<MergePlan> now = [];
         MergePlan? own2 = null;
+        // (as the dialog does: planned again while the rows say something the plan did not know)
         bool Plan(long part = long.MaxValue)
         {
-            var (o, l) = (ch.Order, ch.LeaveOut);
-            now = ModMerge.PlanParts(docs, chosen, "Dlg", Folder, false, o, l, part);
-            own2 = apart ? ModMerge.Plan(docs, now[0].Scripts.ToList(), "Dlg scripts", Folder, true, o, l) : null;
-            return ch.Take(now, own2, o, l);
+            for (var i = 0; i < 4; i++)
+            {
+                var (o, l) = (ch.Order, ch.LeaveOut);
+                now = ModMerge.PlanParts(docs, chosen, "Dlg", Folder, false, o, l, part);
+                own2 = apart ? ModMerge.Plan(docs, now[0].Scripts.ToList(), "Dlg scripts", Folder, true, o, l) : null;
+                if (ch.Take(now, own2, o, l)) return true;
+            }
+            return false;
         }
         MergeChoice Row(string n) => ch.Rows.Single(r => r.Mod.Rel == Rel(n));
         List<string> In() => now.Concat(own2 is null ? [] : [own2]).SelectMany(p => p.Inputs).Select(m => Path.GetFileNameWithoutExtension(m.Name)).ToList();
-        check(Plan() && ch.Rows.Count == 7 && ch.Rows.Take(4).All(r => r.Undecided && !r.In) && Row("p2").Meets is { Resources: 1, Outside.Count: 0 } pm && pm.With.Single() is { Value: 1 } pw && pw.Key == Rel("p4")
-            && Row("p1").Meets is null && Row("p1").In && Row("s1").Scripts && !Row("p2").Scripts && Row("s1").Meets!.With.ContainsKey(Rel("s3")) && In().SequenceEqual(["p1", "p3", "s2"]),
-            "dialog: the mods that conflict come first, say with whom and in how many resources, and stay out until decided on");
+        check(Plan() && ch.Rows.Count == 7 && ch.Rows.Take(4).All(r => r.Meets is not null && r.In) && Row("p2").Meets is { Resources: 1, Outside.Count: 0 } pm && pm.With.Single() is { Value: 1 } pw && pw.Key == Rel("p4")
+            && Row("p1").Meets is null && Row("p1").In && Row("s1").Scripts && !Row("p2").Scripts && Row("s1").Meets!.With.ContainsKey(Rel("s3")) && In().Count == 7,
+            "dialog: the mods that conflict come first, say with whom and in how many resources, and go in by the order");
         // a conflict not known when the plan was asked for: not silently in
         Row("p1").Pick = true;
         check(!ch.Take(now, own2, [Rel("p3"), Rel("p1"), Rel("s2")], []), "dialog: a plan made for another order is not taken as the one on screen");
@@ -492,16 +504,17 @@ static class ModMergeTests
         // can an antivirus's own file that is gone again)
         void Shot(string from, string to)
         {
-            foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
-                try { var t = Path.Combine(to, Path.GetRelativePath(from, f)); Directory.CreateDirectory(Path.GetDirectoryName(t)!); File.Copy(f, t); }
-                catch (IOException) { }
+            foreach (var (a, b) in new[] { (from, to), (Backups.Of(from), Backups.Of(to)) }.Where(x => Directory.Exists(x.Item1)))
+                foreach (var f in Directory.EnumerateFiles(a, "*", SearchOption.AllDirectories))
+                    try { var t = Path.Combine(b, Path.GetRelativePath(a, f)); Directory.CreateDirectory(Path.GetDirectoryName(t)!); File.Copy(f, t); }
+                    catch (IOException) { }
         }
         // (the test's Recycle Bin; an antivirus's own file beside one it scans is not counted)
         void Empty() { foreach (var f in Files(recycled)) try { File.Delete(f); } catch (IOException) { } }
         // (a later start of the launcher: what an earlier run left is older than it)
         void Restart(string docs)
         {
-            foreach (var f in Files(docs, "*.tmp-*", SearchOption.AllDirectories))
+            foreach (var f in new[] { docs, Backups.Of(docs) }.Where(Directory.Exists).SelectMany(d => Files(d, "*.tmp-*", SearchOption.AllDirectories)))
                 try { File.SetLastWriteTime(f, DateTime.Now.AddDays(-1)); } catch (IOException) { } // (an antivirus's own file beside one it scans, gone again)
             ModMerge.Recover(docs);
         }

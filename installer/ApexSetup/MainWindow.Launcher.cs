@@ -259,6 +259,7 @@ public sealed partial class MainWindow
             if (r == ContentDialogResult.Primary) { Show(HealthScreen); return; }
             if (r != ContentDialogResult.Secondary) return;
         }
+        if (!await ExperienceFirst(save)) return;
         await StartGameAsync(g, save);
     }
 
@@ -273,6 +274,7 @@ public sealed partial class MainWindow
         Process p;
         await BackupsBeforePlay();
         PlayPendingOptions(g);
+        ExperienceApply();
         MenuTheme(g);
         // (the EA app copy waits for the EA app to start it: busy meanwhile, so no install starts under it)
         _busy = true;
@@ -280,7 +282,7 @@ public sealed partial class MainWindow
         // the launcher installs loads it that early; another loader may load it too late, and the save would start paused)
         var apexVersion = Scan.Loaders(g.Bin).Contains("wininet.dll", StringComparer.OrdinalIgnoreCase) ? _state?.ApexVersion : null;
         try { p = await Task.Run(() => Launch.Start(g, save, apexVersion)); }
-        catch (Exception e) { _busy = false; App.Log(e); await Message(T("The game did not start"), ErrorText(e)); return; }
+        catch (Exception e) { _busy = false; App.Log(e); ExperienceAfter(); await Message(T("The game did not start"), ErrorText(e)); return; }
         _busy = false;
         var session = _session = new Session(p, Docs);
         _running = true;
@@ -295,6 +297,7 @@ public sealed partial class MainWindow
         try { SessionHistory.Add(info); ModViewPrefs.LastPlay = info.Started + info.Played; } catch (Exception e) { App.Log(e); }
         _session = null;
         _running = Games.IsRunning();
+        ExperienceAfter();
         PlayPendingOptions(g);
         AppWindow.Show();
         Activate();
@@ -308,7 +311,13 @@ public sealed partial class MainWindow
             var again = await Confirm(low ? T("You saved and quit with memory running low") : T("The game closed unexpectedly"),
                 low ? T("Starting again frees the memory. The game opens where you saved.") : T("Your last save is safe. You can open it again and go on from there."),
                 T("Open this save again"));
-            if (again && Saves.Newest(Docs) is { } last) await StartGameAsync(g, last.Name);
+            // (the save played, unless the player saved another one during the session; with its own experience again)
+            var reopen = Saves.Newest(Docs) is { } last && (save is null || last.LastPlayed >= info.Started) ? last.Name : save;
+            if (again && reopen is not null)
+            {
+                _xpPlay = SaveExperiences.Of(reopen) is { Empty: false, Off: false } x ? (reopen, null, x) : null;
+                await StartGameAsync(g, reopen);
+            }
         }
     }
 
@@ -765,6 +774,24 @@ public sealed partial class MainWindow
 
     // ---------- Settings ----------
 
+    // Settings' Backups: everything the launcher keeps aside, to another folder
+    async Task MoveBackupsRoot()
+    {
+        if (_busy || _running) { await Message(T("The launcher is applying changes"), T("Wait until it finishes, then try again.")); return; }
+        if (await new Microsoft.Windows.Storage.Pickers.FolderPicker(AppWindow.Id).PickSingleFolderAsync() is not { } f) return;
+        var games = _games.Select(x => Scan.DocumentsFor(x.Game)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        try
+        {
+            var left = await Task.Run(() => Backups.MoveRoot(Backups.Target(f.Path), games));
+            _settings.BackupsDir = LauncherSettings.Load().BackupsDir; // (Settings saves its own copy later)
+            ModMerge.ForgetAll(); // (the merges' records and the mods list name the old folder)
+            _modsLoaded = false;
+            if (left.Count > 0) await Message(T("Some files stayed in the old folder"), T("{0} files are in use or already there. They are still in {1}.", left.Count, Path.GetDirectoryName(left[0]) ?? ""));
+        }
+        catch (Exception e) { App.Log(e); await Message(T("The backups were not moved"), ErrorText(e)); }
+        BuildSettings();
+    }
+
     void BuildSettings()
     {
         var host = ScreenSettings;
@@ -825,6 +852,9 @@ public sealed partial class MainWindow
         change = Button(T("Change"), () => OnLanguage(change!, new RoutedEventArgs()));
         host.Children.Add(Row("languages", T("Language"), Languages.First(l => l.Code == Lang).Name, change));
         host.Children.Add(Row("folder", T("Game folder"), _game?.Root ?? T("No game chosen"), Id(Button(T("Change"), () => Show(GameStep)), "SettingsGame")));
+        var backups = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2,
+            Children = { Button(T("Open"), () => OpenFolder(Backups.Root)), Id(Button(T("Change"), () => Safe(MoveBackupsRoot())), "SettingsBackups") } };
+        host.Children.Add(Row("archive", T("Backups"), Backups.Root, backups));
         host.Children.Add(Row("file-down", T("Logs"), T("Attach them when you ask for help"), Button(T("Open log folder"), () => OpenFolder(App.LogDir))));
         host.Children.Add(Row("wrench", T("Repair or remove"), T("Repair the game, remove a component or go back to a restore point"), Id(Button(T("Open"), () => Show(Manage)), "SettingsManage")));
         host.Children.Add(InstallModeRow());

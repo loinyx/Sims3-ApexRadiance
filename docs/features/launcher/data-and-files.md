@@ -31,6 +31,7 @@ player's when the administrator copy runs) or from `APEX_LAUNCHER_LOCALAPPDATA`.
 | File or folder | Holds | Page |
 |---|---|---|
 | `settings.json` | Launcher settings, ignored Health notices and conflicts, game options waiting for `Options.ini` | [Settings](settings.md#settings) |
+| `save-experiences.json` | Each save's own experience, and the `Options.ini` values Play replaced until the game closes | [Saves and backups](saves-and-backups.md#a-saves-experience) |
 | `language.txt` | The chosen language (absent: automatic) | [Languages](languages.md) |
 | `games.txt` | The games the launcher knows | [Components](../installer.md) |
 | `install-folder.txt` | A chosen install folder (absent: the default) | [Self-update](self-update.md) |
@@ -44,7 +45,6 @@ player's when the administrator copy runs) or from `APEX_LAUNCHER_LOCALAPPDATA`.
 | `hunt.txt` | A running *Find a problem mod* and the mods that were on before it | [Mod tools](mod-tools.md) |
 | `conflicts.json`, `hook-table.csv` | The conflict scan's cache; the native hook table | [Load order and conflicts](load-order-and-conflicts.md) |
 | `game-keys.bin`, `game-names.bin` | The index of the game's own resource keys and names | [Mods](mods.md) |
-| `cache-backup\` | Game caches moved aside, until a normal session | [Mod tools](mod-tools.md#clear-game-caches) |
 | `release-notes\` | Release notes read from GitHub | [Settings](settings.md) |
 | `logs\` | One log per merge | [Mod tools](mod-tools.md#merge) |
 | `ops\` | Plans for the administrator copy, files handed from a second launcher | [Elevation](elevation.md) |
@@ -58,14 +58,28 @@ player's when the administrator copy runs) or from `APEX_LAUNCHER_LOCALAPPDATA`.
 | `Game\Bin\Apex Radiance backup\*.bak` | Files a component replaced |
 | `Game\Bin\Apex Radiance backup\restore\<time>\point.json` | Restore points, the newest 5 |
 | `Game\Bin\Apex Radiance backup\game settings\` | The `Game\Bin` game settings files before the first change |
-| `Documents\...\Apex Radiance\game settings\` | `Options.ini` before the first change |
-| `Documents\...\Mods\Disabled (Apex Launcher)\` | Mods turned off |
-| `Documents\...\Merged (Apex Launcher)\` | The originals of each merge, with `merge.json` |
-| `Documents\...\Saves kept (Apex Launcher)\` | Saves kept out of the game |
-| `Documents\...\Saves backups (Apex Launcher)\` | Save backups (or a chosen folder) |
+| `Backups\<game>\Game settings\` | `Options.ini` before the first change |
+| `Backups\<game>\Mods turned off\` | Mods turned off |
+| `Backups\<game>\Merges\` | The originals of each merge, with `merge.json` |
+| `Backups\<game>\Saves kept\` | Saves kept out of the game (beside the game's Saves, in `Saves kept (Apex Launcher)`, when Backups is on another drive: a save folder moves whole) |
+| `Backups\<game>\Save backups\` | Save backups (or a chosen folder) |
+| `Backups\Game caches\` | Game caches moved aside, until a normal session ([Mod tools](mod-tools.md#clear-game-caches)) |
 | `Documents\...\Save companions (Apex Launcher)\` | Mods' declarations of the data they keep for each save ([Saves and backups](saves-and-backups.md#mods-data-beside-a-save)) |
 | `%ProgramData%\Apex Radiance Setup\` | Records that the launcher turned NVIDIA Smooth Motion or AMD Fluid Motion Frames on |
 | `%TEMP%\ApexLauncher-update\` | A launcher update while it downloads |
+
+`Backups` is `Documents\Apex Launcher\Backups`, or the folder chosen in Settings (`LauncherSettings.BackupsDir`); a launcher
+with a data folder of its own (`APEX_LAUNCHER_LOCALAPPDATA`) keeps it in that folder. `<game>` is the game's Documents
+folder name, with its parent's name when that is not `Electronic Arts`. At start the launcher moves what older versions kept
+next to the game's folders (`Saves backups (Apex Launcher)`, `Saves kept (Apex Launcher)`, `Mods\Disabled (Apex Launcher)`,
+`Merged (Apex Launcher)`, `Apex Radiance\game settings`, `%LOCALAPPDATA%\Apex Launcher\cache-backup`) file by file; a file
+already there, or in use, stays and is still read where it is. The `Game\Bin` backup and the `.apex-backup` copies stay with
+the game: the administrator copy writes them. Each game Documents folder holds an `Apex Launcher.id`; the
+same id, with the folder's path, is in the Backups folder it owns, so a Documents folder renamed or swapped with another
+keeps its own, and a copy of one gets a new id. Settings' *Change* moves the whole folder (an empty folder picked, or the
+usual one, as it is; another one gets an `Apex Launcher backups` folder of its own); a file in use puts everything back.
+What a move at start left in an older folder (save backups, saves kept, the first copy of `Options.ini`, mods turned off,
+merges) is still read there. The administrator window and a dry run move nothing.
 
 `Documents\...` is the game's own Documents folder, `Documents\Electronic Arts\<game folder>`, in the game's language
 ([architecture.md](../../architecture.md#53-config-file-apexradiancetoml)).

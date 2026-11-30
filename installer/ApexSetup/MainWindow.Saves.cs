@@ -355,6 +355,7 @@ public sealed partial class MainWindow
     {
         var s = new StackPanel();
         s.Children.Add(SaveHero(e));
+        if (e.Kind == SaveKindOf.Here) ExperiencePart(s, e.Look!);
         if (e.Kind == SaveKindOf.Stored && e.Points.Count == 0) return s;
         BackupsPart(s, now, e);
         if (e.Kind == SaveKindOf.Here) CleanPart(s, now, e.Look!);
@@ -712,7 +713,7 @@ public sealed partial class MainWindow
         var docs = Docs;
         var made = await SaveWork(T("Duplicate save"), (say, ct) => { say(T("Copying the save and checking the copy"), -1, true); return SaveCopies.Duplicate(docs, l.Save, null, ct); });
         FillSaves();
-        if (made is not null) SavesSay(InfoBarSeverity.Success, T("The new save is called {0}", made.Name));
+        if (made is not null) { SaveExperiences.Renamed(l.Save.Name, made.Name, copy: true); FillSaves(); SavesSay(InfoBarSeverity.Success, T("The new save is called {0}", made.Name)); }
     }
 
     async Task RenameSave(SaveLook l)
@@ -724,7 +725,7 @@ public sealed partial class MainWindow
     {
         var docs = Docs;
         var now = await SaveWork(T("Rename save"), (say, _) => { say(T("Renaming the save and its backups"), -1, false); return SaveCopies.Rename(docs, s, name); });
-        if (now is not null && now.Name != s.Name) SavesGalleryAgain(s.Name, now.Name);
+        if (now is not null && now.Name != s.Name) { SavesGalleryAgain(s.Name, now.Name); SaveExperiences.Renamed(s.Name, now.Name); }
         if (now is not null && s.Dir.Equals(_savePick, StringComparison.OrdinalIgnoreCase)) _saveWant = now.Dir;
         FillSaves();
         if (now is not null && now.Name != s.Name) SavesSay(InfoBarSeverity.Success, T("Renamed to {0}", now.Name), "", undo ? T("Undo") : null, () => _ = RenameTo(now, s.Name, undo: false));
@@ -734,7 +735,7 @@ public sealed partial class MainWindow
     {
         var docs = Docs;
         var now = await SaveWork(T("Keep out of the game"), (say, _) => { say(T("Moving the save"), -1, false); return SaveCopies.Store(docs, l.Save); });
-        if (now is not null && now.Name != l.Save.Name) SavesGalleryAgain(l.Save.Name, now.Name);
+        if (now is not null && now.Name != l.Save.Name) { SavesGalleryAgain(l.Save.Name, now.Name); SaveExperiences.Renamed(l.Save.Name, now.Name); }
         FillSaves();
         if (now is not null) SavesSay(InfoBarSeverity.Success, T("{0} is out of the game", FamilyName(l.Save, l.Info)), T("You can find it at the end of the list."), T("Undo"), () => _ = PutBack(now));
     }
@@ -743,7 +744,7 @@ public sealed partial class MainWindow
     {
         var docs = Docs;
         var now = await SaveWork(T("Put back in the game"), (say, _) => { say(T("Moving the save"), -1, false); return SaveCopies.Unstore(docs, s); });
-        if (now is not null && now.Name != s.Name) SavesGalleryAgain(s.Name, now.Name);
+        if (now is not null && now.Name != s.Name) { SavesGalleryAgain(s.Name, now.Name); SaveExperiences.Renamed(s.Name, now.Name); }
         FillSaves();
         if (now is not null) SavesSay(InfoBarSeverity.Success, T("The save is back in the game"));
     }

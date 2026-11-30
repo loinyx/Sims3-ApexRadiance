@@ -19,6 +19,20 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
+constexpr const char* k420Added[] = {
+    "Apex Launcher: each save can keep its own mod profile, game options and graphics",
+    "Apex Launcher: every backup sits in one folder, outside Mods",
+    nullptr};
+
+constexpr const char* k420Improved[] = {
+    "Apex Launcher: merging asks about conflicts and script mods first, so every mod goes in",
+    "Apex Launcher: the Mods search finds a merge by the mods inside it",
+    nullptr};
+
+constexpr const char* k420Fixed[] = {
+    "Apex Launcher: Open this save again reopens the save you were playing",
+    nullptr};
+
 constexpr const char* k419Added[] = {
     "Apex Launcher: worlds install without administrator, and world sets go in whole",
     nullptr};
@@ -918,6 +932,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"4.2.0", "2026-11-30", k420Added, k420Improved, k420Fixed, "Apex Launcher 2.4.0: each save with its own experience, and every backup in one place"},
     {"4.1.9", "2026-11-30", k419Added, k419Improved, k419Fixed, "Apex Launcher 2.3.8: worlds without administrator, and a camera that turns at once"},
     {"4.1.8", "2026-11-30", nullptr, k418Improved, k418Fixed, "Apex Launcher 2.3.7: names what is still open when the game has to be closed"},
     {"4.1.7", "2026-11-26", nullptr, k417Improved, nullptr, "Apex Launcher 2.3.6: its own update sits with the others beside Play"},

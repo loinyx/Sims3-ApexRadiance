@@ -699,11 +699,11 @@
                                 <TextBlock x:Name="ModsSummary" Tag="dyn" Style="{StaticResource ApexMuted}" FontSize="14" LineHeight="20" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <Button x:Name="ModsTools" MinHeight="36" Padding="14,0" Click="OnModsTools" AutomationProperties.Name="Tools" ToolTipService.ToolTip="Tools">
+                                <Button x:Name="ModsTools" MinHeight="40" Padding="16,0" Click="OnModsTools" AutomationProperties.Name="Tools" ToolTipService.ToolTip="Tools">
                                     <StackPanel Orientation="Horizontal" Spacing="8"><local:LucideIcon Kind="wrench" Size="16" Stroke="{ThemeResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" /><TextBlock x:Name="ModsToolsText" Text="Tools" VerticalAlignment="Center" /></StackPanel>
                                 </Button>
-                                <Button x:Name="ModsAdd" MinHeight="36" Padding="14,0" Click="OnModsAdd" Style="{StaticResource AccentButtonStyle}" AutomationProperties.Name="Add mods">
-                                    <StackPanel Orientation="Horizontal" Spacing="8"><local:LucideIcon Kind="plus" Size="16" StrokeWidth="2.2" Stroke="{ThemeResource ApexInkBrush}" VerticalAlignment="Center" /><TextBlock Text="Add" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
+                                <Button x:Name="ModsAdd" MinHeight="40" Padding="18,0" Click="OnModsAdd" Style="{StaticResource AccentButtonStyle}" AutomationProperties.Name="Add mods">
+                                    <StackPanel Orientation="Horizontal" Spacing="8"><local:LucideIcon Kind="plus" Size="16" StrokeWidth="2.2" Stroke="{ThemeResource ApexInkBrush}" VerticalAlignment="Center" /><TextBlock Text="Add mods" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
                                 </Button>
                             </StackPanel>
                         </Grid>
@@ -897,7 +897,9 @@
                             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                             <StackPanel x:Name="ModDetailsHead" />
                             <ScrollViewer Grid.Row="1">
-                                <StackPanel x:Name="ModDetails" Tag="dyn" Padding="20,20,20,24" Spacing="24" />
+                                <StackPanel x:Name="ModDetailsScrolled">
+                                    <StackPanel x:Name="ModDetails" Tag="dyn" Padding="20,20,20,24" Spacing="24" />
+                                </StackPanel>
                             </ScrollViewer>
                             <Grid x:Name="ModDetailsFoot" Grid.Row="2" Padding="20" ColumnSpacing="8" BorderBrush="{ThemeResource ApexCardBorderBrush}" BorderThickness="0,1,0,0" Visibility="Collapsed" />
                         </Grid>

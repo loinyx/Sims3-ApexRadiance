@@ -55,6 +55,8 @@ public sealed partial class MainWindow
         {
             Tag = "merge", Title = T("Merge {0} mods", mods.Count), PrimaryButtonText = T("Merge"), IsPrimaryButtonEnabled = false, CloseButtonText = T("Cancel"),
             DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot,
+            // (its own accent: the template's default look is lost when the steps change the buttons)
+            PrimaryButtonStyle = (Style)Application.Current.Resources["AccentButtonStyle"],
         };
         var box = new TextBox { Header = T("Name of the merged package"), Text = name };
         var line = Muted(T("Checking {0} mods…", mods.Count));
@@ -66,11 +68,6 @@ public sealed partial class MainWindow
         status.Children.Add(busy);
         status.Children.Add(line);
         var notices = new StackPanel { Spacing = 8, Visibility = Visibility.Collapsed };
-        var putAll = new HyperlinkButton { Content = T("Include all"), Padding = new Thickness(0) };
-        var leaveAll = new HyperlinkButton { Content = T("Leave all conflicts out"), Padding = new Thickness(0) };
-        var quick = new WrapPanel { Spacing = 16 };
-        quick.Children.Add(putAll);
-        quick.Children.Add(leaveAll);
         var list = new ListView
         {
             ItemsSource = choices.Rows, SelectionMode = ListViewSelectionMode.Single, CanDragItems = true, CanReorderItems = true, AllowDrop = true, MaxHeight = 320,
@@ -86,22 +83,52 @@ public sealed partial class MainWindow
             },
         };
         AutomationProperties.SetName(list, T("Order"));
-        var order = new StackPanel { Spacing = 8, Visibility = Visibility.Collapsed };
-        order.Children.Add(new TextBlock { Text = T("Order"), FontSize = 14, FontWeight = FontWeights.SemiBold });
-        order.Children.Add(Muted(T("If two mods change the same thing, the game uses the one higher up. Drag to change the order, or use the arrows.")));
-        order.Children.Add(quick);
-        order.Children.Add(new Border { Child = list, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = Res("ApexHairlineBrush"), Background = Res("ApexRaisedBrush") });
+        // the whole order, folded: the choices of the first step set it; it is there to drag for whoever wants to
+        var orderList = new StackPanel { Spacing = Design.Space.X2, Visibility = Visibility.Collapsed };
+        orderList.Children.Add(Muted(T("If two mods change the same thing, the game uses the one higher up. Drag to change the order, or use the arrows.")));
+        orderList.Children.Add(new Border { Child = list, CornerRadius = new CornerRadius(Design.Radius.Control), BorderThickness = new Thickness(1), BorderBrush = Res("ApexHairlineBrush"), Background = Res("ApexRaisedBrush") });
+        var orderLine = new Grid();
+        var orderText = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var orderMark = Lucide.Icon("chevron-down", 16, Res("ApexSoftTextBrush"));
+        orderMark.HorizontalAlignment = HorizontalAlignment.Right;
+        orderLine.Children.Add(orderText);
+        orderLine.Children.Add(orderMark);
+        var orderToggle = new Button { Content = orderLine, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 44,
+            Padding = new Thickness(Design.Space.RowPad, 0, Design.Space.RowPad, 0), CornerRadius = new CornerRadius(Design.Radius.Control), BorderThickness = new Thickness(1),
+            BorderBrush = Res("ApexCardBorderBrush"), Background = Res("ApexClearBrush") };
+        orderToggle.Click += (_, _) =>
+        {
+            orderList.Visibility = orderList.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            orderMark.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
+            orderMark.RenderTransform = new RotateTransform { Angle = orderList.Visibility == Visibility.Visible ? 180 : 0 };
+        };
+        var order = new StackPanel { Spacing = Design.Space.X2, Visibility = Visibility.Collapsed, Children = { orderToggle, orderList } };
         var leftOut = new StackPanel { Spacing = 8, Visibility = Visibility.Collapsed };
-        var scriptBox = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        var scriptHost = new StackPanel { Spacing = 6, Visibility = Visibility.Collapsed };
-        scriptHost.Children.Add(scriptBox);
-        scriptHost.Children.Add(Muted(T("Creators of script mods usually ask not to merge them. In a separate package they are easy to put back.")));
+        // the script mods: a choice said near the top, as the last one made (a separate package at first: every mod is merged,
+        // and the creators' wish to keep scripts apart is kept)
+        var scriptWay = _settings.MergeScripts is ScriptsOut or ScriptsApart or ScriptsIn ? _settings.MergeScripts.Value : ScriptsApart;
+        var scriptHost = new StackPanel { Spacing = 8, Visibility = Visibility.Collapsed };
         var partsRow = Toggle(null, T("Divide into parts of about 1 GB"), T("For very large merges"), false, on => { parts = on; Changed(0); });
         partsRow.Visibility = Visibility.Collapsed;
 
-        var body = new StackPanel { Spacing = 16, Width = 560 };
-        foreach (var e in new UIElement[] { box, status, notices, order, leftOut, scriptHost, partsRow, Muted(T("The originals are kept in {0}. Split puts them back as they were.", ModMerge.ShownFolder)) }) body.Children.Add(e);
-        d.Content = new ScrollViewer { Content = body, MaxHeight = Math.Clamp(Content.XamlRoot.Size.Height - 220, 300, 640), Margin = new Thickness(0, 0, -14, 0), Padding = new Thickness(0, 0, 14, 0) };
+        // two steps: the choices (the conflicts, the script mods), only when there are any; then the merge itself to confirm
+        var step = 2;
+        var hadChoices = false; string? clashKey = null;
+        var steps = new TextBlock { FontSize = Design.TextSize.Caption, Foreground = Res("ApexMutedBrush"), Visibility = Visibility.Collapsed };
+        var clashHost = new StackPanel { Spacing = Design.Space.HeadToBody };
+        var choicesPanel = new StackPanel { Spacing = Design.Space.HeadToBody, Children = { clashHost, scriptHost } };
+        var confirm = new StackPanel { Spacing = Design.Space.X4 };
+        foreach (var e in new UIElement[] { box, status, notices, leftOut, order, partsRow, Muted(T("The originals are kept in {0}. Split puts them back as they were.", Path.GetRelativePath(Path.GetDirectoryName(Backups.Root) ?? Backups.Root, ModMerge.Folder(Docs)))) }) confirm.Children.Add(e);
+        var body = new StackPanel { Spacing = Design.Space.X4, Width = Design.Dialogs.Large, Children = { steps, choicesPanel, confirm } };
+        void Steps()
+        {
+            choicesPanel.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
+            confirm.Visibility = step == 2 ? Visibility.Visible : Visibility.Collapsed;
+            steps.Visibility = hadChoices ? Visibility.Visible : Visibility.Collapsed;
+            steps.Text = T("Step {0} of {1}", step, 2);
+            d.SecondaryButtonText = step == 2 && hadChoices ? T("Back") : "";
+        }
+        d.Content = DialogScroll(body);
 
         // ---- the plan, off the window's thread, a moment after the last change ----
         bool CanRun() => trouble is null && plans.Count > 0 && plans.All(p => p.CanRun) && scripts?.CanRun != false;
@@ -138,7 +165,7 @@ public sealed partial class MainWindow
                 while (got != want && !closed)
                 {
                     var at = want;
-                    var (n, how, split, o, left) = (Named(), scriptBox.SelectedItem is ComboBoxItem { Tag: int w } ? w : ScriptsOut, parts, choices.Order, choices.LeaveOut);
+                    var (n, how, split, o, left) = (Named(), scriptWay, parts, choices.Order, choices.LeaveOut);
                     try
                     {
                         var (made, apart) = await Task.Run(() =>
@@ -174,24 +201,25 @@ public sealed partial class MainWindow
             var made = plans.Count + (scripts is null ? 0 : 1);
             (busy.IsIndeterminate, busy.Opacity) = (false, 0);
             AutomationProperties.SetAccessibilityView(busy, AccessibilityView.Raw);
-            d.Title = inside == mods.Count ? T("Merge {0} mods", inside) : T("Merge {0} of the {1} mods selected", inside, mods.Count);
+            d.Title = step == 1 || inside == mods.Count ? T("Merge {0} mods", mods.Count) : T("Merge {0} of the {1} mods selected", inside, mods.Count);
             line.Text = trouble is not null || inside < 2 ? "" : made == 1 ? // (one mod: no merge yet, and the reason is said below)
                 T("Into {0} · {1} mods · {2} resources · {3}", PlaceTitle(folder).Title, inside, resources, ModRow.SizeText(bytes))
                 : T("Into {0} · {1} packages · {2} mods · {3} resources · {4}", PlaceTitle(folder).Title, made, inside, resources, ModRow.SizeText(bytes));
             line.Visibility = line.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            d.PrimaryButtonText = CanRun() ? T("Merge") : T("Check again");
+            d.PrimaryButtonText = step == 1 ? T("Continue") : CanRun() ? T("Merge {0} mods", inside) : T("Check again");
             d.IsPrimaryButtonEnabled = true;
+            Clashes();
 
             notices.Children.Clear();
             if (trouble is not null) notices.Children.Add(Warn(T("These mods can't be merged"), trouble));
             foreach (var r in plans.SelectMany(p => p.Refusals).DistinctBy(r => r.Text)) notices.Children.Add(Warn(T(r.Key, r.Args), null));
             foreach (var r in scripts?.Refusals ?? [])
                 if (!plans.Any(p => p.Refusals.Any(x => x.Text == r.Text))) notices.Children.Add(Warn(T("The package of script mods can't be made"), T(r.Key, r.Args)));
-            var open = choices.Rows.Count(r => r.Undecided);
-            if (open > 0) notices.Children.Add(Warn(open == 1 ? T("1 mod conflicts and stays out until you choose") : T("{0} mods conflict and stay out until you choose", open), T("Include the ones you want, or leave them out.")));
             notices.Visibility = notices.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-            order.Visibility = choices.Rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            order.Visibility = choices.Rows.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            orderText.Text = T("Order of the {0} mods", choices.Rows.Count);
+            AutomationProperties.SetName(orderToggle, orderText.Text);
             Rows();
 
             leftOut.Children.Clear();
@@ -209,23 +237,82 @@ public sealed partial class MainWindow
             if (scriptMods == 0 && plans.Count > 0 && plans[0].Scripts.Count() is > 0 and var n)
             {
                 scriptMods = n;
-                scriptBox.Header = n == 1 ? T("1 script mod") : T("{0} script mods", n);
-                void Way(string text, int how) => scriptBox.Items.Add(new ComboBoxItem { Content = text, Tag = how });
-                Way(n == 1 ? T("Leave it out") : T("Leave them out"), ScriptsOut);
-                if (n > 1 && n < mods.Count) Way(T("Merge the script mods in a separate package"), ScriptsApart);
-                Way(n == 1 ? T("Include it in this merge") : T("Include them in this merge"), ScriptsIn);
-                scriptBox.SelectedIndex = 0;
-                scriptBox.SelectionChanged += (_, _) => Changed(0);
+                var ways = new List<(int How, (string Icon, string Title, string Text) Row)>();
+                if (n > 1 && n < mods.Count) ways.Add((ScriptsApart, ("package", T("Merge the script mods in a separate package"), T("Creators of script mods usually ask not to merge them. In a separate package they are easy to put back."))));
+                ways.Add((ScriptsIn, ("layers", n == 1 ? T("Include it in this merge") : T("Include them in this merge"), T("Everything in one package"))));
+                ways.Add((ScriptsOut, ("ban", n == 1 ? T("Leave it out") : T("Leave them out"), n == 1 ? T("It stays as it is, outside the merge") : T("They stay as they are, outside the merge"))));
+                // (a way this merge does not offer, a separate package of one, keeps the mod as it is)
+                if (!ways.Any(w => w.How == scriptWay)) { scriptWay = ScriptsOut; Changed(0); }
+                scriptHost.Children.Add(new TextBlock { Text = n == 1 ? T("1 script mod") : T("{0} script mods", n), FontSize = 14, FontWeight = FontWeights.SemiBold });
+                scriptHost.Children.Add(ChoiceList([.. ways.Select(w => w.Row)], ways.FindIndex(w => w.How == scriptWay), k =>
+                {
+                    scriptWay = ways[k].How;
+                    _settings.MergeScripts = scriptWay;
+                    _settings.Save();
+                    Changed(0);
+                }));
                 scriptHost.Visibility = Visibility.Visible;
             }
+            // (the first time there is something to choose, the dialog starts on it)
+            if (!hadChoices && (scriptMods > 0 || choices.Rows.Any(r => r.Meets is not null))) { hadChoices = true; step = 1; Fill(); return; }
+            Steps();
             partsRow.Visibility = parts || bytes > ModMerge.PartBytes ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // the first step's conflicts: each group of mods that change the same things, as a choice of the one that counts
+        // (it goes on top of the others in the order; they still go in for the rest) or of leaving them all out
+        void Clashes()
+        {
+            var rows = choices.Rows.ToList();
+            var byRel = rows.ToDictionary(r => r.Mod.Rel, StringComparer.OrdinalIgnoreCase);
+            var groups = new List<List<MergeChoice>>();
+            var seen = new HashSet<MergeChoice>();
+            foreach (var r in rows.Where(r => r.Meets is not null && !r.Scripts))
+            {
+                if (!seen.Add(r)) continue;
+                var g = new List<MergeChoice> { r };
+                for (var i = 0; i < g.Count; i++)
+                    foreach (var k in g[i].Meets!.With.Keys)
+                        if (byRel.TryGetValue(k, out var o) && !o.Scripts && seen.Add(o)) g.Add(o);
+                groups.Add(g.OrderBy(rows.IndexOf).ToList());
+            }
+            // (built again only when what it shows changes: a choice keeps the keyboard where it is)
+            var key = string.Join("|", groups.Select(g => string.Join(",", g.Select(x => x.Mod.Rel + (x.In ? "+" : "-")))));
+            if (key == clashKey) return;
+            clashKey = key;
+            clashHost.Children.Clear();
+            clashHost.Visibility = groups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var g in groups)
+            {
+                string Plain(MergeChoice x) => Path.GetFileNameWithoutExtension(x.Mod.Name);
+                var things = g.Max(x => x.Meets!.Resources);
+                var head = g.Count == 2 ? T("{0} and {1} change the same {2} things", Plain(g[0]), Plain(g[1]), things) : T("{0} mods change the same things", g.Count);
+                // (each mod by what tells it apart: its kind, its folder and size; what the choice does is said once, above)
+                var items = g.Select(x => (ModRow.IconOf(x.Mod.Kind), Plain(x), ModRow.Place(x.Mod) + " · " + ModRow.SizeText(x.Mod.Size))).ToList();
+                items.Add(("ban", g.Count == 2 ? T("Leave both out") : T("Leave them all out"), g.Count == 2 ? T("They stay as they are, outside the merge") : T("They stay as they are, outside the merge")));
+                var on = g.All(x => !x.In) ? g.Count : Math.Max(0, g.FindIndex(x => x.In));
+                var part = new StackPanel { Spacing = Design.Space.SectionToBody };
+                part.Children.Add(new StackPanel { Spacing = Design.Space.TitleToSub, Children = {
+                    new TextBlock { Text = head, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap },
+                    Muted(g.Count == 2 ? T("The one you pick counts where they overlap; the other still goes in for the rest.") : T("The one you pick counts where they overlap; the others still go in for the rest.")) } });
+                part.Children.Add(ChoiceList(items, on, k =>
+                {
+                    foreach (var x in g) x.Pick = k < g.Count ? true : false;
+                    if (k < g.Count)
+                    {
+                        // (the one picked goes right above the first of its group)
+                        var top = g.Min(x => choices.Rows.IndexOf(x));
+                        choices.Rows.Move(choices.Rows.IndexOf(g[k]), top);
+                    }
+                    clashKey = null;
+                    Changed(0);
+                }));
+                clashHost.Children.Add(part);
+            }
         }
 
         void Rows()
         {
-            putAll.Visibility = choices.Rows.Any(r => r.Undecided) ? Visibility.Visible : Visibility.Collapsed;
-            leaveAll.Visibility = choices.Rows.Any(r => r.Meets is not null && r.Pick != false) ? Visibility.Visible : Visibility.Collapsed;
-            quick.Visibility = putAll.Visibility == Visibility.Visible || leaveAll.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
             foreach (var v in views.Where(v => v.Row is not null)) Show(v);
         }
 
@@ -240,7 +327,6 @@ public sealed partial class MainWindow
             var who = string.Join(", ", others.Take(3)) + (others.Count > 3 ? " " + T("and {0} more", others.Count - 3) : "");
             var with = meets.Resources == 1 ? T("Conflicts with {0} in 1 resource.", who) : T("Conflicts with {0} in {1} resources.", who, meets.Resources);
             if (r.Pick == false) return (T("Stays out of the merge") + ". " + with, "ApexMutedBrush");
-            if (r.Undecided) return (with + " " + T("Left out until you choose."), "ApexWarningBrush");
             var share = r.Share is not { } s || s is { Kept: 0, Replaced: 0 } ? "" : " " + (s.Replaced == 0 ? T("This mod's copy is used.") : s.Kept == 0 ? T("Another mod's copy is used, and the rest of this one goes in.") : T("This mod's copy is used in {0}, another mod's in {1}.", s.Kept, s.Replaced));
             // (one that stays out of the merge is outside it: which copy the game uses is then up to the load order)
             var beside = meets.With.Keys.Where(k => choices.Rows.FirstOrDefault(x => x.Mod.Rel.Equals(k, StringComparison.OrdinalIgnoreCase)) is not { In: true, Why: null }).Select(Plain).Concat(meets.Outside).Take(3).ToList();
@@ -332,12 +418,18 @@ public sealed partial class MainWindow
             Move(r, e.Key == VirtualKey.Up ? -1 : 1, null);
         };
         list.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter && e.OriginalSource is ListViewItem) e.Handled = true; };
-        putAll.Click += (_, _) => Decide(r => r.Undecided, true);
-        leaveAll.Click += (_, _) => Decide(r => r.Meets is not null, false);
         box.TextChanged += (_, _) => Changed(400);
         // (never a merge that is not the one on screen)
-        d.PrimaryButtonClick += (_, e) => { if (Ready()) return; e.Cancel = true; Changed(0); };
+        d.PrimaryButtonClick += (_, e) =>
+        {
+            if (step == 1) { e.Cancel = true; step = 2; Fill(); return; }
+            if (Ready()) return;
+            e.Cancel = true;
+            Changed(0);
+        };
+        d.SecondaryButtonClick += (_, e) => { e.Cancel = true; step = 1; Fill(); };
 
+        Steps();
         Safe(Replan());
         var answer = await ShowDialog(d);
         closed = true;

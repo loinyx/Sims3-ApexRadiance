@@ -4,6 +4,7 @@ using ApexSetup;
 var root = Path.Combine(Path.GetTempPath(), "ApexSetupTest-" + Guid.NewGuid().ToString("N")[..8]);
 var bin = Path.Combine(root, "The Sims 3", "Game", "Bin");
 var docs = Path.Combine(root, "Docs");
+Backups.Pinned = Path.Combine(root, "Backups"); // (what the launcher keeps aside, in the test's own folder)
 var payload = Path.Combine(root, "payload");
 Directory.CreateDirectory(bin);
 Directory.CreateDirectory(docs);
@@ -1397,6 +1398,105 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
         var quoted = false;
         try { Launch.Args("a\"b"); } catch (ArgumentException) { quoted = true; }
         Check(quoted, "a save name with a quote is refused");
+        {
+            // a save's experience: Play writes its options, the game's closing puts the earlier ones back
+            var keepData = Paths.LocalAppData;
+            var xp = Path.Combine(Path.GetTempPath(), "apex-xp-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(xp);
+            Paths.LocalAppData = Path.Combine(xp, "data");
+            try
+            {
+                var ini = Path.Combine(xp, "Options.ini");
+                File.WriteAllText(ini, "[options]\r\nenableaging = 1\r\nagingstagelengthelder = 17\r\nenablevampires = 1\r\nlightingquality = 3\r\n");
+                var mine = new SaveExperience { Game = { ["agingstagelengthelder"] = "30", ["enablevampires"] = "0" }, Graphics = { ["lightingquality"] = "2" } };
+                SaveExperiences.Set("Rugabaixa.sims3", mine);
+                var now = SaveExperiences.Now(xp);
+                var changes = SaveExperiences.Changes(SaveExperiences.Of("Rugabaixa.sims3"), now);
+                var applied = SaveExperiences.Apply("Rugabaixa.sims3", xp, SaveExperiences.Of("Rugabaixa.sims3"), remember: true);
+                var during = SaveExperiences.Now(xp);
+                var back = SaveExperiences.Restore();
+                var after = SaveExperiences.Now(xp);
+                Check(changes.Count == 3 && applied == 3 && during["agingstagelengthelder"] == "30" && during["enablevampires"] == "0" && during["lightingquality"] == "2"
+                      && back == 3 && after["agingstagelengthelder"] == "17" && after["enablevampires"] == "1" && after["lightingquality"] == "3" && after["enableaging"] == "1"
+                      && File.ReadAllText(ini).Contains("\r\n") && SaveExperiences.Load().Applied is null,
+                    "a save's experience: Play writes its options, closing the game puts the earlier ones back, the file's line ends kept");
+                // what the player changes in the game is kept; a value edited on the save's page meanwhile stays
+                SaveExperiences.Apply("Rugabaixa.sims3", xp, SaveExperiences.Of("Rugabaixa.sims3"), remember: true);
+                var wrote = SaveExperiences.Load().Applied!.Wrote;
+                File.WriteAllText(ini, File.ReadAllText(ini).Replace("enablevampires = 0", "enablevampires = 1"));
+                var edited = SaveExperiences.Of("Rugabaixa.sims3");
+                edited.Game["agingstagelengthelder"] = "40";
+                SaveExperiences.Set("Rugabaixa.sims3", edited);
+                SaveExperiences.Capture("Rugabaixa.sims3", xp, wrote);
+                SaveExperiences.Restore();
+                var kept = SaveExperiences.Of("Rugabaixa.sims3");
+                Check(kept.Game["enablevampires"] == "1" && kept.Game["agingstagelengthelder"] == "40" && SaveExperiences.Now(xp)["agingstagelengthelder"] == "17",
+                    "a save's experience keeps what was changed in the game and what was edited on its page meanwhile");
+                SaveExperiences.Set("Rugabaixa.sims3", new SaveExperience());
+                Check(!SaveExperiences.Load().Saves.ContainsKey("Rugabaixa.sims3"), "an emptied experience is removed");
+                // what older launchers kept next to the game's folders moves to Backups; a file already there is never replaced
+                var bdocs = Path.Combine(xp, "Electronic Arts", "The Sims 3");
+                void Put(string rel, string text) { var f = Path.Combine(bdocs, rel); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, text); }
+                Put(@"Saves backups (Apex Launcher)\Family 1.zip", "zip");
+                Put(@"Mods\Disabled (Apex Launcher)\Packages\Off.package", "off");
+                Put(@"Saves kept (Apex Launcher)\Kept.sims3\Meta.data", "kept");
+                Put(@"Apex Radiance\game settings\Options.ini", "first");
+                var clash = Path.Combine(Backups.Of(bdocs, Backups.GameSettings), "Options.ini");
+                Directory.CreateDirectory(Path.GetDirectoryName(clash)!);
+                File.WriteAllText(clash, "already");
+                var bleft = Backups.Move(bdocs);
+                var list = Mods.List(new Game(xp, xp, "TS3.exe", Edition.EA, "1.69"), bdocs, kinds: false);
+                Check(Backups.Of(bdocs) == Path.Combine(Backups.Root, "The Sims 3")
+                      && File.ReadAllText(Path.Combine(Backups.Of(bdocs, Backups.SaveBackups), "Family 1.zip")) == "zip"
+                      && File.Exists(Path.Combine(Backups.Of(bdocs, Backups.ModsOff), "Packages", "Off.package"))
+                      && File.Exists(Path.Combine(Backups.Of(bdocs, Backups.SavesKept), "Kept.sims3", "Meta.data"))
+                      && File.ReadAllText(clash) == "already" && bleft.Count == 1 && File.ReadAllText(bleft[0]) == "first"
+                      && !Directory.Exists(Path.Combine(bdocs, "Mods", "Disabled (Apex Launcher)")) && !Directory.Exists(Path.Combine(bdocs, "Saves backups (Apex Launcher)"))
+                      && list.Single(m => m.Name == "Off.package") is { Enabled: false } off && off.Rel == Path.Combine("Mods", "Packages", "Off.package")
+                      && SaveCopies.DocsOfSave(Path.Combine(SaveCopies.StoredDir(bdocs), "Kept.sims3")) == Path.GetFullPath(bdocs),
+                    "backups: older folders move to one Backups folder per game, a file already there stays, a mod moved there is still off");
+                // two Documents folders of the same name, swapped by renaming (one per game): each keeps its own folder
+                string Ea(string at) => Path.Combine(xp, at, "Electronic Arts", "The Sims 3");
+                Directory.CreateDirectory(Ea("one")); Directory.CreateDirectory(Ea("two"));
+                var (first, second) = (Backups.Of(Ea("one")), Backups.Of(Ea("two")));
+                Directory.Move(Path.Combine(xp, "one"), Path.Combine(xp, "aside"));
+                Directory.Move(Path.Combine(xp, "two"), Path.Combine(xp, "one"));
+                Backups.Reload();
+                Check(first != second && Path.GetFileName(second).StartsWith("The Sims 3 (") && Backups.Of(Ea("one")) == second && Backups.Of(Ea("aside")) == first,
+                    "backups: a Documents folder swapped with another by name keeps its own folder in Backups");
+                // the Backups folder moved to one the player picks, then back to the usual one, each game's folder following
+                var pinned = Backups.Pinned;
+                Backups.Pinned = null; Backups.Reload();
+                try
+                {
+                    var usual = Backups.Root;
+                    var ours = Backups.Of(Ea("aside"));
+                    File.WriteAllText(Path.Combine(ours, "kept.txt"), "x");
+                    var picked = Path.Combine(xp, "picked");
+                    var away = Backups.MoveRoot(Backups.Target(picked), []);
+                    var there = Backups.Of(Ea("aside"));
+                    var keptThere = File.Exists(Path.Combine(there, "kept.txt"));
+                    var crowded = Path.Combine(xp, "crowded");
+                    Directory.CreateDirectory(crowded); File.WriteAllText(Path.Combine(crowded, "other.txt"), "x");
+                    var home = Backups.MoveRoot(Backups.Target(usual), []);
+                    var held = Path.Combine(Backups.Of(Ea("aside")), "held.txt");
+                    File.WriteAllText(held, "x");
+                    var heldBack = false;
+                    using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
+                        try { Backups.MoveRoot(Backups.Target(Path.Combine(xp, "elsewhere")), []); } catch (SetupException) { heldBack = true; }
+                    Check(heldBack && Backups.Root == usual && File.Exists(held) && File.Exists(Path.Combine(Backups.Of(Ea("aside")), "kept.txt"))
+                          && !Directory.EnumerateFiles(Path.Combine(xp, "elsewhere"), "*", SearchOption.AllDirectories).Any(),
+                        "backups: a file in use puts everything back and the folder stays where it was");
+                    File.Delete(held);
+                    Check(away.Count == 0 && there == Path.Combine(picked, Path.GetFileName(ours)) && keptThere
+                          && home.Count == 0 && Backups.Root == usual && !Backups.Chosen && File.Exists(Path.Combine(Backups.Of(Ea("aside")), "kept.txt"))
+                          && Backups.Target(crowded) == Path.Combine(crowded, "Apex Launcher backups"),
+                        "backups: the folder moves to an empty one picked and back to the usual one; a folder holding other things gets one of its own");
+                }
+                finally { Backups.Pinned = pinned; Backups.Reload(); }
+            }
+            finally { Paths.LocalAppData = keepData; Directory.Delete(xp, true); }
+        }
         Check(Session.IsTestRun(@"C:\Games\The Sims 3\Game\Bin\TS3W.exe -NoInactiveIdle -ApexTestAgent:1") && !Session.IsTestRun(@"TS3W.exe -worldFile:""Sunset.sims3""") && !Session.IsTestRun(null),
             "a session does not follow Apex Radiance's test runner as a restart of the game");
         Check(Launch.EaParams(null) == "-editInGameMode:true -apexDirect" && Launch.EaParams("West Arbor") == "-worldFile:West Arbor.sims3\" -editInGameMode:true -apexDirect"

@@ -21,7 +21,9 @@ public sealed class ModRow : INotifyPropertyChanged
     // of the mods inside a merge, how many the list holds a newer version of
     public int NewVersions { get; set; }
     // a merge: how many mods it holds (the row says so, and shows as a merge)
-    public int Inside { get; set; }
+    public int Inside => InsideNames.Count;
+    // and their names, so a search finds the merge that holds a mod
+    public IReadOnlyList<string> InsideNames { get; set; } = [];
 
     public string Name => File.FileType == "package" ? System.IO.Path.GetFileNameWithoutExtension(File.Name) : File.Name;
     public string FullName => File.Name + "\n" + Place(File);
