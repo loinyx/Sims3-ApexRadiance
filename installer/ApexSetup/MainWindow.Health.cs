@@ -147,6 +147,7 @@ public sealed partial class MainWindow
         top.Children.Add(actions);
         top.Children.Add(Center(_checked == default ? T("Checking…") : T("Last checked {0}", _checked.ToString("t", LangCulture())), 12, Res("ApexMutedBrush")));
         body.Children.Add(top);
+        body.Children.Add(ReportHealthCard()); // (where a problem is reported, and how the reports are going)
 
         if (NoteStrip() is { } note) body.Children.Add(note);
 
@@ -171,8 +172,6 @@ public sealed partial class MainWindow
             }
             body.Children.Add(list);
         }
-
-        body.Children.Add(ReportTile());
 
         var checks = new StackPanel { Spacing = 4 };
         checks.Children.Add(SectionTitle(T("Checks")));

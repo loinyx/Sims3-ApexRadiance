@@ -256,6 +256,9 @@ public sealed partial class MainWindow
         var all = new MenuFlyoutItem { Text = T("All saves"), Icon = Lucide.Element("save") };
         all.Click += (_, _) => Show(SavesScreen);
         menu.Items.Add(all);
+        var report = new MenuFlyoutItem { Text = T("Report a problem"), Icon = Lucide.Element("bug") };
+        report.Click += (_, _) => _ = SendLogsDialog();
+        menu.Items.Add(report);
         var more = new Button
         {
             Width = 56, Height = 56, Padding = new Thickness(0), CornerRadius = new CornerRadius(Design.Radius.Control), Background = glass, BorderThickness = new Thickness(0), Flyout = menu,

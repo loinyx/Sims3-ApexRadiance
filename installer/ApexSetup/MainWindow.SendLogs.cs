@@ -81,14 +81,16 @@ public sealed partial class MainWindow
         Foreground = Res(StateTone(state) switch { "Accent" => "ApexAccentTextBrush", "Success" => "ApexSuccessBrush", _ => "ApexSoftTextBrush" }),
     };
 
-    // Health's row, a tile as the areas' are: the whole row opens the dialog, or Your reports once a report was sent; its line says
-    // where the newest report is, with the accent's dot while something changed that the player has not seen
-    Button ReportTile()
+    // Health's own card for it, right under the state: what it does or where the newest report is, Your reports once there is
+    // one, and Send report in the accent. A card on its own, so as far from its edges on every side (CardPad)
+    Border ReportHealthCard()
     {
         var last = SentNow.FirstOrDefault();
-        var g = new Grid { ColumnSpacing = Design.Space.IconToText, Padding = new Thickness(Design.Space.RowPad, 0, Design.Space.RowPad, 0), Height = 72 };
+        var g = new Grid { ColumnSpacing = Design.Space.IconToText };
         foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
-        g.Children.Add(RowIcon("bug"));
+        var icon = RowIcon("bug");
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        g.Children.Add(icon);
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2 };
         title.Children.Add(new TextBlock { Text = T("Report a problem"), FontSize = Design.TextSize.Body, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
         if (last?.Unread == true)
@@ -100,18 +102,24 @@ public sealed partial class MainWindow
             line.Inlines.Add(StateRun(last.State));
             line.Inlines.Add(new Run { Text = " · " + last.Title + " · " + Day((last.ReplyAt ?? last.Sent).ToLocalTime()) });
         }
-        var words = new StackPanel { Spacing = Design.Space.TitleToSub / 2, VerticalAlignment = VerticalAlignment.Center, Children = { title, line } };
+        var words = new StackPanel { Spacing = Design.Space.TitleToSub, VerticalAlignment = VerticalAlignment.Center, Children = { title, line } };
         Grid.SetColumn(words, 1);
         g.Children.Add(words);
-        var go = Lucide.Icon("chevron-right", 14, Res("ApexMutedBrush"));
-        go.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(go, 2);
-        g.Children.Add(go);
-        var b = TileButton(g);
-        b.Click += (_, _) => { if (last is null) _ = SendLogsDialog(); else OpenReports(); };
-        AutomationProperties.SetName(b, T("Report a problem") + (last is null ? "" : ", " + ReportState(last.State)));
-        AutomationProperties.SetAutomationId(b, last is null ? "HealthSendLogs" : "HealthReports");
-        return b;
+        var acts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2, VerticalAlignment = VerticalAlignment.Center };
+        if (last is not null)
+        {
+            var see = Button(T("Your reports"), OpenReports);
+            AutomationProperties.SetAutomationId(see, "HealthReports");
+            acts.Children.Add(see);
+        }
+        var send = Button(T("Send report"), () => _ = SendLogsDialog(), accent: true);
+        AutomationProperties.SetAutomationId(send, "HealthSendLogs");
+        acts.Children.Add(send);
+        Grid.SetColumn(acts, 2);
+        g.Children.Add(acts);
+        var card = Glass(g);
+        card.Padding = new Thickness(Design.Space.CardPad);
+        return card;
     }
 
     // ---------- the page of reports ----------
