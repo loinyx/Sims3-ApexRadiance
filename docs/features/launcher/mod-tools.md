@@ -29,8 +29,9 @@ change.
 ### Merge
 
 1. **Plan** (`ModMerge`). The chosen packages are read once. A resource held identically by several packages goes in
-   once. Mods that change the same game data in different ways stay out until the player puts them in and orders them
-   (the first in the order wins). Script mods are asked about first, above the order: in a separate package (the
+   once. Mods that change the same game data in different ways go in, the first in the order winning; the dialog's
+   first step (*Choices*, shown only when there are clashes or script mods) asks for each group which one counts, or to
+   leave them all out, and the second (*Confirm*) shows the name, the totals and the order, folded. Script mods are asked about first, above the order: in a separate package (the
    default when there are several), in the merge, or left out; the last way chosen is remembered
    (`LauncherSettings.MergeScripts`). Name maps are joined. The output is split into
    parts of 1 GB (`PartBytes`; *Name 1*, *Name 2*), and mods that clash share a part.
