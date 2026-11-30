@@ -181,6 +181,7 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Ο διακόπτης κάθε εφέ βρίσκεται δίπλα στον τίτλο της σελίδας του, και η σελίδα διαβάζεται και όταν είναι ανενεργό"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Ό,τι χρειάζεται προσοχή εκτός Apex εμφανίζεται στην Επισκόπηση, αντί για μια σελίδα που εμφανίζεται και χάνεται"},
     {"Shaders is out of beta", "Τα Shaders δεν είναι πια σε beta"},
+    {"Color, Ambient Occlusion and Edge Smoothing come on at once when a save opens straight from Apex Launcher", "Το Χρώμα, η Απόκρυψη περιβάλλοντος και η Εξομάλυνση άκρων ενεργοποιούνται αμέσως όταν μια αποθήκευση ανοίγει απευθείας από το Apex Launcher"},
     {"Apex Launcher: when the game has to be closed, it names what is still open", "Apex Launcher: όταν το παιχνίδι πρέπει να είναι κλειστό, λέει τι είναι ακόμα ανοιχτό"},
     {"Apex Launcher 2.3.7: names what is still open when the game has to be closed", "Apex Launcher 2.3.7: λέει τι είναι ακόμα ανοιχτό όταν το παιχνίδι πρέπει να είναι κλειστό"},
     {"Apex Launcher: its own update joins the update button beside Play, with no window of its own", "Apex Launcher: η δική του ενημέρωση μπαίνει στο κουμπί ενημέρωσης δίπλα στο Παίξε, χωρίς δικό της παράθυρο"},

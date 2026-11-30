@@ -181,6 +181,7 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "각 효과의 스위치가 페이지 제목 옆에 있고, 꺼져 있어도 페이지를 읽을 수 있습니다"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Apex 밖에서 확인이 필요한 항목은 나타났다 사라지는 페이지 대신 개요에 표시됩니다"},
     {"Shaders is out of beta", "셰이더가 베타를 벗어났습니다"},
+    {"Color, Ambient Occlusion and Edge Smoothing come on at once when a save opens straight from Apex Launcher", "Apex Launcher에서 저장 파일을 바로 열면 색상, 앰비언트 오클루전, 가장자리 다듬기가 즉시 켜짐"},
     {"Apex Launcher: when the game has to be closed, it names what is still open", "Apex Launcher: 게임을 닫아야 할 때 아직 열려 있는 것을 알려 줌"},
     {"Apex Launcher 2.3.7: names what is still open when the game has to be closed", "Apex Launcher 2.3.7: 게임을 닫아야 할 때 아직 열려 있는 것을 알려 줌"},
     {"Apex Launcher: its own update joins the update button beside Play, with no window of its own", "Apex Launcher: 자체 업데이트가 별도 창 없이 플레이 옆 업데이트 버튼에 포함됨"},

@@ -181,6 +181,7 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Der Schalter jedes Effekts steht neben dem Seitentitel, und die Seite bleibt lesbar, wenn er aus ist"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Was außerhalb von Apex Aufmerksamkeit braucht, erscheint in der Übersicht statt auf einer Seite, die kommt und geht"},
     {"Shaders is out of beta", "Shader ist keine Beta mehr"},
+    {"Color, Ambient Occlusion and Edge Smoothing come on at once when a save opens straight from Apex Launcher", "Farbe, Umgebungsverdeckung und Kantenglättung gehen sofort an, wenn ein Spielstand direkt aus Apex Launcher geöffnet wird"},
     {"Apex Launcher: when the game has to be closed, it names what is still open", "Apex Launcher: Muss das Spiel geschlossen sein, nennt er, was noch offen ist"},
     {"Apex Launcher 2.3.7: names what is still open when the game has to be closed", "Apex Launcher 2.3.7: nennt, was noch offen ist, wenn das Spiel geschlossen sein muss"},
     {"Apex Launcher: its own update joins the update button beside Play, with no window of its own", "Apex Launcher: Das eigene Update steckt im Update-Knopf neben Spielen, ohne eigenes Fenster"},

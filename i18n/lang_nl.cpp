@@ -181,6 +181,7 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "De schakelaar van elk effect staat naast de paginatitel, en de pagina blijft leesbaar als die uit staat"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Wat buiten Apex aandacht nodig heeft, staat in het Overzicht in plaats van op een pagina die komt en gaat"},
     {"Shaders is out of beta", "Shaders is niet langer in bèta"},
+    {"Color, Ambient Occlusion and Edge Smoothing come on at once when a save opens straight from Apex Launcher", "Kleur, Ambient occlusion en Randen gladmaken gaan meteen aan als een savegame direct vanuit Apex Launcher opent"},
     {"Apex Launcher: when the game has to be closed, it names what is still open", "Apex Launcher: als het spel dicht moet, noemt hij wat nog open is"},
     {"Apex Launcher 2.3.7: names what is still open when the game has to be closed", "Apex Launcher 2.3.7: noemt wat nog open is als het spel dicht moet"},
     {"Apex Launcher: its own update joins the update button beside Play, with no window of its own", "Apex Launcher: de eigen update zit bij de updateknop naast Spelen, zonder eigen venster"},
