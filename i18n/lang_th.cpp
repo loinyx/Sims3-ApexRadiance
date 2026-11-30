@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "สวิตช์ของแต่ละเอฟเฟกต์อยู่ข้างชื่อหน้า และหน้ายังอ่านได้แม้ปิดอยู่"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "สิ่งที่ต้องดูนอก Apex แสดงในภาพรวม แทนหน้าที่โผล่มาแล้วหายไป"},
     {"Shaders is out of beta", "เชดเดอร์ออกจากเบต้าแล้ว"},
+    {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher: ม็อดต้นฉบับของการรวมอยู่ในโฟลเดอร์สำรองของมันโดยตรง"},
+    {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1: ข้อมูลสำรองของการรวมไม่มีโฟลเดอร์ซ้อนกันอีก"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher: แต่ละเซฟมีโปรไฟล์ม็อด ตัวเลือกเกม และกราฟิกของตัวเองได้"},
     {"Apex Launcher: every backup sits in one folder, outside Mods", "Apex Launcher: ข้อมูลสำรองทั้งหมดอยู่ในโฟลเดอร์เดียว นอก Mods"},
     {"Apex Launcher: merging asks about conflicts and script mods first, so every mod goes in", "Apex Launcher: การรวมจะถามเรื่องความขัดแย้งและม็อดสคริปต์ก่อน ม็อดทุกตัวจึงรวมเข้าไป"},

@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Vypínač každého efektu je u názvu jeho stránky a stránka zůstává čitelná, i když je vypnutý"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Co potřebuje pozornost mimo Apex, se zobrazuje v Přehledu místo stránky, která se objevuje a mizí"},
     {"Shaders is out of beta", "Shadery už nejsou v betě"},
+    {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher: původní mody sloučení leží přímo v jeho složce zálohy"},
+    {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1: zálohy sloučení bez složek ve složkách"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher: každá uložená hra může mít vlastní profil modů, možnosti hry a grafiku"},
     {"Apex Launcher: every backup sits in one folder, outside Mods", "Apex Launcher: všechny zálohy jsou v jedné složce, mimo Mody"},
     {"Apex Launcher: merging asks about conflicts and script mods first, so every mod goes in", "Apex Launcher: sloučení se nejdřív ptá na konflikty a skriptové mody, takže vstoupí všechny mody"},

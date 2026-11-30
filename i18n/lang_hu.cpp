@@ -180,6 +180,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Minden effekt kapcsolója az oldala címe mellett van, és az oldal kikapcsolva is olvasható marad"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Ami az Apexen kívül figyelmet igényel, az Áttekintésben látszik egy megjelenő és eltűnő oldal helyett"},
     {"Shaders is out of beta", "A Shaderek már nem béták"},
+    {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher: az egyesítés eredeti modjai közvetlenül a biztonsági mentés mappájában vannak"},
+    {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1: egyesítések mentései egymásba ágyazott mappák nélkül"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher: minden mentésnek lehet saját modprofilja, játékbeállítása és grafikája"},
     {"Apex Launcher: every backup sits in one folder, outside Mods", "Apex Launcher: minden biztonsági mentés egy mappában van, a Modokon kívül"},
     {"Apex Launcher: merging asks about conflicts and script mods first, so every mod goes in", "Apex Launcher: az egyesítés előbb az ütközésekről és a szkriptmodokról kérdez, így minden mod bekerül"},
