@@ -10,6 +10,7 @@ namespace ApexSetup;
 // the zip stays in ApexReports and the prefilled GitHub issue page opens as before (SendLogsFallback).
 public sealed partial class MainWindow
 {
+    internal Task<ContentDialogResult> ShowDialogFor(ContentDialog d) => ShowDialog(d);
     static readonly HttpClient RelayHttp = new() { Timeout = TimeSpan.FromMinutes(5) };
     RelayClient Relay => new(RelayHttp, _settings.RelayUrl.Length > 0 ? _settings.RelayUrl : RelayClient.DefaultBaseUrl);
 
@@ -101,7 +102,7 @@ public sealed partial class MainWindow
             session = r.Value!;
             RelaySessionStore.Save(session);
         }
-        var sent = await relay.Send(session.Token, target, "Problem report", info + "\n", zip);
+        var sent = await Captcha.Send(relay, new WebViewCaptcha(this, relay.BaseUrl), session.Token, target, "Problem report", info + "\n", zip);
         if (sent.Error == RelayError.LoginExpired) RelaySessionStore.Clear();
         if (!sent.Ok) return Msg(sent);
         await Notice(T("Report sent"), T("Report {0} was sent. Thank you.", sent.Value!.ReportId), sent.Value.IssueUrl);
@@ -115,5 +116,35 @@ public sealed partial class MainWindow
         body.Children.Add(Muted(T("Your report was saved as {0}. You can send it on GitHub instead: your browser opens a new issue, drag the zip into it.", zip)));
         var d = new ContentDialog { Tag = "send", Title = T("Could not send"), Content = body, PrimaryButtonText = T("Open GitHub issue"), CloseButtonText = T("Close") };
         if (await ShowDialog(d) == ContentDialogResult.Primary) SendLogsFallback.Run(repo, zip, info, OpenShell);
+    }
+}
+
+// The human check in a small dialog with WebView2 (the Windows 11 runtime); no runtime = Unavailable, and Send logs falls back to the GitHub issue.
+sealed class WebViewCaptcha(MainWindow owner, string relayBase) : ICaptcha
+{
+    public async Task<CaptchaOutcome> Solve(string pageUrl, bool retry, CancellationToken ct)
+    {
+        var wv = new Microsoft.UI.Xaml.Controls.WebView2 { Width = 420, Height = 360 };
+        try { await wv.EnsureCoreWebView2Async(); }
+        catch (Exception e) { App.Log(e); return new(null, true); } // (runtime missing or broken)
+        var tcs = new TaskCompletionSource<string?>();
+        wv.WebMessageReceived += (_, e) =>
+        {
+            if (!Captcha.SameOrigin(relayBase, e.Source)) return;
+            string? msg; try { msg = e.TryGetWebMessageAsString(); } catch (Exception) { msg = e.WebMessageAsJson; }
+            if (Captcha.TokenFrom(msg) is { } t) tcs.TrySetResult(t);
+        };
+        wv.Source = new Uri(pageUrl);
+        var body = new StackPanel { Spacing = 8 };
+        if (retry) body.Children.Add(new TextBlock { Text = T(RelayText.For(RelayError.CaptchaFailed)), TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(wv);
+        var d = new ContentDialog { Tag = "send", Title = T("Quick check"), Content = body, CloseButtonText = T("Cancel") };
+        var shown = owner.ShowDialogFor(d);
+        _ = shown.ContinueWith(_ => tcs.TrySetResult(null));
+        using var _r = ct.Register(() => tcs.TrySetResult(null));
+        var token = await tcs.Task;
+        d.Hide();
+        try { wv.Close(); } catch (Exception) { }
+        return new(token);
     }
 }

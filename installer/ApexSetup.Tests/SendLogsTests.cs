@@ -15,6 +15,7 @@ static class SendLogsTests
         var url = SendLogs.IssueUrl("o/r", "title", new string('x', 20000) + "é &?", "bug");
         check(url.Length <= SendLogs.UrlCap && url.StartsWith("https://github.com/o/r/issues/new?title=title&body=") && url.EndsWith("&labels=bug"), $"send logs: URL capped ({url.Length})");
         Relay(check);
+        CaptchaTests(check);
     }
 
     sealed class Fake(Func<HttpRequestMessage, (HttpStatusCode, string)> f) : HttpMessageHandler
@@ -81,6 +82,54 @@ static class SendLogsTests
             var opened = new List<(string, string?)>();
             var url = SendLogsFallback.Run("o/r", zip, "GPU: x " + Environment.UserName, (a, b) => opened.Add((a, b)));
             check(File.Exists(zip) && opened.Count == 2 && opened[0].Item1 == "explorer.exe" && opened[0].Item2!.Contains(zip) && opened[1].Item1 == url && url.StartsWith("https://github.com/o/r/issues/new?"), "relay: fallback keeps the zip and opens Explorer and the prefilled issue");
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+
+    sealed class FakeCaptcha(params CaptchaOutcome[] answers) : ICaptcha
+    {
+        public List<(string Url, bool Retry)> Asked = new();
+        public Task<CaptchaOutcome> Solve(string url, bool retry, CancellationToken ct) { Asked.Add((url, retry)); return Task.FromResult(answers[Math.Min(Asked.Count, answers.Length) - 1]); }
+    }
+
+    static void CaptchaTests(Action<bool, string> check)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "SendLogsTest-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var zip = Path.Combine(dir, "r.zip");
+            File.WriteAllBytes(zip, new byte[10]);
+            // relay: 428 without a token; 403 captcha_failed for token "bad"; ok for "good"
+            string? lastBody = null;
+            Fake Relay() => new(r =>
+            {
+                if (r.RequestUri!.AbsolutePath == "/v1/reports")
+                {
+                    var b = r.Content!.ReadAsStringAsync().GetAwaiter().GetResult(); lastBody = b;
+                    if (!b.Contains("captcha_token")) return ((HttpStatusCode)428, "{\"error\":\"captcha_required\"}");
+                    if (b.Contains("\"bad\"")) return (HttpStatusCode.Forbidden, "{\"error\":\"captcha_failed\"}");
+                    return (HttpStatusCode.OK, "{\"report_id\":\"r1\",\"upload_url\":\"https://up.test/x\"}");
+                }
+                return r.RequestUri.AbsolutePath == "/x" ? (HttpStatusCode.OK, "") : (HttpStatusCode.OK, "{\"issue_url\":\"https://github.com/o/r/issues/1\",\"report_id\":\"r1\"}");
+            });
+            var cap = new FakeCaptcha(new CaptchaOutcome("good"));
+            var ok = Captcha.Send(Client(Relay()), cap, "t", "apex", "T", "B", zip).GetAwaiter().GetResult();
+            check(ok.Ok && cap.Asked.Count == 1 && cap.Asked[0] == ("https://relay.test/v1/captcha", false) && lastBody!.Contains("\"captcha_token\":\"good\""), "captcha: 428 -> captcha page -> retry with the token succeeds");
+            var cap2 = new FakeCaptcha(new CaptchaOutcome("bad"), new CaptchaOutcome("good"));
+            var ok2 = Captcha.Send(Client(Relay()), cap2, "t", "apex", "T", "B", zip).GetAwaiter().GetResult();
+            check(ok2.Ok && cap2.Asked.Count == 2 && cap2.Asked[1].Retry, "captcha: captcha_failed allows one more try (marked as a retry)");
+            var cap3 = new FakeCaptcha(new CaptchaOutcome("bad"));
+            var bad = Captcha.Send(Client(Relay()), cap3, "t", "apex", "T", "B", zip).GetAwaiter().GetResult();
+            check(bad.Error == RelayError.CaptchaFailed && cap3.Asked.Count == 2, "captcha: a second bad token ends with captcha_failed after two tries");
+            var cancel = Captcha.Send(Client(Relay()), new FakeCaptcha(new CaptchaOutcome(null)), "t", "apex", "T", "B", zip).GetAwaiter().GetResult();
+            check(cancel.Error == RelayError.Cancelled && File.Exists(zip), "captcha: cancel ends the send and keeps the zip");
+            var none = Captcha.Send(Client(Relay()), new FakeCaptcha(new CaptchaOutcome(null, true)), "t", "apex", "T", "B", zip).GetAwaiter().GetResult();
+            check(none.Error == RelayError.CaptchaUnavailable && File.Exists(zip), "captcha: no WebView2 runtime -> CaptchaUnavailable (the caller opens the GitHub issue fallback)");
+            check(Captcha.SameOrigin("https://relay.test/", "https://relay.test/v1/captcha") && Captcha.SameOrigin("https://relay.test", "https://RELAY.test:443/x")
+                && !Captcha.SameOrigin("https://relay.test", "https://evil.test/v1/captcha") && !Captcha.SameOrigin("https://relay.test", "http://relay.test/") && !Captcha.SameOrigin("https://relay.test", "https://relay.test:8443/")
+                && !Captcha.SameOrigin("https://relay.test", "https://relay.test.evil.test/") && !Captcha.SameOrigin("https://relay.test", null), "captcha: only the relay's own origin is accepted");
+            check(Captcha.TokenFrom("{\"captcha_token\":\"abc\"}") == "abc" && Captcha.TokenFrom("nope") is null && Captcha.TokenFrom("{\"x\":1}") is null && Captcha.TokenFrom(null) is null, "captcha: token read from the page's message, junk ignored");
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }

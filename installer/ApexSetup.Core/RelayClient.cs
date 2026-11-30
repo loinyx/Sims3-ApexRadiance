@@ -11,7 +11,7 @@ namespace ApexSetup;
 public sealed record RelayUser(string Provider, string Id, string Name);
 public sealed record RelaySession(string Token, RelayUser User, DateTime ExpiresAt);
 
-public enum RelayError { None, LoginExpired, Banned, AccountTooNew, TooLarge, RateLimited, Capacity, InvalidZip, Network, Other }
+public enum RelayError { None, LoginExpired, Banned, AccountTooNew, TooLarge, RateLimited, Capacity, InvalidZip, Network, CaptchaRequired, CaptchaFailed, CaptchaUnavailable, Cancelled, Other }
 // Value null with Ok = still pending (PollOnce only); RetryAfterS is the relay's retry_after_s
 public sealed record RelayResult<T>(T? Value, RelayError Error = RelayError.None, int RetryAfterS = 0, string? Detail = null)
 {
@@ -22,6 +22,7 @@ public sealed record ReportDone(string ReportId, string IssueUrl);
 
 public sealed class RelayClient(HttpClient http, string baseUrl)
 {
+    public string BaseUrl => _base;
     public const string DefaultBaseUrl = "https://send-logs.example.workers.dev"; // the one setting: LauncherSettings.RelayUrl overrides it (placeholder until the relay is deployed)
 
     readonly string _base = baseUrl.TrimEnd('/');
@@ -42,7 +43,8 @@ public sealed class RelayClient(HttpClient http, string baseUrl)
     static RelayResult<T>? Fail<T>(HttpStatusCode code, JsonNode? j) => (int)code switch
     {
         401 => new(default, RelayError.LoginExpired),
-        403 => new(default, Err(j) == "account_too_new" ? RelayError.AccountTooNew : RelayError.Banned),
+        403 => new(default, Err(j) switch { "account_too_new" => RelayError.AccountTooNew, "captcha_failed" => RelayError.CaptchaFailed, _ => RelayError.Banned }),
+        428 => new(default, RelayError.CaptchaRequired),
         413 => new(default, RelayError.TooLarge),
         422 => new(default, RelayError.InvalidZip, Detail: Err(j)),
         429 => new(default, RelayError.RateLimited, Retry(j)),
@@ -112,10 +114,10 @@ public sealed class RelayClient(HttpClient http, string baseUrl)
     }
 
     // create the report, PUT the zip with its exact length, complete it
-    public Task<RelayResult<ReportDone>> Send(string token, string target, string title, string body, string zip, CancellationToken ct = default) => Guard(async () =>
+    public Task<RelayResult<ReportDone>> Send(string token, string target, string title, string body, string zip, CancellationToken ct = default, string? captchaToken = null) => Guard(async () =>
     {
         var size = new FileInfo(zip).Length;
-        var (c, j) = await Call(http, Req(HttpMethod.Post, "/v1/reports", new JsonObject { ["target"] = target, ["title"] = title, ["body"] = body, ["size_bytes"] = size, ["sha256"] = Sha256(zip) }, token), ct);
+        var (c, j) = await Call(http, Req(HttpMethod.Post, "/v1/reports", new JsonObject { ["target"] = target, ["title"] = title, ["body"] = body, ["size_bytes"] = size, ["sha256"] = Sha256(zip) }.With(captchaToken), token), ct);
         if (Fail<ReportDone>(c, j) is { } f) return f;
         if (j?["report_id"]?.GetValue<string>() is not { } id || j["upload_url"]?.GetValue<string>() is not { } up) return new(default, RelayError.Other, Detail: "bad reports answer");
         await using (var fs = File.OpenRead(zip))
@@ -174,7 +176,53 @@ public static class RelayText
         RelayError.RateLimited => "Too many reports. Try again in {0} seconds.",
         RelayError.Capacity => "The server is full right now. Try again later.",
         RelayError.InvalidZip => "The server rejected the report file.",
+        RelayError.CaptchaRequired => "The server wants a quick human check first.",
+        RelayError.CaptchaFailed => "The human check failed. Try again.",
+        RelayError.CaptchaUnavailable => "The human check cannot open on this PC (the Microsoft WebView2 runtime is missing).",
+        RelayError.Cancelled => "The human check was cancelled.",
         RelayError.Network => "The server could not be reached. Check your internet connection.",
         _ => "The server returned an unexpected answer.",
     };
+}
+
+static class JsonExt
+{
+    public static System.Text.Json.Nodes.JsonObject With(this System.Text.Json.Nodes.JsonObject o, string? captcha) { if (captcha is not null) o["captcha_token"] = captcha; return o; }
+}
+
+// The human check (Cloudflare Turnstile): the relay serves a page at /v1/captcha that posts {captcha_token} to the WebView2 host.
+public sealed record CaptchaOutcome(string? Token, bool Unavailable = false);
+public interface ICaptcha
+{
+    // retry = the last token was refused, so the window says so
+    Task<CaptchaOutcome> Solve(string pageUrl, bool retry, CancellationToken ct);
+}
+
+public static class Captcha
+{
+    // a message counts only when its page is on the relay's own origin (scheme, host, port)
+    public static bool SameOrigin(string relayBase, string? source) =>
+        Uri.TryCreate(relayBase, UriKind.Absolute, out var a) && Uri.TryCreate(source, UriKind.Absolute, out var b)
+        && a.Scheme == b.Scheme && string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase) && a.Port == b.Port;
+
+    // the page posts a JSON string {"captcha_token":"..."}
+    public static string? TokenFrom(string? message)
+    {
+        try { return message is null ? null : JsonNode.Parse(message)?["captcha_token"]?.GetValue<string>() is { Length: > 0 } t ? t : null; }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException) { return null; }
+    }
+
+    // Send; on 428 solve and retry once; on captcha_failed one more try, then give up. Cancel and a missing runtime end it (the zip stays).
+    public static async Task<RelayResult<ReportDone>> Send(RelayClient relay, ICaptcha captcha, string session, string target, string title, string body, string zip, CancellationToken ct = default)
+    {
+        var r = await relay.Send(session, target, title, body, zip, ct);
+        for (var attempt = 0; attempt < 2 && r.Error is RelayError.CaptchaRequired or RelayError.CaptchaFailed; attempt++)
+        {
+            var o = await captcha.Solve(relay.BaseUrl + "/v1/captcha", attempt > 0, ct);
+            if (o.Unavailable) return new(default, RelayError.CaptchaUnavailable);
+            if (o.Token is null) return new(default, RelayError.Cancelled);
+            r = await relay.Send(session, target, title, body, zip, ct, o.Token);
+        }
+        return r;
+    }
 }

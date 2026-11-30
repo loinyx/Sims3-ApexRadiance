@@ -20,6 +20,11 @@ Failures say what happened (login expired, banned or account too new, report too
 server full, file rejected, no connection). On any failure the zip stays in `ApexReports` and the launcher offers the
 earlier way: a prefilled GitHub issue (Apex Radiance or Sims 3 Modernization) and the zip selected in Explorer.
 
+When the server wants a human check it answers 428; the launcher opens a small window with Microsoft WebView2 (the
+Windows 11 runtime) on `<relay>/v1/captcha` (Cloudflare Turnstile), accepts the token only from a page on the relay's own
+origin, and sends the report again once with it. A refused token (403 `captcha_failed`) says so and allows one more try. Cancel,
+or a PC without the WebView2 runtime, ends the send, keeps the zip and offers the GitHub issue as above.
+
 ## Status
 
 | | |
