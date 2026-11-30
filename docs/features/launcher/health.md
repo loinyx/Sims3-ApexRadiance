@@ -13,8 +13,8 @@ stay within 24 MB and `manifest.txt` names what was left out. The dialog says th
 Modernization developers and are kept 30 days. The player signs in first (Discord, or GitHub), the launcher uploads the zip
 to a relay and shows the report id and the issue link. The session token is kept encrypted with DPAPI (current Windows
 user) in `%LOCALAPPDATA%\Apex Launcher\relay-session.bin`; *Sign out* in the dialog deletes it and ends the session. The relay
-address is the `RelayUrl` setting in `settings.json` (default `RelayClient.DefaultBaseUrl`, a placeholder until the relay is
-deployed). The relay is private infrastructure run by the maintainer, not part of this repository.
+address is the `RelayUrl` setting in `settings.json` (default `https://reports.pantonial.dev`, see `RelayClient.DefaultBaseUrl`). The relay is
+private infrastructure run by the maintainer, not part of this repository.
 
 The zip is uploaded with the exact headers the relay signs (`upload_headers`: length and the base64 SHA-256 checksum). A repeat of the
 same zip within 24 h is answered as already reported, with the existing issue link. If the server cannot open the issue (502)

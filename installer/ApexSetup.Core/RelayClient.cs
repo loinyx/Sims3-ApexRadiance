@@ -23,7 +23,7 @@ public sealed record ReportDone(string ReportId, string IssueUrl, bool Duplicate
 public sealed class RelayClient(HttpClient http, string baseUrl)
 {
     public string BaseUrl => _base;
-    public const string DefaultBaseUrl = "https://send-logs.example.workers.dev"; // the one setting: LauncherSettings.RelayUrl overrides it (placeholder until the relay is deployed)
+    public const string DefaultBaseUrl = "https://reports.pantonial.dev"; // the one setting: LauncherSettings.RelayUrl overrides it
 
     readonly string _base = baseUrl.TrimEnd('/');
 
