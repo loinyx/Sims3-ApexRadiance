@@ -11,14 +11,14 @@ namespace ApexSetup;
 public sealed record RelayUser(string Provider, string Id, string Name);
 public sealed record RelaySession(string Token, RelayUser User, DateTime ExpiresAt);
 
-public enum RelayError { None, LoginExpired, Banned, AccountTooNew, TooLarge, RateLimited, Capacity, InvalidZip, Network, CaptchaRequired, CaptchaFailed, CaptchaUnavailable, Cancelled, Other }
+public enum RelayError { None, LoginExpired, Banned, AccountTooNew, TooLarge, RateLimited, Capacity, InvalidZip, Network, CaptchaRequired, CaptchaFailed, CaptchaUnavailable, Cancelled, UploadFailed, IssueFailed, NotFound, Other }
 // Value null with Ok = still pending (PollOnce only); RetryAfterS is the relay's retry_after_s
 public sealed record RelayResult<T>(T? Value, RelayError Error = RelayError.None, int RetryAfterS = 0, string? Detail = null)
 {
     public bool Ok => Error == RelayError.None;
 }
 public sealed record LoginStart(string LoginUrl, string PollId, int IntervalS);
-public sealed record ReportDone(string ReportId, string IssueUrl);
+public sealed record ReportDone(string ReportId, string IssueUrl, bool Duplicate = false);
 
 public sealed class RelayClient(HttpClient http, string baseUrl)
 {
@@ -26,6 +26,18 @@ public sealed class RelayClient(HttpClient http, string baseUrl)
     public const string DefaultBaseUrl = "https://send-logs.example.workers.dev"; // the one setting: LauncherSettings.RelayUrl overrides it (placeholder until the relay is deployed)
 
     readonly string _base = baseUrl.TrimEnd('/');
+
+    // expires_at is a ms epoch number (a text date is accepted too)
+    static DateTime ExpiresAt(JsonNode? n)
+    {
+        try
+        {
+            if (n is JsonValue v && v.TryGetValue<long>(out var ms)) return DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime;
+            if (n is JsonValue t && t.TryGetValue<string>(out var s) && DateTime.TryParse(s, null, System.Globalization.DateTimeStyles.RoundtripKind, out var d)) return d.ToUniversalTime();
+        }
+        catch (Exception e) when (e is ArgumentOutOfRangeException or InvalidOperationException or FormatException) { }
+        return DateTime.UtcNow.AddDays(1);
+    }
 
     static string Err(JsonNode? n) { try { return n?["error"]?.GetValue<string>() ?? ""; } catch (InvalidOperationException) { return ""; } }
     static int Retry(JsonNode? n) { try { return n?["retry_after_s"]?.GetValue<int>() ?? 0; } catch (Exception e) when (e is InvalidOperationException or FormatException) { return 0; } }
@@ -85,7 +97,7 @@ public sealed class RelayClient(HttpClient http, string baseUrl)
         var u = j?["user"];
         if (j?["session_token"]?.GetValue<string>() is not { } t || u?["provider"]?.GetValue<string>() is not { } p || u["name"]?.GetValue<string>() is not { } n)
             return new(default, RelayError.Other, Detail: "bad auth/poll answer");
-        var exp = DateTime.TryParse(j["expires_at"]?.GetValue<string>(), null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d.ToUniversalTime() : DateTime.UtcNow.AddDays(1);
+        var exp = ExpiresAt(j["expires_at"]);
         return new(new RelaySession(t, new RelayUser(p, u["id"]?.ToString() ?? "", n), exp));
     });
 
@@ -113,24 +125,43 @@ public sealed class RelayClient(HttpClient http, string baseUrl)
         return Convert.ToHexString(SHA256.HashData(f)).ToLowerInvariant();
     }
 
-    // create the report, PUT the zip with its exact length, complete it
+    // between the two tries of a complete that answered 502 issue_failed (tests set it to no wait)
+    public Func<TimeSpan, Task> RetryDelay { get; set; } = t => Task.Delay(t);
+
+    // create the report, PUT the zip with exactly the headers the relay signed, complete it. A 429 is never retried here: each one is a strike.
     public Task<RelayResult<ReportDone>> Send(string token, string target, string title, string body, string zip, CancellationToken ct = default, string? captchaToken = null) => Guard(async () =>
     {
         var size = new FileInfo(zip).Length;
         var (c, j) = await Call(http, Req(HttpMethod.Post, "/v1/reports", new JsonObject { ["target"] = target, ["title"] = title, ["body"] = body, ["size_bytes"] = size, ["sha256"] = Sha256(zip) }.With(captchaToken), token), ct);
         if (Fail<ReportDone>(c, j) is { } f) return f;
         if (j?["report_id"]?.GetValue<string>() is not { } id || j["upload_url"]?.GetValue<string>() is not { } up) return new(default, RelayError.Other, Detail: "bad reports answer");
+        var duplicate = j["duplicate"] is JsonValue dv && dv.TryGetValue<bool>(out var dup) && dup;
         await using (var fs = File.OpenRead(zip))
         {
             using var put = new HttpRequestMessage(HttpMethod.Put, up) { Content = new StreamContent(fs) };
-            put.Content.Headers.ContentLength = size;
-            put.Content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
-            var (pc, pj) = await Call(http, put, ct);
-            if (Fail<ReportDone>(pc, pj) is { } pf) return pf;
+            var hasLength = false;
+            // the relay's values as they are (Content-Length, x-amz-checksum-sha256 = base64 of the raw sha256): they are part of the S3 signature
+            if (j["upload_headers"] is JsonObject uh)
+                foreach (var (k, v) in uh)
+                {
+                    var val = v is JsonValue jv && jv.TryGetValue<string>(out var s) ? s : v?.ToString() ?? "";
+                    if (k.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) && long.TryParse(val, out var len)) { put.Content.Headers.ContentLength = len; hasLength = true; }
+                    else if (!put.Headers.TryAddWithoutValidation(k, val)) put.Content.Headers.TryAddWithoutValidation(k, val);
+                }
+            if (!hasLength) put.Content.Headers.ContentLength = size;
+            using var pr = await http.SendAsync(put, ct).ConfigureAwait(false);
+            if (!pr.IsSuccessStatusCode) return new(default, RelayError.UploadFailed, Detail: $"HTTP {(int)pr.StatusCode}");
         }
-        (c, j) = await Call(http, Req(HttpMethod.Post, $"/v1/reports/{Uri.EscapeDataString(id)}/complete", token: token), ct);
-        if (Fail<ReportDone>(c, j) is { } cf) return cf;
-        return new(new ReportDone(j?["report_id"]?.GetValue<string>() ?? id, j?["issue_url"]?.GetValue<string>() ?? ""));
+        for (var tries = 0; ; tries++)
+        {
+            (c, j) = await Call(http, Req(HttpMethod.Post, $"/v1/reports/{Uri.EscapeDataString(id)}/complete", token: token), ct);
+            if (c == HttpStatusCode.BadGateway && tries == 0) { await RetryDelay(TimeSpan.FromSeconds(3)); continue; } // issue_failed: safe to retry once
+            if (c == HttpStatusCode.BadGateway) return new(default, RelayError.IssueFailed);
+            if (c == HttpStatusCode.NotFound) return new(default, RelayError.NotFound);
+            if (c == HttpStatusCode.Conflict) return new(default, RelayError.Other, Detail: Err(j));
+            if (Fail<ReportDone>(c, j) is { } cf) return cf;
+            return new(new ReportDone(j?["report_id"]?.GetValue<string>() ?? id, j?["issue_url"]?.GetValue<string>() ?? "", duplicate));
+        }
     });
 }
 
@@ -176,6 +207,9 @@ public static class RelayText
         RelayError.RateLimited => "Too many reports. Try again in {0} seconds.",
         RelayError.Capacity => "The server is full right now. Try again later.",
         RelayError.InvalidZip => "The server rejected the report file.",
+        RelayError.UploadFailed => "The upload of the report file failed. Try again later.",
+        RelayError.IssueFailed => "The report was uploaded, but the server could not open the issue. Try again later.",
+        RelayError.NotFound => "The server no longer has this report. Send it again.",
         RelayError.CaptchaRequired => "The server wants a quick human check first.",
         RelayError.CaptchaFailed => "The human check failed. Try again.",
         RelayError.CaptchaUnavailable => "The human check cannot open on this PC (the Microsoft WebView2 runtime is missing).",

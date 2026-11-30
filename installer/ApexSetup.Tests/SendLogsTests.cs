@@ -16,14 +16,17 @@ static class SendLogsTests
         check(url.Length <= SendLogs.UrlCap && url.StartsWith("https://github.com/o/r/issues/new?title=title&body=") && url.EndsWith("&labels=bug"), $"send logs: URL capped ({url.Length})");
         Relay(check);
         CaptchaTests(check);
+        ContractTests(check);
     }
 
     sealed class Fake(Func<HttpRequestMessage, (HttpStatusCode, string)> f) : HttpMessageHandler
     {
         public List<(string Method, string Url, string? Auth, long? Len)> Seen = new();
+        public List<string?> Amz = new();
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
         {
             Seen.Add((r.Method.Method, r.RequestUri!.ToString(), r.Headers.Authorization?.Parameter, r.Content?.Headers.ContentLength));
+            Amz.Add(r.Headers.TryGetValues("x-amz-checksum-sha256", out var av) ? av.First() : null);
             var (c, b) = f(r);
             if (c == 0) throw new HttpRequestException("down");
             return Task.FromResult(new HttpResponseMessage(c) { Content = new StringContent(b, Encoding.UTF8, "application/json") });
@@ -130,6 +133,49 @@ static class SendLogsTests
                 && !Captcha.SameOrigin("https://relay.test", "https://evil.test/v1/captcha") && !Captcha.SameOrigin("https://relay.test", "http://relay.test/") && !Captcha.SameOrigin("https://relay.test", "https://relay.test:8443/")
                 && !Captcha.SameOrigin("https://relay.test", "https://relay.test.evil.test/") && !Captcha.SameOrigin("https://relay.test", null), "captcha: only the relay's own origin is accepted");
             check(Captcha.TokenFrom("{\"captcha_token\":\"abc\"}") == "abc" && Captcha.TokenFrom("nope") is null && Captcha.TokenFrom("{\"x\":1}") is null && Captcha.TokenFrom(null) is null, "captcha: token read from the page's message, junk ignored");
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+
+    // the relay's final contract (send-logs-relay docs/api.md)
+    static void ContractTests(Action<bool, string> check)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "SendLogsTest-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var zip = Path.Combine(dir, "r.zip");
+            File.WriteAllBytes(zip, new byte[500]);
+            string create(bool dup) => "{\"report_id\":\"r9\",\"upload_url\":\"https://up.test/x\",\"upload_expires_at\":1,\"upload_headers\":{\"Content-Length\":\"500\",\"x-amz-checksum-sha256\":\"QUJD\"}" + (dup ? ",\"duplicate\":true" : "") + "}";
+            var done = "{\"issue_url\":\"https://github.com/o/r/issues/5\",\"report_id\":\"r9\"}";
+            // 1. the PUT carries the relay's headers as given (base64 checksum, its length)
+            var h = new Fake(r => r.RequestUri!.AbsolutePath == "/v1/reports" ? (HttpStatusCode.OK, create(false)) : r.RequestUri.AbsolutePath == "/x" ? (HttpStatusCode.OK, "") : (HttpStatusCode.OK, done));
+            var ok = Client(h).Send("t", "apex", "T", "B", zip).GetAwaiter().GetResult();
+            check(ok.Ok && !ok.Value!.Duplicate && h.Amz[1] == "QUJD" && h.Seen[1].Len == 500, "relay: PUT sends upload_headers as given (x-amz-checksum-sha256, Content-Length)");
+            // 2. duplicate: complete is still called, flag carried
+            var hd = new Fake(r => r.RequestUri!.AbsolutePath == "/v1/reports" ? (HttpStatusCode.OK, create(true)) : r.RequestUri.AbsolutePath == "/x" ? (HttpStatusCode.OK, "") : (HttpStatusCode.OK, done));
+            var dd = Client(hd).Send("t", "apex", "T", "B", zip).GetAwaiter().GetResult();
+            check(dd.Ok && dd.Value!.Duplicate && dd.Value.IssueUrl.EndsWith("/issues/5") && hd.Seen.Last().Url.EndsWith("/v1/reports/r9/complete"), "relay: duplicate:true still calls complete and returns the existing issue link flagged");
+            // 3. complete 502 issue_failed: one retry after a wait, then ok; two in a row = IssueFailed; 404 = NotFound
+            int completes = 0, waits = 0;
+            RelayClient WithComplete(Func<int, (HttpStatusCode, string)> f) { completes = 0; waits = 0; var c = Client(new Fake(r => r.RequestUri!.AbsolutePath == "/v1/reports" ? (HttpStatusCode.OK, create(false)) : r.RequestUri.AbsolutePath == "/x" ? (HttpStatusCode.OK, "") : f(++completes))); c.RetryDelay = _ => { waits++; return Task.CompletedTask; }; return c; }
+            var r1 = WithComplete(n => n == 1 ? (HttpStatusCode.BadGateway, "{\"error\":\"issue_failed\"}") : (HttpStatusCode.OK, done)).Send("t", "apex", "T", "B", zip).GetAwaiter().GetResult();
+            check(r1.Ok && completes == 2 && waits == 1, "relay: complete 502 issue_failed retried once after a wait");
+            var r2 = WithComplete(_ => (HttpStatusCode.BadGateway, "{\"error\":\"issue_failed\"}")).Send("t", "apex", "T", "B", zip).GetAwaiter().GetResult();
+            check(r2.Error == RelayError.IssueFailed && completes == 2, "relay: a second 502 stops with IssueFailed (two completes only)");
+            var r3 = WithComplete(_ => (HttpStatusCode.NotFound, "{\"error\":\"not_found\"}")).Send("t", "apex", "T", "B", zip).GetAwaiter().GetResult();
+            check(r3.Error == RelayError.NotFound && completes == 1, "relay: complete 404 -> NotFound, no retry");
+            // 4. a 429 is never retried (each one is a strike) and shows retry_after_s only; also through the captcha path
+            var calls = 0;
+            var h429 = new Fake(_ => { calls++; return ((HttpStatusCode)429, "{\"error\":\"rate_limited\",\"retry_after_s\":600}"); });
+            var r4 = Captcha.Send(Client(h429), new FakeCaptcha(new CaptchaOutcome("x")), "t", "apex", "T", "B", zip).GetAwaiter().GetResult();
+            check(r4.Error == RelayError.RateLimited && r4.RetryAfterS == 600 && calls == 1, "relay: 429 is sent once, never retried, retry_after_s kept");
+            // S3 refusing the PUT is an upload failure, not a ban
+            var h403 = new Fake(r => r.RequestUri!.AbsolutePath == "/v1/reports" ? (HttpStatusCode.OK, create(false)) : (HttpStatusCode.Forbidden, "<Error/>"));
+            check(Client(h403).Send("t", "apex", "T", "B", zip).GetAwaiter().GetResult().Error == RelayError.UploadFailed, "relay: a refused S3 PUT is UploadFailed");
+            // 5. poll: expires_at is a ms epoch number
+            var poll = Client(new Fake(_ => (HttpStatusCode.OK, "{\"session_token\":\"s\",\"user\":{\"provider\":\"github\",\"id\":\"1\",\"name\":\"Jo\"},\"expires_at\":4102444800000}"))).PollOnce("p").GetAwaiter().GetResult();
+            check(poll.Ok && poll.Value is { } sv && sv.ExpiresAt.Year == 2100, "relay: poll expires_at as a ms epoch");
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }

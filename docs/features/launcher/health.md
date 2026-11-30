@@ -16,6 +16,10 @@ user) in `%LOCALAPPDATA%\Apex Launcher\relay-session.bin`; *Sign out* in the dia
 address is the `RelayUrl` setting in `settings.json` (default `RelayClient.DefaultBaseUrl`, a placeholder until the relay is
 deployed). The relay is private infrastructure run by the maintainer, not part of this repository.
 
+The zip is uploaded with the exact headers the relay signs (`upload_headers`: length and the base64 SHA-256 checksum). A repeat of the
+same zip within 24 h is answered as already reported, with the existing issue link. If the server cannot open the issue (502)
+the launcher asks again once after a few seconds. A 429 is never retried: each one counts against the account, so only the wait is shown.
+
 Failures say what happened (login expired, banned or account too new, report too large, too many reports with the wait,
 server full, file rejected, no connection). On any failure the zip stays in `ApexReports` and the launcher offers the
 earlier way: a prefilled GitHub issue (Apex Radiance or Sims 3 Modernization) and the zip selected in Explorer.

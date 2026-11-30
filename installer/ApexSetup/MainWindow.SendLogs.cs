@@ -105,7 +105,8 @@ public sealed partial class MainWindow
         var sent = await Captcha.Send(relay, new WebViewCaptcha(this, relay.BaseUrl), session.Token, target, "Problem report", info + "\n", zip);
         if (sent.Error == RelayError.LoginExpired) RelaySessionStore.Clear();
         if (!sent.Ok) return Msg(sent);
-        await Notice(T("Report sent"), T("Report {0} was sent. Thank you.", sent.Value!.ReportId), sent.Value.IssueUrl);
+        var done = sent.Value!;
+        await Notice(done.Duplicate ? T("Already reported") : T("Report sent"), done.Duplicate ? T("This report was already sent. Report {0} is the existing one.", done.ReportId) : T("Report {0} was sent. Thank you.", done.ReportId), done.IssueUrl);
         return null;
     }
 
