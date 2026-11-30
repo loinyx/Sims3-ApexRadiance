@@ -333,12 +333,13 @@ public sealed partial class MainWindow
         if (clock.ElapsedMilliseconds < 900) await Task.Delay(900 - (int)clock.ElapsedMilliseconds);
         running = false;
 
-        var added = chosen.Where(i => i.Added is not null).ToList();
-        var replaced = chosen.Count(i => i.Replaced is not null);
+        // (every file that went in: a world set goes in whole, its unticked members too)
+        var added = add.Items.Where(i => i.Added is not null).ToList();
+        var replaced = add.Items.Count(i => i.Replaced is not null);
         var title = added.Count == 1 ? T("1 file added") : T("{0} files added", added.Count);
         run.Children.Clear();
         crystal = new Crystal(Design.Size.Tile * 2);
-        crystal.SetState(added.Count == chosen.Count ? HealthState.Ready : HealthState.NeedsYou, animate: false);
+        crystal.SetState(chosen.All(i => i.Added is not null) ? HealthState.Ready : HealthState.NeedsYou, animate: false);
         crystal.HorizontalAlignment = HorizontalAlignment.Center;
         run.Children.Add(crystal);
         var head = new TextBlock { Text = title, FontSize = Design.TextSize.Lead, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };

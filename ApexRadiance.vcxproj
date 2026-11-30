@@ -371,6 +371,7 @@
     <ClInclude Include="features\phys_tiles.h" />
     <ClInclude Include="features\gpu_lamp_law.h" />
     <ClInclude Include="framework\high_alloc.h" />
+    <ClInclude Include="framework\edit_in_game_arg.h" />
     <ClInclude Include="shaders\rt_lamps_hlsl.h" />
     <ClInclude Include="features\lamp_visibility.h" />
     <ClInclude Include="features\open_rooms_above.h" />
