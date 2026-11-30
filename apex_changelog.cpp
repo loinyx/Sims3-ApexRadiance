@@ -19,6 +19,20 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
+constexpr const char* k419Added[] = {
+    "Apex Launcher: worlds install without administrator, and world sets go in whole",
+    nullptr};
+
+constexpr const char* k419Improved[] = {
+    "Apex Launcher: backups and save changes keep the data mods store for each save",
+    nullptr};
+
+constexpr const char* k419Fixed[] = {
+    "Turning the camera with the right mouse button starts at once",
+    "TS3Wrap opens again the save the game just wrote",
+    "The EA app version no longer starts paused, even from an older Apex Launcher",
+    nullptr};
+
 constexpr const char* k418Fixed[] = {
     "Color, Ambient Occlusion and Edge Smoothing come on at once when a save opens straight from Apex Launcher",
     nullptr};
@@ -904,6 +918,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"4.1.9", "2026-11-30", k419Added, k419Improved, k419Fixed, "Apex Launcher 2.3.8: worlds without administrator, and a camera that turns at once"},
     {"4.1.8", "2026-11-30", nullptr, k418Improved, k418Fixed, "Apex Launcher 2.3.7: names what is still open when the game has to be closed"},
     {"4.1.7", "2026-11-26", nullptr, k417Improved, nullptr, "Apex Launcher 2.3.6: its own update sits with the others beside Play"},
     {"4.1.6", "2026-11-26", nullptr, nullptr, k416Fixed, "Apex Launcher 2.3.5: saves opened on the EA app version run normally"},

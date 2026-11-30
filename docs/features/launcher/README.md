@@ -70,7 +70,7 @@ Updates, Appearance, General) and [Saves and backups](saves-and-backups.md#setti
 
 ## Limitations
 
-- The *Worlds* screen is in the code (`Worlds.cs`, `WorldsPlan`) but its sidebar entry is hidden
+- The *Worlds* screen is in the code (`Worlds.cs`) but its sidebar entry is hidden
   (`Visibility="Collapsed"` in `MainWindow.xaml`); nothing in the code shows it.
 - Behaviour on a real install that is not yet confirmed is listed under *Open checks* on the
   [validation page](../../validation/installer.md#open-checks).
