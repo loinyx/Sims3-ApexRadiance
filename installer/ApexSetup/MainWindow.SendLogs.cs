@@ -258,7 +258,7 @@ public sealed partial class MainWindow
         whatHead.Inlines.Add(new Run { Text = "  " + T("Optional"), Foreground = Res("ApexMutedBrush"), FontSize = Design.TextSize.Small });
         form.Children.Add(new StackPanel { Spacing = Design.Space.X2, Children = { whatHead, what } });
 
-        var seg = new Design.Segmented([(null, "Apex Radiance"), (null, "Sims 3 Modernization")], target, n => target = n, fill: true);
+        var seg = new Design.Segmented([(null, "Apex Radiance"), (null, "Sims 3 Modernization")], target, n => target = n);
         form.Children.Add(new StackPanel { Spacing = Design.Space.X2, Children = { new TextBlock { Text = T("Send to"), FontSize = Design.TextSize.Body }, seg } });
 
         // what goes: the crash, each capture with its picture and a tick, the logs folded into one row
