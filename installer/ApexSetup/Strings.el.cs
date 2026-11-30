@@ -2229,5 +2229,8 @@ public static partial class Strings
         ["{0} files are in use or already there. They are still in {1}."] = "{0} αρχεία είναι σε χρήση ή υπάρχουν ήδη εκεί. Παραμένουν στο {1}.",
         ["The backups were not moved"] = "Τα αντίγραφα ασφαλείας δεν μετακινήθηκαν",
         ["Choose a folder outside the Backups folder."] = "Επιλέξτε φάκελο έξω από τον φάκελο αντιγράφων ασφαλείας.",
+        ["Everything in one package"] = "Όλα σε ένα πακέτο",
+        ["It stays as it is, outside the merge"] = "Μένει όπως είναι, έξω από τη συγχώνευση",
+        ["They stay as they are, outside the merge"] = "Μένουν όπως είναι, έξω από τη συγχώνευση",
     };
 }

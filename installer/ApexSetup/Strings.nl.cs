@@ -2217,5 +2217,8 @@ public static partial class Strings
         ["{0} files are in use or already there. They are still in {1}."] = "{0} bestanden zijn in gebruik of staan er al. Ze staan nog in {1}.",
         ["The backups were not moved"] = "De back-ups zijn niet verplaatst",
         ["Choose a folder outside the Backups folder."] = "Kies een map buiten de back-upmap.",
+        ["Everything in one package"] = "Alles in één pakket",
+        ["It stays as it is, outside the merge"] = "Blijft zoals hij is, buiten de samenvoeging",
+        ["They stay as they are, outside the merge"] = "Blijven zoals ze zijn, buiten de samenvoeging",
     };
 }

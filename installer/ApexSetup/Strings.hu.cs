@@ -2230,5 +2230,8 @@ public static partial class Strings
         ["{0} files are in use or already there. They are still in {1}."] = "{0} fájl használatban van vagy már ott van. Továbbra is itt vannak: {1}.",
         ["The backups were not moved"] = "A biztonsági mentések nem kerültek át",
         ["Choose a folder outside the Backups folder."] = "Válassz a biztonsági mentések mappáján kívüli mappát.",
+        ["Everything in one package"] = "Minden egy csomagban",
+        ["It stays as it is, outside the merge"] = "Úgy marad, ahogy van, az egyesítésen kívül",
+        ["They stay as they are, outside the merge"] = "Úgy maradnak, ahogy vannak, az egyesítésen kívül",
     };
 }

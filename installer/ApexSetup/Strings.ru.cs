@@ -2216,5 +2216,8 @@ public static partial class Strings
         ["{0} files are in use or already there. They are still in {1}."] = "Файлов используется или уже есть там: {0}. Они по-прежнему в {1}.",
         ["The backups were not moved"] = "Резервные копии не перемещены",
         ["Choose a folder outside the Backups folder."] = "Выберите папку вне папки резервных копий.",
+        ["Everything in one package"] = "Всё в одном пакете",
+        ["It stays as it is, outside the merge"] = "Остаётся как есть, вне объединения",
+        ["They stay as they are, outside the merge"] = "Остаются как есть, вне объединения",
     };
 }

@@ -2226,5 +2226,8 @@ public static partial class Strings
         ["{0} files are in use or already there. They are still in {1}."] = "{0} filer används eller finns redan där. De ligger kvar i {1}.",
         ["The backups were not moved"] = "Säkerhetskopiorna flyttades inte",
         ["Choose a folder outside the Backups folder."] = "Välj en mapp utanför mappen med säkerhetskopior.",
+        ["Everything in one package"] = "Allt i ett paket",
+        ["It stays as it is, outside the merge"] = "Den förblir som den är, utanför sammanslagningen",
+        ["They stay as they are, outside the merge"] = "De förblir som de är, utanför sammanslagningen",
     };
 }

@@ -2221,5 +2221,8 @@ public static partial class Strings
         ["{0} files are in use or already there. They are still in {1}."] = "Souborů v použití nebo už tam: {0}. Jsou stále v {1}.",
         ["The backups were not moved"] = "Zálohy nebyly přesunuty",
         ["Choose a folder outside the Backups folder."] = "Vyberte složku mimo složku záloh.",
+        ["Everything in one package"] = "Vše v jednom balíčku",
+        ["It stays as it is, outside the merge"] = "Zůstane, jak je, mimo sloučení",
+        ["They stay as they are, outside the merge"] = "Zůstanou, jak jsou, mimo sloučení",
     };
 }

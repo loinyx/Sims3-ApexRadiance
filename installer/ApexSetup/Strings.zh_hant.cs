@@ -2196,5 +2196,8 @@ public static partial class Strings
         ["{0} files are in use or already there. They are still in {1}."] = "{0} 個檔案正在使用或已存在。它們仍在 {1}。",
         ["The backups were not moved"] = "備份沒有移動",
         ["Choose a folder outside the Backups folder."] = "請選擇備份資料夾以外的資料夾。",
+        ["Everything in one package"] = "全部放進一個包",
+        ["It stays as it is, outside the merge"] = "維持原樣，不參與合併",
+        ["They stay as they are, outside the merge"] = "維持原樣，不參與合併",
     };
 }

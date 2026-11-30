@@ -92,15 +92,15 @@ public sealed partial class MainWindow
         order.Children.Add(quick);
         order.Children.Add(new Border { Child = list, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = Res("ApexHairlineBrush"), Background = Res("ApexRaisedBrush") });
         var leftOut = new StackPanel { Spacing = 8, Visibility = Visibility.Collapsed };
-        var scriptBox = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        var scriptHost = new StackPanel { Spacing = 6, Visibility = Visibility.Collapsed };
-        scriptHost.Children.Add(scriptBox);
-        scriptHost.Children.Add(Muted(T("Creators of script mods usually ask not to merge them. In a separate package they are easy to put back.")));
+        // the script mods: a choice said near the top, as the last one made (a separate package at first: every mod is merged,
+        // and the creators' wish to keep scripts apart is kept)
+        var scriptWay = _settings.MergeScripts is ScriptsOut or ScriptsApart or ScriptsIn ? _settings.MergeScripts.Value : ScriptsApart;
+        var scriptHost = new StackPanel { Spacing = 8, Visibility = Visibility.Collapsed };
         var partsRow = Toggle(null, T("Divide into parts of about 1 GB"), T("For very large merges"), false, on => { parts = on; Changed(0); });
         partsRow.Visibility = Visibility.Collapsed;
 
         var body = new StackPanel { Spacing = 16, Width = 560 };
-        foreach (var e in new UIElement[] { box, status, notices, order, leftOut, scriptHost, partsRow, Muted(T("The originals are kept in {0}. Split puts them back as they were.", ModMerge.Folder(Docs))) }) body.Children.Add(e);
+        foreach (var e in new UIElement[] { box, status, notices, scriptHost, order, leftOut, partsRow, Muted(T("The originals are kept in {0}. Split puts them back as they were.", ModMerge.Folder(Docs))) }) body.Children.Add(e);
         d.Content = new ScrollViewer { Content = body, MaxHeight = Math.Clamp(Content.XamlRoot.Size.Height - 220, 300, 640), Margin = new Thickness(0, 0, -14, 0), Padding = new Thickness(0, 0, 14, 0) };
 
         // ---- the plan, off the window's thread, a moment after the last change ----
@@ -138,7 +138,7 @@ public sealed partial class MainWindow
                 while (got != want && !closed)
                 {
                     var at = want;
-                    var (n, how, split, o, left) = (Named(), scriptBox.SelectedItem is ComboBoxItem { Tag: int w } ? w : ScriptsOut, parts, choices.Order, choices.LeaveOut);
+                    var (n, how, split, o, left) = (Named(), scriptWay, parts, choices.Order, choices.LeaveOut);
                     try
                     {
                         var (made, apart) = await Task.Run(() =>
@@ -209,13 +209,20 @@ public sealed partial class MainWindow
             if (scriptMods == 0 && plans.Count > 0 && plans[0].Scripts.Count() is > 0 and var n)
             {
                 scriptMods = n;
-                scriptBox.Header = n == 1 ? T("1 script mod") : T("{0} script mods", n);
-                void Way(string text, int how) => scriptBox.Items.Add(new ComboBoxItem { Content = text, Tag = how });
-                Way(n == 1 ? T("Leave it out") : T("Leave them out"), ScriptsOut);
-                if (n > 1 && n < mods.Count) Way(T("Merge the script mods in a separate package"), ScriptsApart);
-                Way(n == 1 ? T("Include it in this merge") : T("Include them in this merge"), ScriptsIn);
-                scriptBox.SelectedIndex = 0;
-                scriptBox.SelectionChanged += (_, _) => Changed(0);
+                var ways = new List<(int How, (string Icon, string Title, string Text) Row)>();
+                if (n > 1 && n < mods.Count) ways.Add((ScriptsApart, ("package", T("Merge the script mods in a separate package"), T("Creators of script mods usually ask not to merge them. In a separate package they are easy to put back."))));
+                ways.Add((ScriptsIn, ("layers", n == 1 ? T("Include it in this merge") : T("Include them in this merge"), T("Everything in one package"))));
+                ways.Add((ScriptsOut, ("ban", n == 1 ? T("Leave it out") : T("Leave them out"), n == 1 ? T("It stays as it is, outside the merge") : T("They stay as they are, outside the merge"))));
+                // (a way this merge does not offer, a separate package of one, keeps the mod as it is)
+                if (!ways.Any(w => w.How == scriptWay)) { scriptWay = ScriptsOut; Changed(0); }
+                scriptHost.Children.Add(new TextBlock { Text = n == 1 ? T("1 script mod") : T("{0} script mods", n), FontSize = 14, FontWeight = FontWeights.SemiBold });
+                scriptHost.Children.Add(ChoiceList([.. ways.Select(w => w.Row)], ways.FindIndex(w => w.How == scriptWay), k =>
+                {
+                    scriptWay = ways[k].How;
+                    _settings.MergeScripts = scriptWay;
+                    _settings.Save();
+                    Changed(0);
+                }));
                 scriptHost.Visibility = Visibility.Visible;
             }
             partsRow.Visibility = parts || bytes > ModMerge.PartBytes ? Visibility.Visible : Visibility.Collapsed;

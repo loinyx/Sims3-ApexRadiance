@@ -2196,5 +2196,8 @@ public static partial class Strings
         ["{0} files are in use or already there. They are still in {1}."] = "Plików w użyciu lub już tam obecnych: {0}. Nadal są w {1}.",
         ["The backups were not moved"] = "Kopie zapasowe nie zostały przeniesione",
         ["Choose a folder outside the Backups folder."] = "Wybierz folder poza folderem kopii zapasowych.",
+        ["Everything in one package"] = "Wszystko w jednym pakiecie",
+        ["It stays as it is, outside the merge"] = "Zostaje bez zmian, poza scaleniem",
+        ["They stay as they are, outside the merge"] = "Zostają bez zmian, poza scaleniem",
     };
 }

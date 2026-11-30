@@ -2218,5 +2218,8 @@ public static partial class Strings
         ["{0} files are in use or already there. They are still in {1}."] = "{0} filer er i brug eller findes der allerede. De ligger stadig i {1}.",
         ["The backups were not moved"] = "Sikkerhedskopierne blev ikke flyttet",
         ["Choose a folder outside the Backups folder."] = "Vælg en mappe uden for mappen med sikkerhedskopier.",
+        ["Everything in one package"] = "Alt i én pakke",
+        ["It stays as it is, outside the merge"] = "Den forbliver, som den er, uden for fletningen",
+        ["They stay as they are, outside the merge"] = "De forbliver, som de er, uden for fletningen",
     };
 }

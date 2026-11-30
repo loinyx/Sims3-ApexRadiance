@@ -2220,5 +2220,8 @@ public static partial class Strings
         ["{0} files are in use or already there. They are still in {1}."] = "{0} 個のファイルが使用中か、移動先に既にあります。{1} に残っています。",
         ["The backups were not moved"] = "バックアップは移動されませんでした",
         ["Choose a folder outside the Backups folder."] = "バックアップフォルダーの外にあるフォルダーを選んでください。",
+        ["Everything in one package"] = "すべてを 1 つのパッケージに",
+        ["It stays as it is, outside the merge"] = "結合に含めず、そのまま残します",
+        ["They stay as they are, outside the merge"] = "結合に含めず、そのまま残します",
     };
 }

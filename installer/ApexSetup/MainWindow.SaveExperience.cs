@@ -53,7 +53,10 @@ public sealed partial class MainWindow
         menu.Items.Add(reset);
         var more = MoreButton(T("More options") + ", " + T("This save's experience"), menu);
         AutomationProperties.SetAutomationId(more, "SaveExperienceMore");
-        host.Children.Add(Section(T("This save's experience"), new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2, Children = { use, more } }));
+        // (the switch says its state in words beside it, as Windows' own settings do)
+        var state = Muted(e.Off ? T("Off") : T("On"));
+        (state.VerticalAlignment, state.Visibility) = (VerticalAlignment.Center, use.Visibility);
+        host.Children.Add(Section(T("This save's experience"), new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2, Children = { state, use, more } }));
 
         var rows = new StackPanel();
         AutomationProperties.SetName(rows, T("This save's experience"));
@@ -180,7 +183,7 @@ public sealed partial class MainWindow
         if (changes.Count > game.Count) rows.Children.Add(Row("monitor", T("Graphics"), T("Its own graphics"), null));
         var back = new CheckBox { IsChecked = _settings.ExperienceRestore, Content = new TextBlock { Text = T("Go back to the game's options when it closes"), TextWrapping = TextWrapping.Wrap } };
         back.Visibility = changes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        var body = new StackPanel { Spacing = 16, Width = Design.Dialogs.Medium, Children = { Body(T("The game opens with this save's experience. Only what differs now changes:")), rows, back } };
+        var body = new StackPanel { Spacing = Design.Space.X4, Width = Design.Dialogs.Medium, Children = { Body(T("The game opens with this save's experience. Only what differs now changes:")), rows, back } };
         var d = new ContentDialog { Tag = "play", Title = T("Play {0}", _savesNow?.Entries.FirstOrDefault(x => x.Look?.Save.Name == save)?.Name ?? save), Content = body, PrimaryButtonText = T("Play"), CloseButtonText = T("Cancel"),
             DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot };
         if (await ShowDialog(d) != ContentDialogResult.Primary) return false;

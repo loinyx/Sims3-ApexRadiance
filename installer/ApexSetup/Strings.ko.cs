@@ -2218,5 +2218,8 @@ public static partial class Strings
         ["{0} files are in use or already there. They are still in {1}."] = "파일 {0}개가 사용 중이거나 이미 있습니다. {1}에 그대로 있습니다.",
         ["The backups were not moved"] = "백업을 옮기지 못했습니다",
         ["Choose a folder outside the Backups folder."] = "백업 폴더 밖의 폴더를 선택하세요.",
+        ["Everything in one package"] = "모두 하나의 패키지로",
+        ["It stays as it is, outside the merge"] = "병합하지 않고 그대로 둡니다",
+        ["They stay as they are, outside the merge"] = "병합하지 않고 그대로 둡니다",
     };
 }

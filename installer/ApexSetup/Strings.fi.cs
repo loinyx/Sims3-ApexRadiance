@@ -2218,5 +2218,8 @@ public static partial class Strings
         ["{0} files are in use or already there. They are still in {1}."] = "{0} tiedostoa on käytössä tai jo siellä. Ne ovat yhä kansiossa {1}.",
         ["The backups were not moved"] = "Varmuuskopioita ei siirretty",
         ["Choose a folder outside the Backups folder."] = "Valitse kansio varmuuskopiokansion ulkopuolelta.",
+        ["Everything in one package"] = "Kaikki yhdessä paketissa",
+        ["It stays as it is, outside the merge"] = "Se pysyy ennallaan yhdistelmän ulkopuolella",
+        ["They stay as they are, outside the merge"] = "Ne pysyvät ennallaan yhdistelmän ulkopuolella",
     };
 }
