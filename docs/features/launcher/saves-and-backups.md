@@ -11,11 +11,11 @@ opened as another one, named, pinned, checked, exported and imported. Every chan
 
 | | |
 |---|---|
-| Availability | Saves with their household photo and a backup: Released in 4.1.0; cleaning, rename, duplicate, kept-out and gone saves, automatic backups, restore, import and export: Released in 4.1.1; Game caches, the Clean panel's parts as rows, copies of a save inside it: Released in 4.1.3 |
+| Availability | Saves with their household photo and a backup: Released in 4.1.0; cleaning, rename, duplicate, kept-out and gone saves, automatic backups, restore, import and export: Released in 4.1.1; Game caches, the Clean panel's parts as rows, copies of a save inside it: Released in 4.1.3; a save's own experience and one Backups folder: Released in 4.2.0 |
 | Default | Automatic backups off |
 | Menu | Saves |
-| Configuration | `backups.json`, `save-stars.json`, `save-sizes.json` ([data files](data-and-files.md)) |
-| Source | [`MainWindow.Saves.cs`](../../../installer/ApexSetup/MainWindow.Saves.cs), [`MainWindow.SaveDialogs.cs`](../../../installer/ApexSetup/MainWindow.SaveDialogs.cs), [`MainWindow.SaveBackups.cs`](../../../installer/ApexSetup/MainWindow.SaveBackups.cs), [`Saves.cs`](../../../installer/ApexSetup.Core/Saves.cs), [`SaveInfo.cs`](../../../installer/ApexSetup.Core/SaveInfo.cs), [`SaveHealth.cs`](../../../installer/ApexSetup.Core/SaveHealth.cs), [`SaveClean.cs`](../../../installer/ApexSetup.Core/SaveClean.cs), [`SaveContents.cs`](../../../installer/ApexSetup.Core/SaveContents.cs), [`SaveCopies.cs`](../../../installer/ApexSetup.Core/SaveCopies.cs), [`SaveBackups.cs`](../../../installer/ApexSetup.Core/SaveBackups.cs) |
+| Configuration | `backups.json`, `save-stars.json`, `save-sizes.json`, `save-experiences.json` ([data files](data-and-files.md)) |
+| Source | [`MainWindow.Saves.cs`](../../../installer/ApexSetup/MainWindow.Saves.cs), [`MainWindow.SaveDialogs.cs`](../../../installer/ApexSetup/MainWindow.SaveDialogs.cs), [`MainWindow.SaveBackups.cs`](../../../installer/ApexSetup/MainWindow.SaveBackups.cs), [`Saves.cs`](../../../installer/ApexSetup.Core/Saves.cs), [`SaveInfo.cs`](../../../installer/ApexSetup.Core/SaveInfo.cs), [`SaveHealth.cs`](../../../installer/ApexSetup.Core/SaveHealth.cs), [`SaveClean.cs`](../../../installer/ApexSetup.Core/SaveClean.cs), [`SaveContents.cs`](../../../installer/ApexSetup.Core/SaveContents.cs), [`SaveCopies.cs`](../../../installer/ApexSetup.Core/SaveCopies.cs), [`SaveBackups.cs`](../../../installer/ApexSetup.Core/SaveBackups.cs), [`MainWindow.SaveExperience.cs`](../../../installer/ApexSetup/MainWindow.SaveExperience.cs), [`SaveExperiences.cs`](../../../installer/ApexSetup.Core/SaveExperiences.cs), [`Backups.cs`](../../../installer/ApexSetup.Core/Backups.cs) |
 
 ## The problem
 
