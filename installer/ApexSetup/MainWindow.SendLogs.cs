@@ -287,7 +287,7 @@ public sealed partial class MainWindow
         UIElement L(string icon, string title, string text) => Line(RowIcon(icon), title, text, null);
 
         body.Children.Add(Part(T("Save what goes wrong, in the game"),
-            T("In the game, open the Apex Radiance menu, then System › Report a problem. Each capture is a folder of its own: give it a title and you will find it in the report."),
+            T("In the game, open the Apex Radiance menu, then Report a problem. Each capture is a folder of its own: give it a title and you will find it in the report."),
             Rows([
                 L("film", T("Recording"), T("A few seconds of what the lighting does while it goes wrong. Start it, make the problem happen, stop it.")),
                 L("lightbulb", T("Light capture"), T("Everything about the light at one spot. Close the menu, point at the spot and press its key.")),
@@ -524,7 +524,7 @@ public sealed partial class MainWindow
 
         var d = new ContentDialog
         {
-            Tag = "bug", Title = T("Report a problem"), Content = DialogScroll(body, 620), PrimaryButtonText = T("Send report"), CloseButtonText = T("Cancel"),
+            Tag = "bug", Title = T("Report a problem"), Content = DialogScroll(body, 900), PrimaryButtonText = T("Send report"), CloseButtonText = T("Cancel"),
             DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot,
         };
         d.Opened += (_, _) => what.Focus(FocusState.Programmatic);
@@ -625,7 +625,7 @@ public sealed partial class MainWindow
             body.Children.Clear();
             body.Children.Add(Design.Dialogs.Words(why));
             if (zip is not null)
-                body.Children.Add(Muted(T("Your report was saved as {0}. You can send it on GitHub instead: your browser opens a new issue, drag the zip into it.", zip)));
+                body.Children.Add(Muted(T("Your report was saved as {0}. You can send it on GitHub instead: your browser opens a new issue, drag the zip into it.", Path.GetFileName(zip)))); // (the name only: Explorer opens on it with the issue)
             (d.PrimaryButtonText, d.IsPrimaryButtonEnabled, d.CloseButtonText) = (zip is null ? "" : T("Open GitHub issue"), zip is not null, T("Close"));
             d.PrimaryButtonStyle = (Style)Application.Current.Resources["AccentButtonStyle"];
         }
