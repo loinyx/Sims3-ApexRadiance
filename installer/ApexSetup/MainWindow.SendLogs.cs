@@ -228,24 +228,23 @@ public sealed partial class MainWindow
                     Child = new TextBlock { Text = reply, FontSize = Design.TextSize.Body, LineHeight = 22, Foreground = Res("ApexSoftTextBrush"), TextWrapping = TextWrapping.Wrap, MaxLines = 4, TextTrimming = TextTrimming.WordEllipsis } });
             rows.Add((Dot(lit: now), w));
         }
+        // one rail behind every dot, from the first dot's centre to the last one's (the last step is one line, 20 high: its centre
+        // is 10 from the bottom); each dot sits on it with the card's colour around, so the rail goes into it and out of it
+        const double half = 10; // (half a step's first line, 20 high)
+        var rail = new Border { Width = 2, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, half, 0, half), Background = Res("ApexInputBorderHoverBrush") };
+        Grid.SetRowSpan(rail, rows.Count);
+        g.Children.Add(rail);
         for (int i = 0; i < rows.Count; i++)
         {
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var last = i == rows.Count - 1;
-            // (the rail runs from under this dot to the next one: the row's own height, past its words' bottom space)
-            var rail = new Grid();
-            rail.RowDefinitions.Add(new RowDefinition { Height = new GridLength(20) });
-            rail.RowDefinitions.Add(new RowDefinition());
-            rail.Children.Add(rows[i].Dot);
-            if (!last)
-            {
-                var stem = new Border { Width = 2, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, Design.Space.X1, 0, -Design.Space.X1), Background = Res("ApexInputBorderHoverBrush"), CornerRadius = new CornerRadius(1) };
-                Grid.SetRow(stem, 1);
-                rail.Children.Add(stem);
-            }
-            Grid.SetRow(rail, i);
-            g.Children.Add(rail);
-            rows[i].Words.Margin = new Thickness(0, 0, 0, last ? 0 : Design.Space.X4);
+            var dot = rows[i].Dot;
+            dot.VerticalAlignment = VerticalAlignment.Top;
+            dot.Margin = new Thickness(0, half - dot.Height / 2, 0, 0);
+            Grid.SetRow(dot, i);
+            g.Children.Add(dot);
+            if (last && rows[i].Words is StackPanel { Children: [TextBlock tail] }) (tail.TextWrapping, tail.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+            rows[i].Words.Margin = new Thickness(0, 0, 0, last ? 0 : Design.Space.X5);
             Grid.SetRow(rows[i].Words, i);
             Grid.SetColumn(rows[i].Words, 1);
             g.Children.Add(rows[i].Words);
@@ -259,9 +258,10 @@ public sealed partial class MainWindow
             var dot = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                 Background = Res(hollow ? "ApexCardBrush" : lit ? "ApexAccentBrush" : "ApexIconMutedBrush"), BorderBrush = Res("ApexInputBorderHoverBrush"), BorderThickness = new Thickness(hollow ? 1.5 : 0) };
             if (!lit) return dot;
-            // (the step it is at: a soft ring around the lit dot)
-            return new Border { Width = Design.Space.X5, Height = Design.Space.X5, CornerRadius = new CornerRadius(Design.Space.X5 / 2), Background = Res("ApexAccentSoftBrush"), Child = dot,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            // (the step it is at: a soft ring around the lit dot, on the card's own colour so the rail does not show through it)
+            var ring = new Border { CornerRadius = new CornerRadius(Design.Space.X5 / 2), Background = Res("ApexAccentSoftBrush"), Child = dot };
+            return new Border { Width = Design.Space.X5, Height = Design.Space.X5, CornerRadius = new CornerRadius(Design.Space.X5 / 2), Background = Res("ApexCardBrush"), Child = ring,
+                HorizontalAlignment = HorizontalAlignment.Center };
         }
     }
 
