@@ -6,6 +6,12 @@ Saves, Game settings, and Space and caches. Each tile opens its own page with th
 *Ignore* for a notice the player does not want to see. *Blocked* means only that Apex Radiance itself cannot load; the
 game still starts without it.
 
+*Send logs* zips the logs of the game (ScriptError and crash files), Sims 3 Modernization (`ts3native` logs and ini),
+Apex Radiance, the bridge and Sims3SettingsSetter into `ApexReportseport-<time>.zip` in the game's Documents folder.
+The user name, profile path and PC name become `<USER>` and `<PC>`; saves and mods are never included; the newest files
+stay within 24 MB and `manifest.txt` names what was left out. The launcher then opens a prefilled GitHub issue for Apex
+Radiance or Sims 3 Modernization and shows the zip in Explorer; the player signs in on GitHub and drags the zip in.
+
 ## Status
 
 | | |

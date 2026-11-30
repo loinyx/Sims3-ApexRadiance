@@ -142,6 +142,9 @@ public sealed partial class MainWindow
         copy.Width = 36;
         ToolTipService.SetToolTip(copy, T("Copy report"));
         actions.Children.Add(copy);
+        var send = PillButton(Labeled("bug", T("Send logs")), T("Send logs"), () => _ = SendLogsDialog());
+        AutomationProperties.SetAutomationId(send, "HealthSendLogs");
+        actions.Children.Add(send);
         top.Children.Add(actions);
         top.Children.Add(Center(_checked == default ? T("Checking…") : T("Last checked {0}", _checked.ToString("t", LangCulture())), 12, Res("ApexMutedBrush")));
         body.Children.Add(top);

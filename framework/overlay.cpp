@@ -110,16 +110,12 @@ UINT ReplayMsg() {
 }
 std::atomic<bool (*)()> g_holdGate{nullptr};
 
+// Only the left button: select, click on an object or Sim, Build/Buy place read the stored pick. Right and middle
+// presses turn the camera (live mode), so holding them made a drag after stillness start late.
 bool IsButtonPress(UINT msg) {
     switch (msg) {
     case WM_LBUTTONDOWN:
     case WM_LBUTTONDBLCLK:
-    case WM_RBUTTONDOWN:
-    case WM_RBUTTONDBLCLK:
-    case WM_MBUTTONDOWN:
-    case WM_MBUTTONDBLCLK:
-    case WM_XBUTTONDOWN:
-    case WM_XBUTTONDBLCLK:
         return true;
     default:
         return false;

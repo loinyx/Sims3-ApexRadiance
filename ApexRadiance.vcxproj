@@ -106,11 +106,13 @@
     <ClCompile Include="features\fast_cas.cpp" />
     <ClCompile Include="features\compositor_readback.cpp" />
     <ClCompile Include="features\pick_readback.cpp" />
+    <ClCompile Include="features\lot_wait.cpp" />
     <ClCompile Include="features\readback_bench.cpp" />
     <ClCompile Include="features\fast_crc.cpp" />
     <ClCompile Include="features\fast_memory.cpp" />
     <ClCompile Include="features\memory_guard.cpp" />
     <ClCompile Include="features\restart_host.cpp" />
+    <ClCompile Include="features\oop_client.cpp" />
     <ClCompile Include="features\delegate_sig_fix.cpp" />
     <ClCompile Include="features\save_name_fix.cpp" />
     <ClCompile Include="features\bone_index_guard.cpp" />
@@ -309,11 +311,14 @@
     <ClInclude Include="features\fast_cas.h" />
     <ClInclude Include="features\compositor_readback.h" />
     <ClInclude Include="features\pick_readback.h" />
+    <ClInclude Include="features\lot_wait.h" />
+    <ClInclude Include="features\lot_wait_logic.h" />
     <ClInclude Include="features\readback_bench.h" />
     <ClInclude Include="features\fast_crc.h" />
     <ClInclude Include="features\fast_memory.h" />
     <ClInclude Include="features\memory_guard.h" />
     <ClInclude Include="features\restart_host.h" />
+    <ClInclude Include="features\oop_client.h" />
     <ClInclude Include="features\delegate_sig_fix.h" />
     <ClInclude Include="features\save_name_fix.h" />
     <ClInclude Include="features\save_name_patch.h" />
@@ -366,6 +371,7 @@
     <ClInclude Include="features\phys_tiles.h" />
     <ClInclude Include="features\gpu_lamp_law.h" />
     <ClInclude Include="framework\high_alloc.h" />
+    <ClInclude Include="framework\edit_in_game_arg.h" />
     <ClInclude Include="shaders\rt_lamps_hlsl.h" />
     <ClInclude Include="features\lamp_visibility.h" />
     <ClInclude Include="features\open_rooms_above.h" />
