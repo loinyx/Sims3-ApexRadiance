@@ -231,9 +231,13 @@ public sealed partial class MainWindow
         // one rail behind every dot, from the first dot's centre to the last one's (the last step is one line, 20 high: its centre
         // is 10 from the bottom); each dot sits on it with the card's colour around, so the rail goes into it and out of it
         const double half = 10; // (half a step's first line, 20 high)
-        var rail = new Border { Width = 2, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, half, 0, half), Background = Res("ApexInputBorderHoverBrush") };
-        Grid.SetRowSpan(rail, rows.Count);
-        g.Children.Add(rail);
+        // (what is still to come is grey, from the next step's hollow dot to the lit one; the way the report came is in the accent)
+        var ahead = new Border { Width = 2, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, half, 0, 0), Background = Res("ApexInputBorderHoverBrush") };
+        g.Children.Add(ahead);
+        var done = new Border { Width = 2, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, half, 0, half), Background = Res("ApexAccentBrush") };
+        Grid.SetRow(done, 1);
+        Grid.SetRowSpan(done, rows.Count - 1);
+        g.Children.Add(done);
         for (int i = 0; i < rows.Count; i++)
         {
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -256,7 +260,7 @@ public sealed partial class MainWindow
         {
             var size = lit ? Design.Space.X3 : Design.Space.X2 + 2;
             var dot = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                Background = Res(hollow ? "ApexCardBrush" : lit ? "ApexAccentBrush" : "ApexIconMutedBrush"), BorderBrush = Res("ApexInputBorderHoverBrush"), BorderThickness = new Thickness(hollow ? 1.5 : 0) };
+                Background = Res(hollow ? "ApexCardBrush" : "ApexAccentBrush"), BorderBrush = Res("ApexInputBorderHoverBrush"), BorderThickness = new Thickness(hollow ? 1.5 : 0) };
             if (!lit) return dot;
             // (the step it is at: a soft ring around the lit dot, on the card's own colour so the rail does not show through it)
             var ring = new Border { CornerRadius = new CornerRadius(Design.Space.X5 / 2), Background = Res("ApexAccentSoftBrush"), Child = dot };
