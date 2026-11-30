@@ -2204,5 +2204,7 @@ public static partial class Strings
         ["Leave them all out"] = "全部不合併",
         ["Only one can count where they overlap."] = "重疊處只能有一個生效。",
         ["Its own options"] = "自己的選項",
+        ["Wait until it finishes, then try again."] = "請等它完成後再試。",
+        ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} 個檔案正在使用，所以沒有移動任何內容。關閉使用它們的程式後再試。",
     };
 }

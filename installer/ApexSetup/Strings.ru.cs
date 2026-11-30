@@ -2224,5 +2224,7 @@ public static partial class Strings
         ["Leave them all out"] = "Не включать все",
         ["Only one can count where they overlap."] = "Там, где они пересекаются, может действовать только один.",
         ["Its own options"] = "Свои параметры",
+        ["Wait until it finishes, then try again."] = "Дождитесь окончания и попробуйте снова.",
+        ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "Используется файлов: {0}, поэтому ничего не перемещено. Закройте то, что их использует, и попробуйте снова.",
     };
 }

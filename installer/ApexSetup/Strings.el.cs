@@ -2237,5 +2237,7 @@ public static partial class Strings
         ["Leave them all out"] = "Να μείνουν όλα έξω",
         ["Only one can count where they overlap."] = "Μόνο ένα μπορεί να ισχύει όπου επικαλύπτονται.",
         ["Its own options"] = "Δικές της επιλογές",
+        ["Wait until it finishes, then try again."] = "Περιμένετε να τελειώσει και δοκιμάστε ξανά.",
+        ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} αρχεία είναι σε χρήση, οπότε δεν μετακινήθηκε τίποτα. Κλείστε ό,τι τα χρησιμοποιεί και δοκιμάστε ξανά.",
     };
 }

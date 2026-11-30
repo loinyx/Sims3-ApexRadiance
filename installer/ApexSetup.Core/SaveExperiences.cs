@@ -20,6 +20,7 @@ public sealed class SaveExperienceApplied
     public string Save { get; set; } = "";
     public string Docs { get; set; } = "";
     public Dictionary<string, string?> Before { get; set; } = new(StringComparer.OrdinalIgnoreCase); // null: the key was absent
+    public Dictionary<string, string> Wrote { get; set; } = new(StringComparer.OrdinalIgnoreCase);    // the save's values Play put in place
 }
 
 public sealed class SaveExperiencesFile
@@ -124,16 +125,18 @@ public static class SaveExperiences
         Now(docs).Where(kv => kv.Value is not null && IsGraphics(kv.Key) == graphics)
             .ToDictionary(kv => kv.Key, kv => kv.Value!, StringComparer.OrdinalIgnoreCase);
 
-    // after the save was played: what the player changed in the game's options is kept as the save's own
-    public static void Capture(string save, string docs)
+    // after the save was played: what the player changed in the game's options since Play put the save's in place is kept
+    // as the save's own (only that: what was edited on the save's page meanwhile stays, and a key it no longer has is left)
+    public static void Capture(string save, string docs, IReadOnlyDictionary<string, string> wrote)
     {
         var f = Load();
         if (!f.Saves.TryGetValue(save, out var e) || e.Game.Count + e.Graphics.Count == 0) return;
         var now = Now(docs);
-        foreach (var half in new[] { e.Game, e.Graphics })
-            foreach (var key in half.Keys.ToList())
-                if (now.GetValueOrDefault(key) is { } v) half[key] = v;
-        Store(f);
+        var changed = false;
+        foreach (var (key, put) in wrote)
+            if (now.GetValueOrDefault(key) is { } v && !GameSettings.Same(v, put) && (IsGraphics(key) ? e.Graphics : e.Game) is var half && half.ContainsKey(key))
+                (half[key], changed) = (v, true);
+        if (changed) Store(f);
     }
 
     // what Play would change in Options.ini for this experience: key, the game's value now, the save's
@@ -156,7 +159,8 @@ public static class SaveExperiences
         // (a restore still due from a session that ended unseen keeps its older values: they are the player's own)
         var before = f.Applied is { } old && old.Docs == docs ? old.Before : new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (var c in changes) before.TryAdd(c.Key, c.From);
-        f.Applied = remember ? new SaveExperienceApplied { Save = save, Docs = docs, Before = before } : null;
+        var wrote = e.Game.Concat(e.Graphics).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
+        f.Applied = remember ? new SaveExperienceApplied { Save = save, Docs = docs, Before = before, Wrote = wrote } : null;
         GameSettings.WriteText(path, text);
         Store(f);
         return changes.Count;

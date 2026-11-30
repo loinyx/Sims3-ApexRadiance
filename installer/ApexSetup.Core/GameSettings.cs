@@ -139,7 +139,9 @@ public static class GameSettings
 
     static string BinCopies(string bin) => Path.Combine(Manifest.DirOf(bin), "game settings");
     // (not in Scan.ApexDir, which changes with the installed ASI)
-    internal static string DocsCopies(string docs) => Backups.Of(docs, Backups.GameSettings);
+    // (the folder older versions used while a move to Backups left the first copy in it: that copy is the one to keep)
+    internal static string DocsCopies(string docs) => Path.Combine(docs, "Apex Radiance", "game settings") is var old && Directory.Exists(old) && Directory.EnumerateFileSystemEntries(old).Any()
+        ? old : Backups.Of(docs, Backups.GameSettings);
     internal static void KeepBin(string path, string bin) => Keep(path, BinCopies(bin));
     // a file of Game\Bin, and what was written: one that is something else at the restore was edited since, as is one that
     // was something else before a later write (no note of it then)

@@ -8,10 +8,13 @@ public static class Backups
     public const string SaveBackups = "Save backups", SavesKept = "Saves kept", ModsOff = "Mods turned off", Merges = "Merges",
         GameSettings = "Game settings", GameCaches = "Game caches";
 
-    // (a launcher on a data folder of its own, a test or a sandbox, keeps them there: never in the player's Documents)
-    static string DefaultRoot => Path.GetFullPath(Paths.LocalAppData).TrimEnd('\\').Equals(Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
-        ? Path.Combine(Scan.PlayerShellFolder("Personal") ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Apex Launcher", "Backups")
-        : Path.Combine(Paths.Data, "Backups");
+    // (a launcher on a data folder of its own, a test or a sandbox, keeps them there: never in the player's Documents; the
+    // administrator window of another account uses the signed-in player's, as Paths does)
+    static readonly string PlayersLocal = Scan.PlayerShellFolder("Local AppData") ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    static bool Sandbox => Environment.GetEnvironmentVariable("APEX_LAUNCHER_LOCALAPPDATA") is { Length: > 0 }
+        || !Path.TrimEndingDirectorySeparator(Path.GetFullPath(Paths.LocalAppData)).Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(PlayersLocal)), StringComparison.OrdinalIgnoreCase);
+    static string DefaultRoot => Sandbox ? Path.Combine(Paths.Data, "Backups")
+        : Path.Combine(Scan.PlayerShellFolder("Personal") ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Apex Launcher", "Backups");
 
     static (string For, string Root)? _root; // (by data folder: tests and a sandbox change it)
     public static string? Pinned { get; set; } // (a test run's own folder: never the player's Documents)
@@ -40,11 +43,17 @@ public static class Backups
         }
     }
 
-    static string? IdIn(string dir)
+    // an id file: the id, and in a Backups folder's also the Documents folder that owns it
+    static string[]? IdLines(string dir)
     {
-        try { return File.Exists(Path.Combine(dir, IdFile)) ? File.ReadAllText(Path.Combine(dir, IdFile)).Trim() : null; }
+        try { return File.Exists(Path.Combine(dir, IdFile)) ? File.ReadAllLines(Path.Combine(dir, IdFile)).Select(l => l.Trim()).ToArray() : null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
+    static string? IdIn(string dir) => IdLines(dir) is [var id, ..] && id.Length > 0 ? id : null;
+    static bool SamePath(string a, string b) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)).Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
+
+    // a Documents folder the launcher has claimed a Backups folder for (read only)
+    public static bool Has(string docs) => IdIn(docs) is not null;
 
     static string Claim(string full, string root)
     {
@@ -53,7 +62,16 @@ public static class Backups
         var id = IdIn(full);
         if (id is { Length: > 0 } && Directory.Exists(root))
             foreach (var d in Directory.EnumerateDirectories(root))
-                if (id.Equals(IdIn(d), StringComparison.OrdinalIgnoreCase)) return d;
+            {
+                if (!id.Equals(IdIn(d), StringComparison.OrdinalIgnoreCase)) continue;
+                var owner = IdLines(d) is [_, var o, ..] && o.Length > 0 ? o : null;
+                // (a copy of a Documents folder carries the id of the one it was copied from: while that one is still there
+                // with it, the copy is another folder and gets an id of its own)
+                if (owner is not null && !SamePath(owner, full) && IdIn(owner) is { } there && there.Equals(id, StringComparison.OrdinalIgnoreCase)) { id = null; break; }
+                if ((owner is null || !SamePath(owner, full)) && !Engine.DryRun)
+                    try { File.WriteAllLines(Path.Combine(d, IdFile), [id, full]); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+                return d;
+            }
         // (nothing is written for a Documents folder that is not there, nor in a test run: the plain name then)
         if (!Directory.Exists(full) || Engine.DryRun) return Path.Combine(root, name);
         for (var n = 1; ; n++)
@@ -65,7 +83,7 @@ public static class Backups
             {
                 id ??= Guid.NewGuid().ToString("N");
                 Directory.CreateDirectory(dir);
-                File.WriteAllText(Path.Combine(dir, IdFile), id);
+                File.WriteAllLines(Path.Combine(dir, IdFile), [id, full]);
                 if (IdIn(full) != id) File.WriteAllText(Path.Combine(full, IdFile), id);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); } // (by its name, unclaimed)
@@ -85,14 +103,34 @@ public static class Backups
         return null;
     }
 
-    // the folders older versions used, and where each goes now (merges move whole, in ModMerge)
+    // the folders older versions used, and where each goes now (merges move whole, in ModMerge; saves kept out of the game
+    // whole, in Move)
     public static List<(string From, string To)> OldPlaces(string docs) =>
     [
         (Path.Combine(docs, "Saves backups (Apex Launcher)"), Of(docs, SaveBackups)),
-        (Path.Combine(docs, "Saves kept (Apex Launcher)"), Of(docs, SavesKept)),
         (Path.Combine(docs, "Mods", "Disabled (Apex Launcher)"), Of(docs, ModsOff)),
         (Path.Combine(docs, "Apex Radiance", "game settings"), Of(docs, GameSettings)),
     ];
+
+    // each folder in a folder moved whole (a save is never split between two places); returns the folders that stay
+    internal static List<string> MoveWhole(string from, string to)
+    {
+        var left = new List<string>();
+        if (!Directory.Exists(from) || SamePath(from, to)) return left;
+        foreach (var d in Directory.GetDirectories(from))
+        {
+            var there = Path.Combine(to, Path.GetFileName(d));
+            try
+            {
+                if (Directory.Exists(there)) { left.Add(d); continue; }
+                Directory.CreateDirectory(to);
+                Fs.Retry(() => Directory.Move(d, there));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); left.Add(d); }
+        }
+        try { if (!Directory.EnumerateFileSystemEntries(from).Any()) Directory.Delete(from); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        return left;
+    }
 
     // Moves what older versions kept into the Backups folder, file by file (a file of the same name there is never replaced:
     // that one stays). Nothing is deleted. Returns the files that stay where they were.
@@ -106,16 +144,18 @@ public static class Backups
             if (from.EndsWith("Saves backups (Apex Launcher)", StringComparison.Ordinal) && BackupChoices.Load().FolderOf(docs) is not null) continue;
             left.AddRange(MoveTree(from, to, skip));
         }
+        left.AddRange(MoveWhole(Path.Combine(docs, SaveCopies.StoredName), SaveCopies.StoredDir(docs)));
         var caches = Path.Combine(Paths.Data, "cache-backup");
         if (Directory.Exists(caches)) left.AddRange(MoveTree(caches, Path.Combine(Root, GameCaches), skip));
         return left;
     }
 
-    internal static List<string> MoveTree(string from, string to, Func<string, bool>? skip = null)
+    // (keep: files left where they are without being counted)
+    internal static List<string> MoveTree(string from, string to, Func<string, bool>? skip = null, Func<string, bool>? keep = null)
     {
         var left = new List<string>();
         // the whole folder at once when it can (same drive, nothing there yet)
-        if (!Directory.Exists(to) && skip is null)
+        if (!Directory.Exists(to) && skip is null && keep is null)
         {
             try { Directory.CreateDirectory(Path.GetDirectoryName(to)!); Fs.Retry(() => Directory.Move(from, to)); return left; }
             catch (IOException) { } // (another drive, or a file held open: file by file)
@@ -124,6 +164,7 @@ public static class Backups
         foreach (var f in Directory.EnumerateFiles(from, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 }).ToList())
         {
             var there = Path.Combine(to, Path.GetRelativePath(from, f));
+            if (keep?.Invoke(f) == true) continue;
             if (File.Exists(there) || skip?.Invoke(f) == true) { left.Add(f); continue; }
             try { Directory.CreateDirectory(Path.GetDirectoryName(there)!); Fs.Retry(() => File.Move(f, there)); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); left.Add(f); }
@@ -153,15 +194,31 @@ public static class Backups
         foreach (var docs in games)
             foreach (var game in new[] { Path.Combine(docs, "Saves"), Path.Combine(docs, "Mods") })
                 if (Under(there, Path.GetFullPath(game))) throw new SetupException("Choose a folder the game does not use.");
+        // (saves kept out of the game stay on their game's drive and move whole, after the rest)
+        var games2 = games.ToList();
+        var kept = games2.ToDictionary(d => d, SaveCopies.StoredDir, StringComparer.OrdinalIgnoreCase);
+        bool Kept(string f) => kept.Values.Any(k => f.StartsWith(Path.GetFullPath(k) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
         var left = new List<string>();
+        var moved = new List<string>();
         Directory.CreateDirectory(there);
         if (Directory.Exists(from))
-            foreach (var d in Directory.GetDirectories(from)) left.AddRange(MoveTree(d, Path.Combine(there, Path.GetFileName(d))));
+            foreach (var d in Directory.GetDirectories(from))
+            {
+                left.AddRange(MoveTree(d, Path.Combine(there, Path.GetFileName(d)), keep: Kept));
+                moved.Add(Path.GetFileName(d));
+            }
+        // (a file in use: everything goes back and the folder stays as it was, nothing left behind out of sight)
+        if (left.Count > 0)
+        {
+            foreach (var n in moved) MoveTree(Path.Combine(there, n), Path.Combine(from, n));
+            throw new SetupException("{0} files are in use, so nothing was moved. Close what uses them and try again.", left.Count.ToString());
+        }
         var s = LauncherSettings.Load();
         s.BackupsDir = there.Equals(Path.GetFullPath(DefaultRoot), StringComparison.OrdinalIgnoreCase) ? null : there;
         s.Save();
         Reload();
         lock (Known) { Known.Clear(); Claimed.Clear(); }
+        foreach (var docs in games2) left.AddRange(MoveWhole(kept[docs], SaveCopies.StoredDir(docs)));
         return left;
     }
 }

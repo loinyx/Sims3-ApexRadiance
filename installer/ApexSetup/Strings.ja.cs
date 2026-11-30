@@ -2228,5 +2228,7 @@ public static partial class Strings
         ["Leave them all out"] = "すべて含めない",
         ["Only one can count where they overlap."] = "重なる部分で有効にできるのは 1 つだけです。",
         ["Its own options"] = "独自のオプション",
+        ["Wait until it finishes, then try again."] = "終わるまで待ってから、もう一度お試しください。",
+        ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} 個のファイルが使用中のため、何も移動しませんでした。使っているものを閉じて、もう一度お試しください。",
     };
 }

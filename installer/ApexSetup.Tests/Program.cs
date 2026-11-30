@@ -1420,6 +1420,18 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
                       && back == 3 && after["agingstagelengthelder"] == "17" && after["enablevampires"] == "1" && after["lightingquality"] == "3" && after["enableaging"] == "1"
                       && File.ReadAllText(ini).Contains("\r\n") && SaveExperiences.Load().Applied is null,
                     "a save's experience: Play writes its options, closing the game puts the earlier ones back, the file's line ends kept");
+                // what the player changes in the game is kept; a value edited on the save's page meanwhile stays
+                SaveExperiences.Apply("Rugabaixa.sims3", xp, SaveExperiences.Of("Rugabaixa.sims3"), remember: true);
+                var wrote = SaveExperiences.Load().Applied!.Wrote;
+                File.WriteAllText(ini, File.ReadAllText(ini).Replace("enablevampires = 0", "enablevampires = 1"));
+                var edited = SaveExperiences.Of("Rugabaixa.sims3");
+                edited.Game["agingstagelengthelder"] = "40";
+                SaveExperiences.Set("Rugabaixa.sims3", edited);
+                SaveExperiences.Capture("Rugabaixa.sims3", xp, wrote);
+                SaveExperiences.Restore();
+                var kept = SaveExperiences.Of("Rugabaixa.sims3");
+                Check(kept.Game["enablevampires"] == "1" && kept.Game["agingstagelengthelder"] == "40" && SaveExperiences.Now(xp)["agingstagelengthelder"] == "17",
+                    "a save's experience keeps what was changed in the game and what was edited on its page meanwhile");
                 SaveExperiences.Set("Rugabaixa.sims3", new SaveExperience());
                 Check(!SaveExperiences.Load().Saves.ContainsKey("Rugabaixa.sims3"), "an emptied experience is removed");
                 // what older launchers kept next to the game's folders moves to Backups; a file already there is never replaced
@@ -1467,6 +1479,15 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
                     var crowded = Path.Combine(xp, "crowded");
                     Directory.CreateDirectory(crowded); File.WriteAllText(Path.Combine(crowded, "other.txt"), "x");
                     var home = Backups.MoveRoot(Backups.Target(usual), []);
+                    var held = Path.Combine(Backups.Of(Ea("aside")), "held.txt");
+                    File.WriteAllText(held, "x");
+                    var heldBack = false;
+                    using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
+                        try { Backups.MoveRoot(Backups.Target(Path.Combine(xp, "elsewhere")), []); } catch (SetupException) { heldBack = true; }
+                    Check(heldBack && Backups.Root == usual && File.Exists(held) && File.Exists(Path.Combine(Backups.Of(Ea("aside")), "kept.txt"))
+                          && !Directory.EnumerateFiles(Path.Combine(xp, "elsewhere"), "*", SearchOption.AllDirectories).Any(),
+                        "backups: a file in use puts everything back and the folder stays where it was");
+                    File.Delete(held);
                     Check(away.Count == 0 && there == Path.Combine(picked, Path.GetFileName(ours)) && keptThere
                           && home.Count == 0 && Backups.Root == usual && !Backups.Chosen && File.Exists(Path.Combine(Backups.Of(Ea("aside")), "kept.txt"))
                           && Backups.Target(crowded) == Path.Combine(crowded, "Apex Launcher backups"),

@@ -2204,5 +2204,7 @@ public static partial class Strings
         ["Leave them all out"] = "ไม่รวมทั้งหมด",
         ["Only one can count where they overlap."] = "ในส่วนที่ทับกันใช้ได้เพียงตัวเดียว",
         ["Its own options"] = "ตัวเลือกของตัวเอง",
+        ["Wait until it finishes, then try again."] = "รอให้เสร็จแล้วลองอีกครั้ง",
+        ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "มี {0} ไฟล์ที่กำลังใช้งาน จึงไม่ได้ย้ายอะไรเลย ปิดโปรแกรมที่ใช้ไฟล์เหล่านั้นแล้วลองอีกครั้ง",
     };
 }

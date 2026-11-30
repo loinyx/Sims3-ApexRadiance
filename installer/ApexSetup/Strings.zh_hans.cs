@@ -2223,5 +2223,7 @@ public static partial class Strings
         ["Leave them all out"] = "全部不合并",
         ["Only one can count where they overlap."] = "重叠处只能有一个生效。",
         ["Its own options"] = "自己的选项",
+        ["Wait until it finishes, then try again."] = "请等它完成后再试。",
+        ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} 个文件正在使用，所以没有移动任何内容。关闭使用它们的程序后再试。",
     };
 }

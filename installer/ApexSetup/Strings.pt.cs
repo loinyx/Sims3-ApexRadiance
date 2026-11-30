@@ -2251,5 +2251,7 @@ public static partial class Strings
         ["Leave them all out"] = "Deixar todos de fora",
         ["Only one can count where they overlap."] = "Só um pode valer onde eles se sobrepõem.",
         ["Its own options"] = "Opções próprias",
+        ["Wait until it finishes, then try again."] = "Espere terminar e tente de novo.",
+        ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} arquivos estão em uso, então nada foi movido. Feche o que os usa e tente de novo.",
     };
 }

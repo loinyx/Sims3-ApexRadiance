@@ -19,7 +19,10 @@ public static class SaveCopies
 {
     public const string BeforeClean = "before-clean", BeforeRestore = "before-restore"; // a zip's Note
     public const string StoredName = "Saves kept (Apex Launcher)";
-    public static string StoredDir(string docs) => Backups.Of(docs, Backups.SavesKept);
+    // (in Backups when that is on the drive of the game's Saves, else beside them: a save folder moves whole, never across drives)
+    public static string StoredDir(string docs) => Backups.Of(docs, Backups.SavesKept) is var b
+        && Path.GetPathRoot(Path.GetFullPath(b))!.Equals(Directory.Exists(SavesDir(docs)) ? Drive(SavesDir(docs)) : Path.GetPathRoot(Path.GetFullPath(docs)), StringComparison.OrdinalIgnoreCase)
+        ? b : Path.Combine(docs, StoredName);
     // the Documents folder of a save in the game's Saves or kept out of it
     public static string DocsOfSave(string dir) => Backups.DocsOf(dir) ?? Path.GetDirectoryName(Path.GetDirectoryName(dir)!)!;
     static string SavesDir(string docs) => Path.Combine(docs, "Saves");
@@ -189,9 +192,11 @@ public static class SaveCopies
     public static List<(string Name, string Path, DateTime When)> ZipFiles(string docs)
     {
         var list = new List<(string, string, DateTime)>();
-        if (!Directory.Exists(Saves.BackupDir(docs))) return list;
-        foreach (var zip in Directory.EnumerateFiles(Saves.BackupDir(docs), "*.zip"))
-            if (Path.GetFileNameWithoutExtension(zip) is var n && n.Length >= 21 && n[^20] == ' ' && When(zip, n[^19..]) is { } when) list.Add((n[..^20], zip, when));
+        // (and the folder older versions used, while a move to Backups left a zip in it)
+        var dirs = new[] { Saves.BackupDir(docs), Path.Combine(docs, "Saves backups (Apex Launcher)") }.Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists).ToList();
+        foreach (var dir in dirs)
+            foreach (var zip in Directory.EnumerateFiles(dir, "*.zip"))
+                if (Path.GetFileNameWithoutExtension(zip) is var n && n.Length >= 21 && n[^20] == ' ' && When(zip, n[^19..]) is { } when) list.Add((n[..^20], zip, when));
         return list;
     }
 
@@ -529,7 +534,9 @@ public static class SaveCopies
     }
 
     // out of the game's sight (the game lists only Saves) and back; both keep the game's previous version with the save
-    public static List<Save> Stored(string docs) => Saves.In(StoredDir(docs));
+    // (both places: one a move could not empty is still read)
+    public static List<Save> Stored(string docs) => new[] { StoredDir(docs), Path.Combine(docs, StoredName), Backups.Of(docs, Backups.SavesKept) }
+        .Distinct(StringComparer.OrdinalIgnoreCase).SelectMany(Saves.In).DistinctBy(s => s.Dir, StringComparer.OrdinalIgnoreCase).ToList();
     public static Save Store(string docs, Save s) { Engine.CheckWritable(); lock (Gate) return Move(docs, s, StoredDir(docs), null); }
     public static Save Unstore(string docs, Save s) { Engine.CheckWritable(); lock (Gate) return Move(docs, s, SavesDir(docs), null); }
 

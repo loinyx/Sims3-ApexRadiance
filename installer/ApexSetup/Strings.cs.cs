@@ -2229,5 +2229,7 @@ public static partial class Strings
         ["Leave them all out"] = "Vynechat všechny",
         ["Only one can count where they overlap."] = "Tam, kde se překrývají, může platit jen jeden.",
         ["Its own options"] = "Vlastní možnosti",
+        ["Wait until it finishes, then try again."] = "Počkejte na dokončení a zkuste to znovu.",
+        ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "Souborů v použití: {0}, takže se nic nepřesunulo. Zavřete, co je používá, a zkuste to znovu.",
     };
 }

@@ -282,7 +282,7 @@ public sealed partial class MainWindow
         // the launcher installs loads it that early; another loader may load it too late, and the save would start paused)
         var apexVersion = Scan.Loaders(g.Bin).Contains("wininet.dll", StringComparer.OrdinalIgnoreCase) ? _state?.ApexVersion : null;
         try { p = await Task.Run(() => Launch.Start(g, save, apexVersion)); }
-        catch (Exception e) { _busy = false; App.Log(e); await Message(T("The game did not start"), ErrorText(e)); return; }
+        catch (Exception e) { _busy = false; App.Log(e); ExperienceAfter(); await Message(T("The game did not start"), ErrorText(e)); return; }
         _busy = false;
         var session = _session = new Session(p, Docs);
         _running = true;
@@ -777,12 +777,15 @@ public sealed partial class MainWindow
     // Settings' Backups: everything the launcher keeps aside, to another folder
     async Task MoveBackupsRoot()
     {
+        if (_busy || _running) { await Message(T("The launcher is applying changes"), T("Wait until it finishes, then try again.")); return; }
         if (await new Microsoft.Windows.Storage.Pickers.FolderPicker(AppWindow.Id).PickSingleFolderAsync() is not { } f) return;
         var games = _games.Select(x => Scan.DocumentsFor(x.Game)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         try
         {
             var left = await Task.Run(() => Backups.MoveRoot(Backups.Target(f.Path), games));
             _settings.BackupsDir = LauncherSettings.Load().BackupsDir; // (Settings saves its own copy later)
+            ModMerge.ForgetAll(); // (the merges' records and the mods list name the old folder)
+            _modsLoaded = false;
             if (left.Count > 0) await Message(T("Some files stayed in the old folder"), T("{0} files are in use or already there. They are still in {1}.", left.Count, Path.GetDirectoryName(left[0]) ?? ""));
         }
         catch (Exception e) { App.Log(e); await Message(T("The backups were not moved"), ErrorText(e)); }

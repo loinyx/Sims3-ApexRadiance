@@ -225,7 +225,7 @@ public sealed partial class MainWindow
     // right before the start: the profile's mods and the save's options in place (a failure is logged, the game still starts)
     void ExperienceApply()
     {
-        if (_xpPlay is not { } x) return;
+        if (_xpPlay is not { } x || DryRun) return;
         var docs = Docs;
         try
         {
@@ -243,11 +243,11 @@ public sealed partial class MainWindow
     // the game closed: what the player changed stays with the save, and the game's own options come back
     void ExperienceAfter()
     {
-        if (Games.IsRunning()) return;
+        if (Games.IsRunning() || DryRun) return;
         try
         {
-            if (SaveExperiences.Load().Applied is { } a) { SaveExperiences.Capture(a.Save, a.Docs); SaveExperiences.Restore(); }
-            else if (_xpPlay is { } x) SaveExperiences.Capture(x.Save, Docs);
+            if (SaveExperiences.Load().Applied is { } a) { SaveExperiences.Capture(a.Save, a.Docs, a.Wrote); SaveExperiences.Restore(); }
+            else if (_xpPlay is { } x) SaveExperiences.Capture(x.Save, Docs, x.Exp.Game.Concat(x.Exp.Graphics).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase));
         }
         catch (Exception e) { App.Log(e); }
         _xpPlay = null;

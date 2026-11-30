@@ -2232,5 +2232,7 @@ public static partial class Strings
         ["Leave them all out"] = "Utelat alle",
         ["Only one can count where they overlap."] = "Bare én kan gjelde der de overlapper.",
         ["Its own options"] = "Egne innstillinger",
+        ["Wait until it finishes, then try again."] = "Vent til det er ferdig, og prøv igjen.",
+        ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} filer er i bruk, så ingenting ble flyttet. Lukk det som bruker dem, og prøv igjen.",
     };
 }

@@ -2226,5 +2226,7 @@ public static partial class Strings
         ["Leave them all out"] = "Jätä kaikki pois",
         ["Only one can count where they overlap."] = "Vain yksi voi päteä päällekkäisissä kohdissa.",
         ["Its own options"] = "Omat asetukset",
+        ["Wait until it finishes, then try again."] = "Odota, että se valmistuu, ja yritä sitten uudelleen.",
+        ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} tiedostoa on käytössä, joten mitään ei siirretty. Sulje niitä käyttävä ohjelma ja yritä uudelleen.",
     };
 }

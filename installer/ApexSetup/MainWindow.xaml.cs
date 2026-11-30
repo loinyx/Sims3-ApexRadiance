@@ -123,10 +123,11 @@ public sealed partial class MainWindow : Window
             if (!_games.Any(x => x.Game.Bin.Equals(r.Bin, StringComparison.OrdinalIgnoreCase))) _games.Add(Item(r));
         // what older versions kept next to the game's folders goes to Backups, once (in the background: a file by file
         // move to another drive can take a while; what can't move is still read where it is)
-        if (!DryRun)
+        // (before anything reads them or puts an unfinished change back; never from the administrator window)
+        if (!DryRun && !Maintenance && !Elevation.IsElevated)
         {
             var docsList = _games.Select(x => Scan.DocumentsFor(x.Game)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            _ = Task.Run(() =>
+            await Task.Run(() =>
             {
                 foreach (var d in docsList)
                     try { if (Backups.Move(d) is { Count: > 0 } left) App.Log(new IOException($"{left.Count} files stay where older versions kept them, first: {left[0]}")); }

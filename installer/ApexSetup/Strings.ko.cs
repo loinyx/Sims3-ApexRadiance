@@ -2226,5 +2226,7 @@ public static partial class Strings
         ["Leave them all out"] = "모두 빼기",
         ["Only one can count where they overlap."] = "겹치는 부분에서는 하나만 적용됩니다.",
         ["Its own options"] = "고유 옵션",
+        ["Wait until it finishes, then try again."] = "끝날 때까지 기다린 다음 다시 시도하세요.",
+        ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "파일 {0}개가 사용 중이어서 아무것도 옮기지 않았습니다. 사용 중인 프로그램을 닫고 다시 시도하세요.",
     };
 }

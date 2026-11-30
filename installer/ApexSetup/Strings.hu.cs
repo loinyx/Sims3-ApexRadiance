@@ -2238,5 +2238,7 @@ public static partial class Strings
         ["Leave them all out"] = "Mind kimarad",
         ["Only one can count where they overlap."] = "Ahol átfedik egymást, csak egy lehet érvényes.",
         ["Its own options"] = "Saját beállítások",
+        ["Wait until it finishes, then try again."] = "Várd meg, amíg befejeződik, majd próbáld újra.",
+        ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} fájl használatban van, ezért semmi sem került át. Zárd be, ami használja őket, és próbáld újra.",
     };
 }

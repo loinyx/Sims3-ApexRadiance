@@ -2225,5 +2225,7 @@ public static partial class Strings
         ["Leave them all out"] = "Allemaal weglaten",
         ["Only one can count where they overlap."] = "Maar één kan tellen waar ze overlappen.",
         ["Its own options"] = "Eigen opties",
+        ["Wait until it finishes, then try again."] = "Wacht tot het klaar is en probeer het opnieuw.",
+        ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} bestanden zijn in gebruik, dus er is niets verplaatst. Sluit wat ze gebruikt en probeer het opnieuw.",
     };
 }

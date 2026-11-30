@@ -88,6 +88,9 @@ public static partial class ModMerge
 
     // What was read of the files is forgotten: each merge dialog, each draft and each search for newer versions reads them
     // again (a file put in another one's place can have its size and its date).
+    // every merge record read again (after the Backups folder moved)
+    public static void ForgetAll() { lock (_records) _records.Clear(); }
+
     public static void Fresh()
     {
         _probes.Clear();
