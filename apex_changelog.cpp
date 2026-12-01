@@ -34,6 +34,16 @@ constexpr const char* k430Fixed[] = {
     "Apex Launcher: the tray icon comes back after Windows Explorer restarts",
     nullptr};
 
+constexpr const char* k423Improved[] = {
+    "Apex Launcher: Add mods leads a merge's details, beside Split, on/off and delete",
+    "Apex Launcher: Esc goes back from a mod inside a merge, and the keyboard stays in place",
+    nullptr};
+
+constexpr const char* k423Fixed[] = {
+    "Apex Launcher: a long merge's list of mods scrolls to its last mod",
+    "Apex Launcher: a desktop shortcut you deleted is no longer made again at every start",
+    nullptr};
+
 constexpr const char* k422Fixed[] = {
     "EA app version: worlds no longer open without a household or with time stopped",
     nullptr};
@@ -956,6 +966,7 @@ constexpr const char* k256Fixed[] = {"Street lamps outside lots update the light
 
 constexpr Release kReleases[] = {
     {"4.3.0", "2026-12-01", k430Added, k430Improved, k430Fixed, "Apex Launcher 2.5.0: report a problem without leaving the launcher"},
+    {"4.2.3", "2026-12-01", nullptr, k423Improved, k423Fixed, "Apex Launcher 2.4.2: Add mods in a merge's details, and a list that scrolls to the end"},
     {"4.2.2", "2026-12-01", nullptr, nullptr, k422Fixed, "The EA app version always opens your worlds ready to play"},
     {"4.2.1", "2026-11-30", nullptr, nullptr, k421Fixed, "Apex Launcher 2.4.1: merge backups without folders inside folders"},
     {"4.2.0", "2026-11-30", k420Added, k420Improved, k420Fixed, "Apex Launcher 2.4.0: each save with its own experience, and every backup in one place"},

@@ -103,6 +103,15 @@ static class InstallTests
             check(LauncherInstall.FirstStep(oldSetup, false) == StartStep.HandToInstalled, "install: the downloaded copy started again hands over to the installed one");
             check(DataKept(), "install: settings and mod notes kept");
 
+            // 3b. a desktop shortcut the player deleted stays deleted at the next starts (as App's start registers) and moves
+            File.Delete(LauncherInstall.DesktopLink);
+            LauncherInstall.Register(Paths.InstalledExe, "9.9.9", File.Exists(LauncherInstall.DesktopLink));
+            var keptAway = !File.Exists(LauncherInstall.DesktopLink) && File.Exists(LauncherInstall.StartMenuLink);
+            LauncherInstall.Install(Paths.InstalledExe, null, Start, Path.Combine(root, "MovedInstall"));
+            keptAway &= !File.Exists(LauncherInstall.DesktopLink) && File.Exists(LauncherInstall.StartMenuLink);
+            LauncherInstall.Install(Paths.InstalledExe, null, Start, Paths.DefaultInstallDir);
+            check(keptAway && !File.Exists(LauncherInstall.DesktopLink), "a deleted desktop shortcut is not made again by a start or a move; the Start menu one is");
+
             // 4. installed -> portable in a folder of the player's: copied, marked, traces gone, install folder removed
             LauncherInstall.SetRunAtStartup(Paths.InstalledExe, true);
             started.Clear();
