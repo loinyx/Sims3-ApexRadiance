@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "每個效果的開關都在頁面標題旁，關閉時頁面仍可閱讀"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Apex 之外需要留意的事項顯示在概覽中，不再是時有時無的頁面"},
     {"Shaders is out of beta", "著色器已結束測試版"},
+    {"The EA app version always opens your worlds ready to play", "EA 應用程式版本總能開啟可直接遊玩的世界"},
+    {"EA app version: worlds no longer open without a household or with time stopped", "EA 應用程式版本：世界不再在沒有家庭或時間停止的狀態下開啟"},
     {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher：合併的原始模組直接放在它的備份資料夾中"},
     {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1：合併備份不再層層巢狀資料夾"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher：每個存檔可以有自己的模組設定檔、遊戲選項和畫面"},

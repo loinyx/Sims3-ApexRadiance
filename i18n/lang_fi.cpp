@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Jokaisen tehosteen kytkin on sivun otsikon vieressä, ja sivu pysyy luettavana, kun se on pois päältä"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Apexin ulkopuoliset huomiota vaativat asiat näkyvät Yleiskatsauksessa eikä välillä katoavalla sivulla"},
     {"Shaders is out of beta", "Shaderit eivät ole enää beta"},
+    {"The EA app version always opens your worlds ready to play", "EA-sovelluksen versio avaa maailmasi aina pelivalmiina"},
+    {"EA app version: worlds no longer open without a household or with time stopped", "EA-sovelluksen versio: maailmat eivät enää aukea ilman taloutta tai pysähtyneellä ajalla"},
     {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher: yhdistämisen alkuperäiset modit ovat suoraan sen varmuuskopiokansiossa"},
     {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1: yhdistämisten varmuuskopiot ilman kansioita kansioissa"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher: jokaisella tallennuksella voi olla oma modiprofiili, pelin asetukset ja grafiikka"},

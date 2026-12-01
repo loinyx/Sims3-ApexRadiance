@@ -58,8 +58,13 @@ menus after the main menu has loaded.
    launcher would open. Play opens `origin2://game/launch?offerIds=<id>&cmdParams=<params>` with the first content id
    of `installerdata.xml` (`sims3_dd`) and `-editInGameMode:true -apexDirect`: with the first the Sims 3 launcher starts
    `TS3.exe` at once, passing every argument on, without its window. The game reads that switch too (any value starting
-   with `t` or `1` is on) and would load the save in Edit Town with time stopped; with `-apexDirect`, Apex Radiance
-   (`apex_main.cpp`, from 4.1.6) renames `editInGameMode` in the process's command line before the game reads it. The
+   with `t` or `1` is on) and would open worlds in its edit-in-game mode (no household, time stopped, map icons hidden).
+   With `-apexDirect`, Apex Radiance renames `editInGameMode` in the process's command line before the game reads it
+   (`apex_main.cpp`, from 4.1.6), which covers the reads at start-up, and from 4.2.2 points every call of the game that
+   asks its "Services/Config" store for `editInGameMode` at an answer of no (`features/edit_mode_guard.h`: 5 calls on
+   Steam 1.67.2, 6 on EA 1.69.47, found by the push of the name, once the game's code is decrypted). Before 4.2.2 a world
+   loaded from the main menu on EA 1.69 could still open in that mode (the world load, Steam `0x00C6D970`, calls
+   `0x00C5FE40`, the only code that sets `WorldManager+0x1B4` to 2); a save opened directly takes another path. The
    launcher takes this path only when the installed Apex Radiance is 4.1.6 or later (`Launch.CanStartDirect`) and the
    loader is `wininet.dll`, which the game imports and so loads Apex Radiance in time (a `dinput8.dll` loader may not); otherwise
    it starts `TS3.exe` as before and the EA app opens the Sims 3 launcher. A save goes first as `-worldFile:<name>.sims3"` (the EA app adds the
