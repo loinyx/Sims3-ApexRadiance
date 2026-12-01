@@ -589,7 +589,7 @@ public static class Engine
                 if (rel == "d3d9.dll" && layerBefore != (c == Components.Dxvk ? Layer.Dxvk : Layer.Bridge)) continue;
                 if (File.Exists(p) && !m.Files.Any(f => Same(f.Path, p))) Fs.Delete(p);
             }
-            var docsRoot = docs ?? Scan.DocumentsFor(g);
+            var docsRoot = docs;
             foreach (var f in m.Files.Where(f => f.Component == c).ToList())
             {
                 // (a file already gone with nothing to put back needs no work wherever it was, as after Documents moved)
@@ -947,7 +947,7 @@ public static class Engine
     {
         string? nv, amd;
         // (a driver that cannot be read is an error on the row, not a silent skip)
-        try { nv = !SmoothMotion.SetupTurnedOn ? null : SmoothMotion.Read() is { Error: { } e } ? e : SmoothMotion.Read() is { On: true } ? SmoothMotion.Set(false) : null; }
+        try { nv = !SmoothMotion.SetupTurnedOn ? null : SmoothMotion.Read() is var now && now is { Error: { } e } ? e : now is { On: true } ? SmoothMotion.Set(false) : null; }
         catch (Exception e) { nv = e.Message; }
         // AFMF is system-wide: off only when Setup turned it on (Afmf.Marker), never a setting the player had on
         try { amd = Afmf.OffIfSetupTurnedOn(); }
@@ -969,6 +969,7 @@ public static class Engine
     public static string WithRestartHost(string text, bool on)
     {
         var cr = text.Contains("\r\n") ? "\r" : "";
+        if (text.Length > 0 && !text.EndsWith('\n')) text += cr + "\n"; // (as WithFpsLimit: the key added after the last line stays a line of its own)
         var line = "restart_host = " + (on ? "true" : "false");
         var (lines, at, end) = UiTable(text);
         if (at < 0)
@@ -1011,6 +1012,7 @@ public static class Engine
     public static string WithUiText(string text, string key, string value)
     {
         var cr = text.Contains("\r\n") ? "\r" : "";
+        if (text.Length > 0 && !text.EndsWith('\n')) text += cr + "\n";
         var line = $"{key} = \"{value}\"";
         var (lines, at, end) = UiTable(text);
         if (at < 0)

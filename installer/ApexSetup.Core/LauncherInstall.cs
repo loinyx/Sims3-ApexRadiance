@@ -322,7 +322,7 @@ public static partial class LauncherInstall
         // (ping waits without a console; timeout refuses to run without one, and another timeout.exe can come first on the
         // PATH, so the delete ran at once while the exe was still open)
         var ping = Path.Combine(Environment.SystemDirectory, "ping.exe"); // (unquoted: cmd /c strips the first and last quote of a line that starts with one)
-        Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c {ping} -n 5 127.0.0.1 >nul & {rd}") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory }); // (not in the folder it removes)
+        Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c {ping} -n 5 127.0.0.1 >nul & {rd} & {ping} -n 6 127.0.0.1 >nul & {rd} & {ping} -n 21 127.0.0.1 >nul & {rd}") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory }); // (not in the folder it removes; again after 5 and 20 s, for a slow close)
     }
 
     // ---------- shortcuts (IShellLinkW through source-generated COM: the exe is trimmed) ----------
