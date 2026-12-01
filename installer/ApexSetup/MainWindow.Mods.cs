@@ -1662,16 +1662,16 @@ public sealed partial class MainWindow
                 if (e.Key != Windows.System.VirtualKey.Escape || e.Handled || e.OriginalSource is TextBox) return;
                 e.Handled = true;
                 if (_mergeInner is not null) CloseInner();
-                else { CloseModDetails(); (_modsGrid ? (Control)ModGrid : ModList).Focus(FocusState.Keyboard); }
+                else { CloseModDetails(); if (ModDetailsPane.Visibility == Visibility.Collapsed) (_modsGrid ? (Control)ModGrid : ModList).Focus(FocusState.Keyboard); } // (changes not saved: it asks, the pane stays)
             };
         }
         // the keyboard stays where it was: on the control of the same name once the pane is made again
         var had = Content?.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as Control : null;
         // ("": a tab, whose place the chosen tab takes)
         var focusName = had is not { FocusState: FocusState.Keyboard } || !IsInside(had, ModDetailsPane) ? null
-            : had is SelectorBarItem ? "" : Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(had) is { Length: > 0 } n ? n : (had as ContentControl)?.Content as string;
+            : had is SelectorBarItem ? "" : had.Tag is string { Length: > 6 } keep && keep.StartsWith("focus:") ? keep : Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(had) is { Length: > 0 } n ? n : (had as ContentControl)?.Content as string;
         FillModDetailsNow();
-        var shown = $"{Picked().FirstOrDefault()?.File.Rel}|{_detailsTab}|{_mergeInner}";
+        var shown = $"{(DraftRow() ?? Picked().FirstOrDefault())?.File.Rel}|{_detailsTab}|{_mergeInner}";
         if (shown != _detailsShown) { _detailsShown = shown; ModDetailsScroll.ChangeView(null, 0, null, true); }
         if (focusName is not null)
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
@@ -1691,7 +1691,7 @@ public sealed partial class MainWindow
         {
             var k = VisualTreeHelper.GetChild(d, i);
             if (k is Control { IsEnabled: true, Visibility: Visibility.Visible } c && (name is null ? c is SelectorBarItem { IsSelected: true }
-                : name == Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(c) || c is ContentControl { Content: string s } && s == name)) return c;
+                : name == Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(c) || c.Tag as string == name || c is ContentControl { Content: string s } && s == name)) return c;
             if (FindNamed(k, name) is { } found) return found;
         }
         return null;
@@ -1792,10 +1792,16 @@ public sealed partial class MainWindow
         {
             Replace(r, ModLibrary.Rename(r.File, name));
             if (_detailsFor == oldRel) _detailsFor = r.File.Rel; // (the details stay on the tab they were on)
-            if (_draft is { } d && d.Name == r.Name) d.Name = null; // (a merge's drafted name, given by F2 instead: nothing left to save)
+            // (this merge's drafted name, given by F2 instead: nothing left to save)
+            if (_draft is { } d && d.Name == r.Name && ModMerge.Info(r.File)?.Dir.Equals(d.Dir, StringComparison.OrdinalIgnoreCase) == true) d.Name = null;
             ModsResult(T("Renamed to {0}", r.Name), () =>
             {
-                try { Replace(r, ModLibrary.Rename(r.File, old)); }
+                try
+                {
+                    var was = r.File.Rel;
+                    Replace(r, ModLibrary.Rename(r.File, old));
+                    if (_detailsFor == was) _detailsFor = r.File.Rel;
+                }
                 catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, T("Nothing was changed"), ErrorText(e)); }
                 Safe(ModsAgain()); // (the list may have been read again since: its rows are new ones)
             });
