@@ -245,9 +245,24 @@ public static class CrashEvidence
     static List<string> ReadLines(string path)
     {
         using var s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var r = new StreamReader(s);
         var list = new List<string>();
-        while (r.ReadLine() is { } l) list.Add(l.Length > 300 ? l[..300] + "…" : l);
+        void Lines(StreamReader r, long upTo = long.MaxValue)
+        {
+            while (s.Position < upTo && r.ReadLine() is { } l) list.Add(l.Length > 300 ? l[..300] + "…" : l);
+        }
+        // (a log spammed to hundreds of MB: its first lines, where the session header is, and its last 16 MB)
+        const long Tail = 16L << 20, Head = 64L << 10;
+        if (s.Length > Tail + Head)
+        {
+            using (var head = new StreamReader(s, leaveOpen: true)) Lines(head, Head);
+            s.Seek(-Tail, SeekOrigin.End);
+            using var tail = new StreamReader(s);
+            tail.ReadLine(); // (the line cut in half)
+            Lines(tail);
+            return list;
+        }
+        using var r = new StreamReader(s);
+        Lines(r);
         return list;
     }
 }

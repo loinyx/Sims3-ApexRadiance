@@ -66,16 +66,21 @@ public static class SendLogs
     }
 
     // the user profile folder, the user name and the PC name become <USER> and <PC>
-    public static string Scrub(string text, string profile, string user, string pc)
+    // (documents: a Documents folder outside the profile, such as D:\Name\Documents or a work OneDrive, becomes <DOCS>)
+    public static string Scrub(string text, string profile, string user, string pc, string? documents = null)
     {
         var s = pc.Length > 2 ? text.Replace(pc, "<PC>", StringComparison.OrdinalIgnoreCase) : text; // (first: the PC name may contain the user name)
+        if (documents is { Length: > 3 } d && !d.StartsWith(profile + "\\", StringComparison.OrdinalIgnoreCase))
+            foreach (var p in new[] { d, d.Replace('\\', '/'), d.Replace("\\", "\\\\") }) s = s.Replace(p, "<DOCS>", StringComparison.OrdinalIgnoreCase);
         foreach (var p in new[] { profile, profile.Replace('\\', '/'), profile.Replace("\\", "\\\\") })
             if (p.Length > 3) s = s.Replace(p, "<USER>", StringComparison.OrdinalIgnoreCase);
-        if (user.Length > 2) s = s.Replace(user, "<USER>", StringComparison.OrdinalIgnoreCase);
+        // (the name alone only as a word of its own: a user called "sim" leaves "Sims" as it is)
+        if (user.Length > 2) s = System.Text.RegularExpressions.Regex.Replace(s, @"(?<![\p{L}\p{N}])" + System.Text.RegularExpressions.Regex.Escape(user) + @"(?![\p{L}\p{N}])", "<USER>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         return s;
     }
 
-    public static string Scrub(string text) => Scrub(text, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.UserName, Environment.MachineName);
+    public static string Scrub(string text) => Scrub(text, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.UserName, Environment.MachineName,
+        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
 
     static string Read(Item i)
     {
@@ -167,7 +172,10 @@ public static class SendLogs
         {
             var folder = Scrub(Path.GetFileName(c.Dir));
             manifest.AppendLine($"  captures/{folder} ({c.Size / 1024} KB)" + (c.Title.Length > 0 ? $": {c.Title}" : ""));
-            foreach (var f in Directory.EnumerateFiles(c.Dir, "*", SearchOption.AllDirectories))
+            List<string> files;
+            try { files = Directory.EnumerateFiles(c.Dir, "*", SearchOption.AllDirectories).ToList(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { manifest.AppendLine($"  captures/{folder}: could not be read"); continue; } // (deleted or moved since it was ticked)
+            foreach (var f in files)
             {
                 var entry = "captures/" + folder + "/" + Scrub(Path.GetRelativePath(c.Dir, f).Replace(Path.DirectorySeparatorChar, '/'));
                 try

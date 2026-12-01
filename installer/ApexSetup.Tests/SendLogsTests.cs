@@ -9,6 +9,8 @@ static class SendLogsTests
     {
         var s = SendLogs.Scrub(@"C:\Users\jane\Documents\a.log jane on JANE-PC /c:/users/jane/x", @"C:\Users\jane", "jane", "JANE-PC");
         check(!s.Contains("jane", StringComparison.OrdinalIgnoreCase) && s.Contains("<USER>") && s.Contains("<PC>"), "send logs: user name, profile path and PC name are scrubbed: " + s);
+        var w = SendLogs.Scrub(@"The Sims 3 by sim at D:\Sim\Docs\x.log", @"C:\Users\sim", "sim", "PC1", @"D:\Sim\Docs");
+        check(w == @"The Sims 3 by <USER> at <DOCS>\x.log", "send logs: a short user name only as a word; a Documents folder outside the profile is scrubbed: " + w);
         var items = Enumerable.Range(0, 5).Select(i => new SendLogs.Item("p" + i, "f" + i, 10L * 1024 * 1024, DateTime.Now.AddMinutes(-i))).ToList();
         var (kept, dropped) = SendLogs.Fit(items);
         check(kept.Count == 4 && dropped.Count == 1 && dropped[0].Name == "f4", "send logs: the oldest file is dropped over 24 MB (each file counts at most its last 6 MB)");

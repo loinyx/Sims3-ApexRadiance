@@ -55,7 +55,7 @@ public sealed class RelayClient(HttpClient http, string baseUrl)
     static RelayResult<T>? Fail<T>(HttpStatusCode code, JsonNode? j) => (int)code switch
     {
         401 => new(default, RelayError.LoginExpired),
-        403 => new(default, Err(j) switch { "account_too_new" => RelayError.AccountTooNew, "captcha_failed" => RelayError.CaptchaFailed, _ => RelayError.Banned }),
+        403 => new(default, Err(j) switch { "account_too_new" => RelayError.AccountTooNew, "captcha_failed" => RelayError.CaptchaFailed, "banned" => RelayError.Banned, _ => RelayError.Other }), // (a firewall page is no ban)
         428 => new(default, RelayError.CaptchaRequired),
         413 => new(default, RelayError.TooLarge),
         422 => new(default, RelayError.InvalidZip, Detail: Err(j)),
@@ -109,7 +109,7 @@ public sealed class RelayClient(HttpClient http, string baseUrl)
         {
             var r = await PollOnce(s.PollId, ct);
             if (!r.Ok || r.Value is not null) return r;
-            try { await delay(TimeSpan.FromSeconds(s.IntervalS)); } catch (OperationCanceledException) { return new(default, RelayError.Network, Detail: "cancelled"); }
+            try { await delay(TimeSpan.FromSeconds(s.IntervalS)); } catch (OperationCanceledException) { return new(default, RelayError.LoginExpired, Detail: "cancelled"); } // (the sign-in window ran out, or was closed)
         }
     }
 

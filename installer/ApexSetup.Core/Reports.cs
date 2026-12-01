@@ -23,7 +23,10 @@ public static partial class GameCaptures
         var root = Root(docs);
         if (!Directory.Exists(root)) return [];
         var found = new List<GameCapture>();
-        foreach (var dir in Directory.EnumerateDirectories(root))
+        IEnumerable<string> dirs;
+        try { dirs = Directory.EnumerateDirectories(root).ToList(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); return []; }
+        foreach (var dir in dirs)
             try
             {
                 var name = Path.GetFileName(dir);
@@ -80,11 +83,15 @@ public static class SentReports
 
     public static void Add(SentReport r)
     {
-        var all = Load();
-        all.RemoveAll(x => x.Id == r.Id);
-        all.Insert(0, r);
-        Store(all);
+        lock (Gate)
+        {
+            var all = Load();
+            all.RemoveAll(x => x.Id == r.Id);
+            all.Insert(0, r);
+            Store(all);
+        }
     }
+    static readonly object Gate = new();
 
     // https://github.com/<owner>/<repo>/issues/<n> -> the API address of that issue
     public static string? ApiOf(string issueUrl) =>
@@ -152,7 +159,14 @@ public static class SentReports
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException) { }
         }
-        if (changed || all.Count > 0) Store(all);
+        // (into the file as it is now: a report sent while the issues were read stays)
+        if (changed || all.Count > 0)
+            lock (Gate)
+            {
+                var now = Load();
+                foreach (var r in all) if (now.FindIndex(x => x.Id == r.Id) is var i and >= 0) now[i] = r;
+                Store(now);
+            }
         return changed;
     }
 

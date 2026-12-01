@@ -112,7 +112,7 @@ public sealed partial class MainWindow
             AutomationProperties.SetAutomationId(see, "HealthReports");
             acts.Children.Add(see);
         }
-        var send = Button(T("Send report"), () => _ = SendLogsDialog(), accent: true);
+        var send = Button(T("Send report"), SendReport, accent: true);
         AutomationProperties.SetAutomationId(send, "HealthSendLogs");
         acts.Children.Add(send);
         Grid.SetColumn(acts, 2);
@@ -120,6 +120,13 @@ public sealed partial class MainWindow
         var card = Glass(g);
         card.Padding = new Thickness(Design.Space.CardPad);
         return card;
+    }
+
+    // (a failure before the dialog shows is told, not a button that silently does nothing)
+    async void SendReport()
+    {
+        try { await SendLogsDialog(); }
+        catch (Exception e) { App.Log(e); await Message(T("The launcher could not finish"), ErrorText(e)); }
     }
 
     // ---------- the page of reports ----------
@@ -131,7 +138,7 @@ public sealed partial class MainWindow
         var all = SentNow;
         var acts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2 };
         var help = Button(T("How reports work"), () => HealthGo(ReportsHelpPage));
-        var send = Button(T("Send report"), () => _ = SendLogsDialog(), accent: true);
+        var send = Button(T("Send report"), SendReport, accent: true);
         AutomationProperties.SetAutomationId(send, "HealthSendLogs");
         AutomationProperties.SetAutomationId(help, "HealthReportsHelp");
         acts.Children.Add(help);
@@ -570,12 +577,18 @@ public sealed partial class MainWindow
                 {
                     stage = 2;
                     issue = done.IssueUrl;
-                    if (!done.Duplicate)
+                    // (the server has the report: what follows is this PC's bookkeeping, and its failure is no failed send)
+                    (int, int, long) gone = default;
+                    try
                     {
-                        SentReports.Add(new SentReport { Id = done.ReportId, Title = title, Target = targetKey, Sent = DateTime.UtcNow, IssueUrl = done.IssueUrl, Captures = picked.Count, Logs = kept.Count });
-                        _reports = null;
+                        if (!done.Duplicate)
+                        {
+                            SentReports.Add(new SentReport { Id = done.ReportId, Title = title, Target = targetKey, Sent = DateTime.UtcNow, IssueUrl = done.IssueUrl, Captures = picked.Count, Logs = kept.Count });
+                            _reports = null;
+                        }
+                        if (_settings.ReportsDeleteSent) gone = await Task.Run(() => SendLogs.RecycleSent(picked, kept, ModLibrary.RecycleQuiet));
                     }
-                    var gone = _settings.ReportsDeleteSent ? await Task.Run(() => SendLogs.RecycleSent(picked, kept, ModLibrary.RecycleQuiet)) : default;
+                    catch (Exception e) { App.Log(e); }
                     try { File.Delete(zip); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                     Sent(done, picked.Count, kept.Count, gone);
                 }
@@ -674,7 +687,9 @@ public sealed partial class MainWindow
             status.Text = T("Finish signing in in your browser. This continues by itself.");
             var start = await relay.Start(provider, ct);
             if (!start.Ok) return (null, Msg(start));
-            OpenShell(start.Value!.LoginUrl, null);
+            // (only a web page: an address from the server is never run as a file or program)
+            if (!Uri.TryCreate(start.Value!.LoginUrl, UriKind.Absolute, out var login) || login.Scheme != Uri.UriSchemeHttps) return (null, T("The server returned an unexpected answer."));
+            OpenShell(login.AbsoluteUri, null);
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
             wait.CancelAfter(TimeSpan.FromMinutes(5));
             var r = await relay.WaitLogin(start.Value, wait.Token);

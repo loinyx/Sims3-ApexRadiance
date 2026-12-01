@@ -257,7 +257,7 @@ public sealed partial class MainWindow
         all.Click += (_, _) => Show(SavesScreen);
         menu.Items.Add(all);
         var report = new MenuFlyoutItem { Text = T("Report a problem"), Icon = Lucide.Element("bug") };
-        report.Click += (_, _) => _ = SendLogsDialog();
+        report.Click += (_, _) => SendReport();
         menu.Items.Add(report);
         var more = new Button
         {
