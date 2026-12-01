@@ -77,7 +77,11 @@ already there, or in use, stays and is still read where it is. The `Game\Bin` ba
 the game: the administrator copy writes them. Each game Documents folder holds an `Apex Launcher.id`; the
 same id, with the folder's path, is in the Backups folder it owns, so a Documents folder renamed or swapped with another
 keeps its own, and a copy of one gets a new id. Settings' *Change* moves the whole folder (an empty folder picked, or the
-usual one, as it is; another one gets an `Apex Launcher backups` folder of its own); a file in use puts everything back.
+usual one, as it is; another one gets an `Apex Launcher backups` folder of its own); a file in use puts everything back
+and removes the folder made for it. Picking the folder it is in already does nothing, and no save backup is written while
+it moves. The save backups' own folder (Saves, *Where and how*) moves its zips one by one, each checked where it lands: a
+different zip of the same name already there goes to the Recycle Bin, and a copy still in use in the old folder is counted
+and told (*Open old folder*).
 What a move at start left in an older folder (save backups, saves kept, the first copy of `Options.ini`, mods turned off,
 merges) is still read there. The administrator window and a dry run move nothing.
 

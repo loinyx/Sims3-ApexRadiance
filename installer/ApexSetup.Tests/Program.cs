@@ -1485,8 +1485,8 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
                     using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
                         try { Backups.MoveRoot(Backups.Target(Path.Combine(xp, "elsewhere")), []); } catch (SetupException) { heldBack = true; }
                     Check(heldBack && Backups.Root == usual && File.Exists(held) && File.Exists(Path.Combine(Backups.Of(Ea("aside")), "kept.txt"))
-                          && !Directory.EnumerateFiles(Path.Combine(xp, "elsewhere"), "*", SearchOption.AllDirectories).Any(),
-                        "backups: a file in use puts everything back and the folder stays where it was");
+                          && !Directory.Exists(Path.Combine(xp, "elsewhere")),
+                        "backups: a file in use puts everything back, the folder stays where it was and the one made for it is gone");
                     File.Delete(held);
                     Check(away.Count == 0 && there == Path.Combine(picked, Path.GetFileName(ours)) && keptThere
                           && home.Count == 0 && Backups.Root == usual && !Backups.Chosen && File.Exists(Path.Combine(Backups.Of(Ea("aside")), "kept.txt"))

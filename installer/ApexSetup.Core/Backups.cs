@@ -190,6 +190,7 @@ public static class Backups
         Engine.CheckWritable();
         var (from, there) = (Path.TrimEndingDirectorySeparator(Path.GetFullPath(Root)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(to)));
         bool Under(string a, string b) => (a + Path.DirectorySeparatorChar).StartsWith(b + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        if (there.Equals(from, StringComparison.OrdinalIgnoreCase)) return []; // (the folder it is in already: nothing to do)
         if (Under(there, from) || Under(from, there)) throw new SetupException("Choose a folder outside the Backups folder.");
         foreach (var docs in games)
             foreach (var game in new[] { Path.Combine(docs, "Saves"), Path.Combine(docs, "Mods") })
@@ -198,8 +199,15 @@ public static class Backups
         var games2 = games.ToList();
         var kept = games2.ToDictionary(d => d, SaveCopies.StoredDir, StringComparer.OrdinalIgnoreCase);
         bool Kept(string f) => kept.Values.Any(k => f.StartsWith(Path.GetFullPath(k) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        // (no save backup is written or thinned while its folder moves)
+        lock (SaveCopies.Gate) return Moved(from, there, games2, kept, Kept);
+    }
+
+    static List<string> Moved(string from, string there, List<string> games2, Dictionary<string, string> kept, Func<string, bool> Kept)
+    {
         var left = new List<string>();
         var moved = new List<string>();
+        var made = !Directory.Exists(there);
         Directory.CreateDirectory(there);
         if (Directory.Exists(from))
             foreach (var d in Directory.GetDirectories(from))
@@ -211,6 +219,7 @@ public static class Backups
         if (left.Count > 0)
         {
             foreach (var n in moved) MoveTree(Path.Combine(there, n), Path.Combine(from, n));
+            try { if (made && !Directory.EnumerateFileSystemEntries(there).Any()) Directory.Delete(there); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
             throw new SetupException("{0} files are in use, so nothing was moved. Close what uses them and try again.", left.Count.ToString());
         }
         var s = LauncherSettings.Load();

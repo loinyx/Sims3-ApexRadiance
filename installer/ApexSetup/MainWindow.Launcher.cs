@@ -808,6 +808,7 @@ public sealed partial class MainWindow
             _settings.BackupsDir = LauncherSettings.Load().BackupsDir; // (Settings saves its own copy later)
             ModMerge.ForgetAll(); // (the merges' records and the mods list name the old folder)
             _modsLoaded = false;
+            _savesSig = ""; // (and so do the backups the Saves screen has read)
             if (left.Count > 0) await Message(T("Some files stayed in the old folder"), T("{0} files are in use or already there. They are still in {1}.", left.Count, Path.GetDirectoryName(left[0]) ?? ""));
         }
         catch (Exception e) { App.Log(e); await Message(T("The backups were not moved"), ErrorText(e)); }
