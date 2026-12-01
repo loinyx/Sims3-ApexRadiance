@@ -68,7 +68,7 @@ public partial class App : Application
         try
         {
             Directory.CreateDirectory(LogDir);
-            File.AppendAllText(LogPath, $"{DateTime.Now:s} Launcher {Version} {ctx}\r\n{e}\r\n");
+            lock (Recent) File.AppendAllText(LogPath, $"{DateTime.Now:s} Launcher {Version} {ctx}\r\n{e}\r\n");
         }
         catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
     }
@@ -97,7 +97,6 @@ public partial class App : Application
         var argv = Environment.GetCommandLineArgs().Skip(1).ToList();
         var self = Environment.ProcessPath;
         if (self is not null) SelfUpdate.CleanUp(self); // (the exe an update replaced)
-        SelfUpdate.CleanTemp(); // (and the copy it was downloaded to)
         var (maintain, screen) = Elevation.Parse(argv);
         // the administrator copy of an uninstall: no window, every game, then it closes
         if (maintain == "*" && screen is "uninstall" or "uninstall-keep" && Elevation.IsElevated)
@@ -154,6 +153,8 @@ public partial class App : Application
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log(e); }
                 _show.Set(); Exit(); return;
             }
+            // (only the one launcher: a second start or an administrator copy would delete the update the running one offers)
+            SelfUpdate.CleanTemp();
             var show = _show;
             var replace = _replace;
             new Thread(() => { while (replace.WaitOne()) _window?.DispatcherQueue.TryEnqueue(() => (_window as MainWindow)?.QuitForNewerCopy()); }) { IsBackground = true }.Start();
