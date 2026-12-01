@@ -2296,7 +2296,7 @@ public static partial class Strings
         ["This account is not allowed to send reports."] = "此帳號不允許傳送報告。",
         ["This account is too new to send reports. Try again later or use another account."] = "此帳號太新，無法傳送報告。請稍後再試一次或使用其他帳號。",
         ["This report was already sent. Report {0} is the existing one."] = "這份報告已經傳送過。現有的報告是 {0}。",
-        ["Too many reports. Try again in {0} seconds."] = "報告太多。請在 {0} 秒後再試一次。",
+        ["Too many reports. Try again in {0}."] = "報告太多。請在 {0} 後重試。",
         ["What every light in the lot decided, at once."] = "地段中每盞燈的判斷，一次全部記錄。",
         ["What goes with it"] = "附帶的內容",
         ["What happened to the reports you sent"] = "你傳送的報告的後續",
@@ -2346,5 +2346,6 @@ public static partial class Strings
         ["Checking that you're human"] = "正在確認你是真人",
         ["Sending your report"] = "正在傳送你的回報",
         ["What the report server keeps"] = "回報伺服器保存的內容",
+        ["{0} h"] = "{0} 小時",
     };
 }

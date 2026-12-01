@@ -2315,7 +2315,7 @@ public static partial class Strings
         ["This account is not allowed to send reports."] = "此账号不允许发送报告。",
         ["This account is too new to send reports. Try again later or use another account."] = "此账号太新，无法发送报告。请稍后重试或使用其他账号。",
         ["This report was already sent. Report {0} is the existing one."] = "这份报告已经发送过。已有的报告是 {0}。",
-        ["Too many reports. Try again in {0} seconds."] = "报告太多。请在 {0} 秒后重试。",
+        ["Too many reports. Try again in {0}."] = "报告太多。请在 {0} 后重试。",
         ["What every light in the lot decided, at once."] = "地块中每盏灯的判断，一次全部记录。",
         ["What goes with it"] = "附带的内容",
         ["What happened to the reports you sent"] = "你发送的报告的后续",
@@ -2365,5 +2365,6 @@ public static partial class Strings
         ["Checking that you're human"] = "正在确认你是真人",
         ["Sending your report"] = "正在发送你的报告",
         ["What the report server keeps"] = "报告服务器保存的内容",
+        ["{0} h"] = "{0} 小时",
     };
 }

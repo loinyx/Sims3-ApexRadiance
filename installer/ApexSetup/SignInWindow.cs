@@ -17,13 +17,13 @@ namespace ApexSetup;
 public sealed partial class SignInWindow : Window
 {
     readonly string _provider, _relayHost;
-    readonly TextBlock _title = new() { FontSize = 16, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-    readonly TextBlock _step = new() { FontSize = 12 };
+    readonly TextBlock _title = new() { FontSize = Design.TextSize.Lead, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock _step = new() { FontSize = Design.TextSize.Caption };
     readonly Border _bar1 = Bar(), _bar2 = Bar();
     readonly Border _lead = new();
     readonly TextBlock _host = new() { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock _path = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-    readonly Border _secure = new() { CornerRadius = new CornerRadius(Design.Radius.Tag), Padding = new Thickness(8, 2, 8, 2), VerticalAlignment = VerticalAlignment.Center };
+    readonly Border _secure = new() { CornerRadius = new CornerRadius(Design.Radius.Tag), Padding = new Thickness(Design.Space.X2, 2, Design.Space.X2, 2), VerticalAlignment = VerticalAlignment.Center };
     readonly FrameworkElement _lock;
     readonly WebView2 _web = new() { DefaultBackgroundColor = Colors.Transparent };
     bool _closingByCode;
@@ -36,43 +36,43 @@ public sealed partial class SignInWindow : Window
         _relayHost = Uri.TryCreate(relayBase, UriKind.Absolute, out var r) ? r.Host : "";
         Title = T("Sign in · Apex Launcher");
         ExtendsContentIntoTitleBar = true;
-        _lock = Lucide.Icon("lock", 14, App.Brush("ApexSuccessBrush"), 2);
+        _lock = Lucide.Icon("lock", Design.Size.IconSmall, App.Brush("ApexSuccessBrush"), 2);
 
         var root = new Grid { Background = App.Brush("ApexCardBrush"), RequestedTheme = App.Light ? ElementTheme.Light : ElementTheme.Dark };
         foreach (var h in new[] { new GridLength(32), GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star) }) root.RowDefinitions.Add(new RowDefinition { Height = h });
 
         // the title bar: the launcher's mark and the window's name; the system draws its close button
-        var drag = new Grid { Padding = new Thickness(14, 0, 140, 0), BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = App.Brush("ApexHairlineBrush") };
-        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
-        titleRow.Children.Add(new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(4), Background = Design.DesignSystem.MainBrush });
-        titleRow.Children.Add(new TextBlock { Text = Title, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        var drag = new Grid { Padding = new Thickness(Design.Space.X4, 0, 140, 0), BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = App.Brush("ApexHairlineBrush") };
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X3, VerticalAlignment = VerticalAlignment.Center };
+        titleRow.Children.Add(new Border { Width = Design.Size.IconSmall, Height = Design.Size.IconSmall, CornerRadius = new CornerRadius(Design.Radius.Tag), Background = Design.DesignSystem.MainBrush });
+        titleRow.Children.Add(new TextBlock { Text = Title, FontSize = Design.TextSize.Caption, VerticalAlignment = VerticalAlignment.Center });
         drag.Children.Add(titleRow);
         root.Children.Add(drag);
         SetTitleBar(drag);
 
         // the step: the provider's mark (or the shield for the check), what it is, and two bars
-        var head = new Grid { Padding = new Thickness(Design.Space.CardPad, 16, Design.Space.CardPad, 12), ColumnSpacing = 12 };
+        var head = new Grid { Padding = new Thickness(Design.Space.CardPad, Design.Space.X4, Design.Space.CardPad, Design.Space.X3), ColumnSpacing = Design.Space.X3 };
         foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) head.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
         head.Children.Add(_lead);
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 1 };
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = Design.Space.TitleToSub / 2 };
         _step.Foreground = App.Brush("ApexMutedBrush");
         words.Children.Add(_title);
         words.Children.Add(_step);
         Grid.SetColumn(words, 1);
         head.Children.Add(words);
-        var bars = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Children = { _bar1, _bar2 } };
+        var bars = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X1, VerticalAlignment = VerticalAlignment.Center, Children = { _bar1, _bar2 } };
         Grid.SetColumn(bars, 2);
         head.Children.Add(bars);
         Grid.SetRow(head, 1);
         root.Children.Add(head);
 
         // where the page is: the site in bold, its path, and Secure for an https page
-        var addr = new Grid { Height = 32, Padding = new Thickness(12, 0, 8, 0), ColumnSpacing = 8 };
+        var addr = new Grid { Height = Design.Size.ControlSmall, Padding = new Thickness(Design.Space.X3, 0, Design.Space.X2, 0), ColumnSpacing = Design.Space.X2 };
         var addrBack = new Border { Margin = new Thickness(Design.Space.CardPad, 0, Design.Space.CardPad, 0), CornerRadius = new CornerRadius(Design.Radius.Control), Background = App.Brush("ApexPillBrush"), Child = addr };
         foreach (var w in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) addr.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
         _lock.VerticalAlignment = VerticalAlignment.Center;
         addr.Children.Add(_lock);
-        (_host.FontSize, _path.FontSize) = (13, 13);
+        (_host.FontSize, _path.FontSize) = (Design.TextSize.Small, Design.TextSize.Small);
         _path.Foreground = App.Brush("ApexMutedBrush");
         Grid.SetColumn(_host, 1);
         Grid.SetColumn(_path, 2);
@@ -80,20 +80,20 @@ public sealed partial class SignInWindow : Window
         addr.Children.Add(_host);
         addr.Children.Add(_path);
         _secure.Background = App.Brush("ApexSuccessSoftBrush");
-        _secure.Child = new TextBlock { Text = T("Secure"), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = App.Brush("ApexSuccessBrush") };
+        _secure.Child = new TextBlock { Text = T("Secure"), FontSize = Design.TextSize.Micro, FontWeight = FontWeights.SemiBold, Foreground = App.Brush("ApexSuccessBrush") };
         addr.Children.Add(_secure);
         Grid.SetRow(addrBack, 2);
         root.Children.Add(addrBack);
 
         // the page, from edge to edge between two hairlines, and under it the one line on the password (a web page draws over any
         // rounded corner: in a rounded frame it showed square corners and a frame that looked cut at the bottom)
-        var page = new Grid { Margin = new Thickness(0, 16, 0, 0) };
+        var page = new Grid { Margin = new Thickness(0, Design.Space.X4, 0, 0) };
         page.RowDefinitions.Add(new RowDefinition());
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         page.Children.Add(new Border { BorderThickness = new Thickness(0, 1, 0, 1), BorderBrush = App.Brush("ApexHairlineBrush"), Child = _web });
-        var note = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(0, 12, 0, 14) };
-        note.Children.Add(Lucide.Icon("info", 14, App.Brush("ApexMutedBrush")));
-        note.Children.Add(new TextBlock { Text = T("Apex Launcher never sees your password"), FontSize = 12, Foreground = App.Brush("ApexMutedBrush") });
+        var note = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2, HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(0, Design.Space.X3, 0, Design.Space.X3) };
+        note.Children.Add(Lucide.Icon("info", Design.Size.IconSmall, App.Brush("ApexMutedBrush")));
+        note.Children.Add(new TextBlock { Text = T("Apex Launcher never sees your password"), FontSize = Design.TextSize.Caption, Foreground = App.Brush("ApexMutedBrush") });
         Grid.SetRow(note, 1);
         page.Children.Add(note);
         Grid.SetRow(page, 3);
@@ -112,7 +112,7 @@ public sealed partial class SignInWindow : Window
         Where(null);
     }
 
-    static Border Bar() => new() { Width = 22, Height = 4, CornerRadius = new CornerRadius(2) };
+    static Border Bar() => new() { Width = Design.Space.X5, Height = Design.Space.X1, CornerRadius = new CornerRadius(Design.Space.X1 / 2) };
 
     // the step follows the page: the report server's own page (its human check) comes first, then the provider's sign-in
     void Where(Uri? u)

@@ -567,6 +567,7 @@ public sealed partial class MainWindow
                 k => provider = k == 1 ? "github" : "discord")));
         body.Children.Add(notice);
         InfoBar? unfinished = null;
+        var agreed = false; // (the notice was agreed in this dialog: Try again goes straight to the sign-in)
 
         var d = new ContentDialog
         {
@@ -586,7 +587,7 @@ public sealed partial class MainWindow
             if (stage == 2) { return; }                                     // (See your reports: the dialog closes, below)
             if (stage == 3) { if (zip is not null && info is not null) SendLogsFallback.Run(repo, zip, info, OpenShell); return; }
             a.Cancel = true;
-            if (stage == 0 && session is null)
+            if (stage == 0 && session is null && !agreed)
             {
                 stage = 4;
                 (form.Visibility, notice.Visibility) = (Visibility.Collapsed, Visibility.Visible);
@@ -594,6 +595,7 @@ public sealed partial class MainWindow
                 (d.Title, d.PrimaryButtonText) = (T("Sign in to send reports"), T("Continue"));
                 return;
             }
+            agreed |= stage == 4;
             var hold = a.GetDeferral();
             stage = 1;
             if (d.Title as string != T("Report a problem")) { d.Tag = "bug"; d.Title = T("Report a problem"); }
@@ -642,6 +644,7 @@ public sealed partial class MainWindow
                     stage = 0;
                     (form.Visibility, status.Visibility) = (Visibility.Visible, Visibility.Collapsed);
                     (d.PrimaryButtonText, d.IsPrimaryButtonEnabled) = (T("Try again"), true);
+                    d.PrimaryButtonStyle = (Style)Application.Current.Resources["AccentButtonStyle"]; // (the accent back: the template drops it once the button was off while sending)
                     if (unfinished is null)
                     {
                         unfinished = new InfoBar { Severity = InfoBarSeverity.Warning, IsClosable = false, Title = T("Sign-in was not finished"), Message = T("Your report is still here. Sign in to send it.") };
@@ -735,6 +738,14 @@ public sealed partial class MainWindow
         return l;
     }
 
+    // a wait in words: "5 min", "1 h", "1 h 30 min" (rounded up to the minute)
+    static string Wait(int seconds)
+    {
+        var minutes = Math.Max(1, (seconds + 59) / 60);
+        var (h, m) = (minutes / 60, minutes % 60);
+        return h == 0 ? T("{0} min", m) : m == 0 ? T("{0} h", h) : T("{0} h", h) + " " + T("{0} min", m);
+    }
+
     const string SignInUnfinished = "\u0001sign-in";
 
     // signs in if needed (in a window of the launcher, SignInWindow; the browser when WebView2 is missing), then sends; the
@@ -743,7 +754,7 @@ public sealed partial class MainWindow
         TextBlock status, Border check, Action<RelaySession> signedIn, CancellationToken ct)
     {
         var relay = Relay;
-        string Msg<TR>(RelayResult<TR> r) => T(RelayText.For(r.Error), r.RetryAfterS);
+        string Msg<TR>(RelayResult<TR> r) => T(RelayText.For(r.Error), Wait(r.RetryAfterS));
         if (session is null)
         {
             status.Text = T("Finish signing in in the window that opened. This continues by itself.");

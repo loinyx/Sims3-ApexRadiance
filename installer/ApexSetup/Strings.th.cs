@@ -2296,7 +2296,7 @@ public static partial class Strings
         ["This account is not allowed to send reports."] = "บัญชีนี้ไม่ได้รับอนุญาตให้ส่งรายงาน",
         ["This account is too new to send reports. Try again later or use another account."] = "บัญชีนี้ใหม่เกินไปที่จะส่งรายงาน ลองอีกครั้งภายหลังหรือใช้บัญชีอื่น",
         ["This report was already sent. Report {0} is the existing one."] = "ส่งรายงานนี้ไปแล้ว รายงานที่มีอยู่คือ {0}",
-        ["Too many reports. Try again in {0} seconds."] = "รายงานมากเกินไป ลองอีกครั้งใน {0} วินาที",
+        ["Too many reports. Try again in {0}."] = "รายงานมากเกินไป ลองอีกครั้งใน {0}",
         ["What every light in the lot decided, at once."] = "สิ่งที่ไฟทุกดวงในล็อตตัดสินใจ ในคราวเดียว",
         ["What goes with it"] = "สิ่งที่ส่งไปด้วย",
         ["What happened to the reports you sent"] = "เกิดอะไรขึ้นกับรายงานที่คุณส่ง",
@@ -2346,5 +2346,6 @@ public static partial class Strings
         ["Checking that you're human"] = "กำลังตรวจสอบว่าคุณเป็นมนุษย์",
         ["Sending your report"] = "กำลังส่งรายงานของคุณ",
         ["What the report server keeps"] = "สิ่งที่เซิร์ฟเวอร์รายงานเก็บไว้",
+        ["{0} h"] = "{0} ชม.",
     };
 }

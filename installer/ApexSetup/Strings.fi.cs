@@ -2318,7 +2318,7 @@ public static partial class Strings
         ["This account is not allowed to send reports."] = "Tällä tilillä ei voi lähettää raportteja.",
         ["This account is too new to send reports. Try again later or use another account."] = "Tämä tili on liian uusi raporttien lähettämiseen. Yritä myöhemmin uudelleen tai käytä toista tiliä.",
         ["This report was already sent. Report {0} is the existing one."] = "Tämä raportti on jo lähetetty. Olemassa oleva raportti on {0}.",
-        ["Too many reports. Try again in {0} seconds."] = "Liian monta raporttia. Yritä uudelleen {0} sekunnin kuluttua.",
+        ["Too many reports. Try again in {0}."] = "Liian monta raporttia. Yritä uudelleen {0} kuluttua.",
         ["What every light in the lot decided, at once."] = "Mitä jokainen tontin valo päätti, kerralla.",
         ["What goes with it"] = "Mitä mukana menee",
         ["What happened to the reports you sent"] = "Mitä lähettämillesi raporteille tapahtui",
@@ -2368,5 +2368,6 @@ public static partial class Strings
         ["Checking that you're human"] = "Tarkistetaan, että olet ihminen",
         ["Sending your report"] = "Lähetetään raporttiasi",
         ["What the report server keeps"] = "Mitä raporttipalvelin säilyttää",
+        ["{0} h"] = "{0} t",
     };
 }

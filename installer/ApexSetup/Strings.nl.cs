@@ -2317,7 +2317,7 @@ public static partial class Strings
         ["This account is not allowed to send reports."] = "Dit account mag geen rapporten verzenden.",
         ["This account is too new to send reports. Try again later or use another account."] = "Dit account is te nieuw om rapporten te verzenden. Probeer het later opnieuw of gebruik een ander account.",
         ["This report was already sent. Report {0} is the existing one."] = "Dit rapport is al verzonden. Rapport {0} is het bestaande.",
-        ["Too many reports. Try again in {0} seconds."] = "Te veel rapporten. Probeer het over {0} seconden opnieuw.",
+        ["Too many reports. Try again in {0}."] = "Te veel rapporten. Probeer het over {0} opnieuw.",
         ["What every light in the lot decided, at once."] = "Wat elk licht op het perceel tegelijk besliste.",
         ["What goes with it"] = "Wat er meegaat",
         ["What happened to the reports you sent"] = "Wat er met je verzonden rapporten is gebeurd",
@@ -2367,5 +2367,6 @@ public static partial class Strings
         ["Checking that you're human"] = "Controleren of je een mens bent",
         ["Sending your report"] = "Je melding wordt verstuurd",
         ["What the report server keeps"] = "Wat de meldingsserver bewaart",
+        ["{0} h"] = "{0} u",
     };
 }

@@ -2320,7 +2320,7 @@ public static partial class Strings
         ["This account is not allowed to send reports."] = "このアカウントはレポートを送信できません。",
         ["This account is too new to send reports. Try again later or use another account."] = "このアカウントは作成されたばかりのため、レポートを送信できません。しばらくしてからもう一度試すか、別のアカウントを使ってください。",
         ["This report was already sent. Report {0} is the existing one."] = "このレポートは送信済みです。既存のレポートは {0} です。",
-        ["Too many reports. Try again in {0} seconds."] = "レポートが多すぎます。{0} 秒後にもう一度お試しください。",
+        ["Too many reports. Try again in {0}."] = "レポートが多すぎます。{0} 後にもう一度お試しください。",
         ["What every light in the lot decided, at once."] = "区画内のすべてのライトの判断を一度に。",
         ["What goes with it"] = "一緒に送るもの",
         ["What happened to the reports you sent"] = "送信したレポートのその後",
@@ -2370,5 +2370,6 @@ public static partial class Strings
         ["Checking that you're human"] = "人間であることを確認しています",
         ["Sending your report"] = "レポートを送信しています",
         ["What the report server keeps"] = "レポートサーバーが保存するもの",
+        ["{0} h"] = "{0} 時間",
     };
 }

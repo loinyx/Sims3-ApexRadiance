@@ -2326,7 +2326,7 @@ public static partial class Strings
         ["This account is not allowed to send reports."] = "Esta cuenta no tiene permiso para enviar informes.",
         ["This account is too new to send reports. Try again later or use another account."] = "Esta cuenta es demasiado nueva para enviar informes. Inténtalo más tarde o usa otra cuenta.",
         ["This report was already sent. Report {0} is the existing one."] = "Este informe ya se envió. El informe {0} es el existente.",
-        ["Too many reports. Try again in {0} seconds."] = "Demasiados informes. Inténtalo de nuevo en {0} segundos.",
+        ["Too many reports. Try again in {0}."] = "Demasiados informes. Inténtalo de nuevo en {0}.",
         ["What every light in the lot decided, at once."] = "Lo que decidió cada luz del solar, todo a la vez.",
         ["What goes with it"] = "Qué va con él",
         ["What happened to the reports you sent"] = "Qué pasó con los informes que enviaste",
@@ -2376,5 +2376,6 @@ public static partial class Strings
         ["Checking that you're human"] = "Comprobando que eres humano",
         ["Sending your report"] = "Enviando tu informe",
         ["What the report server keeps"] = "Lo que guarda el servidor de informes",
+        ["{0} h"] = "{0} h",
     };
 }

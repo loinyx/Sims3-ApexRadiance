@@ -2326,7 +2326,7 @@ public static partial class Strings
         ["This account is not allowed to send reports."] = "Det här kontot får inte skicka rapporter.",
         ["This account is too new to send reports. Try again later or use another account."] = "Det här kontot är för nytt för att skicka rapporter. Försök igen senare eller använd ett annat konto.",
         ["This report was already sent. Report {0} is the existing one."] = "Den här rapporten har redan skickats. Rapport {0} är den befintliga.",
-        ["Too many reports. Try again in {0} seconds."] = "För många rapporter. Försök igen om {0} sekunder.",
+        ["Too many reports. Try again in {0}."] = "För många rapporter. Försök igen om {0}.",
         ["What every light in the lot decided, at once."] = "Vad varje ljus på tomten bestämde, på en gång.",
         ["What goes with it"] = "Vad som följer med",
         ["What happened to the reports you sent"] = "Vad som hände med rapporterna du skickade",
@@ -2376,5 +2376,6 @@ public static partial class Strings
         ["Checking that you're human"] = "Kontrollerar att du är en människa",
         ["Sending your report"] = "Skickar din rapport",
         ["What the report server keeps"] = "Vad rapportservern sparar",
+        ["{0} h"] = "{0} h",
     };
 }

@@ -2321,7 +2321,7 @@ public static partial class Strings
         ["This account is not allowed to send reports."] = "Tento účet nesmí odesílat hlášení.",
         ["This account is too new to send reports. Try again later or use another account."] = "Tento účet je příliš nový na odesílání hlášení. Zkuste to později nebo použijte jiný účet.",
         ["This report was already sent. Report {0} is the existing one."] = "Toto hlášení už bylo odesláno. Existující hlášení je {0}.",
-        ["Too many reports. Try again in {0} seconds."] = "Příliš mnoho hlášení. Zkuste to znovu za {0} s.",
+        ["Too many reports. Try again in {0}."] = "Příliš mnoho hlášení. Zkuste to znovu za {0}.",
         ["What every light in the lot decided, at once."] = "Co najednou rozhodlo každé světlo na pozemku.",
         ["What goes with it"] = "Co se přikládá",
         ["What happened to the reports you sent"] = "Co se stalo s odeslanými hlášeními",
@@ -2371,5 +2371,6 @@ public static partial class Strings
         ["Checking that you're human"] = "Ověřujeme, že jste člověk",
         ["Sending your report"] = "Odesíláme vaše hlášení",
         ["What the report server keeps"] = "Co server hlášení uchovává",
+        ["{0} h"] = "{0} h",
     };
 }

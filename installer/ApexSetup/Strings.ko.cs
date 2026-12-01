@@ -2318,7 +2318,7 @@ public static partial class Strings
         ["This account is not allowed to send reports."] = "이 계정은 보고서를 보낼 수 없어요.",
         ["This account is too new to send reports. Try again later or use another account."] = "이 계정은 너무 새로워서 보고서를 보낼 수 없어요. 나중에 다시 시도하거나 다른 계정을 사용하세요.",
         ["This report was already sent. Report {0} is the existing one."] = "이 보고서는 이미 보냈어요. 기존 보고서: {0}",
-        ["Too many reports. Try again in {0} seconds."] = "보고서가 너무 많아요. {0}초 후에 다시 시도하세요.",
+        ["Too many reports. Try again in {0}."] = "보고서가 너무 많아요. {0} 후에 다시 시도하세요.",
         ["What every light in the lot decided, at once."] = "부지의 모든 빛이 내린 판단을 한 번에.",
         ["What goes with it"] = "함께 보내는 것",
         ["What happened to the reports you sent"] = "보낸 보고서의 처리 상황",
@@ -2368,5 +2368,6 @@ public static partial class Strings
         ["Checking that you're human"] = "사람인지 확인하는 중이에요",
         ["Sending your report"] = "보고서를 보내는 중이에요",
         ["What the report server keeps"] = "보고 서버가 보관하는 것",
+        ["{0} h"] = "{0}시간",
     };
 }

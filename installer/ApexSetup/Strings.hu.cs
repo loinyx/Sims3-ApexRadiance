@@ -2330,7 +2330,7 @@ public static partial class Strings
         ["This account is not allowed to send reports."] = "Ez a fiók nem küldhet jelentéseket.",
         ["This account is too new to send reports. Try again later or use another account."] = "Ez a fiók túl új a jelentések küldéséhez. Próbáld újra később, vagy használj másik fiókot.",
         ["This report was already sent. Report {0} is the existing one."] = "Ezt a jelentést már elküldték. A meglévő jelentés: {0}.",
-        ["Too many reports. Try again in {0} seconds."] = "Túl sok jelentés. Próbáld újra {0} másodperc múlva.",
+        ["Too many reports. Try again in {0}."] = "Túl sok jelentés. Próbáld újra {0} múlva.",
         ["What every light in the lot decided, at once."] = "Amit a telek minden fénye eldöntött, egyszerre.",
         ["What goes with it"] = "Mi megy vele",
         ["What happened to the reports you sent"] = "Mi történt az elküldött jelentéseiddel",
@@ -2380,5 +2380,6 @@ public static partial class Strings
         ["Checking that you're human"] = "Ellenőrizzük, hogy ember vagy",
         ["Sending your report"] = "Jelentés küldése",
         ["What the report server keeps"] = "Mit tárol a hibajelentő szerver",
+        ["{0} h"] = "{0} óra",
     };
 }

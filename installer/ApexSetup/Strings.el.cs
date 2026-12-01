@@ -2329,7 +2329,7 @@ public static partial class Strings
         ["This account is not allowed to send reports."] = "Αυτός ο λογαριασμός δεν επιτρέπεται να στέλνει αναφορές.",
         ["This account is too new to send reports. Try again later or use another account."] = "Αυτός ο λογαριασμός είναι πολύ νέος για να στέλνει αναφορές. Δοκίμασε ξανά αργότερα ή χρησιμοποίησε άλλον λογαριασμό.",
         ["This report was already sent. Report {0} is the existing one."] = "Αυτή η αναφορά έχει ήδη σταλεί. Η υπάρχουσα είναι η αναφορά {0}.",
-        ["Too many reports. Try again in {0} seconds."] = "Πάρα πολλές αναφορές. Δοκίμασε ξανά σε {0} δευτερόλεπτα.",
+        ["Too many reports. Try again in {0}."] = "Πάρα πολλές αναφορές. Δοκίμασε ξανά σε {0}.",
         ["What every light in the lot decided, at once."] = "Τι αποφάσισε κάθε φως του οικοπέδου, μονομιάς.",
         ["What goes with it"] = "Τι πηγαίνει μαζί",
         ["What happened to the reports you sent"] = "Τι έγινε με τις αναφορές που έστειλες",
@@ -2379,5 +2379,6 @@ public static partial class Strings
         ["Checking that you're human"] = "Ελέγχουμε ότι είσαι άνθρωπος",
         ["Sending your report"] = "Αποστολή της αναφοράς σου",
         ["What the report server keeps"] = "Τι κρατά ο διακομιστής αναφορών",
+        ["{0} h"] = "{0} ώ.",
     };
 }

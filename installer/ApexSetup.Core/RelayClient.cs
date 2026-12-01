@@ -204,7 +204,7 @@ public static class RelayText
         RelayError.Banned => "This account is not allowed to send reports.",
         RelayError.AccountTooNew => "This account is too new to send reports. Try again later or use another account.",
         RelayError.TooLarge => "The report is too large for the server.",
-        RelayError.RateLimited => "Too many reports. Try again in {0} seconds.",
+        RelayError.RateLimited => "Too many reports. Try again in {0}.", // ({0}: the wait in words, MainWindow.Wait)
         RelayError.Capacity => "The server is full right now. Try again later.",
         RelayError.InvalidZip => "The server rejected the report file.",
         RelayError.UploadFailed => "The upload of the report file failed. Try again later.",

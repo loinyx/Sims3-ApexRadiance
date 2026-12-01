@@ -2316,7 +2316,7 @@ public static partial class Strings
         ["This account is not allowed to send reports."] = "Этому аккаунту нельзя отправлять отчёты.",
         ["This account is too new to send reports. Try again later or use another account."] = "Этот аккаунт слишком новый для отправки отчётов. Попробуйте позже или используйте другой аккаунт.",
         ["This report was already sent. Report {0} is the existing one."] = "Этот отчёт уже отправлен. Существующий отчёт — {0}.",
-        ["Too many reports. Try again in {0} seconds."] = "Слишком много отчётов. Попробуйте снова через {0} с.",
+        ["Too many reports. Try again in {0}."] = "Слишком много отчётов. Попробуйте снова через {0}.",
         ["What every light in the lot decided, at once."] = "Что одновременно решил каждый источник света на участке.",
         ["What goes with it"] = "Что прикладывается",
         ["What happened to the reports you sent"] = "Что стало с отправленными отчётами",
@@ -2366,5 +2366,6 @@ public static partial class Strings
         ["Checking that you're human"] = "Проверяем, что вы человек",
         ["Sending your report"] = "Отправляем ваш отчёт",
         ["What the report server keeps"] = "Что хранит сервер отчётов",
+        ["{0} h"] = "{0} ч",
     };
 }
