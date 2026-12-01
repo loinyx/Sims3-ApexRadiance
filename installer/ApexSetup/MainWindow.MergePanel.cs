@@ -195,7 +195,6 @@ public sealed partial class MainWindow
             CanReorderItems = mine, CanDragItems = mine, AllowDrop = mine,
             Background = Res("ApexRaisedBrush"), BorderBrush = Res("ApexCardBorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
         };
-        OneScroll(list);
         AutomationProperties.SetName(list, T("Mods in this merge"));
         Action? refilter = null; // the search over a long merge (below): the shown rows follow every change of the draft
         if (mine) AutomationProperties.SetHelpText(list, T("Alt with the up or down arrow moves a mod."));
