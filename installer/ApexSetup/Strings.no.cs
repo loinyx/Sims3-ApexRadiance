@@ -2272,6 +2272,7 @@ public static partial class Strings
         ["Opening the report on GitHub"] = "Oppretter rapporten på GitHub",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "{0} kopier ble igjen i den gamle mappen fordi de var i bruk. Du kan slette dem.",
         ["Open old folder"] = "Åpne den gamle mappen",
+        ["1 copy stayed in the old folder because it was in use. You can delete it."] = "1 kopi ble igjen i den gamle mappen fordi den var i bruk. Du kan slette den.",
         ["Save a capture"] = "Lagre et opptak",
         ["Save a report"] = "Lagre en rapport",
         ["Record a few seconds"] = "Ta opp noen sekunder",

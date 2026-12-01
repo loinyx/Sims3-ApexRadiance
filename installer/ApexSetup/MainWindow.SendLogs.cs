@@ -367,7 +367,7 @@ public sealed partial class MainWindow
             (d.Content as ScrollViewer)?.ChangeView(null, 0, null, true);
         }
         d.PrimaryButtonClick += (_, a) => { if (page < Last) { a.Cancel = true; page++; Fill(); } };
-        d.CloseButtonClick += (_, a) => { if (page > 0) { a.Cancel = true; page--; Fill(); } }; // (Back; Esc still closes)
+        d.CloseButtonClick += (_, a) => { if (page > 0) { a.Cancel = true; page--; Fill(); } }; // (Back, as Esc is)
         Fill();
         await ShowDialog(d);
     }
@@ -384,7 +384,8 @@ public sealed partial class MainWindow
         "Recording" => T("Recording"), "Light capture" => T("Light capture"), "Lighting snapshot" => T("Lighting snapshot"), "Session" => T("Capture session"), _ => T("Report"),
     };
 
-    async Task SendLogsDialog()
+    // (text, picked: the report as it was when How reports work was opened from it, brought back after the help)
+    async Task SendLogsDialog(string? text = null, HashSet<string>? picked = null)
     {
         if (_game is not { } g) return;
         var (docs, bin) = (Docs, g.Bin);
@@ -393,8 +394,10 @@ public sealed partial class MainWindow
         var session = RelaySessionStore.Load();
         // (the newest captures of the last 3 days, up to 3 and 16 MB, start ticked)
         var ticked = new HashSet<GameCapture>();
-        foreach (var c in captures.Take(3).Where(c => DateTime.Now - c.When < TimeSpan.FromDays(3)))
-            if (ticked.Sum(t => t.Size) + c.Size <= 16L * 1024 * 1024) ticked.Add(c);
+        if (picked is not null) ticked.UnionWith(captures.Where(c => picked.Contains(c.Dir)));
+        else
+            foreach (var c in captures.Take(3).Where(c => DateTime.Now - c.When < TimeSpan.FromDays(3)))
+                if (ticked.Sum(t => t.Size) + c.Size <= 16L * 1024 * 1024) ticked.Add(c);
         var culprit = await Task.Run(() => SendLogs.Culprit(items, DateTime.Now));
         var provider = "discord";
 
@@ -414,6 +417,7 @@ public sealed partial class MainWindow
 
         var what = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = Design.Space.X16 * 2, BorderThickness = new Thickness(0), Background = clear,
             Padding = new Thickness(Design.Space.X4, Design.Space.X3, Design.Space.X4, Design.Space.X3), PlaceholderText = T("Optional. For example: the kitchen goes dark when I turn on the ceiling lamp") };
+        if (text is not null) what.Text = text;
         foreach (var k in new[] { "TextControlBackgroundFocused", "TextControlBackgroundPointerOver", "TextControlBorderBrushFocused", "TextControlBorderBrushPointerOver" }) what.Resources[k] = clear;
         what.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
         AutomationProperties.SetName(what, T("What happened?"));
@@ -879,7 +883,14 @@ public sealed partial class MainWindow
 
         var result = await ShowDialog(d);
         cts?.Cancel();
-        if (howTo) { ShowReportsHelp(); return; }
+        // (the help, then the report again as it was)
+        if (howTo)
+        {
+            var (again, kept) = (what.Text, ticked.Select(c => c.Dir).ToHashSet(StringComparer.OrdinalIgnoreCase));
+            try { await ReportsHelp(); } catch (Exception e) { App.Log(e); }
+            await SendLogsDialog(again, kept);
+            return;
+        }
         if (stage == 2)
         {
             ReportsChanged();

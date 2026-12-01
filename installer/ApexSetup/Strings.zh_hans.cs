@@ -2263,6 +2263,7 @@ public static partial class Strings
         ["Opening the report on GitHub"] = "正在 GitHub 上创建报告",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "有 {0} 个副本因正在使用而留在旧文件夹中。你可以删除它们。",
         ["Open old folder"] = "打开旧文件夹",
+        ["1 copy stayed in the old folder because it was in use. You can delete it."] = "有 1 个副本因正在使用而留在旧文件夹中。你可以删除它。",
         ["Save a capture"] = "保存捕获",
         ["Save a report"] = "保存报告",
         ["Record a few seconds"] = "录制几秒钟",

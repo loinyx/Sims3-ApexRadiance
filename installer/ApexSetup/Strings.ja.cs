@@ -2268,6 +2268,7 @@ public static partial class Strings
         ["Opening the report on GitHub"] = "GitHub にレポートを作成しています",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "{0} 個のコピーは使用中だったため、元のフォルダーに残りました。削除してかまいません。",
         ["Open old folder"] = "元のフォルダーを開く",
+        ["1 copy stayed in the old folder because it was in use. You can delete it."] = "1 個のコピーは使用中だったため、元のフォルダーに残りました。削除してかまいません。",
         ["Save a capture"] = "キャプチャを保存",
         ["Save a report"] = "レポートを保存",
         ["Record a few seconds"] = "数秒間録画",

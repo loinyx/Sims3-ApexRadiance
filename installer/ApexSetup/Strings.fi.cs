@@ -2266,6 +2266,7 @@ public static partial class Strings
         ["Opening the report on GitHub"] = "Luodaan raporttia GitHubiin",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "{0} kopiota jäi vanhaan kansioon, koska ne olivat käytössä. Voit poistaa ne.",
         ["Open old folder"] = "Avaa vanha kansio",
+        ["1 copy stayed in the old folder because it was in use. You can delete it."] = "1 kopio jäi vanhaan kansioon, koska se oli käytössä. Voit poistaa sen.",
         ["Save a capture"] = "Tallenna tallenne",
         ["Save a report"] = "Tallenna raportti",
         ["Record a few seconds"] = "Nauhoita muutama sekunti",

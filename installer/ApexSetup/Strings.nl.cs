@@ -2265,6 +2265,7 @@ public static partial class Strings
         ["Opening the report on GitHub"] = "Het rapport wordt op GitHub geopend",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "{0} kopieën zijn in de oude map gebleven omdat ze in gebruik waren. Je kunt ze verwijderen.",
         ["Open old folder"] = "Oude map openen",
+        ["1 copy stayed in the old folder because it was in use. You can delete it."] = "1 kopie is in de oude map gebleven omdat die in gebruik was. Je kunt die verwijderen.",
         ["Save a capture"] = "Opname opslaan",
         ["Save a report"] = "Rapport opslaan",
         ["Record a few seconds"] = "Een paar seconden opnemen",

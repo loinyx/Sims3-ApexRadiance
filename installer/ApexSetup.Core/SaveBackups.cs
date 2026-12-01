@@ -327,6 +327,7 @@ public static class SaveBackups
             try { if (File.Exists(Path.Combine(from, Path.GetFileName(probe)))) { BackupChoices.Change(c => c.SetFolder(docs, folder is null ? null : to)); return 0; } }
             finally { File.Delete(probe); }
             var done = new List<string>();
+            var held = new List<string>();
             var aside = new List<(string Was, string Now)>(); // (a different zip of the same name already there, kept until the move holds)
             try
             {
@@ -336,6 +337,9 @@ public static class SaveBackups
                     say?.Invoke(i, zips.Count);
                     var there = Path.Combine(to, Path.GetFileName(zips[i]));
                     if (File.Exists(there) && SaveCopies.Sha(there) == SaveCopies.Sha(zips[i])) continue;
+                    // (two zips of one name moving here, from the folder and the one older versions used: the second stays
+                    // where it is, listed from there)
+                    if (done.Contains(there, StringComparer.OrdinalIgnoreCase)) { held.Add(zips[i]); continue; }
                     // (the same backup, its name or pin changed since an earlier copy was left there: the one listed now wins)
                     if (File.Exists(there)) { var away = there + ".was-" + Guid.NewGuid().ToString("N")[..8]; File.Move(there, away); aside.Add((there, away)); }
                     // (under another name until it is whole: one cut short would stand in the way of the next try)
@@ -358,9 +362,10 @@ public static class SaveBackups
                 foreach (var (was, now) in aside) try { File.Move(now, was, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
                 throw;
             }
-            foreach (var (_, now) in aside) try { SaveCopies.Recycle(now); } catch (Exception e) when (e is SetupException or IOException or UnauthorizedAccessException) { Engine.Log(e); }
+            foreach (var (_, now) in aside) try { SaveCopies.RecycleOwn(now); } catch (Exception e) when (e is SetupException or IOException or UnauthorizedAccessException) { Engine.Log(e); }
             var stayed = 0;
-            foreach (var zip in zips) try { File.Delete(zip); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); stayed++; }
+            stayed += held.Count;
+            foreach (var zip in zips.Except(held)) try { File.Delete(zip); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); stayed++; }
             try { if (Directory.Exists(from) && !Directory.EnumerateFileSystemEntries(from).Any()) Directory.Delete(from); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             return stayed;
         }

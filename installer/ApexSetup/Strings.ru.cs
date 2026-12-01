@@ -2264,6 +2264,7 @@ public static partial class Strings
         ["Opening the report on GitHub"] = "Создание отчёта на GitHub",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "Копии ({0}) остались в старой папке, потому что были заняты. Их можно удалить.",
         ["Open old folder"] = "Открыть старую папку",
+        ["1 copy stayed in the old folder because it was in use. You can delete it."] = "1 копия осталась в старой папке, потому что была занята. Её можно удалить.",
         ["Save a capture"] = "Сохранить захват",
         ["Save a report"] = "Сохранить отчёт",
         ["Record a few seconds"] = "Записать несколько секунд",

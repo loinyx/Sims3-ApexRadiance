@@ -2266,6 +2266,7 @@ public static partial class Strings
         ["Opening the report on GitHub"] = "GitHub에 보고서를 여는 중",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "사용 중이던 복사본 {0}개가 이전 폴더에 남았습니다. 삭제해도 됩니다.",
         ["Open old folder"] = "이전 폴더 열기",
+        ["1 copy stayed in the old folder because it was in use. You can delete it."] = "사용 중이던 복사본 1개가 이전 폴더에 남았습니다. 삭제해도 됩니다.",
         ["Save a capture"] = "캡처 저장",
         ["Save a report"] = "보고서 저장",
         ["Record a few seconds"] = "몇 초 녹화",

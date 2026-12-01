@@ -2244,6 +2244,7 @@ public static partial class Strings
         ["Opening the report on GitHub"] = "正在 GitHub 上建立報告",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "有 {0} 個副本因正在使用而留在舊資料夾中。你可以刪除它們。",
         ["Open old folder"] = "開啟舊資料夾",
+        ["1 copy stayed in the old folder because it was in use. You can delete it."] = "有 1 個副本因正在使用而留在舊資料夾中。你可以刪除它。",
         ["Save a capture"] = "儲存擷取",
         ["Save a report"] = "儲存報告",
         ["Record a few seconds"] = "錄製幾秒鐘",

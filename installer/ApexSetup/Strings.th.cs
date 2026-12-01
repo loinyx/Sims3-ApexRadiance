@@ -2244,6 +2244,7 @@ public static partial class Strings
         ["Opening the report on GitHub"] = "กำลังเปิดรายงานบน GitHub",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "สำเนา {0} รายการยังอยู่ในโฟลเดอร์เดิมเพราะกำลังถูกใช้งาน คุณลบได้",
         ["Open old folder"] = "เปิดโฟลเดอร์เดิม",
+        ["1 copy stayed in the old folder because it was in use. You can delete it."] = "สำเนา 1 รายการยังอยู่ในโฟลเดอร์เดิมเพราะกำลังถูกใช้งาน คุณลบได้",
         ["Save a capture"] = "บันทึกแคปเจอร์",
         ["Save a report"] = "บันทึกรายงาน",
         ["Record a few seconds"] = "บันทึกไม่กี่วินาที",

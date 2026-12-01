@@ -2291,6 +2291,7 @@ public static partial class Strings
         ["Opening the report on GitHub"] = "Abrindo o relatório no GitHub",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "{0} cópias ficaram na pasta antiga porque estavam em uso. Você pode apagá-las.",
         ["Open old folder"] = "Abrir a pasta antiga",
+        ["1 copy stayed in the old folder because it was in use. You can delete it."] = "1 cópia ficou na pasta antiga porque estava em uso. Você pode apagá-la.",
         ["Save a capture"] = "Salvar uma captura",
         ["Save a report"] = "Salvar um relatório",
         ["Record a few seconds"] = "Gravar alguns segundos",

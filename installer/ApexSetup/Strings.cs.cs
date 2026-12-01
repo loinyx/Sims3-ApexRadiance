@@ -2269,6 +2269,7 @@ public static partial class Strings
         ["Opening the report on GitHub"] = "Otevírání hlášení na GitHubu",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "Kopie ({0}) zůstaly ve staré složce, protože se používaly. Můžete je smazat.",
         ["Open old folder"] = "Otevřít starou složku",
+        ["1 copy stayed in the old folder because it was in use. You can delete it."] = "1 kopie zůstala ve staré složce, protože se používala. Můžete ji smazat.",
         ["Save a capture"] = "Uložit záznam",
         ["Save a report"] = "Uložit hlášení",
         ["Record a few seconds"] = "Nahrát pár sekund",

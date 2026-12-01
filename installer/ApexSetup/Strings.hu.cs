@@ -2278,6 +2278,7 @@ public static partial class Strings
         ["Opening the report on GitHub"] = "A jelentés megnyitása a GitHubon",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "{0} másolat a régi mappában maradt, mert használatban volt. Törölheted őket.",
         ["Open old folder"] = "Régi mappa megnyitása",
+        ["1 copy stayed in the old folder because it was in use. You can delete it."] = "1 másolat a régi mappában maradt, mert használatban volt. Törölheted.",
         ["Save a capture"] = "Felvétel mentése",
         ["Save a report"] = "Jelentés mentése",
         ["Record a few seconds"] = "Néhány másodperc rögzítése",

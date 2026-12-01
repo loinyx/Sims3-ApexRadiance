@@ -2277,6 +2277,7 @@ public static partial class Strings
         ["Opening the report on GitHub"] = "Δημιουργία της αναφοράς στο GitHub",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "{0} αντίγραφα έμειναν στον παλιό φάκελο επειδή ήταν σε χρήση. Μπορείς να τα διαγράψεις.",
         ["Open old folder"] = "Άνοιγμα παλιού φακέλου",
+        ["1 copy stayed in the old folder because it was in use. You can delete it."] = "1 αντίγραφο έμεινε στον παλιό φάκελο επειδή ήταν σε χρήση. Μπορείς να το διαγράψεις.",
         ["Save a capture"] = "Αποθήκευση καταγραφής",
         ["Save a report"] = "Αποθήκευση αναφοράς",
         ["Record a few seconds"] = "Εγγραφή λίγων δευτερολέπτων",
