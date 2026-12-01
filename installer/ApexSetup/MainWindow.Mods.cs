@@ -803,6 +803,7 @@ public sealed partial class MainWindow
         try
         {
             var path = Mods.SetEnabled(row.File, on, Docs);
+            if (_modsLoading) _modsAgain = true; // (a reading of the mods under way saw the file where it was)
             var moved = row.File with { Path = path, Enabled = on };
             var i = _mods.IndexOf(row.File);
             if (i >= 0) _mods[i] = moved;

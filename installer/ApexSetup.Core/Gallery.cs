@@ -194,7 +194,7 @@ public static class Gallery
     // taken (a picture is taken while playing, and the game saves that household later). A save only records its newest
     // time, so an older picture of a household played again since can land on another one; the player can set it by hand.
     public static string? GuessHousehold(Picture p, IReadOnlyList<Save> saves) =>
-        saves.Where(s => s.LastPlayed >= p.Taken).OrderBy(s => s.LastPlayed).FirstOrDefault()?.Name;
+        saves.Where(s => s.LastPlayed >= p.Taken).MinBy(s => s.LastPlayed)?.Name;
 
     public static string? HouseholdOf(Picture p, GalleryData d, IReadOnlyList<Save> saves) =>
         d.Pictures.TryGetValue(p.Path, out var i) && i.Household is { Length: > 0 } h ? h : GuessHousehold(p, saves);

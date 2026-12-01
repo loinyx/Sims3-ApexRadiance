@@ -151,7 +151,17 @@ public sealed partial class MainWindow
         SavesHost.Children.Add(page);
     }
 
-    string? SavesBlocked() => DryRun ? T("Test run: the launcher changes nothing.") : _running || Games.IsRunning() ? T("Close The Sims 3 to clean, back up or restore your saves.") : null;
+    // one look at the processes per second at most: a page of backups asks once per row and menu
+    bool GameSeenRunning()
+    {
+        var now = Environment.TickCount64;
+        if (now - _runningAt > 1000) (_runningSeen, _runningAt) = (Games.IsRunning(), now);
+        return _runningSeen;
+    }
+    bool _runningSeen;
+    long _runningAt = long.MinValue / 2;
+
+    string? SavesBlocked() => DryRun ? T("Test run: the launcher changes nothing.") : _running || GameSeenRunning() ? T("Close The Sims 3 to clean, back up or restore your saves.") : null;
 
     // ---------- what is read of a save ----------
 

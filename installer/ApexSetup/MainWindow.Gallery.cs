@@ -294,9 +294,11 @@ public sealed partial class MainWindow
         // the player's own albums (a trip, a family's story) under the household they belong to, each with its icon;
         // right-click one to rename or delete it, a household to make an album in it
         var homes = _gal!.Custom.ToDictionary(c => c, c => Gallery.HomeOf(c, _gal, _galPics, _galSaves));
+        // (each picture's household once: counting per household asked it again for every household)
+        var perHouse = found.Select(p => Gallery.HouseholdOf(p, _gal, _galSaves)).OfType<string>().GroupBy(h => h, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
         foreach (var save in _galSaves)
         {
-            var hb = Album(save.Name, HouseTitle(save.Name, brief: true), found.Count(p => Gallery.InAlbum(p, save.Name, _gal!, _galSaves)), "users");
+            var hb = Album(save.Name, HouseTitle(save.Name, brief: true), perHouse.GetValueOrDefault(save.Name), "users");
             var here = new MenuFlyoutItem { Text = T("New album in {0}", save.Name), Icon = Lucide.Element("plus") };
             var home = save.Name;
             here.Click += async (_, _) => { if (await AlbumDialog(null, home) is { } made) { _galAlbum = made.Key; BuildGallery(); } };
