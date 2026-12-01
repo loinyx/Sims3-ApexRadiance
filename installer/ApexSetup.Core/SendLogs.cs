@@ -30,8 +30,9 @@ public static class SendLogs
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         // Game: ScriptError, mod error logs and crash reports in the Documents folder
-        Glob(docs, "game", "ScriptError_*.xml", "*_Error_*.xml", "xcpt *.txt");
-        Glob(Path.Combine(docs, "Apex Radiance"), "apex", "*.txt", "*.log", "*.toml");
+        Glob(docs, "game", "ScriptError_*.xml", "*_Error_*.xml", "xcpt *.txt", "DeviceConfig.log");
+        Glob(Scan.ApexDir(docs), "apex", "*.txt", "*.log", "*.toml");
+        Add(Scan.SetterFile(docs), "s3ss");
         // Sims 3 Modernization, Apex Radiance, S3SS and the bridge (Game\Bin)
         Glob(bin, "modernization", "ts3native*.log", "ts3native*.ini", "ts3fixes*.log");
         Glob(bin, "apex", "ApexRadiance_*.txt", "ApexRadiance.toml", "DeviceConfig.log", "NvRemixBridge*.log", "dxvk*.log", "*_d3d9.log");
@@ -136,19 +137,20 @@ public static class SendLogs
             try
             {
                 var text = Scrub(Read(i));
-                using var w = new StreamWriter(zip.CreateEntry(i.Name, CompressionLevel.Optimal).Open(), new UTF8Encoding(false));
+                // (the game names its error files after the PC: entry names are scrubbed like the text)
+                using var w = new StreamWriter(zip.CreateEntry(Scrub(i.Name), CompressionLevel.Optimal).Open(), new UTF8Encoding(false));
                 w.Write(text);
-                manifest.AppendLine($"  {i.Name} ({i.Size / 1024} KB)" + (i.Size > TextTail ? ", last 6 MB only" : ""));
+                manifest.AppendLine($"  {Scrub(i.Name)} ({i.Size / 1024} KB)" + (i.Size > TextTail ? ", last 6 MB only" : ""));
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { manifest.AppendLine($"  {i.Name}: could not be read"); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { manifest.AppendLine($"  {Scrub(i.Name)}: could not be read"); }
         }
         foreach (var c in captures)
         {
-            var folder = Path.GetFileName(c.Dir);
+            var folder = Scrub(Path.GetFileName(c.Dir));
             manifest.AppendLine($"  captures/{folder} ({c.Size / 1024} KB)" + (c.Title.Length > 0 ? $": {c.Title}" : ""));
             foreach (var f in Directory.EnumerateFiles(c.Dir, "*", SearchOption.AllDirectories))
             {
-                var entry = "captures/" + folder + "/" + Path.GetRelativePath(c.Dir, f).Replace(Path.DirectorySeparatorChar, '/');
+                var entry = "captures/" + folder + "/" + Scrub(Path.GetRelativePath(c.Dir, f).Replace(Path.DirectorySeparatorChar, '/'));
                 try
                 {
                     if (TextKinds.Contains(Path.GetExtension(f).ToLowerInvariant()))

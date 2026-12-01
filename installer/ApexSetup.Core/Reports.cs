@@ -15,7 +15,7 @@ public static partial class GameCaptures
     [GeneratedRegex(@"^(\d{4}-\d{2}-\d{2}) (\d{2})-(\d{2})-(\d{2}) (.+?)(?: \(\d+\))?$")]
     private static partial Regex Name();
 
-    public static string Root(string docs) => Path.Combine(docs, "Apex Radiance", "Captures");
+    public static string Root(string docs) => Path.Combine(Scan.ApexDir(docs), "Captures");
 
     // newest first; a folder that can't be read is left out
     public static List<GameCapture> List(string docs)
