@@ -728,7 +728,8 @@ public static partial class ModMerge
                 var taken = false;
                 foreach (var o in r.Originals)
                 {
-                    var from = KeptPath(r, o);
+                    string from;
+                    try { from = StorePath(r, o); } catch (SetupException) { continue; } // (a record that points outside its folder moves nothing)
                     var to = Path.Combine(docs, o.Rel);
                     if (!File.Exists(from)) continue;
                     if (File.Exists(to)) { taken = true; continue; }

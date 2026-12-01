@@ -85,7 +85,8 @@ public sealed partial class MainWindow
         body.Children.Add(host);
         body.Children.Add(foot);
         var d = new ContentDialog { Tag = "images", Title = T("Choose the pictures that stay"), Content = body, PrimaryButtonText = T("Done"), SecondaryButtonText = T("Save to a folder"), CloseButtonText = T("Cancel"), DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot };
-        using var stop = new CancellationTokenSource();
+        // (not disposed with the dialog: a read still running asks for its token after the dialog closed)
+        var stop = new CancellationTokenSource();
         var read = new Dictionary<int, List<KeepPicture>>();
         var (at, filling) = (-1, false);
 

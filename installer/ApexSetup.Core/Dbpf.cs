@@ -140,6 +140,7 @@ public static class RefPack
             }
             if (b0 >= 0xFC) break;
         }
+        if (o != size) throw new InvalidDataException("RefPack truncated"); // (a resource cut short is no resource, not one padded with zeros)
         return dst;
 
         int Next() => pos < src.Length ? src[pos++] : throw new InvalidDataException("RefPack truncated");

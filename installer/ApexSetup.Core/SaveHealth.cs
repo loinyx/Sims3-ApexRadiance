@@ -64,7 +64,18 @@ public static class SaveHealth
             list.Add(new(s, bytes, points, LastBackup(s, docs), incomplete));
         }
         if (record)
-            try { Directory.CreateDirectory(Paths.Data); var text = JsonSerializer.Serialize(history, SetupJson.Default.DictionaryStringListSizePoint); lock (Gate) Fs.Retry(() => Fs.WriteAtomic(FilePath, text)); }
+            try
+            {
+                Directory.CreateDirectory(Paths.Data);
+                // (into the history as it is now: a save renamed meanwhile keeps its new name)
+                lock (Gate)
+                {
+                    var now2 = Load();
+                    foreach (var r in list) now2[r.Save.Name] = history[r.Save.Name];
+                    var text = JsonSerializer.Serialize(now2, SetupJson.Default.DictionaryStringListSizePoint);
+                    Fs.Retry(() => Fs.WriteAtomic(FilePath, text));
+                }
+            }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
         return list;
     }

@@ -128,10 +128,23 @@ public static class SaveBackups
                 var end = new byte[2 + text.Length];
                 (end[0], end[1]) = ((byte)text.Length, (byte)(text.Length >> 8));
                 text.CopyTo(end, 2);
-                f.Position = f.Length - tail.Length + at + 20;
-                f.Write(end);
-                f.SetLength(f.Position);
-                f.Flush(true);
+                var start = f.Length - tail.Length + at + 20;
+                try
+                {
+                    f.Position = start;
+                    f.Write(end);
+                    f.SetLength(f.Position);
+                    f.Flush(true);
+                }
+                catch (IOException)
+                {
+                    // (a write that failed halfway, a full disk: the end record as it was, so the backup still opens)
+                    // shortcut: a power cut in the middle of these few bytes is not covered; a copy of the whole zip would be
+                    f.Position = start;
+                    f.Write(tail, at + 20, tail.Length - at - 20);
+                    f.SetLength(f.Position);
+                    throw;
+                }
             }
             File.SetLastWriteTimeUtc(p.Path, day);
         }

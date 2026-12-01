@@ -178,8 +178,8 @@ public static class SaveExperiences
             var text = GameSettings.ReadText(path);
             foreach (var (key, was) in a.Before)
             {
-                if (was is null) continue;
-                text = GameSettings.WithIni(text, "options", key, was);
+                // (a key Options.ini did not have before Play goes again: it would hold the save's value for every save)
+                text = was is null ? GameSettings.WithoutIni(text, "options", key) : GameSettings.WithIni(text, "options", key, was);
                 n++;
             }
             GameSettings.WriteText(path, text);
