@@ -1236,6 +1236,8 @@ const I18n::Pair kPairs[] = {
     {"Shows this session's folder", "Показывает папку этого сеанса"},
     {"Include a screenshot", "Добавлять снимок экрана"},
     {"Each capture saves a screenshot without this menu to show the problem", "Каждый захват сохраняет снимок экрана без этого меню, чтобы показать проблему"},
+    {"Detailed log", "Подробный журнал"},
+    {"Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", "Пишет в журнал больше подробностей, пока вы воспроизводите проблему. Потом выключите: журнал растёт быстрее"},
     {"Start note", "Стартовая подсказка"},
     {"The small note at the top center of the screen at every start, with the key that opens this menu", "Небольшая подсказка вверху по центру экрана при каждом запуске с клавишей, открывающей это меню"},
     {"Developer", "Разработчик"},

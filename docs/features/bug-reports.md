@@ -86,6 +86,7 @@ Set in `ApexRadiance.toml` only; the menu has no control for them.
 | Control | TOML (`[ui]`) | Default | Notes |
 |---|---|---|---|
 | Include a screenshot (Report page) | `capture_screenshot` | true | Adds `Screenshot.png` to every capture |
+| Detailed log (Report page) | `detailed_log` | false | Debug lines also go to the log, and every line names its thread. Applies at once |
 | Save screenshots to | `screenshot_folder` | `game` | `game`: Documents > Electronic Arts > The Sims 3 > Screenshots; `apex`: the Apex Radiance folder > Screenshots; `custom`: the folder in `screenshot_custom_folder` (since 2.15.1) |
 | Screenshots folder | `screenshot_custom_folder` | empty | The folder chosen with *Another folder* (Windows' folder dialog; UTF-8 path). Choosing *Another folder* with none set opens the dialog first, and the choice applies once a folder is picked. When the folder cannot be created (a removed drive), the screenshot goes to the game's Screenshots folder with a note. Profiles carry the choice but never the path: a profile with *Another folder* applied where no folder was chosen saves to the game's folder |
 | Screenshot key | `screenshot_key` | `F8` | Custom only, not part of the presets; a saved bare letter or digit (e.g. `C`) falls back to the default with a log line |
@@ -117,6 +118,37 @@ Set in `ApexRadiance.toml` only; the menu has no control for them.
   [limits](#capture-folder-limits), or set them to 0, to keep older captures.
 
 ## Technical reference
+
+### Sessions and logs (`framework/apex_session.cpp`, `framework/apex_log.cpp`, `framework/crash_report.cpp`)
+
+Every game process has a session name that ties its files together:
+
+- Apex Launcher names it on Play (`S-yyyyMMdd-HHmmss-XXXX`) and passes it as `APEX_SESSION` and as
+  `-apexSession:<name>` on the command line; the EA app start carries it in `cmdParams`, where the environment does not
+  reach the game. A game started any other way names itself `G-yyyyMMdd-HHmmss-XXXX`. An outside name is used only
+  when it has 4 to 40 letters, digits and dashes.
+- `ApexRadiance_LOG.txt` starts with the line `Apex Radiance Log - started <date time>` (unchanged: older readers parse
+  it), then `Session`, `Started` (local and UTC), `Process` (exe and pid), `Version`, `Windows` (the kernel's build) and
+  `Memory` (RAM and the game's address space, with a note when the exe is not large-address-aware).
+- At the next start the log moves to `ApexRadiance_LOG.old.txt` as before, and a copy goes to
+  `Logs\<started>_<session>.txt` (the newest 10, 50 MB at most). A process that exits normally ends its log with
+  `Session <name> closed normally after <time>`; a log without it ended in a crash, a hang or the process being ended.
+- `[Main] Features on:` lists the features running after start-up. Every 60 s a `[Heartbeat]` line gives the uptime,
+  the address space used, private bytes, working set, free RAM, the frame rate and the longest frame (frames over 1 s
+  are counted as freezes; a game in the background counts too). Past 3,500 MB of address space the line is a warning,
+  once until it drops 200 MB. `[World]` lines mark a world opening and closing (`WorldSession::WorldActive`).
+- A new day in the log starts with a `------ yyyy-mm-dd ------` line. Errors carry their file, line and thread; with
+  Detailed log every line names its thread.
+- The crash report adds `Session <name>, <time> after the game started` and the last 50 log lines (kept in a ring of
+  64 lines that the crash handler reads without a lock or an allocation). It is also copied to
+  `Crashes\Crash_<session>.txt/.dmp`, the newest 5 sessions.
+- Each capture's `About this capture.txt` names the session.
+
+Apex Launcher writes `Play` lines to `ApexLauncher.log` (the session's name, the copy, the save, the pid, then how it
+ended, the exit code, the time played and the memory peak) and keeps `sessions.json` with the name and pid. Health finds
+a session's Apex Radiance log by its name (`CrashEvidence.SessionLog`: `Logs\`, the current log or `.old`) and falls back
+to its start time for sessions before 4.3.0; a session's own crash report in `Crashes\` counts as a crash. *Send report*
+adds the newest 3 session logs and crash reports and lists the last 3 sessions in `manifest.txt`.
 
 ### Capture folders (`features/captures.cpp`)
 

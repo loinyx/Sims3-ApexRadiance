@@ -1236,6 +1236,8 @@ const I18n::Pair kPairs[] = {
     {"Shows this session's folder", "Visar sessionens mapp"},
     {"Include a screenshot", "Inkludera en skärmbild"},
     {"Each capture saves a screenshot without this menu to show the problem", "Varje inspelning sparar en skärmbild utan menyn för att visa problemet"},
+    {"Detailed log", "Detaljerad logg"},
+    {"Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", "Skriver mer detaljer i loggen medan du återskapar ett problem. Stäng av det efteråt: loggen växer snabbare"},
     {"Start note", "Startmeddelande"},
     {"The small note at the top center of the screen at every start, with the key that opens this menu", "Det lilla meddelandet högst upp i mitten av skärmen vid varje start, med tangenten som öppnar menyn"},
     {"Developer", "Utvecklare"},

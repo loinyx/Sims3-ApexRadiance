@@ -1236,6 +1236,8 @@ const I18n::Pair kPairs[] = {
     {"Shows this session's folder", "Δείχνει τον φάκελο αυτής της συνεδρίας"},
     {"Include a screenshot", "Συμπερίληψη στιγμιότυπου"},
     {"Each capture saves a screenshot without this menu to show the problem", "Κάθε καταγραφή αποθηκεύει ένα στιγμιότυπο χωρίς αυτό το μενού για να φαίνεται το πρόβλημα"},
+    {"Detailed log", "Αναλυτικό αρχείο καταγραφής"},
+    {"Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", "Γράφει περισσότερες λεπτομέρειες στο αρχείο καταγραφής όσο αναπαράγεις ένα πρόβλημα. Απενεργοποίησέ το μετά: το αρχείο μεγαλώνει πιο γρήγορα"},
     {"Start note", "Σημείωση εκκίνησης"},
     {"The small note at the top center of the screen at every start, with the key that opens this menu", "Η μικρή σημείωση πάνω στο κέντρο της οθόνης σε κάθε εκκίνηση, με το πλήκτρο που ανοίγει αυτό το μενού"},
     {"Developer", "Προγραμματιστής"},

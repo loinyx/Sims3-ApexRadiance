@@ -1236,6 +1236,8 @@ const I18n::Pair kPairs[] = {
     {"Shows this session's folder", "Zobrazí složku této relace"},
     {"Include a screenshot", "Přiložit snímek obrazovky"},
     {"Each capture saves a screenshot without this menu to show the problem", "Každý záznam uloží snímek obrazovky bez této nabídky, aby ukázal problém"},
+    {"Detailed log", "Podrobný log"},
+    {"Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", "Při opakování problému zapisuje do logu víc podrobností. Pak ho vypněte: log roste rychleji"},
     {"Start note", "Úvodní poznámka"},
     {"The small note at the top center of the screen at every start, with the key that opens this menu", "Malá poznámka nahoře uprostřed obrazovky při každém spuštění, s klávesou, která otevírá tuto nabídku"},
     {"Developer", "Vývojář"},

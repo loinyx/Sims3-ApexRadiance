@@ -11,13 +11,19 @@ namespace ApexLog {
 enum class Level { Debug, Info, Warning, Error, Critical };
 
 // Moves the previous session's log to <name>.old.txt (ApexRadiance_LOG.old.txt, replacing the one before; not while
-// another process has it open for writing), creates the log file and starts the writer thread. Safe to call once; later
-// calls return the first result.
-bool Open(const std::wstring& path);
+// another process has it open for writing) and keeps a copy in Logs\ beside it (<started>_<session>.txt, the newest 10,
+// 50 MB at most), creates the log file and starts the writer thread. The file starts with the "started" line, then
+// `header` (CRLF lines), then a rule; at process exit it ends with a closing line naming `session` and how long it ran.
+// Safe to call once; later calls return the first result.
+bool Open(const std::wstring& path, const std::string& header = {}, const std::string& session = {});
 // Writes what is queued and stops the writer thread (FreeLibrary only; process exit flushes by itself).
 void Close();
-// Debug lines also go to the file.
+// Detailed logging: debug lines also go to the file, and every line names its thread.
 void SetVerbose(bool on);
+bool Verbose() noexcept;
+// Copies the last `lines` lines logged (64 at most), oldest first, CRLF-separated and NUL-ended, into `out`; returns the
+// bytes copied. No lock and no allocation: for the crash report.
+size_t CopyRecent(char* out, size_t cap, int lines) noexcept;
 
 // Never throws (07/10, players' Runtime Error): a log line that cannot be built (no memory, ...) is dropped, it must not
 // take the game down from inside a hook

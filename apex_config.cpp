@@ -326,6 +326,7 @@ void SetUi(const UiSettings& ui) {
         g_ui = ui;
     }
     I18n::SetChoice(ui.language);
+    ApexLog::SetVerbose(ui.detailedLog);
     RequestSave();
 }
 
@@ -433,6 +434,8 @@ void LoadSettings() {
         u.roomToSaveAsked = (*ui)["room_to_save_asked"].value_or(false);
         u.s3ppSpinAsked = (*ui)["s3pp_spin_asked"].value_or(false);
         u.restartHost = (*ui)["restart_host"].value_or(false);
+        u.detailedLog = (*ui)["detailed_log"].value_or(false);
+        ApexLog::SetVerbose(u.detailedLog);
         ReadThemeColours(*ui);
         const std::string lang = (*ui)["language"].value_or(std::string("auto"));
         u.language = I18n::FromCode(lang); // "auto" or an unknown code = -1 (Windows' language)
@@ -544,6 +547,7 @@ bool Save(std::string* error) {
         if (u.roomToSaveAsked) ui.insert("room_to_save_asked", true);
         if (u.s3ppSpinAsked) ui.insert("s3pp_spin_asked", true);
         ui.insert("restart_host", u.restartHost);
+        if (u.detailedLog) ui.insert("detailed_log", true);
         ui.insert("language", u.language >= 0 && u.language < static_cast<int>(I18n::Lang::Count) ? I18n::Code(static_cast<I18n::Lang>(u.language)) : "auto");
         toml::table profileShortcuts;
         for (const ProfileShortcut& shortcut : u.profileShortcuts) {

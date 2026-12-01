@@ -1236,6 +1236,8 @@ const I18n::Pair kPairs[] = {
     {"Shows this session's folder", "Näyttää tämän istunnon kansion"},
     {"Include a screenshot", "Liitä kuvakaappaus"},
     {"Each capture saves a screenshot without this menu to show the problem", "Jokainen tallenne tallentaa kuvakaappauksen ilman tätä valikkoa ongelman näyttämiseksi"},
+    {"Detailed log", "Yksityiskohtainen loki"},
+    {"Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", "Kirjoittaa lokiin enemmän tietoja, kun toistat ongelman. Poista se sen jälkeen käytöstä: loki kasvaa nopeammin"},
     {"Start note", "Aloitusilmoitus"},
     {"The small note at the top center of the screen at every start, with the key that opens this menu", "Pieni ilmoitus näytön yläreunan keskellä jokaisella käynnistyskerralla, jossa näkyy tämän valikon avaava näppäin"},
     {"Developer", "Kehittäjä"},

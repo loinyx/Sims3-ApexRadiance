@@ -1236,6 +1236,8 @@ const I18n::Pair kPairs[] = {
     {"Shows this session's folder", "顯示此工作階段的資料夾"},
     {"Include a screenshot", "包含螢幕截圖"},
     {"Each capture saves a screenshot without this menu to show the problem", "每個擷取都會儲存一張不含此選單的螢幕截圖來呈現問題"},
+    {"Detailed log", "詳細記錄"},
+    {"Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", "在你重現問題時向記錄寫入更多細節。完成後請關閉：記錄會增長得更快"},
     {"Start note", "啟動提示"},
     {"The small note at the top center of the screen at every start, with the key that opens this menu", "每次啟動時畫面上方中央的小提示，顯示開啟此選單的按鍵"},
     {"Developer", "開發者"},

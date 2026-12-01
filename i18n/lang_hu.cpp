@@ -1235,6 +1235,8 @@ const I18n::Pair kPairs[] = {
     {"Shows this session's folder", "Megmutatja a munkamenet mappáját"},
     {"Include a screenshot", "Képernyőkép hozzáadása"},
     {"Each capture saves a screenshot without this menu to show the problem", "Minden felvétel ment egy képernyőképet a menü nélkül, hogy látszódjon a hiba"},
+    {"Detailed log", "Részletes napló"},
+    {"Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", "Több részletet ír a naplóba, amíg előidézed a hibát. Utána kapcsold ki: a napló gyorsabban nő"},
     {"Start note", "Indítási üzenet"},
     {"The small note at the top center of the screen at every start, with the key that opens this menu", "A kis értesítés a képernyő felső közepén minden indításkor, a menüt megnyitó gombbal"},
     {"Developer", "Fejlesztő"},

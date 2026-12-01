@@ -1236,6 +1236,8 @@ const I18n::Pair kPairs[] = {
     {"Shows this session's folder", "이 세션의 폴더를 보여 줘요"},
     {"Include a screenshot", "스크린샷 포함"},
     {"Each capture saves a screenshot without this menu to show the problem", "캡처마다 이 메뉴 없이 스크린샷을 저장해 문제를 보여 줘요"},
+    {"Detailed log", "자세한 로그"},
+    {"Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", "문제를 재현하는 동안 로그에 더 자세한 내용을 기록해요. 끝나면 꺼 주세요. 로그가 더 빨리 커져요"},
     {"Start note", "시작 알림"},
     {"The small note at the top center of the screen at every start, with the key that opens this menu", "매번 시작할 때 화면 위쪽 가운데에 표시되는 작은 알림. 이 메뉴를 여는 키가 표시돼요"},
     {"Developer", "개발자"},

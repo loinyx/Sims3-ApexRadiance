@@ -1235,6 +1235,8 @@ const I18n::Pair kPairs[] = {
     {"Shows this session's folder", "このセッションのフォルダーを表示します"},
     {"Include a screenshot", "スクリーンショットを含める"},
     {"Each capture saves a screenshot without this menu to show the problem", "各キャプチャで、このメニューなしのスクリーンショットを保存して問題を示します"},
+    {"Detailed log", "詳細ログ"},
+    {"Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", "問題を再現している間、ログにより詳しい情報を書き込みます。終わったらオフにしてください。ログが早く大きくなります"},
     {"Start note", "起動時のお知らせ"},
     {"The small note at the top center of the screen at every start, with the key that opens this menu", "起動のたびに画面上部中央に出る小さなお知らせ。このメニューを開くキーを表示します"},
     {"Developer", "開発者"},

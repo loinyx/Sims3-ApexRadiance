@@ -1236,6 +1236,8 @@ const I18n::Pair kPairs[] = {
     {"Shows this session's folder", "显示此会话的文件夹"},
     {"Include a screenshot", "包含截图"},
     {"Each capture saves a screenshot without this menu to show the problem", "每个捕获都会保存一张不含此菜单的截图来展示问题"},
+    {"Detailed log", "详细日志"},
+    {"Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", "在你重现问题时向日志写入更多细节。完成后请关闭：日志会增长得更快"},
     {"Start note", "启动提示"},
     {"The small note at the top center of the screen at every start, with the key that opens this menu", "每次启动时屏幕顶部中央的小提示，显示打开此菜单的按键"},
     {"Developer", "开发者"},

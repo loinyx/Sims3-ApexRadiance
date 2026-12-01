@@ -1236,6 +1236,8 @@ const I18n::Pair kPairs[] = {
     {"Shows this session's folder", "แสดงโฟลเดอร์ของเซสชันนี้"},
     {"Include a screenshot", "รวมภาพหน้าจอด้วย"},
     {"Each capture saves a screenshot without this menu to show the problem", "แต่ละแคปเจอร์จะบันทึกภาพหน้าจอที่ไม่มีเมนูนี้เพื่อแสดงปัญหา"},
+    {"Detailed log", "บันทึกแบบละเอียด"},
+    {"Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", "เขียนรายละเอียดเพิ่มลงในบันทึกระหว่างที่คุณทำให้ปัญหาเกิดซ้ำ ปิดเมื่อเสร็จแล้ว เพราะบันทึกจะใหญ่ขึ้นเร็วกว่าเดิม"},
     {"Start note", "ข้อความตอนเริ่ม"},
     {"The small note at the top center of the screen at every start, with the key that opens this menu", "ข้อความเล็กๆ ที่กึ่งกลางด้านบนของหน้าจอทุกครั้งที่เริ่ม พร้อมปุ่มที่เปิดเมนูนี้"},
     {"Developer", "นักพัฒนา"},

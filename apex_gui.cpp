@@ -1830,6 +1830,10 @@ void ReportCaptureCard() {
         if (ApexUi::SwitchRow("Include a screenshot", &ui.captureScreenshot,
                               "Each capture saves a screenshot without this menu to show the problem", true))
             { ApexConfig::SetUi(ui); Captures::SetScreenshots(ui.captureScreenshot); }
+        // [ui] detailed_log: debug lines and each line's thread, for a problem the normal log does not explain
+        if (ApexUi::SwitchRow("Detailed log", &ui.detailedLog,
+                              "Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", false))
+            ApexConfig::SetUi(ui);
     }
     ApexUi::EndCard();
     ImGui::PopID();

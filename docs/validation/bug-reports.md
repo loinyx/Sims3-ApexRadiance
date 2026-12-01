@@ -30,6 +30,9 @@ Native PNG previews use CPU rasterization and real WIC output; they do not prove
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2026-12-01 | release/4.3.0, session logs | Public x86 build | Passed | MSBuild |
+| 2026-12-01 | release/4.3.0, session logs | `ApexSetup.Tests` | All passed, 6 new session checks (name shape, EA app parameters, log found by name in the current log and in `Logs\`, unknown name, own crash report) | .NET |
+| 2026-12-01 | release/4.3.0, session logs | Game started with `APEX_SESSION`, then without | Header with the launcher's name; `Features on`; heartbeat at 1 min (address space, fps, longest frame); after the game was ended, the next start copied its log to `Logs\<started>_<name>.txt`, named itself `G-...` and reported the unclosed session | Steam 1.67.2, RTX Remix bridge |
 | 2026-10-02 | `2.5.4-rc-display-report253` | Unified Release x86 build | Passed without reported warnings or errors | MSBuild |
 | 2026-10-02 | `2.5.4-rc-display-report253` | `menu_253_check` | 40 native UI cases passed across EN/PT/ES/FR, two widths and font scales (idle, recording, pending save, failure and retry, notes form); existing descriptions preserved; unnamed captures and completed sessions got factual metadata | None |
 | 2026-10-02 | `2.5.4-rc-display-report253` | `report_check` | 52 checks passed, including screenshot completion, failure and retry, file-operation protections | None |
@@ -62,6 +65,10 @@ Native PNG previews use CPU rasterization and real WIC output; they do not prove
   problems.
 
 ## Open checks
+
+- 4.3.0 session logs: the closing line after a normal quit, a crash report's session line, log tail and `Crashes\`
+  copy, the Detailed log switch, Play from Apex Launcher (Steam and the EA app) and the memory warning past 3,500 MB
+  not yet seen in game.
 
 - 2.15.1: screenshots to *Another folder* (folder dialog, Change, a removed drive falling back to the game's folder, a
   profile with *Another folder* on a PC without a chosen folder) not yet tested in game.

@@ -1236,6 +1236,8 @@ const I18n::Pair kPairs[] = {
     {"Shows this session's folder", "Viser sessionens mappe"},
     {"Include a screenshot", "Medtag et skærmbillede"},
     {"Each capture saves a screenshot without this menu to show the problem", "Hver optagelse gemmer et skærmbillede uden denne menu for at vise problemet"},
+    {"Detailed log", "Detaljeret log"},
+    {"Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", "Skriver flere detaljer i loggen, mens du genskaber et problem. Slå det fra bagefter: loggen vokser hurtigere"},
     {"Start note", "Startmeddelelse"},
     {"The small note at the top center of the screen at every start, with the key that opens this menu", "Den lille meddelelse øverst i midten af skærmen ved hver start, med tasten, der åbner denne menu"},
     {"Developer", "Udvikler"},

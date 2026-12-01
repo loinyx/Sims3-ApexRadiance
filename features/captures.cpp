@@ -2,6 +2,7 @@
 //
 // Part of Apex Radiance. Credits: @loinyx
 #include "captures.h"
+#include "apex_session.h"
 #include "apex_log.h"
 #include "hook_guard.h"
 #include "apex_paths.h"
@@ -1041,7 +1042,8 @@ void Finish(const std::filesystem::path& folder, const std::string& what, Captur
     GetLocalTime(&t);
     std::ostringstream about;
     about << std::format("{} {} - {}\n", APEX_PRODUCT_NAME, APEX_VERSION_STRING, what);
-    about << std::format("Taken {:04}-{:02}-{:02} {:02}:{:02}:{:02} on {}.\n\n", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, GetGameVersionName());
+    about << std::format("Taken {:04}-{:02}-{:02} {:02}:{:02}:{:02} on {}.\n", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, GetGameVersionName());
+    about << std::format("Session {}, {} after the game started.\n\n", ApexSession::Id(), ApexSession::Duration(ApexSession::UptimeMs()));
     about << "This folder contains the capture, available mod log, settings and crash report.\n"
              "To report a problem: compress this folder as ZIP and attach it to a Nexus Mods bug report or a GitHub issue "
              "(github.com/loinyx/Sims3-ApexRadiance/issues). Describe what happened and how to reproduce it. "
