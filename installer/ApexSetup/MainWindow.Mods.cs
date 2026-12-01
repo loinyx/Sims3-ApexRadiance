@@ -1649,9 +1649,22 @@ public sealed partial class MainWindow
     }
 
     string? _detailsShown; // (the mod, tab and mod inside last shown: another one opens at the top)
+    bool _paneKeys;
 
     void FillModDetails()
     {
+        if (!_paneKeys)
+        {
+            _paneKeys = true;
+            // Esc in the pane: from a mod inside back to its merge, else the pane closes (a box keeps Esc for itself)
+            ModDetailsPane.KeyDown += (_, e) =>
+            {
+                if (e.Key != Windows.System.VirtualKey.Escape || e.Handled || e.OriginalSource is TextBox) return;
+                e.Handled = true;
+                if (_mergeInner is not null) CloseInner();
+                else { CloseModDetails(); (_modsGrid ? (Control)ModGrid : ModList).Focus(FocusState.Keyboard); }
+            };
+        }
         // the keyboard stays where it was: on the control of the same name once the pane is made again
         var had = Content?.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as Control : null;
         // ("": a tab, whose place the chosen tab takes)
@@ -1692,7 +1705,7 @@ public sealed partial class MainWindow
         ModDetailsFoot.Children.Clear();
         ModDetailsFoot.ColumnDefinitions.Clear();
         ModDetailsFoot.Visibility = Visibility.Collapsed;
-        _mergePaint = null;
+        (_mergePaint, _mergeShowRow) = (null, null);
         var picked = DraftRow() is { } open ? [open] : Picked(); // (a merge with changes not saved stays open whatever the list shows)
         // (nothing chosen: no pane, the list has the whole width)
         var opens = ModDetailsPane.Visibility == Visibility.Collapsed;

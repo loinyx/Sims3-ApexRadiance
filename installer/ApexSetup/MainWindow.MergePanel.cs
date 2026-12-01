@@ -22,6 +22,7 @@ public sealed partial class MainWindow
     string? _mergeInner;                // the mod inside whose details are open (its Rel)
     string? _mergeOpen;                 // the mod whose options show in the list (its Rel)
     Action? _mergePaint;                // the list that shows, painted again
+    Action<string>? _mergeShowRow;      // the list that shows, at a mod (its Rel), with the keyboard on it
     bool _leavingMerge, _pickedWaits;
     List<MergeUpdate> _mergeUpdates = [];
     (string Key, ModRow Row)? _inner;   // the open mod inside, as a row
@@ -205,7 +206,7 @@ public sealed partial class MainWindow
         {
             ItemTemplate = EmptyCell(), SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, Padding = new Thickness(0),
             CanReorderItems = mine, CanDragItems = mine, AllowDrop = mine,
-            Background = Res("ApexRaisedBrush"), BorderBrush = Res("ApexCardBorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
+            Background = Res("ApexRaisedBrush"), BorderBrush = Res("ApexCardBorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Design.Radius.Card),
         };
         AutomationProperties.SetName(list, T("Mods in this merge"));
         Action? refilter = null; // the search over a long merge (below): the shown rows follow every change of the draft
@@ -270,7 +271,7 @@ public sealed partial class MainWindow
             g.RowDefinitions.Clear();
             // (no line under the last row: the card's own edge is there)
             var last = list.ItemsSource is System.Collections.IList { Count: > 0 } shown && ReferenceEquals(shown[shown.Count - 1], i);
-            (g.MinHeight, g.Padding, g.BorderBrush, g.BorderThickness) = (54, new Thickness(mine ? 8 : 14, 4, 4, 4), Res("ApexHairlineBrush"), new Thickness(0, 0, 0, last ? 0 : 1));
+            (g.MinHeight, g.Padding, g.BorderBrush, g.BorderThickness) = (54, new Thickness(mine ? Design.Space.X2 : Design.Space.X3, Design.Space.X1, Design.Space.X1, Design.Space.X1), Res("ApexHairlineBrush"), new Thickness(0, 0, 0, last ? 0 : 1));
             foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -283,7 +284,7 @@ public sealed partial class MainWindow
                 Put(grip, 0);
             }
             var newer = NewerOf(d, i);
-            var text = new StackPanel { Spacing = 2, Opacity = i.Out is null ? 1 : 0.55, Margin = new Thickness(0, 5, 6, 5) };
+            var text = new StackPanel { Spacing = 2, Opacity = i.Out is null ? 1 : 0.55, Margin = new Thickness(0, Design.Space.X1, Design.Space.X2, Design.Space.X1) };
             text.Children.Add(new TextBlock { Text = i.Name, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
             var what = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis };
             text.Children.Add(what);
@@ -311,7 +312,7 @@ public sealed partial class MainWindow
             if (mine && (i.Changed || newer is not null))
             {
                 var label = i.Out is not null ? T("Keep") : i.Changed ? T("Undo") : T("Update");
-                var act = new HyperlinkButton { Content = label, Tag = "act", Padding = new Thickness(8, 5, 8, 6), FontSize = 13, FontWeight = FontWeights.SemiBold };
+                var act = new HyperlinkButton { Content = label, Tag = "act", Padding = new Thickness(Design.Space.X2, Design.Space.X1, Design.Space.X2, Design.Space.X1), FontSize = Design.TextSize.Small, FontWeight = FontWeights.SemiBold };
                 AutomationProperties.SetName(act, label + ", " + i.Name);
                 act.Click += (_, _) =>
                 {
@@ -332,13 +333,13 @@ public sealed partial class MainWindow
             }
             if (mine && open)
             {
-                var options = new Grid { ColumnSpacing = 6, RowSpacing = 6, Margin = new Thickness(0, 2, 6, 8) };
+                var options = new Grid { ColumnSpacing = Design.Space.X2, RowSpacing = Design.Space.X2, Margin = new Thickness(0, Design.Space.X1, Design.Space.X2, Design.Space.X2) };
                 options.ColumnDefinitions.Add(new ColumnDefinition());
                 options.ColumnDefinitions.Add(new ColumnDefinition());
                 var at = d.Items.IndexOf(i);
                 Button Option(string tag, string label, Action click, bool enabled = true)
                 {
-                    var b = Dims(new Button { Content = new TextBlock { Text = label, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis }, Tag = tag, HorizontalAlignment = HorizontalAlignment.Stretch, Height = 34, Padding = new Thickness(8, 0, 8, 0), IsEnabled = enabled });
+                    var b = Dims(new Button { Content = new TextBlock { Text = label, FontSize = Design.TextSize.Caption, TextTrimming = TextTrimming.CharacterEllipsis }, Tag = tag, HorizontalAlignment = HorizontalAlignment.Stretch, Height = Design.Size.ControlSmall, Padding = new Thickness(Design.Space.X2, 0, Design.Space.X2, 0), IsEnabled = enabled });
                     AutomationProperties.SetName(b, label + ", " + i.Name);
                     ToolTipService.SetToolTip(b, label);
                     b.Click += (_, _) => click();
@@ -421,6 +422,13 @@ public sealed partial class MainWindow
         s.Children.Add(list);
         FitInPane(list);
         _mergePaint = PaintAll;
+        _mergeShowRow = rel =>
+        {
+            if (d.Items.FirstOrDefault(i => i.Rel.Equals(rel, StringComparison.OrdinalIgnoreCase)) is not { } i) return;
+            list.ScrollIntoView(i);
+            list.UpdateLayout();
+            if (list.ContainerFromItem(i) is ListViewItem c) c.Focus(FocusState.Programmatic);
+        };
         return s;
     }
 
@@ -448,7 +456,7 @@ public sealed partial class MainWindow
 
     static Border Banner(string icon, string text, HyperlinkButton action)
     {
-        var g = new Grid { ColumnSpacing = 10 };
+        var g = new Grid { ColumnSpacing = Design.Space.X3 };
         foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
         var i = Lucide.Icon(icon, 15, Res("ApexAccentBrush"));
         i.VerticalAlignment = VerticalAlignment.Center;
@@ -662,7 +670,7 @@ public sealed partial class MainWindow
         var f = ModDetailsFoot;
         f.Visibility = Visibility.Visible;
         f.ColumnDefinitions.Add(new ColumnDefinition());
-        var s = new StackPanel { Spacing = 10 };
+        var s = new StackPanel { Spacing = Design.Space.X3 };
         var t = new TextBlock { Text = T("Changes not saved"), FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetLiveSetting(t, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         s.Children.Add(t);
@@ -779,12 +787,28 @@ public sealed partial class MainWindow
     {
         (_mergeInner, _detailsTab) = (rel, "overview");
         FillModDetails();
+        // (the row that was clicked is gone: the keyboard goes to the way back, so Esc and Enter return to the list)
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => FirstButton(ModDetailsHead)?.Focus(FocusState.Programmatic));
+    }
+
+    static Button? FirstButton(DependencyObject d)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+        {
+            var k = VisualTreeHelper.GetChild(d, i);
+            if (k is Button b) return b;
+            if (FirstButton(k) is { } found) return found;
+        }
+        return null;
     }
 
     void CloseInner()
     {
+        var was = _mergeInner;
         (_mergeInner, _detailsTab) = (null, "inside");
         FillModDetails();
+        // (back in the list at the mod that was open, not at its top)
+        if (was is not null) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _mergeShowRow?.Invoke(was));
     }
 
     // the kept copy as a row, its kinds, picture and what it replaces read behind it
@@ -923,12 +947,12 @@ public sealed partial class MainWindow
             (x.MinWidth, x.MinHeight) = (0, 0);
             x.Click += (_, _) => Tag(name, false);
             chip.Children.Add(x);
-            wrap.Children.Add(new Border { Child = chip, Height = 32, Padding = new Thickness(12, 0, 6, 0), CornerRadius = new CornerRadius(8), Background = TagDot.BrushOf(color, 0x26) });
+            wrap.Children.Add(new Border { Child = chip, Height = Design.Size.ControlSmall, Padding = new Thickness(Design.Space.X3, 0, Design.Space.X1, 0), CornerRadius = new CornerRadius(Design.Radius.Control), Background = TagDot.BrushOf(color, 0x26) });
         }
         var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         label.Children.Add(Lucide.Icon("tag", 12));
         label.Children.Add(new TextBlock { Text = T("Add tag"), FontSize = 12 });
-        var add = new Button { Content = label, Height = 32, Padding = new Thickness(12, 0, 14, 0), CornerRadius = new CornerRadius(8) };
+        var add = new Button { Content = label, Height = Design.Size.ControlSmall, Padding = new Thickness(Design.Space.X3, 0, Design.Space.X4, 0), CornerRadius = new CornerRadius(Design.Radius.Control) };
         AutomationProperties.SetName(add, T("Add tag"));
         add.Click += (_, _) =>
         {
