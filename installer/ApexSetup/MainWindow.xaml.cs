@@ -2801,7 +2801,7 @@ public sealed partial class MainWindow : Window
     ScrollViewer DialogScroll(UIElement body, double max = 640) => new()
     {
         Content = body, MaxHeight = Math.Clamp(Content.XamlRoot.Size.Height - 220, 280, max), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        Margin = new Thickness(0, 0, -Design.Space.X4, 0), Padding = new Thickness(0, 0, Design.Space.X4, 0),
+        Margin = new Thickness(0, 0, -Design.Space.X6, 0), Padding = new Thickness(0, 0, Design.Space.X6, 0), // (the bar on the dialog's edge: its padding is X6, Dialogs.Dress)
     };
 
     async Task<ContentDialogResult> ShowDialog(ContentDialog d)

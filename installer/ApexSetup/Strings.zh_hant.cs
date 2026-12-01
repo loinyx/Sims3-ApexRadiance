@@ -2232,6 +2232,8 @@ public static partial class Strings
         ["Its log, settings and crash file, DeviceConfig.log, and the RTX Remix bridge and DXVK logs from Game › Bin"] = "它的記錄檔、設定和當機檔案、DeviceConfig.log，以及 Game › Bin 中的 RTX Remix 橋接器和 DXVK 記錄檔",
         ["Its logs and settings (ts3native) from Game › Bin"] = "Game › Bin 中的記錄檔和設定（ts3native）",
         ["Its logs and settings from Game › Bin"] = "Game › Bin 中的記錄檔和設定",
+        ["Its bridge and renderer logs and settings (rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)"] = "橋接器和算繪器的記錄檔與設定（rtx-remix › logs、bridge.conf、rtx.conf、dxvk.conf）",
+        ["Every other log there, such as Sims3Performance.log"] = "該資料夾中的其他所有記錄檔，例如 Sims3Performance.log",
         ["Its own log"] = "它自己的記錄檔",
         ["Light capture"] = "光線擷取",
         ["Lighting snapshot"] = "照明快照",

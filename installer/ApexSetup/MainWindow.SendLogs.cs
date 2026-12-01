@@ -317,6 +317,8 @@ public sealed partial class MainWindow
             Rows([
                 L("gamepad-2", "The Sims 3", T("ScriptError and crash files (xcpt) from the game's Documents folder")),
                 L("sparkles", "Apex Radiance", T("Its log, settings and crash file, DeviceConfig.log, and the RTX Remix bridge and DXVK logs from Game › Bin")),
+                L("monitor", "RTX Remix", T("Its bridge and renderer logs and settings (rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)")),
+                L("folder-open", "Game › Bin", T("Every other log there, such as Sims3Performance.log")),
                 L("wrench", "Sims 3 Modernization", T("Its logs and settings (ts3native) from Game › Bin")),
                 L("sliders-horizontal", "Sims3SettingsSetter", T("Its logs and settings from Game › Bin")),
                 L("app-window", "Apex Launcher", T("Its own log")),
@@ -399,15 +401,18 @@ public sealed partial class MainWindow
         void Fit()
         {
             var picked = ticked.Sum(c => c.Size);
-            (kept, dropped) = SendLogs.Fit(items, Math.Max(0, SendLogs.CapBytes - picked));
+            var too = picked > SendLogs.CapBytes;
+            // (captures past the limit cannot go anyway: the logs are counted as without them, not as none)
+            (kept, dropped) = SendLogs.Fit(items, too ? SendLogs.CapBytes : SendLogs.CapBytes - picked);
             var total = picked + kept.Sum(i => Math.Min(i.Size, SendLogs.TextTail));
             size.Text = T("{0} of 24 MB", ModRow.SizeText(total));
-            var too = picked > SendLogs.CapBytes;
             (over.Text, over.Visibility) = (T("The captures you ticked pass 24 MB. Untick one to send."), too ? Visibility.Visible : Visibility.Collapsed);
+            // one line per folder of the zip, not one per file (there can be hundreds)
             logsDetail.Children.Clear();
-            foreach (var i in kept)
+            foreach (var g in kept.GroupBy(i => i.Name[..Math.Max(0, i.Name.LastIndexOf('/'))]).OrderByDescending(g => g.Count()))
             {
-                var f = Muted($"{i.Name} · {ModRow.SizeText(Math.Min(i.Size, SendLogs.TextTail))}");
+                var n = g.Count();
+                var f = Muted($"{g.Key} · {(n == 1 ? T("1 log") : T("{0} logs", n))} · {ModRow.SizeText(g.Sum(i => Math.Min(i.Size, SendLogs.TextTail)))}");
                 f.TextTrimming = TextTrimming.CharacterEllipsis;
                 logsDetail.Children.Add(f);
             }
@@ -500,7 +505,7 @@ public sealed partial class MainWindow
         var deleteSent = new CheckBox { Content = T("Delete what was sent from this PC once it arrives"), IsChecked = _settings.ReportsDeleteSent, MinWidth = 0 };
         deleteSent.Click += (_, _) => { _settings.ReportsDeleteSent = deleteSent.IsChecked == true; _settings.Save(); };
         ToolTipService.SetToolTip(deleteSent, T("The captures and the crash and error files go to the Recycle Bin. Settings and the logs in use stay."));
-        form.Children.Add(Part(goesHead, rows, over, deleteSent));
+        form.Children.Add(Part(goesHead, deleteSent, rows, over)); // (the choice above the list: under it, a long list hid it)
 
         // who sends it, and how it all works
         var account = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2 };

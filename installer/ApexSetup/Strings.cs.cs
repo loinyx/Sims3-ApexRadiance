@@ -2257,6 +2257,8 @@ public static partial class Strings
         ["Its log, settings and crash file, DeviceConfig.log, and the RTX Remix bridge and DXVK logs from Game › Bin"] = "Jeho log, nastavení a soubor pádu, DeviceConfig.log a logy RTX Remix bridge a DXVK z Game › Bin",
         ["Its logs and settings (ts3native) from Game › Bin"] = "Jeho logy a nastavení (ts3native) z Game › Bin",
         ["Its logs and settings from Game › Bin"] = "Jeho logy a nastavení z Game › Bin",
+        ["Its bridge and renderer logs and settings (rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)"] = "Logy a nastavení bridge a rendereru (rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)",
+        ["Every other log there, such as Sims3Performance.log"] = "Všechny ostatní logy v této složce, například Sims3Performance.log",
         ["Its own log"] = "Jeho vlastní log",
         ["Light capture"] = "Záznam světla",
         ["Lighting snapshot"] = "Snímek osvětlení",

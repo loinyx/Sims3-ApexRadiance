@@ -2232,6 +2232,8 @@ public static partial class Strings
         ["Its log, settings and crash file, DeviceConfig.log, and the RTX Remix bridge and DXVK logs from Game › Bin"] = "ล็อก การตั้งค่า และไฟล์แครชของมัน DeviceConfig.log และล็อกของบริดจ์ RTX Remix และ DXVK จาก Game › Bin",
         ["Its logs and settings (ts3native) from Game › Bin"] = "ล็อกและการตั้งค่า (ts3native) จาก Game › Bin",
         ["Its logs and settings from Game › Bin"] = "ล็อกและการตั้งค่าจาก Game › Bin",
+        ["Its bridge and renderer logs and settings (rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)"] = "ล็อกและการตั้งค่าของบริดจ์และตัวเรนเดอร์ (rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)",
+        ["Every other log there, such as Sims3Performance.log"] = "ล็อกอื่นทั้งหมดในโฟลเดอร์นั้น เช่น Sims3Performance.log",
         ["Its own log"] = "ล็อกของตัวเอง",
         ["Light capture"] = "แคปเจอร์แสง",
         ["Lighting snapshot"] = "สแนปช็อตแสง",

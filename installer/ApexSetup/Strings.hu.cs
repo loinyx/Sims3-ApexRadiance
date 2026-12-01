@@ -2266,6 +2266,8 @@ public static partial class Strings
         ["Its log, settings and crash file, DeviceConfig.log, and the RTX Remix bridge and DXVK logs from Game › Bin"] = "A naplója, beállításai és összeomlási fájlja, a DeviceConfig.log, valamint az RTX Remix bridge és a DXVK naplói a Game › Bin mappából",
         ["Its logs and settings (ts3native) from Game › Bin"] = "A naplói és beállításai (ts3native) a Game › Bin mappából",
         ["Its logs and settings from Game › Bin"] = "A naplói és beállításai a Game › Bin mappából",
+        ["Its bridge and renderer logs and settings (rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)"] = "A bridge és a renderelő naplói és beállításai (rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)",
+        ["Every other log there, such as Sims3Performance.log"] = "Minden más ottani napló, például a Sims3Performance.log",
         ["Its own log"] = "A saját naplója",
         ["Light capture"] = "Fényfelvétel",
         ["Lighting snapshot"] = "Világítási pillanatkép",

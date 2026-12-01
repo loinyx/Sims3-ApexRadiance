@@ -278,21 +278,29 @@ public sealed partial class Segmented : Grid
     {
         _inked = ink is not null;
         Brush Of(byte a, string name) => ink is { } c ? new SolidColorBrush(Windows.UI.Color.FromArgb(a, c.R, c.G, c.B)) : App.Brush("Apex" + name + "Brush");
-        (Background, BorderBrush, _mark.Background) = (Of(0x1A, "Card"), Of(0x30, "CardBorder"), Of(0x2E, "Selected"));
-        foreach (var b in _all)
+        // (the choice that is on wears the theme's gradient, as a main button; on a board, the board's own ink)
+        (Background, BorderBrush, _mark.Background) = (Of(0x1A, "Card"), Of(0x30, "CardBorder"), ink is null ? DesignSystem.MainBrush : Of(0x2E, "Selected"));
+        _ink = ink;
+        Dim();
+    }
+    Windows.UI.Color? _ink;
+
+    // each choice's words: the accent's ink on the one that is on, faded on the others
+    void Dim()
+    {
+        for (int i = 0; i < _all.Count; i++)
         {
-            var fore = ink is { } c ? new SolidColorBrush(c) : App.Brush("TextFillColorPrimaryBrush");
+            var b = _all[i];
+            var fore = _ink is { } c ? new SolidColorBrush(c) : App.Brush(i == _on ? "AccentButtonForeground" : "TextFillColorPrimaryBrush");
             b.Foreground = fore;
             foreach (var state in new[] { "PointerOver", "Pressed" })
             {
                 b.Resources["ButtonForeground" + state] = fore;
                 b.Resources["ButtonBackground" + state] = App.Brush("ApexClearBrush");
             }
+            ((UIElement)b.Content).Opacity = i == _on || _inked ? 1 : 0.7; // (on a board the mark alone says which: faded ink would not read)
         }
-        Dim();
     }
-
-    void Dim() { for (int i = 0; i < _all.Count; i++) ((UIElement)_all[i].Content).Opacity = i == _on || _inked ? 1 : 0.7; } // (on a board the mark alone says which: faded ink would not read)
 
     // the keyboard on the choice that is on, for a switch built again in the place of the one pressed
     public void FocusWhenShown() => Loaded += (_, _) => _all.ElementAtOrDefault(_on)?.Focus(FocusState.Programmatic);

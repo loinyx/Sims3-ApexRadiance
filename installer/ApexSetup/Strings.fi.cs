@@ -2254,6 +2254,8 @@ public static partial class Strings
         ["Its log, settings and crash file, DeviceConfig.log, and the RTX Remix bridge and DXVK logs from Game › Bin"] = "Sen loki, asetukset ja kaatumistiedosto, DeviceConfig.log sekä RTX Remix bridgen ja DXVK:n lokit kansiosta Game › Bin",
         ["Its logs and settings (ts3native) from Game › Bin"] = "Sen lokit ja asetukset (ts3native) kansiosta Game › Bin",
         ["Its logs and settings from Game › Bin"] = "Sen lokit ja asetukset kansiosta Game › Bin",
+        ["Its bridge and renderer logs and settings (rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)"] = "Bridgen ja renderöijän lokit ja asetukset (rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)",
+        ["Every other log there, such as Sims3Performance.log"] = "Kaikki muut siellä olevat lokit, kuten Sims3Performance.log",
         ["Its own log"] = "Sen oma loki",
         ["Light capture"] = "Valotallenne",
         ["Lighting snapshot"] = "Valaistuksen tilannekuva",

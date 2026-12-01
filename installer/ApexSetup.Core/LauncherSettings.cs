@@ -14,6 +14,7 @@ public sealed class LauncherSettings
     public int? MergeScripts { get; set; }                // the last way chosen for script mods in a merge (MergeDialog)
     public bool ExperienceRestore { get; set; } = true;
     public bool ReportsDeleteSent { get; set; } = true;   // the captures and crash files a report sent go to the Recycle Bin once it arrives   // a save's own options are taken back when the game closes
+    public double? HealthLevel { get; set; }               // the crystal's colour after the last full check, shown at start until the new one is done
     public bool WelcomedBack { get; set; }
     public bool DesktopShortcut { get; set; } = true;
     public string HomePicture { get; set; } = "gallery"; // the picture on top of Home: "gallery", "household" or "none"

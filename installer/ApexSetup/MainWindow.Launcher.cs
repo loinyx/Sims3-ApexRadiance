@@ -98,6 +98,11 @@ public sealed partial class MainWindow
                     if (read is not null && !_modsLoaded) _mods = read; // (for Show in Mods; the Mods screen still reads its own)
                     SetHealth(t.Result ?? _healthAll); // (a check that failed keeps the last findings: an empty list would read "Every check passed")
                     _checked = DateTime.Now;
+                    if (t.Result is not null)
+                    {
+                        _fullChecked = true;
+                        if (_settings.HealthLevel != LevelNow) { _settings.HealthLevel = LevelNow; _settings.Save(); }
+                    }
                     // (only the screens that show health are built again: Mods and the Gallery keep what the player is doing)
                     // (Worlds, What's new and Settings show none: rebuilt, they would close an open list or cut a slider's drag)
                     if (_step is Home or HealthScreen or SavesScreen) RefreshLauncher();
@@ -129,8 +134,11 @@ public sealed partial class MainWindow
 
     // how much needs attention, for the crystal's colour: nothing is 0, a blocked game 1; warnings fill the way between
     // (1 or 2 small ones a yellow-green, about 4 yellow, 8 or more orange)
-    double HealthLevel => _healthState == HealthState.Blocked ? 1
-        : _health.Count(i => i.Finding.Severity != Severity.Info) is var n && n == 0 ? 0 : Math.Min(0.8, 0.15 + n * 0.08);
+    // (at start the quick list, without the mod conflicts, shows first: until the full check is done the colour is the last full
+    // check's, so the crystal does not change colour a few seconds after the launcher opens)
+    double HealthLevel => _healthState == HealthState.Blocked ? 1 : !_fullChecked && _settings.HealthLevel is { } last ? last : LevelNow;
+    double LevelNow => _health.Count(i => i.Finding.Severity != Severity.Info) is var n && n == 0 ? 0 : Math.Min(0.8, 0.15 + n * 0.08);
+    bool _fullChecked;
 
     // the crystal's colour, at an alpha (0 to 255)
     Windows.UI.Color StateTint(byte alpha)

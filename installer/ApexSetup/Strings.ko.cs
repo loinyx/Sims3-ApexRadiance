@@ -2254,6 +2254,8 @@ public static partial class Strings
         ["Its log, settings and crash file, DeviceConfig.log, and the RTX Remix bridge and DXVK logs from Game › Bin"] = "자체 로그, 설정, 충돌 파일, DeviceConfig.log, 그리고 Game › Bin에 있는 RTX Remix 브리지와 DXVK 로그",
         ["Its logs and settings (ts3native) from Game › Bin"] = "Game › Bin에 있는 로그와 설정(ts3native)",
         ["Its logs and settings from Game › Bin"] = "Game › Bin에 있는 로그와 설정",
+        ["Its bridge and renderer logs and settings (rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)"] = "브리지와 렌더러의 로그와 설정(rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)",
+        ["Every other log there, such as Sims3Performance.log"] = "그 폴더의 다른 모든 로그(예: Sims3Performance.log)",
         ["Its own log"] = "자체 로그",
         ["Light capture"] = "빛 캡처",
         ["Lighting snapshot"] = "조명 스냅샷",

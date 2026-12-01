@@ -48,6 +48,13 @@ public static class SendLogs
         Glob(Path.Combine(bin, "Apex Radiance"), "apex", "*.txt", "*.log", "*.toml");
         Glob(bin, "s3ss", "S3SS*.txt", "S3SS*.ini", "Sims3SettingsSetter*.ini", "Sims3SettingsSetter*.log");
         Glob(Path.Combine(bin, ".trex"), "bridge", "*.log", "bridge.conf");
+        // RTX Remix (its bridge and runtime logs, the renderer's settings) and DXVK's settings
+        Glob(Path.Combine(bin, "rtx-remix", "logs"), "remix", "*.log");
+        Glob(bin, "remix", "bridge.conf", "rtx.conf", "dxvk.conf");
+        // every other log the game and its add-ons leave in Game\Bin (Sims3Performance.log, a d3d9 wrapper's), and the game's own settings
+        Glob(bin, "game", "*.log");
+        Glob(docs, "game", "Options.ini");
+        Glob(Path.Combine(docs, "S3SS"), "s3ss", "*.txt", "*.toml");
         Add(launcherLog, "launcher");
         Add(Path.ChangeExtension(launcherLog, ".1.log"), "launcher");
         return found.GroupBy(i => i.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).OrderByDescending(i => i.Written).ToList();

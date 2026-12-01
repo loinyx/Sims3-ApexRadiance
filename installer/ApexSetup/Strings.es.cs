@@ -2262,6 +2262,8 @@ public static partial class Strings
         ["Its log, settings and crash file, DeviceConfig.log, and the RTX Remix bridge and DXVK logs from Game › Bin"] = "Su registro, ajustes y archivo de fallo, DeviceConfig.log y los registros del puente de RTX Remix y de DXVK de Game › Bin",
         ["Its logs and settings (ts3native) from Game › Bin"] = "Sus registros y ajustes (ts3native) de Game › Bin",
         ["Its logs and settings from Game › Bin"] = "Sus registros y ajustes de Game › Bin",
+        ["Its bridge and renderer logs and settings (rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)"] = "Registros y ajustes del bridge y del renderizador (rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)",
+        ["Every other log there, such as Sims3Performance.log"] = "Cualquier otro registro de esa carpeta, como Sims3Performance.log",
         ["Its own log"] = "Su propio registro",
         ["Light capture"] = "Captura de luz",
         ["Lighting snapshot"] = "Instantánea de la iluminación",
