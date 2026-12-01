@@ -1863,7 +1863,7 @@ public sealed partial class MainWindow : Window
         {
             var g = new Grid { ColumnSpacing = Design.Space.IconToText };
             foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
-            g.Children.Add(Design.IconTile.Of(icon));
+            g.Children.Add(icon.StartsWith("brand:", StringComparison.Ordinal) ? Brand.Tile(icon[6..]) : Design.IconTile.Of(icon)); // (brand: a sign-in provider's own mark)
             var s = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             s.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
             if (text.Length > 0) s.Children.Add(new TextBlock { Text = text, FontSize = 12, Foreground = Res("ApexMutedBrush"), TextWrapping = TextWrapping.Wrap });

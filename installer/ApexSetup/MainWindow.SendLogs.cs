@@ -509,11 +509,7 @@ public sealed partial class MainWindow
                 account.Children.Add(Muted(T("Sent as {0} ({1})", s.User.Name, s.User.Provider == "github" ? "GitHub" : "Discord")));
                 account.Children.Add(SmallLink(T("Sign out"), async () => { await Relay.SignOut(s.Token); RelaySessionStore.Clear(); session = null; Account(); }));
             }
-            else
-            {
-                account.Children.Add(Muted(T("The first time, you sign in with {0} in your browser", provider == "github" ? "GitHub" : "Discord")));
-                account.Children.Add(SmallLink(T("Use {0}", provider == "discord" ? "GitHub" : "Discord"), () => { provider = provider == "discord" ? "github" : "discord"; Account(); return Task.CompletedTask; }));
-            }
+            else account.Children.Add(Muted(T("You sign in once, the first time you send")));
             foreach (var t in account.Children.OfType<FrameworkElement>()) t.VerticalAlignment = VerticalAlignment.Center;
         }
         Account();
@@ -537,6 +533,22 @@ public sealed partial class MainWindow
         status.Children.Add(check);
         body.Children.Add(status);
 
+        // the first send on this PC: what the report server reads and keeps, and which account signs in (Continue opens the
+        // sign-in window, SignInWindow)
+        var notice = new StackPanel { Spacing = Design.Space.HeadToBody, Visibility = Visibility.Collapsed };
+        notice.Children.Add(Note(T("Once on this PC. It keeps the report server free of spam.")));
+        var facts = new StackPanel();
+        facts.Children.Add(Row("user", T("Your public name and id"), T("Never your email, friends or servers"), null));
+        facts.Children.Add(Row("lock", T("Logs and captures stay private"), T("Only the developers can open them, for 30 days"), null));
+        facts.Children.Add(Row("globe", T("The title and your note are public"), T("They open a GitHub issue under your name"), null));
+        notice.Children.Add(facts);
+        notice.Children.Add(Part(Design.Parts.Heading(T("Sign in with")),
+            ChoiceList([("brand:discord", "Discord", T("Most players have it")), ("brand:github", "GitHub", T("If you report bugs on GitHub"))], provider == "github" ? 1 : 0,
+                k => provider = k == 1 ? "github" : "discord")));
+        notice.Children.Add(SmallLink(T("Privacy notice"), () => { OpenShell(Relay.BaseUrl + "/privacy", null); return Task.CompletedTask; }));
+        body.Children.Add(notice);
+        InfoBar? unfinished = null;
+
         var d = new ContentDialog
         {
             Tag = "bug", Title = T("Report a problem"), Content = DialogScroll(body, 900), PrimaryButtonText = T("Send report"), CloseButtonText = T("Cancel"),
@@ -555,9 +567,18 @@ public sealed partial class MainWindow
             if (stage == 2) { return; }                                     // (See your reports: the dialog closes, below)
             if (stage == 3) { if (zip is not null && info is not null) SendLogsFallback.Run(repo, zip, info, OpenShell); return; }
             a.Cancel = true;
+            if (stage == 0 && session is null)
+            {
+                stage = 4;
+                (form.Visibility, notice.Visibility) = (Visibility.Collapsed, Visibility.Visible);
+                (d.Title, d.PrimaryButtonText) = (T("Sign in to send reports"), T("Continue"));
+                return;
+            }
             var hold = a.GetDeferral();
             stage = 1;
-            (form.Visibility, status.Visibility) = (Visibility.Collapsed, Visibility.Visible); // (the form gives way to the progress, so it is never under the fold)
+            d.Title = T("Report a problem");
+            if (unfinished is not null) unfinished.IsOpen = false;
+            (form.Visibility, notice.Visibility, status.Visibility) = (Visibility.Collapsed, Visibility.Collapsed, Visibility.Visible); // (the form gives way to the progress, so it is never under the fold)
             (d.IsPrimaryButtonEnabled, d.PrimaryButtonText) = (false, T("Sending…"));
             statusText.Text = T("Packing the logs and captures");
             cts = new CancellationTokenSource();
@@ -593,6 +614,20 @@ public sealed partial class MainWindow
                     catch (Exception e) { App.Log(e); }
                     try { File.Delete(zip); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                     Sent(done, picked.Count, kept.Count, gone);
+                }
+                else if (why == SignInUnfinished)
+                {
+                    // (the sign-in window was closed: the report stays as the player left it, to send again)
+                    try { File.Delete(zip); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                    stage = 0;
+                    (form.Visibility, status.Visibility) = (Visibility.Visible, Visibility.Collapsed);
+                    (d.PrimaryButtonText, d.IsPrimaryButtonEnabled) = (T("Try again"), true);
+                    if (unfinished is null)
+                    {
+                        unfinished = new InfoBar { Severity = InfoBarSeverity.Warning, IsClosable = false, Title = T("Sign-in was not finished"), Message = T("Your report is still here. Sign in to send it.") };
+                        form.Children.Insert(0, unfinished);
+                    }
+                    unfinished.IsOpen = true;
                 }
                 else Failed(why ?? T("Something went wrong. The report was saved on this PC."));
             }
@@ -678,7 +713,10 @@ public sealed partial class MainWindow
         return l;
     }
 
-    // signs in if needed (in the browser, waiting here), then sends; the human check opens inside the same dialog
+    const string SignInUnfinished = "\u0001sign-in";
+
+    // signs in if needed (in a window of the launcher, SignInWindow; the browser when WebView2 is missing), then sends; the
+    // human check opens inside the same dialog. A sign-in window the player closed returns SignInUnfinished.
     async Task<(ReportDone? Done, string? Why)> Deliver(RelaySession? session, string provider, string target, string title, string body, string zip,
         TextBlock status, Border check, Action<RelaySession> signedIn, CancellationToken ct)
     {
@@ -686,15 +724,26 @@ public sealed partial class MainWindow
         string Msg<TR>(RelayResult<TR> r) => T(RelayText.For(r.Error), r.RetryAfterS);
         if (session is null)
         {
-            status.Text = T("Finish signing in in your browser. This continues by itself.");
+            status.Text = T("Finish signing in in the window that opened. This continues by itself.");
             var start = await relay.Start(provider, ct);
             if (!start.Ok) return (null, Msg(start));
             // (only a web page: an address from the server is never run as a file or program)
             if (!Uri.TryCreate(start.Value!.LoginUrl, UriKind.Absolute, out var login) || login.Scheme != Uri.UriSchemeHttps) return (null, T("The server returned an unexpected answer."));
-            OpenShell(login.AbsoluteUri, null);
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
             wait.CancelAfter(TimeSpan.FromMinutes(5));
-            var r = await relay.WaitLogin(start.Value, wait.Token);
+            SignInWindow? win = new SignInWindow(provider, relay.BaseUrl);
+            win.Closed += (_, _) => { if (win.UserClosed) wait.Cancel(); };
+            if (!await win.Show(this, login))
+            {
+                win = null;
+                status.Text = T("Finish signing in in your browser. This continues by itself.");
+                OpenShell(login.AbsoluteUri, null);
+            }
+            RelayResult<RelaySession> r;
+            try { r = await relay.WaitLogin(start.Value, wait.Token); }
+            finally { if (win is { UserClosed: false }) win.CloseByCode(); }
+            Activate();
+            if (win?.UserClosed == true && !ct.IsCancellationRequested) return (null, SignInUnfinished);
             if (!r.Ok) return (null, Msg(r));
             session = r.Value!;
             RelaySessionStore.Save(session);
@@ -713,11 +762,17 @@ sealed class InlineCaptcha(Border host, TextBlock status, string relayBase) : IC
 {
     public async Task<CaptchaOutcome> Solve(string pageUrl, bool retry, CancellationToken ct)
     {
-        var wv = new WebView2 { Height = 300, HorizontalAlignment = HorizontalAlignment.Stretch };
+        // (the Cloudflare check only, on the dialog's own background: SignInWindow.RelayPages)
+        var wv = new WebView2 { Height = 96, HorizontalAlignment = HorizontalAlignment.Stretch, DefaultBackgroundColor = Microsoft.UI.Colors.Transparent };
         host.Child = wv;
         var before = status.Text;
         status.Text = T(retry ? RelayText.For(RelayError.CaptchaFailed) : "One quick check before sending");
-        try { await wv.EnsureCoreWebView2Async(); }
+        try
+        {
+            await wv.EnsureCoreWebView2Async();
+            wv.CoreWebView2.Profile.PreferredColorScheme = App.Light ? Microsoft.Web.WebView2.Core.CoreWebView2PreferredColorScheme.Light : Microsoft.Web.WebView2.Core.CoreWebView2PreferredColorScheme.Dark;
+            await wv.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(SignInWindow.RelayPages(new Uri(relayBase).Host));
+        }
         catch (Exception e) { App.Log(e); host.Child = null; return new(null, true); } // (runtime missing or broken)
         var tcs = new TaskCompletionSource<string?>();
         wv.WebMessageReceived += (_, e) =>
