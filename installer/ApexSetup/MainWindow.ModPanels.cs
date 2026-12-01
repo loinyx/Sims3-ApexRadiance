@@ -44,7 +44,7 @@ public sealed partial class MainWindow
         var take = picked.Count > 8 ? 7 : picked.Count;
         foreach (var r in picked.Take(take))
         {
-            var row = new Grid { ColumnSpacing = 10, MinHeight = 44, Padding = new Thickness(8, 6, 6, 6), BorderBrush = Res("ApexCardBorderBrush"), BorderThickness = new Thickness(0, rows.Children.Count == 0 ? 0 : 1, 0, 0) };
+            var row = new Grid { ColumnSpacing = Design.Space.X3, MinHeight = Design.Space.X12, Padding = new Thickness(Design.Space.X2, Design.Space.X1, Design.Space.X2, Design.Space.X1), BorderBrush = Res("ApexHairlineBrush"), BorderThickness = new Thickness(0, rows.Children.Count == 0 ? 0 : 1, 0, 0) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -52,16 +52,16 @@ public sealed partial class MainWindow
             FrameworkElement tile = r.Image is { } own ? new Image { Source = own, Stretch = Stretch.Uniform } : Lucide.Icon(r.KindIcon, 14, r.GlyphBrush);
             tile.HorizontalAlignment = HorizontalAlignment.Center;
             tile.VerticalAlignment = VerticalAlignment.Center;
-            row.Children.Add(new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(6), Background = r.TileBrush, Child = tile, VerticalAlignment = VerticalAlignment.Center });
-            var name = new TextBlock { Text = r.Name, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            row.Children.Add(new Border { Width = Design.Size.ControlSmall, Height = Design.Size.ControlSmall, CornerRadius = new CornerRadius(Design.Radius.Control), Background = r.TileBrush, Child = tile, VerticalAlignment = VerticalAlignment.Center });
+            var name = new TextBlock { Text = r.Name, FontSize = Design.TextSize.Small, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             ToolTipService.SetToolTip(name, r.File.Name);
             Grid.SetColumn(name, 1);
             row.Children.Add(name);
-            var size = new TextBlock { Text = r.Size, FontSize = 12, Foreground = Res("ApexMutedBrush"), VerticalAlignment = VerticalAlignment.Center };
+            var size = new TextBlock { Text = r.Size, FontSize = Design.TextSize.Caption, Foreground = Res("ApexMutedBrush"), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(size, 2);
             row.Children.Add(size);
             var x = IconButton("x", T("Take {0} out of the selection", r.Name));
-            x.Width = x.Height = 28;
+            x.Width = x.Height = Design.Size.ControlSmall;
             x.VerticalAlignment = VerticalAlignment.Center;
             ((FrameworkElement)x.Content).Opacity = 0.7;
             var it = r;
@@ -71,7 +71,7 @@ public sealed partial class MainWindow
             rows.Children.Add(row);
         }
         if (picked.Count > take)
-            rows.Children.Add(new TextBlock { Text = T("and {0} more", picked.Count - take), FontSize = 12, Foreground = Res("ApexMutedBrush"), Padding = new Thickness(12, 10, 12, 10) });
+            rows.Children.Add(new TextBlock { Text = T("and {0} more", picked.Count - take), FontSize = Design.TextSize.Caption, Foreground = Res("ApexMutedBrush"), Padding = new Thickness(Design.Space.X4, Design.Space.X3, Design.Space.X4, Design.Space.X3) });
         host.Children.Add(PaneCard(rows));
         if (mine.Count < picked.Count)
             host.Children.Add(Note("lock", "ApexMutedBrush", T("{0} of them can't be changed here", picked.Count - mine.Count)));

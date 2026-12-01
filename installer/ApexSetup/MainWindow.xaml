@@ -896,7 +896,7 @@
                         <Grid>
                             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                             <StackPanel x:Name="ModDetailsHead" />
-                            <ScrollViewer Grid.Row="1">
+                            <ScrollViewer x:Name="ModDetailsScroll" Grid.Row="1">
                                 <StackPanel x:Name="ModDetailsScrolled">
                                     <StackPanel x:Name="ModDetails" Tag="dyn" Padding="20,20,20,24" Spacing="24" />
                                 </StackPanel>

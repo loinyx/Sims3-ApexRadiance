@@ -22,6 +22,7 @@ public sealed partial class MainWindow
     string? _mergeInner;                // the mod inside whose details are open (its Rel)
     string? _mergeOpen;                 // the mod whose options show in the list (its Rel)
     Action? _mergePaint;                // the list that shows, painted again
+    Action<string>? _mergeShowRow;      // the list that shows, at a mod (its Rel), with the keyboard on it
     bool _leavingMerge, _pickedWaits;
     List<MergeUpdate> _mergeUpdates = [];
     (string Key, ModRow Row)? _inner;   // the open mod inside, as a row
@@ -85,10 +86,32 @@ public sealed partial class MainWindow
             ModDetailsFoot.Children.Clear();
             ModDetailsFoot.ColumnDefinitions.Clear();
             DetailsFoot(r, merge, Mine(r));
+            if (FindTab(ModDetailsHead, "inside") is { } tab) tab.Text = MergeTabText(merge);
         }
         var run = ++_draftRun;
         if (_draft is not { Changed: true, OnlyName: false }) { _draftPlan = null; _mergePaint?.Invoke(); return; }
         After(400, () => { if (run == _draftRun) Safe(PlanDraftAsync(run)); });
+    }
+
+    // a row that is its whole width: the hover fills it between its lines (the default item lights a smaller rounded shape
+    // inside it); the system's focus ring follows its corners
+    static readonly Lazy<Style> WholeRowItem = new(() => (Style)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+        "<Style xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"ListViewItem\">" +
+        "<Setter Property=\"HorizontalContentAlignment\" Value=\"Stretch\"/><Setter Property=\"Padding\" Value=\"0\"/><Setter Property=\"MinHeight\" Value=\"0\"/>" +
+        "<Setter Property=\"UseSystemFocusVisuals\" Value=\"True\"/><Setter Property=\"IsTabStop\" Value=\"True\"/>" +
+        "<Setter Property=\"Template\"><Setter.Value><ControlTemplate TargetType=\"ListViewItem\">" +
+        "<ContentPresenter Background=\"{TemplateBinding Background}\" CornerRadius=\"{TemplateBinding CornerRadius}\" HorizontalContentAlignment=\"Stretch\" VerticalContentAlignment=\"Stretch\"/>" +
+        "</ControlTemplate></Setter.Value></Setter></Style>"));
+
+    static SelectorBarItem? FindTab(DependencyObject d, string key)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+        {
+            var k = VisualTreeHelper.GetChild(d, i);
+            if (k is SelectorBarItem { Tag: string t } s && t == key) return s;
+            if (FindTab(k, key) is { } found) return found;
+        }
+        return null;
     }
 
     async Task PlanDraftAsync(int run)
@@ -193,9 +216,9 @@ public sealed partial class MainWindow
         {
             ItemTemplate = EmptyCell(), SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, Padding = new Thickness(0),
             CanReorderItems = mine, CanDragItems = mine, AllowDrop = mine,
-            Background = Res("ApexRaisedBrush"), BorderBrush = Res("ApexCardBorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
+            Background = Res("ApexRaisedBrush"), BorderBrush = Res("ApexCardBorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Design.Radius.Card),
+            ItemContainerStyle = WholeRowItem.Value,
         };
-        OneScroll(list);
         AutomationProperties.SetName(list, T("Mods in this merge"));
         Action? refilter = null; // the search over a long merge (below): the shown rows follow every change of the draft
         if (mine) AutomationProperties.SetHelpText(list, T("Alt with the up or down arrow moves a mod."));
@@ -214,8 +237,19 @@ public sealed partial class MainWindow
         list.ContainerContentChanging += (_, a) =>
         {
             if (a.InRecycleQueue || a.Item is not MergeDraft.Item i || a.ItemContainer.ContentTemplateRoot is not Grid g) return;
-            a.ItemContainer.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            (a.ItemContainer.Padding, a.ItemContainer.MinHeight) = (new Thickness(0), 0);
+            if (a.ItemContainer.Tag is null) // (a container is used again for other rows: its pointer is followed once)
+            {
+                var c = a.ItemContainer;
+                c.Tag = "row";
+                c.Background = Res("ApexClearBrush");
+                c.PointerEntered += (_, _) => c.Background = Res("ApexFillOverBrush");
+                c.PointerExited += (_, _) => c.Background = Res("ApexClearBrush");
+                c.PointerCanceled += (_, _) => c.Background = Res("ApexClearBrush");
+                c.PointerCaptureLost += (_, _) => c.Background = Res("ApexClearBrush");
+                c.PointerPressed += (_, _) => c.Background = Res("ApexFillDownBrush");
+                c.PointerReleased += (_, _) => c.Background = Res("ApexFillOverBrush");
+                HandCursor.On(c);
+            }
             Paint(a.ItemContainer, g, i);
             a.Handled = true;
         };
@@ -236,7 +270,17 @@ public sealed partial class MainWindow
                 if (list.ContainerFromItem(i) is ListViewItem c) FocusRow(c, focus, FocusState.Keyboard);
             });
         }
-        void Open(MergeDraft.Item i) { _mergeOpen = _mergeOpen == i.Rel ? null : i.Rel; PaintAll(); }
+        void Open(MergeDraft.Item i)
+        {
+            _mergeOpen = _mergeOpen == i.Rel ? null : i.Rel;
+            PaintAll();
+            // (the options of a row low in the list open below its edge: the list follows them)
+            if (_mergeOpen is not null)
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                {
+                    if (list.ContainerFromItem(i) is ListViewItem c) c.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });
+                });
+        }
 
         // a row: the grip, the mod and what it replaces or what will become of it, its one action, its options
         void Paint(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem c, Grid g, MergeDraft.Item i)
@@ -247,7 +291,15 @@ public sealed partial class MainWindow
             g.Children.Clear();
             g.ColumnDefinitions.Clear();
             g.RowDefinitions.Clear();
-            (g.MinHeight, g.Padding, g.BorderBrush, g.BorderThickness) = (54, new Thickness(mine ? 8 : 14, 4, 4, 4), Res("ApexHairlineBrush"), new Thickness(0, 0, 0, 1));
+            // (no line under the last row: the card's own edge is there)
+            var src = list.ItemsSource as System.Collections.IList;
+            var last = src is { Count: > 0 } && ReferenceEquals(src[src.Count - 1], i);
+            var first = src is { Count: > 0 } && ReferenceEquals(src[0], i);
+            // (the hover and the press fill the whole row between its lines, rounded only where the card is: its first and
+            // last row, one pixel inside the card's own border)
+            const double inner = Design.Radius.Card - 1;
+            (c.Margin, c.CornerRadius) = (new Thickness(0), new CornerRadius(first ? inner : 0, first ? inner : 0, last ? inner : 0, last ? inner : 0));
+            (g.MinHeight, g.Padding, g.BorderBrush, g.BorderThickness) = (54, new Thickness(mine ? Design.Space.X3 : Design.Space.X4, Design.Space.X1, Design.Space.X2, Design.Space.X1), Res("ApexHairlineBrush"), new Thickness(0, 0, 0, last ? 0 : 1));
             foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -260,7 +312,7 @@ public sealed partial class MainWindow
                 Put(grip, 0);
             }
             var newer = NewerOf(d, i);
-            var text = new StackPanel { Spacing = 2, Opacity = i.Out is null ? 1 : 0.55, Margin = new Thickness(0, 5, 6, 5) };
+            var text = new StackPanel { Spacing = 2, Opacity = i.Out is null ? 1 : 0.55, Margin = new Thickness(0, Design.Space.X1, Design.Space.X2, Design.Space.X1) };
             text.Children.Add(new TextBlock { Text = i.Name, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
             var what = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis };
             text.Children.Add(what);
@@ -281,14 +333,14 @@ public sealed partial class MainWindow
                 WhatItReplaces(merge, i.Rel, summary =>
                 {
                     if (!g.Children.Contains(text)) return; // (the row was painted again)
-                    Say(With(summary + " · " + ModRow.SizeText(i.Size)), new SolidColorBrush(Pick(0xFF9CC7EE, 0xFF2F6FA8)));
+                    Say(With(summary + " · " + ModRow.SizeText(i.Size)), Res("ApexMutedBrush"));
                 });
             }
 
             if (mine && (i.Changed || newer is not null))
             {
                 var label = i.Out is not null ? T("Keep") : i.Changed ? T("Undo") : T("Update");
-                var act = new HyperlinkButton { Content = label, Tag = "act", Padding = new Thickness(8, 5, 8, 6), FontSize = 13, FontWeight = FontWeights.SemiBold };
+                var act = new HyperlinkButton { Content = label, Tag = "act", Padding = new Thickness(Design.Space.X2, Design.Space.X1, Design.Space.X2, Design.Space.X1), FontSize = Design.TextSize.Small, FontWeight = FontWeights.SemiBold };
                 AutomationProperties.SetName(act, label + ", " + i.Name);
                 act.Click += (_, _) =>
                 {
@@ -309,13 +361,13 @@ public sealed partial class MainWindow
             }
             if (mine && open)
             {
-                var options = new Grid { ColumnSpacing = 6, RowSpacing = 6, Margin = new Thickness(0, 2, 6, 8) };
+                var options = new Grid { ColumnSpacing = Design.Space.X2, RowSpacing = Design.Space.X2, Margin = new Thickness(0, Design.Space.X1, Design.Space.X2, Design.Space.X2) };
                 options.ColumnDefinitions.Add(new ColumnDefinition());
                 options.ColumnDefinitions.Add(new ColumnDefinition());
                 var at = d.Items.IndexOf(i);
                 Button Option(string tag, string label, Action click, bool enabled = true)
                 {
-                    var b = Dims(new Button { Content = new TextBlock { Text = label, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis }, Tag = tag, HorizontalAlignment = HorizontalAlignment.Stretch, Height = 34, Padding = new Thickness(8, 0, 8, 0), IsEnabled = enabled });
+                    var b = Dims(new Button { Content = new TextBlock { Text = label, FontSize = Design.TextSize.Caption, TextTrimming = TextTrimming.CharacterEllipsis }, Tag = tag, HorizontalAlignment = HorizontalAlignment.Stretch, Height = Design.Size.ControlSmall, Padding = new Thickness(Design.Space.X2, 0, Design.Space.X2, 0), IsEnabled = enabled });
                     AutomationProperties.SetName(b, label + ", " + i.Name);
                     ToolTipService.SetToolTip(b, label);
                     b.Click += (_, _) => click();
@@ -370,12 +422,6 @@ public sealed partial class MainWindow
                 if (list.ContainerFromItem(i) is ListViewItem { ContentTemplateRoot: Grid g } c) Paint(c, g, i);
         }
 
-        if (mine)
-        {
-            var add = WideButton("plus", T("Add mods"), () => Safe(AddToMergeAsync(r)));
-            (add.Height, add.Padding, add.CornerRadius, add.HorizontalContentAlignment, add.BorderThickness, add.Background) = (44, new Thickness(8, 0, 12, 0), new CornerRadius(8), HorizontalAlignment.Left, new Thickness(0), Res("ApexClearBrush"));
-            list.Footer = add;
-        }
         // A long merge has a search over its mods (name or file); while it filters, the order cannot be dragged
         if (d.Items.Count >= _mergeSearchFrom)
         {
@@ -385,8 +431,10 @@ public sealed partial class MainWindow
                 _mergeQuery = search.Text.Trim();
                 var q = _mergeQuery;
                 list.CanReorderItems = list.CanDragItems = list.AllowDrop = mine && q.Length == 0;
-                list.ItemsSource = q.Length == 0 ? d.Items
-                    : d.Items.Where(i => i.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase) || i.Rel.Contains(q, StringComparison.CurrentCultureIgnoreCase)).ToList();
+                if (q.Length == 0) { if (!ReferenceEquals(list.ItemsSource, d.Items)) list.ItemsSource = d.Items; return; }
+                var found = d.Items.Where(i => i.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase) || i.Rel.Contains(q, StringComparison.CurrentCultureIgnoreCase)).ToList();
+                // (the same rows: the list is left as it is, so the row with the keyboard and the scroll stay)
+                if (list.ItemsSource is not List<MergeDraft.Item> had || !had.SequenceEqual(found)) list.ItemsSource = found;
             }
             search.TextChanged += (_, _) => PaintAll();
             refilter = Filter;
@@ -402,6 +450,13 @@ public sealed partial class MainWindow
         s.Children.Add(list);
         FitInPane(list);
         _mergePaint = PaintAll;
+        _mergeShowRow = rel =>
+        {
+            if (d.Items.FirstOrDefault(i => i.Rel.Equals(rel, StringComparison.OrdinalIgnoreCase)) is not { } i) return;
+            list.ScrollIntoView(i);
+            list.UpdateLayout();
+            if (list.ContainerFromItem(i) is ListViewItem c) c.Focus(FocusState.Programmatic);
+        };
         return s;
     }
 
@@ -429,7 +484,7 @@ public sealed partial class MainWindow
 
     static Border Banner(string icon, string text, HyperlinkButton action)
     {
-        var g = new Grid { ColumnSpacing = 10 };
+        var g = new Grid { ColumnSpacing = Design.Space.X3 };
         foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
         var i = Lucide.Icon(icon, 15, Res("ApexAccentBrush"));
         i.VerticalAlignment = VerticalAlignment.Center;
@@ -631,6 +686,8 @@ public sealed partial class MainWindow
         Fill();
         if (await ShowDialog(dlg) != ContentDialogResult.Primary || !ReferenceEquals(draft, _draft)) return;
         foreach (var x in all.Where(chosen.Contains)) draft.Items.Add(new MergeDraft.Item { Rel = x.File.Rel, Size = x.File.Size, Added = x.File });
+        // (the mods added show in the merge's list, wherever the button was pressed)
+        if (_mergeInner is not null || _detailsTab != "inside") { (_mergeInner, _detailsTab) = (null, "inside"); FillModDetails(); }
         Staged();
     }
 
@@ -641,19 +698,25 @@ public sealed partial class MainWindow
         var f = ModDetailsFoot;
         f.Visibility = Visibility.Visible;
         f.ColumnDefinitions.Add(new ColumnDefinition());
-        var s = new StackPanel { Spacing = 10 };
+        var s = new StackPanel { Spacing = Design.Space.X3 };
         var t = new TextBlock { Text = T("Changes not saved"), FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetLiveSetting(t, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         s.Children.Add(t);
-        var g = new Grid { ColumnSpacing = 8 };
+        var g = new Grid { ColumnSpacing = Design.Space.X2 };
         g.ColumnDefinitions.Add(new ColumnDefinition());
         g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var no = new Button { Content = T("Discard"), HorizontalAlignment = HorizontalAlignment.Stretch, Height = Design.Size.ControlLarge };
         no.Click += (_, _) => Discard();
         g.Children.Add(no);
         var yes = MainButton(T("Save"), () => Safe(SaveMergeAsync()));
         Grid.SetColumn(yes, 1);
         g.Children.Add(yes);
+        // (more mods can still go in before the save)
+        var add = Dims(Design.Parts.IconBoxed("plus", T("Add mods")));
+        add.Click += (_, _) => Safe(AddToMergeAsync(r));
+        Grid.SetColumn(add, 2);
+        g.Children.Add(add);
         s.Children.Add(g);
         f.Children.Add(s);
     }
@@ -752,12 +815,28 @@ public sealed partial class MainWindow
     {
         (_mergeInner, _detailsTab) = (rel, "overview");
         FillModDetails();
+        // (the row that was clicked is gone: the keyboard goes to the way back, so Esc and Enter return to the list)
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => FirstButton(ModDetailsHead)?.Focus(FocusState.Programmatic));
+    }
+
+    static Button? FirstButton(DependencyObject d)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+        {
+            var k = VisualTreeHelper.GetChild(d, i);
+            if (k is Button b) return b;
+            if (FirstButton(k) is { } found) return found;
+        }
+        return null;
     }
 
     void CloseInner()
     {
+        var was = _mergeInner;
         (_mergeInner, _detailsTab) = (null, "inside");
         FillModDetails();
+        // (back in the list at the mod that was open, not at its top)
+        if (was is not null) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _mergeShowRow?.Invoke(was));
     }
 
     // the kept copy as a row, its kinds, picture and what it replaces read behind it
@@ -788,7 +867,24 @@ public sealed partial class MainWindow
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { App.Log(e); return; }
             // (not under the player's hands: what they type or open is theirs)
-            if (_inner?.Row == row && _mergeInner is not null && _mergeInner.Equals(o.Rel, StringComparison.OrdinalIgnoreCase) && FocusManager.GetFocusedElement(Content.XamlRoot) is not TextBox) FillModDetails();
+            bool Shown() => _inner?.Row == row && _mergeInner is not null && _mergeInner.Equals(o.Rel, StringComparison.OrdinalIgnoreCase);
+            if (!Shown()) return;
+            if (FocusManager.GetFocusedElement(Content.XamlRoot) is not TextBox box) { FillModDetails(); return; }
+            // (once the player leaves the box, what was read shows)
+            // (left for a button being pressed: once its click is done, or the pane made again would take the click away)
+            void Left(object s, RoutedEventArgs e)
+            {
+                box.LostFocus -= Left;
+                if (FocusManager.GetFocusedElement(Content.XamlRoot) is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase { IsPressed: true } b)
+                {
+                    void Done(object _, object __) { b.Click -= Done; b.PointerCaptureLost -= Done; if (Shown()) DispatcherQueue.TryEnqueue(FillModDetails); }
+                    b.Click += Done;
+                    b.PointerCaptureLost += Done;
+                    return;
+                }
+                if (Shown()) DispatcherQueue.TryEnqueue(FillModDetails);
+            }
+            box.LostFocus += Left;
         }
     }
 
@@ -891,12 +987,12 @@ public sealed partial class MainWindow
             (x.MinWidth, x.MinHeight) = (0, 0);
             x.Click += (_, _) => Tag(name, false);
             chip.Children.Add(x);
-            wrap.Children.Add(new Border { Child = chip, Height = 32, Padding = new Thickness(12, 0, 6, 0), CornerRadius = new CornerRadius(8), Background = TagDot.BrushOf(color, 0x26) });
+            wrap.Children.Add(new Border { Child = chip, Height = Design.Size.ControlSmall, Padding = new Thickness(Design.Space.X3, 0, Design.Space.X1, 0), CornerRadius = new CornerRadius(Design.Radius.Control), Background = TagDot.BrushOf(color, 0x26) });
         }
         var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         label.Children.Add(Lucide.Icon("tag", 12));
         label.Children.Add(new TextBlock { Text = T("Add tag"), FontSize = 12 });
-        var add = new Button { Content = label, Height = 32, Padding = new Thickness(12, 0, 14, 0), CornerRadius = new CornerRadius(8) };
+        var add = new Button { Content = label, Height = Design.Size.ControlSmall, Padding = new Thickness(Design.Space.X3, 0, Design.Space.X4, 0), CornerRadius = new CornerRadius(Design.Radius.Control) };
         AutomationProperties.SetName(add, T("Add tag"));
         add.Click += (_, _) =>
         {
@@ -930,10 +1026,18 @@ public sealed partial class MainWindow
         var f = ModDetailsFoot;
         f.Visibility = Visibility.Visible;
         foreach (var w in new[] { new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star), GridLength.Auto }) f.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
-        var swap = new Button { Content = T("Replace file"), HorizontalAlignment = HorizontalAlignment.Stretch, Height = Design.Size.ControlLarge, Padding = new Thickness(8, 0, 8, 0) };
+        // (a long word in another language ends in an ellipsis, whole in the tooltip)
+        Button Wide(string text)
+        {
+            var b = new Button { Content = new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis }, HorizontalAlignment = HorizontalAlignment.Stretch, Height = Design.Size.ControlLarge, Padding = new Thickness(Design.Space.X2, 0, Design.Space.X2, 0) };
+            AutomationProperties.SetName(b, text);
+            ToolTipService.SetToolTip(b, text);
+            return b;
+        }
+        var swap = Wide(T("Replace file"));
         swap.Click += (_, _) => Safe(ReplaceInsideAsync(r, o.Rel));
         f.Children.Add(swap);
-        var take = new Button { Content = T("Take out"), HorizontalAlignment = HorizontalAlignment.Stretch, Height = Design.Size.ControlLarge, Padding = new Thickness(8, 0, 8, 0) };
+        var take = Wide(T("Take out"));
         take.Click += (_, _) => TakeOutMenu(r, o.Rel).ShowAt(take);
         Grid.SetColumn(take, 1);
         f.Children.Add(take);

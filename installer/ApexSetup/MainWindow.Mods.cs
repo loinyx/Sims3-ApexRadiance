@@ -1644,7 +1644,56 @@ public sealed partial class MainWindow
         flyout.ShowAt(anchor);
     }
 
+    string? _detailsShown; // (the mod, tab and mod inside last shown: another one opens at the top)
+    bool _paneKeys;
+
     void FillModDetails()
+    {
+        if (!_paneKeys)
+        {
+            _paneKeys = true;
+            // Esc in the pane: from a mod inside back to its merge, else the pane closes (a box keeps Esc for itself)
+            ModDetailsPane.KeyDown += (_, e) =>
+            {
+                if (e.Key != Windows.System.VirtualKey.Escape || e.Handled || e.OriginalSource is TextBox) return;
+                e.Handled = true;
+                if (_mergeInner is not null) CloseInner();
+                else { CloseModDetails(); if (ModDetailsPane.Visibility == Visibility.Collapsed) (_modsGrid ? (Control)ModGrid : ModList).Focus(FocusState.Keyboard); } // (changes not saved: it asks, the pane stays)
+            };
+        }
+        // the keyboard stays where it was: on the control of the same name once the pane is made again
+        var had = Content?.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as Control : null;
+        // ("": a tab, whose place the chosen tab takes)
+        var focusName = had is not { FocusState: FocusState.Keyboard } || !IsInside(had, ModDetailsPane) ? null
+            : had is SelectorBarItem ? "" : had.Tag is string { Length: > 6 } keep && keep.StartsWith("focus:") ? keep : Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(had) is { Length: > 0 } n ? n : (had as ContentControl)?.Content as string;
+        FillModDetailsNow();
+        var shown = $"{(DraftRow() ?? Picked().FirstOrDefault())?.File.Rel}|{_detailsTab}|{_mergeInner}";
+        if (shown != _detailsShown) { _detailsShown = shown; ModDetailsScroll.ChangeView(null, 0, null, true); }
+        if (focusName is not null)
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                ((focusName.Length == 0 ? null : FindNamed(ModDetailsPane, focusName)) ?? FindNamed(ModDetailsHead, null))?.Focus(FocusState.Keyboard));
+    }
+
+    static bool IsInside(DependencyObject? e, DependencyObject root)
+    {
+        for (; e is not null; e = VisualTreeHelper.GetParent(e)) if (ReferenceEquals(e, root)) return true;
+        return false;
+    }
+
+    // the control with that name (null: the tab that is chosen)
+    static Control? FindNamed(DependencyObject d, string? name)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+        {
+            var k = VisualTreeHelper.GetChild(d, i);
+            if (k is Control { IsEnabled: true, Visibility: Visibility.Visible } c && (name is null ? c is SelectorBarItem { IsSelected: true }
+                : name == Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(c) || c.Tag as string == name || c is ContentControl { Content: string s } && s == name)) return c;
+            if (FindNamed(k, name) is { } found) return found;
+        }
+        return null;
+    }
+
+    void FillModDetailsNow()
     {
         var host = ModDetails;
         host.Children.Clear();
@@ -1652,7 +1701,7 @@ public sealed partial class MainWindow
         ModDetailsFoot.Children.Clear();
         ModDetailsFoot.ColumnDefinitions.Clear();
         ModDetailsFoot.Visibility = Visibility.Collapsed;
-        _mergePaint = null;
+        (_mergePaint, _mergeShowRow) = (null, null);
         var picked = DraftRow() is { } open ? [open] : Picked(); // (a merge with changes not saved stays open whatever the list shows)
         // (nothing chosen: no pane, the list has the whole width)
         var opens = ModDetailsPane.Visibility == Visibility.Collapsed;
@@ -1734,13 +1783,21 @@ public sealed partial class MainWindow
     void RenameMod(ModRow r, string name)
     {
         if (ModsBusy()) return;
-        var old = r.Name;
+        var (old, oldRel) = (r.Name, r.File.Rel);
         try
         {
             Replace(r, ModLibrary.Rename(r.File, name));
+            if (_detailsFor == oldRel) _detailsFor = r.File.Rel; // (the details stay on the tab they were on)
+            // (this merge's drafted name, given by F2 instead: nothing left to save)
+            if (_draft is { } d && d.Name == r.Name && ModMerge.Info(r.File)?.Dir.Equals(d.Dir, StringComparison.OrdinalIgnoreCase) == true) d.Name = null;
             ModsResult(T("Renamed to {0}", r.Name), () =>
             {
-                try { Replace(r, ModLibrary.Rename(r.File, old)); }
+                try
+                {
+                    var was = r.File.Rel;
+                    Replace(r, ModLibrary.Rename(r.File, old));
+                    if (_detailsFor == was) _detailsFor = r.File.Rel;
+                }
                 catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, T("Nothing was changed"), ErrorText(e)); }
                 Safe(ModsAgain()); // (the list may have been read again since: its rows are new ones)
             });
@@ -1800,7 +1857,7 @@ public sealed partial class MainWindow
         var panel = new StackPanel { Spacing = 8 };
         var all = d.Objects.Concat(d.CasParts).ToList();
         // (a mod of textures only has no items to show: one line says what it changes)
-        if (all.Count == 0) { panel.Children.Add(Muted(ReplacesSummary(d))); return panel; }
+        if (all.Count == 0) { panel.Children.Add(EmptyPlace("replace", ReplacesSummary(d))); return panel; }
         var head = new Grid();
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });

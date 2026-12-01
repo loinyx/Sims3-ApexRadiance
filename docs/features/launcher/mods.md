@@ -64,8 +64,11 @@ A mod's pane shows only the tabs that have something: *Mods* (for a merge), *Ove
 creator, what it is, tags, *Open in s3pe*, *Show in Explorer*), *Content* (items and resources with a search; resources
 export as text), *Conflicts* (mods it replaces and is replaced by, with *Give priority*, see
 [Load order and conflicts](load-order-and-conflicts.md)), *Replaces* (for a default replacement), *Problems* and
-*Notes*. A mod that is off and holds items warns that saving the game removes them. The footer turns the mod on or off,
-splits a merge, or moves it to the Recycle Bin.
+*Notes*. A mod that is off and holds items warns that saving the game removes them. The footer turns the mod on or off
+or moves it to the Recycle Bin; a merge's footer leads with *Add mods*, with *Split into mods*, on or off and the
+Recycle Bin as icon buttons beside it, and while a change waits it shows *Discard*, *Save* and *Add mods*. A merge's
+list of mods takes the room left in the pane and scrolls on its own; each row lights up whole. A new mod opens the pane
+at its top; Esc goes back from a mod inside a merge to its row in the list, or closes the pane.
 
 ### Adding files
 

@@ -123,7 +123,8 @@ public partial class App : Application
                 {
                     // started as administrator and not installed (the update an old Setup started): again as the player
                     case StartStep.RestartAsPlayer: if (Elevation.RestartAsPlayer(self)) { Exit(); return; } break;
-                    case StartStep.Register: LauncherInstall.Register(self, Version, LauncherSettings.Load().DesktopShortcut); break;
+                    // (a desktop shortcut the player deleted stays deleted: only one still there is brought up to date)
+                    case StartStep.Register: LauncherInstall.Register(self, Version, File.Exists(LauncherInstall.DesktopLink)); break;
                     // installed before: this copy updates the installed one when newer and hands over to it
                     // (when this copy updated the installed one, a running older copy is asked to close so the new one takes its place)
                     case StartStep.HandToInstalled when (File.Exists(Paths.InstalledExe) && LauncherInstall.Newer(self, Paths.InstalledExe)) is var updating && LauncherInstall.CopyIn(self):
