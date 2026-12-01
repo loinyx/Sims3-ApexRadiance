@@ -210,9 +210,9 @@ void WriteCppException(Out& o, ULONG_PTR throwInfo, const char* what, const char
     o.Write(line);
 }
 
-void WriteText(EXCEPTION_POINTERS* ep) {
+bool WriteText(EXCEPTION_POINTERS* ep) {
     HANDLE f = CreateFileW(g_textPath, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return;
+    if (f == INVALID_HANDLE_VALUE) return false;
     Out o{f};
     char line[1400], a[400], b[400];
     SYSTEMTIME st;
@@ -300,34 +300,39 @@ void WriteText(EXCEPTION_POINTERS* ep) {
     o.Write(g_writeDump ? "Minidump: ApexRadiance_Crash.dmp\r\n" : "Minidump: not written (dbghelp.dll not available)\r\n");
     FlushFileBuffers(f);
     CloseHandle(f);
+    return true;
 }
 
-void WriteDump(EXCEPTION_POINTERS* ep) {
-    if (!g_writeDump) return;
+bool WriteDump(EXCEPTION_POINTERS* ep) {
+    if (!g_writeDump) return false;
     HANDLE f = CreateFileW(g_dumpPath, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return;
+    if (f == INVALID_HANDLE_VALUE) return false;
     MINIDUMP_EXCEPTION_INFORMATION mei = {};
     mei.ThreadId = GetCurrentThreadId();
     mei.ExceptionPointers = ep;
     mei.ClientPointers = FALSE;
     const MINIDUMP_TYPE type = static_cast<MINIDUMP_TYPE>(MiniDumpWithIndirectlyReferencedMemory | MiniDumpScanMemory | MiniDumpWithThreadInfo |
                                                           MiniDumpWithFullMemoryInfo); // the region list (a few KB): who held the address space
-    g_writeDump(GetCurrentProcess(), GetCurrentProcessId(), f, type, &mei, nullptr, nullptr);
+    const BOOL ok = g_writeDump(GetCurrentProcess(), GetCurrentProcessId(), f, type, &mei, nullptr, nullptr);
     CloseHandle(f);
+    return ok != FALSE;
 }
 
 void WriteReport(EXCEPTION_POINTERS* ep) {
     GpuTrace::Crashed(); // the report says it: not reported again as a hang at the next start
+    ApexLog::Crashed();
+    // (only what this crash wrote is kept under the session's name: a file left from an earlier crash is not)
+    bool text = false, dump = false;
     __try {
-        WriteText(ep);
+        text = WriteText(ep);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
     __try {
-        WriteDump(ep);
+        dump = WriteDump(ep);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
-    if (g_keepText[0]) CopyFileW(g_textPath, g_keepText, FALSE);
-    if (g_keepDump[0] && g_writeDump) CopyFileW(g_dumpPath, g_keepDump, FALSE);
+    if (text && g_keepText[0]) CopyFileW(g_textPath, g_keepText, FALSE);
+    if (dump && g_keepDump[0]) CopyFileW(g_dumpPath, g_keepDump, FALSE);
 }
 
 // ---- Apex's own runtime aborts (07/10, players: "Microsoft Visual C++ Runtime Library: Runtime Error! ... terminate it in an
@@ -410,7 +415,10 @@ void Install() {
     std::error_code ec;
     const std::filesystem::path crashes = std::filesystem::path(dir) / L"Crashes";
     if (std::filesystem::create_directories(crashes, ec), !ec) {
-        const std::wstring stem = (crashes / (L"Crash_" + std::wstring(id.begin(), id.end()))).wstring();
+        // (a game restarted by the restart host keeps its session: its report gets its own name, _2, _3, ...)
+        std::wstring stem = (crashes / (L"Crash_" + std::wstring(id.begin(), id.end()))).wstring();
+        for (int n = 2; std::filesystem::exists(stem + L".txt", ec) && n < 100; ++n)
+            stem = (crashes / (L"Crash_" + std::wstring(id.begin(), id.end()) + L"_" + std::to_wstring(n))).wstring();
         if (stem.size() + 5 < MAX_PATH) {
             wcscpy_s(g_keepText, (stem + L".txt").c_str());
             wcscpy_s(g_keepDump, (stem + L".dmp").c_str());
@@ -420,7 +428,7 @@ void Install() {
             if (e.path().extension() == L".txt") reports.push_back(e.path());
         const auto date = [](const std::filesystem::path& f) { const std::wstring n = f.filename().wstring(); return n.size() > 8 ? n.substr(8) : n; };
         std::sort(reports.begin(), reports.end(), [&](const auto& a, const auto& b) { return date(a) < date(b); });
-        for (size_t i = 0; i + kKeepCrashes < reports.size(); ++i) {
+        for (size_t i = 0; i + kKeepCrashes - 1 < reports.size(); ++i) { // (room for this session's own: kKeepCrashes with it)
             std::filesystem::path dmp = reports[i];
             std::filesystem::remove(reports[i], ec);
             std::filesystem::remove(dmp.replace_extension(L".dmp"), ec);

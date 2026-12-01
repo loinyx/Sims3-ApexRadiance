@@ -88,7 +88,8 @@ void Archive(const std::wstring& old) {
     uintmax_t bytes = 0;
     for (size_t i = logs.size(); i-- > 0;) {
         bytes += std::filesystem::file_size(logs[i], ec);
-        if (logs.size() - i > kKeepLogs || bytes > kKeepBytes) std::filesystem::remove(logs[i], ec);
+        // (the newest is always kept, however big: it is the one a report needs)
+        if (i + 1 < logs.size() && (logs.size() - i > kKeepLogs || bytes > kKeepBytes)) std::filesystem::remove(logs[i], ec);
     }
 }
 
@@ -149,6 +150,7 @@ const char* BaseName(const char* path) {
 // At process exit DllMain does not close the log (the loader may hold other threads' locks), so what is still queued is
 // written by this static object's destructor. Another thread may have died holding a lock: never wait for it.
 // It ends with a closing line: a log without one ended in a crash, a hang or the process being ended.
+std::atomic<bool> g_crashed{false}; // (CrashReport wrote a report: the closing line says so)
 struct ExitWriter {
     ~ExitWriter() {
         if (!g_fileLock.try_lock()) return;
@@ -157,8 +159,9 @@ struct ExitWriter {
                 const uint64_t s = (GetTickCount64() - g_openTick) / 1000;
                 char end[160];
                 std::snprintf(end, sizeof end, "------------------------------------------------------------\r\n"
-                                               "Session %s closed normally after %llu h %02llu min %02llu s\r\n",
-                              g_session[0] ? g_session : "-", s / 3600, s / 60 % 60, s % 60);
+                                               "Session %s %s after %llu h %02llu min %02llu s\r\n",
+                              g_session[0] ? g_session : "-", g_crashed.load() ? "ended in a crash (see the crash report)" : "closed normally",
+                              s / 3600, s / 60 % 60, s % 60);
                 g_queue += end;
             }
             WriteQueueLocked();
@@ -228,6 +231,7 @@ void Close() {
 }
 
 void SetVerbose(bool on) { g_verbose.store(on, std::memory_order_relaxed); }
+void Crashed() { g_crashed.store(true); }
 bool Verbose() noexcept { return g_verbose.load(std::memory_order_relaxed); }
 
 size_t CopyRecent(char* out, size_t cap, int lines) noexcept {
@@ -270,7 +274,9 @@ void WriteLine(Level level, const std::string& text, const std::source_location&
         line += loc;
     }
     line += "\r\n";
-    // A new day starts with its date (the times alone would read as going back after midnight)
+    if (level == Level::Debug && !verbose) { OutputDebugStringA(line.c_str()); return; }
+    // A new day starts with its date (the times alone would read as going back after midnight); checked only for a line that
+    // is written, so a debug line left out cannot take the date with it
     const uint32_t day = t.wYear * 10000u + t.wMonth * 100u + t.wDay;
     if (uint32_t was = g_day.load(std::memory_order_relaxed); was && was != day && g_day.compare_exchange_strong(was, day)) {
         char date[48];
@@ -278,7 +284,6 @@ void WriteLine(Level level, const std::string& text, const std::source_location&
         line.insert(0, date);
     }
     OutputDebugStringA(line.c_str());
-    if (level == Level::Debug && !verbose) return;
 
     bool writeNow;
     {

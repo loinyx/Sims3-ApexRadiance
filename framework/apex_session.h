@@ -12,8 +12,7 @@ namespace ApexSession {
 const std::string& Id();
 // Apex Launcher named the session
 bool FromLauncher();
-// When the process started (UTC, as a FILETIME value), and how long it has run (ms)
-uint64_t StartedFileTime();
+// How long the process has run (ms)
 uint64_t UptimeMs();
 // "1 h 12 min", "4 min 05 s"
 std::string Duration(uint64_t ms);

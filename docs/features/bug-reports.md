@@ -10,7 +10,7 @@ separate screenshot shortcut saves one filtered PNG, with all Apex effects, to t
 
 | | |
 |---|---|
-| Availability | Report a problem: Released in 2.5.0. Post-save title and description: Released in 2.5.5 (title optional); required title and Cancel that deletes the new capture: Released in 2.6.0. Filtered player screenshots: Released in 2.6.0. Light update trace in recordings: Released in 2.7.0. Screenshots to a folder the player chooses: Released in 2.15.1 |
+| Availability | Report a problem: Released in 2.5.0. Post-save title and description: Released in 2.5.5 (title optional); required title and Cancel that deletes the new capture: Released in 2.6.0. Filtered player screenshots: Released in 2.6.0. Light update trace in recordings: Released in 2.7.0. Screenshots to a folder the player chooses: Released in 2.15.1. One named session in the log, captures and crash report, the archived logs, Heartbeat and Detailed log: Released in 4.3.0 |
 | Default | Capture screenshots on (`[ui] capture_screenshot`); screenshot shortcut on, key `F8` (the game's own C is untouched), saved to the game's Screenshots folder, game UI hidden |
 | Menu | System > Report a problem. Settings > Menu > Screenshot capture. Settings > Shortcuts > Report a problem |
 | Configuration | `[ui] capture_screenshot`, `capture_max_mb`, `capture_max_folders`, `screenshot_folder`, `screenshot_custom_folder`, `screenshot_key`, `screenshot_hide_game_ui`, `recorder_key`, `probe_key`, `diagnostics_key` (see [ui.md](../ui.md#shortcuts)) |
@@ -131,17 +131,20 @@ Every game process has a session name that ties its files together:
   it), then `Session`, `Started` (local and UTC), `Process` (exe and pid), `Version`, `Windows` (the kernel's build) and
   `Memory` (RAM and the game's address space, with a note when the exe is not large-address-aware).
 - At the next start the log moves to `ApexRadiance_LOG.old.txt` as before, and a copy goes to
-  `Logs\<started>_<session>.txt` (the newest 10, 50 MB at most). A process that exits normally ends its log with
-  `Session <name> closed normally after <time>`; a log without it ended in a crash, a hang or the process being ended.
+  `Logs\<started>_<session>.txt` (the newest 10, 50 MB at most for the older ones; the newest is always kept). A process
+  that exits normally ends its log with `Session <name> closed normally after <time>` (`ended in a crash` when a crash
+  report was written first); a log without it ended in a crash, a hang or the process being ended.
 - `[Main] Features on:` lists the features running after start-up. Every 60 s a `[Heartbeat]` line gives the uptime,
   the address space used, private bytes, working set, free RAM, the frame rate and the longest frame (frames over 1 s
-  are counted as freezes; a game in the background counts too). Past 3,500 MB of address space the line is a warning,
-  once until it drops 200 MB. `[World]` lines mark a world opening and closing (`WorldSession::WorldActive`).
+  are counted as freezes; a game in the background counts too; the first line counts from the pump's start, not the
+  loading screen). With less than 600 MB of address space left (of 4 GB, or of 2 GB for an exe that is not
+  large-address-aware) the line is a warning, once until 200 MB more are free. `[World]` lines mark a world opening and closing (`WorldSession::WorldActive`).
 - A new day in the log starts with a `------ yyyy-mm-dd ------` line. Errors carry their file, line and thread; with
   Detailed log every line names its thread.
 - The crash report adds `Session <name>, <time> after the game started` and the last 50 log lines (kept in a ring of
   64 lines that the crash handler reads without a lock or an allocation). It is also copied to
-  `Crashes\Crash_<session>.txt/.dmp`, the newest 5 sessions.
+  `Crashes\Crash_<session>.txt/.dmp`, the newest 5 sessions with this one (a game the restart host started again keeps
+  its session: its report is `Crash_<session>_2`). Only a report this crash wrote is copied there.
 - Each capture's `About this capture.txt` names the session.
 
 Apex Launcher writes `Play` lines to `ApexLauncher.log` (the session's name, the copy, the save, the pid, then how it

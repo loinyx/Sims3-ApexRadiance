@@ -20,6 +20,8 @@ bool Open(const std::wstring& path, const std::string& header = {}, const std::s
 void Close();
 // Detailed logging: debug lines also go to the file, and every line names its thread.
 void SetVerbose(bool on);
+// A crash report was written: the closing line, if the process still exits through the C runtime, says so
+void Crashed();
 bool Verbose() noexcept;
 // Copies the last `lines` lines logged (64 at most), oldest first, CRLF-separated and NUL-ended, into `out`; returns the
 // bytes copied. No lock and no allocation: for the crash report.

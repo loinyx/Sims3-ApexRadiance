@@ -167,10 +167,11 @@ void OpenLog() {
 }
 
 // Every kHeartbeatMs: memory, frames and the world, so a log that just stops still shows how the session was going.
-// The address space is what ends a TS3 session (a 32-bit game): a warning once it passes kAddressWarnMb.
+// The address space is what ends a TS3 session (a 32-bit game): a warning once less than kAddressHeadroomMb is left (of 4 GB
+// for a large-address-aware game, of 2 GB for one that is not).
 constexpr ULONGLONG kHeartbeatMs = 60000;
-constexpr uint64_t kAddressWarnMb = 3500;
-void Heartbeat() {
+constexpr uint64_t kAddressHeadroomMb = 600;
+void Heartbeat(ULONGLONG elapsedMs) {
     PROCESS_MEMORY_COUNTERS_EX pm{};
     pm.cb = sizeof pm;
     GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pm), sizeof pm);
@@ -181,14 +182,14 @@ void Heartbeat() {
     const std::string line = std::format("[Heartbeat] {} up | address space {} of {} MB | private {} MB, working set {} MB | RAM {} MB free | "
                                          "{:.0f} fps, longest frame {} ms{}",
                                          ApexSession::Duration(ApexSession::UptimeMs()), usedMb, totalMb, pm.PrivateUsage >> 20,
-                                         pm.WorkingSetSize >> 20, mem.ullAvailPhys >> 20, f.frames * 1000.0 / kHeartbeatMs, f.worstMs,
+                                         pm.WorkingSetSize >> 20, mem.ullAvailPhys >> 20, f.frames * 1000.0 / (elapsedMs ? elapsedMs : kHeartbeatMs), f.worstMs,
                                          f.hitches ? std::format(", {} freeze(s) over {} ms (or the game was in the background)", f.hitches, GpuTrace::kHitchMs) : "");
     static bool warned = false;
-    if (usedMb >= kAddressWarnMb && !warned) {
+    if (usedMb + kAddressHeadroomMb >= totalMb && !warned) {
         warned = true;
         LOG_WARNING(line + " | the game is close to its memory limit: a crash or a low-memory save may follow");
     } else {
-        if (usedMb < kAddressWarnMb - 200) warned = false;
+        if (usedMb + kAddressHeadroomMb + 200 < totalMb) warned = false;
         LOG_INFO(line);
     }
 }
@@ -358,6 +359,7 @@ DWORD InitBody() {
 
     // Pump: features' periodic work (deferred reinstalls, lamp scans scheduled off the render thread) and autosave.
     ULONGLONG lastGuardTick = 0, lastHeartbeat = GetTickCount64();
+    (void)GpuTrace::Pace(); // (the first heartbeat counts its own minute, not every frame since the device came)
     while (!Stopping(kPumpIntervalMs)) {
         // each step caught on its own (07/10, players' Runtime Error): one that throws is noted and the pump goes on
         if (ApexGui::GetStartup() == ApexGui::Startup::Running) HookGuard::Try("Pump: features' periodic work", [] { PatchManager::Get().UpdateAll(); });
@@ -375,8 +377,9 @@ DWORD InitBody() {
             CrashReport::Refresh();
             HookGuard::Try("Pump: world watch", [] { WatchWorld(); });
             if (now - lastHeartbeat >= kHeartbeatMs) {
+                const ULONGLONG elapsed = now - lastHeartbeat;
                 lastHeartbeat = now;
-                HookGuard::Try("Pump: heartbeat", [] { Heartbeat(); });
+                HookGuard::Try("Pump: heartbeat", [elapsed] { Heartbeat(elapsed); });
             }
             HookGuard::Try("Pump: crash report feature line", [] {
                 std::string on;

@@ -14,13 +14,12 @@ std::once_flag g_once;
 std::string g_id;
 bool g_fromLauncher = false;
 uint64_t g_startTick = 0;
-uint64_t g_startFileTime = 0;
 
 // A name from outside is used only when it looks like one: letters, digits and dashes, 4 to 40 of them
 bool Valid(const std::wstring& s) {
     if (s.size() < 4 || s.size() > 40) return false;
     for (wchar_t c : s)
-        if (!(iswalnum(c) || c == L'-')) return false;
+        if (!((c >= L'0' && c <= L'9') || (c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z') || c == L'-')) return false; // (ASCII: Narrow keeps one byte)
     return true;
 }
 
@@ -44,9 +43,6 @@ std::wstring FromCommandLine() {
 
 void Init() {
     g_startTick = GetTickCount64();
-    FILETIME ft{};
-    GetSystemTimeAsFileTime(&ft);
-    g_startFileTime = (static_cast<uint64_t>(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
     wchar_t env[64] = {};
     std::wstring given;
     if (GetEnvironmentVariableW(L"APEX_SESSION", env, 64) > 0 && Valid(env)) given = env;
@@ -74,10 +70,6 @@ const std::string& Id() {
 bool FromLauncher() {
     Ensure();
     return g_fromLauncher;
-}
-uint64_t StartedFileTime() {
-    Ensure();
-    return g_startFileTime;
 }
 uint64_t UptimeMs() {
     Ensure();
