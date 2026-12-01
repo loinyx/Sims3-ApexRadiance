@@ -242,10 +242,10 @@ public sealed partial class MainWindow
         host.Children.Add(Facts((T("Size"), FactText(r.Size)), (T("Added"), FactText(Day(Added(m)))), (T("Folder"), place), (T("File"), file), (T("Creator"), creator)));
         if (merge is not null)
         {
-            var notes = new StackPanel { Spacing = 10 };
+            var notes = new StackPanel { Spacing = Design.Space.X3 };
             notes.Children.Add(Note("lightbulb", "ApexAccentBrush", T("The game loads this as one file instead of {0}, so it starts faster. The {0} mods are kept as they were, and you can take any of them out.", merge.Originals.Count)));
             notes.Children.Add(Note("circle-check", "ApexSuccessBrush", T("Checked when it was made, on {0}: everything matches the originals.", Day(merge.Created.ToLocalTime()))));
-            host.Children.Add(PaneCard(notes, new Thickness(14, 12, 14, 13)));
+            host.Children.Add(PaneCard(notes, new Thickness(Design.Space.X4, Design.Space.X3, Design.Space.X4, Design.Space.X3)));
         }
         if (!m.Enabled && !m.Locked && HasItems(r))
             host.Children.Add(Warn(T("Off: saving now removes its items"), T("Lots and Sims that use its objects or outfits lose them the next time you save without it.")));
@@ -411,7 +411,7 @@ public sealed partial class MainWindow
             ToolTipService.SetToolTip(split, T("Split it into its {0} original mods", merge.Originals.Count));
             split.Click += (_, _) => Safe(SplitAsync(r));
             Icon(split);
-            var power = Dims(Design.Parts.IconBoxed("power", m.Enabled ? T("Turn off") : T("Turn on")));
+            var power = Dims(Design.Parts.IconBoxed(m.Enabled ? "power" : "power-off", m.Enabled ? T("Turn off") : T("Turn on"), ink: m.Enabled ? null : Res("ApexAccentBrush"))); // (off: the way back on stands out)
             power.Click += (_, _) => SetMods([r], !r.File.Enabled);
             Icon(power);
         }
