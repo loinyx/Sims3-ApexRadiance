@@ -5,6 +5,7 @@ One page per published version of Apex Radiance (`ApexRadiance.asi`, repository
 GitHub release text in a common layout. Unreleased work is described in the feature pages with the status
 "In development"; it gets a page here only when it is published.
 
+- [4.3.0](4.3.0.md): Apex Launcher 2.5.0 sends Report a problem from the launcher, signed in once with Discord or GitHub, and follows each report in Health.
 - [4.2.2](4.2.2.md): the EA app version started from Apex Launcher no longer opens worlds in edit-in-game mode.
 - [4.2.1](4.2.1.md): Apex Launcher 2.4.1 keeps a merge's originals right in its backup folder instead of folders inside folders.
 - [4.2.0](4.2.0.md): Apex Launcher 2.4.0 with a save's own experience (mod profile, game options, graphics), every backup in one folder outside Mods and merges in two steps.

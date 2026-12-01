@@ -19,6 +19,21 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
+constexpr const char* k430Added[] = {
+    "Apex Launcher: report a problem with your logs and captures in one place",
+    "Apex Launcher: Your reports shows when a developer sees, answers or fixes one",
+    nullptr};
+
+constexpr const char* k430Improved[] = {
+    "Report a problem: Detailed log adds more lines for a hard problem",
+    "Apex Launcher sends the RTX Remix and game logs too, with your names hidden",
+    nullptr};
+
+constexpr const char* k430Fixed[] = {
+    "The S3SS uncompressed textures question shows once, and again after a change",
+    "Apex Launcher: the tray icon comes back after Windows Explorer restarts",
+    nullptr};
+
 constexpr const char* k422Fixed[] = {
     "EA app version: worlds no longer open without a household or with time stopped",
     nullptr};
@@ -940,6 +955,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"4.3.0", "2026-12-01", k430Added, k430Improved, k430Fixed, "Apex Launcher 2.5.0: report a problem without leaving the launcher"},
     {"4.2.2", "2026-12-01", nullptr, nullptr, k422Fixed, "The EA app version always opens your worlds ready to play"},
     {"4.2.1", "2026-11-30", nullptr, nullptr, k421Fixed, "Apex Launcher 2.4.1: merge backups without folders inside folders"},
     {"4.2.0", "2026-11-30", k420Added, k420Improved, k420Fixed, "Apex Launcher 2.4.0: each save with its own experience, and every backup in one place"},
