@@ -59,18 +59,37 @@ public partial class App : Application
 
     static readonly Queue<string> Recent = new();
 
+    // One line in the log for something that happened (no error): "2026-11-30T19:16:02 [Play] session S-..., started, pid 1234"
+    public static void Event(string area, string text) => Append($"{DateTime.Now:s} [{area}] {text}\r\n");
+
+    // The log is kept to kLogBytes: the full one moves to ApexLauncher.1.log (and that one to .2), three files at most
+    const long kLogBytes = 5L << 20;
+    static void Append(string text)
+    {
+        try
+        {
+            Directory.CreateDirectory(LogDir);
+            lock (Recent)
+            {
+                if (File.Exists(LogPath) && new FileInfo(LogPath).Length > kLogBytes)
+                {
+                    var one = Path.ChangeExtension(LogPath, ".1.log");
+                    File.Move(one, Path.ChangeExtension(LogPath, ".2.log"), true);
+                    File.Move(LogPath, one, true);
+                }
+                File.AppendAllText(LogPath, text);
+            }
+        }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+    }
+
     public static void Log(object? e)
     {
         // (an expected dry-run refusal: one line, so the real errors stand out in the log)
         if (e is InvalidOperationException { Message: var dry } && dry.StartsWith("Dry run: ", StringComparison.Ordinal)) e = dry;
         string ctx;
         try { ctx = Context(); } catch (Exception) { ctx = ""; }
-        try
-        {
-            Directory.CreateDirectory(LogDir);
-            lock (Recent) File.AppendAllText(LogPath, $"{DateTime.Now:s} Launcher {Version} {ctx}\r\n{e}\r\n");
-        }
-        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+        Append($"{DateTime.Now:s} Launcher {Version} {ctx}\r\n{e}\r\n");
     }
 
     // for "Copy details": the context and the log's last lines

@@ -281,10 +281,13 @@ public sealed partial class MainWindow
         // (the direct EA app start needs Apex Radiance loaded before the game reads its arguments: the wininet.dll loader
         // the launcher installs loads it that early; another loader may load it too late, and the save would start paused)
         var apexVersion = Scan.Loaders(g.Bin).Contains("wininet.dll", StringComparer.OrdinalIgnoreCase) ? _state?.ApexVersion : null;
-        try { p = await Task.Run(() => Launch.Start(g, save, apexVersion)); }
-        catch (Exception e) { _busy = false; App.Log(e); ExperienceAfter(); await Message(T("The game did not start"), ErrorText(e)); return; }
+        var id = Launch.NewSessionId();
+        App.Event("Play", $"session {id}, {g.Edition} copy, {(save is null ? "no save chosen" : "save " + save)}, Apex Radiance {_state?.ApexVersion ?? "not installed"}");
+        try { p = await Task.Run(() => Launch.Start(g, save, apexVersion, id)); }
+        catch (Exception e) { _busy = false; App.Event("Play", $"session {id} did not start: {e.Message}"); App.Log(e); ExperienceAfter(); await Message(T("The game did not start"), ErrorText(e)); return; }
         _busy = false;
-        var session = _session = new Session(p, Docs);
+        var session = _session = new Session(p, Docs, id);
+        App.Event("Play", $"session {id} started, pid {session.Pid}");
         _running = true;
         if (_settings.HideWhilePlaying) { TrayShow(T("Apex Launcher · The Sims 3 is running")); AppWindow.Hide(); }
         RefreshAll();
@@ -293,6 +296,7 @@ public sealed partial class MainWindow
             _tray?.Show(T("The Sims 3 · {0} · {1} MB", Duration(s.Played), s.MemoryBytes >> 20));
             if (_step == Home && Environment.TickCount64 % 30000 < 5000) BuildHome(); // (the playing time on Home, now and then)
         }));
+        App.Event("Play", $"session {id} ended: {info.End}, exit code 0x{info.ExitCode:X8}, played {info.Played:h\\:mm\\:ss}, memory peak {info.PeakBytes >> 20} MB");
         // (kept for Health's last sessions, and for Mods' "new since last play")
         try { SessionHistory.Add(info); ModViewPrefs.LastPlay = info.Started + info.Played; } catch (Exception e) { App.Log(e); }
         _session = null;

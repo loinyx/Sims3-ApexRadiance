@@ -9,6 +9,12 @@ public static class Launch
 {
     public const int SteamAppId = 47890;
 
+    // The play session's name, shared with Apex Radiance (APEX_SESSION, and -apexSession:<id> on the command line where the
+    // environment does not reach the game: the EA app, a start through the shell). The same name is in Apex Radiance's log,
+    // its crash report and captures, the launcher's log and sessions.json (framework/apex_session.h).
+    public static string NewSessionId() => $"S-{DateTime.Now:yyyyMMdd-HHmmss}-{Random.Shared.Next(0x10000):X4}";
+    static string WithSession(string args, string? session) => session is null ? args : (args + " -apexSession:" + session).TrimStart();
+
     public static string Args(string? save)
     {
         if (save is null) return "";
@@ -24,10 +30,10 @@ public static class Launch
     // save in Edit Town with time stopped, so -apexDirect asks Apex Radiance (4.1.6 and later, apex_main.cpp) to rename it
     // before the game reads it. The EA app rewrites "-worldFile:" as "-worldfile:"" with a quote of its own, so the save
     // goes unquoted and closes with a quote, and comes first so the EA app's -test does not join its name.
-    public static string EaParams(string? save)
+    public static string EaParams(string? save, string? session = null)
     {
         var name = save is null ? null : Args(save)["-worldFile:\"".Length..^1];
-        return name is null ? "-editInGameMode:true -apexDirect" : $"-worldFile:{name}\" -editInGameMode:true -apexDirect";
+        return WithSession(name is null ? "-editInGameMode:true -apexDirect" : $"-worldFile:{name}\" -editInGameMode:true -apexDirect", session);
     }
 
     // the Apex Radiance that renames the switch for -apexDirect: an older one would leave the game in Edit Town
@@ -46,27 +52,29 @@ public static class Launch
 
     // apexVersion: the installed ApexRadiance.asi's; the EA app copy goes through the EA app only with one that can (CanStartDirect),
     // else as before (the EA app then opens the Sims 3 launcher)
-    public static Process Start(Game g, string? save = null, string? apexVersion = null)
+    public static Process Start(Game g, string? save = null, string? apexVersion = null, string? session = null)
     {
         if (Environment.GetEnvironmentVariable("APEX_SETUP_DRY_RUN") == "1") throw new InvalidOperationException("Dry run: the game is not started.");
         if (Elevation.IsUacElevated) throw new SetupException("This window can't start the game. Close it and press Play in Apex Launcher.");
         if (Games.IsRunning()) throw new SetupException("The Sims 3 is already running.");
-        if (g.Edition == Edition.EA && CanStartDirect(apexVersion) && EaContentId(g) is { } id) return StartThroughEaApp(id, save);
-        var psi = new ProcessStartInfo(g.ExePath, Args(save)) { WorkingDirectory = g.Bin, UseShellExecute = false };
+        if (g.Edition == Edition.EA && CanStartDirect(apexVersion) && EaContentId(g) is { } id) return StartThroughEaApp(id, save, session);
+        var args = WithSession(Args(save), session);
+        var psi = new ProcessStartInfo(g.ExePath, args) { WorkingDirectory = g.Bin, UseShellExecute = false };
+        if (session is not null) psi.Environment["APEX_SESSION"] = session;
         // (a Steam copy started by its exe asks Steam to start it otherwise; the app id lets it run in place)
         if (g.Edition == Edition.Steam) psi.Environment["SteamAppId"] = SteamAppId.ToString();
         try { return Process.Start(psi) ?? throw new SetupException("Windows did not start the game. Press Play to try again."); }
         catch (Win32Exception e) when (e.NativeErrorCode == 740) // (the exe asks for administrator: started through the shell)
         {
-            return Process.Start(new ProcessStartInfo(g.ExePath, Args(save)) { WorkingDirectory = g.Bin, UseShellExecute = true })
+            return Process.Start(new ProcessStartInfo(g.ExePath, args) { WorkingDirectory = g.Bin, UseShellExecute = true })
                    ?? throw new SetupException("Windows did not start the game. Press Play to try again.");
         }
     }
 
     // the EA app link, then the game's process once the EA app has started it (it may have to start itself and sign in first)
-    static Process StartThroughEaApp(string contentId, string? save)
+    static Process StartThroughEaApp(string contentId, string? save, string? session)
     {
-        var link = "origin2://game/launch?offerIds=" + Uri.EscapeDataString(contentId) + "&cmdParams=" + Uri.EscapeDataString(EaParams(save));
+        var link = "origin2://game/launch?offerIds=" + Uri.EscapeDataString(contentId) + "&cmdParams=" + Uri.EscapeDataString(EaParams(save, session));
         try { Process.Start(new ProcessStartInfo(link) { UseShellExecute = true }); }
         catch (Win32Exception) { throw new SetupException("The EA app is needed to start this copy of the game. Install or open the EA app, then press Play again."); }
         var until = DateTime.UtcNow.AddMinutes(2);
@@ -80,7 +88,8 @@ public static class Launch
 }
 
 public enum SessionEnd { Normal, LowMemory, Crash }
-public sealed record SessionInfo(DateTime Started, TimeSpan Played, long PeakBytes, SessionEnd End, int ExitCode);
+// Id: the session's name (Launch.NewSessionId; null in sessions.json written before 4.3.0), Pid: the game's first process
+public sealed record SessionInfo(DateTime Started, TimeSpan Played, long PeakBytes, SessionEnd End, int ExitCode, string? Id = null, int Pid = 0);
 
 // One play session: the game process followed until it closes (also when Steam or the restart host starts it again
 // under the same name), its memory sampled, and how it ended worked out from the exit code, the crash files written
@@ -96,10 +105,17 @@ public sealed class Session
     public long PeakBytes { get; private set; }
     public TimeSpan Played => DateTime.Now - Started;
 
+    public string? Id { get; }
+    public int Pid { get; }
+
     Process? _p;
     readonly string? _docs;
-    // docs: the game's Documents folder, where EA's xcpt logs and Apex Radiance's crash report land
-    public Session(Process p, string? docs = null) => (_p, _docs) = (p, docs);
+    // docs: the game's Documents folder, where EA's xcpt logs and Apex Radiance's crash report land; id: the session's name
+    public Session(Process p, string? docs = null, string? id = null)
+    {
+        (_p, _docs, Id) = (p, docs, id);
+        try { Pid = p.Id; } catch (InvalidOperationException) { }
+    }
 
     // samples every interval until the game is gone; progress gets each sample
     public async Task<SessionInfo> WatchAsync(IProgress<Session>? progress = null, TimeSpan? interval = null, CancellationToken ct = default)
@@ -124,7 +140,7 @@ public sealed class Session
             }
             if (_p is null) break;
         }
-        return new SessionInfo(Started, Played, PeakBytes, Classify(exit, PeakBytes, _docs is not null && CrashFileSince(_docs, Started)), exit);
+        return new SessionInfo(Started, Played, PeakBytes, Classify(exit, PeakBytes, _docs is not null && CrashFileSince(_docs, Started, Id)), exit, Id, Pid);
     }
 
     // Apex Radiance's own test runner (tools/ingame_runner, -ApexTestAgent:1) is no restart of the player's game: a session
@@ -166,13 +182,15 @@ public sealed class Session
     }
 
     // a crash the exit code does not show (EA's handler, or a restart that hid it): EA's "xcpt *.txt" or Apex Radiance's
-    // ApexRadiance_Crash.txt/.dmp (framework/crash_report.cpp) written since the session started
-    public static bool CrashFileSince(string docs, DateTime started)
+    // ApexRadiance_Crash.txt/.dmp (framework/crash_report.cpp) written since the session started, or the session's own
+    // Crashes\Crash_<id>.txt
+    public static bool CrashFileSince(string docs, DateTime started, string? id = null)
     {
         bool Newer(string f) => File.GetLastWriteTime(f) >= started;
         try
         {
             var apex = Scan.ApexDir(docs);
+            if (id is not null && File.Exists(Path.Combine(apex, "Crashes", $"Crash_{id}.txt"))) return true;
             return Directory.Exists(docs) && Directory.EnumerateFiles(docs, "xcpt *.txt").Any(Newer)
                    || new[] { "ApexRadiance_Crash.txt", "ApexRadiance_Crash.dmp" }.Select(n => Path.Combine(apex, n)).Any(f => File.Exists(f) && Newer(f));
         }

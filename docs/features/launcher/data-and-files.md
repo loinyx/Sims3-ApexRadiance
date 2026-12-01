@@ -35,8 +35,8 @@ player's when the administrator copy runs) or from `APEX_LAUNCHER_LOCALAPPDATA`.
 | `language.txt` | The chosen language (absent: automatic) | [Languages](languages.md) |
 | `games.txt` | The games the launcher knows | [Components](../installer.md) |
 | `install-folder.txt` | A chosen install folder (absent: the default) | [Self-update](self-update.md) |
-| `ApexLauncher.log` | The launcher's log, errors included | [README](README.md#technical-reference) |
-| `sessions.json` | The last 20 game sessions | [Home and Play](home-and-play.md) |
+| `ApexLauncher.log` | The launcher's log: errors and each play session's start and end. Above 5 MB it moves to `ApexLauncher.1.log` (then `.2.log`) | [README](README.md#technical-reference) |
+| `sessions.json` | The last 20 game sessions, with each session's name and the game's pid | [Bug reports](../bug-reports.md#sessions-and-logs-frameworkapex_sessioncpp-frameworkapex_logcpp-frameworkcrash_reportcpp) |
 | `gallery.json`, `thumbs\` | Albums, favourites, captions, the Home picture, scrapbook looks; picture thumbnails | [Gallery](gallery.md) |
 | `backups.json`, `save-stars.json`, `save-sizes.json` | Automatic backup choices, pictures kept by a clean, save size history | [Saves and backups](saves-and-backups.md) |
 | `mod-notes.json`, `mod-pictures\` | Notes, tags, creator, kinds, page address and picture of each mod | [Mods](mods.md) |

@@ -18,6 +18,32 @@ static class SendLogsTests
         CaptchaTests(check);
         ContractTests(check);
         ReportsTests(check);
+        SessionTests(check);
+    }
+
+    // the session's name: passed to the game, and the logs and crash reports found by it
+    static void SessionTests(Action<bool, string> check)
+    {
+        var id = Launch.NewSessionId();
+        check(System.Text.RegularExpressions.Regex.IsMatch(id, @"^S-\d{8}-\d{6}-[0-9A-F]{4}$"), "session: name shape " + id);
+        check(Launch.EaParams("Pleasantview", id) == "-worldFile:Pleasantview.sims3\" -editInGameMode:true -apexDirect -apexSession:" + id
+              && Launch.EaParams(null) == "-editInGameMode:true -apexDirect", "session: the EA app's parameters carry the name last");
+        var docs = Path.Combine(Path.GetTempPath(), "SessionTest-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            var apex = Path.Combine(docs, "Apex Radiance");
+            Directory.CreateDirectory(Path.Combine(apex, "Logs"));
+            Directory.CreateDirectory(Path.Combine(apex, "Crashes"));
+            File.WriteAllText(Path.Combine(apex, "ApexRadiance_LOG.txt"), "Apex Radiance Log - started 2026-11-30 19:16:02\r\nSession      S-20261130-191602-AB12 (started by Apex Launcher)\r\n---\r\n");
+            File.WriteAllText(Path.Combine(apex, "Logs", "2026-11-29_10-00-00_S-20261129-100000-0001.txt"), "x");
+            check(CrashEvidence.SessionLog(apex, "S-20261130-191602-AB12") == Path.Combine(apex, "ApexRadiance_LOG.txt"), "session: the current log found by its header");
+            check(CrashEvidence.SessionLog(apex, "S-20261129-100000-0001")?.EndsWith("_S-20261129-100000-0001.txt") == true, "session: an earlier log found in Logs");
+            check(CrashEvidence.SessionLog(apex, "S-20200101-000000-FFFF") is null, "session: no log for an unknown name");
+            File.WriteAllText(Path.Combine(apex, "Crashes", "Crash_S-20261129-100000-0001.txt"), "x");
+            check(Session.CrashFileSince(docs, DateTime.Now.AddHours(1), "S-20261129-100000-0001") && !Session.CrashFileSince(docs, DateTime.Now.AddHours(1), "S-20200101-000000-FFFF"),
+                "session: its own crash report counts, whatever its time");
+        }
+        finally { try { Directory.Delete(docs, true); } catch (IOException) { } }
     }
 
     // the game's captures in the zip, and a report's state read from its GitHub issue

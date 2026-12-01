@@ -22,6 +22,12 @@ public static class SendLogs
             try { var f = new FileInfo(path); if (f.Exists) found.Add(new Item(f.FullName, label + "/" + f.Name, f.Length, f.LastWriteTime)); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
+        void Newest(string dir, string label, int count)
+        {
+            if (!Directory.Exists(dir)) return;
+            try { foreach (var f in new DirectoryInfo(dir).EnumerateFiles("*.txt").OrderByDescending(f => f.LastWriteTime).Take(count)) Add(f.FullName, label); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
         void Glob(string dir, string label, params string[] patterns)
         {
             if (!Directory.Exists(dir)) return;
@@ -32,6 +38,9 @@ public static class SendLogs
         // Game: ScriptError, mod error logs and crash reports in the Documents folder
         Glob(docs, "game", "ScriptError_*.xml", "*_Error_*.xml", "xcpt *.txt", "DeviceConfig.log");
         Glob(Scan.ApexDir(docs), "apex", "*.txt", "*.log", "*.toml");
+        // the last sessions' logs and crash reports, each named after its session (apex_log.cpp, crash_report.cpp)
+        Newest(Path.Combine(Scan.ApexDir(docs), "Logs"), "apex/Logs", 3);
+        Newest(Path.Combine(Scan.ApexDir(docs), "Crashes"), "apex/Crashes", 3);
         Add(Scan.SetterFile(docs), "s3ss");
         // Sims 3 Modernization, Apex Radiance, S3SS and the bridge (Game\Bin)
         Glob(bin, "modernization", "ts3native*.log", "ts3native*.ini", "ts3fixes*.log");
@@ -40,6 +49,7 @@ public static class SendLogs
         Glob(bin, "s3ss", "S3SS*.txt", "S3SS*.ini", "Sims3SettingsSetter*.ini", "Sims3SettingsSetter*.log");
         Glob(Path.Combine(bin, ".trex"), "bridge", "*.log", "bridge.conf");
         Add(launcherLog, "launcher");
+        Add(Path.ChangeExtension(launcherLog, ".1.log"), "launcher");
         return found.GroupBy(i => i.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).OrderByDescending(i => i.Written).ToList();
     }
 
@@ -131,7 +141,16 @@ public static class SendLogs
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, $"report-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
-        var manifest = new StringBuilder(header).AppendLine().AppendLine("Included:");
+        var manifest = new StringBuilder(header).AppendLine();
+        // the last play sessions Apex Launcher followed: their names match the logs and crash reports below
+        if (SessionHistory.List().Take(3).ToList() is { Count: > 0 } sessions)
+        {
+            manifest.AppendLine("Last sessions (newest first):");
+            foreach (var s in sessions)
+                manifest.AppendLine($"  {s.Id ?? "(no name)"}: {s.Started:yyyy-MM-dd HH:mm}, played {s.Played:h\\:mm}, ended {s.End}, exit code 0x{s.ExitCode:X8}, memory peak {s.PeakBytes >> 20} MB");
+            manifest.AppendLine();
+        }
+        manifest.AppendLine("Included:");
         foreach (var i in kept)
         {
             try

@@ -10,8 +10,9 @@ namespace ApexSetup;
 //   Windows' event log      Application Error 1000 (the exception code), Application Hang 1002 (the game froze and was
 //                           closed), the graphics driver's events (nvlddmkm, amdkmdag; Display 4101: driver restarted)
 //   the game's crash log    xcpt *.txt (ScriptErrors reads it: the faulting file and who called it)
-//   Apex Radiance           ApexRadiance_Crash.txt (newest crash only) and ApexRadiance_LOG(.old).txt: its errors before the
-//                           end, and the next start's "[Session]" lines on a session that did not close
+//   Apex Radiance           ApexRadiance_Crash.txt (newest crash only) and the session's log (found by the session's name
+//                           in ApexRadiance_LOG(.old).txt or Logs\, else by its start time): its errors, memory warnings and
+//                           last heartbeat before the end, and the next start's "[Session]" lines on a session that did not close
 //   the renderer's logs     rtx-remix\logs\bridge32/bridge64.log, NvRemixBridge_d3d9.log, TS3W_d3d9.log (DXVK): written
 //                           over at each start, so they speak only for the last session
 //   the session record      the launcher's: memory peak, time played
@@ -137,7 +138,7 @@ public static class CrashEvidence
             Renderer(clues, Path.Combine(bin, "NvRemixBridge_d3d9.log"), "RTX Remix log", at, from);
             Renderer(clues, Path.Combine(bin, "TS3W_d3d9.log"), "DXVK log", at, from);
         }
-        ApexLog(clues, docs, at, from);
+        ApexLog(clues, docs, at, from, session?.Id);
         // (Windows writes some events twice, and a driver fault repeats: each clue once)
         return clues.DistinctBy(c => (c.Source, c.Text, string.Join("\u0001", c.Args))).ToList();
     }
@@ -162,9 +163,18 @@ public static class CrashEvidence
     }
 
     // Apex Radiance's log of that session (its errors before the end) and the next start's report on it ("[Session]")
-    static void ApexLog(List<Clue> clues, string docs, DateTime at, DateTime from)
+    static void ApexLog(List<Clue> clues, string docs, DateTime at, DateTime from, string? id = null)
     {
         var dir = Scan.ApexDir(docs);
+        // the session's own log, by its name (Apex Radiance 4.3.0 and later): no guessing by time
+        var own = id is null ? null : SessionLog(dir, id);
+        if (own is not null)
+        {
+            var lines = ReadShared(own);
+            foreach (var l in lines.Where(l => l.Contains("[ERROR]") || l.Contains("[CRITICAL]") || l.Contains("memory limit")).TakeLast(4))
+                clues.Add(new("Apex Radiance log", "{0}", [l.Trim()]));
+            if (lines.LastOrDefault(l => l.Contains("[Heartbeat]")) is { } beat) clues.Add(new("Apex Radiance log", "{0}", [beat.Trim()]));
+        }
         foreach (var name in new[] { "ApexRadiance_LOG.old.txt", "ApexRadiance_LOG.txt" })
         {
             var path = Path.Combine(dir, name);
@@ -175,7 +185,7 @@ public static class CrashEvidence
                 var head = lines.FirstOrDefault() is { } h ? Regex.Match(h, @"started (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)") : Match.Empty;
                 if (!head.Success || !DateTime.TryParse(head.Groups[1].Value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var started)) continue;
                 var written = File.GetLastWriteTime(path);
-                if (Math.Abs((started - from).TotalMinutes) < 3 && written >= at.AddMinutes(-5))
+                if (own is null && Math.Abs((started - from).TotalMinutes) < 3 && written >= at.AddMinutes(-5))
                 {
                     // the session's own log: its errors before the end
                     foreach (var l in lines.Where(l => l.Contains("[ERROR]")).TakeLast(3)) clues.Add(new("Apex Radiance log", "{0}", [l.Trim()]));
@@ -201,6 +211,24 @@ public static class CrashEvidence
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
+    }
+
+    // the log whose header names this session: the current one, the one before, or a copy in Logs\ (<started>_<id>.txt)
+    public static string? SessionLog(string apexDir, string id)
+    {
+        try
+        {
+            var logs = Path.Combine(apexDir, "Logs");
+            if (Directory.Exists(logs) && Directory.EnumerateFiles(logs, $"*_{id}.txt").FirstOrDefault() is { } kept) return kept;
+            foreach (var name in new[] { "ApexRadiance_LOG.txt", "ApexRadiance_LOG.old.txt" })
+            {
+                var path = Path.Combine(apexDir, name);
+                if (File.Exists(path) && ReadShared(path).Take(12).Any(l => l.StartsWith("Session", StringComparison.Ordinal) && l.Split(' ', StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(1) == id))
+                    return path;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return null;
     }
 
     // (one read per file and version: the timeline asks for the same Apex Radiance logs once per session)
