@@ -5,6 +5,8 @@
 #include "apex_log.h"
 #include "memory_patch.h"
 #include <windows.h>
+#include <intrin.h>
+#include <atomic>
 #include <cstring>
 #include <format>
 #include <map>
@@ -13,14 +15,41 @@
 namespace EditModeGuard {
 namespace {
 
-// Replaces the config lookup at the patched calls: cdecl (the caller pops the name and the default), false = not set
-bool __cdecl SwitchOff(const char*, int) { return false; }
+using LookupFn = bool(__cdecl*)(const char* name, int fallback);
+LookupFn g_lookup = nullptr;      // the game's config lookup, set before any call is patched
+std::atomic<int> g_told{0};
+constexpr int kMaxTold = 64;       // (a world load asks once; the log keeps the first 64 answers)
 
-// Every offset where `needle` starts in the readable part of the module
+// Replaces the config lookup at the patched calls: cdecl (the caller pops the name and the default). The answer is 0 in
+// all of EAX (the callers test AL). A call that asks for another name (a wrong match) gets the game's own answer. It also
+// asks the game's store, on the game's own thread, and logs what it held, so the log shows what was changed.
+int __cdecl SwitchOff(const char* name, int fallback) {
+    if (!name || std::strcmp(name, "editInGameMode") != 0) return g_lookup(name, fallback) ? 1 : 0;
+    if (g_told.fetch_add(1) < kMaxTold) {
+        const uintptr_t from = reinterpret_cast<uintptr_t>(_ReturnAddress()) - 5;
+        const bool held = g_lookup(name, fallback);
+        LOG_INFO(std::format("[EditModeGuard] The game asked for editInGameMode at {:#010x}: its config said {}; answered no", from,
+                             held ? "yes" : "no"));
+    }
+    return 0;
+}
+
+// Every offset where `needle` starts in the module, in its committed readable regions only (as MemPatch::ScanPattern: a
+// reserved or no-access page inside the image would fault)
 std::vector<size_t> FindAll(const BYTE* base, size_t size, const BYTE* needle, size_t n) {
     std::vector<size_t> hits;
-    for (size_t i = 0; i + n <= size; ++i)
-        if (base[i] == needle[0] && std::memcmp(base + i, needle, n) == 0) hits.push_back(i);
+    const BYTE* p = base;
+    const BYTE* end = base + size;
+    MEMORY_BASIC_INFORMATION mbi{};
+    while (p < end && VirtualQuery(p, &mbi, sizeof mbi)) {
+        const BYTE* regionEnd = static_cast<const BYTE*>(mbi.BaseAddress) + mbi.RegionSize;
+        if (regionEnd > end) regionEnd = end;
+        const DWORD readable = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+        if (mbi.State == MEM_COMMIT && (mbi.Protect & readable) && !(mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)))
+            for (const BYTE* q = p; q + n <= regionEnd; ++q)
+                if (*q == needle[0] && std::memcmp(q, needle, n) == 0) hits.push_back(static_cast<size_t>(q - base));
+        p = regionEnd;
+    }
     return hits;
 }
 
@@ -61,11 +90,14 @@ void Install(bool apexDirect) {
         return;
     }
     // each use: the first call to the lookup within 16 bytes of the push (some set up registers in between)
+    g_lookup = reinterpret_cast<LookupFn>(lookup);
     int patched = 0, failed = 0;
+    std::string where;
     for (size_t p : pushes) {
         for (size_t c = p + 5; c + 5 <= size && c < p + 21; ++c) {
             if (base[c] != 0xE8 || CallTarget(base + c) != lookup) continue;
             const uintptr_t at = reinterpret_cast<uintptr_t>(base + c);
+            where += std::format("{}{:#010x}", where.empty() ? "" : ", ", at);
             BYTE bytes[5] = {0xE8};
             const int32_t rel = MemPatch::CalculateRelativeOffset(at, reinterpret_cast<uintptr_t>(&SwitchOff));
             std::memcpy(bytes + 1, &rel, 4);
@@ -73,8 +105,8 @@ void Install(bool apexDirect) {
             break;
         }
     }
-    LOG_INFO(std::format("[EditModeGuard] Apex Launcher start: {} of the game's {} editInGameMode lookups now answer no (lookup {:#010x}){}",
-                         patched, pushes.size(), lookup, failed ? std::format(", {} could not be patched", failed) : ""));
+    LOG_INFO(std::format("[EditModeGuard] Apex Launcher start: {} of the game's {} editInGameMode lookups now answer no (lookup {:#010x}; calls {}){}",
+                         patched, pushes.size(), lookup, where, failed ? std::format(", {} could not be patched", failed) : ""));
 }
 
 } // namespace EditModeGuard

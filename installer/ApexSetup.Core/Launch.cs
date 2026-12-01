@@ -28,7 +28,7 @@ public static class Launch
     // own link instead, with the launcher's -editInGameMode:true (it then starts TS3.exe at once, passing every argument on,
     // with no window of its own). The game reads that switch too (any value starting with t or 1 is on) and would open
     // worlds in its edit-in-game mode (no household, time stopped, map icons hidden), so -apexDirect asks Apex Radiance to
-    // make the game's own lookups of it answer no (4.3.0 and later, features/edit_mode_guard.h; 4.1.6 to 4.2.x renamed it
+    // make the game's own lookups of it answer no (4.2.2 and later, features/edit_mode_guard.h; 4.1.6 to 4.2.1 renamed it
     // in the command line only, which the game's config store does not read on the EA app copy). The EA app rewrites "-worldFile:" as "-worldfile:"" with a quote of its own, so the save
     // goes unquoted and closes with a quote, and comes first so the EA app's -test does not join its name.
     public static string EaParams(string? save, string? session = null)
@@ -38,7 +38,7 @@ public static class Launch
     }
 
     // the Apex Radiance that turns the switch off in the game's lookups for -apexDirect: an older one leaves worlds in edit-in-game mode
-    public static bool CanStartDirect(string? apexVersion) => Version.TryParse(apexVersion, out var v) && v >= new Version(4, 3, 0);
+    public static bool CanStartDirect(string? apexVersion) => Version.TryParse(apexVersion, out var v) && v >= new Version(4, 2, 2);
 
     // the game's id for the EA app: the first content id in its installer data (sims3_dd for The Sims 3)
     public static string? EaContentId(Game g)
