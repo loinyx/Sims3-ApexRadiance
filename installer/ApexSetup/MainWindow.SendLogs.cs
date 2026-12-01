@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json.Nodes;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -339,9 +340,13 @@ public sealed partial class MainWindow
         "Recording" => T("Recording"), "Light capture" => T("Light capture"), "Lighting snapshot" => T("Lighting snapshot"), "Session" => T("Capture session"), _ => T("Report"),
     };
 
+    (string Text, int Target, ReportBench.ProblemKind Kind)? _reportDraft;   // what was typed, kept while "Run benchmark first" runs
+
     async Task SendLogsDialog()
     {
         if (_game is not { } g) return;
+        var draft = _reportDraft;
+        _reportDraft = null;
         var (docs, bin) = (Docs, g.Bin);
         var (items, captures) = await Task.Run(() => (SendLogs.Collect(bin, docs, App.LogPath), GameCaptures.List(docs)));
         var crash = SendLogs.RecentCrash(items, DateTime.Now);
@@ -353,6 +358,7 @@ public sealed partial class MainWindow
             if (ticked.Sum(t => t.Size) + c.Size <= 16L * 1024 * 1024) ticked.Add(c);
         var culprit = await Task.Run(() => SendLogs.Culprit(items, DateTime.Now));
         var target = culprit switch { "apex" => 1, "modernization" => 2, _ => 0 }; // 0 not sure, 1 Apex Radiance, 2 Sims 3 Modernization
+        if (draft is { } dr) target = dr.Target;
         var provider = "discord";
 
         // (option C: what happened and where it goes on top, then one card of everything that goes, the captures first)
@@ -369,7 +375,29 @@ public sealed partial class MainWindow
 
         var what = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = Design.Space.X16, PlaceholderText = T("Optional. For example: the kitchen goes dark when I turn on the ceiling lamp") };
         AutomationProperties.SetName(what, T("What happened?"));
+        if (draft is { } dr2) what.Text = dr2.Text;
         form.Children.Add(Part(Design.Parts.Heading(T("What happened?")), what));
+
+        // the kind of problem only decides about the benchmark: a performance report offers one, and attaches the last by default
+        var ptype = draft?.Kind ?? ReportBench.ProblemKind.NotSure;
+        var last = ReportBench.Find(_settings.LastBenchPath);
+        var benchTool = ReportBench.BenchTool(ModernizationTools.Sources(bin));
+        var runBench = false;
+        var attach = new CheckBox { MinWidth = 0, IsChecked = ReportBench.AttachByDefault(ptype, last is not null), Visibility = last is null ? Visibility.Collapsed : Visibility.Visible };
+        if (last is not null) attach.Content = T("Attach my last benchmark result ({0}, FPS {1})", last.Started.ToLocalTime().ToString("d", LangCulture()), Num(last.FpsAvg));
+        var runFirst = Button(T("Run benchmark first"), () => { runBench = true; _dialog?.Hide(); });
+        if (benchTool is not null)
+        {
+            var why = ModernizationTools.WhyNot(benchTool, ToolBusy, Games.IsRunning(), ModernizationTools.ReadLock(bin).State);
+            runFirst.IsEnabled = why is null && !ToolBusy;
+            if (why is not null) ToolTipService.SetToolTip(runFirst, T(why));
+        }
+        runFirst.HorizontalAlignment = HorizontalAlignment.Left;
+        void Kinds() => runFirst.Visibility = ReportBench.OfferRun(ptype, benchTool is not null) ? Visibility.Visible : Visibility.Collapsed;
+        Kinds();
+        var kindSeg = new Design.Segmented([(null, T("Not sure")), (null, T("Crash or error")), (null, T("Stutter or slow")), (null, T("Looks wrong"))], (int)ptype,
+            n => { ptype = (ReportBench.ProblemKind)n; attach.IsChecked = ReportBench.AttachByDefault(ptype, last is not null); Kinds(); });
+        form.Children.Add(Part(Design.Parts.Heading(T("What kind of problem?")), kindSeg, attach, runFirst));
 
         var seg = new Design.Segmented([(null, T("Not sure")), (null, "Apex Radiance"), (null, "Sims 3 Modernization")], target, n => target = n);
         form.Children.Add(Part(Design.Parts.Heading(T("Send to")), seg, Note(culprit is not null ? T("The crash happened inside {0}", ReportTarget(culprit)) : T("Apex Radiance gets it and passes it on when it belongs to another mod"))));
@@ -564,8 +592,11 @@ public sealed partial class MainWindow
                 var report = info + (target == 0 ? "\nThe player was not sure which mod this is about." : "") + (what.Text.Trim().Length > 0 ? "\n\n## What happened\n\n" + what.Text.Trim() : "")
                     + (ticked.Count > 0 ? "\n\n## Captures\n\n" + string.Join("\n", ticked.OrderByDescending(c => c.When).Select(c => $"- {(c.Title.Length > 0 ? c.Title : c.Kind)} ({c.Kind})")) : "");
                 var picked = ticked.OrderByDescending(c => c.When).ToList();
-                zip = await Task.Run(() => SendLogs.Zip(Path.Combine(docs, "ApexReports"), kept, dropped, info, picked));
-                var (r, why) = await Deliver(session, provider, targetKey, SendLogs.Scrub(title), SendLogs.Scrub(report) + "\n", zip, statusText, check, s => session = s, cts.Token);
+                var attached = attach.IsChecked == true ? last : null;      // (the result file goes in the zip, its summary in the request)
+                IReadOnlyList<SendLogs.Item> extra = ReportBench.ZipItem(attached) is { } bi ? [bi] : [];
+                JsonNode? bench = attached is null ? null : ReportBench.Payload(await File.ReadAllTextAsync(attached.Path));
+                zip = await Task.Run(() => SendLogs.Zip(Path.Combine(docs, "ApexReports"), kept, dropped, info, picked, extra));
+                var (r, why) = await Deliver(session, provider, targetKey, SendLogs.Scrub(title), SendLogs.Scrub(report) + "\n", zip, bench, statusText, check, s => session = s, cts.Token);
                 if (r is { } done)
                 {
                     stage = 2;
@@ -640,6 +671,14 @@ public sealed partial class MainWindow
 
         var result = await ShowDialog(d);
         cts?.Cancel();
+        if (runBench && benchTool is not null)
+        {
+            _reportDraft = (what.Text, target, ptype);
+            if (_step != HealthScreen) Show(HealthScreen);   // (its tools row shows the progress and Cancel)
+            await RunToolAsync(benchTool);
+            await SendLogsDialog();
+            return;
+        }
         if (howTo) { if (_step != HealthScreen) Show(HealthScreen); HealthGo(ReportsHelpPage); return; }
         if (stage == 2)
         {
@@ -664,7 +703,7 @@ public sealed partial class MainWindow
     }
 
     // signs in if needed (in the browser, waiting here), then sends; the human check opens inside the same dialog
-    async Task<(ReportDone? Done, string? Why)> Deliver(RelaySession? session, string provider, string target, string title, string body, string zip,
+    async Task<(ReportDone? Done, string? Why)> Deliver(RelaySession? session, string provider, string target, string title, string body, string zip, JsonNode? bench,
         TextBlock status, Border check, Action<RelaySession> signedIn, CancellationToken ct)
     {
         var relay = Relay;
@@ -684,7 +723,7 @@ public sealed partial class MainWindow
             signedIn(session);
         }
         status.Text = T("Sending {0}", ModRow.SizeText(new FileInfo(zip).Length));
-        var sent = await Captcha.Send(relay, new InlineCaptcha(check, status, relay.BaseUrl), session.Token, target, title, body, zip, ct);
+        var sent = await Captcha.Send(relay, new InlineCaptcha(check, status, relay.BaseUrl), session.Token, target, title, body, zip, ct, bench);
         if (sent.Error == RelayError.LoginExpired) RelaySessionStore.Clear();
         return sent.Ok ? (sent.Value!, null) : (null, Msg(sent));
     }

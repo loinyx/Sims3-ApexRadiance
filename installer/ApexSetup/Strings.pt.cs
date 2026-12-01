@@ -2387,5 +2387,12 @@ public static partial class Strings
         ["Hitch max"] = "Travada máxima",
         ["Long freezes"] = "Congelamentos longos",
         ["Wait until it finishes, or cancel it in Health."] = "Espere terminar ou cancele em Saúde.",
+        // Report a problem: the benchmark
+        ["What kind of problem?"] = "Que tipo de problema?",
+        ["Crash or error"] = "Travamento ou erro",
+        ["Stutter or slow"] = "Travadas ou lentidão",
+        ["Looks wrong"] = "Visual errado",
+        ["Attach my last benchmark result ({0}, FPS {1})"] = "Anexar meu último resultado do benchmark ({0}, FPS {1})",
+        ["Run benchmark first"] = "Executar o benchmark primeiro",
     };
 }

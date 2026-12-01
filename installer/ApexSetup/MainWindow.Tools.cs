@@ -98,7 +98,10 @@ public sealed partial class MainWindow
         return Glass(stack);
     }
 
-    async void RunTool(Tool tool)
+    async void RunTool(Tool tool) => await RunToolAsync(tool);
+
+    // also the report's "Run benchmark first": the same run, then the caller goes on
+    async Task RunToolAsync(Tool tool)
     {
         if (ToolBusy || _game is not { } g) return;
         if (WhyNot(tool, false, Games.IsRunning(), ReadLock(g.Bin).State) is { } why) { await Message(T(why), ""); return; }
@@ -126,6 +129,7 @@ public sealed partial class MainWindow
         {
             _settings.LastToolRunAt = DateTime.UtcNow;
             var arm = res.Arms.FirstOrDefault(a => a.Name == "on") ?? res.Arms.FirstOrDefault();
+            if (tool.ResultKind == BenchKind) _settings.LastBenchPath = run.ResultPath;
             _settings.LastToolRunText = tool.Title + (arm is null ? "" : ": " + T("{0} FPS average", Num(arm.FpsAvg)));
             _settings.Save();
         }

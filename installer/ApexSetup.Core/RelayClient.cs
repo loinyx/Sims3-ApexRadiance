@@ -129,10 +129,10 @@ public sealed class RelayClient(HttpClient http, string baseUrl)
     public Func<TimeSpan, Task> RetryDelay { get; set; } = t => Task.Delay(t);
 
     // create the report, PUT the zip with exactly the headers the relay signed, complete it. A 429 is never retried here: each one is a strike.
-    public Task<RelayResult<ReportDone>> Send(string token, string target, string title, string body, string zip, CancellationToken ct = default, string? captchaToken = null) => Guard(async () =>
+    public Task<RelayResult<ReportDone>> Send(string token, string target, string title, string body, string zip, CancellationToken ct = default, string? captchaToken = null, JsonNode? bench = null) => Guard(async () =>
     {
         var size = new FileInfo(zip).Length;
-        var (c, j) = await Call(http, Req(HttpMethod.Post, "/v1/reports", new JsonObject { ["target"] = target, ["title"] = title, ["body"] = body, ["size_bytes"] = size, ["sha256"] = Sha256(zip) }.With(captchaToken), token), ct);
+        var (c, j) = await Call(http, Req(HttpMethod.Post, "/v1/reports", new JsonObject { ["target"] = target, ["title"] = title, ["body"] = body, ["size_bytes"] = size, ["sha256"] = Sha256(zip) }.With(captchaToken).WithBench(bench), token), ct);
         if (Fail<ReportDone>(c, j) is { } f) return f;
         if (j?["report_id"]?.GetValue<string>() is not { } id || j["upload_url"]?.GetValue<string>() is not { } up) return new(default, RelayError.Other, Detail: "bad reports answer");
         var duplicate = j["duplicate"] is JsonValue dv && dv.TryGetValue<bool>(out var dup) && dup;
@@ -221,6 +221,7 @@ public static class RelayText
 
 static class JsonExt
 {
+    public static System.Text.Json.Nodes.JsonObject WithBench(this System.Text.Json.Nodes.JsonObject o, JsonNode? bench) { if (bench is not null) o["bench"] = bench.DeepClone(); return o; }
     public static System.Text.Json.Nodes.JsonObject With(this System.Text.Json.Nodes.JsonObject o, string? captcha) { if (captcha is not null) o["captcha_token"] = captcha; return o; }
 }
 
@@ -247,15 +248,15 @@ public static class Captcha
     }
 
     // Send; on 428 solve and retry once; on captcha_failed one more try, then give up. Cancel and a missing runtime end it (the zip stays).
-    public static async Task<RelayResult<ReportDone>> Send(RelayClient relay, ICaptcha captcha, string session, string target, string title, string body, string zip, CancellationToken ct = default)
+    public static async Task<RelayResult<ReportDone>> Send(RelayClient relay, ICaptcha captcha, string session, string target, string title, string body, string zip, CancellationToken ct = default, JsonNode? bench = null)
     {
-        var r = await relay.Send(session, target, title, body, zip, ct);
+        var r = await relay.Send(session, target, title, body, zip, ct, null, bench);
         for (var attempt = 0; attempt < 2 && r.Error is RelayError.CaptchaRequired or RelayError.CaptchaFailed; attempt++)
         {
             var o = await captcha.Solve(relay.BaseUrl + "/v1/captcha", attempt > 0, ct);
             if (o.Unavailable) return new(default, RelayError.CaptchaUnavailable);
             if (o.Token is null) return new(default, RelayError.Cancelled);
-            r = await relay.Send(session, target, title, body, zip, ct, o.Token);
+            r = await relay.Send(session, target, title, body, zip, ct, o.Token, bench);
         }
         return r;
     }

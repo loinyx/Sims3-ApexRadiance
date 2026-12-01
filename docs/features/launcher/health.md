@@ -137,9 +137,19 @@ too. The launcher knows no tool by name: a row shows the manifest's title, descr
 - **Adding a tool (Apex Radiance).** Add an entry to `apex.tools.json` and a runner that follows the protocol. A
   measurement that should join the Sims 3 Modernization benchmark is a collector: `Game\Bin\<name>.benchcollector.json`,
   which its benchmark runner calls during the run; its numbers come back as `metrics`.
-- The last passed run is kept in `settings.json` (`LastToolRunAt`, `LastToolRunText`) and shown as *Last run*. The
-  launcher's own *Send logs* dialog is not part of this page; the benchmark's `Bindaptdiag-bench*` files are the ones
-  a log collection picks up.
+- The last passed run is kept in `settings.json` (`LastToolRunAt`, `LastToolRunText`) and shown as *Last run*; the result
+  file of the last passed benchmark is `LastBenchPath`.
+- **A report can carry the benchmark.** In *Report a problem*, *What kind of problem?* (Not sure, Crash or error, Stutter
+  or slow, Looks wrong) only steers the benchmark; it is not sent. When a last benchmark result exists, *Attach my last
+  benchmark result (date, FPS average)* is shown: ticked by default for *Stutter or slow*, unticked for the others, and the
+  player can change it. For *Stutter or slow*, when the Sims 3 Modernization tools offer a `bench-v1` tool, *Run benchmark
+  first* closes the dialog, opens Health, runs that tool exactly as its *Run* does (same lock and game-running rules,
+  progress and Cancel there), then reopens the report with what was typed and the new result attached. Attached, the result
+  JSON goes into the report zip as `benchmark/<file>` (scrubbed like the logs, outside the 24 MB list) and the create
+  request gets the optional `bench`: `{"started","version","mode":"quick|compare","noise","arms":[{"name","fps_avg",
+  "fps_p1","hitch_p99_ms","hitch_max_ms","over_1000"}]}`. Only fields the result has are sent; `mode` is the result's
+  `mode` or compare for two arms; `noise` is the result's `noise` (default false). Unticked, nothing of it is sent.
+  Source: [`ReportBench.cs`](../../../installer/ApexSetup.Core/ReportBench.cs).
 
 ## Limitations
 

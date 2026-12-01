@@ -24,6 +24,7 @@ public sealed class LauncherSettings
     public DateTime? SessionDismissed { get; set; }      // the start of the last session whose "closed on its own" note was closed on Home
     public string RelayUrl { get; set; } = "";            // the Send logs relay; empty = RelayClient.DefaultBaseUrl
     public DateTime? LastToolRunAt { get; set; }          // the last Modernization tool run that passed (Health's tools card)
+    public string? LastBenchPath { get; set; }            // the result JSON of the last passed benchmark (a report can attach it)
     public string? LastToolRunText { get; set; }          // and what it said, as shown ("Benchmark: 61 FPS average")
     public bool NavCompact { get; set; }                  // the side pane kept to its icons (the toggle at its top)
 

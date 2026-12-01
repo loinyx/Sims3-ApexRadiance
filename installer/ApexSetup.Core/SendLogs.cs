@@ -125,13 +125,13 @@ public static class SendLogs
     static readonly string[] TextKinds = [".txt", ".log", ".csv", ".toml", ".ini", ".xml", ".json", ".md"];
 
     // the captures the player ticked go in whole, under captures/<folder>; their text files are scrubbed like the logs
-    public static string Zip(string dir, List<Item> kept, List<Item> dropped, string header, IReadOnlyList<GameCapture> captures)
+    public static string Zip(string dir, List<Item> kept, List<Item> dropped, string header, IReadOnlyList<GameCapture> captures, IReadOnlyList<Item>? extra = null)
     {
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, $"report-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
         var manifest = new StringBuilder(header).AppendLine().AppendLine("Included:");
-        foreach (var i in kept)
+        foreach (var i in kept.Concat(extra ?? []))   // (extra: files outside the cap, such as the benchmark result)
         {
             try
             {
