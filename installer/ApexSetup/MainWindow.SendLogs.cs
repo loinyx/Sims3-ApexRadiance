@@ -886,9 +886,9 @@ public sealed partial class MainWindow
         // (the help, then the report again as it was)
         if (howTo)
         {
-            var (again, kept) = (what.Text, ticked.Select(c => c.Dir).ToHashSet(StringComparer.OrdinalIgnoreCase));
+            var (again, keep) = (what.Text, ticked.Select(c => c.Dir).ToHashSet(StringComparer.OrdinalIgnoreCase));
             try { await ReportsHelp(); } catch (Exception e) { App.Log(e); }
-            await SendLogsDialog(again, kept);
+            await SendLogsDialog(again, keep);
             return;
         }
         if (stage == 2)
