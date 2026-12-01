@@ -186,6 +186,7 @@ const I18n::Pair kPairs[] = {
     {"Apex Launcher: Add mods leads a merge's details, beside Split, on/off and delete", "Apex Launcher: a Modok hozzáadása az egyesítés részleteinek élén áll, a Szétválasztás, be/ki és törlés mellett"},
     {"Apex Launcher: Esc goes back from a mod inside a merge, and the keyboard stays in place", "Apex Launcher: az Esc visszalép az egyesítésen belüli modból, és a billentyűzet a helyén marad"},
     {"Apex Launcher: a long merge's list of mods scrolls to its last mod", "Apex Launcher: egy hosszú egyesítés modlistája az utolsó modig görgethető"},
+    {"Apex Launcher: a desktop shortcut you deleted is no longer made again at every start", "Apex Launcher: a törölt asztali parancsikon már nem jön létre újra minden indításkor"},
     {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher: az egyesítés eredeti modjai közvetlenül a biztonsági mentés mappájában vannak"},
     {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1: egyesítések mentései egymásba ágyazott mappák nélkül"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher: minden mentésnek lehet saját modprofilja, játékbeállítása és grafikája"},

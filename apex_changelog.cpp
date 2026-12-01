@@ -26,6 +26,7 @@ constexpr const char* k423Improved[] = {
 
 constexpr const char* k423Fixed[] = {
     "Apex Launcher: a long merge's list of mods scrolls to its last mod",
+    "Apex Launcher: a desktop shortcut you deleted is no longer made again at every start",
     nullptr};
 
 constexpr const char* k422Fixed[] = {

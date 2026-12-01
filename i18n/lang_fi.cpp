@@ -187,6 +187,7 @@ const I18n::Pair kPairs[] = {
     {"Apex Launcher: Add mods leads a merge's details, beside Split, on/off and delete", "Apex Launcher: Lisää modeja on ensimmäisenä yhdistämisen tiedoissa, Jaa-, päälle/pois- ja poista-painikkeen vieressä"},
     {"Apex Launcher: Esc goes back from a mod inside a merge, and the keyboard stays in place", "Apex Launcher: Esc palaa yhdistämisen sisällä olevasta modista, ja näppäimistö pysyy paikallaan"},
     {"Apex Launcher: a long merge's list of mods scrolls to its last mod", "Apex Launcher: pitkän yhdistämisen modiluettelo vierii viimeiseen modiin asti"},
+    {"Apex Launcher: a desktop shortcut you deleted is no longer made again at every start", "Apex Launcher: poistamaasi työpöydän pikakuvaketta ei enää luoda uudelleen joka käynnistyksessä"},
     {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher: yhdistämisen alkuperäiset modit ovat suoraan sen varmuuskopiokansiossa"},
     {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1: yhdistämisten varmuuskopiot ilman kansioita kansioissa"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher: jokaisella tallennuksella voi olla oma modiprofiili, pelin asetukset ja grafiikka"},

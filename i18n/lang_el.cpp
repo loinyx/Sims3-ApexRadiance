@@ -187,6 +187,7 @@ const I18n::Pair kPairs[] = {
     {"Apex Launcher: Add mods leads a merge's details, beside Split, on/off and delete", "Apex Launcher: Η Προσθήκη mods μπαίνει πρώτη στις λεπτομέρειες μιας συγχώνευσης, δίπλα στα Διαχωρισμός, ενεργό και διαγραφή"},
     {"Apex Launcher: Esc goes back from a mod inside a merge, and the keyboard stays in place", "Apex Launcher: Το Esc επιστρέφει από ένα mod μέσα σε συγχώνευση και το πληκτρολόγιο μένει στη θέση του"},
     {"Apex Launcher: a long merge's list of mods scrolls to its last mod", "Apex Launcher: η λίστα mods μιας μεγάλης συγχώνευσης κυλά ως το τελευταίο mod"},
+    {"Apex Launcher: a desktop shortcut you deleted is no longer made again at every start", "Apex Launcher: μια συντόμευση επιφάνειας εργασίας που διαγράψατε δεν δημιουργείται ξανά σε κάθε εκκίνηση"},
     {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher: τα αρχικά mods μιας συγχώνευσης βρίσκονται απευθείας στον φάκελο αντιγράφου της"},
     {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1: αντίγραφα συγχωνεύσεων χωρίς φακέλους μέσα σε φακέλους"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher: κάθε αποθήκευση μπορεί να έχει δικό της προφίλ mods, επιλογές παιχνιδιού και γραφικά"},

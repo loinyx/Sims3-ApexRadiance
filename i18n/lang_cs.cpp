@@ -187,6 +187,7 @@ const I18n::Pair kPairs[] = {
     {"Apex Launcher: Add mods leads a merge's details, beside Split, on/off and delete", "Apex Launcher: Přidat mody je první v podrobnostech sloučení, vedle Rozdělit, zapnutí a smazání"},
     {"Apex Launcher: Esc goes back from a mod inside a merge, and the keyboard stays in place", "Apex Launcher: Esc se vrátí z modu uvnitř sloučení a klávesnice zůstane na místě"},
     {"Apex Launcher: a long merge's list of mods scrolls to its last mod", "Apex Launcher: seznam modů dlouhého sloučení se posune až k poslednímu modu"},
+    {"Apex Launcher: a desktop shortcut you deleted is no longer made again at every start", "Apex Launcher: zástupce na ploše, kterého jste smazali, se už při každém spuštění znovu nevytváří"},
     {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher: původní mody sloučení leží přímo v jeho složce zálohy"},
     {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1: zálohy sloučení bez složek ve složkách"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher: každá uložená hra může mít vlastní profil modů, možnosti hry a grafiku"},

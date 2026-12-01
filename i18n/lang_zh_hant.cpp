@@ -187,6 +187,7 @@ const I18n::Pair kPairs[] = {
     {"Apex Launcher: Add mods leads a merge's details, beside Split, on/off and delete", "Apex Launcher：合併詳細資料中「新增模組」排在最前，旁邊是拆分、開/關和刪除"},
     {"Apex Launcher: Esc goes back from a mod inside a merge, and the keyboard stays in place", "Apex Launcher：按 Esc 可從合併內的模組返回，鍵盤焦點保持不變"},
     {"Apex Launcher: a long merge's list of mods scrolls to its last mod", "Apex Launcher：較長合併的模組清單可以捲動到最後一個模組"},
+    {"Apex Launcher: a desktop shortcut you deleted is no longer made again at every start", "Apex Launcher：你刪除的桌面捷徑不會再在每次啟動時重新建立"},
     {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher：合併的原始模組直接放在它的備份資料夾中"},
     {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1：合併備份不再層層巢狀資料夾"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher：每個存檔可以有自己的模組設定檔、遊戲選項和畫面"},

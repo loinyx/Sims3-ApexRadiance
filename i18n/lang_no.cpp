@@ -187,6 +187,7 @@ const I18n::Pair kPairs[] = {
     {"Apex Launcher: Add mods leads a merge's details, beside Split, on/off and delete", "Apex Launcher: Legg til mods står først i detaljene for en sammenslåing, ved siden av Del opp, av/på og slett"},
     {"Apex Launcher: Esc goes back from a mod inside a merge, and the keyboard stays in place", "Apex Launcher: Esc går tilbake fra en mod i en sammenslåing, og tastaturet blir på plass"},
     {"Apex Launcher: a long merge's list of mods scrolls to its last mod", "Apex Launcher: modlisten i en lang sammenslåing ruller helt ned til den siste moden"},
+    {"Apex Launcher: a desktop shortcut you deleted is no longer made again at every start", "Apex Launcher: en skrivebordssnarvei du har slettet, lages ikke lenger på nytt ved hver start"},
     {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher: originalmodene i en sammenslåing ligger rett i dens sikkerhetskopimappe"},
     {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1: sikkerhetskopier av sammenslåinger uten mapper i mapper"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher: hver lagring kan ha sin egen modprofil, egne spillinnstillinger og grafikk"},

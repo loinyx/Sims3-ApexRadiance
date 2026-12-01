@@ -186,6 +186,7 @@ const I18n::Pair kPairs[] = {
     {"Apex Launcher: Add mods leads a merge's details, beside Split, on/off and delete", "Apex Launcher: 結合の詳細で「Mod を追加」が先頭に並び、分割・オン/オフ・削除がその隣に"},
     {"Apex Launcher: Esc goes back from a mod inside a merge, and the keyboard stays in place", "Apex Launcher: Esc で結合内の Mod から戻り、キーボードの位置もそのまま"},
     {"Apex Launcher: a long merge's list of mods scrolls to its last mod", "Apex Launcher: 長い結合の Mod 一覧が最後の Mod までスクロールします"},
+    {"Apex Launcher: a desktop shortcut you deleted is no longer made again at every start", "Apex Launcher: 削除したデスクトップのショートカットが起動のたびに作り直されなくなりました"},
     {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher: 結合の元の Mod はバックアップフォルダーの直下に置かれます"},
     {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1: 結合のバックアップでフォルダーが入れ子になりません"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher: セーブごとに Mod プロファイル、ゲームのオプション、グラフィックを持てます"},
