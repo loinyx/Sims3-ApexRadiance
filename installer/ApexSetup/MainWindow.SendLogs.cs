@@ -286,56 +286,94 @@ public sealed partial class MainWindow
 
     // ---------- how reports work ----------
 
-    // everything the feature does, said plainly: what to save in the game, what the launcher sends and from where, where it goes
+    // everything the feature does, said plainly: three steps in big type, then quiet lists of what to save in the game,
+    // what the launcher sends and where it goes (no cards: the page reads as text, the steps numbered in the theme's gradient)
     void HealthReportsHelp(StackPanel body)
     {
-        HealthHead(body, T("How reports work"), T("What you can save in the game, what the launcher sends and where it goes"));
-        StackPanel Part(string title, string? line, UIElement? rows = null, string? after = null)
+        HealthHead(body, T("How reports work"), T("Save what goes wrong in the game, send it from here, and a developer sees what you saw"));
+
+        var steps = new Grid { ColumnSpacing = Design.Space.X10 };
+        (string Title, string Text)[] three =
+        [
+            (T("Save it in the game"), T("Apex Radiance menu, then Report a problem. Give the capture a title.")),
+            (T("Send it from here"), T("Health, then Send report. Your logs go with it, names hidden.")),
+            (T("Follow it"), T("Health shows when a developer sees it, answers or fixes it.")),
+        ];
+        for (var i = 0; i < three.Length; i++)
         {
-            var p = new StackPanel { Spacing = Design.Space.SectionToBody };
-            p.Children.Add(new TextBlock { Text = title, FontSize = Design.TextSize.Lead, FontWeight = FontWeights.SemiBold });
-            if (line is not null) { var m = PageSub(line); m.TextWrapping = TextWrapping.Wrap; p.Children.Add(m); }
-            if (rows is not null) p.Children.Add(rows);
+            steps.ColumnDefinitions.Add(new ColumnDefinition());
+            var s = new StackPanel { Spacing = Design.Space.X2 };
+            s.Children.Add(new TextBlock { Text = (i + 1).ToString("00"), FontSize = Design.TextSize.Title1, FontWeight = FontWeights.SemiBold, Foreground = Design.DesignSystem.MainBrush });
+            s.Children.Add(new TextBlock { Text = three[i].Title, FontSize = Design.TextSize.Lead, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            s.Children.Add(new TextBlock { Text = three[i].Text, FontSize = Design.TextSize.Body, Foreground = Res("ApexSoftTextBrush"), TextWrapping = TextWrapping.Wrap });
+            Grid.SetColumn(s, i);
+            steps.Children.Add(s);
+        }
+        body.Children.Add(steps);
+
+        // a section: a small label, its items in two columns (an icon tile, the name, one line), and a note under them
+        StackPanel Part(string label, (string Icon, string Title, string Text)[] items, string? after = null)
+        {
+            var p = new StackPanel { Spacing = Design.Space.X5 };
+            p.Children.Add(new TextBlock { Text = label.ToUpper(LangCulture()), FontSize = Design.TextSize.Caption, FontWeight = FontWeights.SemiBold, CharacterSpacing = 60, Foreground = Res("ApexMutedBrush") });
+            var g = new Grid { ColumnSpacing = Design.Space.X12, RowSpacing = Design.Space.X5 };
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            for (var i = 0; i < items.Length; i++)
+            {
+                if (i % 2 == 0) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var row = new Grid { ColumnSpacing = Design.Space.IconToText };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition());
+                var tile = RowIcon(items[i].Icon);
+                tile.VerticalAlignment = VerticalAlignment.Top;
+                row.Children.Add(tile);
+                var words = new StackPanel { Spacing = Design.Space.TitleToSub, VerticalAlignment = VerticalAlignment.Center };
+                words.Children.Add(new TextBlock { Text = items[i].Title, FontSize = Design.TextSize.Body, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+                words.Children.Add(new TextBlock { Text = items[i].Text, FontSize = Design.TextSize.Small, Foreground = Res("ApexMutedBrush"), TextWrapping = TextWrapping.Wrap });
+                Grid.SetColumn(words, 1);
+                row.Children.Add(words);
+                Grid.SetRow(row, i / 2);
+                Grid.SetColumn(row, i % 2);
+                g.Children.Add(row);
+            }
+            p.Children.Add(g);
             if (after is not null) { var m = Muted(after); m.TextWrapping = TextWrapping.Wrap; p.Children.Add(m); }
             return p;
         }
-        UIElement L(string icon, string title, string text) => Line(RowIcon(icon), title, text, null);
 
-        body.Children.Add(Part(T("Save what goes wrong, in the game"),
-            T("In the game, open the Apex Radiance menu, then Report a problem. Each capture is a folder of its own: give it a title and you will find it in the report."),
-            Rows([
-                L("film", T("Recording"), T("A few seconds of what the lighting does while it goes wrong. Start it, make the problem happen, stop it.")),
-                L("lightbulb", T("Light capture"), T("Everything about the light at one spot. Close the menu, point at the spot and press its key.")),
-                L("sun", T("Lighting snapshot"), T("What every light in the lot decided, at once.")),
-                L("file-text", T("Report"), T("Only the log, the settings and the crash file, for problems that are not about light.")),
-                L("layers", T("Capture session"), T("Several captures in one folder, while you try the same thing a few times.")),
-            ]),
+        body.Children.Add(Part(T("What you can save"),
+            [
+                ("film", T("Recording"), T("A few seconds of what the lighting does while it goes wrong. Start it, make the problem happen, stop it.")),
+                ("lightbulb", T("Light capture"), T("Everything about the light at one spot. Close the menu, point at the spot and press its key.")),
+                ("sun", T("Lighting snapshot"), T("What every light in the lot decided, at once.")),
+                ("file-text", T("Report"), T("Only the log, the settings and the crash file, for problems that are not about light.")),
+                ("layers", T("Capture session"), T("Several captures in one folder, while you try the same thing a few times.")),
+            ],
             T("Recording, Light capture and Lighting snapshot need Night Lights on. Each capture can include a screenshot of what you saw. Their keys are on that page and in Settings › Shortcuts.")));
 
         body.Children.Add(Part(T("What the launcher sends"),
-            T("Only files that help find the problem, read from where each program writes them."),
-            Rows([
-                L("gamepad-2", "The Sims 3", T("ScriptError and crash files (xcpt) from the game's Documents folder")),
-                L("sparkles", "Apex Radiance", T("Its log, settings and crash file, DeviceConfig.log, and the RTX Remix bridge and DXVK logs from Game › Bin")),
-                L("monitor", "RTX Remix", T("Its bridge and renderer logs and settings (rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)")),
-                L("folder-open", "Game › Bin", T("Every other log there, such as Sims3Performance.log")),
-                L("wrench", "Sims 3 Modernization", T("Its logs and settings (ts3native) from Game › Bin")),
-                L("sliders-horizontal", "Sims3SettingsSetter", T("Its logs and settings from Game › Bin")),
-                L("app-window", "Apex Launcher", T("Its own log")),
-                L("triangle-alert", T("A crash"), T("A crash file from the last 12 hours is named in the report. The module the game stopped in picks where it goes: Apex Radiance or Sims 3 Modernization.")),
-            ]),
+            [
+                ("gamepad-2", "The Sims 3", T("ScriptError and crash files (xcpt) from the game's Documents folder")),
+                ("sparkles", "Apex Radiance", T("Its log, settings and crash file, DeviceConfig.log, and the RTX Remix bridge and DXVK logs from Game › Bin")),
+                ("monitor", "RTX Remix", T("Its bridge and renderer logs and settings (rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)")),
+                ("folder-open", "Game › Bin", T("Every other log there, such as Sims3Performance.log")),
+                ("wrench", "Sims 3 Modernization", T("Its logs and settings (ts3native) from Game › Bin")),
+                ("sliders-horizontal", "Sims3SettingsSetter", T("Its logs and settings from Game › Bin")),
+                ("app-window", "Apex Launcher", T("Its own log")),
+                ("triangle-alert", T("A crash"), T("A crash file from the last 12 hours is named in the report. The module the game stopped in picks where it goes: Apex Radiance or Sims 3 Modernization.")),
+            ],
             T("Newest files first, up to 24 MB; a long log sends its last 6 MB. Your Windows user name and PC name are replaced in every text file. Saves, mods and captures you did not tick are never sent.")));
 
-        body.Children.Add(Part(T("Where it goes"), null,
-            Rows([
-                L("user", T("Your account"), T("You sign in once with Discord or GitHub, so reports are not spam. The sign-in is kept on this PC, encrypted, until you sign out in the dialog.")),
-                L("cloud", T("The developers' server"), T("The files go to Apex Radiance's server and are kept for 30 days.")),
-                L("external-link", T("A GitHub issue"), T("The report opens an issue with your words and the versions you use. The developers answer there, and Your reports follows it.")),
-                L("trash-2", T("After sending"), T("With Delete what was sent ticked, the captures and the crash and error files go to the Recycle Bin once the report arrives. Settings and the logs in use stay.")),
-            ])));
+        body.Children.Add(Part(T("Where it goes"),
+            [
+                ("user", T("Your account"), T("You sign in once with Discord or GitHub, so reports are not spam. The sign-in is kept on this PC, encrypted, until you sign out in the dialog.")),
+                ("cloud", T("The developers' server"), T("The files go to Apex Radiance's server and are kept for 30 days.")),
+                ("external-link", T("A GitHub issue"), T("The report opens an issue with your words and the versions you use. The developers answer there, and Your reports follows it.")),
+                ("trash-2", T("After sending"), T("With Delete what was sent ticked, the captures and the crash and error files go to the Recycle Bin once the report arrives. Settings and the logs in use stay.")),
+            ]));
     }
 
-    // ---------- the dialog ----------
     // ---------- the dialog ----------
 
     static string CaptureIcon(string kind) => kind switch
@@ -364,7 +402,8 @@ public sealed partial class MainWindow
         var target = culprit switch { "apex" => 1, "modernization" => 2, _ => 0 }; // 0 not sure, 1 Apex Radiance, 2 Sims 3 Modernization
         var provider = "discord";
 
-        // (option C: what happened and where it goes on top, then one card of everything that goes, what always goes first)
+        // (the composer: one field for what happened, and what goes with it as attachments in the field's tray. A crash
+        // picks where the report goes; with none, Apex Radiance gets it and passes it on)
         var body = new StackPanel { Spacing = Design.Space.HeadToBody, Width = Design.Dialogs.Medium };
         var form = new StackPanel { Spacing = Design.Space.HeadToBody };
         body.Children.Add(form);
@@ -375,29 +414,108 @@ public sealed partial class MainWindow
             return p;
         }
         static TextBlock Note(string text) { var n = Muted(text); n.TextWrapping = TextWrapping.Wrap; return n; }
+        var clear = Res("ApexClearBrush");
 
-        var what = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = Design.Space.X16, PlaceholderText = T("Optional. For example: the kitchen goes dark when I turn on the ceiling lamp") };
+        var what = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = Design.Space.X16 * 2, BorderThickness = new Thickness(0), Background = clear,
+            Padding = new Thickness(Design.Space.X4, Design.Space.X3, Design.Space.X4, Design.Space.X3), PlaceholderText = T("Optional. For example: the kitchen goes dark when I turn on the ceiling lamp") };
+        foreach (var k in new[] { "TextControlBackgroundFocused", "TextControlBackgroundPointerOver", "TextControlBorderBrushFocused", "TextControlBorderBrushPointerOver" }) what.Resources[k] = clear;
+        what.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
         AutomationProperties.SetName(what, T("What happened?"));
-        form.Children.Add(Part(Design.Parts.Heading(T("What happened?")), what));
 
-        var seg = new Design.Segmented([(null, T("Not sure")), (null, "Apex Radiance"), (null, "Sims 3 Modernization")], target, n => target = n);
-        form.Children.Add(Part(Design.Parts.Heading(T("Send to")), seg, Note(culprit is not null ? T("The crash happened inside {0}", ReportTarget(culprit)) : T("Apex Radiance gets it and passes it on when it belongs to another mod"))));
+        // the tray: the logs (always), each ticked capture with its × and Add capture; a line when it all passes 24 MB
+        var tray = new WrapPanel { Spacing = Design.Space.X2 };
+        var over = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2, Visibility = Visibility.Collapsed };
+        var overText = new TextBlock { FontSize = Design.TextSize.Small, Foreground = Res("ApexWarningBrush"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        over.Children.Add(Lucide.Icon("triangle-alert", Design.Size.IconSmall, Res("ApexWarningBrush")));
+        over.Children.Add(overText);
+        var trayBox = new StackPanel { Spacing = Design.Space.X3, Padding = new Thickness(Design.Space.X3), Children = { tray, over } };
+        var compose = new Border
+        {
+            CornerRadius = new CornerRadius(Design.Radius.Card), BorderThickness = new Thickness(1), BorderBrush = Res("ApexInputBorderBrush"), Background = Res("TextControlBackground"),
+            Child = new StackPanel { Children = { what, new Border { Height = 1, Background = Res("ApexCardBorderBrush") }, trayBox } },
+        };
+        // (the field's focus is the composer's: its line all round, the accent along the bottom, as every text field)
+        what.GotFocus += (_, _) => (compose.BorderBrush, compose.BorderThickness) = (Res("TextControlBorderBrushFocused"), new Thickness(1, 1, 1, 2));
+        what.LostFocus += (_, _) => (compose.BorderBrush, compose.BorderThickness) = (Res("ApexInputBorderBrush"), new Thickness(1));
+        form.Children.Add(compose);
 
-        // the card: what always goes, then the 3 newest captures and the older ones a click away (the fixed row never sits under the fold)
-        var rows = new StackPanel { Spacing = Design.Space.X1 };
-        var size = new TextBlock { FontSize = Design.TextSize.Small, Foreground = Res("ApexMutedBrush"), VerticalAlignment = VerticalAlignment.Center };
-        var goesHead = new Grid();
-        goesHead.ColumnDefinitions.Add(new ColumnDefinition());
-        goesHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        goesHead.Children.Add(Design.Parts.Heading(T("What goes with it")));
-        Grid.SetColumn(size, 1);
-        goesHead.Children.Add(size);
-        var alwaysTitle = new TextBlock { FontSize = Design.TextSize.Body, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-        var over = Note("");
-        over.Foreground = Res("ApexWarningBrush");
         List<SendLogs.Item> kept = [], dropped = [];
         Action<bool>? canSend = null;
-        var logsDetail = new StackPanel { Spacing = Design.Space.X1, Visibility = Visibility.Collapsed, Margin = new Thickness(0, Design.Space.X2, 0, 0) };
+        var tooBig = captures.Where(c => c.Size > SendLogs.CapBytes).ToHashSet(); // (one capture past the limit can never go)
+        var room = new TextBlock { FontSize = Design.TextSize.Caption, Foreground = Res("ApexMutedBrush"), VerticalAlignment = VerticalAlignment.Center };
+        var logsList = new StackPanel { Spacing = Design.Space.X1 };
+
+        // a capture's picture, small (a black one, as from a load screen, shows its kind's icon instead)
+        FrameworkElement Picture(GameCapture c, double w, double h)
+        {
+            var frame = new Border { Width = w, Height = h, CornerRadius = new CornerRadius(Design.Radius.Tag), Background = Res("ApexTileBrush") };
+            var mark = Lucide.Icon(CaptureIcon(c.Kind), Design.Size.IconSmall);
+            (mark.HorizontalAlignment, mark.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+            if (c.Shot is not { } shot) { frame.Child = mark; return frame; }
+            frame.Child = new Image { Stretch = Stretch.UniformToFill, Source = new BitmapImage(new Uri(shot)) { DecodePixelWidth = (int)(w * 2) } };
+            _ = MostlyBlack(shot).ContinueWith(t => { if (t.Result) DispatcherQueue.TryEnqueue(() => frame.Child = mark); }, TaskScheduler.Default);
+            return frame;
+        }
+        string Title(GameCapture c) => c.Title.Length > 0 ? c.Title : CaptureKind(c.Kind);
+
+        // an attachment: its picture or icon, its name, and × when it can be taken off
+        Border Attachment(FrameworkElement lead, string text, Action? remove)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2 };
+            lead.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(lead);
+            row.Children.Add(new TextBlock { Text = text, FontSize = Design.TextSize.Small, MaxWidth = 200, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+            if (remove is not null)
+            {
+                var x = Design.Parts.Icon("x", T("Remove {0}", text), Design.Size.IconSmall + Design.Space.X2, Res("ApexMutedBrush"));
+                x.Click += (_, _) => remove();
+                row.Children.Add(x);
+            }
+            return new Border
+            {
+                Child = row, Height = Design.Size.ControlSmall, CornerRadius = new CornerRadius(Design.Radius.Control), BorderThickness = new Thickness(1),
+                BorderBrush = Res("ApexCardBorderBrush"), Background = Res("ApexCardBrush"), Padding = new Thickness(Design.Space.X1, 0, remove is null ? Design.Space.X3 : Design.Space.X1, 0),
+            };
+        }
+
+        // the logs: what always goes, the folders one click away
+        var logsTitle = new TextBlock { FontSize = Design.TextSize.Small, VerticalAlignment = VerticalAlignment.Center };
+        var logsLead = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(Design.Radius.Tag), Background = Res("ApexTileBrush"),
+            Child = Lucide.Icon(crash is not null ? "triangle-alert" : "file-text", Design.Size.IconSmall, crash is not null ? Res("ApexWarningBrush") : null) };
+        ((FrameworkElement)logsLead.Child).HorizontalAlignment = HorizontalAlignment.Center;
+        ((FrameworkElement)logsLead.Child).VerticalAlignment = VerticalAlignment.Center;
+        var logsChip = new Button
+        {
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2, Children = { logsLead, logsTitle } },
+            Height = Design.Size.ControlSmall, Padding = new Thickness(Design.Space.X1, 0, Design.Space.X3, 0), CornerRadius = new CornerRadius(Design.Radius.Control),
+            Background = Res("ApexCardBrush"), BorderBrush = Res("ApexCardBorderBrush"),
+            Flyout = new Flyout { FlyoutPresenterStyle = Design.Parts.Pop(320), Content = Design.Parts.PopCard(new StackPanel { Width = 320, Padding = new Thickness(Design.Space.X4), Spacing = Design.Space.X3,
+                Children = { Note(T("Always sent · names hidden, no saves or mods")), logsList } }) },
+        };
+        AutomationProperties.SetName(logsChip, T("Always sent"));
+        HandCursor.On(logsChip);
+
+        // Add capture: the dialog turns into the list of captures, newest first by day; Done brings the report back with them
+        var list = new StackPanel();
+        var addWords = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2,
+            Children = { Lucide.Icon("plus", Design.Size.IconSmall, Res("ApexAccentTextBrush")), new TextBlock { Text = T("Add capture"), FontSize = Design.TextSize.Small, Foreground = Res("ApexAccentTextBrush"), VerticalAlignment = VerticalAlignment.Center } } };
+        var add = Design.Parts.Ghost(new Button { Content = addWords, Height = Design.Size.ControlSmall, Padding = new Thickness(Design.Space.X2, 0, Design.Space.X3, 0), CornerRadius = new CornerRadius(Design.Radius.Control) });
+        var head = new Grid();
+        head.ColumnDefinitions.Add(new ColumnDefinition());
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        head.Children.Add(Muted(T("Captures from the last days")));
+        Grid.SetColumn(room, 1);
+        head.Children.Add(room);
+        var picker = new StackPanel { Spacing = Design.Space.SectionToBody, Visibility = Visibility.Collapsed, Children =
+        {
+            head,
+            new Border { Child = list, CornerRadius = new CornerRadius(Design.Radius.Card), BorderThickness = new Thickness(1), BorderBrush = Res("ApexCardBorderBrush"),
+                Background = Res("ApexCardBrush"), Padding = new Thickness(0, 0, 0, Design.Space.X2) },
+        } };
+        body.Children.Add(picker);
+        HandCursor.On(add);
+        AutomationProperties.SetName(add, T("Add capture"));
+
         void Fit()
         {
             var picked = ticked.Sum(c => c.Size);
@@ -405,119 +523,98 @@ public sealed partial class MainWindow
             // (captures past the limit cannot go anyway: the logs are counted as without them, not as none)
             (kept, dropped) = SendLogs.Fit(items, too ? SendLogs.CapBytes : SendLogs.CapBytes - picked);
             var total = picked + kept.Sum(i => Math.Min(i.Size, SendLogs.TextTail));
-            size.Text = T("{0} of 24 MB", ModRow.SizeText(total));
-            (over.Text, over.Visibility) = (T("The captures you ticked pass 24 MB. Untick one to send."), too ? Visibility.Visible : Visibility.Collapsed);
-            // one line per folder of the zip, not one per file (there can be hundreds)
-            logsDetail.Children.Clear();
-            foreach (var g in kept.GroupBy(i => i.Name[..Math.Max(0, i.Name.LastIndexOf('/'))]).OrderByDescending(g => g.Count()))
+            room.Text = T("{0} of 24 MB", ModRow.SizeText(total));
+            (overText.Text, over.Visibility) = (T("{0} with the logs. Remove a capture to send, the limit is 24 MB", ModRow.SizeText(total)), too ? Visibility.Visible : Visibility.Collapsed);
+            logsTitle.Text = crash is null ? (kept.Count == 1 ? T("1 log") : T("{0} logs", kept.Count)) : kept.Count == 1 ? T("The crash and 1 log") : T("The crash and {0} logs", kept.Count);
+            // (one line per folder of the zip, not one per file: there can be hundreds)
+            logsList.Children.Clear();
+            foreach (var grp in kept.GroupBy(i => i.Name[..Math.Max(0, i.Name.LastIndexOf('/'))]).OrderByDescending(x => x.Count()))
             {
-                var n = g.Count();
-                var f = Muted($"{g.Key} · {(n == 1 ? T("1 log") : T("{0} logs", n))} · {ModRow.SizeText(g.Sum(i => Math.Min(i.Size, SendLogs.TextTail)))}");
+                var n = grp.Count();
+                var f = Muted($"{grp.Key} · {(n == 1 ? T("1 log") : T("{0} logs", n))} · {ModRow.SizeText(grp.Sum(i => Math.Min(i.Size, SendLogs.TextTail)))}");
                 f.TextTrimming = TextTrimming.CharacterEllipsis;
-                logsDetail.Children.Add(f);
+                logsList.Children.Add(f);
             }
-            if (dropped.Count > 0) logsDetail.Children.Add(Note(T("{0} older files are left out to stay under 24 MB.", dropped.Count)));
-            alwaysTitle.Text = crash is null ? (kept.Count == 1 ? T("1 log") : T("{0} logs", kept.Count)) : kept.Count == 1 ? T("The crash and 1 log") : T("The crash and {0} logs", kept.Count);
+            if (dropped.Count > 0) logsList.Children.Add(Note(T("{0} older files are left out to stay under 24 MB.", dropped.Count)));
+            // (the attachments between the logs and Add capture are built again; Add capture stays, or its open menu would close)
+            if (tray.Children.Count == 0) { tray.Children.Add(logsChip); tray.Children.Add(add); }
+            while (tray.Children.Count > 2) tray.Children.RemoveAt(1);
+            foreach (var c in ticked.OrderBy(c => c.When))
+                tray.Children.Insert(1, Attachment(Picture(c, 24, 24), Title(c), () => { ticked.Remove(c); Fit(); Menu(); }));
             canSend?.Invoke(!too);
         }
-        // (a tick at the start, the screenshot in the icon's place, the size at the end; the whole row ticks, as Add mods' files)
-        Border CaptureRow(GameCapture c)
+
+        // the list of captures, by day; the ticked ones on the selected fill
+        var shown = 8;
+        void Menu()
         {
-            var title = c.Title.Length > 0 ? c.Title : CaptureKind(c.Kind);
-            var cg = new Grid { ColumnSpacing = Design.Space.IconToText, VerticalAlignment = VerticalAlignment.Center };
-            foreach (var w in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) cg.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
-            var tick = new CheckBox { MinWidth = 0, Padding = new Thickness(0), IsChecked = ticked.Contains(c), VerticalAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(tick, title);
-            tick.Click += (_, _) => { if (tick.IsChecked == true) ticked.Add(c); else ticked.Remove(c); Fit(); };
-            tick.Tapped += (_, e) => e.Handled = true;
-            cg.Children.Add(tick);
-            FrameworkElement pic = c.Shot is { } shot
-                ? new Border { Width = Design.Size.Tile, Height = Design.Size.Tile, CornerRadius = new CornerRadius(Design.Radius.Tile), Background = Res("ApexTileBrush"),
-                    Child = new Image { Stretch = Stretch.UniformToFill, Source = new BitmapImage(new Uri(shot)) { DecodePixelWidth = 80 } } }
-                : RowIcon(CaptureIcon(c.Kind));
-            // (a picture that came out black, as a capture taken on a load screen, says nothing: the kind's icon in its place)
-            if (c.Shot is { } dark && pic is Border frame)
-                _ = MostlyBlack(dark).ContinueWith(t => { if (t.Result) DispatcherQueue.TryEnqueue(() => { var mark = Lucide.Icon(CaptureIcon(c.Kind), Design.Size.Icon); (mark.HorizontalAlignment, mark.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center); frame.Child = mark; }); }, TaskScheduler.Default);
-            pic.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(pic, 1);
-            cg.Children.Add(pic);
-            var name = new TextBlock { Text = title, FontSize = Design.TextSize.Body, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-            var kind = Muted($"{CaptureKind(c.Kind)} · {Day(c.When, hour: true)}");
-            kind.TextTrimming = TextTrimming.CharacterEllipsis;
-            var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { name, kind } };
-            Grid.SetColumn(words, 2);
-            cg.Children.Add(words);
-            var weight = Muted(ModRow.SizeText(c.Size));
-            weight.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(weight, 3);
-            cg.Children.Add(weight);
-            var row = new Border { Child = cg, Padding = new Thickness(Design.Space.RowPad, Design.Space.X3, Design.Space.RowPad, Design.Space.X3), MinHeight = Design.Size.Row };
-            Soft(row);
-            HandCursor.On(row);
-            row.Tapped += (_, _) => { tick.IsChecked = tick.IsChecked != true; if (tick.IsChecked == true) ticked.Add(c); else ticked.Remove(c); Fit(); };
-            return Join(row);
+            list.Children.Clear();
+            string? day = null;
+            foreach (var c in captures.Take(shown))
+            {
+                var d = Day(c.When);
+                if (d != day) { day = d; list.Children.Add(new TextBlock { Text = d, FontSize = Design.TextSize.Caption, Foreground = Res("ApexMutedBrush"), Margin = new Thickness(Design.Space.X4, Design.Space.X3, Design.Space.X4, Design.Space.X1) }); }
+                var on = ticked.Contains(c);
+                var big = tooBig.Contains(c);
+                // (a check box whose content is the whole row: the row ticks, with the keyboard too, and a screen reader hears it)
+                var g = new Grid { ColumnSpacing = Design.Space.X3 };
+                foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+                var pic = Picture(c, 56, 36);
+                pic.VerticalAlignment = VerticalAlignment.Center;
+                g.Children.Add(pic);
+                var name = new TextBlock { Text = Title(c), FontSize = Design.TextSize.Small, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+                var line = new TextBlock { Text = big ? $"{CaptureKind(c.Kind)} · {T("Too large to send")}" : $"{CaptureKind(c.Kind)} · {c.When.ToString("t", LangCulture())}",
+                    FontSize = Design.TextSize.Caption, Foreground = Res("ApexMutedBrush"), TextTrimming = TextTrimming.CharacterEllipsis };
+                var words = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { name, line } };
+                Grid.SetColumn(words, 1);
+                g.Children.Add(words);
+                var weight = new TextBlock { Text = ModRow.SizeText(c.Size), FontSize = Design.TextSize.Caption, Foreground = Res("ApexMutedBrush"), VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(weight, 2);
+                g.Children.Add(weight);
+                var tick = new CheckBox { Content = g, IsChecked = on, IsEnabled = !big, MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(Design.Space.X3, 0, 0, 0) };
+                AutomationProperties.SetName(tick, Title(c));
+                var row = new Border { Child = tick, Background = on ? Res("ApexSelectedBrush") : clear, Opacity = big ? 0.45 : 1, MinHeight = 56,
+                    Padding = new Thickness(Design.Space.X4, Design.Space.X2, Design.Space.X4, Design.Space.X2) };
+                if (!big)
+                {
+                    HandCursor.On(row);
+                    row.PointerEntered += (_, _) => { if (!ticked.Contains(c)) row.Background = Res("ApexHoverBrush"); };
+                    row.PointerExited += (_, _) => row.Background = ticked.Contains(c) ? Res("ApexSelectedBrush") : clear;
+                    void Toggled() { if (tick.IsChecked == true) ticked.Add(c); else ticked.Remove(c); Fit(); row.Background = tick.IsChecked == true ? Res("ApexSelectedBrush") : clear; }
+                    tick.Checked += (_, _) => Toggled();
+                    tick.Unchecked += (_, _) => Toggled();
+                    tick.Tapped += (_, e) => e.Handled = true;
+                    row.Tapped += (_, _) => tick.IsChecked = tick.IsChecked != true; // (the row's own edge ticks too)
+                }
+                list.Children.Add(row);
+            }
+            if (captures.Count > shown)
+            {
+                var more = SmallLink(captures.Count - shown == 1 ? T("Show 1 older capture") : T("Show {0} older captures", captures.Count - shown), () => { shown = captures.Count; Menu(); return Task.CompletedTask; });
+                more.Margin = new Thickness(Design.Space.X3, Design.Space.X2, Design.Space.X3, 0);
+                list.Children.Add(more);
+            }
+            if (captures.Count == 0) list.Children.Add(new TextBlock { Text = T("No captures yet"), FontSize = Design.TextSize.Small, Foreground = Res("ApexMutedBrush"), Margin = new Thickness(Design.Space.X4, Design.Space.X3, Design.Space.X4, Design.Space.X3) });
         }
-        var older = new List<Border>();
-        foreach (var (c, i) in captures.Take(30).Select((c, i) => (c, i)))
-        {
-            var row = CaptureRow(c);
-            if (i >= 3) { row.Visibility = Visibility.Collapsed; older.Add(row); }
-            rows.Children.Add(row);
-        }
-        if (older.Count > 0)
-        {
-            var more = Row(null, older.Count == 1 ? T("Show 1 older capture") : T("Show {0} older captures", older.Count), "", Lucide.Icon("chevron-down", Design.Size.IconSmall, Res("ApexMutedBrush")));
-            ((TextBlock)((Grid)more.Child).Children.OfType<StackPanel>().First().Children[0]).Foreground = Res("ApexAccentTextBrush");
-            (more.MinHeight, more.Padding) = (Design.Size.ControlLarge + Design.Space.X3, new Thickness(Design.Space.RowPad + Design.Space.X5 + Design.Space.IconToText + Design.Size.Tile, Design.Space.X2, Design.Space.RowPad, Design.Space.X2));
-            HandCursor.On(more);
-            more.Tapped += (_, _) => { foreach (var o in older) o.Visibility = Visibility.Visible; more.Visibility = Visibility.Collapsed; };
-            rows.Children.Add(more);
-        }
-        // what always goes: the crash and the logs, its tick on and off-limits, the files one click away
-        var alwaysTick = new CheckBox { MinWidth = 0, Padding = new Thickness(0), IsChecked = true, IsEnabled = false, VerticalAlignment = VerticalAlignment.Center };
-        var ag = new Grid { ColumnSpacing = Design.Space.IconToText, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var w in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) ag.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
-        ag.Children.Add(alwaysTick);
-        var aIcon = crash is not null ? IconTile("triangle-alert", ((SolidColorBrush)Res("ApexWarningBrush")).Color) : RowIcon("file-text");
-        aIcon.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(aIcon, 1);
-        ag.Children.Add(aIcon);
-        var alwaysLine = Muted(T("Always sent · names hidden, no saves or mods"));
-        (alwaysLine.TextWrapping, alwaysLine.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
-        var aw = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { alwaysTitle, alwaysLine, logsDetail } };
-        Grid.SetColumn(aw, 2);
-        ag.Children.Add(aw);
-        var chevron = Lucide.Icon("chevron-down", Design.Size.IconSmall, Res("ApexMutedBrush"));
-        chevron.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(chevron, 3);
-        ag.Children.Add(chevron);
-        var alwaysRow = new Border { Child = ag, Padding = new Thickness(Design.Space.RowPad, Design.Space.X3, Design.Space.RowPad, Design.Space.X3), MinHeight = Design.Size.Row };
-        Soft(alwaysRow);
-        HandCursor.On(alwaysRow);
-        AutomationProperties.SetName(alwaysRow, T("Always sent"));
-        alwaysRow.Tapped += (_, _) =>
-        {
-            logsDetail.Visibility = logsDetail.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-            chevron.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
-            chevron.RenderTransform = new RotateTransform { Angle = logsDetail.Visibility == Visibility.Visible ? 180 : 0 };
-        };
-        rows.Children.Insert(0, Join(alwaysRow));
+        Menu();
+
         var deleteSent = new CheckBox { Content = T("Delete what was sent from this PC once it arrives"), IsChecked = _settings.ReportsDeleteSent, MinWidth = 0 };
         deleteSent.Click += (_, _) => { _settings.ReportsDeleteSent = deleteSent.IsChecked == true; _settings.Save(); };
         ToolTipService.SetToolTip(deleteSent, T("The captures and the crash and error files go to the Recycle Bin. Settings and the logs in use stay."));
-        form.Children.Add(Part(goesHead, deleteSent, rows, over)); // (the choice above the list: under it, a long list hid it)
+        form.Children.Add(deleteSent);
 
         // who sends it, and how it all works
         var account = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2 };
         void Account()
         {
             account.Children.Clear();
+            account.Children.Add(Muted(culprit is not null ? T("Goes to {0}", ReportTarget(culprit)) : T("Goes to Apex Radiance first")));
             if (session is { } s)
             {
-                account.Children.Add(Muted(T("Sent as {0} ({1})", s.User.Name, s.User.Provider == "github" ? "GitHub" : "Discord")));
+                account.Children.Add(Muted("· " + T("Sent as {0} ({1})", s.User.Name, s.User.Provider == "github" ? "GitHub" : "Discord")));
                 account.Children.Add(SmallLink(T("Sign out"), async () => { await Relay.SignOut(s.Token); RelaySessionStore.Clear(); session = null; Account(); }));
             }
-            else account.Children.Add(Muted(T("You sign in once, the first time you send")));
             foreach (var t in account.Children.OfType<FrameworkElement>()) t.VerticalAlignment = VerticalAlignment.Center;
         }
         Account();
@@ -592,15 +689,31 @@ public sealed partial class MainWindow
             DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot,
         };
         d.Opened += (_, _) => what.Focus(FocusState.Programmatic);
-        canSend = ok => d.IsPrimaryButtonEnabled = ok;
-        Fit();
         CancellationTokenSource? cts = null;
-        var stage = 0; // 0 form, 1 sending, 2 sent, 3 failed
+        var stage = 0; // 0 form, 1 sending, 2 sent, 3 failed, 4 the sign-in notice, 5 choosing captures
+        canSend = ok => d.IsPrimaryButtonEnabled = ok || stage == 5;
+        Fit();
+        // the captures' own view: Done keeps the ticks, Cancel and Esc put back the ones there were
+        HashSet<GameCapture> before = [];
+        void Pick(bool on)
+        {
+            stage = on ? 5 : 0;
+            (form.Visibility, picker.Visibility) = on ? (Visibility.Collapsed, Visibility.Visible) : (Visibility.Visible, Visibility.Collapsed);
+            d.Tag = on ? "images" : "bug";
+            (d.Title, d.PrimaryButtonText) = on ? (T("Choose captures"), T("Done")) : (T("Report a problem"), T("Send report"));
+            if (on) before = [.. ticked];
+            Fit();
+            (d.Content as ScrollViewer)?.ChangeView(null, 0, null, true);
+        }
+        void Unpick() { ticked.Clear(); ticked.UnionWith(before); Menu(); Pick(false); }
+        add.Click += (_, _) => Pick(true);
+        d.Closing += (_, a) => { if (stage == 5 && a.Result == ContentDialogResult.None) { a.Cancel = true; Unpick(); } };
         string? zip = null, info = null, issue = null;
         var repo = Releases.Apex;
-        d.CloseButtonClick += (_, _) => cts?.Cancel();
+        d.CloseButtonClick += (_, a) => { if (stage == 5) { a.Cancel = true; Unpick(); return; } cts?.Cancel(); };
         d.PrimaryButtonClick += async (_, a) =>
         {
+            if (stage == 5) { a.Cancel = true; Pick(false); return; }       // (Done: back to the report, with the captures)
             if (stage == 2) { return; }                                     // (See your reports: the dialog closes, below)
             if (stage == 3) { if (zip is not null && info is not null) SendLogsFallback.Run(repo, zip, info, OpenShell); return; }
             a.Cancel = true;

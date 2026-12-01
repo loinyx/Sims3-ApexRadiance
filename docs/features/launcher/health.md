@@ -16,7 +16,13 @@ user) in `%LOCALAPPDATA%\Apex Launcher\relay-session.bin`; *Sign out* in the dia
 address is the `RelayUrl` setting in `settings.json` (default `https://reports.pantonial.dev`, see `RelayClient.DefaultBaseUrl`). The relay is
 private infrastructure run by the maintainer, not part of this repository.
 
-*Send to* picks the relay's target: `apex`, `modernization`, or with *Not sure* the mod a recent crash report names, else
+The dialog is one field for what happened with the attachments in its tray: the logs (always; their folders open from the
+chip), each ticked capture with its ×, and *Add capture*, which turns the dialog into *Choose captures* (newest first by day;
+a capture over 24 MB stays listed, faded, as too large to send). *Done* keeps the ticks, *Cancel* and Esc put back the
+earlier ones. When the captures and logs pass 24 MB, a line in the field says so and *Send report* waits. A crash on
+Home (*The game closed on its own*) offers *Send report* there too.
+
+The relay's target is `apex` or `modernization` when a recent crash report names the mod, else
 `unsure`, which the relay files in Apex Radiance's repository with its own "not sure" line and the `unsure` label. The
 relay adds `send-logs` to every issue. A sent report reads as *Seen* only when the issue has the `seen` label (added by a
 developer by hand) or an assignee, *Answered* once a developer comments and *Fixed* once it is closed (`SentReports.Read`).

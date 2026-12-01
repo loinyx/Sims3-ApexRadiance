@@ -43,7 +43,9 @@ public sealed partial class MainWindow
         if (!_running && SessionHistory.List().FirstOrDefault() is { End: SessionEnd.Crash or SessionEnd.LowMemory } last && last.Started != _settings.SessionDismissed
             && Saves.Newest(Docs) is { } newest)
             below.Children.Add(Banner(InfoBarSeverity.Warning, last.End == SessionEnd.Crash ? T("The game closed on its own") : T("Ran out of memory"),
-                Played(last.Played) + " · " + T("memory peaked at {0}", ModRow.SizeText(last.PeakBytes)), T("Open this save again"), async () => await PlayAsync(newest.Name),
+                Played(last.Played) + " · " + T("memory peaked at {0}", ModRow.SizeText(last.PeakBytes)),
+                // (a crash offers its report; the save opens again from Continue, right below)
+                last.End == SessionEnd.Crash ? T("Send report") : T("Open this save again"), last.End == SessionEnd.Crash ? SendReport : async () => await PlayAsync(newest.Name),
                 () => { _settings.SessionDismissed = last.Started; _settings.Save(); }));
         // a report a developer answered or fixed, once, until it is seen or closed
         if (SentNow.FirstOrDefault(r => r.Unread && r.State is "answered" or "fixed") is { } news)
