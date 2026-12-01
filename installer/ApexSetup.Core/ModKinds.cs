@@ -105,7 +105,21 @@ public static class ModKinds
         _ => KindGroup.Other,
     };
 
+    // one reading per file as it is: every reload of the Mods screen asks again for each package, and a large one costs
+    // thousands of resources (one entry per path, replaced when the file's size or time changes)
     public static ModKindReport Read(string path)
+    {
+        var f = new FileInfo(path);
+        if (!f.Exists) return ReadFile(path);
+        var stamp = (f.Length, f.LastWriteTimeUtc);
+        if (_read.TryGetValue(path, out var hit) && hit.Stamp == stamp) return hit.Report;
+        var report = ReadFile(path);
+        _read[path] = (stamp, report);
+        return report;
+    }
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ((long, DateTime) Stamp, ModKindReport Report)> _read = new(StringComparer.OrdinalIgnoreCase);
+
+    static ModKindReport ReadFile(string path)
     {
         var index = Dbpf.Index(path);
         var primary = Mods.KindOf(index.GroupBy(e => e.Type).ToDictionary(x => x.Key, x => x.Count()));
