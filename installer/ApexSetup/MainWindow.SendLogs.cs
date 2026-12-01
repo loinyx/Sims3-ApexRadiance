@@ -430,6 +430,9 @@ public sealed partial class MainWindow
                 ? new Border { Width = Design.Size.Tile, Height = Design.Size.Tile, CornerRadius = new CornerRadius(Design.Radius.Tile), Background = Res("ApexTileBrush"),
                     Child = new Image { Stretch = Stretch.UniformToFill, Source = new BitmapImage(new Uri(shot)) { DecodePixelWidth = 80 } } }
                 : RowIcon(CaptureIcon(c.Kind));
+            // (a picture that came out black, as a capture taken on a load screen, says nothing: the kind's icon in its place)
+            if (c.Shot is { } dark && pic is Border frame)
+                _ = MostlyBlack(dark).ContinueWith(t => { if (t.Result) DispatcherQueue.TryEnqueue(() => { var mark = Lucide.Icon(CaptureIcon(c.Kind), Design.Size.Icon); (mark.HorizontalAlignment, mark.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center); frame.Child = mark; }); }, TaskScheduler.Default);
             pic.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(pic, 1);
             cg.Children.Add(pic);
@@ -596,7 +599,7 @@ public sealed partial class MainWindow
                 return;
             }
             agreed |= stage == 4;
-            var hold = a.GetDeferral();
+            // (no deferral: the dialog stays open because the click was cancelled above, and Cancel keeps working while it sends)
             stage = 1;
             if (d.Title as string != T("Report a problem")) { d.Tag = "bug"; d.Title = T("Report a problem"); }
             if (unfinished is not null) unfinished.IsOpen = false;
@@ -659,7 +662,6 @@ public sealed partial class MainWindow
                 App.Log(e);
                 Failed(T("Something went wrong. The report was saved on this PC."));
             }
-            finally { hold.Complete(); }
         };
 
         void Sent(ReportDone done, int caps, int logs, (int Captures, int Files, long Bytes) gone)
@@ -721,6 +723,25 @@ public sealed partial class MainWindow
             ReportsChanged();
             if (result == ContentDialogResult.Primary) OpenReports();
         }
+    }
+
+    // a picture whose pixels are nearly all black (read at 8 by 8): false when it cannot be read
+    static async Task<bool> MostlyBlack(string path)
+    {
+        try
+        {
+            var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
+            using var stream = await file.OpenReadAsync();
+            var decoder = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);
+            var data = await decoder.GetPixelDataAsync(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Ignore,
+                new Windows.Graphics.Imaging.BitmapTransform { ScaledWidth = 8, ScaledHeight = 8 }, Windows.Graphics.Imaging.ExifOrientationMode.IgnoreExifOrientation,
+                Windows.Graphics.Imaging.ColorManagementMode.DoNotColorManage);
+            var px = data.DetachPixelData();
+            long sum = 0;
+            for (int i = 0; i + 2 < px.Length; i += 4) sum += px[i] + px[i + 1] + px[i + 2];
+            return sum / Math.Max(1, px.Length / 4 * 3) < 10;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.COMException) { return false; }
     }
 
     // the report's title: the first line the player wrote, or the newest ticked capture's title

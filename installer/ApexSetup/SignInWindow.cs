@@ -172,7 +172,7 @@ public sealed partial class SignInWindow : Window
         var text = Js(T("Checking that you're human"));
         return """
             (() => {
-              if (location.host !== HOST) return;
+              if (location.hostname !== HOST) return;
               if (location.pathname === '/v1/captcha') {
                 document.addEventListener('DOMContentLoaded', () => {
                   if (!document.querySelector('.cf-turnstile')) return;
