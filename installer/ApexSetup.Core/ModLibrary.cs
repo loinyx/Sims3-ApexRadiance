@@ -314,7 +314,7 @@ public static partial class ModLibrary
     // the folder renamed, and its switched-off copy with it; the new relative path
     public static string RenameFolder(string docs, string rel, string name, IReadOnlyCollection<string>? locked = null)
     {
-        Engine.CheckWritable();
+        ModProfiles.CheckCanSwitch();
         var to = Path.Combine(Path.GetDirectoryName(rel) ?? "", CleanName(name));
         if (to.Equals(rel, StringComparison.Ordinal)) return rel;
         MoveWithOffCopy(docs, rel, to, caseOnly: to.Equals(rel, StringComparison.OrdinalIgnoreCase), locked: locked);
@@ -363,7 +363,7 @@ public static partial class ModLibrary
     // only an empty folder (no file in it or in its switched-off copy): a mod is never deleted with its folder
     public static void DeleteFolder(string docs, string rel)
     {
-        Engine.CheckWritable();
+        ModProfiles.CheckCanSwitch();
         var full = Under(docs, rel);
         var off = Path.Combine(Mods.Disabled(docs), rel);
         if (HasFiles(full) || HasFiles(off)) throw new SetupException("This folder still has files. Move or remove them first.");
@@ -375,7 +375,7 @@ public static partial class ModLibrary
     static void Mine(ModFile m)
     {
         if (m.Locked || m.FileType != "package") throw new SetupException("The launcher can't move, rename or remove this file.");
-        Engine.CheckWritable();
+        ModProfiles.CheckCanSwitch();
     }
 
     // to another folder under Mods (relative to Mods; "" is Mods itself), on or off as it was
