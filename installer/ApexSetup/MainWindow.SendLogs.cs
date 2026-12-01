@@ -131,13 +131,11 @@ public sealed partial class MainWindow
 
     // ---------- the page of reports ----------
 
-    const string ReportsHelpPage = "reports-help";
-
     void HealthReports(StackPanel body)
     {
         var all = SentNow;
         var acts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2 };
-        var help = Button(T("How reports work"), () => HealthGo(ReportsHelpPage));
+        var help = Button(T("How reports work"), ShowReportsHelp);
         var send = Button(T("Send report"), SendReport, accent: true);
         AutomationProperties.SetAutomationId(send, "HealthSendLogs");
         AutomationProperties.SetAutomationId(help, "HealthReportsHelp");
@@ -286,92 +284,87 @@ public sealed partial class MainWindow
 
     // ---------- how reports work ----------
 
-    // everything the feature does, said plainly: three steps in big type, then quiet lists of what to save in the game,
-    // what the launcher sends and where it goes (no cards: the page reads as text, the steps numbered in the theme's gradient)
-    void HealthReportsHelp(StackPanel body)
+    // a dialog in three steps, each told plainly: save it in the game (with a drawing of the menu's page), send it from here
+    // (what goes along on its own), follow it (what each state means, and the account kept on this PC)
+    async void ShowReportsHelp()
     {
-        HealthHead(body, T("How reports work"), T("Save what goes wrong in the game, send it from here, and a developer sees what you saw"));
+        try { await ReportsHelp(); }
+        catch (Exception e) { App.Log(e); }
+    }
 
-        var steps = new Grid { ColumnSpacing = Design.Space.X10 };
-        (string Title, string Text)[] three =
-        [
-            (T("Save it in the game"), T("Apex Radiance menu, then Report a problem. Give the capture a title.")),
-            (T("Send it from here"), T("Health, then Send report. Your logs go with it, names hidden.")),
-            (T("Follow it"), T("Health shows when a developer sees it, answers or fixes it.")),
-        ];
-        for (var i = 0; i < three.Length; i++)
+    async Task ReportsHelp()
+    {
+        var page = 0;
+        var body = new StackPanel { Width = Design.Dialogs.Large, Spacing = Design.Space.HeadToBody };
+        var d = new ContentDialog
         {
-            steps.ColumnDefinitions.Add(new ColumnDefinition());
-            var s = new StackPanel { Spacing = Design.Space.X2 };
-            s.Children.Add(new TextBlock { Text = (i + 1).ToString("00"), FontSize = Design.TextSize.Title1, FontWeight = FontWeights.SemiBold, Foreground = Design.DesignSystem.MainBrush });
-            s.Children.Add(new TextBlock { Text = three[i].Title, FontSize = Design.TextSize.Lead, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-            s.Children.Add(new TextBlock { Text = three[i].Text, FontSize = Design.TextSize.Body, Foreground = Res("ApexSoftTextBrush"), TextWrapping = TextWrapping.Wrap });
-            Grid.SetColumn(s, i);
-            steps.Children.Add(s);
+            Tag = "book-open", Title = T("How reports work"), Content = DialogScroll(body, 820), PrimaryButtonText = T("Next"), CloseButtonText = T("Close"),
+            DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot,
+        };
+        static TextBlock Line(string text) { var n = Muted(text); n.TextWrapping = TextWrapping.Wrap; return n; }
+        // (facts, not choices: rows joined into one card, without hover)
+        static StackPanel Facts(params (string Icon, string Title, string Text)[] all)
+        {
+            var list = new StackPanel();
+            foreach (var (icon, title, text) in all) { var r = Row(icon, title, text, null); r.IsHitTestVisible = false; list.Children.Add(r); }
+            return list;
         }
-        body.Children.Add(steps);
-
-        // a section: a small label, its items in two columns (an icon tile, the name, one line), and a note under them
-        StackPanel Part(string label, (string Icon, string Title, string Text)[] items, string? after = null)
+        void Fill()
         {
-            var p = new StackPanel { Spacing = Design.Space.X5 };
-            p.Children.Add(new TextBlock { Text = label.ToUpper(LangCulture()), FontSize = Design.TextSize.Caption, FontWeight = FontWeights.SemiBold, CharacterSpacing = 60, Foreground = Res("ApexMutedBrush") });
-            var g = new Grid { ColumnSpacing = Design.Space.X12, RowSpacing = Design.Space.X5 };
-            g.ColumnDefinitions.Add(new ColumnDefinition());
-            g.ColumnDefinitions.Add(new ColumnDefinition());
-            for (var i = 0; i < items.Length; i++)
+            body.Children.Clear();
+            var head = new StackPanel { Spacing = Design.Space.TitleToSub };
+            head.Children.Add(new TextBlock { Text = T("Step {0} of 3", page + 1), FontSize = Design.TextSize.Caption, Foreground = Res("ApexMutedBrush") });
+            head.Children.Add(new TextBlock { Text = page switch { 0 => T("Save what went wrong in the game"), 1 => T("Send it from the launcher"), _ => T("Follow it in Your reports") },
+                FontSize = Design.TextSize.Lead, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            body.Children.Add(head);
+            if (page == 0)
             {
-                if (i % 2 == 0) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var row = new Grid { ColumnSpacing = Design.Space.IconToText };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.ColumnDefinitions.Add(new ColumnDefinition());
-                var tile = RowIcon(items[i].Icon);
-                tile.VerticalAlignment = VerticalAlignment.Top;
-                row.Children.Add(tile);
-                var words = new StackPanel { Spacing = Design.Space.TitleToSub, VerticalAlignment = VerticalAlignment.Center };
-                words.Children.Add(new TextBlock { Text = items[i].Title, FontSize = Design.TextSize.Body, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-                words.Children.Add(new TextBlock { Text = items[i].Text, FontSize = Design.TextSize.Small, Foreground = Res("ApexMutedBrush"), TextWrapping = TextWrapping.Wrap });
-                Grid.SetColumn(words, 1);
-                row.Children.Add(words);
-                Grid.SetRow(row, i / 2);
-                Grid.SetColumn(row, i % 2);
-                g.Children.Add(row);
+                body.Children.Add(Line(T("While the problem is on screen, open the Apex Radiance menu and go to Report a problem. Then pick what to save:")));
+                body.Children.Add(GameMenuPicture.Make(k => T(k)));
+                body.Children.Add(Facts(
+                    ("film", T("Record a few seconds"), T("Best for lighting that flickers, jumps or changes. Click Start, make the problem happen, then click Stop.")),
+                    ("lightbulb", T("Capture the light at a spot"), T("For one spot that looks wrong. Close the menu, point at the spot and press the capture key.")),
+                    ("sun", T("Lighting snapshot"), T("Saves every lamp and room at once, for a room that looks wrong as a whole.")),
+                    ("file-text", T("Save a report"), T("Only the log and your settings. Use it after a crash or for anything that isn't lighting."))));
+                body.Children.Add(Line(T("Each capture asks for a title so you can find it later. Recordings and the two lighting captures need Night Lights on. Their keys are in the menu's Settings › Shortcuts.")));
             }
-            p.Children.Add(g);
-            if (after is not null) { var m = Muted(after); m.TextWrapping = TextWrapping.Wrap; p.Children.Add(m); }
-            return p;
+            else if (page == 1)
+            {
+                body.Children.Add(Line(T("In Health, click Send report. Say what happened, add your captures with Add capture, and send. These files go along on their own, so you don't need to look for them:")));
+                body.Children.Add(Facts(
+                    ("gamepad-2", "The Sims 3", T("Script errors and crash files")),
+                    ("sparkles", "Apex Radiance", T("The log of each game session, your settings and crash reports")),
+                    ("monitor", T("RTX Remix and DXVK"), T("Logs and settings of the graphics bridge")),
+                    ("wrench", T("Sims 3 Modernization and S3SS"), T("Their logs and settings")),
+                    ("folder-open", T("Other logs"), T("Every other log in Game › Bin, and the launcher's own log"))));
+                body.Children.Add(Line(T("Your Windows user name and PC name are removed from every file. Saves and mods are never sent. A report holds up to 24 MB, newest files first.")));
+            }
+            else
+            {
+                body.Children.Add(Line(T("Your report becomes an issue on GitHub with your title and what you wrote, so anyone can read those. Your files stay private: only the developers can open them, for 30 days.")));
+                body.Children.Add(Facts(
+                    ("eye", T("Seen"), T("A developer opened your report")),
+                    ("sticky-note", T("Answered"), T("A developer replied. Open the report to read it")),
+                    ("circle-check", T("Fixed"), T("A developer marked the problem as fixed"))));
+                RelaySession? s = null;
+                try { s = RelaySessionStore.Load(); } catch (Exception e) { App.Log(e); }
+                var who = s is null ? null : s.User.Provider == "github" ? "GitHub" : "Discord";
+                body.Children.Add(s is null
+                    ? Facts(("user", T("Not signed in"), T("You sign in once, with Discord or GitHub, the first time you send")))
+                    : Row("user", T("Signed in as {0}", s.User.Name), T("With {0}. You stay signed in on this PC until you sign out", who!), Button(T("Sign out"), async () =>
+                    {
+                        try { await Relay.SignOut(s.Token); } catch (Exception e) { App.Log(e); }
+                        RelaySessionStore.Clear();
+                        Fill();
+                    })));
+            }
+            (d.PrimaryButtonText, d.CloseButtonText) = (page == 2 ? T("Done") : T("Next"), page == 0 ? T("Close") : T("Back"));
+            (d.Content as ScrollViewer)?.ChangeView(null, 0, null, true);
         }
-
-        body.Children.Add(Part(T("What you can save"),
-            [
-                ("film", T("Recording"), T("A few seconds of what the lighting does while it goes wrong. Start it, make the problem happen, stop it.")),
-                ("lightbulb", T("Light capture"), T("Everything about the light at one spot. Close the menu, point at the spot and press its key.")),
-                ("sun", T("Lighting snapshot"), T("What every light in the lot decided, at once.")),
-                ("file-text", T("Report"), T("Only the log, the settings and the crash file, for problems that are not about light.")),
-                ("layers", T("Capture session"), T("Several captures in one folder, while you try the same thing a few times.")),
-            ],
-            T("Recording, Light capture and Lighting snapshot need Night Lights on. Each capture can include a screenshot of what you saw. Their keys are on that page and in Settings › Shortcuts.")));
-
-        body.Children.Add(Part(T("What the launcher sends"),
-            [
-                ("gamepad-2", "The Sims 3", T("ScriptError and crash files (xcpt) from the game's Documents folder")),
-                ("sparkles", "Apex Radiance", T("Its log, settings and crash file, DeviceConfig.log, and the RTX Remix bridge and DXVK logs from Game › Bin")),
-                ("monitor", "RTX Remix", T("Its bridge and renderer logs and settings (rtx-remix › logs, bridge.conf, rtx.conf, dxvk.conf)")),
-                ("folder-open", "Game › Bin", T("Every other log there, such as Sims3Performance.log")),
-                ("wrench", "Sims 3 Modernization", T("Its logs and settings (ts3native) from Game › Bin")),
-                ("sliders-horizontal", "Sims3SettingsSetter", T("Its logs and settings from Game › Bin")),
-                ("app-window", "Apex Launcher", T("Its own log")),
-                ("triangle-alert", T("A crash"), T("A crash file from the last 12 hours is named in the report. The module the game stopped in picks where it goes: Apex Radiance or Sims 3 Modernization.")),
-            ],
-            T("Newest files first, up to 24 MB; a long log sends its last 6 MB. Your Windows user name and PC name are replaced in every text file. Saves, mods and captures you did not tick are never sent.")));
-
-        body.Children.Add(Part(T("Where it goes"),
-            [
-                ("user", T("Your account"), T("You sign in once with Discord or GitHub, so reports are not spam. The sign-in is kept on this PC, encrypted, until you sign out in the dialog.")),
-                ("cloud", T("The developers' server"), T("The files go to Apex Radiance's server and are kept for 30 days.")),
-                ("external-link", T("A GitHub issue"), T("The report opens an issue with your words and the versions you use. The developers answer there, and Your reports follows it.")),
-                ("trash-2", T("After sending"), T("With Delete what was sent ticked, the captures and the crash and error files go to the Recycle Bin once the report arrives. Settings and the logs in use stay.")),
-            ]));
+        d.PrimaryButtonClick += (_, a) => { if (page < 2) { a.Cancel = true; page++; Fill(); } };
+        d.CloseButtonClick += (_, a) => { if (page > 0) { a.Cancel = true; page--; Fill(); } }; // (Back; Esc still closes)
+        Fill();
+        await ShowDialog(d);
     }
 
     // ---------- the dialog ----------
@@ -749,8 +742,11 @@ public sealed partial class MainWindow
                 (bar.IsIndeterminate, upSize.Visibility) = (true, Visibility.Collapsed);
                 var upload = new Progress<long>(n =>
                 {
+                    // (all sent, the server still opens the issue: a moving bar and words, so it never looks stuck at 100%)
+                    if (n >= total) { (bar.IsIndeterminate, upSize.Visibility) = (true, Visibility.Collapsed); statusText.Text = T("Opening the report on GitHub"); return; }
                     (bar.IsIndeterminate, bar.Maximum, bar.Value) = (false, total, n);
-                    (upSize.Text, upSize.Visibility) = (ModRow.SizeText(n), Visibility.Visible); // (the total is in the line above: "Sending 2.4 MB")
+                    statusText.Text = T("Sending {0}", ModRow.SizeText(total)); // (again after a human check sends it a second time)
+                    (upSize.Text, upSize.Visibility) = ((n * 100 / Math.Max(total, 1)).ToString(LangCulture()) + "%", Visibility.Visible);
                 });
                 var (r, why) = await Deliver(session, provider, targetKey, SendLogs.Scrub(title), SendLogs.Scrub(report) + "\n", zip, statusText, check, s => session = s, upload, cts.Token);
                 var closed = cts.IsCancellationRequested; // (Cancel or Esc while it sent: the dialog is gone)
@@ -865,7 +861,7 @@ public sealed partial class MainWindow
 
         var result = await ShowDialog(d);
         cts?.Cancel();
-        if (howTo) { if (_step != HealthScreen) Show(HealthScreen); HealthGo(ReportsHelpPage); return; }
+        if (howTo) { ShowReportsHelp(); return; }
         if (stage == 2)
         {
             ReportsChanged();
@@ -972,7 +968,9 @@ sealed class InlineCaptcha(Border host, TextBlock status, string relayBase) : IC
     public async Task<CaptchaOutcome> Solve(string pageUrl, bool retry, CancellationToken ct)
     {
         // (the Cloudflare check only, on the dialog's own background: SignInWindow.RelayPages)
-        var wv = new WebView2 { Height = 96, HorizontalAlignment = HorizontalAlignment.Stretch, DefaultBackgroundColor = Microsoft.UI.Colors.Transparent };
+        // (kept 1 high and see-through until its page has loaded: before that WebView2 is a blank block under the card)
+        var wv = new WebView2 { Height = 1, Opacity = 0, HorizontalAlignment = HorizontalAlignment.Stretch, DefaultBackgroundColor = Microsoft.UI.Colors.Transparent };
+        wv.NavigationCompleted += (_, _) => (wv.Height, wv.Opacity) = (96, 1);
         (host.Child, host.Visibility) = (wv, Visibility.Visible);
         var before = status.Text;
         status.Text = T(retry ? RelayText.For(RelayError.CaptchaFailed) : "One quick check before sending");

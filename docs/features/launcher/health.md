@@ -20,7 +20,13 @@ The dialog is one field for what happened with the attachments in its tray: the 
 chip), each ticked capture with its ×, and *Add capture*, which turns the dialog into *Choose captures* (newest first by day;
 a capture over 24 MB stays listed, faded, as too large to send). *Done* keeps the ticks, *Cancel* and Esc put back the
 earlier ones. When the captures and logs pass 24 MB, a line in the field says so and *Send report* waits. A crash on
-Home (*The game closed on its own*) offers *Send report* there too.
+Home (*The game closed on its own*) offers *Send report* there too. While it sends, the bar shows the upload in percent,
+then moves on its own with *Opening the report on GitHub*.
+
+*How reports work* (Your reports, and the report dialog's footer) is a dialog in three steps with *Next* and *Back*: saving
+a capture in the game, drawn as the menu's Report a problem page (`GameMenuPicture`, translated, in the launcher's accent,
+the pointer going to *Start*; still while Windows' animations are off), the logs that go along on their own, and what
+*Seen*, *Answered* and *Fixed* mean, with the account signed in on this PC and *Sign out*.
 
 The relay's target is `apex` or `modernization` when a recent crash report names the mod, else
 `unsure`, which the relay files in Apex Radiance's repository with its own "not sure" line and the `unsure` label. The
