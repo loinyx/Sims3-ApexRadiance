@@ -393,13 +393,11 @@ public sealed partial class MainWindow
         var (items, captures) = await Task.Run(() => (SendLogs.Collect(bin, docs, App.LogPath), GameCaptures.List(docs)));
         var crash = SendLogs.RecentCrash(items, DateTime.Now);
         var session = RelaySessionStore.Load();
-        var offered = captures.Take(3).ToList();
         // (the newest captures of the last 3 days, up to 3 and 16 MB, start ticked)
         var ticked = new HashSet<GameCapture>();
-        foreach (var c in offered.Where(c => DateTime.Now - c.When < TimeSpan.FromDays(3)).Take(3))
+        foreach (var c in captures.Take(3).Where(c => DateTime.Now - c.When < TimeSpan.FromDays(3)))
             if (ticked.Sum(t => t.Size) + c.Size <= 16L * 1024 * 1024) ticked.Add(c);
         var culprit = await Task.Run(() => SendLogs.Culprit(items, DateTime.Now));
-        var target = culprit switch { "apex" => 1, "modernization" => 2, _ => 0 }; // 0 not sure, 1 Apex Radiance, 2 Sims 3 Modernization
         var provider = "discord";
 
         // (the composer: one field for what happened, and what goes with it as attachments in the field's tray. A crash
@@ -700,14 +698,14 @@ public sealed partial class MainWindow
             stage = on ? 5 : 0;
             (form.Visibility, picker.Visibility) = on ? (Visibility.Collapsed, Visibility.Visible) : (Visibility.Visible, Visibility.Collapsed);
             d.Tag = on ? "images" : "bug";
-            (d.Title, d.PrimaryButtonText) = on ? (T("Choose captures"), T("Done")) : (T("Report a problem"), T("Send report"));
+            (d.Title, d.PrimaryButtonText) = on ? (T("Choose captures"), T("Done")) : (T("Report a problem"), unfinished?.IsOpen == true ? T("Try again") : T("Send report"));
             if (on) before = [.. ticked];
             Fit();
             (d.Content as ScrollViewer)?.ChangeView(null, 0, null, true);
         }
         void Unpick() { ticked.Clear(); ticked.UnionWith(before); Menu(); Pick(false); }
         add.Click += (_, _) => Pick(true);
-        d.Closing += (_, a) => { if (stage == 5 && a.Result == ContentDialogResult.None) { a.Cancel = true; Unpick(); } };
+        d.Closing += (_, a) => { if (stage == 5 && a.Result == ContentDialogResult.None && !_replacingDialog) { a.Cancel = true; Unpick(); } };
         string? zip = null, info = null, issue = null;
         var repo = Releases.Apex;
         d.CloseButtonClick += (_, a) => { if (stage == 5) { a.Cancel = true; Unpick(); return; } cts?.Cancel(); };
@@ -734,9 +732,9 @@ public sealed partial class MainWindow
             (d.IsPrimaryButtonEnabled, d.PrimaryButtonText) = (false, T("Sending…"));
             statusText.Text = T("Packing the logs and captures");
             cts = new CancellationTokenSource();
-            // (Not sure: the crash's own culprit when there is one, else "unsure", which the relay files in Apex Radiance's
-            // repository with its own "not sure" line and label)
-            var targetKey = target switch { 1 => "apex", 2 => "modernization", _ => culprit ?? "unsure" };
+            // (the crash's own culprit when there is one, else "unsure", which the relay files in Apex Radiance's repository with
+            // its own "not sure" line and label)
+            var targetKey = culprit ?? "unsure";
             repo = targetKey == "modernization" ? Releases.Modernization : Releases.Apex;
             var title = TitleOf(what.Text, ticked);
             try
@@ -755,6 +753,8 @@ public sealed partial class MainWindow
                     (upSize.Text, upSize.Visibility) = (ModRow.SizeText(n), Visibility.Visible); // (the total is in the line above: "Sending 2.4 MB")
                 });
                 var (r, why) = await Deliver(session, provider, targetKey, SendLogs.Scrub(title), SendLogs.Scrub(report) + "\n", zip, statusText, check, s => session = s, upload, cts.Token);
+                var closed = cts.IsCancellationRequested; // (Cancel or Esc while it sent: the dialog is gone)
+                if (r is null && closed) { Forget(); return; }
                 if (r is { } done)
                 {
                     stage = 2;
@@ -771,34 +771,47 @@ public sealed partial class MainWindow
                         if (_settings.ReportsDeleteSent) gone = await Task.Run(() => SendLogs.RecycleSent(picked, kept, ModLibrary.RecycleQuiet));
                     }
                     catch (Exception e) { App.Log(e); }
-                    try { File.Delete(zip); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                    Sent(done, picked.Count, kept.Count, gone);
+                    Forget();
+                    if (closed) { ReportsChanged(); return; } // (sent, but the dialog was closed meanwhile: Health still learns of it)
+                    Sent(done, title, picked.Count, kept.Count, gone);
                 }
-                else if (why == SignInUnfinished)
-                {
-                    // (the sign-in window was closed: the report stays as the player left it, to send again)
-                    try { File.Delete(zip); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                    stage = 0;
-                    (form.Visibility, status.Visibility) = (Visibility.Visible, Visibility.Collapsed);
-                    (d.PrimaryButtonText, d.IsPrimaryButtonEnabled) = (T("Try again"), true);
-                    d.PrimaryButtonStyle = (Style)Application.Current.Resources["AccentButtonStyle"]; // (the accent back: the template drops it once the button was off while sending)
-                    if (unfinished is null)
-                    {
-                        unfinished = new InfoBar { Severity = InfoBarSeverity.Warning, IsClosable = false, Title = T("Sign-in was not finished"), Message = T("Your report is still here. Sign in to send it.") };
-                        form.Children.Insert(0, unfinished);
-                    }
-                    unfinished.IsOpen = true;
-                }
+                // (the sign-in window closed or timed out, or a send that can work a moment later: the report stays as the
+                // player left it, to send again)
+                else if (why == SignInUnfinished) Again(InfoBarSeverity.Warning, T("Sign-in was not finished"), T("Your report is still here. Sign in to send it."));
+                else if (why?.StartsWith(Retryable) == true) Again(InfoBarSeverity.Error, T("Could not send"), why[Retryable.Length..]);
                 else Failed(why ?? T("Something went wrong. The report was saved on this PC."));
             }
             catch (Exception e)
             {
+                if (cts.IsCancellationRequested) { Forget(); return; }
                 App.Log(e);
                 Failed(T("Something went wrong. The report was saved on this PC."));
             }
         };
 
-        void Sent(ReportDone done, int caps, int logs, (int Captures, int Files, long Bytes) gone)
+        // the zip of this try, gone: the next try packs again
+        void Forget()
+        {
+            if (zip is not null) try { File.Delete(zip); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            zip = null;
+        }
+        // back to the report as it was, with a note on top and Try again
+        void Again(InfoBarSeverity severity, string title, string message)
+        {
+            Forget();
+            stage = 0;
+            (form.Visibility, status.Visibility) = (Visibility.Visible, Visibility.Collapsed);
+            (d.PrimaryButtonText, d.IsPrimaryButtonEnabled) = (T("Try again"), true);
+            d.PrimaryButtonStyle = (Style)Application.Current.Resources["AccentButtonStyle"]; // (the accent back: the template drops it once the button was off while sending)
+            if (unfinished is null)
+            {
+                unfinished = new InfoBar { IsClosable = false };
+                form.Children.Insert(0, unfinished);
+            }
+            (unfinished.Severity, unfinished.Title, unfinished.Message, unfinished.IsOpen) = (severity, title, message, true);
+        }
+
+        void Sent(ReportDone done, string title, int caps, int logs, (int Captures, int Files, long Bytes) gone)
         {
             d.Tag = "circle-check";
             d.Title = done.Duplicate ? T("Already reported") : T("Report sent");
@@ -810,7 +823,7 @@ public sealed partial class MainWindow
             foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) sg.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
             sg.Children.Add(IconTile("check", ((SolidColorBrush)Res("ApexSuccessBrush")).Color));
             var sw = new StackPanel { Spacing = Design.Space.TitleToSub, VerticalAlignment = VerticalAlignment.Center };
-            sw.Children.Add(new TextBlock { Text = TitleOf(what.Text, ticked), FontSize = Design.TextSize.Body, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            sw.Children.Add(new TextBlock { Text = title, FontSize = Design.TextSize.Body, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
             sw.Children.Add(Muted($"{done.ReportId} · " + (caps == 1 ? T("1 capture") : T("{0} captures", caps)) + ", " + (logs == 1 ? T("1 log") : T("{0} logs", logs))));
             Grid.SetColumn(sw, 1);
             sg.Children.Add(sw);
@@ -832,7 +845,8 @@ public sealed partial class MainWindow
                 m.TextWrapping = TextWrapping.Wrap;
                 body.Children.Add(m);
             }
-            (d.PrimaryButtonText, d.IsPrimaryButtonEnabled, d.CloseButtonText) = (T("See your reports"), true, T("Close"));
+            // (an existing report is not added to Your reports: Open on GitHub above is the way to it)
+            (d.PrimaryButtonText, d.IsPrimaryButtonEnabled, d.CloseButtonText) = (done.Duplicate ? "" : T("See your reports"), !done.Duplicate, T("Close"));
             d.PrimaryButtonStyle = (Style)Application.Current.Resources["AccentButtonStyle"]; // (the accent back on the button that goes on: the template drops it once the button was off while sending)
         }
 
@@ -905,6 +919,11 @@ public sealed partial class MainWindow
 
     // signs in if needed (in a window of the launcher, SignInWindow; the browser when WebView2 is missing), then sends; the
     // human check opens inside the same dialog. A sign-in window the player closed returns SignInUnfinished.
+    // a failure that can work a moment later (the network, the server busy, an upload cut, the check failed): Deliver's message
+    // starts with it, and the dialog goes back to the report with Try again
+    const string Retryable = "\u0002";
+    static bool CanRetry(RelayError e) => e is RelayError.Network or RelayError.UploadFailed or RelayError.IssueFailed or RelayError.Capacity or RelayError.CaptchaFailed;
+
     async Task<(ReportDone? Done, string? Why)> Deliver(RelaySession? session, string provider, string target, string title, string body, string zip,
         TextBlock status, Border check, Action<RelaySession> signedIn, IProgress<long> sent, CancellationToken ct)
     {
@@ -920,7 +939,7 @@ public sealed partial class MainWindow
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
             wait.CancelAfter(TimeSpan.FromMinutes(5));
             SignInWindow? win = new SignInWindow(provider, relay.BaseUrl);
-            win.Closed += (_, _) => { if (win.UserClosed) wait.Cancel(); };
+            win.Closed += (s, _) => { if (((SignInWindow)s).UserClosed) wait.Cancel(); };
             if (!await win.Show(this, login))
             {
                 win = null;
@@ -931,16 +950,18 @@ public sealed partial class MainWindow
             try { r = await relay.WaitLogin(start.Value, wait.Token); }
             finally { if (win is { UserClosed: false }) win.CloseByCode(); }
             Activate();
-            if (win?.UserClosed == true && !ct.IsCancellationRequested) return (null, SignInUnfinished);
+            // (closed, or 5 minutes without an answer: back to the report, not an error about the network or an expired sign-in)
+            if ((win?.UserClosed == true || wait.IsCancellationRequested) && !ct.IsCancellationRequested) return (null, SignInUnfinished);
             if (!r.Ok) return (null, Msg(r));
             session = r.Value!;
-            RelaySessionStore.Save(session);
+            try { RelaySessionStore.Save(session); } // (not kept: the next report signs in again, this one still goes)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException) { App.Log(e); }
             signedIn(session);
         }
         status.Text = T("Sending {0}", ModRow.SizeText(new FileInfo(zip).Length));
         var done = await Captcha.Send(relay, new InlineCaptcha(check, status, relay.BaseUrl), session.Token, target, title, body, zip, ct, sent);
         if (done.Error == RelayError.LoginExpired) RelaySessionStore.Clear();
-        return done.Ok ? (done.Value!, null) : (null, Msg(done));
+        return done.Ok ? (done.Value!, null) : (null, CanRetry(done.Error) ? Retryable + Msg(done) : Msg(done));
     }
 }
 
@@ -961,7 +982,7 @@ sealed class InlineCaptcha(Border host, TextBlock status, string relayBase) : IC
             wv.CoreWebView2.Profile.PreferredColorScheme = App.Light ? Microsoft.Web.WebView2.Core.CoreWebView2PreferredColorScheme.Light : Microsoft.Web.WebView2.Core.CoreWebView2PreferredColorScheme.Dark;
             await wv.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(SignInWindow.RelayPages(new Uri(relayBase).Host));
         }
-        catch (Exception e) { App.Log(e); (host.Child, host.Visibility) = (null, Visibility.Collapsed); return new(null, true); } // (runtime missing or broken)
+        catch (Exception e) { App.Log(e); (host.Child, host.Visibility) = (null, Visibility.Collapsed); try { wv.Close(); } catch (Exception) { } return new(null, true); } // (runtime missing or broken)
         var tcs = new TaskCompletionSource<string?>();
         wv.WebMessageReceived += (_, e) =>
         {

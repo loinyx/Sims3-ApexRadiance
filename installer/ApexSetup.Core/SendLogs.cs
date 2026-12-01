@@ -151,7 +151,7 @@ public static class SendLogs
     public static string Zip(string dir, List<Item> kept, List<Item> dropped, string header, IReadOnlyList<GameCapture> captures)
     {
         Directory.CreateDirectory(dir);
-        var path = Path.Combine(dir, $"report-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
+        var path = Path.Combine(dir, FormattableString.Invariant($"report-{DateTime.Now:yyyyMMdd-HHmmss}.zip"));
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
         var manifest = new StringBuilder(header).AppendLine();
         // the last play sessions Apex Launcher followed: their names match the logs and crash reports below

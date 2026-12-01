@@ -12,7 +12,7 @@ public static class Launch
     // The play session's name, shared with Apex Radiance (APEX_SESSION, and -apexSession:<id> on the command line where the
     // environment does not reach the game: the EA app, a start through the shell). The same name is in Apex Radiance's log,
     // its crash report and captures, the launcher's log and sessions.json (framework/apex_session.h).
-    public static string NewSessionId() => $"S-{DateTime.Now:yyyyMMdd-HHmmss}-{Random.Shared.Next(0x10000):X4}";
+    public static string NewSessionId() => FormattableString.Invariant($"S-{DateTime.Now:yyyyMMdd-HHmmss}-{Random.Shared.Next(0x10000):X4}");
     static string WithSession(string args, string? session) => session is null ? args : (args + " -apexSession:" + session).TrimStart();
 
     public static string Args(string? save)

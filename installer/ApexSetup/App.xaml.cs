@@ -74,7 +74,7 @@ public partial class App : Application
                 if (File.Exists(LogPath) && new FileInfo(LogPath).Length > kLogBytes)
                 {
                     var one = Path.ChangeExtension(LogPath, ".1.log");
-                    File.Move(one, Path.ChangeExtension(LogPath, ".2.log"), true);
+                    if (File.Exists(one)) File.Move(one, Path.ChangeExtension(LogPath, ".2.log"), true); // (none at the first turn: a throw here stopped the log for good)
                     File.Move(LogPath, one, true);
                 }
                 File.AppendAllText(LogPath, text);

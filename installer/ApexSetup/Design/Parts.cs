@@ -262,7 +262,7 @@ public sealed partial class Segmented : Grid
             AutomationProperties.SetName(b, items[i].Text);
             if (fill) ToolTipService.SetToolTip(b, items[i].Text);
             var at = i;
-            b.Click += (_, _) => { if (_on == at) return; _on = at; Place(true); Tell(); pick(at); };
+            b.Click += (_, _) => { if (_on == at) return; _on = at; Place(true); Tell(slide: true); pick(at); };
             SetColumn(b, i);
             Children.Add(b);
             _all.Add(b);
@@ -305,10 +305,14 @@ public sealed partial class Segmented : Grid
     // the keyboard on the choice that is on, for a switch built again in the place of the one pressed
     public void FocusWhenShown() => Loaded += (_, _) => _all.ElementAtOrDefault(_on)?.Focus(FocusState.Programmatic);
 
-    void Tell()
+    // (while the mark slides, the words change colour halfway, as it passes: at once, the new choice's light words sat on the
+    // plain fill and the old one's dark words on the gradient)
+    void Tell(bool slide = false)
     {
         for (int i = 0; i < _all.Count; i++) AutomationProperties.SetItemStatus(_all[i], i == _on ? Strings.T("Selected") : "");
-        Dim();
+        if (!slide) { Dim(); return; }
+        var now = _on;
+        _ = Task.Delay(TimeSpan.FromMilliseconds(Motion.Base / 2)).ContinueWith(_ => DispatcherQueue.TryEnqueue(() => { if (_on == now) Dim(); }), TaskScheduler.Default);
     }
 
     void Place(bool slide)

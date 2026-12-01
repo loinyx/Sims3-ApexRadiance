@@ -32,8 +32,11 @@ same zip within 24 h is answered as already reported, with the existing issue li
 the launcher asks again once after a few seconds. A 429 is never retried: each one counts against the account, so only the wait is shown.
 
 Failures say what happened (login expired, banned or account too new, report too large, too many reports with the wait,
-server full, file rejected, no connection). On any failure the zip stays in `ApexReports` and the launcher offers the
-earlier way: a prefilled GitHub issue (Apex Radiance or Sims 3 Modernization) and the zip selected in Explorer.
+server full, file rejected, no connection). One that can work a moment later (no connection, server full, an upload or
+issue that failed, a failed human check), a sign-in window closed or left 5 minutes, brings the report back as it was with
+the reason on top and *Try again*; the zip of that try is deleted. Any other failure keeps the zip in `ApexReports` and
+offers the earlier way: a prefilled GitHub issue (Apex Radiance or Sims 3 Modernization) and the zip selected in
+Explorer. Cancel or Esc while it sends stops it and deletes its zip; a report that arrived meanwhile still shows in Health.
 
 When the server wants a human check it answers 428; the launcher opens a small window with Microsoft WebView2 (the
 Windows 11 runtime) on `<relay>/v1/captcha` (Cloudflare Turnstile), accepts the token only from a page on the relay's own
@@ -44,7 +47,7 @@ or a PC without the WebView2 runtime, ends the send, keeps the zip and offers th
 
 | | |
 |---|---|
-| Availability | Released in 4.1.0; one page per check and ignored notices: Released in 4.1.1 |
+| Availability | Released in 4.1.0; one page per check and ignored notices: Released in 4.1.1; Report a problem, Your reports and How reports work: Released in 4.3.0 |
 | Default | Checked at start and before Play; safe fixes offered before Play (*Apply safe fixes without asking*, off) |
 | Menu | Health (a badge on the sidebar entry when something needs a look); the health card on [Home](home-and-play.md) |
 | Configuration | `settings.json` `IgnoredFindings`, `IgnoredConflicts`, `FixWithoutAsking`, `RelayUrl`; `sessions.json` |

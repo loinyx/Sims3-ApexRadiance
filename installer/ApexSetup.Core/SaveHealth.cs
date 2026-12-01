@@ -71,7 +71,7 @@ public static class SaveHealth
                 lock (Gate)
                 {
                     var now2 = Load();
-                    foreach (var r in list) now2[r.Save.Name] = history[r.Save.Name];
+                    foreach (var r in list.Where(r => Directory.Exists(r.Save.Dir))) now2[r.Save.Name] = history[r.Save.Name]; // (one renamed or deleted meanwhile is not written back under its old name)
                     var text = JsonSerializer.Serialize(now2, SetupJson.Default.DictionaryStringListSizePoint);
                     Fs.Retry(() => Fs.WriteAtomic(FilePath, text));
                 }

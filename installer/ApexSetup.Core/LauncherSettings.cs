@@ -12,8 +12,8 @@ public sealed class LauncherSettings
     public bool HideWhilePlaying { get; set; } = true;
     public string? BackupsDir { get; set; }               // the Backups folder the player chose (Backups.Root)
     public int? MergeScripts { get; set; }                // the last way chosen for script mods in a merge (MergeDialog)
-    public bool ExperienceRestore { get; set; } = true;
-    public bool ReportsDeleteSent { get; set; } = true;   // the captures and crash files a report sent go to the Recycle Bin once it arrives   // a save's own options are taken back when the game closes
+    public bool ExperienceRestore { get; set; } = true;   // a save's own options are taken back when the game closes
+    public bool ReportsDeleteSent { get; set; } = true;   // the captures and crash files a report sent go to the Recycle Bin once it arrives
     public double? HealthLevel { get; set; }               // the crystal's colour after the last full check, shown at start until the new one is done
     public bool WelcomedBack { get; set; }
     public bool DesktopShortcut { get; set; } = true;

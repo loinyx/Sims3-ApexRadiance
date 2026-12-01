@@ -132,7 +132,8 @@ public sealed class RelayClient(HttpClient http, string baseUrl)
     public Task<RelayResult<ReportDone>> Send(string token, string target, string title, string body, string zip, CancellationToken ct = default, string? captchaToken = null, IProgress<long>? sent = null) => Guard(async () =>
     {
         var size = new FileInfo(zip).Length;
-        var (c, j) = await Call(http, Req(HttpMethod.Post, "/v1/reports", new JsonObject { ["target"] = target, ["title"] = title, ["body"] = body, ["size_bytes"] = size, ["sha256"] = Sha256(zip) }.With(captchaToken), token), ct);
+        var sha = await Task.Run(() => Sha256(zip), ct).ConfigureAwait(false); // (up to 24 MB: never on the caller's (UI) thread)
+        var (c, j) = await Call(http, Req(HttpMethod.Post, "/v1/reports", new JsonObject { ["target"] = target, ["title"] = title, ["body"] = body, ["size_bytes"] = size, ["sha256"] = sha }.With(captchaToken), token), ct);
         if (Fail<ReportDone>(c, j) is { } f) return f;
         if (j?["report_id"]?.GetValue<string>() is not { } id || j["upload_url"]?.GetValue<string>() is not { } up) return new(default, RelayError.Other, Detail: "bad reports answer");
         var duplicate = j["duplicate"] is JsonValue dv && dv.TryGetValue<bool>(out var dup) && dup;

@@ -234,7 +234,7 @@ public sealed partial class MainWindow
             {
                 ModProfiles.CheckCanSwitch();
                 var plan = ModProfiles.PlanFor(profile, await ModsNow(), docs);
-                if (!plan.Same) await Task.Run(() => ModProfiles.Apply(plan.TurnOn, plan.TurnOff, docs));
+                if (!plan.Same) await ModWork(() => { ModProfiles.Apply(plan.TurnOn, plan.TurnOff, docs); return 0; }); // (the window and Quit wait while mods move)
                 ModProfiles.SetActive(name);
             }
         }

@@ -95,6 +95,8 @@ public sealed partial class MainWindow
                 {
                     if (run != _healthRun) return;
                     _healthChecking = false;
+                    // (asked again while it ran: the files changed since it started, so its result is stale; the next one sets it)
+                    if (_healthAgain) return;
                     if (read is not null && !_modsLoaded) _mods = read; // (for Show in Mods; the Mods screen still reads its own)
                     SetHealth(t.Result ?? _healthAll); // (a check that failed keeps the last findings: an empty list would read "Every check passed")
                     _checked = DateTime.Now;
@@ -108,8 +110,12 @@ public sealed partial class MainWindow
                     if (_step is Home or HealthScreen or SavesScreen) RefreshLauncher();
                     else HealthBadgeNow();
                 }
-                finally { done.TrySetResult(); }
-                if (_healthAgain) _ = CheckHealth();
+                finally
+                {
+                    // (the next check is started before this one says it is done: HealthReady then waits for it, not for a stale result)
+                    if (_healthAgain) _ = CheckHealth();
+                    done.TrySetResult();
+                }
             })) done.TrySetResult();
         });
         return done.Task;
@@ -308,7 +314,7 @@ public sealed partial class MainWindow
             _tray?.Show(T("The Sims 3 · {0} · {1} MB", Duration(s.Played), s.MemoryBytes >> 20));
             if (_step == Home && Environment.TickCount64 % 30000 < 5000) BuildHome(); // (the playing time on Home, now and then)
         }));
-        App.Event("Play", $"session {id} ended: {info.End}, exit code 0x{info.ExitCode:X8}, played {info.Played:h\\:mm\\:ss}, memory peak {info.PeakBytes >> 20} MB");
+        App.Event("Play", $"session {id} ended: {info.End}, exit code 0x{info.ExitCode:X8}, played {(int)info.Played.TotalHours}:{info.Played:mm\\:ss}, memory peak {info.PeakBytes >> 20} MB");
         // (kept for Health's last sessions, and for Mods' "new since last play")
         try { SessionHistory.Add(info); ModViewPrefs.LastPlay = info.Started + info.Played; } catch (Exception e) { App.Log(e); }
         _session = null;

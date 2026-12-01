@@ -214,7 +214,7 @@ public sealed partial class MainWindow
                 T("Start"))) return;
         // (half the mods move each round: off the UI thread, so a locked file's retries never freeze the window)
         var (g, docs, looks) = (_game!, Docs, _modLooks.Select(p => _mods.FirstOrDefault(m => m.Path == p)?.Rel).OfType<string>().ToList());
-        try { await Task.Run(() => ModHunt.Start(Mods.List(g, docs, kinds: false), docs, looks)); }
+        try { await ModWork(() => { ModHunt.Start(Mods.List(g, docs, kinds: false), docs, looks); return 0; }); } // (ModWork: the window and Quit wait while mods move)
         catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, T("The search did not start"), ErrorText(e)); return; }
         await ModsAgain(); // (Health too: the mods it judged moved)
     }
@@ -223,7 +223,7 @@ public sealed partial class MainWindow
     {
         if (ModsBusy()) return;
         var (g, docs) = (_game!, Docs);
-        try { await Task.Run(() => ModHunt.Answer(still, Mods.List(g, docs, kinds: false), docs)); }
+        try { await ModWork(() => { ModHunt.Answer(still, Mods.List(g, docs, kinds: false), docs); return 0; }); }
         catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, T("Nothing was changed"), ErrorText(e)); }
         await ModsAgain(); // (Health too: the mods it judged moved)
     }
@@ -232,7 +232,7 @@ public sealed partial class MainWindow
     {
         if (ModsBusy()) return;
         var (g, docs) = (_game!, Docs);
-        try { await Task.Run(() => ModHunt.Stop(Mods.List(g, docs, kinds: false), docs)); }
+        try { await ModWork(() => { ModHunt.Stop(Mods.List(g, docs, kinds: false), docs); return 0; }); }
         catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, T("Some mods were not put back"), ErrorText(e)); }
         await ModsAgain(); // (Health too: the mods it judged moved)
     }

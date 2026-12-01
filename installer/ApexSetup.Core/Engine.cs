@@ -589,12 +589,11 @@ public static class Engine
                 if (rel == "d3d9.dll" && layerBefore != (c == Components.Dxvk ? Layer.Dxvk : Layer.Bridge)) continue;
                 if (File.Exists(p) && !m.Files.Any(f => Same(f.Path, p))) Fs.Delete(p);
             }
-            var docsRoot = docs;
             foreach (var f in m.Files.Where(f => f.Component == c).ToList())
             {
                 // (a file already gone with nothing to put back needs no work wherever it was, as after Documents moved)
                 if (f.Backup is null && !File.Exists(f.Path)) { m.Files.Remove(f); continue; }
-                if (!Within(f.Path, g.Bin, docsRoot) || f.Backup is not null && !Within(f.Backup, Manifest.DirOf(g.Bin)))
+                if (!Within(f.Path, g.Bin, docs) || f.Backup is not null && !Within(f.Backup, Manifest.DirOf(g.Bin)))
                 {
                     Engine.Log(new InvalidOperationException("Manifest entry outside the game left alone: " + f.Path + " <- " + f.Backup));
                     continue;

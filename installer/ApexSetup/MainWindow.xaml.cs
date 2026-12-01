@@ -2804,9 +2804,11 @@ public sealed partial class MainWindow : Window
         Margin = new Thickness(0, 0, -Design.Space.X6, 0), Padding = new Thickness(0, 0, Design.Space.X6, 0), // (the bar on the dialog's edge: its padding is X6, Dialogs.Dress)
     };
 
+    bool _replacingDialog;
     async Task<ContentDialogResult> ShowDialog(ContentDialog d)
     {
-        while (_dialog is { } open) { open.Hide(); await _dialogShown!; }
+        // (_replacingDialog: a dialog that keeps itself open on Esc, as the report's captures view, lets this Hide through)
+        while (_dialog is { } open) { _replacingDialog = true; try { open.Hide(); } finally { _replacingDialog = false; } await _dialogShown!; }
         _dialog = d;
         d.RequestedTheme = Root.ActualTheme; // (nor the theme, when it is not Windows' own)
         d.Language = Root.Language; // (a dialog is a popup: it does not inherit the window's language)
