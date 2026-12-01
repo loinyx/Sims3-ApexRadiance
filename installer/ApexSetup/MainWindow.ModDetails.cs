@@ -37,7 +37,7 @@ public sealed partial class MainWindow
         foreach (var f in r.Findings) problems.Add((f, null, T("See in Health"), () => Show(HealthScreen)));
 
         var tabs = new List<(string Key, string Label)> { ("overview", T("Overview")) };
-        if (merge is not null) tabs.Insert(0, ("inside", T("Mods ({0})", merge.Originals.Count)));
+        if (merge is not null) tabs.Insert(0, ("inside", MergeTabText(merge)));
         else if (m.FileType == "package") tabs.Add(("content", T("Content")));
         if (merge is null && m.Enabled && (m.FileType == "package" || ModInspect.OnlyInHealth(_conflicts?.Found ?? [], m, _mods).Count > 0)) tabs.Add(("conflicts", T("Conflicts")));
         if (r.Defaults.IsDefault && _gameIndex is not null) tabs.Add(("replaces", T("Replaces")));
@@ -63,6 +63,9 @@ public sealed partial class MainWindow
         DetailsFoot(r, merge, mine);
     }
 
+    // (the mods it will have once the changes are saved)
+    string MergeTabText(MergeRecord merge) => T("Mods ({0})", _draft is { Changed: true } d && d.Dir.Equals(merge.Dir, StringComparison.OrdinalIgnoreCase) ? d.Left : merge.Originals.Count);
+
     // (count: the mod whose conflicts the Conflicts tab counts)
     void DetailsTabs(List<(string Key, string Label)> tabs, ModFile? count)
     {
@@ -76,8 +79,15 @@ public sealed partial class MainWindow
         }
         bar.SelectionChanged += (s, _) => { if (s.SelectedItem?.Tag is string k && k != _detailsTab) { _detailsTab = k; DispatcherQueue.TryEnqueue(FillModDetails); } }; // (later: the fill removes this bar)
         // (more tabs than fit in a long language: the row scrolls to the open one)
-        bar.Loaded += (_, _) => bar.SelectedItem?.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
-        ModDetailsHead.Children.Add(Design.Parts.Sideways(new ScrollViewer { Content = bar, Margin = new Thickness(20 - side, 0, 20 - side, 0), HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled }));
+        // (sideways only: bringing it into view would also scroll the pane up to the tabs in a short window)
+        var row = new ScrollViewer { Content = bar, Margin = new Thickness(20 - side, 0, 20 - side, 0), HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        bar.Loaded += (_, _) =>
+        {
+            if (bar.SelectedItem is not { } tab) return;
+            var x = tab.TransformToVisual(bar).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
+            if (x + tab.ActualWidth > row.ViewportWidth) row.ChangeView(x + tab.ActualWidth - row.ViewportWidth, null, null, true);
+        };
+        ModDetailsHead.Children.Add(Design.Parts.Sideways(row));
         ModDetailsHead.Children.Add(new Border { Height = 1, Background = Res("ApexCardBorderBrush") });
     }
 
@@ -386,12 +396,7 @@ public sealed partial class MainWindow
         f.ColumnDefinitions.Add(new ColumnDefinition());
         Button main;
         if (m.Locked) main = MainButton(T("Open in Components"), () => Show(ComponentsStep));
-        else if (merge is not null && mine)
-        {
-            main = WideButton("scissors", T("Split into mods"), () => Safe(SplitAsync(r)));
-            main.Height = Design.Size.ControlLarge;
-            ToolTipService.SetToolTip(main, T("Split it into its {0} original mods", merge.Originals.Count));
-        }
+        else if (merge is not null && mine) main = AddModsButton(r);
         else main = MainButton(m.Enabled ? T("Turn off") : T("Turn on"), () => SetMods([r], !r.File.Enabled), accent: !m.Enabled);
         f.Children.Add(main);
         void Icon(Button b)
@@ -402,6 +407,10 @@ public sealed partial class MainWindow
         }
         if (merge is not null && mine)
         {
+            var split = Dims(Design.Parts.IconBoxed("scissors", T("Split into mods")));
+            ToolTipService.SetToolTip(split, T("Split it into its {0} original mods", merge.Originals.Count));
+            split.Click += (_, _) => Safe(SplitAsync(r));
+            Icon(split);
             var power = Dims(Design.Parts.IconBoxed("power", m.Enabled ? T("Turn off") : T("Turn on")));
             power.Click += (_, _) => SetMods([r], !r.File.Enabled);
             Icon(power);
@@ -412,6 +421,18 @@ public sealed partial class MainWindow
             remove.Click += (_, _) => RemoveMods([r]);
             Icon(remove);
         }
+    }
+
+    // a merge's main action, in the accent as the page's own Add mods
+    Button AddModsButton(ModRow r)
+    {
+        var s = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2 };
+        s.Children.Add(Lucide.Icon("plus", Design.Size.IconSmall, Res("ApexInkBrush"), 2.2));
+        s.Children.Add(new TextBlock { Text = T("Add mods"), FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+        var b = new Button { Content = s, HorizontalAlignment = HorizontalAlignment.Stretch, Height = Design.Size.ControlLarge, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, T("Add mods"));
+        b.Click += (_, _) => Safe(AddToMergeAsync(r));
+        return Dims(b);
     }
 
     // (accent: the screen's main action; turning mods off is not one)

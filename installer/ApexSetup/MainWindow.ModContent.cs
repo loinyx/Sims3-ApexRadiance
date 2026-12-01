@@ -181,23 +181,31 @@ public sealed partial class MainWindow
     {
         list.MaxHeight = 320;
         ScrollViewer? pane = null;
-        // (20: the pane's own foot)
+        // (what stands under the list, the pane's own padding, keeps its room: the pane itself never scrolls a few pixels)
         void Fit()
         {
-            if (pane?.Content is not UIElement content || pane.ViewportHeight <= 0) return;
+            if (pane?.Content is not FrameworkElement content || pane.ViewportHeight <= 0) return;
             var top = list.TransformToVisual(content).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
-            list.MaxHeight = Math.Max(240, pane.ViewportHeight - top - 20);
+            var below = Math.Max(0, content.DesiredSize.Height - top - list.ActualHeight); // (desired: the scroller stretches it to its height)
+            list.MaxHeight = Math.Max(240, Math.Floor(pane.ViewportHeight - top - below));
         }
-        void Sized(object s, SizeChangedEventArgs e) => Fit();
+        // (after the layout pass: the scroller's viewport is not yet the new one while its size changes)
+        void Sized(object s, SizeChangedEventArgs e) => list.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Fit);
         list.Loaded += (_, _) =>
         {
             if (pane is not null) return;
             for (DependencyObject? p = VisualTreeHelper.GetParent(list); p is not null && pane is null; p = VisualTreeHelper.GetParent(p)) pane = p as ScrollViewer;
             if (pane is null) return;
             pane.SizeChanged += Sized;
+            // (a banner that shows above it later moves it down: it fits again)
+            if (pane.Content is FrameworkElement c) c.SizeChanged += Sized;
             Fit();
         };
-        list.Unloaded += (_, _) => { if (pane is not null) pane.SizeChanged -= Sized; pane = null; };
+        list.Unloaded += (_, _) =>
+        {
+            if (pane is not null) { pane.SizeChanged -= Sized; if (pane.Content is FrameworkElement c) c.SizeChanged -= Sized; }
+            pane = null;
+        };
     }
 
     static DataTemplate EmptyCell() => (DataTemplate)XamlReader.Load("<DataTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Grid/></DataTemplate>");
