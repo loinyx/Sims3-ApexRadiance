@@ -168,6 +168,7 @@ public sealed partial class MainWindow : Window
         if (!tour) StartUpgrade();
         var pending = tour ? Task.CompletedTask : OpenPendingAsync();
         await LoadReleasesAsync();
+        _ = ReportsLoop();
         if (!tour) MenuTheme();
         if (tour) _ = AuditTourAsync();
         await pending; // (before the dialogs below: a newer one would close theirs)

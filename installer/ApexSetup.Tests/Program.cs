@@ -1813,6 +1813,8 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
 ModConflictsTests.Run(Check);
 InstallTests.Run(Check);
 DesignTests.Run(Check);
+SendLogsTests.Run(Check);
+ReportBenchTests.Run(Check);
 ModMergeTests.Run(Check);
 MergeDraftTests.Run(Check);
 ModKindsTests.Run(Check);
@@ -1827,6 +1829,7 @@ DefaultReplacementsTests.Run(Check);
 ModInspectTests.Run(Check);
 ModFindTests.Run(Check);
 SavesTests.Run(Check);
+ModernizationToolsTests.Run(Check);
 
 Console.WriteLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
 return failures == 0 ? 0 : 1;

@@ -68,6 +68,8 @@ public sealed partial class MainWindow
         host.Children.Add(body);
         if (home) HealthHome(body);
         else if (_healthPage == HistoryPage) HealthHistory(body);
+        else if (_healthPage == ReportsPage) HealthReports(body);
+        else if (_healthPage == ReportsHelpPage) HealthReportsHelp(body);
         else HealthAreaPage(body, Enum.Parse<HealthArea>(_healthPage));
     }
 
@@ -145,6 +147,7 @@ public sealed partial class MainWindow
         top.Children.Add(actions);
         top.Children.Add(Center(_checked == default ? T("Checking…") : T("Last checked {0}", _checked.ToString("t", LangCulture())), 12, Res("ApexMutedBrush")));
         body.Children.Add(top);
+        body.Children.Add(ReportHealthCard()); // (where a problem is reported, and how the reports are going)
 
         if (NoteStrip() is { } note) body.Children.Add(note);
 
@@ -176,6 +179,7 @@ public sealed partial class MainWindow
         foreach (var a in HealthAreas) grid.Children.Add(AreaTile(a));
         checks.Children.Add(grid);
         body.Children.Add(checks);
+        ToolSections(body);
 
         var foot = new Grid { ColumnSpacing = 8, Padding = new Thickness(0, 20, 0, 0), BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Res("ApexHairlineBrush") };
         foot.ColumnDefinitions.Add(new ColumnDefinition());
@@ -209,26 +213,33 @@ public sealed partial class MainWindow
         if (bad > 0 || unread || gone > 0) how.Children.Add(new TextBlock { Text = state, FontSize = 13, Foreground = Res(brush), VerticalAlignment = VerticalAlignment.Center });
         var go = Lucide.Icon("chevron-right", 14, Res("ApexMutedBrush"));
         foreach (var (e, i) in new (FrameworkElement, int)[] { (icon, 0), (name, 1), (how, 2), (go, 3) }) { Grid.SetColumn(e, i); e.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(e); }
-        var b = new Button { Content = g, Padding = new Thickness(0), CornerRadius = new CornerRadius(Design.Radius.Card), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Tone("Card", 0xE6)), BorderBrush = new SolidColorBrush(Pick(0x12FFFFFF, 0x14000000)) };
-        // (its own hover, as every row: the template's would flash the theme's lighter fill first)
-        b.Resources["ButtonBackgroundPointerOver"] = Res("ApexHoverBrush");
-        b.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Tone("Strip"));
-        b.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Pick(0x24FFFFFF, 0x24000000));
+        var b = TileButton(g);
         b.Click += (_, _) => HealthGo(area.ToString());
         AutomationProperties.SetName(b, AreaName(area) + ", " + state);
         AutomationProperties.SetAutomationId(b, "Health" + area);
         return b;
     }
 
+    // a row of Health that opens something as a whole: the areas' tiles, Report a problem
+    Button TileButton(UIElement content)
+    {
+        var b = new Button { Content = content, Padding = new Thickness(0), CornerRadius = new CornerRadius(Design.Radius.Card), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Tone("Card", 0xE6)), BorderBrush = new SolidColorBrush(Pick(0x12FFFFFF, 0x14000000)) };
+        // (its own hover, as every row: the template's would flash the theme's lighter fill first)
+        b.Resources["ButtonBackgroundPointerOver"] = Res("ApexHoverBrush");
+        b.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Tone("Strip"));
+        b.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Pick(0x24FFFFFF, 0x24000000));
+        return b;
+    }
+
     // ---------- the pages ----------
 
-    void HealthHead(StackPanel body, string title, string sub)
+    void HealthHead(StackPanel body, string title, string sub, FrameworkElement? act = null)
     {
         var back = BackButtonTo(T("Health"), () => HealthGo(""), "HealthBack");
         var head = new StackPanel { Spacing = 4 };
         head.Children.Add(back);
-        head.Children.Add(PageHead(title, sub.Length > 0 ? char.ToUpper(sub[0], LangCulture()) + sub[1..] : null));
+        head.Children.Add(PageHead(title, sub.Length > 0 ? char.ToUpper(sub[0], LangCulture()) + sub[1..] : null, act));
         body.Children.Add(head);
         if (NoteStrip() is not { } strip) return;
         strip.Margin = new Thickness(0, -14, 0, -14);
@@ -313,7 +324,7 @@ public sealed partial class MainWindow
 
     void IgnoreDone(bool on, bool note, Action undo)
     {
-        HealthBadge.Visibility = _healthState != HealthState.Ready ? Visibility.Visible : Visibility.Collapsed;
+        HealthBadgeNow();
         _healthNote = !note ? null : on ? (T("Ignored. It won't appear again."), T("Undo"), undo) : (T("Showing again"), null, null);
         BuildHealth();
     }

@@ -28,7 +28,7 @@
     <!-- the XAML resources as resources.pri, the name an unpackaged app finds whatever its exe is called: as ApexRadianceSetup.pri,
          a renamed download ("ApexRadianceSetup (1).exe") looked for its own name and failed its XAML parse at start -->
     <ProjectPriFileName>resources.pri</ProjectPriFileName>
-    <Version>2.4.1</Version>
+    <Version>2.5.0</Version>
     <!-- stays "Apex Radiance Setup": Setups before the launcher take an update only with this product name -->
     <Product>Apex Radiance Setup</Product>
     <Company>loinyx</Company>
@@ -45,8 +45,9 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="1.8.25122902" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="1.8.260921001" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4654" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3179.45" />
     <ProjectReference Include="..\ApexSetup.Core\ApexSetup.Core.csproj" />
-    <Content Include="Assets\apex_logo.png;Assets\apex.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\apex_logo.png;Assets\apex.ico;apex.tools.json" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="Licenses\*.txt" LogicalName="Licenses.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>

@@ -6,6 +6,29 @@ Saves, Game settings, and Space and caches. Each tile opens its own page with th
 *Ignore* for a notice the player does not want to see. *Blocked* means only that Apex Radiance itself cannot load; the
 game still starts without it.
 
+*Send logs* zips the logs of the game (ScriptError and crash files), Sims 3 Modernization (`ts3native` logs and ini),
+Apex Radiance, the bridge and Sims3SettingsSetter into `ApexReports\report-<time>.zip` in the game's Documents folder.
+The user name, profile path and PC name become `<USER>` and `<PC>`; saves and mods are never included; the newest files
+stay within 24 MB and `manifest.txt` names what was left out. The dialog says the logs go to the Apex Radiance / Sims 3
+Modernization developers and are kept 30 days. The player signs in first (Discord, or GitHub), the launcher uploads the zip
+to a relay and shows the report id and the issue link. The session token is kept encrypted with DPAPI (current Windows
+user) in `%LOCALAPPDATA%\Apex Launcher\relay-session.bin`; *Sign out* in the dialog deletes it and ends the session. The relay
+address is the `RelayUrl` setting in `settings.json` (default `https://reports.pantonial.dev`, see `RelayClient.DefaultBaseUrl`). The relay is
+private infrastructure run by the maintainer, not part of this repository.
+
+The zip is uploaded with the exact headers the relay signs (`upload_headers`: length and the base64 SHA-256 checksum). A repeat of the
+same zip within 24 h is answered as already reported, with the existing issue link. If the server cannot open the issue (502)
+the launcher asks again once after a few seconds. A 429 is never retried: each one counts against the account, so only the wait is shown.
+
+Failures say what happened (login expired, banned or account too new, report too large, too many reports with the wait,
+server full, file rejected, no connection). On any failure the zip stays in `ApexReports` and the launcher offers the
+earlier way: a prefilled GitHub issue (Apex Radiance or Sims 3 Modernization) and the zip selected in Explorer.
+
+When the server wants a human check it answers 428; the launcher opens a small window with Microsoft WebView2 (the
+Windows 11 runtime) on `<relay>/v1/captcha` (Cloudflare Turnstile), accepts the token only from a page on the relay's own
+origin, and sends the report again once with it. A refused token (403 `captcha_failed`) says so and allows one more try. Cancel,
+or a PC without the WebView2 runtime, ends the send, keeps the zip and offers the GitHub issue as above.
+
 ## Status
 
 | | |
@@ -13,8 +36,8 @@ game still starts without it.
 | Availability | Released in 4.1.0; one page per check and ignored notices: Released in 4.1.1 |
 | Default | Checked at start and before Play; safe fixes offered before Play (*Apply safe fixes without asking*, off) |
 | Menu | Health (a badge on the sidebar entry when something needs a look); the health card on [Home](home-and-play.md) |
-| Configuration | `settings.json` `IgnoredFindings`, `IgnoredConflicts`, `FixWithoutAsking`; `sessions.json` |
-| Source | [`MainWindow.Health.cs`](../../../installer/ApexSetup/MainWindow.Health.cs), [`Crystal.cs`](../../../installer/ApexSetup/Crystal.cs), [`Health.cs`](../../../installer/ApexSetup.Core/Health.cs), [`Compat.cs`](../../../installer/ApexSetup.Core/Compat.cs), [`Verify.cs`](../../../installer/ApexSetup.Core/Verify.cs), [`ScriptErrors.cs`](../../../installer/ApexSetup.Core/ScriptErrors.cs), [`CrashTimeline.cs`](../../../installer/ApexSetup.Core/CrashTimeline.cs), [`CrashEvidence.cs`](../../../installer/ApexSetup.Core/CrashEvidence.cs), [`PlaceChecks.cs`](../../../installer/ApexSetup.Core/PlaceChecks.cs), [`GameCaches.cs`](../../../installer/ApexSetup.Core/GameCaches.cs) |
+| Configuration | `settings.json` `IgnoredFindings`, `IgnoredConflicts`, `FixWithoutAsking`, `RelayUrl`, `LastToolRunAt`; `sessions.json` |
+| Source | [`ModernizationTools.cs`](../../../installer/ApexSetup.Core/ModernizationTools.cs), [`MainWindow.Tools.cs`](../../../installer/ApexSetup/MainWindow.Tools.cs), [`MainWindow.Health.cs`](../../../installer/ApexSetup/MainWindow.Health.cs), [`Crystal.cs`](../../../installer/ApexSetup/Crystal.cs), [`Health.cs`](../../../installer/ApexSetup.Core/Health.cs), [`Compat.cs`](../../../installer/ApexSetup.Core/Compat.cs), [`Verify.cs`](../../../installer/ApexSetup.Core/Verify.cs), [`ScriptErrors.cs`](../../../installer/ApexSetup.Core/ScriptErrors.cs), [`CrashTimeline.cs`](../../../installer/ApexSetup.Core/CrashTimeline.cs), [`CrashEvidence.cs`](../../../installer/ApexSetup.Core/CrashEvidence.cs), [`PlaceChecks.cs`](../../../installer/ApexSetup.Core/PlaceChecks.cs), [`GameCaches.cs`](../../../installer/ApexSetup.Core/GameCaches.cs), [`SendLogs.cs`](../../../installer/ApexSetup.Core/SendLogs.cs), [`RelayClient.cs`](../../../installer/ApexSetup.Core/RelayClient.cs) |
 
 ## The problem
 
@@ -66,6 +89,67 @@ driver reset. The game reports none of it; its crash logs name addresses, not mo
 - Health's Graphics tile reads the renderer from the scan of `Game\Bin`; its Game settings tile reads `Options.ini` and
   `Resource.cfg`.
 - The health card on [Home](home-and-play.md) shows the same state and the first finding.
+
+## Tools
+
+Below the checks, Health lists the tools a source brings: one section per source, one row per tool, a section with no
+tool left out. *Apex Radiance tools* come from `apex.tools.json` beside the launcher (shipped with an empty list);
+*Sims 3 Modernization tools* come from `Game\Bin	s3native.tools.json` and show only when `Game\Bin	s3native.asi` is there
+too. The launcher knows no tool by name: a row shows the manifest's title, description, minutes and options, and *Run*.
+
+```json
+{
+  "schema": 1,
+  "version": "1.0",
+  "tools": [
+    {
+      "id": "gpu-time",                  // unique in the file
+      "title": "GPU time",               // shown as written (English)
+      "description": "Measures the frame cost of each effect.",
+      "minutes": 3,
+      "kind": "exe",                     // "ps1" (default, run by powershell.exe) or "exe"
+      "runner": "tools/GpuTime.exe",     // relative to the source's folder, no "..", no drive
+      "args": ["--launcher"],
+      "options": [ { "id": "quick", "label": "Quick", "args": ["--short"] } ],
+      "result": "bench-v1",              // any other value: the generic view
+      "needsGameClosed": true,
+      "drivesGame": true                 // default true; false may run beside another tool
+    }
+  ]
+}
+```
+
+(The comments are for this page; the file is plain JSON.)
+
+- **Runner rules.** Runners stay inside their source's folder (Modernization: `Game\Bin`; Apex Radiance: the launcher's
+  folder); `ps1` runs `powershell.exe -NoProfile -ExecutionPolicy Bypass -File <runner>`, `exe` runs the file itself. The
+  arguments are the tool's `args`, the chosen option's `args`, then `-ResultJson <path>`, always as an argument list.
+- **Protocol.** The runner prints `progress: <0-100> <text>` lines and `result: <path>`, writes the result JSON and exits
+  0 (passed), 1 (failed) or 2 (cancelled). *Cancel* ends the runner's process tree; the next run tidies up.
+- **Result JSON** (schema 1): `status` (`pass`, `fail`, `cancelled`), `reason`, `version`, `started`, `minutes`, `log`,
+  `report_zip`, optional `metrics` (`[{"source","name","value","unit"}]`, shown as a table for any tool) and, for
+  `"result": "bench-v1"`, `arms` (`name` `on`/`off`, `fps_avg`, `fps_p1`, `hitch_p99_ms`, `hitch_max_ms`, `over_250`,
+  `over_1000`), shown as FPS average, 1% low, hitch p99 / max and long freezes, with the difference for two arms. A
+  failure shows `reason` and *Open log folder*.
+- **One at a time.** Tools that drive the game (`drivesGame`, default true) run one at a time across both sources and not
+  while the game runs from Play; Play is off while one runs. A tool takes `Game\Bin	s3tools.lock`
+  (`{"pid","tool","started"}`): a live pid is busy, a dead one is stale (the next run tidies up).
+- **Adding a tool (Apex Radiance).** Add an entry to `apex.tools.json` and a runner that follows the protocol. A
+  measurement that should join the Sims 3 Modernization benchmark is a collector: `Game\Bin\<name>.benchcollector.json`,
+  which its benchmark runner calls during the run; its numbers come back as `metrics`.
+- The last passed run is kept in `settings.json` (`LastToolRunAt`, `LastToolRunText`) and shown as *Last run*; the result
+  file of the last passed benchmark is `LastBenchPath`.
+- **A report can carry the benchmark.** In *Report a problem*, *What kind of problem?* (Not sure, Crash or error, Stutter
+  or slow, Looks wrong) only steers the benchmark; it is not sent. When a last benchmark result exists, *Attach my last
+  benchmark result (date, FPS average)* is shown: ticked by default for *Stutter or slow*, unticked for the others, and the
+  player can change it. For *Stutter or slow*, when the Sims 3 Modernization tools offer a `bench-v1` tool, *Run benchmark
+  first* closes the dialog, opens Health, runs that tool exactly as its *Run* does (same lock and game-running rules,
+  progress and Cancel there), then reopens the report with what was typed and the new result attached. Attached, the result
+  JSON goes into the report zip as `benchmark/<file>` (scrubbed like the logs, outside the 24 MB list) and the create
+  request gets the optional `bench`: `{"started","version","mode":"quick|compare","noise","arms":[{"name","fps_avg",
+  "fps_p1","hitch_p99_ms","hitch_max_ms","over_1000"}]}`. Only fields the result has are sent; `mode` is the result's
+  `mode` or compare for two arms; `noise` is the result's `noise` (default false). Unticked, nothing of it is sent.
+  Source: [`ReportBench.cs`](../../../installer/ApexSetup.Core/ReportBench.cs).
 
 ## Limitations
 

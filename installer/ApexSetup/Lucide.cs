@@ -1,4 +1,4 @@
-using Microsoft.UI.Xaml;
+﻿using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
@@ -38,6 +38,7 @@ public static class Lucide
         ["file-code"] = "M 10 12.5 8 15 l 2 2.5 M 14 12.5 l 2 2.5 -2 2.5 M 14 2 v 4 a 2 2 0 0 0 2 2 h 4 M 15 2 H 6 a 2 2 0 0 0 -2 2 v 16 a 2 2 0 0 0 2 2 h 12 a 2 2 0 0 0 2 -2 V 7 z",
         ["file-down"] = "M 15 2 H 6 a 2 2 0 0 0 -2 2 v 16 a 2 2 0 0 0 2 2 h 12 a 2 2 0 0 0 2 -2 V 7 Z M 14 2 v 4 a 2 2 0 0 0 2 2 h 4 M 12 18 v -6 M 9 15 l 3 3 3 -3",
         ["file-plus"] = "M 15 2 H 6 a 2 2 0 0 0 -2 2 v 16 a 2 2 0 0 0 2 2 h 12 a 2 2 0 0 0 2 -2 V 7 Z M 14 2 v 4 a 2 2 0 0 0 2 2 h 4 M 9 15 h 6 M 12 18 v -6",
+        ["file-text"] = "M 15 2 H 6 a 2 2 0 0 0 -2 2 v 16 a 2 2 0 0 0 2 2 h 12 a 2 2 0 0 0 2 -2 V 7 Z M 14 2 v 4 a 2 2 0 0 0 2 2 h 4 M 10 9 H 8 M 16 13 H 8 M 16 17 H 8",
         ["flame"] = "M 8.5 14.5 A 2.5 2.5 0 0 0 11 12 c 0 -1.38 -0.5 -2 -1 -3 -1.072 -2.143 -0.224 -4.054 2 -6 0.5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5 a 7 7 0 1 1 -14 0 c 0 -1.153 0.433 -2.294 1 -3 a 2.5 2.5 0 0 0 2.5 2.5 z",
         ["folder"] = "M 20 20 a 2 2 0 0 0 2 -2 V 8 a 2 2 0 0 0 -2 -2 h -7.9 a 2 2 0 0 1 -1.69 -0.9 L 9.6 3.9 A 2 2 0 0 0 7.93 3 H 4 a 2 2 0 0 0 -2 2 v 13 a 2 2 0 0 0 2 2 Z",
         ["folder-input"] = "M 2 9 V 5 a 2 2 0 0 1 2 -2 h 3.9 a 2 2 0 0 1 1.69 0.9 l 0.81 1.2 a 2 2 0 0 0 1.67 0.9 H 20 a 2 2 0 0 1 2 2 v 10 a 2 2 0 0 1 -2 2 H 4 a 2 2 0 0 1 -2 -2 v -1 M 2 13 h 10 M 9 16 l 3 -3 -3 -3",

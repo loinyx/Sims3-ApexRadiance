@@ -1,0 +1,759 @@
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using static ApexSetup.Strings;
+
+namespace ApexSetup;
+
+// Report a problem: one dialog from Health sends the logs of the game, Sims 3 Modernization, Apex Radiance and Sims3SettingsSetter
+// with the captures the game's Report a problem page saved (SendLogs, GameCaptures) to the relay (RelayClient) after a Discord or
+// GitHub sign-in, all inside that one dialog. Each report sent is kept (SentReports) and followed on its GitHub issue: Health's row
+// says the newest one's state, its page lists them all, Home says once when a developer answered. When sending fails the zip stays in
+// ApexReports and the prefilled GitHub issue opens as before (SendLogsFallback).
+public sealed partial class MainWindow
+{
+    const string ReportsPage = "reports";
+    static readonly HttpClient RelayHttp = new() { Timeout = TimeSpan.FromMinutes(5) };
+    static readonly HttpClient IssueHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
+    RelayClient Relay => new(RelayHttp, _settings.RelayUrl.Length > 0 ? _settings.RelayUrl : RelayClient.DefaultBaseUrl);
+    List<SentReport>? _reports;
+    List<SentReport> SentNow => _reports ??= SentReports.Load();
+    bool ReportsUnread => SentNow.Any(r => r.Unread);
+
+    static void OpenShell(string what, string? args) => Process.Start(new ProcessStartInfo(what, args ?? "") { UseShellExecute = true })?.Dispose();
+
+    // ---------- following the reports ----------
+
+    // when the launcher starts and every 30 minutes: a report whose issue changed is marked unread
+    async Task ReportsLoop()
+    {
+        while (true)
+        {
+            if (SentNow.Any(r => !SentReports.Finished.Contains(r.State)))
+                try
+                {
+                    if (await SentReports.Refresh(IssueHttp)) { _reports = null; ReportsChanged(); }
+                }
+                catch (Exception e) { App.Log(e); }
+            await Task.Delay(TimeSpan.FromMinutes(30));
+        }
+    }
+
+    void ReportsChanged()
+    {
+        HealthBadgeNow();
+        if (_step == HealthScreen) BuildHealth();
+        else if (_step == Home) BuildHome();
+    }
+
+    // Health's dot in the menu: amber for what needs the player, the accent for a report answered and not yet seen
+    void HealthBadgeNow()
+    {
+        var needs = _game is not null && _healthState != HealthState.Ready;
+        HealthBadge.Visibility = needs || ReportsUnread ? Visibility.Visible : Visibility.Collapsed;
+        HealthBadge.Background = Res(needs ? "ApexWarningBrush" : "ApexAccentBrush");
+    }
+
+    void OpenReports()
+    {
+        if (_step != HealthScreen) Show(HealthScreen);
+        HealthGo(ReportsPage);
+    }
+
+    string ReportState(string state) => state switch
+    {
+        "seen" => T("Seen"), "answered" => T("Answered"), "fixed" => T("Fixed"), "notplanned" => T("Not planned"), "duplicate" => T("Already reported"), _ => T("Sent"),
+    };
+
+    static string? StateTone(string state) => state switch { "answered" => "Accent", "fixed" => "Success", _ => null };
+
+    static string ReportTarget(string target) => target == "modernization" ? "Sims 3 Modernization" : "Apex Radiance";
+
+    // a report's state in words, in its tone (Answered in the accent, Fixed in green)
+    Run StateRun(string state) => new()
+    {
+        Text = ReportState(state), FontWeight = FontWeights.SemiBold,
+        Foreground = Res(StateTone(state) switch { "Accent" => "ApexAccentTextBrush", "Success" => "ApexSuccessBrush", _ => "ApexSoftTextBrush" }),
+    };
+
+    // Health's own card for it, right under the state: what it does or where the newest report is, Your reports once there is
+    // one, and Send report in the accent. A card on its own, so as far from its edges on every side (CardPad)
+    Border ReportHealthCard()
+    {
+        var last = SentNow.FirstOrDefault();
+        var g = new Grid { ColumnSpacing = Design.Space.IconToText };
+        foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+        var icon = RowIcon("bug");
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        g.Children.Add(icon);
+        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2 };
+        title.Children.Add(new TextBlock { Text = T("Report a problem"), FontSize = Design.TextSize.Body, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+        if (last?.Unread == true)
+            title.Children.Add(new Border { Width = Design.Space.X2, Height = Design.Space.X2, CornerRadius = new CornerRadius(Design.Space.X1), Background = Res("ApexAccentBrush"), VerticalAlignment = VerticalAlignment.Center });
+        var line = new TextBlock { FontSize = Design.TextSize.Small, Foreground = Res("ApexMutedBrush"), TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
+        if (last is null) line.Text = T("Sends your logs and the captures you saved in the game to the developers");
+        else
+        {
+            line.Inlines.Add(StateRun(last.State));
+            line.Inlines.Add(new Run { Text = " · " + last.Title + " · " + Day((last.ReplyAt ?? last.Sent).ToLocalTime()) });
+        }
+        var words = new StackPanel { Spacing = Design.Space.TitleToSub, VerticalAlignment = VerticalAlignment.Center, Children = { title, line } };
+        Grid.SetColumn(words, 1);
+        g.Children.Add(words);
+        var acts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2, VerticalAlignment = VerticalAlignment.Center };
+        if (last is not null)
+        {
+            var see = Button(T("Your reports"), OpenReports);
+            AutomationProperties.SetAutomationId(see, "HealthReports");
+            acts.Children.Add(see);
+        }
+        var send = Button(T("Send report"), () => _ = SendLogsDialog(), accent: true);
+        AutomationProperties.SetAutomationId(send, "HealthSendLogs");
+        acts.Children.Add(send);
+        Grid.SetColumn(acts, 2);
+        g.Children.Add(acts);
+        var card = Glass(g);
+        card.Padding = new Thickness(Design.Space.CardPad);
+        return card;
+    }
+
+    // ---------- the page of reports ----------
+
+    const string ReportsHelpPage = "reports-help";
+
+    void HealthReports(StackPanel body)
+    {
+        var all = SentNow;
+        var acts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2 };
+        var help = Button(T("How reports work"), () => HealthGo(ReportsHelpPage));
+        var send = Button(T("Send report"), () => _ = SendLogsDialog(), accent: true);
+        AutomationProperties.SetAutomationId(send, "HealthSendLogs");
+        AutomationProperties.SetAutomationId(help, "HealthReportsHelp");
+        acts.Children.Add(help);
+        acts.Children.Add(send);
+        HealthHead(body, T("Your reports"), T("What happened to the reports you sent"), acts);
+        if (all.Any(r => r.Unread))
+        {
+            foreach (var r in all) r.Unread = false;
+            try { SentReports.Store(all); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
+            HealthBadgeNow();
+        }
+        var open = all.Where(r => !SentReports.Finished.Contains(r.State)).ToList();
+        var done = all.Where(r => SentReports.Finished.Contains(r.State)).ToList();
+        if (open.Count > 0)
+        {
+            var list = new StackPanel { Spacing = Design.Space.Grid };
+            foreach (var r in open) list.Children.Add(ReportCard(r));
+            body.Children.Add(Section(done.Count > 0 ? T("In progress") : null, list));
+        }
+        if (done.Count > 0)
+            body.Children.Add(Section(open.Count > 0 ? T("Finished") : null, Rows(done.Select(r =>
+            {
+                var ends = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2, Children = { Design.Parts.Chip(null, ReportState(r.State), tone: StateTone(r.State)) } };
+                if (IssueOf(r) is { } u)
+                {
+                    var link = Design.Parts.Icon("external-link", T("Open on GitHub"));
+                    link.Click += (_, _) => OpenShell(u.AbsoluteUri, null);
+                    ToolTipService.SetToolTip(link, T("Open on GitHub"));
+                    ends.Children.Add(link);
+                }
+                return (UIElement)Line(IconTile(r.State switch { "fixed" => "circle-check", "duplicate" => "copy", _ => "ban" }, ((SolidColorBrush)Res(r.State == "fixed" ? "ApexSuccessBrush" : "ApexMutedBrush")).Color),
+                    r.Title, $"{ReportTarget(r.Target)} · {Day((r.ClosedAt ?? r.Sent).ToLocalTime())} · {r.Id}", ends);
+            }))));
+
+        static StackPanel Section(string? title, UIElement content)
+        {
+            var s = new StackPanel();
+            if (title is not null) s.Children.Add(SectionTitle(title));
+            s.Children.Add(content);
+            return s;
+        }
+    }
+
+    static Uri? IssueOf(SentReport r) => Uri.TryCreate(r.IssueUrl, UriKind.Absolute, out var u) && u.Scheme == "https" ? u : null;
+
+    // a report on its way: its title, where it went and its state over a timeline, newest first, as a parcel's tracking
+    Border ReportCard(SentReport r)
+    {
+        var s = new StackPanel { Spacing = Design.Space.HeadToBody };
+        var head = new Grid { ColumnSpacing = Design.Space.X3 };
+        foreach (var w in new[] { new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto }) head.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+        var words = new StackPanel { Spacing = Design.Space.TitleToSub, VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(new TextBlock { Text = r.Title, FontSize = Design.TextSize.Body, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+        words.Children.Add(new TextBlock { Text = $"{ReportTarget(r.Target)} · {r.Id}", FontSize = Design.TextSize.Small, Foreground = Res("ApexMutedBrush"), TextTrimming = TextTrimming.CharacterEllipsis });
+        head.Children.Add(words);
+        var chip = Design.Parts.Chip(null, ReportState(r.State), tone: StateTone(r.State));
+        Grid.SetColumn(chip, 1);
+        head.Children.Add(chip);
+        if (IssueOf(r) is { } u)
+        {
+            var go = Button(r.State == "answered" ? T("Read and reply") : T("Open on GitHub"), () => OpenShell(u.AbsoluteUri, null));
+            go.Content = Labeled("external-link", (string)go.Content);
+            go.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(go, 2);
+            head.Children.Add(go);
+        }
+        s.Children.Add(head);
+        s.Children.Add(Timeline(r));
+        var card = Glass(s);
+        card.Padding = new Thickness(Design.Space.CardPad);
+        return card;
+    }
+
+    // what happened to a report, newest first: what comes next (a hollow dot), then each step with its time; the newest step's
+    // dot is lit, and a developer's reply sits inside its step
+    FrameworkElement Timeline(SentReport r)
+    {
+        var steps = new List<(string Title, DateTime? At, string? Reply)>();
+        if (r.ReplyAt is { } answered || r.State == "answered") steps.Add((T("Answered by {0}", r.ReplyBy ?? T("a developer")), r.ReplyAt, r.Reply));
+        if (r.State is "seen" or "answered") steps.Add((T("Seen by a developer"), r.SeenAt, null));
+        var logs = r.Logs == 1 ? T("1 log") : T("{0} logs", r.Logs);
+        var files = r.Captures == 0 ? logs : (r.Captures == 1 ? T("1 capture") : T("{0} captures", r.Captures)) + ", " + logs;
+        steps.Add((r.Logs + r.Captures > 0 ? T("Sent with {0}", files) : T("Sent"), r.Sent, null));
+        var next = r.State switch { "sent" => T("Next: a developer looks at it"), "seen" => T("Next: an answer"), _ => T("Next: a fix in an update") };
+
+        var g = new Grid { ColumnSpacing = Design.Space.X3 };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Design.Space.X5) });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        var rows = new List<(FrameworkElement Dot, FrameworkElement Words)>();
+        rows.Add((Dot(hollow: true), new TextBlock { Text = next, FontSize = Design.TextSize.Body, LineHeight = 20, Foreground = Res("ApexMutedBrush"), TextWrapping = TextWrapping.Wrap }));
+        for (int i = 0; i < steps.Count; i++)
+        {
+            var (title, at, reply) = steps[i];
+            var now = i == 0;
+            var w = new StackPanel { Spacing = Design.Space.X2 };
+            var line = new TextBlock { FontSize = Design.TextSize.Body, LineHeight = 20, TextWrapping = TextWrapping.Wrap };
+            line.Inlines.Add(new Run { Text = title, FontWeight = now ? FontWeights.SemiBold : FontWeights.Normal, Foreground = Res(now ? "TextFillColorPrimaryBrush" : "ApexSoftTextBrush") });
+            if (at is { } t) line.Inlines.Add(new Run { Text = " · " + Day(t.ToLocalTime(), hour: true), Foreground = Res("ApexMutedBrush") });
+            w.Children.Add(line);
+            if (reply is { Length: > 0 })
+                w.Children.Add(new Border { Padding = new Thickness(Design.Space.X4, Design.Space.X3, Design.Space.X4, Design.Space.X3), CornerRadius = new CornerRadius(Design.Radius.Tile), Background = Res("ApexPillBrush"),
+                    Child = new TextBlock { Text = reply, FontSize = Design.TextSize.Body, LineHeight = 22, Foreground = Res("ApexSoftTextBrush"), TextWrapping = TextWrapping.Wrap, MaxLines = 4, TextTrimming = TextTrimming.WordEllipsis } });
+            rows.Add((Dot(lit: now), w));
+        }
+        // one rail behind every dot, from the first dot's centre to the last one's (the last step is one line, 20 high: its centre
+        // is 10 from the bottom); each dot sits on it with the card's colour around, so the rail goes into it and out of it
+        const double half = 10; // (half a step's first line, 20 high)
+        // (what is still to come is grey, from the next step's hollow dot to the lit one; the way the report came is in the accent)
+        var ahead = new Border { Width = 2, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, half, 0, 0), Background = Res("ApexInputBorderHoverBrush") };
+        g.Children.Add(ahead);
+        var done = new Border { Width = 2, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, half, 0, half), Background = Res("ApexAccentBrush") };
+        Grid.SetRow(done, 1);
+        Grid.SetRowSpan(done, rows.Count - 1);
+        g.Children.Add(done);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var last = i == rows.Count - 1;
+            var dot = rows[i].Dot;
+            dot.VerticalAlignment = VerticalAlignment.Top;
+            dot.Margin = new Thickness(0, half - dot.Height / 2, 0, 0);
+            Grid.SetRow(dot, i);
+            g.Children.Add(dot);
+            if (last && rows[i].Words is StackPanel { Children: [TextBlock tail] }) (tail.TextWrapping, tail.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+            rows[i].Words.Margin = new Thickness(0, 0, 0, last ? 0 : Design.Space.X5);
+            Grid.SetRow(rows[i].Words, i);
+            Grid.SetColumn(rows[i].Words, 1);
+            g.Children.Add(rows[i].Words);
+        }
+        AutomationProperties.SetName(g, ReportState(r.State));
+        return g;
+
+        FrameworkElement Dot(bool lit = false, bool hollow = false)
+        {
+            var size = lit ? Design.Space.X3 : Design.Space.X2 + 2;
+            var dot = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                Background = Res(hollow ? "ApexCardBrush" : "ApexAccentBrush"), BorderBrush = Res("ApexInputBorderHoverBrush"), BorderThickness = new Thickness(hollow ? 1.5 : 0) };
+            if (!lit) return dot;
+            // (the step it is at: a soft ring around the lit dot, on the card's own colour so the rail does not show through it)
+            var ring = new Border { CornerRadius = new CornerRadius(Design.Space.X5 / 2), Background = Res("ApexAccentSoftBrush"), Child = dot };
+            return new Border { Width = Design.Space.X5, Height = Design.Space.X5, CornerRadius = new CornerRadius(Design.Space.X5 / 2), Background = Res("ApexCardBrush"), Child = ring,
+                HorizontalAlignment = HorizontalAlignment.Center };
+        }
+    }
+
+    // ---------- how reports work ----------
+
+    // everything the feature does, said plainly: what to save in the game, what the launcher sends and from where, where it goes
+    void HealthReportsHelp(StackPanel body)
+    {
+        HealthHead(body, T("How reports work"), T("What you can save in the game, what the launcher sends and where it goes"));
+        StackPanel Part(string title, string? line, UIElement? rows = null, string? after = null)
+        {
+            var p = new StackPanel { Spacing = Design.Space.SectionToBody };
+            p.Children.Add(new TextBlock { Text = title, FontSize = Design.TextSize.Lead, FontWeight = FontWeights.SemiBold });
+            if (line is not null) { var m = PageSub(line); m.TextWrapping = TextWrapping.Wrap; p.Children.Add(m); }
+            if (rows is not null) p.Children.Add(rows);
+            if (after is not null) { var m = Muted(after); m.TextWrapping = TextWrapping.Wrap; p.Children.Add(m); }
+            return p;
+        }
+        UIElement L(string icon, string title, string text) => Line(RowIcon(icon), title, text, null);
+
+        body.Children.Add(Part(T("Save what goes wrong, in the game"),
+            T("In the game, open the Apex Radiance menu, then Report a problem. Each capture is a folder of its own: give it a title and you will find it in the report."),
+            Rows([
+                L("film", T("Recording"), T("A few seconds of what the lighting does while it goes wrong. Start it, make the problem happen, stop it.")),
+                L("lightbulb", T("Light capture"), T("Everything about the light at one spot. Close the menu, point at the spot and press its key.")),
+                L("sun", T("Lighting snapshot"), T("What every light in the lot decided, at once.")),
+                L("file-text", T("Report"), T("Only the log, the settings and the crash file, for problems that are not about light.")),
+                L("layers", T("Capture session"), T("Several captures in one folder, while you try the same thing a few times.")),
+            ]),
+            T("Recording, Light capture and Lighting snapshot need Night Lights on. Each capture can include a screenshot of what you saw. Their keys are on that page and in Settings › Shortcuts.")));
+
+        body.Children.Add(Part(T("What the launcher sends"),
+            T("Only files that help find the problem, read from where each program writes them."),
+            Rows([
+                L("gamepad-2", "The Sims 3", T("ScriptError and crash files (xcpt) from the game's Documents folder")),
+                L("sparkles", "Apex Radiance", T("Its log, settings and crash file, DeviceConfig.log, and the RTX Remix bridge and DXVK logs from Game › Bin")),
+                L("wrench", "Sims 3 Modernization", T("Its logs and settings (ts3native) from Game › Bin")),
+                L("sliders-horizontal", "Sims3SettingsSetter", T("Its logs and settings from Game › Bin")),
+                L("app-window", "Apex Launcher", T("Its own log")),
+                L("triangle-alert", T("A crash"), T("A crash file from the last 12 hours is named in the report. The module the game stopped in picks where it goes: Apex Radiance or Sims 3 Modernization.")),
+            ]),
+            T("Newest files first, up to 24 MB; a long log sends its last 6 MB. Your Windows user name and PC name are replaced in every text file. Saves, mods and captures you did not tick are never sent.")));
+
+        body.Children.Add(Part(T("Where it goes"), null,
+            Rows([
+                L("user", T("Your account"), T("You sign in once with Discord or GitHub, so reports are not spam. The sign-in is kept on this PC, encrypted, until you sign out in the dialog.")),
+                L("cloud", T("The developers' server"), T("The files go to Apex Radiance's server and are kept for 30 days.")),
+                L("external-link", T("A GitHub issue"), T("The report opens an issue with your words and the versions you use. The developers answer there, and Your reports follows it.")),
+                L("trash-2", T("After sending"), T("With Delete what was sent ticked, the captures and the crash and error files go to the Recycle Bin once the report arrives. Settings and the logs in use stay.")),
+            ])));
+    }
+
+    // ---------- the dialog ----------
+    // ---------- the dialog ----------
+
+    static string CaptureIcon(string kind) => kind switch
+    {
+        "Recording" => "film", "Light capture" => "lightbulb", "Lighting snapshot" => "sun", "Session" => "layers", _ => "file-text",
+    };
+
+    static string CaptureKind(string kind) => kind switch
+    {
+        "Recording" => T("Recording"), "Light capture" => T("Light capture"), "Lighting snapshot" => T("Lighting snapshot"), "Session" => T("Capture session"), _ => T("Report"),
+    };
+
+    (string Text, int Target, ReportBench.ProblemKind Kind)? _reportDraft;   // what was typed, kept while "Run benchmark first" runs
+
+    async Task SendLogsDialog()
+    {
+        if (_game is not { } g) return;
+        var draft = _reportDraft;
+        _reportDraft = null;
+        var (docs, bin) = (Docs, g.Bin);
+        var (items, captures) = await Task.Run(() => (SendLogs.Collect(bin, docs, App.LogPath), GameCaptures.List(docs)));
+        var crash = SendLogs.RecentCrash(items, DateTime.Now);
+        var session = RelaySessionStore.Load();
+        var offered = captures.Take(3).ToList();
+        // (the newest captures of the last 3 days, up to 3 and 16 MB, start ticked)
+        var ticked = new HashSet<GameCapture>();
+        foreach (var c in offered.Where(c => DateTime.Now - c.When < TimeSpan.FromDays(3)).Take(3))
+            if (ticked.Sum(t => t.Size) + c.Size <= 16L * 1024 * 1024) ticked.Add(c);
+        var culprit = await Task.Run(() => SendLogs.Culprit(items, DateTime.Now));
+        var target = culprit switch { "apex" => 1, "modernization" => 2, _ => 0 }; // 0 not sure, 1 Apex Radiance, 2 Sims 3 Modernization
+        if (draft is { } dr) target = dr.Target;
+        var provider = "discord";
+
+        // (option C: what happened and where it goes on top, then one card of everything that goes, the captures first)
+        var body = new StackPanel { Spacing = Design.Space.HeadToBody, Width = Design.Dialogs.Medium };
+        var form = new StackPanel { Spacing = Design.Space.HeadToBody };
+        body.Children.Add(form);
+        static StackPanel Part(FrameworkElement head, params UIElement[] content)
+        {
+            var p = new StackPanel { Spacing = Design.Space.SectionToBody, Children = { head } };
+            foreach (var c in content) p.Children.Add(c);
+            return p;
+        }
+        static TextBlock Note(string text) { var n = Muted(text); n.TextWrapping = TextWrapping.Wrap; return n; }
+
+        var what = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = Design.Space.X16, PlaceholderText = T("Optional. For example: the kitchen goes dark when I turn on the ceiling lamp") };
+        AutomationProperties.SetName(what, T("What happened?"));
+        if (draft is { } dr2) what.Text = dr2.Text;
+        form.Children.Add(Part(Design.Parts.Heading(T("What happened?")), what));
+
+        // the kind of problem only decides about the benchmark: a performance report offers one, and attaches the last by default
+        var ptype = draft?.Kind ?? ReportBench.ProblemKind.NotSure;
+        var last = ReportBench.Find(_settings.LastBenchPath);
+        var benchTool = ReportBench.BenchTool(ModernizationTools.Sources(bin));
+        var runBench = false;
+        var attach = new CheckBox { MinWidth = 0, IsChecked = ReportBench.AttachByDefault(ptype, last is not null), Visibility = last is null ? Visibility.Collapsed : Visibility.Visible };
+        if (last is not null) attach.Content = T("Attach my last benchmark result ({0}, FPS {1})", last.Started.ToLocalTime().ToString("d", LangCulture()), Num(last.FpsAvg));
+        var runFirst = Button(T("Run benchmark first"), () => { runBench = true; _dialog?.Hide(); });
+        if (benchTool is not null)
+        {
+            var why = ModernizationTools.WhyNot(benchTool, ToolBusy, Games.IsRunning(), ModernizationTools.ReadLock(bin).State);
+            runFirst.IsEnabled = why is null && !ToolBusy;
+            if (why is not null) ToolTipService.SetToolTip(runFirst, T(why));
+        }
+        runFirst.HorizontalAlignment = HorizontalAlignment.Left;
+        void Kinds() => runFirst.Visibility = ReportBench.OfferRun(ptype, benchTool is not null) ? Visibility.Visible : Visibility.Collapsed;
+        Kinds();
+        var kindSeg = new Design.Segmented([(null, T("Not sure")), (null, T("Crash or error")), (null, T("Stutter or slow")), (null, T("Looks wrong"))], (int)ptype,
+            n => { ptype = (ReportBench.ProblemKind)n; attach.IsChecked = ReportBench.AttachByDefault(ptype, last is not null); Kinds(); });
+        form.Children.Add(Part(Design.Parts.Heading(T("What kind of problem?")), kindSeg, attach, runFirst));
+
+        var seg = new Design.Segmented([(null, T("Not sure")), (null, "Apex Radiance"), (null, "Sims 3 Modernization")], target, n => target = n);
+        form.Children.Add(Part(Design.Parts.Heading(T("Send to")), seg, Note(culprit is not null ? T("The crash happened inside {0}", ReportTarget(culprit)) : T("Apex Radiance gets it and passes it on when it belongs to another mod"))));
+
+        // the card: the 3 newest captures, the older ones a click away, then what always goes
+        var rows = new StackPanel { Spacing = Design.Space.X1 };
+        var size = new TextBlock { FontSize = Design.TextSize.Small, Foreground = Res("ApexMutedBrush"), VerticalAlignment = VerticalAlignment.Center };
+        var goesHead = new Grid();
+        goesHead.ColumnDefinitions.Add(new ColumnDefinition());
+        goesHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        goesHead.Children.Add(Design.Parts.Heading(T("What goes with it")));
+        Grid.SetColumn(size, 1);
+        goesHead.Children.Add(size);
+        var alwaysTitle = new TextBlock { FontSize = Design.TextSize.Body, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        var over = Note("");
+        over.Foreground = Res("ApexWarningBrush");
+        List<SendLogs.Item> kept = [], dropped = [];
+        Action<bool>? canSend = null;
+        var logsDetail = new StackPanel { Spacing = Design.Space.X1, Visibility = Visibility.Collapsed, Margin = new Thickness(0, Design.Space.X2, 0, 0) };
+        void Fit()
+        {
+            var picked = ticked.Sum(c => c.Size);
+            (kept, dropped) = SendLogs.Fit(items, Math.Max(0, SendLogs.CapBytes - picked));
+            var total = picked + kept.Sum(i => Math.Min(i.Size, SendLogs.TextTail));
+            size.Text = T("{0} of 24 MB", ModRow.SizeText(total));
+            var too = picked > SendLogs.CapBytes;
+            (over.Text, over.Visibility) = (T("The captures you ticked pass 24 MB. Untick one to send."), too ? Visibility.Visible : Visibility.Collapsed);
+            logsDetail.Children.Clear();
+            foreach (var i in kept)
+            {
+                var f = Muted($"{i.Name} · {ModRow.SizeText(Math.Min(i.Size, SendLogs.TextTail))}");
+                f.TextTrimming = TextTrimming.CharacterEllipsis;
+                logsDetail.Children.Add(f);
+            }
+            if (dropped.Count > 0) logsDetail.Children.Add(Note(T("{0} older files are left out to stay under 24 MB.", dropped.Count)));
+            alwaysTitle.Text = crash is null ? (kept.Count == 1 ? T("1 log") : T("{0} logs", kept.Count)) : kept.Count == 1 ? T("The crash and 1 log") : T("The crash and {0} logs", kept.Count);
+            canSend?.Invoke(!too);
+        }
+        // (a tick at the start, the screenshot in the icon's place, the size at the end; the whole row ticks, as Add mods' files)
+        Border CaptureRow(GameCapture c)
+        {
+            var title = c.Title.Length > 0 ? c.Title : CaptureKind(c.Kind);
+            var cg = new Grid { ColumnSpacing = Design.Space.IconToText, VerticalAlignment = VerticalAlignment.Center };
+            foreach (var w in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) cg.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+            var tick = new CheckBox { MinWidth = 0, Padding = new Thickness(0), IsChecked = ticked.Contains(c), VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(tick, title);
+            tick.Click += (_, _) => { if (tick.IsChecked == true) ticked.Add(c); else ticked.Remove(c); Fit(); };
+            tick.Tapped += (_, e) => e.Handled = true;
+            cg.Children.Add(tick);
+            FrameworkElement pic = c.Shot is { } shot
+                ? new Border { Width = Design.Size.Tile, Height = Design.Size.Tile, CornerRadius = new CornerRadius(Design.Radius.Tile), Background = Res("ApexTileBrush"),
+                    Child = new Image { Stretch = Stretch.UniformToFill, Source = new BitmapImage(new Uri(shot)) { DecodePixelWidth = 80 } } }
+                : RowIcon(CaptureIcon(c.Kind));
+            pic.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(pic, 1);
+            cg.Children.Add(pic);
+            var name = new TextBlock { Text = title, FontSize = Design.TextSize.Body, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+            var kind = Muted($"{CaptureKind(c.Kind)} · {Day(c.When, hour: true)}");
+            kind.TextTrimming = TextTrimming.CharacterEllipsis;
+            var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { name, kind } };
+            Grid.SetColumn(words, 2);
+            cg.Children.Add(words);
+            var weight = Muted(ModRow.SizeText(c.Size));
+            weight.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(weight, 3);
+            cg.Children.Add(weight);
+            var row = new Border { Child = cg, Padding = new Thickness(Design.Space.RowPad, Design.Space.X3, Design.Space.RowPad, Design.Space.X3), MinHeight = Design.Size.Row };
+            Soft(row);
+            HandCursor.On(row);
+            row.Tapped += (_, _) => { tick.IsChecked = tick.IsChecked != true; if (tick.IsChecked == true) ticked.Add(c); else ticked.Remove(c); Fit(); };
+            return Join(row);
+        }
+        var older = new List<Border>();
+        foreach (var (c, i) in captures.Take(30).Select((c, i) => (c, i)))
+        {
+            var row = CaptureRow(c);
+            if (i >= 3) { row.Visibility = Visibility.Collapsed; older.Add(row); }
+            rows.Children.Add(row);
+        }
+        if (older.Count > 0)
+        {
+            var more = Row(null, older.Count == 1 ? T("Show 1 older capture") : T("Show {0} older captures", older.Count), "", Lucide.Icon("chevron-down", Design.Size.IconSmall, Res("ApexMutedBrush")));
+            ((TextBlock)((Grid)more.Child).Children.OfType<StackPanel>().First().Children[0]).Foreground = Res("ApexAccentTextBrush");
+            (more.MinHeight, more.Padding) = (Design.Size.ControlLarge + Design.Space.X3, new Thickness(Design.Space.RowPad + Design.Space.X5 + Design.Space.IconToText + Design.Size.Tile, Design.Space.X2, Design.Space.RowPad, Design.Space.X2));
+            HandCursor.On(more);
+            more.Tapped += (_, _) => { foreach (var o in older) o.Visibility = Visibility.Visible; more.Visibility = Visibility.Collapsed; };
+            rows.Children.Add(more);
+        }
+        // what always goes: the crash and the logs, its tick on and off-limits, the files one click away
+        var alwaysTick = new CheckBox { MinWidth = 0, Padding = new Thickness(0), IsChecked = true, IsEnabled = false, VerticalAlignment = VerticalAlignment.Center };
+        var ag = new Grid { ColumnSpacing = Design.Space.IconToText, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var w in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) ag.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+        ag.Children.Add(alwaysTick);
+        var aIcon = crash is not null ? IconTile("triangle-alert", ((SolidColorBrush)Res("ApexWarningBrush")).Color) : RowIcon("file-text");
+        aIcon.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(aIcon, 1);
+        ag.Children.Add(aIcon);
+        var alwaysLine = Muted(T("Always sent · names hidden, no saves or mods"));
+        (alwaysLine.TextWrapping, alwaysLine.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+        var aw = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { alwaysTitle, alwaysLine, logsDetail } };
+        Grid.SetColumn(aw, 2);
+        ag.Children.Add(aw);
+        var chevron = Lucide.Icon("chevron-down", Design.Size.IconSmall, Res("ApexMutedBrush"));
+        chevron.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(chevron, 3);
+        ag.Children.Add(chevron);
+        var alwaysRow = new Border { Child = ag, Padding = new Thickness(Design.Space.RowPad, Design.Space.X3, Design.Space.RowPad, Design.Space.X3), MinHeight = Design.Size.Row };
+        Soft(alwaysRow);
+        HandCursor.On(alwaysRow);
+        AutomationProperties.SetName(alwaysRow, T("Always sent"));
+        alwaysRow.Tapped += (_, _) =>
+        {
+            logsDetail.Visibility = logsDetail.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            chevron.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
+            chevron.RenderTransform = new RotateTransform { Angle = logsDetail.Visibility == Visibility.Visible ? 180 : 0 };
+        };
+        rows.Children.Add(Join(alwaysRow));
+        var deleteSent = new CheckBox { Content = T("Delete what was sent from this PC once it arrives"), IsChecked = _settings.ReportsDeleteSent, MinWidth = 0 };
+        deleteSent.Click += (_, _) => { _settings.ReportsDeleteSent = deleteSent.IsChecked == true; _settings.Save(); };
+        ToolTipService.SetToolTip(deleteSent, T("The captures and the crash and error files go to the Recycle Bin. Settings and the logs in use stay."));
+        form.Children.Add(Part(goesHead, rows, over, deleteSent));
+
+        // who sends it, and how it all works
+        var account = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2 };
+        void Account()
+        {
+            account.Children.Clear();
+            if (session is { } s)
+            {
+                account.Children.Add(Muted(T("Sent as {0} ({1})", s.User.Name, s.User.Provider == "github" ? "GitHub" : "Discord")));
+                account.Children.Add(SmallLink(T("Sign out"), async () => { await Relay.SignOut(s.Token); RelaySessionStore.Clear(); session = null; Account(); }));
+            }
+            else
+            {
+                account.Children.Add(Muted(T("The first time, you sign in with {0} in your browser", provider == "github" ? "GitHub" : "Discord")));
+                account.Children.Add(SmallLink(T("Use {0}", provider == "discord" ? "GitHub" : "Discord"), () => { provider = provider == "discord" ? "github" : "discord"; Account(); return Task.CompletedTask; }));
+            }
+            foreach (var t in account.Children.OfType<FrameworkElement>()) t.VerticalAlignment = VerticalAlignment.Center;
+        }
+        Account();
+        var howTo = false;
+        var foot = new Grid();
+        foot.ColumnDefinitions.Add(new ColumnDefinition());
+        foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        foot.Children.Add(account);
+        var how = SmallLink(T("How reports work"), () => { howTo = true; _dialog?.Hide(); return Task.CompletedTask; });
+        Grid.SetColumn(how, 1);
+        foot.Children.Add(how);
+        form.Children.Add(foot);
+
+        // while it sends: one line and a bar under the list, the list dimmed; the human check shows here too
+        var status = new StackPanel { Spacing = Design.Space.X3, Visibility = Visibility.Collapsed };
+        var statusText = new TextBlock { FontSize = Design.TextSize.Body, TextWrapping = TextWrapping.Wrap };
+        var bar = new ProgressBar { IsIndeterminate = true };
+        var check = new Border();
+        status.Children.Add(statusText);
+        status.Children.Add(bar);
+        status.Children.Add(check);
+        body.Children.Add(status);
+
+        var d = new ContentDialog
+        {
+            Tag = "bug", Title = T("Report a problem"), Content = DialogScroll(body, 900), PrimaryButtonText = T("Send report"), CloseButtonText = T("Cancel"),
+            DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot,
+        };
+        d.Opened += (_, _) => what.Focus(FocusState.Programmatic);
+        canSend = ok => d.IsPrimaryButtonEnabled = ok;
+        Fit();
+        CancellationTokenSource? cts = null;
+        var stage = 0; // 0 form, 1 sending, 2 sent, 3 failed
+        string? zip = null, info = null, issue = null;
+        var repo = Releases.Apex;
+        d.CloseButtonClick += (_, _) => cts?.Cancel();
+        d.PrimaryButtonClick += async (_, a) =>
+        {
+            if (stage == 2) { return; }                                     // (See your reports: the dialog closes, below)
+            if (stage == 3) { if (zip is not null && info is not null) SendLogsFallback.Run(repo, zip, info, OpenShell); return; }
+            a.Cancel = true;
+            var hold = a.GetDeferral();
+            stage = 1;
+            (form.Visibility, status.Visibility) = (Visibility.Collapsed, Visibility.Visible); // (the form gives way to the progress, so it is never under the fold)
+            (d.IsPrimaryButtonEnabled, d.PrimaryButtonText) = (false, T("Sending…"));
+            statusText.Text = T("Packing the logs and captures");
+            cts = new CancellationTokenSource();
+            var targetKey = target switch { 1 => "apex", 2 => "modernization", _ => culprit ?? "apex" };
+            repo = targetKey == "modernization" ? Releases.Modernization : Releases.Apex;
+            var title = TitleOf(what.Text, ticked);
+            try
+            {
+                var gpu = await Task.Run(() => Gpu.Vulkan().Card);
+                info = $"Apex Radiance: {_state?.ApexVersion ?? "not installed"}\nApex Launcher: {App.Version}\nSims 3 Modernization: {(Known(Components.Modernization) is { Length: > 0 } m ? m : "not installed")}\nWindows: {Environment.OSVersion.Version}\nGPU: {gpu ?? "unknown"}";
+                var report = info + (target == 0 ? "\nThe player was not sure which mod this is about." : "") + (what.Text.Trim().Length > 0 ? "\n\n## What happened\n\n" + what.Text.Trim() : "")
+                    + (ticked.Count > 0 ? "\n\n## Captures\n\n" + string.Join("\n", ticked.OrderByDescending(c => c.When).Select(c => $"- {(c.Title.Length > 0 ? c.Title : c.Kind)} ({c.Kind})")) : "");
+                var picked = ticked.OrderByDescending(c => c.When).ToList();
+                var attached = attach.IsChecked == true ? last : null;      // (the result file goes in the zip, its summary in the request)
+                IReadOnlyList<SendLogs.Item> extra = ReportBench.ZipItem(attached) is { } bi ? [bi] : [];
+                JsonNode? bench = attached is null ? null : ReportBench.Payload(await File.ReadAllTextAsync(attached.Path));
+                zip = await Task.Run(() => SendLogs.Zip(Path.Combine(docs, "ApexReports"), kept, dropped, info, picked, extra));
+                var (r, why) = await Deliver(session, provider, targetKey, SendLogs.Scrub(title), SendLogs.Scrub(report) + "\n", zip, bench, statusText, check, s => session = s, cts.Token);
+                if (r is { } done)
+                {
+                    stage = 2;
+                    issue = done.IssueUrl;
+                    if (!done.Duplicate)
+                    {
+                        SentReports.Add(new SentReport { Id = done.ReportId, Title = title, Target = targetKey, Sent = DateTime.UtcNow, IssueUrl = done.IssueUrl, Captures = picked.Count, Logs = kept.Count });
+                        _reports = null;
+                    }
+                    var gone = _settings.ReportsDeleteSent ? await Task.Run(() => SendLogs.RecycleSent(picked, kept, ModLibrary.RecycleQuiet)) : default;
+                    try { File.Delete(zip); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                    Sent(done, picked.Count, kept.Count, gone);
+                }
+                else Failed(why ?? T("Something went wrong. The report was saved on this PC."));
+            }
+            catch (Exception e)
+            {
+                App.Log(e);
+                Failed(T("Something went wrong. The report was saved on this PC."));
+            }
+            finally { hold.Complete(); }
+        };
+
+        void Sent(ReportDone done, int caps, int logs, (int Captures, int Files, long Bytes) gone)
+        {
+            d.Title = done.Duplicate ? T("Already reported") : T("Report sent");
+            body.Children.Clear();
+            body.Children.Add(Design.Dialogs.Words(done.Duplicate ? T("This report was already sent. Report {0} is the existing one.", done.ReportId)
+                : T("Thank you. Health shows when a developer looks at it or answers.")));
+            // (one card on its own: as far from its edges on every side, CardPad)
+            var sg = new Grid { ColumnSpacing = Design.Space.IconToText };
+            foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) sg.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+            sg.Children.Add(IconTile("check", ((SolidColorBrush)Res("ApexSuccessBrush")).Color));
+            var sw = new StackPanel { Spacing = Design.Space.TitleToSub, VerticalAlignment = VerticalAlignment.Center };
+            sw.Children.Add(new TextBlock { Text = TitleOf(what.Text, ticked), FontSize = Design.TextSize.Body, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            sw.Children.Add(Muted($"{done.ReportId} · " + (caps == 1 ? T("1 capture") : T("{0} captures", caps)) + ", " + (logs == 1 ? T("1 log") : T("{0} logs", logs))));
+            Grid.SetColumn(sw, 1);
+            sg.Children.Add(sw);
+            if (Uri.TryCreate(done.IssueUrl, UriKind.Absolute, out var u) && u.Scheme == "https")
+            {
+                var go = Button(T("Open on GitHub"), () => OpenShell(u.AbsoluteUri, null));
+                go.Content = Labeled("external-link", T("Open on GitHub"));
+                go.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(go, 2);
+                sg.Children.Add(go);
+            }
+            body.Children.Add(Design.Parts.Card(sg, new Thickness(Design.Space.CardPad)));
+            if (gone.Captures + gone.Files > 0)
+            {
+                var what = new List<string>();
+                if (gone.Captures > 0) what.Add(gone.Captures == 1 ? T("1 capture") : T("{0} captures", gone.Captures));
+                if (gone.Files > 0) what.Add(gone.Files == 1 ? T("1 crash or error file") : T("{0} crash and error files", gone.Files));
+                var m = Muted(T("Moved to the Recycle Bin: {0} ({1}). Your settings and the logs in use stay.", string.Join(", ", what), ModRow.SizeText(gone.Bytes)));
+                m.TextWrapping = TextWrapping.Wrap;
+                body.Children.Add(m);
+            }
+            (d.PrimaryButtonText, d.IsPrimaryButtonEnabled, d.CloseButtonText) = (T("See your reports"), true, T("Close"));
+            d.PrimaryButtonStyle = (Style)Application.Current.Resources["AccentButtonStyle"]; // (the accent back on the button that goes on: the template drops it once the button was off while sending)
+        }
+
+        void Failed(string why)
+        {
+            stage = 3;
+            d.Title = T("Could not send");
+            body.Children.Clear();
+            body.Children.Add(Design.Dialogs.Words(why));
+            if (zip is not null)
+                body.Children.Add(Muted(T("Your report was saved as {0}. You can send it on GitHub instead: your browser opens a new issue, drag the zip into it.", Path.GetFileName(zip)))); // (the name only: Explorer opens on it with the issue)
+            (d.PrimaryButtonText, d.IsPrimaryButtonEnabled, d.CloseButtonText) = (zip is null ? "" : T("Open GitHub issue"), zip is not null, T("Close"));
+            d.PrimaryButtonStyle = (Style)Application.Current.Resources["AccentButtonStyle"];
+        }
+
+        var result = await ShowDialog(d);
+        cts?.Cancel();
+        if (runBench && benchTool is not null)
+        {
+            _reportDraft = (what.Text, target, ptype);
+            if (_step != HealthScreen) Show(HealthScreen);   // (its tools row shows the progress and Cancel)
+            await RunToolAsync(benchTool);
+            await SendLogsDialog();
+            return;
+        }
+        if (howTo) { if (_step != HealthScreen) Show(HealthScreen); HealthGo(ReportsHelpPage); return; }
+        if (stage == 2)
+        {
+            ReportsChanged();
+            if (result == ContentDialogResult.Primary) OpenReports();
+        }
+    }
+
+    // the report's title: the first line the player wrote, or the newest ticked capture's title
+    static string TitleOf(string what, IEnumerable<GameCapture> ticked)
+    {
+        var first = what.Replace("\r", "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0);
+        var t = first ?? ticked.OrderByDescending(c => c.When).Select(c => c.Title).FirstOrDefault(x => x.Length > 0) ?? "Problem report";
+        return t.Length > 80 ? t[..80].TrimEnd() + "…" : t;
+    }
+
+    static HyperlinkButton SmallLink(string text, Func<Task> click)
+    {
+        var l = new HyperlinkButton { Content = text, Padding = new Thickness(0), FontSize = Design.TextSize.Small, VerticalAlignment = VerticalAlignment.Center };
+        l.Click += async (_, _) => await click();
+        return l;
+    }
+
+    // signs in if needed (in the browser, waiting here), then sends; the human check opens inside the same dialog
+    async Task<(ReportDone? Done, string? Why)> Deliver(RelaySession? session, string provider, string target, string title, string body, string zip, JsonNode? bench,
+        TextBlock status, Border check, Action<RelaySession> signedIn, CancellationToken ct)
+    {
+        var relay = Relay;
+        string Msg<TR>(RelayResult<TR> r) => T(RelayText.For(r.Error), r.RetryAfterS);
+        if (session is null)
+        {
+            status.Text = T("Finish signing in in your browser. This continues by itself.");
+            var start = await relay.Start(provider, ct);
+            if (!start.Ok) return (null, Msg(start));
+            OpenShell(start.Value!.LoginUrl, null);
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            wait.CancelAfter(TimeSpan.FromMinutes(5));
+            var r = await relay.WaitLogin(start.Value, wait.Token);
+            if (!r.Ok) return (null, Msg(r));
+            session = r.Value!;
+            RelaySessionStore.Save(session);
+            signedIn(session);
+        }
+        status.Text = T("Sending {0}", ModRow.SizeText(new FileInfo(zip).Length));
+        var sent = await Captcha.Send(relay, new InlineCaptcha(check, status, relay.BaseUrl), session.Token, target, title, body, zip, ct, bench);
+        if (sent.Error == RelayError.LoginExpired) RelaySessionStore.Clear();
+        return sent.Ok ? (sent.Value!, null) : (null, Msg(sent));
+    }
+}
+
+// The human check inside the report's own dialog, with WebView2 (the Windows 11 runtime); no runtime = Unavailable, and the dialog
+// offers the GitHub issue instead.
+sealed class InlineCaptcha(Border host, TextBlock status, string relayBase) : ICaptcha
+{
+    public async Task<CaptchaOutcome> Solve(string pageUrl, bool retry, CancellationToken ct)
+    {
+        var wv = new WebView2 { Height = 300, HorizontalAlignment = HorizontalAlignment.Stretch };
+        host.Child = wv;
+        var before = status.Text;
+        status.Text = T(retry ? RelayText.For(RelayError.CaptchaFailed) : "One quick check before sending");
+        try { await wv.EnsureCoreWebView2Async(); }
+        catch (Exception e) { App.Log(e); host.Child = null; return new(null, true); } // (runtime missing or broken)
+        var tcs = new TaskCompletionSource<string?>();
+        wv.WebMessageReceived += (_, e) =>
+        {
+            if (!Captcha.SameOrigin(relayBase, e.Source)) return;
+            string? msg; try { msg = e.TryGetWebMessageAsString(); } catch (Exception) { msg = e.WebMessageAsJson; }
+            if (Captcha.TokenFrom(msg) is { } t) tcs.TrySetResult(t);
+        };
+        wv.Source = new Uri(pageUrl);
+        using var _r = ct.Register(() => tcs.TrySetResult(null));
+        var token = await tcs.Task;
+        host.Child = null;
+        status.Text = before;
+        try { wv.Close(); } catch (Exception) { }
+        return new(token);
+    }
+}
