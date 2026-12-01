@@ -212,31 +212,29 @@ public sealed partial class MainWindow
                 T("Each round, the launcher turns off half of the {0} mods that are on. You play, then say if the problem is still there. After about {1} rounds the launcher finds the mod that causes it. You can stop at any time, and every mod goes back as it was.", suspects, rounds)
                 + "\n\n" + T("During the search, don't overwrite your save. It would lose objects and outfits from the mods that are off. Use Save As, or quit without saving."),
                 T("Start"))) return;
-        try { ModHunt.Start(Mods.List(_game!, Docs, kinds: false), Docs, _modLooks.Select(p => _mods.FirstOrDefault(m => m.Path == p)?.Rel).OfType<string>()); }
+        // (half the mods move each round: off the UI thread, so a locked file's retries never freeze the window)
+        var (g, docs, looks) = (_game!, Docs, _modLooks.Select(p => _mods.FirstOrDefault(m => m.Path == p)?.Rel).OfType<string>().ToList());
+        try { await Task.Run(() => ModHunt.Start(Mods.List(g, docs, kinds: false), docs, looks)); }
         catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, T("The search did not start"), ErrorText(e)); return; }
-        _modsLoaded = false;
-        _folderSig = "";
-        await LoadModsAsync();
+        await ModsAgain(); // (Health too: the mods it judged moved)
     }
 
     async Task HuntAnswer(bool still)
     {
         if (ModsBusy()) return;
-        try { ModHunt.Answer(still, Mods.List(_game!, Docs, kinds: false), Docs); }
+        var (g, docs) = (_game!, Docs);
+        try { await Task.Run(() => ModHunt.Answer(still, Mods.List(g, docs, kinds: false), docs)); }
         catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, T("Nothing was changed"), ErrorText(e)); }
-        _modsLoaded = false;
-        _folderSig = "";
-        await LoadModsAsync();
+        await ModsAgain(); // (Health too: the mods it judged moved)
     }
 
     async Task HuntStop()
     {
         if (ModsBusy()) return;
-        try { ModHunt.Stop(Mods.List(_game!, Docs, kinds: false), Docs); }
+        var (g, docs) = (_game!, Docs);
+        try { await Task.Run(() => ModHunt.Stop(Mods.List(g, docs, kinds: false), docs)); }
         catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, T("Some mods were not put back"), ErrorText(e)); }
-        _modsLoaded = false;
-        _folderSig = "";
-        await LoadModsAsync();
+        await ModsAgain(); // (Health too: the mods it judged moved)
     }
 
     // the hunt's bar over the list: the round, a bar, the two answers and Stop; at the end, the mod it found

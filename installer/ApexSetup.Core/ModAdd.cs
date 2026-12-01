@@ -372,6 +372,10 @@ public sealed class ModAdd : IDisposable
             else if (i.Place == AddPlace.Mods) i.OtherMerge = inMerges.FirstOrDefault(x => Same(Path.GetFileName(x.Original.Rel), i.Name)).Merge;
             if (i.Place == AddPlace.Mods && !i.CanReplace && TooLong(Path.Combine(Dir(AddPlace.Mods), i.Name))) (i.Problem, i.Add) = (LongText, false);
         }
+        // (files of one name with other bytes, such as an archive's "Option A" and "Option B": the versions of one mod, which
+        // override each other, so only the first is ticked and the player picks)
+        foreach (var g in Items.Where(i => i.Ok && i.Add && i.Set is null).GroupBy(i => (i.Place, i.Name.ToLowerInvariant())).Where(g => g.Count() > 1))
+            foreach (var i in g.Skip(1)) i.Add = false;
         // A set goes in whole under its own names: a world of it with a problem, or a name another world has, refuses all of
         // it; one already there under its name is left as it is.
         foreach (var set in Items.Where(i => i.Set is not null).GroupBy(i => i.Set))

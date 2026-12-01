@@ -68,6 +68,7 @@ public sealed partial class MainWindow
         if (_modsLoading) { _modsAgain = true; return; }
         _modsLoading = true;
         _modsAgain = false;
+        _added.Clear();
         ModsSummary.Text = T("Reading your mods…");
         var docs = Docs;
         // (only at the first read: no merge of this launcher runs yet, and a merge that fails later rolls itself back)
@@ -138,11 +139,13 @@ public sealed partial class MainWindow
     }
 
     // when a mod arrived: the later of its creation (a copy) and last change (an update)
-    static DateTime Added(ModFile m)
+    // (read once per file and list read: the sort, the age filter and its counts ask for every mod again)
+    static DateTime Added(ModFile m) => _added.GetOrAdd(m.Path, p =>
     {
-        try { var fi = new FileInfo(m.Path); return fi.CreationTime > fi.LastWriteTime ? fi.CreationTime : fi.LastWriteTime; }
+        try { var fi = new FileInfo(p); return fi.CreationTime > fi.LastWriteTime ? fi.CreationTime : fi.LastWriteTime; }
         catch (IOException) { return DateTime.MinValue; }
-    }
+    });
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> _added = new(StringComparer.OrdinalIgnoreCase);
 
     // the player's own picture first, else the one inside the package; one at a time, behind the list
     // (a newer list read stops an older loader: every install, merge or removal reads the list again)
@@ -1778,10 +1781,17 @@ public sealed partial class MainWindow
         var docs = Docs;
         await ModsWork(() =>
         {
+            // (one that can't go, held by another program, does not stop the rest; its error is told after)
+            Exception? first = null;
             foreach (var r in rows)
-                if (!merged.Contains(r)) ModLibrary.Remove(r.File);
-                else if (back) ModMerge.Split(docs, r.File);
-                else ModMerge.RemoveAll(docs, r.File);
+                try
+                {
+                    if (!merged.Contains(r)) ModLibrary.Remove(r.File);
+                    else if (back) ModMerge.Split(docs, r.File);
+                    else ModMerge.RemoveAll(docs, r.File);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or SetupException) { App.Log(e); first ??= e; }
+            if (first is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(first);
         }, rows.Count == 1 ? T("Mod moved to the Recycle Bin") : T("{0} mods moved to the Recycle Bin", rows.Count));
     }
 

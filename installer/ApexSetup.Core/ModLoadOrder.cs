@@ -186,7 +186,7 @@ public static class ModLoadOrder
     public static Undo NewFolder(string docs, string name, int priority)
     {
         Engine.CheckWritable();
-        name = ModLibrary.CleanName(name).Replace(' ', '_'); // (Resource.cfg splits a line at spaces)
+        name = ModLibrary.CleanName(name).Replace(' ', '_').Replace('#', '_').Replace(';', '_'); // (Resource.cfg splits a line at spaces and ends it at a comment)
         if (name.Equals(FolderName, StringComparison.OrdinalIgnoreCase)) throw new SetupException("That name is taken by the launcher's own folder.");
         var cfg = Cfg.Read(docs);
         var lower = Enumerable.Range(0, cfg.Lines.Count).FirstOrDefault(i => cfg.IsPriority(i) && cfg.PriorityOf(i) < priority, -1);
