@@ -72,7 +72,7 @@ public sealed partial class MainWindow
 
     static string? StateTone(string state) => state switch { "answered" => "Accent", "fixed" => "Success", _ => null };
 
-    static string ReportTarget(string target) => target == "modernization" ? "Sims 3 Modernization" : "Apex Radiance";
+    string ReportTarget(string target) => target switch { "modernization" => "Sims 3 Modernization", "unsure" => T("Not sure"), _ => "Apex Radiance" };
 
     // a report's state in words, in its tone (Answered in the accent, Fixed in green)
     Run StateRun(string state) => new()
@@ -561,14 +561,16 @@ public sealed partial class MainWindow
             (d.IsPrimaryButtonEnabled, d.PrimaryButtonText) = (false, T("Sending…"));
             statusText.Text = T("Packing the logs and captures");
             cts = new CancellationTokenSource();
-            var targetKey = target switch { 1 => "apex", 2 => "modernization", _ => culprit ?? "apex" };
+            // (Not sure: the crash's own culprit when there is one, else "unsure", which the relay files in Apex Radiance's
+            // repository with its own "not sure" line and label)
+            var targetKey = target switch { 1 => "apex", 2 => "modernization", _ => culprit ?? "unsure" };
             repo = targetKey == "modernization" ? Releases.Modernization : Releases.Apex;
             var title = TitleOf(what.Text, ticked);
             try
             {
                 var gpu = await Task.Run(() => Gpu.Vulkan().Card);
                 info = $"Apex Radiance: {_state?.ApexVersion ?? "not installed"}\nApex Launcher: {App.Version}\nSims 3 Modernization: {(Known(Components.Modernization) is { Length: > 0 } m ? m : "not installed")}\nWindows: {Environment.OSVersion.Version}\nGPU: {gpu ?? "unknown"}";
-                var report = info + (target == 0 ? "\nThe player was not sure which mod this is about." : "") + (what.Text.Trim().Length > 0 ? "\n\n## What happened\n\n" + what.Text.Trim() : "")
+                var report = info + (what.Text.Trim().Length > 0 ? "\n\n## What happened\n\n" + what.Text.Trim() : "")
                     + (ticked.Count > 0 ? "\n\n## Captures\n\n" + string.Join("\n", ticked.OrderByDescending(c => c.When).Select(c => $"- {(c.Title.Length > 0 ? c.Title : c.Kind)} ({c.Kind})")) : "");
                 var picked = ticked.OrderByDescending(c => c.When).ToList();
                 zip = await Task.Run(() => SendLogs.Zip(Path.Combine(docs, "ApexReports"), kept, dropped, info, picked));

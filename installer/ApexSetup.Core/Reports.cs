@@ -99,7 +99,8 @@ public static class SentReports
             ? $"https://api.github.com/repos/{m.Groups[1].Value}/{m.Groups[2].Value}/issues/{m.Groups[3].Value}" : null;
 
     // The state an issue and its comments say. The issue's own author (the relay's account) does not count as an answer;
-    // a label other than the ones the report is opened with, or an assignee, means a developer has seen it.
+    // the "seen" label or an assignee means a developer has seen it (the relay adds "send-logs" and "unsure" itself, and
+    // other labels say nothing about who looked).
     public static (string State, string? By, string? Reply, DateTime? At) Read(JsonNode issue, JsonArray comments)
     {
         string S(JsonNode? n, string k) { try { return n?[k]?.GetValue<string>() ?? ""; } catch (InvalidOperationException) { return ""; } }
@@ -109,18 +110,26 @@ public static class SentReports
         var dev = comments.LastOrDefault(c => S(c, "author_association") is "OWNER" or "MEMBER" or "COLLABORATOR" && S(c?["user"], "login") != author);
         if (dev is not null)
             return ("answered", S(dev["user"], "login"), Plain(S(dev, "body")), When(S(dev, "created_at")));
-        var labels = (issue["labels"] as JsonArray ?? []).Select(l => S(l, "name")).Where(n => n is not ("" or "bug" or "report")).ToList();
+        var seen = (issue["labels"] as JsonArray ?? []).Any(l => S(l, "name").Equals(SeenLabel, StringComparison.OrdinalIgnoreCase));
         var assigned = (issue["assignees"] as JsonArray)?.Count > 0;
-        return (labels.Count > 0 || assigned ? "seen" : "sent", null, null, null);
+        return (seen || assigned ? "seen" : "sent", null, null, null);
     }
 
     static DateTime? When(string s) => DateTime.TryParse(s, null, System.Globalization.DateTimeStyles.RoundtripKind, out var at) ? at.ToUniversalTime() : null;
 
-    // when a developer first labelled or took the issue, from its events
+    // the label a developer adds by hand once they have looked at a report
+    public const string SeenLabel = "seen";
+
+    // when a developer first added the "seen" label or took the issue, from its events
     public static DateTime? SeenOf(JsonArray events)
     {
         foreach (var e in events)
-            try { if (e?["event"]?.GetValue<string>() is "labeled" or "assigned" && When(e["created_at"]?.GetValue<string>() ?? "") is { } at) return at; }
+            try
+            {
+                var kind = e?["event"]?.GetValue<string>();
+                var seen = kind == "assigned" || kind == "labeled" && (e?["label"]?["name"]?.GetValue<string>() ?? "").Equals(SeenLabel, StringComparison.OrdinalIgnoreCase);
+                if (seen && When(e?["created_at"]?.GetValue<string>() ?? "") is { } at) return at;
+            }
             catch (InvalidOperationException) { }
         return null;
     }

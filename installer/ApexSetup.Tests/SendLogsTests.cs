@@ -82,7 +82,12 @@ static class SendLogsTests
         static System.Text.Json.Nodes.JsonArray A(string s) => (System.Text.Json.Nodes.JsonArray)J(s);
         var open = J("{\"state\":\"open\",\"user\":{\"login\":\"relay-bot\"},\"labels\":[{\"name\":\"bug\"}],\"assignees\":[]}");
         check(SentReports.Read(open, A("[]")).State == "sent", "reports: a new issue is Sent");
-        check(SentReports.Read(J("{\"state\":\"open\",\"user\":{\"login\":\"relay-bot\"},\"labels\":[{\"name\":\"lighting\"}]}"), A("[]")).State == "seen", "reports: a label of a developer is Seen");
+        check(SentReports.Read(J("{\"state\":\"open\",\"user\":{\"login\":\"relay-bot\"},\"labels\":[{\"name\":\"seen\"}]}"), A("[]")).State == "seen"
+            && SentReports.Read(J("{\"state\":\"open\",\"user\":{\"login\":\"relay-bot\"},\"assignees\":[{\"login\":\"loinyx\"}]}"), A("[]")).State == "seen", "reports: the seen label or an assignee is Seen");
+        check(SentReports.Read(J("{\"state\":\"open\",\"user\":{\"login\":\"relay-bot\"},\"labels\":[{\"name\":\"send-logs\"},{\"name\":\"unsure\"},{\"name\":\"lighting\"}]}"), A("[]")).State == "sent",
+            "reports: the relay's own labels and other labels are not Seen");
+        check(SentReports.SeenOf(A("[{\"event\":\"labeled\",\"label\":{\"name\":\"unsure\"},\"created_at\":\"2026-11-30T10:00:00Z\"},{\"event\":\"labeled\",\"label\":{\"name\":\"seen\"},\"created_at\":\"2026-11-30T11:00:00Z\"}]"))
+            == new DateTime(2026, 11, 30, 11, 0, 0, DateTimeKind.Utc), "reports: Seen dates from the seen label, not the relay's labels");
         var bot = A("[{\"author_association\":\"OWNER\",\"user\":{\"login\":\"relay-bot\"},\"body\":\"files\"}]");
         check(SentReports.Read(open, bot).State == "sent", "reports: the relay's own comment is not an answer");
         var dev = SentReports.Read(open, A("[{\"author_association\":\"MEMBER\",\"user\":{\"login\":\"loinyx\"},\"created_at\":\"2026-11-30T12:00:00Z\",\"body\":\"> quote\\n**Thanks**, see [the fix](https://x)\"}]"));

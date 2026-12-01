@@ -16,6 +16,11 @@ user) in `%LOCALAPPDATA%\Apex Launcher\relay-session.bin`; *Sign out* in the dia
 address is the `RelayUrl` setting in `settings.json` (default `https://reports.pantonial.dev`, see `RelayClient.DefaultBaseUrl`). The relay is
 private infrastructure run by the maintainer, not part of this repository.
 
+*Send to* picks the relay's target: `apex`, `modernization`, or with *Not sure* the mod a recent crash report names, else
+`unsure`, which the relay files in Apex Radiance's repository with its own "not sure" line and the `unsure` label. The
+relay adds `send-logs` to every issue. A sent report reads as *Seen* only when the issue has the `seen` label (added by a
+developer by hand) or an assignee, *Answered* once a developer comments and *Fixed* once it is closed (`SentReports.Read`).
+
 The zip is uploaded with the exact headers the relay signs (`upload_headers`: length and the base64 SHA-256 checksum). A repeat of the
 same zip within 24 h is answered as already reported, with the existing issue link. If the server cannot open the issue (502)
 the launcher asks again once after a few seconds. A 429 is never retried: each one counts against the account, so only the wait is shown.
