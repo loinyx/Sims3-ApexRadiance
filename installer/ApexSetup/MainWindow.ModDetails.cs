@@ -412,6 +412,7 @@ public sealed partial class MainWindow
             split.Click += (_, _) => Safe(SplitAsync(r));
             Icon(split);
             var power = Dims(Design.Parts.IconBoxed(m.Enabled ? "power" : "power-off", m.Enabled ? T("Turn off") : T("Turn on"), ink: m.Enabled ? null : Res("ApexAccentBrush"))); // (off: the way back on stands out)
+            power.Tag = "focus:power"; // (its name turns from Turn off to Turn on: the keyboard finds it by this)
             power.Click += (_, _) => SetMods([r], !r.File.Enabled);
             Icon(power);
         }

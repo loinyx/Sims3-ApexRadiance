@@ -871,7 +871,19 @@ public sealed partial class MainWindow
             if (!Shown()) return;
             if (FocusManager.GetFocusedElement(Content.XamlRoot) is not TextBox box) { FillModDetails(); return; }
             // (once the player leaves the box, what was read shows)
-            void Left(object s, RoutedEventArgs e) { box.LostFocus -= Left; if (Shown()) DispatcherQueue.TryEnqueue(FillModDetails); }
+            // (left for a button being pressed: once its click is done, or the pane made again would take the click away)
+            void Left(object s, RoutedEventArgs e)
+            {
+                box.LostFocus -= Left;
+                if (FocusManager.GetFocusedElement(Content.XamlRoot) is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase { IsPressed: true } b)
+                {
+                    void Done(object _, object __) { b.Click -= Done; b.PointerCaptureLost -= Done; if (Shown()) DispatcherQueue.TryEnqueue(FillModDetails); }
+                    b.Click += Done;
+                    b.PointerCaptureLost += Done;
+                    return;
+                }
+                if (Shown()) DispatcherQueue.TryEnqueue(FillModDetails);
+            }
             box.LostFocus += Left;
         }
     }
