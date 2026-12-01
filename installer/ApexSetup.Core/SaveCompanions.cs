@@ -64,6 +64,7 @@ public static class SaveCompanions
             var other = new Regex($"[^{allowed}]");
             var replace = k.TryGetProperty("replace", out var r) ? r.GetString() ?? "_" : "_";
             var max = k.TryGetProperty("maxLength", out var m) ? m.GetInt32() : 255;
+            if (max < 1) throw new InvalidDataException("key.maxLength: 1 or more");
             key = n =>
             {
                 var s = other.Replace(n, _ => replace);
