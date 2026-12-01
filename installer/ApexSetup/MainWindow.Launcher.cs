@@ -276,14 +276,11 @@ public sealed partial class MainWindow
         PlayPendingOptions(g);
         if (!await ExperienceApply()) return;
         MenuTheme(g);
-        // (the EA app copy waits for the EA app to start it: busy meanwhile, so no install starts under it)
+        // (busy while the game starts, so no install starts under it)
         _busy = true;
-        // (the direct EA app start needs Apex Radiance loaded before the game reads its arguments: the wininet.dll loader
-        // the launcher installs loads it that early; another loader may load it too late, and the save would start paused)
-        var apexVersion = Scan.Loaders(g.Bin).Contains("wininet.dll", StringComparer.OrdinalIgnoreCase) ? _state?.ApexVersion : null;
         var id = Launch.NewSessionId();
         App.Event("Play", $"session {id}, {g.Edition} copy, {(save is null ? "no save chosen" : "save " + save)}, Apex Radiance {_state?.ApexVersion ?? "not installed"}");
-        try { p = await Task.Run(() => Launch.Start(g, save, apexVersion, id)); }
+        try { p = await Task.Run(() => Launch.Start(g, save, id)); }
         catch (Exception e) { _busy = false; App.Event("Play", $"session {id} did not start: {e.Message}"); App.Log(e); ExperienceAfter(); await Message(T("The game did not start"), ErrorText(e)); return; }
         _busy = false;
         var session = _session = new Session(p, Docs, id);

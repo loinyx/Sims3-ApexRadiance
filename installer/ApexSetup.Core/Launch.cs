@@ -23,41 +23,18 @@ public static class Launch
         return $"-worldFile:\"{name}\"";
     }
 
-    // The EA app copy: its TS3.exe started by anyone but the EA app asks the EA app to start the game, and the EA app starts
-    // its own target, Sims3Launcher.exe -test (installerdata.xml), so the Sims 3 launcher opens. Asked through the EA app's
-    // own link instead, with the launcher's -editInGameMode:true (it then starts TS3.exe at once, passing every argument on,
-    // with no window of its own). The game reads that switch too (any value starting with t or 1 is on) and would load the
-    // save in Edit Town with time stopped, so -apexDirect asks Apex Radiance (4.1.6 and later, apex_main.cpp) to rename it
-    // before the game reads it. The EA app rewrites "-worldFile:" as "-worldfile:"" with a quote of its own, so the save
-    // goes unquoted and closes with a quote, and comes first so the EA app's -test does not join its name.
-    public static string EaParams(string? save, string? session = null)
-    {
-        var name = save is null ? null : Args(save)["-worldFile:\"".Length..^1];
-        return WithSession(name is null ? "-editInGameMode:true -apexDirect" : $"-worldFile:{name}\" -editInGameMode:true -apexDirect", session);
-    }
+    // The EA app copy: its TS3.exe started by anyone but the EA app asks the EA app to start the game, and the EA app opens
+    // the Sims 3 launcher, where the player presses Play. Apex Launcher 2.3.3 to 2.4.1 skipped that window through the EA
+    // app's link with the launcher's -editInGameMode:true, and Apex Radiance renamed the switch in the game's command line;
+    // players still got worlds in edit-in-game mode (no household, time stopped, map icons hidden: Apex Radiance 4.2.1
+    // logged the rename and then WorldManager mode 2), so the game reads that switch from somewhere the rename does not
+    // reach. The EA app copy now always starts that way: the save chosen in Apex Launcher is not passed on.
 
-    // the Apex Radiance that renames the switch for -apexDirect: an older one would leave the game in Edit Town
-    public static bool CanStartDirect(string? apexVersion) => Version.TryParse(apexVersion, out var v) && v >= new Version(4, 1, 6);
-
-    // the game's id for the EA app: the first content id in its installer data (sims3_dd for The Sims 3)
-    public static string? EaContentId(Game g)
-    {
-        try
-        {
-            var xml = System.Xml.Linq.XDocument.Load(Path.Combine(g.Root, "__Installer", "installerdata.xml"));
-            return xml.Descendants("contentID").Select(e => e.Value.Trim()).FirstOrDefault(v => v.Length > 0);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Xml.XmlException) { return null; }
-    }
-
-    // apexVersion: the installed ApexRadiance.asi's; the EA app copy goes through the EA app only with one that can (CanStartDirect),
-    // else as before (the EA app then opens the Sims 3 launcher)
-    public static Process Start(Game g, string? save = null, string? apexVersion = null, string? session = null)
+    public static Process Start(Game g, string? save = null, string? session = null)
     {
         if (Environment.GetEnvironmentVariable("APEX_SETUP_DRY_RUN") == "1") throw new InvalidOperationException("Dry run: the game is not started.");
         if (Elevation.IsUacElevated) throw new SetupException("This window can't start the game. Close it and press Play in Apex Launcher.");
         if (Games.IsRunning()) throw new SetupException("The Sims 3 is already running.");
-        if (g.Edition == Edition.EA && CanStartDirect(apexVersion) && EaContentId(g) is { } id) return StartThroughEaApp(id, save, session);
         var args = WithSession(Args(save), session);
         var psi = new ProcessStartInfo(g.ExePath, args) { WorkingDirectory = g.Bin, UseShellExecute = false };
         if (session is not null) psi.Environment["APEX_SESSION"] = session;
@@ -69,21 +46,6 @@ public static class Launch
             return Process.Start(new ProcessStartInfo(g.ExePath, args) { WorkingDirectory = g.Bin, UseShellExecute = true })
                    ?? throw new SetupException("Windows did not start the game. Press Play to try again.");
         }
-    }
-
-    // the EA app link, then the game's process once the EA app has started it (it may have to start itself and sign in first)
-    static Process StartThroughEaApp(string contentId, string? save, string? session)
-    {
-        var link = "origin2://game/launch?offerIds=" + Uri.EscapeDataString(contentId) + "&cmdParams=" + Uri.EscapeDataString(EaParams(save, session));
-        try { Process.Start(new ProcessStartInfo(link) { UseShellExecute = true }); }
-        catch (Win32Exception) { throw new SetupException("The EA app is needed to start this copy of the game. Install or open the EA app, then press Play again."); }
-        var until = DateTime.UtcNow.AddMinutes(2);
-        while (DateTime.UtcNow < until)
-        {
-            Thread.Sleep(500);
-            if (Process.GetProcessesByName("TS3").FirstOrDefault() is { } game) return game;
-        }
-        throw new SetupException("The EA app did not start the game. Check that you are signed in to the EA app, then press Play again.");
     }
 }
 

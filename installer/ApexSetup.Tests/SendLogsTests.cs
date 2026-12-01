@@ -26,8 +26,6 @@ static class SendLogsTests
     {
         var id = Launch.NewSessionId();
         check(System.Text.RegularExpressions.Regex.IsMatch(id, @"^S-\d{8}-\d{6}-[0-9A-F]{4}$"), "session: name shape " + id);
-        check(Launch.EaParams("Pleasantview", id) == "-worldFile:Pleasantview.sims3\" -editInGameMode:true -apexDirect -apexSession:" + id
-              && Launch.EaParams(null) == "-editInGameMode:true -apexDirect", "session: the EA app's parameters carry the name last");
         var docs = Path.Combine(Path.GetTempPath(), "SessionTest-" + Guid.NewGuid().ToString("N")[..8]);
         try
         {
