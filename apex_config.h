@@ -76,6 +76,7 @@ struct UiSettings {
     bool detailedLog = false; // the log also keeps debug lines and every line names its thread ([ui] detailed_log; Tools > Report a problem)
     bool restartHost = false; // start ts3wrap.exe, which offers a restart into the last save after a low-memory save and a normal quit ([ui] restart_host; no menu option)
     std::vector<std::string> oopPlugins; // 64-bit service DLLs ts3wrap.exe loads from its own folder ([oop] plugins: bare file names, none by default; no menu option)
+    bool s3ssTexturesAsked = false; // the uncompressed textures question was answered; cleared when both options are off, so turning one on again asks again ([ui] s3ss_textures_asked)
     bool s3ppSpinAsked = false; // the one-time question about Sims3Performance's spin next to sims3-modernization was answered ([ui] s3pp_spin_asked)
     std::string changelogSeen; // the newest What's new version opened; the version button shows a dot until then ([ui] changelog_seen)
     int language = -1;             // menu language: -1 = Windows' display language, else I18n::Lang ([ui] language = "auto" or I18n::Code: "en", "pt", ..., "zh_hant", "th")

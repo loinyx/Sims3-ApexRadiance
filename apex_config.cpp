@@ -433,6 +433,7 @@ void LoadSettings() {
         u.testBuildSeen = (*ui)["test_build_seen"].value_or(std::string());
         u.roomToSaveAsked = (*ui)["room_to_save_asked"].value_or(false);
         u.s3ppSpinAsked = (*ui)["s3pp_spin_asked"].value_or(false);
+        u.s3ssTexturesAsked = (*ui)["s3ss_textures_asked"].value_or(false);
         u.restartHost = (*ui)["restart_host"].value_or(false);
         u.detailedLog = (*ui)["detailed_log"].value_or(false);
         ApexLog::SetVerbose(u.detailedLog);
@@ -546,6 +547,7 @@ bool Save(std::string* error) {
         if (!u.testBuildSeen.empty()) ui.insert("test_build_seen", u.testBuildSeen);
         if (u.roomToSaveAsked) ui.insert("room_to_save_asked", true);
         if (u.s3ppSpinAsked) ui.insert("s3pp_spin_asked", true);
+        if (u.s3ssTexturesAsked) ui.insert("s3ss_textures_asked", true);
         ui.insert("restart_host", u.restartHost);
         if (u.detailedLog) ui.insert("detailed_log", true);
         ui.insert("language", u.language >= 0 && u.language < static_cast<int>(I18n::Lang::Count) ? I18n::Code(static_cast<I18n::Lang>(u.language)) : "auto");

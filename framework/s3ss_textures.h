@@ -2,10 +2,10 @@
 // Sims3SettingsSetter's uncompressed textures under the RTX Remix bridge, as seen from Apex Radiance.
 // [patches.UncompressedLotTexturesPatch] and [patches.UncompressedSimTexturesPatch] in S3SS.toml make the game build lot
 // and Sim textures as A8R8G8B8 instead of DXT1 / DXT5 (4 to 8 times the bytes; S3SS's patches/uncompressed_*.cpp). Under
-// the bridge every texture upload is copied to its 64-bit server, and players saw the camera stutter on turning
-// (2026-11-09). While the bridge is in use and either is on, Apex asks at every start (a question card, and an item in
-// Settings > Compatibility) and, on the player's click, sets enabled = false in both sections after a copy of the old
-// file. S3SS reads S3SS.toml at start and writes it only when its own menu saves, so the change applies at the next start.
+// the bridge every texture upload is copied to its 64-bit server, and players saw the camera stutter on turning. While
+// the bridge is in use and either is on, Apex asks once (a question card, again only after both were off and one is
+// turned on again) and keeps an item in Settings > Compatibility; on the player's click it sets enabled = false in both
+// sections after a copy of the old file. S3SS reads S3SS.toml at start and writes it only when its own menu saves, so the change applies at the next start.
 // A switch in S3SS's menu during play is seen too (Refresh): S3SS writes the game code at once, so the two sites are read
 // (never written) once a second, and S3SS.toml is read again when its time stamp changes.
 #include <algorithm>

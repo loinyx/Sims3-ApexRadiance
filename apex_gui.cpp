@@ -4241,24 +4241,34 @@ void S3PPQuestionCard() {
         Overlay::SetVisible(true);
     }
 }
-// Sims3SettingsSetter's uncompressed textures under the RTX Remix bridge: asked at every start while they are on (Not now
-// hides it until the next start; the item in Settings > Compatibility stays until the file is changed)
-bool g_s3ssTexturesLater = false;
+// Sims3SettingsSetter's uncompressed textures under the RTX Remix bridge: asked once ([ui] s3ss_textures_asked, set by
+// either answer). With both options off (in S3SS.toml and in the game code) the answer is forgotten, so turning one on
+// again, in the file or in S3SS's menu during play, asks again. The item in Settings > Compatibility stays while they are on.
+int g_s3ssTexturesAsked = -1; // -1: not read from the settings yet
+void SetS3SSTexturesAsked(bool asked) {
+    g_s3ssTexturesAsked = asked;
+    auto ui = ApexConfig::GetUi();
+    if (ui.s3ssTexturesAsked == asked) return;
+    ui.s3ssTexturesAsked = asked;
+    ApexConfig::SetUi(ui);
+}
 bool S3SSTexturesQuestionPending() {
-    S3SSTextures::Refresh(); // (once a second at most: a switch in S3SS's menu during play brings the question back)
-    static bool s_was = false;
-    const bool now = S3SSTextures::Recommended();
-    if (now && !s_was) g_s3ssTexturesLater = false;
-    s_was = now;
-    if (g_s3ssTexturesLater || PublicTestPending() || WelcomeActive()) return false;
-    return now;
+    S3SSTextures::Refresh(); // (once a second at most: a switch in S3SS's menu during play is seen)
+    if (g_s3ssTexturesAsked < 0) g_s3ssTexturesAsked = ApexConfig::GetUi().s3ssTexturesAsked;
+    const S3SSTextures::State& s = S3SSTextures::Get();
+    if (g_s3ssTexturesAsked && s.s3ss && !s.lot && !s.sim && !s.liveLot && !s.liveSim) {
+        SetS3SSTexturesAsked(false);
+        LOG_INFO("[Menu] Sims3SettingsSetter uncompressed textures are off: the question comes back if they are turned on again");
+    }
+    if (g_s3ssTexturesAsked || PublicTestPending() || WelcomeActive()) return false;
+    return S3SSTextures::Recommended();
 }
 void S3SSTexturesQuestionCard() {
     const int answer = QuestionCard("##S3SSTexturesCard", IconId::Gauge, "Turn off uncompressed textures?", kS3SSTexturesText,
                                     "You can change it later in Settings \xE2\x80\xBA Compatibility", "Not now", "Turn off");
     if (answer < 0) return;
     const bool failed = answer == 1 && !S3SSTextures::Apply();
-    g_s3ssTexturesLater = answer == 0;
+    SetS3SSTexturesAsked(true);
     LOG_INFO(std::format("[Menu] Sims3SettingsSetter uncompressed textures question: {}", answer == 0 ? "not now" : failed ? "turn off failed" : "turned off"));
     if (failed) { // the reason and the way to change it by hand are in Settings > Compatibility
         g_page = PageSettings;
