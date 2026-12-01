@@ -23,7 +23,9 @@ static class GameMenuPicture
 
         // the evening lot behind the menu: a dusk sky and two pools of lamp light
         var scene = new Grid { Height = 300, CornerRadius = new CornerRadius(Design.Radius.Card) };
-        scene.Background = new LinearGradientBrush
+        var sky = new Rectangle();
+        scene.Children.Add(sky);
+        sky.Fill = new LinearGradientBrush
         {
             StartPoint = new(0, 0), EndPoint = new(0.4, 1),
             GradientStops = { new() { Color = Color.FromArgb(255, 22, 30, 58), Offset = 0 }, new() { Color = Color.FromArgb(255, 58, 38, 66), Offset = 0.6 }, new() { Color = Color.FromArgb(255, 120, 66, 52), Offset = 1 } },
@@ -33,9 +35,9 @@ static class GameMenuPicture
                 GradientStops = { new() { Color = c, Offset = 0 }, new() { Color = Color.FromArgb(0, c.R, c.G, c.B), Offset = 1 } } } });
 
         // the menu's window, turned a little towards the reader
-        var menu = new Grid { Width = 520, Height = 330, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 28, -40, 0), Projection = new PlaneProjection { RotationY = -9, RotationX = 5 } };
-        menu.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(156) });
+        var menu = new Grid { Width = 540, Height = 330, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 28, 28, 0), Projection = new PlaneProjection { RotationY = -9, RotationX = 5 } };
+        menu.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(196) });
         menu.ColumnDefinitions.Add(new ColumnDefinition());
         var frame = new Border { Background = window, BorderBrush = line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Design.Radius.Panel) };
         Grid.SetColumnSpan(frame, 2);
@@ -83,6 +85,10 @@ static class GameMenuPicture
             rows.Children.Add(r);
         }
         page.Children.Add(new Border { Background = card, BorderBrush = line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Design.Radius.Card), Child = rows });
+        // (a soft shadow on the lot under the window, as a window over the game casts)
+        var shadow = new ThemeShadow();
+        shadow.Receivers.Add(sky);
+        (menu.Shadow, menu.Translation) = (shadow, new System.Numerics.Vector3(0, 0, 48));
         scene.Children.Add(menu);
         // (the menu runs past the right edge: cut at the picture's own bounds)
         scene.SizeChanged += (_, e) => scene.Clip = new RectangleGeometry { Rect = new(0, 0, e.NewSize.Width, e.NewSize.Height) };
@@ -97,8 +103,8 @@ static class GameMenuPicture
             start.SizeChanged += (_, _) => ring.Width = start.ActualWidth;
             host.Children.Add(ring);
             var pointer = new Path { Data = (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), "M0,0 L0,17 L4.5,13 L7.5,20 L10.5,18.8 L7.6,12 L13,12 Z"),
-                Fill = text, Stroke = Grey(0), StrokeThickness = 1, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 18, 22, 0), IsHitTestVisible = false, RenderTransform = new TranslateTransform() };
+                Fill = text, Stroke = Grey(0), StrokeThickness = 1, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 30, 0, 0), IsHitTestVisible = false, RenderTransform = new TranslateTransform() }; // (its tip under the label, on the button's lower right)
             host.Children.Add(pointer);
             start.RenderTransformOrigin = new(0.5, 0.5);
             start.RenderTransform = new ScaleTransform();

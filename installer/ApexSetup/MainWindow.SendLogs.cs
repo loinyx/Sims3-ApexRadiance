@@ -284,7 +284,7 @@ public sealed partial class MainWindow
 
     // ---------- how reports work ----------
 
-    // a dialog in three steps, each told plainly: save it in the game (with a drawing of the menu's page), send it from here
+    // a dialog in four steps, each told plainly: save it in the game (with a drawing of the menu's page), send it from here
     // (what goes along on its own), follow it (what each state means, and the account kept on this PC)
     async void ShowReportsHelp()
     {
@@ -294,6 +294,8 @@ public sealed partial class MainWindow
 
     async Task ReportsHelp()
     {
+        // (four short pages, each whole on screen: a page that scrolled cut its last row at the footer)
+        const int Last = 3;
         var page = 0;
         var body = new StackPanel { Width = Design.Dialogs.Large, Spacing = Design.Space.HeadToBody };
         var d = new ContentDialog
@@ -313,14 +315,17 @@ public sealed partial class MainWindow
         {
             body.Children.Clear();
             var head = new StackPanel { Spacing = Design.Space.TitleToSub };
-            head.Children.Add(new TextBlock { Text = T("Step {0} of 3", page + 1), FontSize = Design.TextSize.Caption, Foreground = Res("ApexMutedBrush") });
-            head.Children.Add(new TextBlock { Text = page switch { 0 => T("Save what went wrong in the game"), 1 => T("Send it from the launcher"), _ => T("Follow it in Your reports") },
+            head.Children.Add(new TextBlock { Text = T("Step {0} of {1}", page + 1, Last + 1), FontSize = Design.TextSize.Caption, Foreground = Res("ApexMutedBrush") });
+            head.Children.Add(new TextBlock { Text = page switch { 0 => T("Save what went wrong in the game"), 1 => T("Pick the capture that fits"), 2 => T("Send it from the launcher"), _ => T("Follow it in Your reports") },
                 FontSize = Design.TextSize.Lead, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
             body.Children.Add(head);
             if (page == 0)
             {
                 body.Children.Add(Line(T("While the problem is on screen, open the Apex Radiance menu and go to Report a problem. Then pick what to save:")));
                 body.Children.Add(GameMenuPicture.Make(k => T(k)));
+            }
+            else if (page == 1)
+            {
                 body.Children.Add(Facts(
                     ("film", T("Record a few seconds"), T("Best for lighting that flickers, jumps or changes. Click Start, make the problem happen, then click Stop.")),
                     ("lightbulb", T("Capture the light at a spot"), T("For one spot that looks wrong. Close the menu, point at the spot and press the capture key.")),
@@ -328,7 +333,7 @@ public sealed partial class MainWindow
                     ("file-text", T("Save a report"), T("Only the log and your settings. Use it after a crash or for anything that isn't lighting."))));
                 body.Children.Add(Line(T("Each capture asks for a title so you can find it later. Recordings and the two lighting captures need Night Lights on. Their keys are in the menu's Settings › Shortcuts.")));
             }
-            else if (page == 1)
+            else if (page == 2)
             {
                 body.Children.Add(Line(T("In Health, click Send report. Say what happened, add your captures with Add capture, and send. These files go along on their own, so you don't need to look for them:")));
                 body.Children.Add(Facts(
@@ -358,10 +363,10 @@ public sealed partial class MainWindow
                         Fill();
                     })));
             }
-            (d.PrimaryButtonText, d.CloseButtonText) = (page == 2 ? T("Done") : T("Next"), page == 0 ? T("Close") : T("Back"));
+            (d.PrimaryButtonText, d.CloseButtonText) = (page == Last ? T("Done") : T("Next"), page == 0 ? T("Close") : T("Back"));
             (d.Content as ScrollViewer)?.ChangeView(null, 0, null, true);
         }
-        d.PrimaryButtonClick += (_, a) => { if (page < 2) { a.Cancel = true; page++; Fill(); } };
+        d.PrimaryButtonClick += (_, a) => { if (page < Last) { a.Cancel = true; page++; Fill(); } };
         d.CloseButtonClick += (_, a) => { if (page > 0) { a.Cancel = true; page--; Fill(); } }; // (Back; Esc still closes)
         Fill();
         await ShowDialog(d);
@@ -595,26 +600,39 @@ public sealed partial class MainWindow
         ToolTipService.SetToolTip(deleteSent, T("The captures and the crash and error files go to the Recycle Bin. Settings and the logs in use stay."));
         form.Children.Add(deleteSent);
 
-        // who sends it, and how it all works
-        var account = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2 };
+        // who sends it, and how it all works: where it goes over the account (with Sign out), the help link on the right;
+        // each line cut short rather than running into the link
+        var account = new StackPanel { Spacing = Design.Space.TitleToSub, VerticalAlignment = VerticalAlignment.Center };
+        static TextBlock Short(string text) { var m = Muted(text); (m.TextTrimming, m.VerticalAlignment) = (TextTrimming.CharacterEllipsis, VerticalAlignment.Center); return m; }
         void Account()
         {
             account.Children.Clear();
-            account.Children.Add(Muted(culprit is not null ? T("Goes to {0}", ReportTarget(culprit)) : T("Goes to Apex Radiance first")));
+            account.Children.Add(Short(culprit is not null ? T("Goes to {0}", ReportTarget(culprit)) : T("Goes to Apex Radiance first")));
             if (session is { } s)
             {
-                account.Children.Add(Muted("· " + T("Sent as {0} ({1})", s.User.Name, s.User.Provider == "github" ? "GitHub" : "Discord")));
-                account.Children.Add(SmallLink(T("Sign out"), async () => { await Relay.SignOut(s.Token); RelaySessionStore.Clear(); session = null; Account(); }));
+                var who = new Grid { ColumnSpacing = Design.Space.X2 };
+                who.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                who.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var name = Short(T("Sent as {0} ({1})", s.User.Name, s.User.Provider == "github" ? "GitHub" : "Discord"));
+                ToolTipService.SetToolTip(name, name.Text);
+                who.Children.Add(name);
+                var leave = SmallLink(T("Sign out"), async () => { await Relay.SignOut(s.Token); RelaySessionStore.Clear(); session = null; Account(); });
+                leave.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(leave, 1);
+                who.Children.Add(leave);
+                // (the name takes only its own width, so Sign out sits right after it)
+                who.HorizontalAlignment = HorizontalAlignment.Left;
+                account.Children.Add(who);
             }
-            foreach (var t in account.Children.OfType<FrameworkElement>()) t.VerticalAlignment = VerticalAlignment.Center;
         }
         Account();
         var howTo = false;
-        var foot = new Grid();
+        var foot = new Grid { ColumnSpacing = Design.Space.X4 };
         foot.ColumnDefinitions.Add(new ColumnDefinition());
         foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         foot.Children.Add(account);
         var how = SmallLink(T("How reports work"), () => { howTo = true; _dialog?.Hide(); return Task.CompletedTask; });
+        how.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(how, 1);
         foot.Children.Add(how);
         form.Children.Add(foot);
