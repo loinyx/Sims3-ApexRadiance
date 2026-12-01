@@ -73,7 +73,7 @@ public static class SetterSettings
 
     static string Set(string text, string patch, string key, string value)
     {
-        if (!text.Split('\n').Any(l => l.Trim() == $"[patches.{patch}]"))
+        if (!text.Split('\n').Any(l => GameSettings.IsHeader(l, "patches." + patch)))
             text = text.TrimEnd() + (text.Contains("\r\n") ? $"\r\n\r\n[patches.{patch}]\r\n" : $"\n\n[patches.{patch}]\n");
         return GameSettings.WithIni(text, "patches." + patch, key, value);
     }
