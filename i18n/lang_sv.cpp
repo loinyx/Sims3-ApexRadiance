@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Varje effekts brytare sitter vid sidans titel, och sidan går att läsa när den är av"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Det som behöver ses över utanför Apex visas i Översikt i stället för på en sida som kommer och går"},
     {"Shaders is out of beta", "Shaders är inte längre i beta"},
+    {"The EA app version always opens your worlds ready to play", "EA app-versionen öppnar alltid dina världar redo att spela"},
+    {"EA app version: worlds no longer open without a household or with time stopped", "EA app-versionen: världar öppnas inte längre utan ett hushåll eller med tiden stoppad"},
     {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher: originalmoddarna i en sammanslagning ligger direkt i dess säkerhetskopiemapp"},
     {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1: säkerhetskopior av sammanslagningar utan mappar i mappar"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher: varje sparfil kan ha egen modprofil, egna spelinställningar och egen grafik"},

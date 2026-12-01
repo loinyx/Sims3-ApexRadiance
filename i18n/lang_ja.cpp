@@ -180,6 +180,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "各効果のスイッチはページのタイトル横にあり、オフでもページを読めます"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Apex の外で確認が必要なものは、出たり消えたりするページではなく概要に表示されます"},
     {"Shaders is out of beta", "シェーダーはベータ版を卒業しました"},
+    {"The EA app version always opens your worlds ready to play", "EA アプリ版で、ワールドが常にすぐ遊べる状態で開きます"},
+    {"EA app version: worlds no longer open without a household or with time stopped", "EA アプリ版: ワールドが世帯なしや時間停止のまま開かなくなりました"},
     {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher: 結合の元の Mod はバックアップフォルダーの直下に置かれます"},
     {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1: 結合のバックアップでフォルダーが入れ子になりません"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher: セーブごとに Mod プロファイル、ゲームのオプション、グラフィックを持てます"},

@@ -180,6 +180,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Minden effekt kapcsolója az oldala címe mellett van, és az oldal kikapcsolva is olvasható marad"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Ami az Apexen kívül figyelmet igényel, az Áttekintésben látszik egy megjelenő és eltűnő oldal helyett"},
     {"Shaders is out of beta", "A Shaderek már nem béták"},
+    {"The EA app version always opens your worlds ready to play", "Az EA app-os verzió mindig játékra készen nyitja meg a világaidat"},
+    {"EA app version: worlds no longer open without a household or with time stopped", "EA app-os verzió: a világok már nem nyílnak meg háztartás nélkül vagy megállított idővel"},
     {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher: az egyesítés eredeti modjai közvetlenül a biztonsági mentés mappájában vannak"},
     {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1: egyesítések mentései egymásba ágyazott mappák nélkül"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher: minden mentésnek lehet saját modprofilja, játékbeállítása és grafikája"},

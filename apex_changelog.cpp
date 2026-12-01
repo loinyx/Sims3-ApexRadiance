@@ -19,6 +19,10 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
+constexpr const char* k422Fixed[] = {
+    "EA app version: worlds no longer open without a household or with time stopped",
+    nullptr};
+
 constexpr const char* k421Fixed[] = {
     "Apex Launcher: a merge's original mods sit right in its backup folder",
     nullptr};
@@ -936,6 +940,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"4.2.2", "2026-12-01", nullptr, nullptr, k422Fixed, "The EA app version always opens your worlds ready to play"},
     {"4.2.1", "2026-11-30", nullptr, nullptr, k421Fixed, "Apex Launcher 2.4.1: merge backups without folders inside folders"},
     {"4.2.0", "2026-11-30", k420Added, k420Improved, k420Fixed, "Apex Launcher 2.4.0: each save with its own experience, and every backup in one place"},
     {"4.1.9", "2026-11-30", k419Added, k419Improved, k419Fixed, "Apex Launcher 2.3.8: worlds without administrator, and a camera that turns at once"},
