@@ -53,15 +53,20 @@ menus after the main menu has loaded.
    the player, with `Game\Bin` as the working folder. A save's Play adds `-worldFile:"<name>.sims3"`. For the Steam
    edition it sets `SteamAppId=47890`. When the exe asks for administrator rights (Win32 error 740), it starts through
    the shell instead.
-   The EA app edition: its `TS3.exe` started by anyone else asks the EA app to start the game, and the EA app starts
-   its own target, `Sims3Launcher.exe -test` (`__Installer\installerdata.xml`), so the Sims 3 launcher opens and the
-   player presses Play there. The save chosen in Apex Launcher is not passed on, nor is the session's name (Apex
-   Radiance names the session itself). Apex Launcher 2.3.3 to 2.4.1 skipped that window by opening
-   `origin2://game/launch` with the Sims 3 launcher's `-editInGameMode:true` (and `-apexDirect`, which asks Apex Radiance
-   to rename `editInGameMode` in the game's command line). Players still got worlds in the game's edit-in-game mode (no
-   household, time stopped, map icons hidden; `WorldManager+0x1B4` = 2) after the rename was logged, so the game reads
-   that switch from a place the rename does not reach, and the launcher no longer passes it. Apex Radiance keeps the
-   rename for the older launchers.
+   The EA app edition goes through the EA app instead: its `TS3.exe` started by anyone else asks the EA app to start the
+   game, and the EA app starts its own target, `Sims3Launcher.exe -test` (`__Installer\installerdata.xml`), so the Sims 3
+   launcher would open. Play opens `origin2://game/launch?offerIds=<id>&cmdParams=<params>` with the first content id
+   of `installerdata.xml` (`sims3_dd`) and `-editInGameMode:true -apexDirect`: with the first the Sims 3 launcher starts
+   `TS3.exe` at once, passing every argument on, without its window. The game reads that switch too (any value starting
+   with `t` or `1` is on) and would open worlds in its edit-in-game mode (no household, time stopped, map icons hidden).
+   The game asks for it through its "Services/Config" store, not the process's command line: Apex Radiance 4.1.6 to 4.2.x
+   renamed it in the command line only, and on the EA app copy (1.69) worlds still opened in that mode. With
+   `-apexDirect`, Apex Radiance 4.3.0 (`features/edit_mode_guard.h`) points every call of the game that asks for
+   `editInGameMode` at an answer of no (5 calls on Steam 1.67.2, 6 on EA 1.69.47; found by the push of the name). The
+   launcher takes this path only when the installed Apex Radiance is 4.3.0 or later (`Launch.CanStartDirect`) and the
+   loader is `wininet.dll`, which the game imports and so loads Apex Radiance in time (a `dinput8.dll` loader may not); otherwise
+   it starts `TS3.exe` as before and the EA app opens the Sims 3 launcher. A save goes first as `-worldFile:<name>.sims3"` (the EA app adds the
+   opening quote itself and lowercases the switch). The launcher then waits up to 2 minutes for `TS3.exe`.
 7. **The session** (`Session` in `Launch.cs`). Every 5 s the launcher reads the game's private memory and keeps the
    peak; it follows a restart of the game (by the restart host or within about 20 s), never a game started by Apex
    Radiance's test runner (`-ApexTestAgent` in its command line, read with `NtQueryInformationProcess`). The end is
