@@ -98,7 +98,7 @@ public sealed partial class MainWindow : Window
         Lang = Environment.GetEnvironmentVariable("APEX_LAUNCHER_LANG") ?? SavedChoice() ?? SystemLanguage(System.Globalization.CultureInfo.CurrentUICulture); // (the variable: UI tests in one language)
         Root.Language = Bcp47(Lang);
         // every screen's buttons follow the game starting or closing (the status and Manage rows are built with that state)
-        _timer.Tick += (_, _) => { if (_session is not null) return; var r = Games.IsRunning(); var closed = _running && !r; if (r != _running) { _running = r; RefreshAll(); } if (closed) ExperienceAfter(); AutoBackupTick(closed); }; // (a watched game: its Session tells the end)
+        _timer.Tick += (_, _) => { if (_session is not null) return; var r = Games.IsRunning(); var closed = _running && !r; if (r != _running) { _running = r; RefreshAllBehind(); } if (closed) ExperienceAfter(); AutoBackupTick(closed); }; // (a watched game: its Session tells the end)
         // closing in the middle of an install or a removal would leave the game half changed
         AppWindow.Closing += (w, a) =>
         {
@@ -277,7 +277,7 @@ public sealed partial class MainWindow : Window
         _offline = false;
         _releaseError = null;
         _loading = true;
-        RefreshAll();
+        RefreshAllBehind();
         // each repo on its own: an optional mod's repo that fails only hides that mod's update (its install fetches it again)
         await Task.WhenAll(Repo.Values.Distinct().Select(async r =>
         {
@@ -293,7 +293,7 @@ public sealed partial class MainWindow : Window
         if (Preview is { } v && _latest.GetValueOrDefault(Releases.Apex) is { } apex) _latest[Releases.Apex] = apex with { Tag = "v" + v };
         _offline = !_latest.ContainsKey(Releases.Apex);
         _loading = false;
-        RefreshAll();
+        RefreshAllBehind();
     }
 
     GameItem Item(Game g) => new()
@@ -334,9 +334,22 @@ public sealed partial class MainWindow : Window
         if (s.Installed(c) is { } v) return v;
         var rel = _latest.GetValueOrDefault(Repo[c]);
         var digest = rel?.Assets.FirstOrDefault(a => a.Name == asset)?.Sha256;
-        return digest is not null && File.Exists(file) && Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))).Equals(digest, StringComparison.OrdinalIgnoreCase)
+        return digest is not null && File.Exists(file) && FileHash(file).Equals(digest, StringComparison.OrdinalIgnoreCase)
             ? rel!.Version : "";
     }
+
+    // (Known is asked many times per screen: a file is hashed again only when its size or time changed)
+    static string FileHash(string file)
+    {
+        var f = new FileInfo(file);
+        var stamp = (f.Length, f.LastWriteTimeUtc);
+        if (_fileHashes.TryGetValue(file, out var hit) && hit.Stamp == stamp) return hit.Hash;
+        using var s = File.OpenRead(file);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(s));
+        _fileHashes[file] = (stamp, hash);
+        return hash;
+    }
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ((long, DateTime) Stamp, string Hash)> _fileHashes = new(StringComparer.OrdinalIgnoreCase);
 
     // installed and known to be older than the latest release; a copy of unknown version stays as it is (Repair copies it again)
     bool NeedsUpdate(string c) => Known(c) is { Length: > 0 } v && Newer(Latest(c), v);
@@ -1122,6 +1135,15 @@ public sealed partial class MainWindow : Window
     }
 
     // ---------- refresh ----------
+
+    // a refresh the player did not ask for (the game started or closed, the release check answered): the Gallery keeps what
+    // the player is doing on it (its scroll, an open album, a picture being placed)
+    void RefreshAllBehind()
+    {
+        _behind = true;
+        try { RefreshAll(); } finally { _behind = false; }
+    }
+    bool _behind;
 
     void RefreshAll()
     {

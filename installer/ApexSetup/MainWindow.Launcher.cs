@@ -46,7 +46,7 @@ public sealed partial class MainWindow
             case HealthScreen: BuildHealth(); break;
             case NewsScreen: BuildNews(); break;
             case SettingsScreen: BuildSettings(); break;
-            case GalleryScreen: BuildGallery(); break;
+            case GalleryScreen: if (!_behind) BuildGallery(); break;
             case GameSettingsScreen: BuildGameSettings(); break;
             case WizardSettings: BuildWizardSettings(); break;
         }
@@ -57,12 +57,15 @@ public sealed partial class MainWindow
     // filled again when it is done, and a newer check replaces an older one still running)
     ConflictCheck? _conflicts;
     int _healthRun;
-    bool _healthChecking, _savesRecovered;
+    bool _healthChecking, _healthAgain, _savesRecovered;
     Task _healthDone = Task.CompletedTask;
     // (the task ends when this check's result is in _health; Play awaits it, the rest let it run)
     Task CheckHealth()
     {
         if (_game is not { } g || _state is not { } s) { SetHealth([]); return Task.CompletedTask; }
+        // (one check at a time: quick clicks through the screens asked for a full one each; the one running is followed by one more)
+        if (_healthChecking && _healthDone is { IsCompleted: false } running) { _healthAgain = true; return running; }
+        _healthAgain = false;
         var run = ++_healthRun;
         var done = new TaskCompletionSource();
         _healthDone = done.Task;
@@ -101,6 +104,7 @@ public sealed partial class MainWindow
                     else HealthBadgeNow();
                 }
                 finally { done.TrySetResult(); }
+                if (_healthAgain) _ = CheckHealth();
             })) done.TrySetResult();
         });
         return done.Task;

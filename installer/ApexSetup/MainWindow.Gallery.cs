@@ -556,10 +556,32 @@ public sealed partial class MainWindow
         _ = Task.Run(async () =>
         {
             await Task.Delay(2500);
-            var todo = Gallery.List(docs).Select(p => (p.Path, File: ThumbFile(p.Path, 1100))).Where(t => t.File is not null && !File.Exists(t.File)).ToList();
+            var pics = Gallery.List(docs);
+            PruneThumbs(pics);
+            var todo = pics.Select(p => (p.Path, File: ThumbFile(p.Path, 1100))).Where(t => t.File is not null && !File.Exists(t.File)).ToList();
             // (two at a time; Parallel is trimmed out of the published launcher)
             await Task.WhenAll(Enumerable.Range(0, 2).Select(w => Task.Run(async () => { for (int i = w; i < todo.Count; i += 2) await MakeThumb(todo[i].Path, todo[i].File!, 1100); })));
         });
+    }
+
+    // the small copies of pictures since deleted or changed, and a copy cut short, go: the folder would only grow
+    static void PruneThumbs(IReadOnlyList<Picture> pics)
+    {
+        var dir = Path.Combine(Paths.Data, "thumbs");
+        if (!Directory.Exists(dir)) return;
+        // (a copy's name is the picture's key and its size in pixels: the key is everything before the last "-")
+        static string Key(string name) => name.LastIndexOf('-') is var i and > 0 ? name[..i] : name;
+        var keep = pics.Select(p => ThumbFile(p.Path, 0)).OfType<string>().Select(f => Key(Path.GetFileName(f))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(dir))
+            {
+                var name = Path.GetFileName(f);
+                var stale = name.EndsWith(".part", StringComparison.OrdinalIgnoreCase) ? File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddHours(-1) : !keep.Contains(Key(name));
+                if (stale) try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
     }
 
     // a frame of a video as Windows' own thumbnail of it (none when Windows has no decoder for it: only its icon)
@@ -641,7 +663,14 @@ public sealed partial class MainWindow
         var g = new Grid { CornerRadius = new CornerRadius(12), Background = Res("ApexPillBrush") };
         var bmp = Thumb(p.Path, 420);
         var image = new Image { Stretch = Stretch.UniformToFill, Source = bmp, Opacity = bmp.PixelWidth > 0 ? 1 : 0, OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(320) } };
-        if (bmp.PixelWidth == 0) bmp.ImageOpened += (_, _) => image.Opacity = 1;
+        if (bmp.PixelWidth == 0)
+        {
+            // (the image is shared by every tile of the picture; one that never opens would gather a handler per rebuild)
+            RoutedEventHandler? shown = null;
+            shown = (_, _) => { image.Opacity = 1; bmp.ImageOpened -= shown; };
+            bmp.ImageOpened += shown;
+            image.Unloaded += (_, _) => bmp.ImageOpened -= shown;
+        }
         if (p.Video) g.Children.Add(PlayMark(46));
         g.Children.Add(image);
         var when = new Border { VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(12, 18, 12, 9), Opacity = 0, OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(180) },
