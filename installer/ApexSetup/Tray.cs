@@ -3,7 +3,8 @@ using System.Runtime.InteropServices;
 namespace ApexSetup;
 
 // The launcher's icon in the notification area while the game runs (and when started with Windows): a click opens the
-// window, the menu has Open Apex Launcher and Quit. A message-only window of its own receives the icon's clicks.
+// window, the menu has Open Apex Launcher and Quit. A hidden window of its own receives the icon's clicks
+// (not message-only: those never get Explorer's TaskbarCreated broadcast, and the icon would stay gone after Explorer restarts).
 public sealed partial class Tray : IDisposable
 {
     const int WmApp = 0x8000, WmTray = WmApp + 1, WmLButtonUp = 0x0202, WmRButtonUp = 0x0205, WmCommand = 0x0111;
@@ -14,6 +15,7 @@ public sealed partial class Tray : IDisposable
     readonly Func<IReadOnlyList<(string Text, Action Run)>> _menu;
     readonly uint _taskbarCreated;
     bool _shown;
+    string _tip = "";
 
     public Tray(string iconFile, Action open, Func<IReadOnlyList<(string, Action)>> menu)
     {
@@ -22,13 +24,14 @@ public sealed partial class Tray : IDisposable
         _proc = Proc;
         var wc = new WndClass { lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_proc), lpszClassName = "ApexLauncherTray", hInstance = GetModuleHandleW(null) };
         RegisterClassW(ref wc);
-        _hwnd = CreateWindowExW(0, "ApexLauncherTray", "", 0, 0, 0, 0, 0, new nint(-3) /* HWND_MESSAGE */, 0, wc.hInstance, 0);
+        _hwnd = CreateWindowExW(0x80 /* WS_EX_TOOLWINDOW */, "ApexLauncherTray", "", 0, 0, 0, 0, 0, 0, 0, wc.hInstance, 0); // (never shown)
         _icon = File.Exists(iconFile) ? LoadImageW(0, iconFile, 1 /* IMAGE_ICON */, 16, 16, 0x10 /* LR_LOADFROMFILE */) : 0;
         _taskbarCreated = RegisterWindowMessageW("TaskbarCreated");
     }
 
     public void Show(string tip)
     {
+        _tip = tip;
         var d = Data(tip);
         if (_shown) Shell_NotifyIconW(NimModify, ref d);
         else _shown = Shell_NotifyIconW(NimAdd, ref d);
@@ -50,7 +53,7 @@ public sealed partial class Tray : IDisposable
 
     nint Proc(nint hwnd, uint msg, nint w, nint l)
     {
-        if (msg == _taskbarCreated && _shown) { _shown = false; Show(""); } // (Explorer restarted: the icon is added again)
+        if (msg == _taskbarCreated && _shown) { _shown = false; Show(_tip); } // (Explorer restarted: the icon is added again)
         if (msg == WmTray)
         {
             var ev = (int)(l & 0xFFFF);
@@ -68,6 +71,7 @@ public sealed partial class Tray : IDisposable
         GetCursorPos(out var pt);
         SetForegroundWindow(_hwnd); // (so the menu closes when the player clicks elsewhere)
         var cmd = TrackPopupMenuEx(m, 0x0100 /* TPM_RETURNCMD */, pt.X, pt.Y, _hwnd, 0);
+        PostMessageW(_hwnd, 0 /* WM_NULL */, 0, 0); // (Shell quirk: lets the menu close on the next click elsewhere)
         DestroyMenu(m);
         if (cmd > 0 && cmd <= items.Count) items[cmd - 1].Run();
     }
@@ -116,5 +120,6 @@ public sealed partial class Tray : IDisposable
     [DllImport("user32.dll")] static extern bool DestroyMenu(nint menu);
     [DllImport("user32.dll")] static extern bool GetCursorPos(out Pt p);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint hwnd);
+    [DllImport("user32.dll")] static extern bool PostMessageW(nint hwnd, uint msg, nint w, nint l);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern nint GetModuleHandleW(string? name);
 }
