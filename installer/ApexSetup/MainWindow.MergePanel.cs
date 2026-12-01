@@ -93,6 +93,16 @@ public sealed partial class MainWindow
         After(400, () => { if (run == _draftRun) Safe(PlanDraftAsync(run)); });
     }
 
+    // a row that is its whole width: the hover fills it between its lines (the default item lights a smaller rounded shape
+    // inside it); the system's focus ring follows its corners
+    static readonly Lazy<Style> WholeRowItem = new(() => (Style)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+        "<Style xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"ListViewItem\">" +
+        "<Setter Property=\"HorizontalContentAlignment\" Value=\"Stretch\"/><Setter Property=\"Padding\" Value=\"0\"/><Setter Property=\"MinHeight\" Value=\"0\"/>" +
+        "<Setter Property=\"UseSystemFocusVisuals\" Value=\"True\"/><Setter Property=\"IsTabStop\" Value=\"True\"/>" +
+        "<Setter Property=\"Template\"><Setter.Value><ControlTemplate TargetType=\"ListViewItem\">" +
+        "<ContentPresenter Background=\"{TemplateBinding Background}\" CornerRadius=\"{TemplateBinding CornerRadius}\" HorizontalContentAlignment=\"Stretch\" VerticalContentAlignment=\"Stretch\"/>" +
+        "</ControlTemplate></Setter.Value></Setter></Style>"));
+
     static SelectorBarItem? FindTab(DependencyObject d, string key)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
@@ -207,6 +217,7 @@ public sealed partial class MainWindow
             ItemTemplate = EmptyCell(), SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, Padding = new Thickness(0),
             CanReorderItems = mine, CanDragItems = mine, AllowDrop = mine,
             Background = Res("ApexRaisedBrush"), BorderBrush = Res("ApexCardBorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Design.Radius.Card),
+            ItemContainerStyle = WholeRowItem.Value,
         };
         AutomationProperties.SetName(list, T("Mods in this merge"));
         Action? refilter = null; // the search over a long merge (below): the shown rows follow every change of the draft
@@ -226,8 +237,19 @@ public sealed partial class MainWindow
         list.ContainerContentChanging += (_, a) =>
         {
             if (a.InRecycleQueue || a.Item is not MergeDraft.Item i || a.ItemContainer.ContentTemplateRoot is not Grid g) return;
-            a.ItemContainer.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            (a.ItemContainer.Padding, a.ItemContainer.MinHeight) = (new Thickness(0), 0);
+            if (a.ItemContainer.Tag is null) // (a container is used again for other rows: its pointer is followed once)
+            {
+                var c = a.ItemContainer;
+                c.Tag = "row";
+                c.Background = Res("ApexClearBrush");
+                c.PointerEntered += (_, _) => c.Background = Res("ApexFillOverBrush");
+                c.PointerExited += (_, _) => c.Background = Res("ApexClearBrush");
+                c.PointerCanceled += (_, _) => c.Background = Res("ApexClearBrush");
+                c.PointerCaptureLost += (_, _) => c.Background = Res("ApexClearBrush");
+                c.PointerPressed += (_, _) => c.Background = Res("ApexFillDownBrush");
+                c.PointerReleased += (_, _) => c.Background = Res("ApexFillOverBrush");
+                HandCursor.On(c);
+            }
             Paint(a.ItemContainer, g, i);
             a.Handled = true;
         };
@@ -270,8 +292,14 @@ public sealed partial class MainWindow
             g.ColumnDefinitions.Clear();
             g.RowDefinitions.Clear();
             // (no line under the last row: the card's own edge is there)
-            var last = list.ItemsSource is System.Collections.IList { Count: > 0 } shown && ReferenceEquals(shown[shown.Count - 1], i);
-            (g.MinHeight, g.Padding, g.BorderBrush, g.BorderThickness) = (54, new Thickness(mine ? Design.Space.X2 : Design.Space.X3, Design.Space.X1, Design.Space.X1, Design.Space.X1), Res("ApexHairlineBrush"), new Thickness(0, 0, 0, last ? 0 : 1));
+            var src = list.ItemsSource as System.Collections.IList;
+            var last = src is { Count: > 0 } && ReferenceEquals(src[src.Count - 1], i);
+            var first = src is { Count: > 0 } && ReferenceEquals(src[0], i);
+            // (the hover and the press fill the whole row between its lines, rounded only where the card is: its first and
+            // last row, one pixel inside the card's own border)
+            const double inner = Design.Radius.Card - 1;
+            (c.Margin, c.CornerRadius) = (new Thickness(0), new CornerRadius(first ? inner : 0, first ? inner : 0, last ? inner : 0, last ? inner : 0));
+            (g.MinHeight, g.Padding, g.BorderBrush, g.BorderThickness) = (54, new Thickness(mine ? Design.Space.X3 : Design.Space.X4, Design.Space.X1, Design.Space.X2, Design.Space.X1), Res("ApexHairlineBrush"), new Thickness(0, 0, 0, last ? 0 : 1));
             foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -305,7 +333,7 @@ public sealed partial class MainWindow
                 WhatItReplaces(merge, i.Rel, summary =>
                 {
                     if (!g.Children.Contains(text)) return; // (the row was painted again)
-                    Say(With(summary + " · " + ModRow.SizeText(i.Size)), new SolidColorBrush(Pick(0xFF9CC7EE, 0xFF2F6FA8)));
+                    Say(With(summary + " · " + ModRow.SizeText(i.Size)), Res("ApexMutedBrush"));
                 });
             }
 
