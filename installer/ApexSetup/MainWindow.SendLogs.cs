@@ -362,7 +362,7 @@ public sealed partial class MainWindow
         var target = culprit switch { "apex" => 1, "modernization" => 2, _ => 0 }; // 0 not sure, 1 Apex Radiance, 2 Sims 3 Modernization
         var provider = "discord";
 
-        // (option C: what happened and where it goes on top, then one card of everything that goes, the captures first)
+        // (option C: what happened and where it goes on top, then one card of everything that goes, what always goes first)
         var body = new StackPanel { Spacing = Design.Space.HeadToBody, Width = Design.Dialogs.Medium };
         var form = new StackPanel { Spacing = Design.Space.HeadToBody };
         body.Children.Add(form);
@@ -381,7 +381,7 @@ public sealed partial class MainWindow
         var seg = new Design.Segmented([(null, T("Not sure")), (null, "Apex Radiance"), (null, "Sims 3 Modernization")], target, n => target = n);
         form.Children.Add(Part(Design.Parts.Heading(T("Send to")), seg, Note(culprit is not null ? T("The crash happened inside {0}", ReportTarget(culprit)) : T("Apex Radiance gets it and passes it on when it belongs to another mod"))));
 
-        // the card: the 3 newest captures, the older ones a click away, then what always goes
+        // the card: what always goes, then the 3 newest captures and the older ones a click away (the fixed row never sits under the fold)
         var rows = new StackPanel { Spacing = Design.Space.X1 };
         var size = new TextBlock { FontSize = Design.TextSize.Small, Foreground = Res("ApexMutedBrush"), VerticalAlignment = VerticalAlignment.Center };
         var goesHead = new Grid();
@@ -496,7 +496,7 @@ public sealed partial class MainWindow
             chevron.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
             chevron.RenderTransform = new RotateTransform { Angle = logsDetail.Visibility == Visibility.Visible ? 180 : 0 };
         };
-        rows.Children.Add(Join(alwaysRow));
+        rows.Children.Insert(0, Join(alwaysRow));
         var deleteSent = new CheckBox { Content = T("Delete what was sent from this PC once it arrives"), IsChecked = _settings.ReportsDeleteSent, MinWidth = 0 };
         deleteSent.Click += (_, _) => { _settings.ReportsDeleteSent = deleteSent.IsChecked == true; _settings.Save(); };
         ToolTipService.SetToolTip(deleteSent, T("The captures and the crash and error files go to the Recycle Bin. Settings and the logs in use stay."));
@@ -538,11 +538,20 @@ public sealed partial class MainWindow
             Children = { new TextBlock { Text = T("Sending your report"), FontSize = Design.TextSize.Body, FontWeight = FontWeights.SemiBold }, statusText } };
         Grid.SetColumn(sendingWords, 1);
         sending.Children.Add(sendingWords);
-        var bar = new ProgressBar { IsIndeterminate = true };
-        Grid.SetRow(bar, 1);
-        Grid.SetColumnSpan(bar, 2);
-        sending.Children.Add(bar);
-        var check = new Border { HorizontalAlignment = HorizontalAlignment.Stretch };
+        // (the bar across the card, with how much has gone on its right once the upload starts)
+        var bar = new ProgressBar { IsIndeterminate = true, VerticalAlignment = VerticalAlignment.Center };
+        var upSize = Muted("");
+        (upSize.VerticalAlignment, upSize.Visibility) = (VerticalAlignment.Center, Visibility.Collapsed);
+        var barRow = new Grid { ColumnSpacing = Design.Space.X3 };
+        barRow.ColumnDefinitions.Add(new ColumnDefinition());
+        barRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        barRow.Children.Add(bar);
+        Grid.SetColumn(upSize, 1);
+        barRow.Children.Add(upSize);
+        Grid.SetRow(barRow, 1);
+        Grid.SetColumnSpan(barRow, 2);
+        sending.Children.Add(barRow);
+        var check = new Border { HorizontalAlignment = HorizontalAlignment.Stretch, Visibility = Visibility.Collapsed }; // (shown with the check: no empty gap under the card)
         status.Children.Add(Design.Parts.Card(sending, new Thickness(Design.Space.CardPad)));
         status.Children.Add(check);
         body.Children.Add(status);
@@ -620,7 +629,14 @@ public sealed partial class MainWindow
                     + (ticked.Count > 0 ? "\n\n## Captures\n\n" + string.Join("\n", ticked.OrderByDescending(c => c.When).Select(c => $"- {(c.Title.Length > 0 ? c.Title : c.Kind)} ({c.Kind})")) : "");
                 var picked = ticked.OrderByDescending(c => c.When).ToList();
                 zip = await Task.Run(() => SendLogs.Zip(Path.Combine(docs, "ApexReports"), kept, dropped, info, picked));
-                var (r, why) = await Deliver(session, provider, targetKey, SendLogs.Scrub(title), SendLogs.Scrub(report) + "\n", zip, statusText, check, s => session = s, cts.Token);
+                var total = new FileInfo(zip).Length;
+                (bar.IsIndeterminate, upSize.Visibility) = (true, Visibility.Collapsed);
+                var upload = new Progress<long>(n =>
+                {
+                    (bar.IsIndeterminate, bar.Maximum, bar.Value) = (false, total, n);
+                    (upSize.Text, upSize.Visibility) = (ModRow.SizeText(n), Visibility.Visible); // (the total is in the line above: "Sending 2.4 MB")
+                });
+                var (r, why) = await Deliver(session, provider, targetKey, SendLogs.Scrub(title), SendLogs.Scrub(report) + "\n", zip, statusText, check, s => session = s, upload, cts.Token);
                 if (r is { } done)
                 {
                     stage = 2;
@@ -772,7 +788,7 @@ public sealed partial class MainWindow
     // signs in if needed (in a window of the launcher, SignInWindow; the browser when WebView2 is missing), then sends; the
     // human check opens inside the same dialog. A sign-in window the player closed returns SignInUnfinished.
     async Task<(ReportDone? Done, string? Why)> Deliver(RelaySession? session, string provider, string target, string title, string body, string zip,
-        TextBlock status, Border check, Action<RelaySession> signedIn, CancellationToken ct)
+        TextBlock status, Border check, Action<RelaySession> signedIn, IProgress<long> sent, CancellationToken ct)
     {
         var relay = Relay;
         string Msg<TR>(RelayResult<TR> r) => T(RelayText.For(r.Error), Wait(r.RetryAfterS));
@@ -804,9 +820,9 @@ public sealed partial class MainWindow
             signedIn(session);
         }
         status.Text = T("Sending {0}", ModRow.SizeText(new FileInfo(zip).Length));
-        var sent = await Captcha.Send(relay, new InlineCaptcha(check, status, relay.BaseUrl), session.Token, target, title, body, zip, ct);
-        if (sent.Error == RelayError.LoginExpired) RelaySessionStore.Clear();
-        return sent.Ok ? (sent.Value!, null) : (null, Msg(sent));
+        var done = await Captcha.Send(relay, new InlineCaptcha(check, status, relay.BaseUrl), session.Token, target, title, body, zip, ct, sent);
+        if (done.Error == RelayError.LoginExpired) RelaySessionStore.Clear();
+        return done.Ok ? (done.Value!, null) : (null, Msg(done));
     }
 }
 
@@ -818,7 +834,7 @@ sealed class InlineCaptcha(Border host, TextBlock status, string relayBase) : IC
     {
         // (the Cloudflare check only, on the dialog's own background: SignInWindow.RelayPages)
         var wv = new WebView2 { Height = 96, HorizontalAlignment = HorizontalAlignment.Stretch, DefaultBackgroundColor = Microsoft.UI.Colors.Transparent };
-        host.Child = wv;
+        (host.Child, host.Visibility) = (wv, Visibility.Visible);
         var before = status.Text;
         status.Text = T(retry ? RelayText.For(RelayError.CaptchaFailed) : "One quick check before sending");
         try
@@ -827,7 +843,7 @@ sealed class InlineCaptcha(Border host, TextBlock status, string relayBase) : IC
             wv.CoreWebView2.Profile.PreferredColorScheme = App.Light ? Microsoft.Web.WebView2.Core.CoreWebView2PreferredColorScheme.Light : Microsoft.Web.WebView2.Core.CoreWebView2PreferredColorScheme.Dark;
             await wv.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(SignInWindow.RelayPages(new Uri(relayBase).Host));
         }
-        catch (Exception e) { App.Log(e); host.Child = null; return new(null, true); } // (runtime missing or broken)
+        catch (Exception e) { App.Log(e); (host.Child, host.Visibility) = (null, Visibility.Collapsed); return new(null, true); } // (runtime missing or broken)
         var tcs = new TaskCompletionSource<string?>();
         wv.WebMessageReceived += (_, e) =>
         {
@@ -838,7 +854,7 @@ sealed class InlineCaptcha(Border host, TextBlock status, string relayBase) : IC
         wv.Source = new Uri(pageUrl);
         using var _r = ct.Register(() => tcs.TrySetResult(null));
         var token = await tcs.Task;
-        host.Child = null;
+        (host.Child, host.Visibility) = (null, Visibility.Collapsed);
         status.Text = before;
         try { wv.Close(); } catch (Exception) { }
         return new(token);

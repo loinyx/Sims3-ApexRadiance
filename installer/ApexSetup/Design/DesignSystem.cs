@@ -17,6 +17,8 @@ public static class DesignSystem
     // one brush for every main button, its stops recoloured with the theme (made on the UI thread, at start)
     static LinearGradientBrush? _main, _over, _down;
     static SolidColorBrush? _ink, _edge, _accent, _accentText, _accentOver, _dialog, _dialogFoot, _dialogEdge, _clear, _fill, _fillOver, _fillDown, _line, _field, _fieldOver;
+    // a field with the keyboard in it: its own line all round, and the accent as a 2 px line along the bottom (Windows' own focus)
+    static LinearGradientBrush? _focus;
     static LinearGradientBrush Sweep() => new() { StartPoint = new(0, 0), EndPoint = new(1, 1) };
     public static Brush MainBrush => _main ?? (Brush)App.Brush("ApexAccentBrush");
 
@@ -29,6 +31,8 @@ public static class DesignSystem
         (_main, _over, _down, _ink, _edge, _accent, _accentText, _accentOver) = (Sweep(), Sweep(), Sweep(), new(), new(), new(), new(), new());
         (_dialog, _dialogFoot, _dialogEdge, _clear, _fill, _fillOver, _fillDown) = (new(), new(), new(), new(), new(), new(), new());
         (_line, _field, _fieldOver) = (new(), new(), new());
+        _focus = new() { MappingMode = BrushMappingMode.Absolute, StartPoint = new(0, 0), EndPoint = new(0, 2), RelativeTransform = new ScaleTransform { ScaleY = -1, CenterY = 0.5 },
+            GradientStops = { new GradientStop { Offset = 1 }, new GradientStop { Offset = 1 } } };
         Into(Application.Current.Resources);
         Apply(theme);
     }
@@ -56,9 +60,10 @@ public static class DesignSystem
             (res[control + "Background"], res[control + "BackgroundPointerOver"], res[control + "BackgroundPressed"]) = (_fill, _fillOver, _fillDown);
             foreach (var state in new[] { "", "PointerOver", "Pressed" }) res[control + "BorderBrush" + state] = _line;
         }
-        // a field: one line all round, in the accent with the keyboard in it
+        // a field: one line all round, and the accent along its bottom with the keyboard in it
         (res["TextControlBackground"], res["TextControlBackgroundPointerOver"], res["TextControlBackgroundFocused"]) = (_fill, _fillOver, _fill);
-        (res["TextControlBorderBrush"], res["TextControlBorderBrushPointerOver"], res["TextControlBorderThemeThicknessFocused"]) = (_field, _fieldOver, new Thickness(1));
+        (res["TextControlBorderBrush"], res["TextControlBorderBrushPointerOver"], res["TextControlBorderThemeThicknessFocused"]) = (_field, _fieldOver, new Thickness(1, 1, 1, 2));
+        res["TextControlBorderBrushFocused"] = _focus;
         // links, sliders, progress, the mark of the selected place, the line of a field with the keyboard in it. By name and not in the
         // controls' own dictionaries: those answer with the colours of Windows' theme, whatever the window's is
         foreach (var state in new[] { "", "PointerOver", "Pressed" })
@@ -70,7 +75,7 @@ public static class DesignSystem
         foreach (var key in new[]
         {
             "GridViewItemSelectedBorderBrush", "GridViewItemSelectedPointerOverBorderBrush", "GridViewItemSelectedPressedBorderBrush", "NavigationViewSelectionIndicatorForeground", "ListViewItemSelectionIndicatorBrush", "ListViewItemSelectionIndicatorPointerOverBrush", "ListViewItemSelectionIndicatorPressedBrush", "ComboBoxItemPillFillBrush",
-            "SelectorBarItemPillFill", "ProgressBarForeground", "ProgressBarIndeterminateForeground", "ProgressRingForegroundThemeBrush", "TextControlBorderBrushFocused", "TextControlSelectionHighlightColor",
+            "SelectorBarItemPillFill", "ProgressBarForeground", "ProgressBarIndeterminateForeground", "ProgressRingForegroundThemeBrush", "TextControlSelectionHighlightColor",
         }) res[key] = _accent;
         res["ListViewItemCornerRadius"] = new CornerRadius(Radius.Control);
         res["GridViewItemCornerRadius"] = new CornerRadius(Radius.Panel);
@@ -95,6 +100,7 @@ public static class DesignSystem
         _accentOver!.Color = Mix(Now["AccentText"], App.Light ? Black : White, 0.35);
         (_clear!.Color, _fill!.Color, _fillOver!.Color, _fillDown!.Color) = (Now["Clear"], Now["Fill"], Now["FillOver"], Now["FillDown"]);
         (_line!.Color, _field!.Color, _fieldOver!.Color) = (Now["CardBorder"], Now["InputBorder"], Now["InputBorderHover"]);
+        (_focus!.GradientStops[0].Color, _focus.GradientStops[1].Color) = (Now["Accent"], Now["InputBorder"]);
         (_dialog!.Color, _dialogFoot!.Color, _dialogEdge!.Color) = (Now["Card"], Now["Footer"], Now["CardBorder"]);
         Stops(_main, Now.Gradient, 0);
         Stops(_over!, Now.Gradient, 0.08);

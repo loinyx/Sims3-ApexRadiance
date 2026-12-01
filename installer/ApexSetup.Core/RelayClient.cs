@@ -129,7 +129,7 @@ public sealed class RelayClient(HttpClient http, string baseUrl)
     public Func<TimeSpan, Task> RetryDelay { get; set; } = t => Task.Delay(t);
 
     // create the report, PUT the zip with exactly the headers the relay signed, complete it. A 429 is never retried here: each one is a strike.
-    public Task<RelayResult<ReportDone>> Send(string token, string target, string title, string body, string zip, CancellationToken ct = default, string? captchaToken = null) => Guard(async () =>
+    public Task<RelayResult<ReportDone>> Send(string token, string target, string title, string body, string zip, CancellationToken ct = default, string? captchaToken = null, IProgress<long>? sent = null) => Guard(async () =>
     {
         var size = new FileInfo(zip).Length;
         var (c, j) = await Call(http, Req(HttpMethod.Post, "/v1/reports", new JsonObject { ["target"] = target, ["title"] = title, ["body"] = body, ["size_bytes"] = size, ["sha256"] = Sha256(zip) }.With(captchaToken), token), ct);
@@ -138,7 +138,7 @@ public sealed class RelayClient(HttpClient http, string baseUrl)
         var duplicate = j["duplicate"] is JsonValue dv && dv.TryGetValue<bool>(out var dup) && dup;
         await using (var fs = File.OpenRead(zip))
         {
-            using var put = new HttpRequestMessage(HttpMethod.Put, up) { Content = new StreamContent(fs) };
+            using var put = new HttpRequestMessage(HttpMethod.Put, up) { Content = new StreamContent(sent is null ? fs : new Counted(fs, sent)) };
             var hasLength = false;
             // the relay's values as they are (Content-Length, x-amz-checksum-sha256 = base64 of the raw sha256): they are part of the S3 signature
             if (j["upload_headers"] is JsonObject uh)
@@ -247,16 +247,35 @@ public static class Captcha
     }
 
     // Send; on 428 solve and retry once; on captcha_failed one more try, then give up. Cancel and a missing runtime end it (the zip stays).
-    public static async Task<RelayResult<ReportDone>> Send(RelayClient relay, ICaptcha captcha, string session, string target, string title, string body, string zip, CancellationToken ct = default)
+    public static async Task<RelayResult<ReportDone>> Send(RelayClient relay, ICaptcha captcha, string session, string target, string title, string body, string zip, CancellationToken ct = default, IProgress<long>? sent = null)
     {
-        var r = await relay.Send(session, target, title, body, zip, ct);
+        var r = await relay.Send(session, target, title, body, zip, ct, sent: sent);
         for (var attempt = 0; attempt < 2 && r.Error is RelayError.CaptchaRequired or RelayError.CaptchaFailed; attempt++)
         {
             var o = await captcha.Solve(relay.BaseUrl + "/v1/captcha", attempt > 0, ct);
             if (o.Unavailable) return new(default, RelayError.CaptchaUnavailable);
             if (o.Token is null) return new(default, RelayError.Cancelled);
-            r = await relay.Send(session, target, title, body, zip, ct, o.Token);
+            r = await relay.Send(session, target, title, body, zip, ct, o.Token, sent);
         }
         return r;
     }
+}
+
+// the zip as the upload reads it, saying how many bytes have gone so far
+sealed class Counted(Stream inner, IProgress<long> sent) : Stream
+{
+    long _done;
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => inner.Length;
+    public override long Position { get => _done; set => throw new NotSupportedException(); }
+    public override int Read(byte[] buffer, int offset, int count) => Note(inner.Read(buffer, offset, count));
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => Note(await inner.ReadAsync(buffer, ct).ConfigureAwait(false));
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) => ReadAsync(buffer.AsMemory(offset, count), ct).AsTask();
+    int Note(int n) { if (n > 0) sent.Report(_done += n); return n; }
+    public override void Flush() { }
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }

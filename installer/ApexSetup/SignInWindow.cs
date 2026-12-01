@@ -129,13 +129,28 @@ public sealed partial class SignInWindow : Window
         _path.Text = u is null ? "" : u.AbsolutePath.TrimEnd('/');
         var secure = u?.Scheme == Uri.UriSchemeHttps;
         _secure.Visibility = _lock.Visibility = secure ? Visibility.Visible : Visibility.Collapsed;
+        Fit(check);
     }
+
+    // the check is one small widget: a short window around it; the provider's page gets the full height. The middle stays put.
+    double _scale = 1;
+    bool? _short;
+    void Fit(bool check)
+    {
+        if (_short == check) return;
+        _short = check;
+        var (pos, size) = (AppWindow.Position, AppWindow.Size);
+        var h = (int)((check ? ShortHeight : TallHeight) * _scale);
+        AppWindow.MoveAndResize(new RectInt32(pos.X, pos.Y + (size.Height - h) / 2, size.Width, h));
+    }
+    const int Wide = 520, TallHeight = 640, ShortHeight = 400;
 
     // opens the window over the launcher and loads the page; false when WebView2 cannot start
     public async Task<bool> Show(Window owner, Uri page)
     {
-        var scale = owner.Content.XamlRoot?.RasterizationScale ?? 1.0;
-        var size = new SizeInt32((int)(520 * scale), (int)(640 * scale));
+        var scale = _scale = owner.Content.XamlRoot?.RasterizationScale ?? 1.0;
+        _short = page.Host.Equals(_relayHost, StringComparison.OrdinalIgnoreCase); // (opens at the first step's size: no jump)
+        var size = new SizeInt32((int)(Wide * scale), (int)((_short == true ? ShortHeight : TallHeight) * scale));
         var o = owner.AppWindow;
         AppWindow.MoveAndResize(new RectInt32(o.Position.X + (o.Size.Width - size.Width) / 2, o.Position.Y + (o.Size.Height - size.Height) / 2, size.Width, size.Height));
         Activate();
