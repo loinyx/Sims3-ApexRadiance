@@ -23,9 +23,9 @@ earlier ones. When the captures and logs pass 24 MB, a line in the field says so
 Home (*The game closed on its own*) offers *Send report* there too. While it sends, the bar shows the upload in percent,
 then moves on its own with *Opening the report on GitHub*.
 
-*How reports work* (Your reports, and the report dialog's footer) is a dialog in three steps with *Next* and *Back*: saving
+*How reports work* (Your reports, and the report dialog's footer) is a dialog in four pages with *Next* and *Back*, each whole on screen: saving
 a capture in the game, drawn as the menu's Report a problem page (`GameMenuPicture`, translated, in the launcher's accent,
-the pointer going to *Start*; still while Windows' animations are off), the logs that go along on their own, and what
+the pointer going to *Start*; still while Windows' animations are off), which capture fits, the logs that go along on their own, and what
 *Seen*, *Answered* and *Fixed* mean, with the account signed in on this PC and *Sign out*.
 
 The relay's target is `apex` or `modernization` when a recent crash report names the mod, else
