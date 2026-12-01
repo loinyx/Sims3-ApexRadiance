@@ -189,6 +189,7 @@ public sealed partial class MainWindow
         // (a session still open: the game closed and its watch is waiting to see whether it restarts on its own)
         if (_running || _session is not null || Games.IsRunning()) { await Message(T("The Sims 3 is already running"), T("Switch to the game, or close it and press Play again.")); return; }
         if (_starting) return; // (a second press while the first is still checking Health)
+        if (ToolBusy) { await Message(T("Another tool is running"), T("Wait until it finishes, or cancel it in Health.")); return; }
         _starting = true;
         try { await StartChecked(g, save, update); }
         finally { _starting = false; }

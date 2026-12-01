@@ -23,7 +23,9 @@ public sealed class LauncherSettings
     public string Mode { get; set; } = "system";          // "system" (as Windows), "dark" or "light"
     public DateTime? SessionDismissed { get; set; }      // the start of the last session whose "closed on its own" note was closed on Home
     public string RelayUrl { get; set; } = "";            // the Send logs relay; empty = RelayClient.DefaultBaseUrl
-    public bool NavCompact { get; set; }                // the side pane kept to its icons (the toggle at its top)
+    public DateTime? LastToolRunAt { get; set; }          // the last Modernization tool run that passed (Health's tools card)
+    public string? LastToolRunText { get; set; }          // and what it said, as shown ("Benchmark: 61 FPS average")
+    public bool NavCompact { get; set; }                  // the side pane kept to its icons (the toggle at its top)
 
     // the game options chosen before the game ever wrote Options.ini, by its Documents folder: set once the game has made it
     public Dictionary<string, Dictionary<string, string>> PendingOptions { get; set; } = new();

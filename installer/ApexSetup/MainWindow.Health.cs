@@ -179,6 +179,7 @@ public sealed partial class MainWindow
         foreach (var a in HealthAreas) grid.Children.Add(AreaTile(a));
         checks.Children.Add(grid);
         body.Children.Add(checks);
+        ToolSections(body);
 
         var foot = new Grid { ColumnSpacing = 8, Padding = new Thickness(0, 20, 0, 0), BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Res("ApexHairlineBrush") };
         foot.ColumnDefinitions.Add(new ColumnDefinition());

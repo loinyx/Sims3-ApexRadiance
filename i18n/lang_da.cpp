@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Hver effekts kontakt sidder ved sidens titel, og siden kan stadig læses, når den er slået fra"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Det, der skal ses på uden for Apex, vises i Oversigt i stedet for en side, der kommer og går"},
     {"Shaders is out of beta", "Shaders er ikke længere i beta"},
+    {"Apex Launcher: a merge's original mods sit right in its backup folder", "Apex Launcher: de originale mods fra en fletning ligger direkte i dens sikkerhedskopimappe"},
+    {"Apex Launcher 2.4.1: merge backups without folders inside folders", "Apex Launcher 2.4.1: sikkerhedskopier af fletninger uden mapper i mapper"},
     {"Apex Launcher: each save can keep its own mod profile, game options and graphics", "Apex Launcher: hvert spil kan have sin egen modprofil, egne spilindstillinger og grafik"},
     {"Apex Launcher: every backup sits in one folder, outside Mods", "Apex Launcher: alle sikkerhedskopier ligger i én mappe, uden for Mods"},
     {"Apex Launcher: merging asks about conflicts and script mods first, so every mod goes in", "Apex Launcher: fletning spørger først om konflikter og scriptmods, så alle mods kommer med"},
