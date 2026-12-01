@@ -13,8 +13,8 @@ game still starts without it.
 | Availability | Released in 4.1.0; one page per check and ignored notices: Released in 4.1.1 |
 | Default | Checked at start and before Play; safe fixes offered before Play (*Apply safe fixes without asking*, off) |
 | Menu | Health (a badge on the sidebar entry when something needs a look); the health card on [Home](home-and-play.md) |
-| Configuration | `settings.json` `IgnoredFindings`, `IgnoredConflicts`, `FixWithoutAsking`; `sessions.json` |
-| Source | [`MainWindow.Health.cs`](../../../installer/ApexSetup/MainWindow.Health.cs), [`Crystal.cs`](../../../installer/ApexSetup/Crystal.cs), [`Health.cs`](../../../installer/ApexSetup.Core/Health.cs), [`Compat.cs`](../../../installer/ApexSetup.Core/Compat.cs), [`Verify.cs`](../../../installer/ApexSetup.Core/Verify.cs), [`ScriptErrors.cs`](../../../installer/ApexSetup.Core/ScriptErrors.cs), [`CrashTimeline.cs`](../../../installer/ApexSetup.Core/CrashTimeline.cs), [`CrashEvidence.cs`](../../../installer/ApexSetup.Core/CrashEvidence.cs), [`PlaceChecks.cs`](../../../installer/ApexSetup.Core/PlaceChecks.cs), [`GameCaches.cs`](../../../installer/ApexSetup.Core/GameCaches.cs) |
+| Configuration | `settings.json` `IgnoredFindings`, `IgnoredConflicts`, `FixWithoutAsking`, `LastToolRunAt`; `sessions.json` |
+| Source | [`ModernizationTools.cs`](../../../installer/ApexSetup.Core/ModernizationTools.cs), [`MainWindow.Tools.cs`](../../../installer/ApexSetup/MainWindow.Tools.cs), [`MainWindow.Health.cs`](../../../installer/ApexSetup/MainWindow.Health.cs), [`Crystal.cs`](../../../installer/ApexSetup/Crystal.cs), [`Health.cs`](../../../installer/ApexSetup.Core/Health.cs), [`Compat.cs`](../../../installer/ApexSetup.Core/Compat.cs), [`Verify.cs`](../../../installer/ApexSetup.Core/Verify.cs), [`ScriptErrors.cs`](../../../installer/ApexSetup.Core/ScriptErrors.cs), [`CrashTimeline.cs`](../../../installer/ApexSetup.Core/CrashTimeline.cs), [`CrashEvidence.cs`](../../../installer/ApexSetup.Core/CrashEvidence.cs), [`PlaceChecks.cs`](../../../installer/ApexSetup.Core/PlaceChecks.cs), [`GameCaches.cs`](../../../installer/ApexSetup.Core/GameCaches.cs) |
 
 ## The problem
 
@@ -66,6 +66,57 @@ driver reset. The game reports none of it; its crash logs name addresses, not mo
 - Health's Graphics tile reads the renderer from the scan of `Game\Bin`; its Game settings tile reads `Options.ini` and
   `Resource.cfg`.
 - The health card on [Home](home-and-play.md) shows the same state and the first finding.
+
+## Tools
+
+Below the checks, Health lists the tools a source brings: one section per source, one row per tool, a section with no
+tool left out. *Apex Radiance tools* come from `apex.tools.json` beside the launcher (shipped with an empty list);
+*Sims 3 Modernization tools* come from `Game\Bin	s3native.tools.json` and show only when `Game\Bin	s3native.asi` is there
+too. The launcher knows no tool by name: a row shows the manifest's title, description, minutes and options, and *Run*.
+
+```json
+{
+  "schema": 1,
+  "version": "1.0",
+  "tools": [
+    {
+      "id": "gpu-time",                  // unique in the file
+      "title": "GPU time",               // shown as written (English)
+      "description": "Measures the frame cost of each effect.",
+      "minutes": 3,
+      "kind": "exe",                     // "ps1" (default, run by powershell.exe) or "exe"
+      "runner": "tools/GpuTime.exe",     // relative to the source's folder, no "..", no drive
+      "args": ["--launcher"],
+      "options": [ { "id": "quick", "label": "Quick", "args": ["--short"] } ],
+      "result": "bench-v1",              // any other value: the generic view
+      "needsGameClosed": true,
+      "drivesGame": true                 // default true; false may run beside another tool
+    }
+  ]
+}
+```
+
+(The comments are for this page; the file is plain JSON.)
+
+- **Runner rules.** Runners stay inside their source's folder (Modernization: `Game\Bin`; Apex Radiance: the launcher's
+  folder); `ps1` runs `powershell.exe -NoProfile -ExecutionPolicy Bypass -File <runner>`, `exe` runs the file itself. The
+  arguments are the tool's `args`, the chosen option's `args`, then `-ResultJson <path>`, always as an argument list.
+- **Protocol.** The runner prints `progress: <0-100> <text>` lines and `result: <path>`, writes the result JSON and exits
+  0 (passed), 1 (failed) or 2 (cancelled). *Cancel* ends the runner's process tree; the next run tidies up.
+- **Result JSON** (schema 1): `status` (`pass`, `fail`, `cancelled`), `reason`, `version`, `started`, `minutes`, `log`,
+  `report_zip`, optional `metrics` (`[{"source","name","value","unit"}]`, shown as a table for any tool) and, for
+  `"result": "bench-v1"`, `arms` (`name` `on`/`off`, `fps_avg`, `fps_p1`, `hitch_p99_ms`, `hitch_max_ms`, `over_250`,
+  `over_1000`), shown as FPS average, 1% low, hitch p99 / max and long freezes, with the difference for two arms. A
+  failure shows `reason` and *Open log folder*.
+- **One at a time.** Tools that drive the game (`drivesGame`, default true) run one at a time across both sources and not
+  while the game runs from Play; Play is off while one runs. A tool takes `Game\Bin	s3tools.lock`
+  (`{"pid","tool","started"}`): a live pid is busy, a dead one is stale (the next run tidies up).
+- **Adding a tool (Apex Radiance).** Add an entry to `apex.tools.json` and a runner that follows the protocol. A
+  measurement that should join the Sims 3 Modernization benchmark is a collector: `Game\Bin\<name>.benchcollector.json`,
+  which its benchmark runner calls during the run; its numbers come back as `metrics`.
+- The last passed run is kept in `settings.json` (`LastToolRunAt`, `LastToolRunText`) and shown as *Last run*. The
+  launcher's own *Send logs* dialog is not part of this page; the benchmark's `Bindaptdiag-bench*` files are the ones
+  a log collection picks up.
 
 ## Limitations
 
