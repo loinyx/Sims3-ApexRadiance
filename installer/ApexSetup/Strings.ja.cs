@@ -2368,5 +2368,7 @@ public static partial class Strings
         ["Your report is still here. Sign in to send it."] = "レポートはそのまま残っています。サインインして送信してください。",
         ["Finish signing in in the window that opened. This continues by itself."] = "開いたウィンドウでサインインを完了してください。その後は自動で続きます。",
         ["Checking that you're human"] = "人間であることを確認しています",
+        ["Sending your report"] = "レポートを送信しています",
+        ["What the report server keeps"] = "レポートサーバーが保存するもの",
     };
 }

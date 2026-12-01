@@ -523,13 +523,24 @@ public sealed partial class MainWindow
         foot.Children.Add(how);
         form.Children.Add(foot);
 
-        // while it sends: one line and a bar under the list, the list dimmed; the human check shows here too
-        var status = new StackPanel { Spacing = Design.Space.X3, Visibility = Visibility.Collapsed };
-        var statusText = new TextBlock { FontSize = Design.TextSize.Body, TextWrapping = TextWrapping.Wrap };
+        // while it sends: one card with what it is doing and a bar under it; the human check shows under the card
+        var status = new StackPanel { Spacing = Design.Space.HeadToBody, Visibility = Visibility.Collapsed };
+        var statusText = Note("");
+        var sending = new Grid { ColumnSpacing = Design.Space.IconToText, RowSpacing = Design.Space.CardPad };
+        foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star) }) sending.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+        sending.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        sending.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        sending.Children.Add(Design.IconTile.Of("upload"));
+        var sendingWords = new StackPanel { Spacing = Design.Space.TitleToSub, VerticalAlignment = VerticalAlignment.Center,
+            Children = { new TextBlock { Text = T("Sending your report"), FontSize = Design.TextSize.Body, FontWeight = FontWeights.SemiBold }, statusText } };
+        Grid.SetColumn(sendingWords, 1);
+        sending.Children.Add(sendingWords);
         var bar = new ProgressBar { IsIndeterminate = true };
-        var check = new Border();
-        status.Children.Add(statusText);
-        status.Children.Add(bar);
+        Grid.SetRow(bar, 1);
+        Grid.SetColumnSpan(bar, 2);
+        sending.Children.Add(bar);
+        var check = new Border { HorizontalAlignment = HorizontalAlignment.Stretch };
+        status.Children.Add(Design.Parts.Card(sending, new Thickness(Design.Space.CardPad)));
         status.Children.Add(check);
         body.Children.Add(status);
 
@@ -541,11 +552,19 @@ public sealed partial class MainWindow
         facts.Children.Add(Row("user", T("Your public name and id"), T("Never your email, friends or servers"), null));
         facts.Children.Add(Row("lock", T("Logs and captures stay private"), T("Only the developers can open them, for 30 days"), null));
         facts.Children.Add(Row("globe", T("The title and your note are public"), T("They open a GitHub issue under your name"), null));
-        notice.Children.Add(facts);
+        foreach (var f in facts.Children.OfType<Border>()) f.IsHitTestVisible = false; // (what is kept, not something to click: no hover)
+        // (the section's head as the form's "What goes with it": its name, and the privacy notice on the right)
+        var factsHead = new Grid();
+        factsHead.ColumnDefinitions.Add(new ColumnDefinition());
+        factsHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        factsHead.Children.Add(Design.Parts.Heading(T("What the report server keeps")));
+        var privacy = SmallLink(T("Privacy notice"), () => { OpenShell(Relay.BaseUrl + "/privacy", null); return Task.CompletedTask; });
+        Grid.SetColumn(privacy, 1);
+        factsHead.Children.Add(privacy);
+        notice.Children.Add(Part(factsHead, facts));
         notice.Children.Add(Part(Design.Parts.Heading(T("Sign in with")),
             ChoiceList([("brand:discord", "Discord", T("Most players have it")), ("brand:github", "GitHub", T("If you report bugs on GitHub"))], provider == "github" ? 1 : 0,
                 k => provider = k == 1 ? "github" : "discord")));
-        notice.Children.Add(SmallLink(T("Privacy notice"), () => { OpenShell(Relay.BaseUrl + "/privacy", null); return Task.CompletedTask; }));
         body.Children.Add(notice);
         InfoBar? unfinished = null;
 
@@ -571,12 +590,13 @@ public sealed partial class MainWindow
             {
                 stage = 4;
                 (form.Visibility, notice.Visibility) = (Visibility.Collapsed, Visibility.Visible);
+                d.Tag = "shield-check";
                 (d.Title, d.PrimaryButtonText) = (T("Sign in to send reports"), T("Continue"));
                 return;
             }
             var hold = a.GetDeferral();
             stage = 1;
-            d.Title = T("Report a problem");
+            if (d.Title as string != T("Report a problem")) { d.Tag = "bug"; d.Title = T("Report a problem"); }
             if (unfinished is not null) unfinished.IsOpen = false;
             (form.Visibility, notice.Visibility, status.Visibility) = (Visibility.Collapsed, Visibility.Collapsed, Visibility.Visible); // (the form gives way to the progress, so it is never under the fold)
             (d.IsPrimaryButtonEnabled, d.PrimaryButtonText) = (false, T("Sending…"));
@@ -641,6 +661,7 @@ public sealed partial class MainWindow
 
         void Sent(ReportDone done, int caps, int logs, (int Captures, int Files, long Bytes) gone)
         {
+            d.Tag = "circle-check";
             d.Title = done.Duplicate ? T("Already reported") : T("Report sent");
             body.Children.Clear();
             body.Children.Add(Design.Dialogs.Words(done.Duplicate ? T("This report was already sent. Report {0} is the existing one.", done.ReportId)
@@ -679,11 +700,12 @@ public sealed partial class MainWindow
         void Failed(string why)
         {
             stage = 3;
+            d.Tag = "!circle-alert";
             d.Title = T("Could not send");
             body.Children.Clear();
-            body.Children.Add(Design.Dialogs.Words(why));
+            body.Children.Add(new InfoBar { Severity = InfoBarSeverity.Error, IsOpen = true, IsClosable = false, Message = why });
             if (zip is not null)
-                body.Children.Add(Muted(T("Your report was saved as {0}. You can send it on GitHub instead: your browser opens a new issue, drag the zip into it.", Path.GetFileName(zip)))); // (the name only: Explorer opens on it with the issue)
+                body.Children.Add(Note(T("Your report was saved as {0}. You can send it on GitHub instead: your browser opens a new issue, drag the zip into it.", Path.GetFileName(zip)))); // (the name only: Explorer opens on it with the issue)
             (d.PrimaryButtonText, d.IsPrimaryButtonEnabled, d.CloseButtonText) = (zip is null ? "" : T("Open GitHub issue"), zip is not null, T("Close"));
             d.PrimaryButtonStyle = (Style)Application.Current.Resources["AccentButtonStyle"];
         }

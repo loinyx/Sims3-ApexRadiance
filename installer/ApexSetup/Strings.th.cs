@@ -2344,5 +2344,7 @@ public static partial class Strings
         ["Your report is still here. Sign in to send it."] = "รายงานของคุณยังอยู่ ลงชื่อเข้าใช้เพื่อส่ง",
         ["Finish signing in in the window that opened. This continues by itself."] = "ลงชื่อเข้าใช้ให้เสร็จในหน้าต่างที่เปิดขึ้น จากนั้นจะไปต่อเอง",
         ["Checking that you're human"] = "กำลังตรวจสอบว่าคุณเป็นมนุษย์",
+        ["Sending your report"] = "กำลังส่งรายงานของคุณ",
+        ["What the report server keeps"] = "สิ่งที่เซิร์ฟเวอร์รายงานเก็บไว้",
     };
 }

@@ -2344,5 +2344,7 @@ public static partial class Strings
         ["Your report is still here. Sign in to send it."] = "你的回報還在這裡。登入後即可傳送。",
         ["Finish signing in in the window that opened. This continues by itself."] = "請在開啟的視窗中完成登入，之後會自動繼續。",
         ["Checking that you're human"] = "正在確認你是真人",
+        ["Sending your report"] = "正在傳送你的回報",
+        ["What the report server keeps"] = "回報伺服器保存的內容",
     };
 }

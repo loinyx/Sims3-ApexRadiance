@@ -2378,5 +2378,7 @@ public static partial class Strings
         ["Your report is still here. Sign in to send it."] = "A jelentésed még itt van. Jelentkezz be az elküldéséhez.",
         ["Finish signing in in the window that opened. This continues by itself."] = "Fejezd be a bejelentkezést a megnyílt ablakban. Utána magától folytatódik.",
         ["Checking that you're human"] = "Ellenőrizzük, hogy ember vagy",
+        ["Sending your report"] = "Jelentés küldése",
+        ["What the report server keeps"] = "Mit tárol a hibajelentő szerver",
     };
 }

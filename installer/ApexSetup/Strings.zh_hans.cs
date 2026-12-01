@@ -2363,5 +2363,7 @@ public static partial class Strings
         ["Your report is still here. Sign in to send it."] = "你的报告还在这里。登录后即可发送。",
         ["Finish signing in in the window that opened. This continues by itself."] = "请在打开的窗口中完成登录，之后会自动继续。",
         ["Checking that you're human"] = "正在确认你是真人",
+        ["Sending your report"] = "正在发送你的报告",
+        ["What the report server keeps"] = "报告服务器保存的内容",
     };
 }

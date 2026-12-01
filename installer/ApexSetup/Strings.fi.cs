@@ -2366,5 +2366,7 @@ public static partial class Strings
         ["Your report is still here. Sign in to send it."] = "Raporttisi on yhä tallessa. Kirjaudu lähettääksesi sen.",
         ["Finish signing in in the window that opened. This continues by itself."] = "Viimeistele kirjautuminen avautuneessa ikkunassa. Sen jälkeen jatketaan itsestään.",
         ["Checking that you're human"] = "Tarkistetaan, että olet ihminen",
+        ["Sending your report"] = "Lähetetään raporttiasi",
+        ["What the report server keeps"] = "Mitä raporttipalvelin säilyttää",
     };
 }

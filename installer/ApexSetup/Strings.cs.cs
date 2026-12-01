@@ -2369,5 +2369,7 @@ public static partial class Strings
         ["Your report is still here. Sign in to send it."] = "Vaše hlášení tu stále je. Přihlaste se a odešlete ho.",
         ["Finish signing in in the window that opened. This continues by itself."] = "Dokončete přihlášení v otevřeném okně. Dál to půjde samo.",
         ["Checking that you're human"] = "Ověřujeme, že jste člověk",
+        ["Sending your report"] = "Odesíláme vaše hlášení",
+        ["What the report server keeps"] = "Co server hlášení uchovává",
     };
 }

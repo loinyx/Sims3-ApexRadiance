@@ -2365,5 +2365,7 @@ public static partial class Strings
         ["Your report is still here. Sign in to send it."] = "Je melding staat er nog. Meld je aan om hem te versturen.",
         ["Finish signing in in the window that opened. This continues by itself."] = "Rond het aanmelden af in het geopende venster. Daarna gaat het vanzelf verder.",
         ["Checking that you're human"] = "Controleren of je een mens bent",
+        ["Sending your report"] = "Je melding wordt verstuurd",
+        ["What the report server keeps"] = "Wat de meldingsserver bewaart",
     };
 }

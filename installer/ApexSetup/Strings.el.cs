@@ -2377,5 +2377,7 @@ public static partial class Strings
         ["Your report is still here. Sign in to send it."] = "Η αναφορά σου είναι ακόμα εδώ. Συνδέσου για να τη στείλεις.",
         ["Finish signing in in the window that opened. This continues by itself."] = "Ολοκλήρωσε τη σύνδεση στο παράθυρο που άνοιξε. Μετά συνεχίζει μόνο του.",
         ["Checking that you're human"] = "Ελέγχουμε ότι είσαι άνθρωπος",
+        ["Sending your report"] = "Αποστολή της αναφοράς σου",
+        ["What the report server keeps"] = "Τι κρατά ο διακομιστής αναφορών",
     };
 }

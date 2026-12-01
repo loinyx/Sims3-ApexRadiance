@@ -2364,5 +2364,7 @@ public static partial class Strings
         ["Your report is still here. Sign in to send it."] = "Ваш отчёт на месте. Войдите, чтобы отправить его.",
         ["Finish signing in in the window that opened. This continues by itself."] = "Завершите вход в открывшемся окне. Дальше всё продолжится само.",
         ["Checking that you're human"] = "Проверяем, что вы человек",
+        ["Sending your report"] = "Отправляем ваш отчёт",
+        ["What the report server keeps"] = "Что хранит сервер отчётов",
     };
 }

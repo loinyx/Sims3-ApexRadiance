@@ -2366,5 +2366,7 @@ public static partial class Strings
         ["Your report is still here. Sign in to send it."] = "Din rapport er her stadig. Log ind for at sende den.",
         ["Finish signing in in the window that opened. This continues by itself."] = "Gør login færdigt i vinduet, der åbnede. Derefter fortsætter det af sig selv.",
         ["Checking that you're human"] = "Tjekker, at du er et menneske",
+        ["Sending your report"] = "Sender din rapport",
+        ["What the report server keeps"] = "Hvad rapportserveren gemmer",
     };
 }

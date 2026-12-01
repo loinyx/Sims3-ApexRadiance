@@ -2366,5 +2366,7 @@ public static partial class Strings
         ["Your report is still here. Sign in to send it."] = "보고서는 그대로 있어요. 로그인해서 보내 주세요.",
         ["Finish signing in in the window that opened. This continues by itself."] = "열린 창에서 로그인을 마쳐 주세요. 그다음은 자동으로 진행돼요.",
         ["Checking that you're human"] = "사람인지 확인하는 중이에요",
+        ["Sending your report"] = "보고서를 보내는 중이에요",
+        ["What the report server keeps"] = "보고 서버가 보관하는 것",
     };
 }

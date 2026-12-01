@@ -67,8 +67,8 @@ public sealed partial class SignInWindow : Window
         root.Children.Add(head);
 
         // where the page is: the site in bold, its path, and Secure for an https page
-        var addr = new Grid { Height = 32, Margin = new Thickness(Design.Space.CardPad, 0, Design.Space.CardPad, 0), Padding = new Thickness(12, 0, 8, 0), ColumnSpacing = 8 };
-        var addrBack = new Border { CornerRadius = new CornerRadius(Design.Radius.Control), Background = App.Brush("ApexPillBrush"), Child = addr };
+        var addr = new Grid { Height = 32, Padding = new Thickness(12, 0, 8, 0), ColumnSpacing = 8 };
+        var addrBack = new Border { Margin = new Thickness(Design.Space.CardPad, 0, Design.Space.CardPad, 0), CornerRadius = new CornerRadius(Design.Radius.Control), Background = App.Brush("ApexPillBrush"), Child = addr };
         foreach (var w in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) addr.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
         _lock.VerticalAlignment = VerticalAlignment.Center;
         addr.Children.Add(_lock);
@@ -85,12 +85,13 @@ public sealed partial class SignInWindow : Window
         Grid.SetRow(addrBack, 2);
         root.Children.Add(addrBack);
 
-        // the page, and under it the one line on the password
-        var page = new Grid { Margin = new Thickness(Design.Space.CardPad, 12, Design.Space.CardPad, 0) };
+        // the page, from edge to edge between two hairlines, and under it the one line on the password (a web page draws over any
+        // rounded corner: in a rounded frame it showed square corners and a frame that looked cut at the bottom)
+        var page = new Grid { Margin = new Thickness(0, 16, 0, 0) };
         page.RowDefinitions.Add(new RowDefinition());
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        page.Children.Add(new Border { CornerRadius = new CornerRadius(Design.Radius.Card, Design.Radius.Card, 0, 0), BorderThickness = new Thickness(1, 1, 1, 0), BorderBrush = App.Brush("ApexCardBorderBrush"), Child = _web });
-        var note = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(0, 10, 0, 12) };
+        page.Children.Add(new Border { BorderThickness = new Thickness(0, 1, 0, 1), BorderBrush = App.Brush("ApexHairlineBrush"), Child = _web });
+        var note = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(0, 12, 0, 14) };
         note.Children.Add(Lucide.Icon("info", 14, App.Brush("ApexMutedBrush")));
         note.Children.Add(new TextBlock { Text = T("Apex Launcher never sees your password"), FontSize = 12, Foreground = App.Brush("ApexMutedBrush") });
         Grid.SetRow(note, 1);

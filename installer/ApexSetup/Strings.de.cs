@@ -2375,5 +2375,7 @@ public static partial class Strings
         ["Your report is still here. Sign in to send it."] = "Dein Bericht ist noch da. Melde dich an, um ihn zu senden.",
         ["Finish signing in in the window that opened. This continues by itself."] = "Schließe die Anmeldung im geöffneten Fenster ab. Danach geht es von selbst weiter.",
         ["Checking that you're human"] = "Prüfen, ob du ein Mensch bist",
+        ["Sending your report"] = "Dein Bericht wird gesendet",
+        ["What the report server keeps"] = "Was der Berichtsserver speichert",
     };
 }
