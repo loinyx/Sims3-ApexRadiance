@@ -274,7 +274,7 @@ public sealed partial class MainWindow
         Process p;
         await BackupsBeforePlay();
         PlayPendingOptions(g);
-        ExperienceApply();
+        if (!await ExperienceApply()) return;
         MenuTheme(g);
         // (the EA app copy waits for the EA app to start it: busy meanwhile, so no install starts under it)
         _busy = true;

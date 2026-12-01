@@ -222,22 +222,30 @@ public sealed partial class MainWindow
     }
     (string Save, ModProfiles.Plan? Plan, SaveExperience Exp)? _xpPlay;
 
-    // right before the start: the profile's mods and the save's options in place (a failure is logged, the game still starts)
-    void ExperienceApply()
+    // right before the start: the profile's mods and the save's options in place. The mods are planned again here (the
+    // backups before Play can take minutes) and switched off the UI thread; when that fails the player chooses: false is Cancel
+    async Task<bool> ExperienceApply()
     {
-        if (_xpPlay is not { } x || DryRun) return;
+        if (_xpPlay is not { } x || DryRun) return true;
         var docs = Docs;
         try
         {
-            if (x.Plan is { } plan)
+            if (x.Plan is not null && x.Exp.ModProfile is { } name && ModProfiles.All().FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } profile)
             {
-                ModProfiles.Apply(plan.TurnOn, plan.TurnOff, docs);
-                ModProfiles.SetActive(x.Exp.ModProfile);
+                ModProfiles.CheckCanSwitch();
+                var plan = ModProfiles.PlanFor(profile, await ModsNow(), docs);
+                if (!plan.Same) await Task.Run(() => ModProfiles.Apply(plan.TurnOn, plan.TurnOff, docs));
+                ModProfiles.SetActive(name);
             }
         }
-        catch (Exception e) { App.Log(e); }
+        catch (Exception e)
+        {
+            App.Log(e);
+            if (!await Confirm(T("The save's experience can't be put in place"), ErrorText(e), T("Play anyway"))) return false;
+        }
         try { SaveExperiences.Apply(x.Save, docs, x.Exp, _settings.ExperienceRestore); }
         catch (Exception e) { App.Log(e); }
+        return true;
     }
 
     // the game closed: what the player changed stays with the save, and the game's own options come back
