@@ -226,11 +226,11 @@ public static partial class ModMerge
         using var read = new Contents();
         var kept = new Dictionary<(uint, uint, ulong), ModConflicts.Entry>();
         foreach (var e in ModConflicts.Package.Open(merged).Entries) kept.TryAdd((e.Type, e.Group, e.Instance), e);
-        var own = r.Originals.Select(o => KeptPath(r, o)).Where(File.Exists)
-            .Select(p => (Path: p, Keys: ModConflicts.Package.Open(p).Entries.Where(e => Content((e.Type, e.Group, e.Instance))).ToLookup(e => (e.Type, e.Group, e.Instance)))).ToList();
+        var own = r.Originals.Select(o => (Path: KeptPath(r, o), o.Rel)).Where(x => File.Exists(x.Path))
+            .Select(x => (x.Path, x.Rel, Keys: ModConflicts.Package.Open(x.Path).Entries.Where(e => Content((e.Type, e.Group, e.Instance))).ToLookup(e => (e.Type, e.Group, e.Instance)))).ToList();
         var shared = own.SelectMany(o => o.Keys.Select(k => k.Key)).GroupBy(k => k).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
         return own.Where(o => o.Keys.Any(g => shared.Contains(g.Key) && (!kept.TryGetValue(g.Key, out var k) || !g.Any(e => read.Same(o.Path, e, merged, k)))))
-            .Select(o => Path.GetFileNameWithoutExtension(o.Path)).ToList();
+            .Select(o => Path.GetFileNameWithoutExtension(o.Rel)).ToList();
     }
 
     // ---------- originals whose merged file is gone ----------

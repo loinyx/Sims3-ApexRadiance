@@ -844,6 +844,7 @@ public static partial class ModMerge
                         var inMods = Path.Combine(docs, "Mods") + Path.DirectorySeparatorChar;
                         if (r.Originals is null || r.Originals.Any(o => o is null) || r.Pending is { } p && (p.Moves is null || p.Moves.Any(m => m is null || string.IsNullOrEmpty(m.From) || string.IsNullOrEmpty(m.To)))
                             || r.Name is { } name && (Path.GetFileName(name) != name || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                            || r.Originals.Any(o => o.Stored is { } s && (s.Length == 0 || Path.GetFileName(s) != s || s.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || s.Equals("merge.json", StringComparison.OrdinalIgnoreCase)))
                             || r.Originals.Select(o => o.Rel).Append(r.Merged).Any(rel => string.IsNullOrEmpty(rel) || !Path.GetFullPath(Path.Combine(docs, rel)).StartsWith(inMods, StringComparison.OrdinalIgnoreCase)))
                         { Engine.Log(new InvalidDataException("not a merge record: " + j)); continue; }
                         r.Priority ??= new();
