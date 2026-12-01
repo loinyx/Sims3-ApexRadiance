@@ -2338,5 +2338,8 @@ public static partial class Strings
         ["{0} logs"] = "Журналов: {0}",
         ["{0} of 24 MB"] = "{0} из 24 MB",
         ["{0} older files are left out to stay under 24 MB."] = "Более старые файлы ({0}) не включены, чтобы уложиться в 24 MB.",
+        ["A world of this set is already installed under its name. Remove it, then add the set."] = "Мир из этого набора уже установлен под своим именем. Удалите его, затем добавьте набор.",
+        ["A world of this set can't be added, so none of the set is."] = "Мир из этого набора нельзя добавить, поэтому не добавляется ни один мир набора.",
+        ["Mods' data left out: {0}"] = "Данные модов не включены: {0}",
     };
 }

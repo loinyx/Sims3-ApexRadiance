@@ -2340,5 +2340,8 @@ public static partial class Strings
         ["{0} logs"] = "{0} lokia",
         ["{0} of 24 MB"] = "{0} / 24 MB",
         ["{0} older files are left out to stay under 24 MB."] = "{0} vanhempaa tiedostoa jätetään pois, jotta raja 24 MB ei ylity.",
+        ["A world of this set is already installed under its name. Remove it, then add the set."] = "Tämän sarjan maailma on jo asennettu omalla nimellään. Poista se ja lisää sitten sarja.",
+        ["A world of this set can't be added, so none of the set is."] = "Tämän sarjan maailmaa ei voi lisätä, joten sarjasta ei lisätä mitään.",
+        ["Mods' data left out: {0}"] = "Modien tiedot jätetty pois: {0}",
     };
 }

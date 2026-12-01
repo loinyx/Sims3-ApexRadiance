@@ -2365,5 +2365,6 @@ public static partial class Strings
         ["{0} logs"] = "{0} logs",
         ["{0} of 24 MB"] = "{0} de 24 MB",
         ["{0} older files are left out to stay under 24 MB."] = "{0} arquivos mais antigos ficam de fora para não passar de 24 MB.",
+        ["Mods' data left out: {0}"] = "Dados de mods deixados de fora: {0}",
     };
 }

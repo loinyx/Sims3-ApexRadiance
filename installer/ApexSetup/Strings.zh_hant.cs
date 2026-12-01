@@ -2318,5 +2318,8 @@ public static partial class Strings
         ["{0} logs"] = "{0} 個記錄檔",
         ["{0} of 24 MB"] = "{0} / 24 MB",
         ["{0} older files are left out to stay under 24 MB."] = "為了不超過 24 MB，省略了 {0} 個較早的檔案。",
+        ["A world of this set is already installed under its name. Remove it, then add the set."] = "此套裝中的一個世界已用同名安裝。請先移除它，再新增此套裝。",
+        ["A world of this set can't be added, so none of the set is."] = "此套裝中的一個世界無法新增，因此整個套裝都不會新增。",
+        ["Mods' data left out: {0}"] = "未包含的模組資料：{0}",
     };
 }

@@ -2351,5 +2351,8 @@ public static partial class Strings
         ["{0} logs"] = "{0} αρχεία καταγραφής",
         ["{0} of 24 MB"] = "{0} από 24 MB",
         ["{0} older files are left out to stay under 24 MB."] = "{0} παλαιότερα αρχεία παραλείπονται, ώστε το σύνολο να μείνει κάτω από τα 24 MB.",
+        ["A world of this set is already installed under its name. Remove it, then add the set."] = "Ένας κόσμος αυτού του σετ είναι ήδη εγκατεστημένος με το όνομά του. Αφαιρέστε τον και μετά προσθέστε το σετ.",
+        ["A world of this set can't be added, so none of the set is."] = "Ένας κόσμος αυτού του σετ δεν μπορεί να προστεθεί, οπότε δεν προστίθεται κανένας από το σετ.",
+        ["Mods' data left out: {0}"] = "Δεδομένα mod που παραλείφθηκαν: {0}",
     };
 }

@@ -2343,5 +2343,8 @@ public static partial class Strings
         ["{0} logs"] = "Logy: {0}",
         ["{0} of 24 MB"] = "{0} z 24 MB",
         ["{0} older files are left out to stay under 24 MB."] = "Starší soubory ({0}) jsou vynechány, aby se vešlo do 24 MB.",
+        ["A world of this set is already installed under its name. Remove it, then add the set."] = "Svět z této sady už je nainstalován pod svým názvem. Odstraňte ho a pak sadu přidejte.",
+        ["A world of this set can't be added, so none of the set is."] = "Svět z této sady nelze přidat, takže se nepřidá žádný z nich.",
+        ["Mods' data left out: {0}"] = "Vynechaná data modů: {0}",
     };
 }

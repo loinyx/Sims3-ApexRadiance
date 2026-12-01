@@ -2352,5 +2352,8 @@ public static partial class Strings
         ["{0} logs"] = "{0} napló",
         ["{0} of 24 MB"] = "{0} / 24 MB",
         ["{0} older files are left out to stay under 24 MB."] = "{0} régebbi fájl kimarad, hogy a csomag 24 MB alatt maradjon.",
+        ["A world of this set is already installed under its name. Remove it, then add the set."] = "A készlet egyik világa már telepítve van a saját nevén. Távolítsd el, majd add hozzá a készletet.",
+        ["A world of this set can't be added, so none of the set is."] = "A készlet egyik világa nem adható hozzá, így a készletből egy sem kerül hozzáadásra.",
+        ["Mods' data left out: {0}"] = "Kihagyott modadatok: {0}",
     };
 }

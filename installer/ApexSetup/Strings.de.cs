@@ -2349,5 +2349,8 @@ public static partial class Strings
         ["{0} logs"] = "{0} Protokolle",
         ["{0} of 24 MB"] = "{0} von 24 MB",
         ["{0} older files are left out to stay under 24 MB."] = "{0} ältere Dateien bleiben weg, damit es unter 24 MB bleibt.",
+        ["A world of this set is already installed under its name. Remove it, then add the set."] = "Eine Welt dieses Sets ist unter ihrem Namen schon installiert. Entferne sie und füge dann das Set hinzu.",
+        ["A world of this set can't be added, so none of the set is."] = "Eine Welt dieses Sets kann nicht hinzugefügt werden, also wird keine des Sets hinzugefügt.",
+        ["Mods' data left out: {0}"] = "Daten von Mods ausgelassen: {0}",
     };
 }

@@ -2340,5 +2340,8 @@ public static partial class Strings
         ["{0} logs"] = "로그 {0}개",
         ["{0} of 24 MB"] = "{0} / 24 MB",
         ["{0} older files are left out to stay under 24 MB."] = "24 MB 이하로 맞추려고 이전 파일 {0}개를 뺐어요.",
+        ["A world of this set is already installed under its name. Remove it, then add the set."] = "이 세트의 월드가 이미 같은 이름으로 설치되어 있습니다. 그 월드를 제거한 다음 세트를 추가하세요.",
+        ["A world of this set can't be added, so none of the set is."] = "이 세트의 월드를 추가할 수 없어 세트의 어떤 월드도 추가되지 않습니다.",
+        ["Mods' data left out: {0}"] = "제외된 모드 데이터: {0}",
     };
 }

@@ -2339,5 +2339,8 @@ public static partial class Strings
         ["{0} logs"] = "{0} logboeken",
         ["{0} of 24 MB"] = "{0} van 24 MB",
         ["{0} older files are left out to stay under 24 MB."] = "{0} oudere bestanden blijven weg om onder 24 MB te blijven.",
+        ["A world of this set is already installed under its name. Remove it, then add the set."] = "Een wereld uit deze set is al onder zijn naam geïnstalleerd. Verwijder die en voeg daarna de set toe.",
+        ["A world of this set can't be added, so none of the set is."] = "Een wereld uit deze set kan niet worden toegevoegd, dus wordt niets van de set toegevoegd.",
+        ["Mods' data left out: {0}"] = "Gegevens van mods weggelaten: {0}",
     };
 }

@@ -2346,5 +2346,8 @@ public static partial class Strings
         ["{0} logs"] = "{0} logger",
         ["{0} of 24 MB"] = "{0} av 24 MB",
         ["{0} older files are left out to stay under 24 MB."] = "{0} eldre filer er utelatt for å holde seg under 24 MB.",
+        ["A world of this set is already installed under its name. Remove it, then add the set."] = "En verden fra dette settet er allerede installert under sitt navn. Fjern den, og legg så til settet.",
+        ["A world of this set can't be added, so none of the set is."] = "En verden fra dette settet kan ikke legges til, så ingen av settet legges til.",
+        ["Mods' data left out: {0}"] = "Mod-data utelatt: {0}",
     };
 }

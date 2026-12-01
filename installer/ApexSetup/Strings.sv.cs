@@ -2348,5 +2348,8 @@ public static partial class Strings
         ["{0} logs"] = "{0} loggar",
         ["{0} of 24 MB"] = "{0} av 24 MB",
         ["{0} older files are left out to stay under 24 MB."] = "{0} äldre filer utelämnas för att hålla sig under 24 MB.",
+        ["A world of this set is already installed under its name. Remove it, then add the set."] = "En värld i det här setet är redan installerad under sitt namn. Ta bort den och lägg sedan till setet.",
+        ["A world of this set can't be added, so none of the set is."] = "En värld i det här setet kan inte läggas till, så inget av setet läggs till.",
+        ["Mods' data left out: {0}"] = "Moddars data utelämnade: {0}",
     };
 }

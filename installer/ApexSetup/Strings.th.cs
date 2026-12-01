@@ -2318,5 +2318,8 @@ public static partial class Strings
         ["{0} logs"] = "{0} ล็อก",
         ["{0} of 24 MB"] = "{0} จาก 24 MB",
         ["{0} older files are left out to stay under 24 MB."] = "ไม่รวมไฟล์เก่า {0} ไฟล์เพื่อให้ไม่เกิน 24 MB",
+        ["A world of this set is already installed under its name. Remove it, then add the set."] = "โลกหนึ่งในชุดนี้ติดตั้งอยู่แล้วด้วยชื่อเดียวกัน ลบโลกนั้นก่อน แล้วจึงเพิ่มชุดนี้",
+        ["A world of this set can't be added, so none of the set is."] = "ไม่สามารถเพิ่มโลกหนึ่งในชุดนี้ได้ จึงไม่มีโลกใดในชุดถูกเพิ่ม",
+        ["Mods' data left out: {0}"] = "ข้อมูลม็อดที่ไม่ได้รวม: {0}",
     };
 }
