@@ -32,7 +32,8 @@ anything.
    install card asks: *What's new* (only for a former Setup), *Where to keep it* (folder, *Desktop shortcut*, *Start
    with Windows*, *Install* or *Use without installing*), *Ready*. The installed copy can delete the copy left in
    Downloads.
-3. **Registration** (`Register`): Start menu `Apex Launcher.lnk`, the desktop shortcut when chosen, the *Installed apps*
+3. **Registration** (`Register`): Start menu `Apex Launcher.lnk`, the desktop shortcut when chosen (made by the first
+   install; later starts and a move only bring one still there up to date, so one the player deleted stays deleted), the *Installed apps*
    entry `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\ApexLauncher` (uninstall command `--uninstall`),
    *Open with* for `.package` (`ApexLauncher.Mod`, offered, never made the default) and, when chosen, the `Run` value
    *Apex Launcher* with `--tray`. A chosen install folder must be local and writable; network drives are refused.

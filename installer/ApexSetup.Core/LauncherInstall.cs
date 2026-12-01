@@ -62,7 +62,9 @@ public static partial class LauncherInstall
     public static void Install(string exe, IEnumerable<string>? args = null, Action<string, IEnumerable<string>>? start = null, string? folder = null)
     {
         var (dir, before) = (Paths.InstallDir, Paths.InstalledExe);
-        var (was, startup, desktop) = (File.Exists(before), RunsAtStartup(), LauncherSettings.Load().DesktopShortcut);
+        // (the desktop shortcut is made by the first install; a move keeps one only if the player still has it)
+        var was = File.Exists(before);
+        var (startup, desktop) = (RunsAtStartup(), LauncherSettings.Load().DesktopShortcut && (!was || File.Exists(DesktopLink)));
         if (folder is not null) Paths.SetInstallDir(folder);
         var target = Paths.InstalledExe;
         var made = !File.Exists(target);
@@ -214,7 +216,8 @@ public static partial class LauncherInstall
         Version.TryParse(FileVersionInfo.GetVersionInfo(a).FileVersion, out var va) && Version.TryParse(FileVersionInfo.GetVersionInfo(b).FileVersion, out var vb) && va > vb;
 
     // The shortcuts and the Installed apps entry, written at every start of the installed copy (the version shown follows
-    // updates; a shortcut the player deleted from the desktop stays deleted only until then, as the Start menu one does)
+    // updates). desktop: the desktop shortcut too; a start passes it only when one is there, so one the player deleted
+    // stays deleted
     public static void Register(string exe, string version, bool desktop)
     {
         CreateShortcut(StartMenuLink, exe);
