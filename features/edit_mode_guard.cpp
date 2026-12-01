@@ -17,29 +17,39 @@ namespace {
 
 using LookupFn = bool(__cdecl*)(const char* name, int fallback);
 LookupFn g_lookup = nullptr;      // the game's config lookup, set before any call is patched
-constexpr int kMaxSites = 16;
-uintptr_t g_sites[kMaxSites] = {}; // the patched calls (their address)
 std::atomic<int> g_told{0};
 constexpr int kMaxTold = 64;       // (a world load asks once; the log keeps the first 64 answers)
 
-// Replaces the config lookup at the patched calls: cdecl (the caller pops the name and the default), false = not set.
-// It also asks the game's store, on the game's own thread, and logs what it held: the log shows when the switch is in
-// the store (the first world loaded from the main menu found it off; a later one found it on) and that it was answered no.
-bool __cdecl SwitchOff(const char* name, int fallback) {
+// Replaces the config lookup at the patched calls: cdecl (the caller pops the name and the default). The answer is 0 in
+// all of EAX (the callers test AL). A call that asks for another name (a wrong match) gets the game's own answer. It also
+// asks the game's store, on the game's own thread, and logs what it held, so the log shows what was changed.
+int __cdecl SwitchOff(const char* name, int fallback) {
+    if (!name || std::strcmp(name, "editInGameMode") != 0) return g_lookup(name, fallback) ? 1 : 0;
     if (g_told.fetch_add(1) < kMaxTold) {
         const uintptr_t from = reinterpret_cast<uintptr_t>(_ReturnAddress()) - 5;
         const bool held = g_lookup(name, fallback);
         LOG_INFO(std::format("[EditModeGuard] The game asked for editInGameMode at {:#010x}: its config said {}; answered no", from,
                              held ? "yes" : "no"));
     }
-    return false;
+    return 0;
 }
 
-// Every offset where `needle` starts in the readable part of the module
+// Every offset where `needle` starts in the module, in its committed readable regions only (as MemPatch::ScanPattern: a
+// reserved or no-access page inside the image would fault)
 std::vector<size_t> FindAll(const BYTE* base, size_t size, const BYTE* needle, size_t n) {
     std::vector<size_t> hits;
-    for (size_t i = 0; i + n <= size; ++i)
-        if (base[i] == needle[0] && std::memcmp(base + i, needle, n) == 0) hits.push_back(i);
+    const BYTE* p = base;
+    const BYTE* end = base + size;
+    MEMORY_BASIC_INFORMATION mbi{};
+    while (p < end && VirtualQuery(p, &mbi, sizeof mbi)) {
+        const BYTE* regionEnd = static_cast<const BYTE*>(mbi.BaseAddress) + mbi.RegionSize;
+        if (regionEnd > end) regionEnd = end;
+        const DWORD readable = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+        if (mbi.State == MEM_COMMIT && (mbi.Protect & readable) && !(mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)))
+            for (const BYTE* q = p; q + n <= regionEnd; ++q)
+                if (*q == needle[0] && std::memcmp(q, needle, n) == 0) hits.push_back(static_cast<size_t>(q - base));
+        p = regionEnd;
+    }
     return hits;
 }
 
@@ -87,8 +97,6 @@ void Install(bool apexDirect) {
         for (size_t c = p + 5; c + 5 <= size && c < p + 21; ++c) {
             if (base[c] != 0xE8 || CallTarget(base + c) != lookup) continue;
             const uintptr_t at = reinterpret_cast<uintptr_t>(base + c);
-            if (patched + failed >= kMaxSites) break;
-            g_sites[patched + failed] = at; // (before the call can reach the stub)
             where += std::format("{}{:#010x}", where.empty() ? "" : ", ", at);
             BYTE bytes[5] = {0xE8};
             const int32_t rel = MemPatch::CalculateRelativeOffset(at, reinterpret_cast<uintptr_t>(&SwitchOff));
