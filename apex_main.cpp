@@ -31,6 +31,7 @@
 #include "conflict_guard.h"
 #include "crash_report.h"
 #include "delegate_sig_fix.h"
+#include "edit_mode_guard.h"
 #include "save_name_fix.h"
 #include "bone_index_guard.h"
 #include "pick_readback.h"
@@ -293,6 +294,7 @@ DWORD InitBody() {
         ApexGui::SetStartup(ApexGui::Startup::Running);
         AllocatorTuning::Install(); // allocator_trim / allocator_top_down (the allocator exists by now)
         StreamArena::Install();     // stream_arena (dev switch, off unless set)
+        EditModeGuard::Install(g_editArgW.marked); // game fix: Apex Launcher's EA app start never opens worlds in edit-in-game mode
         DelegateSigFix::Install();  // game fix, always on: zero-parameter script delegates (delegate_sig_fix.h)
         OopClient::EnablePlugins(); // [oop] plugins: none by default; listed for the host before it starts
         RestartHost::Start();       // [ui] restart_host: ts3wrap.exe, off by default
