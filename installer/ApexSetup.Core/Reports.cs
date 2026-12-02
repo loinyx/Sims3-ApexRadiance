@@ -61,6 +61,8 @@ public sealed class SentReport
     public int Captures { get; set; }
     public int Logs { get; set; }
     public bool Unread { get; set; }      // the state changed since the player last looked
+    public List<string> Labels { get; set; } = [];   // the issue's labels (fix-in-kit, fix-in-experimental, fixed: Kits' notices)
+    public string? Milestone { get; set; }           // the issue's milestone, vX.Y.Z: the release the fix ships in
     public DateTime Checked { get; set; }
 }
 
@@ -120,6 +122,9 @@ public static class SentReports
     // the label a developer adds by hand once they have looked at a report
     public const string SeenLabel = "seen";
 
+    // the labels the launcher tells the player about (docs/features/launcher/test-kits.md, Notices)
+    public static readonly string[] Notices = ["fix-in-kit", "fix-in-experimental"];
+
     // when a developer first added the "seen" label or took the issue, from its events
     public static DateTime? SeenOf(JsonArray events)
     {
@@ -161,6 +166,14 @@ public static class SentReports
                 r.Checked = DateTime.UtcNow;
                 // (when it was seen: the issue's first label or assignee, read once)
                 if (r.SeenAt is null && state != "sent" && await Get(http, api + "/events?per_page=100", ct) is JsonArray events) r.SeenAt = SeenOf(events);
+                // (a notice label that comes, or a milestone, is news too)
+                var labels = (issue["labels"] as JsonArray ?? []).Select(l => { try { return l?["name"]?.GetValue<string>() ?? ""; } catch (InvalidOperationException) { return ""; } }).Where(l => l.Length > 0).ToList();
+                var milestone = issue["milestone"]?["title"]?.GetValue<string>();
+                if (!labels.SequenceEqual(r.Labels) || milestone != r.Milestone)
+                {
+                    if (labels.Except(r.Labels).Any(Notices.Contains) || milestone is not null && milestone != r.Milestone) r.Unread = true;
+                    (r.Labels, r.Milestone, changed) = (labels, milestone, true);
+                }
                 if (state == r.State && reply == r.Reply) continue;
                 if (Finished.Contains(state)) (r.ClosedAt, at) = (at, null);
                 (r.State, r.ReplyBy, r.Reply, r.ReplyAt, r.Unread) = (state, by ?? r.ReplyBy, reply ?? r.Reply, at ?? r.ReplyAt, true);

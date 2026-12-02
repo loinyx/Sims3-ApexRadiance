@@ -40,6 +40,7 @@ public sealed partial class MainWindow
                     if (await SentReports.Refresh(IssueHttp)) { _reports = null; ReportsChanged(); }
                 }
                 catch (Exception e) { App.Log(e); }
+            try { await KitsRefresh(); } catch (Exception e) { App.Log(e); }
             await Task.Delay(TimeSpan.FromMinutes(30));
         }
     }
@@ -168,7 +169,7 @@ public sealed partial class MainWindow
                     ends.Children.Add(link);
                 }
                 return (UIElement)Line(IconTile(r.State switch { "fixed" => "circle-check", "duplicate" => "copy", _ => "ban" }, ((SolidColorBrush)Res(r.State == "fixed" ? "ApexSuccessBrush" : "ApexMutedBrush")).Color),
-                    r.Title, $"{ReportTarget(r.Target)} · {Day((r.ClosedAt ?? r.Sent).ToLocalTime())} · {r.Id}", ends);
+                    r.Title, $"{ReportTarget(r.Target)} · {Day((r.ClosedAt ?? r.Sent).ToLocalTime())} · {r.Id}" + (FixedHere(r) ? " · " + T("Fixed in your installed version") : ""), ends);
             }))));
 
         static StackPanel Section(string? title, UIElement content)
@@ -204,6 +205,7 @@ public sealed partial class MainWindow
             head.Children.Add(go);
         }
         s.Children.Add(head);
+        if (KitBlock(r) is { } kit) s.Children.Add(kit);
         s.Children.Add(Timeline(r));
         var card = Glass(s);
         card.Padding = new Thickness(Design.Space.CardPad);
@@ -220,7 +222,7 @@ public sealed partial class MainWindow
         var logs = r.Logs == 1 ? T("1 log") : T("{0} logs", r.Logs);
         var files = r.Captures == 0 ? logs : (r.Captures == 1 ? T("1 capture") : T("{0} captures", r.Captures)) + ", " + logs;
         steps.Add((r.Logs + r.Captures > 0 ? T("Sent with {0}", files) : T("Sent"), r.Sent, null));
-        var next = r.State switch { "sent" => T("Next: a developer looks at it"), "seen" => T("Next: an answer"), _ => T("Next: a fix in an update") };
+        var next = KitNext(r) ?? r.State switch { "sent" => T("Next: a developer looks at it"), "seen" => T("Next: an answer"), _ => T("Next: a fix in an update") };
 
         var g = new Grid { ColumnSpacing = Design.Space.X3 };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Design.Space.X5) });

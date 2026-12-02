@@ -1,0 +1,473 @@
+using System.Numerics;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace ApexSetup;
+
+// Test kits: a fix for one report, built by Sims 3 Modernization's kit-build workflow and published as a public prerelease
+// kit-<report>-<rev> of its repo (manifest.json, manifest.json.sig, kit.zip). The contract between the two sides is
+// docs/features/launcher/test-kits.md. A kit changes nothing until the player presses Install; it is checked against the
+// developers' keys, the files' hashes and the installed game, backed up file by file, and taken out again exactly.
+
+public sealed record KitFile(string Path, string Target, string Sha256, long Size);
+public sealed record KitFix(string Repo, int? Pr, string? Sha);
+public sealed record KitCheck(string File, string Pattern, int Min, string Meaning);
+public sealed record KitPart(string Repo, string Sha, string? BaseRelease, string? Pr);
+
+public sealed record KitManifest(int Schema, string KitId, int Report, string Title, DateTime Created, DateTime Expires,
+    IReadOnlyList<string> Editions, KitPart? Apex, KitPart? Ours, IReadOnlyList<KitFile> Files, IReadOnlyList<KitFix> ContainsFixes,
+    IReadOnlyList<KitCheck> Checks)
+{
+    // manifest.json as the workflow writes it; anything missing or of the wrong kind is a damaged kit
+    public static KitManifest Parse(byte[] json)
+    {
+        try
+        {
+            var j = JsonNode.Parse(json) ?? throw new InvalidDataException("empty manifest");
+            string S(JsonNode? n, string k) => n?[k]?.GetValue<string>() ?? throw new InvalidDataException("manifest: no " + k);
+            string? O(JsonNode? n, string k) => n?[k]?.GetValue<string>();
+            KitPart? Part(string k) => j[k] is JsonObject p ? new(S(p, "repo"), S(p, "sha"), O(p, "baseRelease"), O(p, "pr")) : null;
+            DateTime When(string k) => DateTime.Parse(S(j, k), null, System.Globalization.DateTimeStyles.RoundtripKind).ToUniversalTime();
+            var m = new KitManifest(
+                j["schema"]?.GetValue<int>() ?? 0, S(j, "kitId"), j["report"]?.GetValue<int>() ?? 0, S(j, "title"), When("created"), When("expires"),
+                (j["game"]?["editions"] as JsonArray ?? []).Select(e => e!.GetValue<string>()).ToList(),
+                Part("apex"), Part("ours"),
+                (j["files"] as JsonArray ?? []).Select(f => new KitFile(S(f, "path"), S(f, "target"), S(f, "sha256"), f!["size"]?.GetValue<long>() ?? -1)).ToList(),
+                (j["containsFixes"] as JsonArray ?? []).Select(f => new KitFix(S(f, "repo"), f!["pr"]?.GetValue<int>(), O(f, "sha"))).ToList(),
+                (j["confirm"]?["logChecks"] as JsonArray ?? []).Select(c => new KitCheck(S(c, "file"), S(c, "pattern"), c!["min"]?.GetValue<int>() ?? 1, O(c, "meaning") ?? "")).ToList());
+            if (m.Schema != 1) throw new InvalidDataException("manifest: schema " + m.Schema);
+            if (m.Files.Count == 0) throw new InvalidDataException("manifest: no files");
+            return m;
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { throw new InvalidDataException("manifest: " + e.Message, e); }
+    }
+}
+
+// The kit taken from a release: where its three files are
+public sealed record KitRelease(int Report, int Rev, string Tag, Asset Manifest, Asset Signature, Asset Zip);
+
+// The kit in the game now, kept in the launcher's data folder so an install or removal cut short is finished at the next start
+public sealed class KitBackup
+{
+    public string Dest { get; set; } = "";
+    public string? Backup { get; set; }       // the file the kit replaced; null when there was none (the kit's file is deleted)
+}
+
+public sealed class KitState
+{
+    public string KitId { get; set; } = "";
+    public int Report { get; set; }
+    public string Bin { get; set; } = "";
+    public string Dir { get; set; } = "";     // the kit's folder: manifest.json, its signature and the backups
+    public string Phase { get; set; } = "";   // installing, installed, removing
+    public DateTime InstalledAt { get; set; }
+    public bool HoldsApex { get; set; }
+    public bool HoldsOurs { get; set; }
+    public List<KitBackup> Files { get; set; } = [];
+    public Dictionary<string, int> Counts { get; set; } = [];   // log check pattern -> matches over the sessions with the kit
+    public string? Answer { get; set; }       // works, broken (the player's buttons)
+    public string? Note { get; set; }
+    public bool AnswerSent { get; set; }
+    public bool CountersSent { get; set; }
+    public bool Covered { get; set; }         // the released versions hold every fix: it comes out once the game is closed
+}
+
+public static partial class Kits
+{
+    public const string Repo = Releases.Modernization;
+
+    // The developers' public keys (Ed25519, 32 bytes, base64). A new key ships in a launcher release before the old one goes.
+    // shortcut: none yet, so every kit is refused as unsigned; add the key once Sims 3 Modernization's signing secret exists.
+    public static readonly string[] Keys = [];
+
+    public static string Root => Path.Combine(Paths.Data, "kits");
+    static string StateFile => Path.Combine(Root, "active.json");
+
+    [GeneratedRegex(@"^kit-(\d+)-(\d+)$")]
+    private static partial Regex Tag();
+
+    // ---------- reading the kits of the player's reports ----------
+
+    // the newest rev of every kit for these reports, from the repo's releases (all pages, drafts left out)
+    public static async Task<List<KitRelease>> ListAsync(HttpClient http, IReadOnlyCollection<int> reports, CancellationToken ct = default)
+    {
+        var found = new List<KitRelease>();
+        if (reports.Count == 0) return found;
+        for (var page = 1; page <= 10; page++)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/releases?per_page=100&page={page}");
+            req.Headers.UserAgent.ParseAdd("ApexLauncher");
+            req.Headers.Accept.ParseAdd("application/vnd.github+json");
+            using var r = await http.SendAsync(req, ct).ConfigureAwait(false);
+            if (!r.IsSuccessStatusCode) throw new HttpRequestException($"releases: HTTP {(int)r.StatusCode}");
+            if (JsonNode.Parse(await r.Content.ReadAsStringAsync(ct).ConfigureAwait(false)) is not JsonArray list) break;
+            found.AddRange(Pick(list, reports));
+            if (list.Count < 100) break;
+        }
+        return [.. found.GroupBy(k => k.Report).Select(g => g.MaxBy(k => k.Rev)!)];
+    }
+
+    // the kits of one page of releases: tag kit-<report>-<rev> of a wanted report, with its three files
+    public static List<KitRelease> Pick(JsonArray releases, IReadOnlyCollection<int> reports)
+    {
+        var found = new List<KitRelease>();
+        foreach (var r in releases)
+            try
+            {
+                if (r?["draft"]?.GetValue<bool>() == true || Tag().Match(r?["tag_name"]?.GetValue<string>() ?? "") is not { Success: true } m) continue;
+                if (!int.TryParse(m.Groups[1].Value, out var report) || !int.TryParse(m.Groups[2].Value, out var rev) || !reports.Contains(report)) continue;
+                var assets = (r!["assets"] as JsonArray ?? []).Select(a => new Asset(a!["name"]!.GetValue<string>(), a["browser_download_url"]!.GetValue<string>(),
+                    a["digest"]?.GetValue<string>() is { } d && d.StartsWith("sha256:") ? d[7..] : null, a["size"]?.GetValue<long>() ?? 0)).ToList();
+                Asset? A(string name) => assets.FirstOrDefault(a => a.Name == name);
+                if (A("manifest.json") is { } man && A("manifest.json.sig") is { } sig && A("kit.zip") is { } zip)
+                    found.Add(new KitRelease(report, rev, m.Value, man, sig, zip));
+            }
+            catch (Exception e) when (e is InvalidOperationException or NullReferenceException) { } // (a release of another shape: not a kit)
+        return found;
+    }
+
+    // the report numbers of the player's issues in the kits' repo
+    public static List<int> ReportsOf(IEnumerable<SentReport> sent) =>
+        [.. sent.Select(r => Regex.Match(r.IssueUrl, $@"^https://github\.com/{Regex.Escape(Repo)}/issues/(\d+)/?$", RegexOptions.IgnoreCase))
+            .Where(m => m.Success).Select(m => int.Parse(m.Groups[1].Value)).Distinct()];
+
+    // ---------- checking a kit ----------
+
+    public static string EditionId(Game g)
+    {
+        var v = g.Version.Split('.', ' ');
+        var mm = v.Length >= 2 ? $"{v[0]}.{v[1]}" : g.Version;
+        return $"{g.Edition.ToString().ToLowerInvariant()}-{mm}";
+    }
+
+    // Ed25519 (RFC 8032) over the exact bytes of manifest.json, against any of the keys
+    public static bool Signed(byte[] manifest, string signatureBase64, IEnumerable<string>? keys = null)
+    {
+        byte[] sig;
+        try { sig = Convert.FromBase64String(signatureBase64.Trim()); } catch (FormatException) { return false; }
+        foreach (var k in keys ?? Keys)
+            try { if (Ed25519.Verify(Convert.FromBase64String(k), manifest, sig)) return true; }
+            catch (FormatException) { }
+        return false;
+    }
+
+    // the folder a file goes to: Game\Bin or Mods\Packages; null for any other
+    public static string? TargetDir(string target, Game g, string docs) => target switch { "bin" => g.Bin, "mods" => Scan.Packages(docs), _ => null };
+
+    // a path inside its folder only: no drive, no root, no "..", nothing that resolves outside
+    public static string? Inside(string dir, string rel)
+    {
+        if (rel.Length == 0 || Path.IsPathRooted(rel) || rel.Contains(':') || rel.Replace('\\', '/').Split('/').Any(s => s is "" or "." or "..")) return null;
+        var root = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var full = Path.GetFullPath(Path.Combine(root, rel));
+        return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? full : null;
+    }
+
+    // why this kit may not go into this game (English, translated by the launcher), null when it may
+    public static string? Problem(KitManifest m, Game g, State s, string docs, DateTime now)
+    {
+        if (m.Expires <= now) return "This test fix has expired.";
+        if (m.Editions.Count > 0 && !m.Editions.Contains(EditionId(g), StringComparer.OrdinalIgnoreCase)) return "This test fix is for another version of The Sims 3.";
+        if (m.Apex?.BaseRelease is { } b && s.ApexVersion != b) return "This test fix needs Apex Radiance {0}.";
+        if (m.Files.Any(f => TargetDir(f.Target, g, docs) is not { } d || Inside(d, f.Path) is null)) return "This test fix holds a file in a place it may not change.";
+        return null;
+    }
+
+    // ---------- download and the kit's folder ----------
+
+    public static string DirOf(string kitId) => Path.Combine(Root, kitId);
+
+    // manifest.json and its signature into the kit's folder (small: read for every kit listed), checked and read
+    public static async Task<KitManifest> PeekAsync(KitRelease k, CancellationToken ct = default)
+    {
+        var dir = DirOf(k.Tag);
+        foreach (var a in new[] { k.Manifest, k.Signature })
+            if (!File.Exists(Path.Combine(dir, a.Name))) await Releases.DownloadAsync(a, dir, ct);
+        var bytes = await File.ReadAllBytesAsync(Path.Combine(dir, "manifest.json"), ct);
+        if (!Signed(bytes, await File.ReadAllTextAsync(Path.Combine(dir, "manifest.json.sig"), ct))) throw new KitException("This test fix is not signed by the developers.");
+        var m = KitManifest.Parse(bytes);
+        if (m.KitId != k.Tag || m.Report != k.Report) throw new KitException("This test fix is not signed by the developers.");
+        return m;
+    }
+
+    // kit.zip, when the player presses Install (a fresh copy each time: a damaged one is never kept)
+    public static async Task FetchAsync(KitRelease k, CancellationToken ct = default)
+    {
+        var dir = DirOf(k.Tag);
+        if (Directory.Exists(Path.Combine(dir, "files"))) Directory.Delete(Path.Combine(dir, "files"), true);
+        await Releases.DownloadAsync(k.Zip, dir, ct);
+    }
+
+    // a kit's folder as it must be: signed, kit.zip unpacked into files\, each file with the manifest's size and hash. Checked again
+    // by whoever installs it (the administrator copy too).
+    public static KitManifest Open(string dir, IEnumerable<string>? keys = null)
+    {
+        var bytes = File.ReadAllBytes(Path.Combine(dir, "manifest.json"));
+        if (!Signed(bytes, File.ReadAllText(Path.Combine(dir, "manifest.json.sig")), keys)) throw new KitException("This test fix is not signed by the developers.");
+        var m = KitManifest.Parse(bytes);
+        var files = Path.Combine(dir, "files");
+        if (!Directory.Exists(files))
+        {
+            var zip = Path.Combine(dir, "kit.zip");
+            using (var z = System.IO.Compression.ZipFile.OpenRead(zip))
+                foreach (var e in z.Entries)
+                    if (e.Name.Length > 0 && Inside(files, e.FullName) is null) throw new KitException("This test fix holds a file in a place it may not change.");
+            System.IO.Compression.ZipFile.ExtractToDirectory(zip, files);
+        }
+        foreach (var f in m.Files)
+        {
+            var src = Inside(files, f.Path);
+            if (src is null || !File.Exists(src) || f.Size >= 0 && new FileInfo(src).Length != f.Size || !Verify.Sha256Of(src).Equals(f.Sha256, StringComparison.OrdinalIgnoreCase))
+                throw new KitException("The download of the test fix is damaged. Try again.");
+        }
+        return m;
+    }
+
+    // ---------- install and removal ----------
+
+    public static KitState? Active()
+    {
+        try { return File.Exists(StateFile) ? JsonSerializer.Deserialize(File.ReadAllText(StateFile), SetupJson.Default.KitState) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { Engine.Log(e); return null; }
+    }
+
+    public static void Store(KitState s)
+    {
+        Directory.CreateDirectory(Root);
+        Fs.WriteAtomic(StateFile, JsonSerializer.Serialize(s, SetupJson.Default.KitState));
+    }
+
+    // Backs up every file the kit replaces and writes the record before the first copy; a failure puts everything back.
+    // A kit already in the game (an older rev, another report) comes out first: one at a time.
+    public static KitState Install(string dir, Game g, State s, string docs, DateTime now, IEnumerable<string>? keys = null)
+    {
+        if (Games.IsRunning()) throw new KitException("Close the game first");
+        var m = Open(dir, keys);
+        if (Problem(m, g, s, docs, now) is { } why) throw new KitException(why, m.Apex?.BaseRelease ?? "");
+        if (Active() is { } old) Remove(old);
+        var st = new KitState { KitId = m.KitId, Report = m.Report, Bin = g.Bin, Dir = dir, Phase = "installing", InstalledAt = now, HoldsApex = m.Apex is not null, HoldsOurs = m.Ours is not null };
+        var backups = Path.Combine(dir, "backup");
+        if (Directory.Exists(backups)) Directory.Delete(backups, true);
+        Directory.CreateDirectory(backups);
+        for (var i = 0; i < m.Files.Count; i++)
+        {
+            var dest = Inside(TargetDir(m.Files[i].Target, g, docs)!, m.Files[i].Path)!;
+            string? keep = null;
+            if (File.Exists(dest)) File.Copy(dest, keep = Path.Combine(backups, i.ToString()), true);
+            st.Files.Add(new KitBackup { Dest = dest, Backup = keep });
+        }
+        Store(st);
+        var done = 0;
+        try
+        {
+            foreach (var (f, b) in m.Files.Zip(st.Files))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(b.Dest)!);
+                File.Copy(Inside(Path.Combine(dir, "files"), f.Path)!, b.Dest, true);
+                done++;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            st.Files = st.Files.Take(done).ToList(); // (the files not reached are as they were)
+            Remove(st);
+            throw new KitException("The test fix could not be copied into the game. Nothing was changed.", e.Message);
+        }
+        st.Phase = "installed";
+        Store(st);
+        return st;
+    }
+
+    // every file back as it was before the kit, then the record and the backups go. Also finishes an install or removal cut short.
+    public static void Remove(KitState st)
+    {
+        st.Phase = "removing";
+        Store(st);
+        var failed = false;
+        foreach (var b in st.Files)
+            try
+            {
+                if (b.Backup is { } keep && File.Exists(keep)) File.Copy(keep, b.Dest, true);
+                else if (b.Backup is null && File.Exists(b.Dest)) File.Delete(b.Dest);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); failed = true; }
+        // (the record stays: the next start, or the next try, finishes it)
+        if (failed) throw new KitException("The test fix could not be taken out completely. Close the game and try again.");
+        try { Directory.Delete(st.Dir, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+        File.Delete(StateFile);
+    }
+
+    // ---------- after a session: the log checks ----------
+
+    // the files a log check names, where Apex Radiance and Sims 3 Modernization write them
+    static IEnumerable<string> LogsNamed(string name, string bin, string docs) =>
+        new[] { Scan.ApexDir(docs), bin, Path.Combine(bin, "Apex Radiance"), docs }.Select(d => Path.Combine(d, name)).Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    // Adds the matches of each check in the logs the session wrote (changed since it started). No log content leaves the PC.
+    // shortcut: a log that keeps growing across sessions is counted whole again each time; fine while checks ask for a few matches.
+    public static void Count(KitState st, KitManifest m, string docs, DateTime sessionStart)
+    {
+        foreach (var c in m.Checks)
+        {
+            var n = 0;
+            foreach (var f in LogsNamed(c.File, st.Bin, docs).Where(f => File.GetLastWriteTimeUtc(f) >= sessionStart.ToUniversalTime()))
+                try { n += Regex.Matches(File.ReadAllText(f), c.Pattern, RegexOptions.None, TimeSpan.FromSeconds(2)).Count; }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or RegexMatchTimeoutException) { Engine.Log(e); }
+            st.Counts[c.Pattern] = st.Counts.GetValueOrDefault(c.Pattern) + n;
+        }
+    }
+
+    public static bool Confirmed(KitState st, KitManifest m) => m.Checks.Count > 0 && m.Checks.All(c => st.Counts.GetValueOrDefault(c.Pattern) >= c.Min);
+
+    public static int Runs(KitState st) => st.Counts.Count == 0 ? 0 : st.Counts.Values.Min();
+
+    // ---------- the fix in a release ----------
+
+    // Whether the latest releases hold every fix the kit carries: a pull request merged into the release's history, or a commit
+    // that is an ancestor of the release's tag (GitHub's compare across the fork network). Unknown repos never count.
+    public static async Task<bool> Released(HttpClient http, KitManifest m, string? apexTag, string? oursTag, CancellationToken ct = default)
+    {
+        if (m.ContainsFixes.Count == 0) return false;
+        foreach (var f in m.ContainsFixes)
+        {
+            var tag = f.Repo.Equals(Releases.Apex, StringComparison.OrdinalIgnoreCase) ? apexTag : f.Repo.Equals(Releases.Modernization, StringComparison.OrdinalIgnoreCase) ? oursTag : null;
+            if (tag is null) return false;
+            var sha = f.Sha;
+            if (f.Pr is { } pr)
+            {
+                var p = await Get(http, $"https://api.github.com/repos/{f.Repo}/pulls/{pr}", ct);
+                if (p?["merged_at"] is null) return false; // (JSON null reads as no node)
+                sha = p["merge_commit_sha"]?.GetValue<string>();
+            }
+            if (sha is null) return false;
+            var c = await Get(http, $"https://api.github.com/repos/{f.Repo}/compare/{Uri.EscapeDataString(tag)}...{sha}", ct);
+            if (c?["status"]?.GetValue<string>() is not ("behind" or "identical")) return false;
+        }
+        return true;
+    }
+
+    static async Task<JsonNode?> Get(HttpClient http, string url, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.UserAgent.ParseAdd("ApexLauncher");
+        req.Headers.Accept.ParseAdd("application/vnd.github+json");
+        using var r = await http.SendAsync(req, ct).ConfigureAwait(false);
+        return r.IsSuccessStatusCode ? JsonNode.Parse(await r.Content.ReadAsStringAsync(ct).ConfigureAwait(false)) : null;
+    }
+
+    // what the relay posts on the report's issue: the player's answer or the counters, never log content
+    public static JsonObject Feedback(KitState st, KitManifest m, string source, string answer, string edition, string? apexVersion) => new()
+    {
+        ["kitId"] = st.KitId, ["source"] = source, ["answer"] = answer, ["note"] = st.Note ?? "",
+        ["logChecks"] = new JsonArray([.. m.Checks.Select(c => (JsonNode)new JsonObject { ["pattern"] = c.Pattern, ["count"] = st.Counts.GetValueOrDefault(c.Pattern) })]),
+        ["gameEdition"] = edition, ["apexVersion"] = apexVersion ?? "",
+    };
+}
+
+// a refusal the player reads (English, translated with its argument)
+public sealed class KitException(string message, string arg = "") : Exception(message)
+{
+    public string Arg { get; } = arg;
+}
+
+// RFC 8032 Ed25519 verification (no signing), over System.Numerics.BigInteger: one manifest a time, so speed does not matter
+public static class Ed25519
+{
+    static readonly BigInteger P = BigInteger.Pow(2, 255) - 19;
+    static readonly BigInteger L = BigInteger.Pow(2, 252) + BigInteger.Parse("27742317777372353535851937790883648493");
+    static readonly BigInteger D = M(-121665 * Inv(121666));
+    static readonly BigInteger I = BigInteger.ModPow(2, (P - 1) / 4, P);
+    static readonly (BigInteger X, BigInteger Y, BigInteger Z, BigInteger T) B = Base();
+
+    static BigInteger M(BigInteger x) => (x % P + P) % P;
+    static BigInteger Inv(BigInteger x) => BigInteger.ModPow(M(x), P - 2, P);
+    static BigInteger Le(ReadOnlySpan<byte> b) => new(b, isUnsigned: true, isBigEndian: false);
+
+    static (BigInteger, BigInteger, BigInteger, BigInteger) Base()
+    {
+        var y = M(4 * Inv(5));
+        return (Recover(y, 0)!.Value, y, 1, M(Recover(y, 0)!.Value * y));
+    }
+
+    static BigInteger? Recover(BigInteger y, int sign)
+    {
+        if (y >= P) return null;
+        var x2 = M((y * y - 1) * Inv(D * y * y + 1));
+        if (x2 == 0) return sign == 0 ? 0 : null;
+        var x = BigInteger.ModPow(x2, (P + 3) / 8, P);
+        if (M(x * x - x2) != 0) x = M(x * I);
+        if (M(x * x - x2) != 0) return null;
+        if ((int)(x & 1) != sign) x = P - x;
+        return x;
+    }
+
+    static (BigInteger, BigInteger, BigInteger, BigInteger)? Decode(ReadOnlySpan<byte> b)
+    {
+        if (b.Length != 32) return null;
+        var y = Le(b);
+        var sign = (int)(y >> 255) & 1;
+        y &= (BigInteger.One << 255) - 1;
+        return Recover(y, sign) is { } x ? (x, y, 1, M(x * y)) : null;
+    }
+
+    static (BigInteger X, BigInteger Y, BigInteger Z, BigInteger T) Add((BigInteger X, BigInteger Y, BigInteger Z, BigInteger T) p, (BigInteger X, BigInteger Y, BigInteger Z, BigInteger T) q)
+    {
+        var a = M((p.Y - p.X) * (q.Y - q.X));
+        var b = M((p.Y + p.X) * (q.Y + q.X));
+        var c = M(2 * p.T * q.T * D);
+        var d = M(2 * p.Z * q.Z);
+        var (e, f, g, h) = (M(b - a), M(d - c), M(d + c), M(b + a));
+        return (M(e * f), M(g * h), M(f * g), M(e * h));
+    }
+
+    static (BigInteger X, BigInteger Y, BigInteger Z, BigInteger T) Mul(BigInteger s, (BigInteger X, BigInteger Y, BigInteger Z, BigInteger T) p)
+    {
+        (BigInteger, BigInteger, BigInteger, BigInteger) r = (0, 1, 1, 0);
+        while (s > 0)
+        {
+            if (!s.IsEven) r = Add(r, p);
+            p = Add(p, p);
+            s >>= 1;
+        }
+        return r;
+    }
+
+    static byte[] Encode((BigInteger X, BigInteger Y, BigInteger Z, BigInteger T) p)
+    {
+        var z = Inv(p.Z);
+        var (x, y) = (M(p.X * z), M(p.Y * z));
+        var b = new byte[32];
+        y.TryWriteBytes(b, out _, isUnsigned: true, isBigEndian: false);
+        b[31] |= (byte)((int)(x & 1) << 7);
+        return b;
+    }
+
+    // (signing: for the tests and the developers' own tools; the launcher only verifies)
+    public static (byte[] PublicKey, byte[] Signature) Sign(byte[] seed, byte[] message)
+    {
+        var h = SHA512.HashData(seed);
+        h[0] &= 248; h[31] &= 127; h[31] |= 64;
+        var a = Le(h.AsSpan(0, 32));
+        var pk = Encode(Mul(a, B));
+        var r = Le(SHA512.HashData([.. h.AsSpan(32), .. message])) % L;
+        var big = Encode(Mul(r, B));
+        var k = Le(SHA512.HashData([.. big, .. pk, .. message])) % L;
+        var s = new byte[32];
+        ((r + k * a) % L).TryWriteBytes(s, out _, isUnsigned: true, isBigEndian: false);
+        return (pk, [.. big, .. s]);
+    }
+
+    public static bool Verify(byte[] publicKey, byte[] message, byte[] signature)
+    {
+        if (publicKey.Length != 32 || signature.Length != 64) return false;
+        if (Decode(publicKey) is not { } a || Decode(signature.AsSpan(0, 32)) is not { } r) return false;
+        var s = Le(signature.AsSpan(32));
+        if (s >= L) return false;
+        var k = Le(SHA512.HashData([.. signature.AsSpan(0, 32), .. publicKey, .. message])) % L;
+        var left = Mul(s, B);
+        var right = Add(r, Mul(k, a));
+        return M(left.X * right.Z - right.X * left.Z) == 0 && M(left.Y * right.Z - right.Y * left.Z) == 0;
+    }
+}

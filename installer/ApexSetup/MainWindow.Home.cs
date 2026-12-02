@@ -47,10 +47,11 @@ public sealed partial class MainWindow
                 // (a crash offers its report; the save opens again from Continue, right below)
                 last.End == SessionEnd.Crash ? T("Send report") : T("Open this save again"), last.End == SessionEnd.Crash ? SendReport : async () => await PlayAsync(newest.Name),
                 () => { _settings.SessionDismissed = last.Started; _settings.Save(); }));
-        // a report a developer answered or fixed, once, until it is seen or closed
-        if (SentNow.FirstOrDefault(r => r.Unread && r.State is "answered" or "fixed") is { } news)
+        // a report a developer answered or fixed, or with a test fix ready, once, until it is seen or closed
+        if (SentNow.FirstOrDefault(r => r.Unread && (r.State is "answered" or "fixed" || r.Labels.Contains("fix-in-kit"))) is { } news)
             below.Children.Add(Banner(news.State == "fixed" ? InfoBarSeverity.Success : InfoBarSeverity.Informational,
-                news.State == "fixed" ? T("Your report was fixed") : T("A developer answered your report"), news.Title + (news.ReplyBy is { Length: > 0 } by ? " · " + by : ""),
+                news.State == "fixed" ? T("Your report was fixed") : news.Labels.Contains("fix-in-kit") && news.State != "answered" ? T("A test fix is ready for your report")
+                    : T("A developer answered your report"), news.Title + (news.ReplyBy is { Length: > 0 } by ? " · " + by : ""),
                 T("See"), OpenReports, () => { news.Unread = false; try { SentReports.Store(SentNow); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); } HealthBadgeNow(); }));
         if (saves.Count > 0) below.Children.Add(HomeSaves(saves.Take(4).ToList()));
         below.Children.Add(HomePictures());

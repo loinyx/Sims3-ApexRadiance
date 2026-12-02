@@ -53,7 +53,7 @@ or a PC without the WebView2 runtime, ends the send, keeps the zip and offers th
 
 | | |
 |---|---|
-| Availability | Released in 4.1.0; one page per check and ignored notices: Released in 4.1.1; Report a problem, Your reports and How reports work: Released in 4.3.0 |
+| Availability | Released in 4.1.0; one page per check and ignored notices: Released in 4.1.1; Report a problem, Your reports and How reports work: Released in 4.3.0; [test kits](test-kits.md): Released in 4.3.0 |
 | Default | Checked at start and before Play; safe fixes offered before Play (*Apply safe fixes without asking*, off) |
 | Menu | Health (a badge on the sidebar entry when something needs a look); the health card on [Home](home-and-play.md) |
 | Configuration | `settings.json` `IgnoredFindings`, `IgnoredConflicts`, `FixWithoutAsking`, `RelayUrl`; `sessions.json` |
@@ -130,6 +130,7 @@ None recorded.
 
 ## See also
 
+- [Test kits](test-kits.md): a report's test fix, installed and answered from Your reports
 - [installer/README.md](../../../installer/README.md#compatibility-fixes): the full list of compatibility fixes and
   suggestions
 - [Validation](../../validation/installer.md)

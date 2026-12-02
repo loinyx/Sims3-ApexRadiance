@@ -317,6 +317,7 @@ public sealed partial class MainWindow
         App.Event("Play", $"session {id} ended: {info.End}, exit code 0x{info.ExitCode:X8}, played {(int)info.Played.TotalHours}:{info.Played:mm\\:ss}, memory peak {info.PeakBytes >> 20} MB");
         // (kept for Health's last sessions, and for Mods' "new since last play")
         try { SessionHistory.Add(info); ModViewPrefs.LastPlay = info.Started + info.Played; } catch (Exception e) { App.Log(e); }
+        KitSession(info.Started);
         _session = null;
         _running = Games.IsRunning();
         ExperienceAfter();

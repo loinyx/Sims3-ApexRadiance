@@ -1814,6 +1814,7 @@ ModConflictsTests.Run(Check);
 InstallTests.Run(Check);
 DesignTests.Run(Check);
 SendLogsTests.Run(Check);
+KitsTests.Run(Check);
 ModMergeTests.Run(Check);
 MergeDraftTests.Run(Check);
 ModKindsTests.Run(Check);

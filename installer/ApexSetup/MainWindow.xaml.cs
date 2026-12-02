@@ -1277,7 +1277,7 @@ public sealed partial class MainWindow : Window
         if (s.Layer == Layer.Bridge && Newer(Latest(Components.Bridge), s.Installed(Components.Bridge) ?? "")) l.Add(Components.Bridge);
         if (s.Layer == Layer.Dxvk && s.Installed(Components.Dxvk) is { } d && Newer(Latest(Components.Dxvk), d)) l.Add(Components.Dxvk);
         foreach (var c in new[] { Components.S3ss, Components.Modernization, Components.MonoPatcher, Components.RestartHost })
-            if (Known(c) is { Length: > 0 } v && Newer(Latest(c), v)) l.Add(c);
+            if (Known(c) is { Length: > 0 } v && Newer(Latest(c), v) && !(c == Components.Modernization && KitHolds(apex: false))) l.Add(c);
         return l;
     }
 
@@ -1899,7 +1899,8 @@ public sealed partial class MainWindow : Window
         if (_state is not { } s || _game is not { } g) return;
         SetDefaults();
         var latest = Latest(Components.Apex) ?? "";
-        ApexDesc.Text = TestBuildNow() ? T("Test build {0}: kept as it is.", s.ApexVersion!)
+        ApexDesc.Text = KitHolds(apex: true) ? T("Test fix for report #{0}: updates wait until it is removed.", _kit!.Report)
+            : TestBuildNow() ? T("Test build {0}: kept as it is.", s.ApexVersion!)
             : s.ApexVersion is null ? T("Installs {0} into Game\\Bin.", latest)
             : s.ApexVersion == "?" ? T("Replaces the installed copy with {0}. Your settings are kept.", latest)
             : Newer(latest, s.ApexVersion) ? T("Updates {0} to {1}. Your settings are kept.", s.ApexVersion, latest)
@@ -1966,7 +1967,7 @@ public sealed partial class MainWindow : Window
         UpdateFooter();
     }
 
-    bool TestBuildNow() => _game is { } g && _state is { } s && Verify.TestBuild(g, s, _latest.GetValueOrDefault(Repo[Components.Apex]));
+    bool TestBuildNow() => KitHolds(apex: true) || _game is { } g && _state is { } s && Verify.TestBuild(g, s, _latest.GetValueOrDefault(Repo[Components.Apex]));
 
     // what Apply does to a component, under its name: kept, installed, updated or removed
     (string, string) StateLine(string c, bool on, bool present, bool wrong)

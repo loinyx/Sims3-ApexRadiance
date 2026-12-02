@@ -119,6 +119,13 @@ public sealed class RelayClient(HttpClient http, string baseUrl)
         return Fail<bool>(c, j) ?? new(true);
     });
 
+    // a test kit's answer for one of the player's own reports: the relay comments on the issue and sets kit-works or kit-fails
+    public Task<RelayResult<bool>> KitFeedback(string token, int report, JsonObject body, CancellationToken ct = default) => Guard(async () =>
+    {
+        var (c, j) = await Call(http, Req(HttpMethod.Post, $"/me/reports/{report}/feedback", body, token), ct);
+        return Fail<bool>(c, j) ?? new(true);
+    });
+
     public static string Sha256(string file)
     {
         using var f = File.OpenRead(file);

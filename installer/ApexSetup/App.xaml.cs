@@ -129,6 +129,12 @@ public partial class App : Application
             Environment.Exit(code);
             return;
         }
+        // and of a test kit's install or removal
+        if (MainWindow.KitElevated(maintain, screen, argv) is { } kit)
+        {
+            Environment.Exit(kit);
+            return;
+        }
         var uninstall = argv.Contains(LauncherInstall.UninstallArg);
         // (a test or a dry run never installs: APEX_LAUNCHER_PORTABLE=1 runs the exe where it is)
         var portable = Environment.GetEnvironmentVariable(LauncherInstall.PortableVar) == "1" || Environment.GetEnvironmentVariable("APEX_SETUP_DRY_RUN") == "1";

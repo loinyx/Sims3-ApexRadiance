@@ -1,0 +1,148 @@
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json.Nodes;
+using ApexSetup;
+
+// Test kits: the signature (RFC 8032 vectors), the manifest, the path rules, the release listing and a whole install and removal.
+static class KitsTests
+{
+    static byte[] Hex(string h) => Convert.FromHexString(h);
+
+    public static void Run(Action<bool, string> check)
+    {
+        // RFC 8032, 7.1, tests 1 and 2
+        var (pk1, sig1) = Ed25519.Sign(Hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"), []);
+        check(Convert.ToHexString(pk1).ToLowerInvariant() == "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a", "kits: Ed25519 public key of RFC 8032 test 1");
+        check(Convert.ToHexString(sig1).ToLowerInvariant() == "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b", "kits: Ed25519 signature of RFC 8032 test 1");
+        check(Ed25519.Verify(Hex("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"), [0x72],
+            Hex("92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00")), "kits: Ed25519 verifies RFC 8032 test 2");
+        check(!Ed25519.Verify(pk1, [1], sig1), "kits: a changed message fails the signature");
+        var bad = (byte[])sig1.Clone(); bad[40] ^= 1;
+        check(!Ed25519.Verify(pk1, [], bad), "kits: a changed signature fails");
+
+        check(Kits.Inside(@"C:\G\Bin", "ApexRadiance.asi") == @"C:\G\Bin\ApexRadiance.asi" && Kits.Inside(@"C:\G\Bin", @"sub\a.dll") is not null, "kits: a plain path stays inside its folder");
+        check(new[] { @"..\x.dll", @"a\..\..\x", @"C:\Windows\x.dll", @"\x.dll", "c:x", "a//b", "" }.All(p => Kits.Inside(@"C:\G\Bin", p) is null), "kits: rooted, drive and .. paths are refused");
+
+        var list = JsonNode.Parse("""
+            [{"tag_name":"kit-812-9","draft":false,"assets":[{"name":"manifest.json","browser_download_url":"u1"},{"name":"manifest.json.sig","browser_download_url":"u2"},{"name":"kit.zip","browser_download_url":"u3"}]},
+             {"tag_name":"kit-812-10","draft":false,"assets":[{"name":"manifest.json","browser_download_url":"u1"},{"name":"manifest.json.sig","browser_download_url":"u2"},{"name":"kit.zip","browser_download_url":"u3"}]},
+             {"tag_name":"kit-812-11","draft":true,"assets":[]},
+             {"tag_name":"kit-900-1","draft":false,"assets":[{"name":"kit.zip","browser_download_url":"u3"}]},
+             {"tag_name":"kit-77-1","draft":false,"assets":[{"name":"manifest.json","browser_download_url":"u1"},{"name":"manifest.json.sig","browser_download_url":"u2"},{"name":"kit.zip","browser_download_url":"u3"}]},
+             {"tag_name":"v1.2.0","draft":false,"assets":[]}]
+            """)!.AsArray();
+        var picked = Kits.Pick(list, [812, 900]).GroupBy(k => k.Report).Select(g => g.MaxBy(k => k.Rev)!).ToList();
+        check(picked.Count == 1 && picked[0].Tag == "kit-812-10", "kits: rev 10 beats rev 9 (as numbers), drafts, other reports and kits missing files are left out");
+        check(Kits.ReportsOf([new SentReport { IssueUrl = "https://github.com/rodneypantonial/sims3-modernization/issues/812" }, new SentReport { IssueUrl = "https://github.com/loinyx/Sims3-ApexRadiance/issues/5" }]).SequenceEqual([812]),
+            "kits: only issues of the kits' repo are the player's report numbers");
+        check(Kits.EditionId(new Game("r", "b", "TS3W.exe", Edition.Steam, "1.67.2")) == "steam-1.67" && Kits.EditionId(new Game("r", "b", "TS3W.exe", Edition.EA, "1.69.47")) == "ea-1.69", "kits: edition ids");
+
+        Install(check);
+    }
+
+    static void Install(Action<bool, string> check)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "KitsTest-" + Guid.NewGuid().ToString("N")[..8]);
+        var keepData = Paths.LocalAppData;
+        var keepRunning = Games.IsRunning;
+        try
+        {
+            Paths.LocalAppData = Path.Combine(root, "local");
+            Games.IsRunning = () => false;
+            var bin = Path.Combine(root, "Game", "Bin");
+            var docs = Path.Combine(root, "Docs");
+            Directory.CreateDirectory(bin);
+            Directory.CreateDirectory(Scan.Packages(docs));
+            File.WriteAllText(Path.Combine(bin, "ApexRadiance.asi"), "release asi");
+            var g = new Game(root, bin, "TS3W.exe", Edition.Steam, "1.67.2");
+            var s = new State("4.2.3", Layer.Native, "wininet.dll", false, false, false, false, false, false, false, new Manifest());
+
+            // the kit's folder as the download leaves it
+            var seed = new byte[32]; seed[0] = 7;
+            var dir = Kits.DirOf("kit-812-2");
+            Directory.CreateDirectory(dir);
+            var asi = Encoding.UTF8.GetBytes("kit asi");
+            var pkg = Encoding.UTF8.GetBytes("kit package");
+            using (var z = ZipFile.Open(Path.Combine(dir, "kit.zip"), ZipArchiveMode.Create))
+            {
+                using (var e = z.CreateEntry("ApexRadiance.asi").Open()) e.Write(asi);
+                using (var e = z.CreateEntry("ts3fixes.package").Open()) e.Write(pkg);
+            }
+            string Sha(byte[] b) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(b));
+            string Manifest(string expires, string asiPath = "ApexRadiance.asi") => $$$"""
+                {"schema":1,"kitId":"kit-812-2","report":812,"title":"Speed keys","created":"2026-12-03T06:00:00Z","expires":"{{{expires}}}",
+                 "game":{"editions":["steam-1.67","ea-1.69"]},"apex":{"baseRelease":"4.2.3","repo":"rodneypantonial/Sims3-ApexRadiance","sha":"d149","pr":"loinyx/Sims3-ApexRadiance#183"},
+                 "ours":{"repo":"rodneypantonial/sims3-modernization","sha":"abc"},
+                 "files":[{"path":"{{{asiPath}}}","target":"bin","sha256":"{{{Sha(asi)}}}","size":{{{asi.Length}}}},{"path":"ts3fixes.package","target":"mods","sha256":"{{{Sha(pkg)}}}","size":{{{pkg.Length}}}}],
+                 "containsFixes":[{"repo":"loinyx/Sims3-ApexRadiance","pr":183,"sha":"d149"}],
+                 "confirm":{"logChecks":[{"file":"ApexRadiance_LOG.txt","pattern":"asked for editInGameMode","min":2,"meaning":"guard ran"}]}}
+                """;
+            void Write(string json, byte[]? key = null)
+            {
+                var bytes = Encoding.UTF8.GetBytes(json);
+                File.WriteAllBytes(Path.Combine(dir, "manifest.json"), bytes);
+                File.WriteAllText(Path.Combine(dir, "manifest.json.sig"), Convert.ToBase64String(Ed25519.Sign(key ?? seed, bytes).Signature));
+            }
+            var key = Convert.ToBase64String(Ed25519.Sign(seed, []).PublicKey);
+            string? Refused(Action a) { try { a(); return null; } catch (KitException e) { return e.Message; } }
+
+            Write(Manifest("2026-12-31T00:00:00Z"), new byte[32]);
+            check(Refused(() => Kits.Open(dir, [key])) == "This test fix is not signed by the developers.", "kits: a manifest signed by another key is refused");
+            Write(Manifest("2026-12-31T00:00:00Z"));
+            var m = Kits.Open(dir, [key]);
+            check(m.KitId == "kit-812-2" && m.Files.Count == 2 && m.Checks[0].Min == 2 && m.Apex?.BaseRelease == "4.2.3", "kits: a signed manifest is read whole");
+            check(Kits.Problem(m, g, s, docs, new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc)) == "This test fix has expired.", "kits: an expired kit is refused");
+            check(Kits.Problem(m, g, s with { ApexVersion = "4.3.0" }, docs, new DateTime(2026, 12, 4)) == "This test fix needs Apex Radiance {0}.", "kits: another Apex Radiance release is refused");
+            check(Kits.Problem(m, new Game(root, bin, "TS3.exe", Edition.Other, "1.69.43 (Origin)"), s, docs, new DateTime(2026, 12, 4)) is not null, "kits: another edition of the game is refused");
+
+            var now = new DateTime(2026, 12, 4, 10, 0, 0, DateTimeKind.Utc);
+            var st = Kits.Install(dir, g, s, docs, now, [key]);
+            var pkgDest = Path.Combine(Scan.Packages(docs), "ts3fixes.package");
+            check(File.ReadAllText(Path.Combine(bin, "ApexRadiance.asi")) == "kit asi" && File.Exists(pkgDest) && Kits.Active()?.Phase == "installed" && st.HoldsApex && st.HoldsOurs,
+                "kits: install copies the files and records the kit");
+
+            // the log checks: two sessions, one match each
+            var apexDir = Scan.ApexDir(docs);
+            Directory.CreateDirectory(apexDir);
+            var log = Path.Combine(apexDir, "ApexRadiance_LOG.txt");
+            File.WriteAllText(log, "The scripts asked for editInGameMode\n");
+            Kits.Count(st, m, docs, DateTime.UtcNow.AddMinutes(-5));
+            check(!Kits.Confirmed(st, m) && Kits.Runs(st) == 1, "kits: one match of two is not confirmed yet");
+            Kits.Count(st, m, docs, DateTime.UtcNow.AddMinutes(-5));
+            check(Kits.Confirmed(st, m), "kits: the counters confirm once every check reaches its minimum");
+            Kits.Count(st, m, docs, DateTime.UtcNow.AddHours(1));
+            check(Kits.Runs(st) == 2, "kits: a log the session did not write is not counted");
+            var fb = Kits.Feedback(st, m, "counters", "works", "steam-1.67", "4.2.3");
+            check(fb["logChecks"]![0]!["count"]!.GetValue<int>() == 2 && fb["kitId"]!.GetValue<string>() == "kit-812-2", "kits: the feedback carries counts, never log text");
+
+            Kits.Remove(Kits.Active()!);
+            check(File.ReadAllText(Path.Combine(bin, "ApexRadiance.asi")) == "release asi" && !File.Exists(pkgDest) && Kits.Active() is null && !Directory.Exists(dir),
+                "kits: removal puts back the replaced file, deletes the new one and forgets the kit");
+
+            // a kit that cannot be copied whole leaves the game as it was
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(bin, "ApexRadiance.asi"), "release asi");
+            using (var z = ZipFile.Open(Path.Combine(dir, "kit.zip"), ZipArchiveMode.Create))
+            {
+                using (var e = z.CreateEntry("ApexRadiance.asi").Open()) e.Write(asi);
+                using (var e = z.CreateEntry("ts3fixes.package").Open()) e.Write(pkg);
+            }
+            Write(Manifest("2026-12-31T00:00:00Z"));
+            File.WriteAllText(pkgDest, "player's own");
+            using (new FileStream(pkgDest, FileMode.Open, FileAccess.Read, FileShare.Read))
+                check(Refused(() => Kits.Install(dir, g, s, docs, now, [key])) == "The test fix could not be copied into the game. Nothing was changed.", "kits: a file in use stops the install");
+            check(File.ReadAllText(Path.Combine(bin, "ApexRadiance.asi")) == "release asi" && File.ReadAllText(pkgDest) == "player's own" && Kits.Active() is null,
+                "kits: a stopped install puts every file back");
+
+            Games.IsRunning = () => true;
+            Directory.CreateDirectory(dir);
+            check(Refused(() => Kits.Install(dir, g, s, docs, now, [key])) == "Close the game first", "kits: nothing is installed while the game runs");
+        }
+        finally
+        {
+            Paths.LocalAppData = keepData;
+            Games.IsRunning = keepRunning;
+            try { Directory.Delete(root, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+}
