@@ -268,7 +268,7 @@ public sealed partial class MainWindow
         var ups = WelcomeUpdates();
         var update = ups.Count > 0 && _settings.InstallUpdatesOnPlay;
         var blocked = _healthState == HealthState.Blocked;
-        var play = new Button { Height = 56, Padding = new Thickness(22, 0, 28, 0), CornerRadius = new CornerRadius(8), IsEnabled = !_busy && !Maintenance };
+        var play = new Button { Height = 56, Padding = new Thickness(22, 0, 28, 0), CornerRadius = new CornerRadius(8), IsEnabled = !_busy && !Maintenance && !ToolBusy };
         if (!blocked) play.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         var pc = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
         pc.Children.Add(new LucideIcon { Solid = true, Kind = "play", Size = 14, VerticalAlignment = VerticalAlignment.Center, Follow = true, StrokeWidth = 1.75 });
