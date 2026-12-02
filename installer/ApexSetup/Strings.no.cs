@@ -2230,6 +2230,7 @@ public static partial class Strings
         ["Its own options"] = "Egne innstillinger",
         ["Wait until it finishes, then try again."] = "Vent til det er ferdig, og prøv igjen.",
         ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} filer er i bruk, så ingenting ble flyttet. Lukk det som bruker dem, og prøv igjen.",
+        ["A file is in use, so nothing was moved. Close what uses it and try again."] = "En fil er i bruk, så ingenting ble flyttet. Lukk det som bruker den, og prøv igjen.",
         ["Step {0} of {1}"] = "Trinn {0} av {1}",
         ["The one you pick counts where they overlap; the other still goes in for the rest."] = "Den du velger gjelder der de overlapper; den andre blir med for resten.",
         ["The one you pick counts where they overlap; the others still go in for the rest."] = "Den du velger gjelder der de overlapper; de andre blir med for resten.",

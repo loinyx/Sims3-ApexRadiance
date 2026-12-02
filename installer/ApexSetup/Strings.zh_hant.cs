@@ -2202,6 +2202,7 @@ public static partial class Strings
         ["Its own options"] = "自己的選項",
         ["Wait until it finishes, then try again."] = "請等它完成後再試。",
         ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} 個檔案正在使用，所以沒有移動任何內容。關閉使用它們的程式後再試。",
+        ["A file is in use, so nothing was moved. Close what uses it and try again."] = "有一個檔案正在使用，因此未移動任何內容。請關閉使用它的程式後再試一次。",
         ["Step {0} of {1}"] = "第 {0} 步，共 {1} 步",
         ["The one you pick counts where they overlap; the other still goes in for the rest."] = "重疊處以你選的為準；另一個的其餘部分照樣合併。",
         ["The one you pick counts where they overlap; the others still go in for the rest."] = "重疊處以你選的為準；其他模組的其餘部分照樣合併。",

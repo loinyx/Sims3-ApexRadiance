@@ -2249,6 +2249,7 @@ public static partial class Strings
         ["Its own options"] = "Opções próprias",
         ["Wait until it finishes, then try again."] = "Espere terminar e tente de novo.",
         ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} arquivos estão em uso, então nada foi movido. Feche o que os usa e tente de novo.",
+        ["A file is in use, so nothing was moved. Close what uses it and try again."] = "Um arquivo está em uso, então nada foi movido. Feche o que o usa e tente de novo.",
         ["Step {0} of {1}"] = "Passo {0} de {1}",
         ["The one you pick counts where they overlap; the other still goes in for the rest."] = "O que você escolher vale onde eles se sobrepõem; o outro entra com o resto.",
         ["The one you pick counts where they overlap; the others still go in for the rest."] = "O que você escolher vale onde eles se sobrepõem; os outros entram com o resto.",

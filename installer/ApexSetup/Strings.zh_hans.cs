@@ -2221,6 +2221,7 @@ public static partial class Strings
         ["Its own options"] = "自己的选项",
         ["Wait until it finishes, then try again."] = "请等它完成后再试。",
         ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} 个文件正在使用，所以没有移动任何内容。关闭使用它们的程序后再试。",
+        ["A file is in use, so nothing was moved. Close what uses it and try again."] = "有一个文件正在使用，因此未移动任何内容。请关闭使用它的程序后重试。",
         ["Step {0} of {1}"] = "第 {0} 步，共 {1} 步",
         ["The one you pick counts where they overlap; the other still goes in for the rest."] = "重叠处以你选的为准；另一个的其余部分照样合并。",
         ["The one you pick counts where they overlap; the others still go in for the rest."] = "重叠处以你选的为准；其他模组的其余部分照样合并。",

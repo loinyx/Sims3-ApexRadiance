@@ -2222,6 +2222,7 @@ public static partial class Strings
         ["Its own options"] = "Свои параметры",
         ["Wait until it finishes, then try again."] = "Дождитесь окончания и попробуйте снова.",
         ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "Используется файлов: {0}, поэтому ничего не перемещено. Закройте то, что их использует, и попробуйте снова.",
+        ["A file is in use, so nothing was moved. Close what uses it and try again."] = "Файл используется, поэтому ничего не перемещено. Закройте то, что его использует, и попробуйте ещё раз.",
         ["Step {0} of {1}"] = "Шаг {0} из {1}",
         ["The one you pick counts where they overlap; the other still goes in for the rest."] = "Выбранный действует там, где они пересекаются; другой входит в остальном.",
         ["The one you pick counts where they overlap; the others still go in for the rest."] = "Выбранный действует там, где они пересекаются; остальные входят в остальном.",

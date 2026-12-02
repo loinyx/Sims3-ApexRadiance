@@ -2232,6 +2232,7 @@ public static partial class Strings
         ["Its own options"] = "Egna inställningar",
         ["Wait until it finishes, then try again."] = "Vänta tills det är klart och försök igen.",
         ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} filer används, så inget flyttades. Stäng det som använder dem och försök igen.",
+        ["A file is in use, so nothing was moved. Close what uses it and try again."] = "En fil används, så inget flyttades. Stäng det som använder den och försök igen.",
         ["Step {0} of {1}"] = "Steg {0} av {1}",
         ["The one you pick counts where they overlap; the other still goes in for the rest."] = "Den du väljer gäller där de överlappar; den andra kommer med för resten.",
         ["The one you pick counts where they overlap; the others still go in for the rest."] = "Den du väljer gäller där de överlappar; de andra kommer med för resten.",

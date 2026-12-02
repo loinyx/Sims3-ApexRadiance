@@ -2235,6 +2235,7 @@ public static partial class Strings
         ["Its own options"] = "Δικές της επιλογές",
         ["Wait until it finishes, then try again."] = "Περιμένετε να τελειώσει και δοκιμάστε ξανά.",
         ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} αρχεία είναι σε χρήση, οπότε δεν μετακινήθηκε τίποτα. Κλείστε ό,τι τα χρησιμοποιεί και δοκιμάστε ξανά.",
+        ["A file is in use, so nothing was moved. Close what uses it and try again."] = "Ένα αρχείο χρησιμοποιείται, οπότε δεν μετακινήθηκε τίποτα. Κλείστε ό,τι το χρησιμοποιεί και δοκιμάστε ξανά.",
         ["Step {0} of {1}"] = "Βήμα {0} από {1}",
         ["The one you pick counts where they overlap; the other still goes in for the rest."] = "Αυτό που επιλέγετε ισχύει όπου επικαλύπτονται· το άλλο μπαίνει για τα υπόλοιπα.",
         ["The one you pick counts where they overlap; the others still go in for the rest."] = "Αυτό που επιλέγετε ισχύει όπου επικαλύπτονται· τα άλλα μπαίνουν για τα υπόλοιπα.",

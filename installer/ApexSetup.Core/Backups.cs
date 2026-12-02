@@ -220,7 +220,8 @@ public static class Backups
         {
             foreach (var n in moved) MoveTree(Path.Combine(there, n), Path.Combine(from, n));
             try { if (made && !Directory.EnumerateFileSystemEntries(there).Any()) Directory.Delete(there); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
-            throw new SetupException("{0} files are in use, so nothing was moved. Close what uses them and try again.", left.Count.ToString());
+            throw left.Count == 1 ? new SetupException("A file is in use, so nothing was moved. Close what uses it and try again.")
+                : new SetupException("{0} files are in use, so nothing was moved. Close what uses them and try again.", left.Count.ToString());
         }
         var s = LauncherSettings.Load();
         s.BackupsDir = there.Equals(Path.GetFullPath(DefaultRoot), StringComparison.OrdinalIgnoreCase) ? null : there;

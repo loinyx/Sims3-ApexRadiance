@@ -2226,6 +2226,7 @@ public static partial class Strings
         ["Its own options"] = "独自のオプション",
         ["Wait until it finishes, then try again."] = "終わるまで待ってから、もう一度お試しください。",
         ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} 個のファイルが使用中のため、何も移動しませんでした。使っているものを閉じて、もう一度お試しください。",
+        ["A file is in use, so nothing was moved. Close what uses it and try again."] = "ファイルが使用中のため、何も移動されませんでした。使用しているものを閉じてもう一度お試しください。",
         ["Step {0} of {1}"] = "ステップ {0}/{1}",
         ["The one you pick counts where they overlap; the other still goes in for the rest."] = "重なる部分では選んだ Mod が有効になり、もう一方も残りの部分は含まれます。",
         ["The one you pick counts where they overlap; the others still go in for the rest."] = "重なる部分では選んだ Mod が有効になり、ほかの Mod も残りの部分は含まれます。",
