@@ -1833,10 +1833,13 @@ void ReportCaptureCard() {
         ApexUi::CardDivider();
         const bool available = LightingCapturesAvailable();
         const bool busy = CaptureBusy();
+        float column = 0.0f; // the widest button: every row gets this column, so the descriptions wrap at one edge
+        for (const char* b : {"Record##Rec", "Stop##Rec", "Save##Snapshot", "Point##Probe", "Compare##Compare"}) column = std::max(column, ApexUi::ButtonWidth(I18n::Tr(b), true));
         const auto row = [&](const char* label, const std::string& description, const char* button, IconId icon, ApexUi::ButtonKind kind, bool enabled,
                              bool translated) {
             if (translated) ApexUi::SetNextRowUntranslated();
-            if (!ApexUi::BeginControlRow(label, description.c_str(), ApexUi::ButtonWidth(I18n::Tr(button), true))) return false;
+            if (!ApexUi::BeginControlRow(label, description.c_str(), column)) return false;
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + column - ApexUi::ButtonWidth(I18n::Tr(button), true)); // right-aligned in the column
             ImGui::BeginDisabled(!enabled);
             const bool clicked = ApexUi::IconTextButton(button, icon, nullptr, kind);
             ImGui::EndDisabled();
@@ -1848,7 +1851,7 @@ void ReportCaptureCard() {
             const std::string description = Recorder::Settling() ? I18n::Tr("Saving in a few seconds. Stop saves it now")
                                                                  : I18n::Tr("Make it happen now. Recording stops after a minute");
             if (row(label.c_str(), description, "Stop##Rec", IconId::Activity, ApexUi::ButtonKind::Primary, true, true)) Recorder::RequestToggle();
-        } else if (row("Recording", I18n::Trf("For light that flickers, jumps or changes while you play. It records what the lighting does for up to a minute; it is not a video. Key: {}",
+        } else if (row("Recording", I18n::Trf("For something that goes wrong while you play: flicker, stutters, lights or effects that jump or change. It records the log, the frame times and what the lighting and effects do for up to a minute; it is not a video. Key: {}",
                                               CaptureKey(Hotkeys::Action::Recorder)),
                        "Record##Rec", IconId::Activity, ApexUi::ButtonKind::Secondary, available && !busy, false)) {
             Recorder::RequestToggle();
@@ -1859,7 +1862,7 @@ void ReportCaptureCard() {
                                                CaptureKey(Hotkeys::Action::Diagnostics)),
                 "Save##Snapshot", IconId::Lightbulb, ApexUi::ButtonKind::Secondary, available && !busy, false))
             LightDiag::RequestDump();
-        if (row("Light capture", I18n::Trf("For one object or wall that looks wrong. Click Point, then click it in the game. Key: {}", CaptureKey(Hotkeys::Action::Probe)),
+        if (row("Light capture", I18n::Trf("For one object or surface that looks wrong, such as a dark wall, a strange texture or a glitch. Click Point, then click it in the game. Key: {}", CaptureKey(Hotkeys::Action::Probe)),
                 "Point##Probe", IconId::Crosshair, ApexUi::ButtonKind::Secondary, available && !busy, false)) {
             LightProbe::Aim(); // the menu closes and the next click (or the key) captures what is under the pointer
             Overlay::SetVisible(false);
@@ -1881,12 +1884,43 @@ void ReportCaptureCard() {
             ApexConfig::SetUi(ui);
             Captures::SetScreenshots(ui.captureScreenshot);
         }
+        {
+            // [ui] capture_video: a Recording also keeps a small video of the screen (ApexCapture::StartReportVideo)
+            const char* why = ApexCapture::Recording() ? nullptr : ApexCapture::CannotRecordReport();
+            ImGui::BeginDisabled(why != nullptr && !ui.captureVideo);
+            if (ApexUi::SwitchRow("Record a video too", &ui.captureVideo,
+                                  why ? why : "A recording also keeps a video of the screen, without sound, at about 11 MB a minute", false))
+                ApexConfig::SetUi(ui);
+            ImGui::EndDisabled();
+        }
         // [ui] detailed_log: debug lines and each line's thread, for a problem the normal log does not explain
-        if (ApexUi::SwitchRow("Detailed log", &ui.detailedLog, "Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", false))
+        if (ApexUi::SwitchRow("Detailed log", &ui.detailedLog, "Adds more detail to the log, so your reports show more of what happened", true))
             ApexConfig::SetUi(ui);
     }
     ApexUi::EndCard();
     ImGui::PopID();
+}
+
+// "Today at 14:08", "Yesterday at 22:40", else the date in the menu language's order
+std::string ReportWhen(const std::string& date, const std::string& time) {
+    if (date.empty()) return {};
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    const std::string today = std::format("{:04}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay);
+    FILETIME ft;
+    SystemTimeToFileTime(&t, &ft);
+    ULARGE_INTEGER v{};
+    v.LowPart = ft.dwLowDateTime;
+    v.HighPart = ft.dwHighDateTime;
+    v.QuadPart -= 24ull * 3600ull * 10000000ull;
+    ft.dwLowDateTime = v.LowPart;
+    ft.dwHighDateTime = v.HighPart;
+    FileTimeToSystemTime(&ft, &t);
+    const std::string yesterday = std::format("{:04}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay);
+    const std::string hm = time.substr(0, 5);
+    if (date == today) return I18n::Trf("Today at {}", hm);
+    if (date == yesterday) return I18n::Trf("Yesterday at {}", hm);
+    return ApexUi::LocaleDate(date) + " " + hm;
 }
 
 // Saved reports: the ones kept on this PC, newest first
@@ -1899,12 +1933,31 @@ void ReportListCard() {
         uint64_t bytes = 0;
         for (const auto& e : g_report.list)
             if (e.folder != open) total++, bytes += e.bytes;
-        const std::string sub = total ? I18n::Trf("{} saved, {} in all; newest first", total, SizeText(bytes)) : std::string(I18n::Tr("None yet"));
-        ApexUi::CardHeader(IconId::Image, "Saved reports", sub.c_str(), nullptr, nullptr);
-        ApexUi::CardDivider();
+        const int maxMb = ApexConfig::GetUi().captureMaxMb;
+        const std::string status = !total     ? std::string(I18n::Tr("None yet"))
+                                   : maxMb > 0 ? I18n::Trf("{} saved, {} of {}; the oldest are removed first", total, SizeText(bytes), SizeText(static_cast<uint64_t>(maxMb) << 20))
+                                               : I18n::Trf("{} saved, {} in all; newest first", total, SizeText(bytes));
+        const bool allArmed = g_report.confirmDelete == "**" && GetTickCount64() - g_report.confirmAt < 4000;
+        const int hit = ApexUi::CardStatusHeader(IconId::FolderOpen, "Saved reports", status.c_str(), VioletTheme::kTextMuted, false,
+                                                 total ? (allArmed ? "Click again to delete all" : "Delete all") : nullptr, "Open folder", IconId::ExternalLink,
+                                                 ApexUi::ButtonKind::Secondary, true);
+        if (hit == 1) Captures::OpenFolder();
+        if (hit == 2 && !Captures::Saving() && !Recorder::Active() && !LightProbe::Busy()) {
+            if (allArmed) {
+                g_report.confirmDelete.clear();
+                Captures::DeleteAll();
+                g_report.scannedAt = 0;
+            } else {
+                g_report.confirmDelete = "**";
+                g_report.confirmAt = GetTickCount64();
+            }
+        }
+        if (total) ApexUi::CardDivider();
         static bool showAll = false;
         constexpr size_t kShown = 5;
         size_t shown = 0;
+        const float u = ApexUi::Unit(), gap = ImGui::GetStyle().ItemSpacing.x, icon = 30.0f * u;
+        const float column = (launcher ? ApexUi::ButtonWidth(I18n::Tr("Send"), true) + gap : 0.0f) + icon + gap + icon;
         for (const auto& e : g_report.list) {
             if (e.folder == open) continue;
             if (!showAll && !ApexUi::FilterActive() && shown >= kShown) break;
@@ -1912,14 +1965,10 @@ void ReportListCard() {
             ImGui::PushID(e.folder.c_str());
             const bool report = e.kind.rfind("Session", 0) == 0;
             const std::string kind = report ? CaptureCount(e.items) : std::string(I18n::Tr(e.kind == "Report" ? "Log and settings" : e.kind.c_str()));
-            const std::string label = e.date.empty() ? e.folder : ApexUi::LocaleDate(e.date) + " " + e.time.substr(0, 5);
+            const std::string label = e.date.empty() ? e.folder : ReportWhen(e.date, e.time);
             const std::string detail = kind + " \xC2\xB7 " + SizeText(e.bytes);
-            const float gap = ImGui::GetStyle().ItemSpacing.x;
-            const bool armed = g_report.confirmDelete == e.folder && GetTickCount64() - g_report.confirmAt < 4000;
-            const float w = (launcher ? ApexUi::ButtonWidth(I18n::Tr("Send"), true) + gap : 0.0f) + ApexUi::ButtonWidth(I18n::Tr("Open"), true) + gap +
-                            ApexUi::ButtonWidth(I18n::Tr(armed ? "Click again to delete" : "Delete"), true);
             ApexUi::SetNextRowUntranslated();
-            if (ApexUi::BeginControlRow(label.c_str(), detail.c_str(), w)) {
+            if (ApexUi::BeginControlRow(label.c_str(), detail.c_str(), column)) {
                 if (launcher) {
                     if (ApexUi::IconTextButton("Send", IconId::Send, "Opens Apex Launcher with this report ready to send")) {
                         g_report.sentFolder = e.folder;
@@ -1927,12 +1976,19 @@ void ReportListCard() {
                     }
                     ImGui::SameLine();
                 }
-                if (ApexUi::IconTextButton("Open", IconId::ExternalLink, "Shows this report's folder")) Captures::Open(e.folder);
+                if (ApexUi::IconButton("##Open", IconId::ExternalLink, "Shows this report's folder", false, 30.0f)) Captures::Open(e.folder);
                 ImGui::SameLine();
+                const bool armed = g_report.confirmDelete == e.folder && GetTickCount64() - g_report.confirmAt < 4000;
                 ImGui::BeginDisabled(Captures::Saving() || Recorder::Active() || LightProbe::Busy());
-                if (ConfirmDelete("Delete", e.folder, "Deletes this report for good")) {
-                    Captures::Delete(e.folder);
-                    g_report.scannedAt = 0;
+                if (ApexUi::IconButton("##Delete", IconId::Trash2, armed ? "Click again to delete" : "Deletes this report for good", armed, 30.0f)) {
+                    if (armed) {
+                        g_report.confirmDelete.clear();
+                        Captures::Delete(e.folder);
+                        g_report.scannedAt = 0;
+                    } else {
+                        g_report.confirmDelete = e.folder;
+                        g_report.confirmAt = GetTickCount64();
+                    }
                 }
                 ImGui::EndDisabled();
                 ApexUi::EndControlRow();
@@ -1943,10 +1999,6 @@ void ReportListCard() {
             const std::string more = showAll ? std::string(I18n::Tr("Show fewer")) : I18n::Trf("Show all ({})", total);
             if (ApexUi::TextButton(more.c_str())) showAll = !showAll;
         }
-        ApexUi::Gap(ApexUi::kSpace1);
-        if (ApexUi::IconTextButton("Open the captures folder", IconId::ExternalLink, "Opens Apex Radiance \xE2\x80\xBA Captures in your Documents folder"))
-            Captures::OpenFolder();
-        ApexUi::IconNote(IconId::Info, "Apex keeps your last 30 reports (up to 2 GB) and deletes older ones at game start");
     }
     ApexUi::EndCard();
     ImGui::PopID();

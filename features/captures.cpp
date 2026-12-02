@@ -827,6 +827,12 @@ void DrawMousePointerNv12(IDirect3DDevice9* dev, BYTE* nv12, UINT w, UINT h) { D
 
 void Prune() { PruneLater(); }
 
+void HoldWhileWriting(const std::filesystem::path& folder) {
+    std::lock_guard<std::mutex> lk(g_lock);
+    g_dumpJobs[folder]++;
+}
+void DoneWriting(const std::filesystem::path& folder, bool ok) { CompleteDump(folder, ok); }
+
 void WritePngAsync(const std::filesystem::path& folder, const std::filesystem::path& file, std::vector<BYTE> pixels, UINT w, UINT h, int channels) {
     if (pixels.size() < static_cast<size_t>(w) * h * channels || (channels != 1 && channels != 3)) return;
     { std::lock_guard<std::mutex> lk(g_lock); g_dumpJobs[folder]++; }

@@ -16,7 +16,7 @@ the game's own Screenshots folder.
 | Availability | Report a problem: Released in 2.5.0. Post-save title and description: Released in 2.5.5 (title optional); required title and Cancel that deletes the new capture: Released in 2.6.0. Filtered player screenshots: Released in 2.6.0. Light update trace in recordings: Released in 2.7.0. Screenshots to a folder the player chooses: Released in 2.15.1. One named session in the log, captures and crash report, the archived logs, Heartbeat and Detailed log: Released in 4.3.0. Send with Apex Launcher: Released in 4.3.0. The current report that fills itself, Saved reports, no title form: in 4.3.1 (not released) |
 | Default | Capture screenshots on (`[ui] capture_screenshot`); screenshot shortcut on, key `F8` (the game's own C is untouched), saved to the game's Screenshots folder, game UI hidden |
 | Menu | System > Report a problem. Settings > Menu > Screenshot capture. Settings > Shortcuts > Report a problem |
-| Configuration | `[ui] capture_screenshot`, `capture_max_mb`, `capture_max_folders`, `screenshot_folder`, `screenshot_custom_folder`, `screenshot_key`, `screenshot_hide_game_ui`, `recorder_key`, `probe_key`, `diagnostics_key` (see [ui.md](../ui.md#shortcuts)) |
+| Configuration | `[ui] capture_screenshot`, `capture_video`, `capture_max_mb`, `capture_max_folders`, `screenshot_folder`, `screenshot_custom_folder`, `screenshot_key`, `screenshot_hide_game_ui`, `recorder_key`, `probe_key`, `diagnostics_key` (see [ui.md](../ui.md#shortcuts)) |
 | Source | [`features/captures.h`](../../features/captures.h), [`features/captures.cpp`](../../features/captures.cpp), [`apex_gui.cpp`](../../apex_gui.cpp) (`ReportPage`, `ReportCard`, `ReportCaptureCard`, `ReportListCard`, `CaptureNote`, `ScreenshotCaptureCard`) |
 
 ## The problem
@@ -53,8 +53,8 @@ frame.
 | Card | Controls |
 |---|---|
 | Current report | Bug icon, *Current report*, the status ("Nothing captured yet. Your log and settings always go with it", or "N captures since HH:MM") and *Send report* on the right (*Save report* without Apex Launcher). Below, when there is something to show: the crash warning when the game crashed after the last saved report, the report's captures with check marks (the last 6, by the launcher's names) and *Clear report* (second click within 4 s: "Click again to clear") |
-| Capture the problem | Camera icon, "Pick the one that matches what you see. Each one goes into your report". Rows whose descriptions say when to use each one, with its key: *Recording* (Record; while it records the row shows the time and Stop; it is not a video), *Lighting snapshot* (Save), *Light capture* (Point: the menu closes and the next click, or the key, captures what is under the pointer), *Compare with the game* (Compare), then the switches "Include a screenshot" and "Detailed log" |
-| Saved reports | The reports kept on this PC, newest first (five, then "Show all"), each with Send (with Apex Launcher), Open and Delete (second click within 4 s); "Open the captures folder" and the cleanup note |
+| Capture the problem | Camera icon, "Pick the one that matches what you see. Each one goes into your report". Rows whose descriptions say when to use each one, with its key, their buttons in one right-aligned column so every description wraps at the same edge: *Recording* (Record; for anything that goes wrong while playing: flicker, stutters, lights or effects that jump; it records the log, the frame times and what the lighting and effects do; while it records the row shows the time and Stop), *Lighting snapshot* (Save), *Light capture* (Point: the menu closes and the next click, or the key, captures what is under the pointer), *Compare with the game* (Compare), then the switches "Include a screenshot", "Record a video too" (off by default; disabled with the reason when a video cannot be recorded) and "Detailed log" (on by default) |
+| Saved reports | Folder icon; the status gives the count and the space used against `capture_max_mb` ("20 saved, 1.5 GB of 2.0 GB; the oldest are removed first"); *Open folder* on the right and a *Delete all* link (second click within 4 s). The reports, newest first (five, then "Show all"), dated "Today at", "Yesterday at" or the date, each with Send (with Apex Launcher) and two icon buttons, Open and Delete (second click within 4 s, the icon lit while it waits) |
 
 Notes inside the current report: "Some files were not saved. Check free disk space" with *Retry saving*; "Apex Launcher did
 not open. Your report is saved" with *Open folder*; without the launcher, "Report saved in Captures › <folder>" with *Open
@@ -76,6 +76,13 @@ one-minute limit), ready to send, as Point does. After each capture a note says 
 Report a problem" (the first) or "Added. The report has N captures"; there is no form to fill in the game: the player
 says what happened in Apex Launcher.
 
+With "Record a video too" on (`[ui] capture_video`), a recording also keeps `Video.mp4` in its folder: 720p, 30 fps, no
+sound, about 1.5 Mbit/s (about 11 MB a minute, so a report stays small), recorded by the Capture page's video encoder
+(`ApexCapture::StartReportVideo`). The recording's folder is then made when it starts; the folder counts as saving until
+the video is finished (`Captures::HoldWhileWriting`), and a recording cancelled meanwhile leaves nothing. It is not
+recorded while a Capture video is already recording, without Windows' Media Feature Pack, or when the game is low on
+free memory.
+
 ### Capture folder limits
 
 Set in `ApexRadiance.toml` only; the menu has no control for them.
@@ -90,7 +97,8 @@ Set in `ApexRadiance.toml` only; the menu has no control for them.
 | Control | TOML (`[ui]`) | Default | Notes |
 |---|---|---|---|
 | Include a screenshot (Report page) | `capture_screenshot` | true | Adds `Screenshot.png` to every capture |
-| Detailed log (Report page) | `detailed_log` | false | Debug lines also go to the log, and every line names its thread. Applies at once |
+| Detailed log (Report page) | `detailed_log` | true | Debug lines also go to the log, and every line names its thread. Applies at once |
+| Record a video too (Report page) | `capture_video` | false | A recording also keeps Video.mp4 (720p, 30 fps, no sound, about 11 MB a minute) |
 | Save screenshots to | `screenshot_folder` | `game` | `game`: Documents > Electronic Arts > The Sims 3 > Screenshots; `apex`: the Apex Radiance folder > Screenshots; `custom`: the folder in `screenshot_custom_folder` (since 2.15.1) |
 | Screenshots folder | `screenshot_custom_folder` | empty | The folder chosen with *Another folder* (Windows' folder dialog; UTF-8 path). Choosing *Another folder* with none set opens the dialog first, and the choice applies once a folder is picked. When the folder cannot be created (a removed drive), the screenshot goes to the game's Screenshots folder with a note. Profiles carry the choice but never the path: a profile with *Another folder* applied where no folder was chosen saves to the game's folder |
 | Screenshot key | `screenshot_key` | `F8` | Custom only, not part of the presets; a saved bare letter or digit (e.g. `C`) falls back to the default with a log line |

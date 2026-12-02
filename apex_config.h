@@ -46,6 +46,7 @@ struct UiSettings {
     bool recommendS3SS = true; // the "Recommended: Sims3SettingsSetter" card while S3SS is not loaded ([ui] recommend_s3ss)
     bool startNote = true;     // the "Apex Radiance is ready, press <key>" note at every start ([ui] start_note)
     bool captureScreenshot = true; // the Report a problem captures also save Screenshot.png ([ui] capture_screenshot)
+    bool captureVideo = false;     // a Report a problem recording also saves Video.mp4 ([ui] capture_video)
     int captureMaxMb = 2048;    // Captures\ is pruned (oldest capture folders first) above this size ([ui] capture_max_mb; 0 = no size limit)
     int captureMaxFolders = 30; // ...and above this many capture folders ([ui] capture_max_folders; 0 = no count limit)
     bool welcomeDone = false;  // legacy welcome-tour flag, kept when reading and writing older configs
@@ -73,7 +74,7 @@ struct UiSettings {
     bool sidebarCollapsed = false; // the sidebar is the icon-only rail ([ui] sidebar_collapsed)
     std::string testBuildSeen; // acknowledged public test version ([ui] test_build_seen)
     bool roomToSaveAsked = false; // the one-time question "Keep Room to save on?" was answered ([ui] room_to_save_asked)
-    bool detailedLog = false; // the log also keeps debug lines and every line names its thread ([ui] detailed_log; Tools > Report a problem)
+    bool detailedLog = true; // (on by default since 4.3.1) the log also keeps debug lines and every line names its thread ([ui] detailed_log; Tools > Report a problem)
     bool restartHost = false; // start ts3wrap.exe, which offers a restart into the last save after a low-memory save and a normal quit ([ui] restart_host; no menu option)
     std::vector<std::string> oopPlugins; // 64-bit service DLLs ts3wrap.exe loads from its own folder ([oop] plugins: bare file names, none by default; no menu option)
     bool s3ssTexturesAsked = false; // the uncompressed textures question was answered; cleared when both options are off, so turning one on again asks again ([ui] s3ss_textures_asked)
