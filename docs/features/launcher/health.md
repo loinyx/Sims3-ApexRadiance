@@ -131,6 +131,7 @@ None recorded.
 ## See also
 
 - [Test kits](test-kits.md): a report's test fix, installed and answered from Your reports
+- [Bug reports](../bug-reports.md): the game's Report a problem page, whose Send starts the launcher with `--report <capture folder>` and opens Report a problem with that capture ticked
 - [installer/README.md](../../../installer/README.md#compatibility-fixes): the full list of compatibility fixes and
   suggestions
 - [Validation](../../validation/installer.md)

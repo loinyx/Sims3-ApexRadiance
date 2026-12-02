@@ -174,6 +174,7 @@ public partial class App : Application
             // (a second start with mod files, "Open with": the files are handed to the first one through the ops folder)
             if (!first)
             {
+                if (MainWindow.ReportIn(argv) is { Asked: true } report) MainWindow.HandReport(report.Capture);
                 if (MainWindow.ModFilesIn(argv) is { Count: > 0 } handed)
                     try { Directory.CreateDirectory(Paths.Ops); File.WriteAllLines(Path.Combine(Paths.Ops, $"open-{Guid.NewGuid():N}.txt"), handed); }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log(e); }
@@ -190,6 +191,7 @@ public partial class App : Application
         var w = new MainWindow();
         _window = w;
         w.OpenWhenReady(MainWindow.ModFilesIn(argv));
+        if (MainWindow.ReportIn(argv) is { Asked: true } asked) w.ReportWhenReady(asked.Capture);
         if (argv.Contains(LauncherInstall.TrayArg)) w.StartInTray();
         else w.Activate();
         if (uninstall) w.UninstallWhenShown();

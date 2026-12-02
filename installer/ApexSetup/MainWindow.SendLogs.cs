@@ -388,6 +388,51 @@ public sealed partial class MainWindow
         "Recording" => T("Recording"), "Light capture" => T("Light capture"), "Lighting snapshot" => T("Lighting snapshot"), "Session" => T("Capture session"), _ => T("Report"),
     };
 
+    // ---------- from the game's menu ----------
+
+    // Apex Radiance's Report a problem page starts the launcher with --report, and the capture's folder after it when the player
+    // pressed Send on one: the launcher opens Report a problem with that capture ticked (none given: the newest, as usual).
+    // A launcher already running gets it through Paths.Ops\report-*.txt, as files handed from a second start.
+    public const string ReportArg = "--report";
+
+    public static (bool Asked, string? Capture) ReportIn(IReadOnlyList<string> args)
+    {
+        var i = args.ToList().FindIndex(a => a.Equals(ReportArg, StringComparison.OrdinalIgnoreCase));
+        if (i < 0) return (false, null);
+        var next = i + 1 < args.Count && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[i + 1] : null;
+        return (true, next is { Length: > 0 } && Directory.Exists(next) ? next : null);
+    }
+
+    public static void HandReport(string? capture)
+    {
+        try { Directory.CreateDirectory(Paths.Ops); File.WriteAllText(Path.Combine(Paths.Ops, $"report-{Guid.NewGuid():N}.txt"), capture ?? ""); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
+    }
+
+    (bool Asked, string? Capture) _reportAsked;
+    public void ReportWhenReady(string? capture) => _reportAsked = (true, capture);
+
+    // the newest ask: the one given at start, else what a second start left
+    async Task ReportPending()
+    {
+        var (asked, capture) = _reportAsked;
+        _reportAsked = default;
+        try
+        {
+            if (Directory.Exists(Paths.Ops))
+                foreach (var f in Directory.EnumerateFiles(Paths.Ops, "report-*.txt").OrderBy(File.GetLastWriteTimeUtc))
+                {
+                    var c = File.ReadAllText(f).Trim();
+                    File.Delete(f);
+                    (asked, capture) = (true, c.Length > 0 && Directory.Exists(c) ? c : null);
+                }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
+        if (!asked || _game is null) return;
+        Show(HealthScreen);
+        await SendLogsDialog(null, capture is null ? null : new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.TrimEndingDirectorySeparator(Path.GetFullPath(capture)) });
+    }
+
     // (text, picked: the report as it was when How reports work was opened from it, brought back after the help)
     async Task SendLogsDialog(string? text = null, HashSet<string>? picked = null)
     {
@@ -398,7 +443,7 @@ public sealed partial class MainWindow
         var session = RelaySessionStore.Load();
         // (the newest captures of the last 3 days, up to 3 and 16 MB, start ticked)
         var ticked = new HashSet<GameCapture>();
-        if (picked is not null) ticked.UnionWith(captures.Where(c => picked.Contains(c.Dir)));
+        if (picked is not null) ticked.UnionWith(captures.Where(c => picked.Contains(Path.TrimEndingDirectorySeparator(Path.GetFullPath(c.Dir)))));
         else
             foreach (var c in captures.Take(3).Where(c => DateTime.Now - c.When < TimeSpan.FromDays(3)))
                 if (ticked.Sum(t => t.Size) + c.Size <= 16L * 1024 * 1024) ticked.Add(c);
