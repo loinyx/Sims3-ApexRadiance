@@ -8,6 +8,8 @@
 // edit-in-game mode (no household, time stopped, map icons hidden). Each call that asks for "editInGameMode" is pointed
 // at an answer of "no" instead, only when -apexDirect is on the command line, so Create a World's own edit-in-game start
 // keeps it. The calls are found by the push of the name before them, so every build takes the same path.
+// The scripts' CommandLine.FindSwitch reads the same store through a value lookup with the name given at run time; that
+// call answers no for editInGameMode too, or the scripts block every game speed change (edit_mode_guard.cpp).
 namespace EditModeGuard {
 
 // Init thread, once the game's code is decrypted (after the first Present). apexDirect: -apexDirect was on the line.

@@ -62,7 +62,11 @@ menus after the main menu has loaded.
    With `-apexDirect`, Apex Radiance renames `editInGameMode` in the process's command line before the game reads it
    (`apex_main.cpp`, from 4.1.6), which covers the reads at start-up, and from 4.2.2 points every call of the game that
    asks its "Services/Config" store for `editInGameMode` at an answer of no (`features/edit_mode_guard.h`: 5 calls on
-   Steam 1.67.2, 6 on EA 1.69.47, found by the push of the name, once the game's code is decrypted). Before 4.2.2 a world
+   Steam 1.67.2, 6 on EA 1.69.47, found by the push of the name, once the game's code is decrypted). The scripts ask
+   the same store through `CommandLine.FindSwitch`, whose native calls a value lookup with the name at run time (Steam
+   `0x00EC2756`); a yes there stops every speed change the player makes (`Gameflow.SetGameSpeed`), so the game clock
+   never moves. That call is also pointed at an answer of no, found before the native's `Scripting/GameHost/pSwitch` scope
+   (unverified on EA 1.69). Before 4.2.2 a world
    loaded from the main menu on EA 1.69 could still open in that mode (the world load, Steam `0x00C6D970`, calls
    `0x00C5FE40`, the only code that sets `WorldManager+0x1B4` to 2); a save opened directly takes another path. The
    launcher takes this path only when the installed Apex Radiance is 4.2.2 or later (`Launch.CanStartDirect`) and the
