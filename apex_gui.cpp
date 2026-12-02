@@ -1782,7 +1782,7 @@ void ReportCard() {
     if (filled) g_report.savedFolder.clear(), g_report.sentFolder.clear();
     const bool launcher = Captures::LauncherInstalled();
     if (ApexUi::BeginCard("##Card")) {
-        // "2026-12-02 14-02-11 Session": opened at 14:02
+        // "YYYY-MM-DD HH-MM-SS Session": opened at HH:MM
         const std::string since = open.size() > 16 ? open.substr(11, 2) + ":" + open.substr(14, 2) : std::string();
         const std::string status = filled ? (items.size() == 1 ? I18n::Trf("1 capture since {}", since) : I18n::Trf("{} captures since {}", items.size(), since))
                                           : std::string(I18n::Tr("Nothing captured yet. Your log and settings always go with it"));
@@ -1817,7 +1817,7 @@ void ReportCard() {
                 OpenPage(kApexReleasesUrl);
         }
         if (filled) {
-            // "14-02-11 Recording" -> "14:02  Recording", as the session card always listed them
+            // "HH-MM-SS Recording" -> "HH:MM  Recording", as the session card always listed them
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const float u = ApexUi::Unit(), lineH = ImGui::GetTextLineHeight();
             const size_t from = items.size() > 6 ? items.size() - 6 : 0;
@@ -1914,7 +1914,7 @@ void ReportCaptureCard() {
     ImGui::PopID();
 }
 
-// "Today at 14:08", "Yesterday at 22:40", else the date in the menu language's order
+// "Today at HH:MM", "Yesterday at HH:MM", else the date in the menu language's order
 std::string ReportWhen(const std::string& date, const std::string& time) {
     if (date.empty()) return {};
     SYSTEMTIME t;
