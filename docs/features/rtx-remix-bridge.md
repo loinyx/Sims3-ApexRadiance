@@ -155,9 +155,9 @@ patches in order and builds x86 and x64 with meson; `package.ps1` makes the zip.
   `NvRemixBridge_d3d9.log` (the server's DXVK) and `TS3W_d3d9.log` (DXVK in-process). A log over 8 MB keeps its last
   8 MB. They are copied on a background thread; `About this capture.txt` lists them with their size and last write
   time (`CopyBridgeLogs`, `features/captures.cpp`).
-- **No-scene frame trace** (`features/no_scene_trace.cpp`): armed with every recording under the bridge (and in the
-  development build). For frames whose back buffer gets fewer than 4 depth-tested draws (loading screens, the save
-  screen), up to 300 per recording, `Recording.txt` ends with a `[no-scene]` section: per frame the state at its start,
+- **No-scene frame trace** (`features/no_scene_trace.cpp`): armed with every recording (under the bridge only
+  until 4.3.1). For frames whose back buffer gets fewer than 4 depth-tested draws (loading screens, the save
+  screen), the first 100 per recording, then one in 10, at most 400, `Recording.txt` ends with a `[no-scene]` section: per frame the state at its start,
   then each `SetRenderTarget(0)`, `SetViewport`, `StretchRect` or `ColorFill` into the back buffer, back-buffer
   `Clear` and back-buffer draw with the viewport, scissor, FVF or vertex declaration (with its position element,
   `POSITIONT` or `POSITION`), shaders and, for `DrawPrimitiveUP` / `DrawIndexedPrimitiveUP`, the first vertex and the

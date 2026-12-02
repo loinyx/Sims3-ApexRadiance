@@ -17,7 +17,9 @@ namespace NoSceneTrace {
 namespace {
 
 constexpr int kMinSceneDraws = 4;   // depth-tested back-buffer draws of a scene frame (as Picture and PostScene)
-constexpr int kMaxFrames = 300;     // no-scene frames written per recording
+constexpr int kMaxFrames = 400;     // no-scene frames written per recording: the first kFirstFrames, then one in kEvery
+constexpr int kFirstFrames = 100;   // (a long load's later frames were never written: a flicker 20 s in was out of reach)
+constexpr int kEvery = 10;
 constexpr int kMaxEvents = 160;     // lines per frame
 
 // Render thread only (Mine)
@@ -257,7 +259,7 @@ void OnCopy(IDirect3DDevice9* dev, const char* kind, IDirect3DSurface9* dst, con
 void EndFrame(int foreign) {
     if (g_scene) return;
     g_noScene++;
-    if (g_logged >= kMaxFrames) return;
+    if (g_logged >= kMaxFrames || (g_noScene > kFirstFrames && g_noScene % kEvery != 0)) return;
     g_logged++;
     g_out += std::format("[no-scene] frame {} +{:.3f} s: {} depth-tested back-buffer draw(s), {} draw(s) to other targets{}{}\n", g_frame,
                          (GetTickCount() - g_start) / 1000.0, g_depthDraws, g_otherDraws, g_dropped ? std::format(", {} line(s) over the cap", g_dropped) : std::string(),
@@ -305,7 +307,8 @@ constexpr D3D9Hooks::Trace kTrace{OnSetRenderTarget, OnSetViewport, OnDraw, OnCo
 } // namespace
 
 void Begin() {
-    if (kPublicBuild && !Platform::RemixBridge()) return;
+    // every recording (it was armed under the RTX Remix bridge only: a loading or interface problem without the bridge had no
+    // trace); it only reads the calls, during the recording
     g_on = true;
     g_tid = GetCurrentThreadId();
     g_dev = nullptr;
@@ -334,7 +337,7 @@ std::string End() {
     D3D9Hooks::SetTrace(nullptr);
     g_on = false;
     std::string s = std::format("==== No-scene frame trace: {} frame(s), {} without a scene, {} written{} ====\n", g_frame ? g_frame - 1 : 0, g_noScene, g_logged,
-                                g_noScene > g_logged ? std::format(" (the first {})", kMaxFrames) : std::string());
+                                g_noScene > g_logged ? std::format(" (the first {}, then one in {}, at most {})", kFirstFrames, kEvery, kMaxFrames) : std::string());
     s += "Values as SET through Apex's hooks (the game, other modules and Apex alike), not the device's Get* answers. bb = the back buffer; "
          "vp = the viewport in effect (SetRenderTarget resets it to the whole target); input = SetFVF or SetVertexDeclaration, whichever came last; "
          "vs/ps + = a shader is bound; decl layout = its position element (POSITIONT = pre-transformed, POSITION = transformed as clip space); "

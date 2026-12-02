@@ -553,6 +553,7 @@ int g_traceDepth = -1;            // the game's depth-writing draws when the fra
 int g_bbDraws = 0;                // the game's draws on the back buffer this frame (its picture is new); counted by the draw hooks
 int g_traceBbDraws = -1;          // ... when the frame ended
 bool g_rt0Known = false;          // the game set render target 0 at least once (g_curRT0 can be trusted)
+bool g_bbCleared = false;         // the back buffer's colour was cleared this frame (its picture starts anew)
 bool g_boundaryThisFrame = false; // scene boundary seen this frame
 bool g_worldDone = false;         // the World only part ran this frame (PostScene can reach a second boundary)
 bool g_worldPending = false;      // ... waits for the boundary's draw (the bloom) to be drawn
@@ -761,16 +762,17 @@ void AtEndScene(IDirect3DDevice9* dev)
     }
     if (g_worldPending) World(dev, false); // the frame ended on the bloom (no UI, no colour pass)
     if (!g.onUi) { g_traceEnd = "interface left clean"; return; } // UI left clean: nothing at the end of frame
-    // A frame the game drew nothing on the screen (Edit Town's load: tens of frames with no draw at all, the world still
-    // active) leaves last frame's picture, the look already on it, in the back buffer (the RTX Remix bridge / DXVK keeps
-    // it). Shading it again stacked the look frame after frame until the screen washed out white, then snapped back when
-    // the game drew again: a flicker. Such a frame keeps the picture it has. Counted from the game's own draws on the back
-    // buffer (Apex's passes do not go through the hooks); while render target 0 was never seen, every frame is shaded.
+    // A frame with no scene whose back buffer was not cleared starts from last frame's picture, the look already on it:
+    // Edit Town's load draws its interface (about 40 quads) over the old picture with no Clear and no scene, for tens of
+    // frames (recording 2026-12-02, the RTX Remix bridge keeping the back buffer). Shading the whole frame again stacked
+    // the look frame after frame until the screen washed out white, then snapped back when the world drew again: a
+    // flicker. Such a frame is not shaded again; its new interface stays as the game drew it. A frame with a scene, or
+    // whose back buffer was cleared, is shaded as before.
     g_traceBbDraws = g_bbDraws;
-    if (g_rt0Known && g_backBuffer && g_bbDraws == 0) {
+    if (g_rt0Known && g_backBuffer && !g_bbCleared && PostScene::Counting() && PostScene::DepthWritesThisFrame() == 0) {
         static bool noted = false;
-        if (!std::exchange(noted, true)) LOG_INFO("[Looks] A frame the game drew nothing on keeps its picture (not shaded twice)");
-        g_traceEnd = "skipped: the game drew nothing on the screen";
+        if (!std::exchange(noted, true)) LOG_INFO("[Looks] A frame with no scene drawn over the last picture (no Clear) is not shaded again");
+        g_traceEnd = "skipped: no scene and no Clear (drawn over the last picture)";
         return;
     }
     g_mode = "at the end of frame";
@@ -790,8 +792,8 @@ void TraceFrame()
     const unsigned long long bb = reinterpret_cast<uintptr_t>(g_backBuffer);
     const char* bbNote = !lastBb || bb == lastBb ? "same back buffer" : "another back buffer";
     lastBb = bb;
-    const std::string line = std::format("world pass {}, end of frame: {}, depth writes {}, draws on the screen {}, world {}, in the world {}, loading window {}, {}, look {}",
-                                         g_worldDone ? "ran" : "no", g_traceEnd ? g_traceEnd : "not reached", g_traceDepth, g_traceBbDraws,
+    const std::string line = std::format("world pass {}, end of frame: {}, depth writes {}, draws on the screen {}, screen cleared {}, world {}, in the world {}, loading window {}, {}, look {}",
+                                         g_worldDone ? "ran" : "no", g_traceEnd ? g_traceEnd : "not reached", g_traceDepth, g_traceBbDraws, g_bbCleared ? "yes" : "no",
                                          WorldSession::WorldActive() ? "active" : "not active", WorldSession::InWorld() ? "yes" : "no",
                                          WorldSession::LoaderDismissed() ? "gone" : "up", bbNote, g.loaded ? g.status : std::string("not loaded"));
     if (line == last) { ++repeat; return; }
@@ -819,6 +821,7 @@ void OnPresent(IDirect3DDevice9* dev)
     g_traceEnd = nullptr;
     g_traceDepth = g_traceBbDraws = -1;
     g_bbDraws = 0;
+    g_bbCleared = false;
     if (!g_frameWhy.empty()) Why(g_frameWhy);
     else if (g_frameTried) { static const std::string kNothing = "nothing to run: every shader is switched off or not built in"; Why(kNothing); }
     g_frameWhy.clear();
@@ -3539,6 +3542,9 @@ public:
             return D3D9Hooks::HookAction::Continue;
         }, static_cast<D3D9Hooks::Priority>(12));
         ExtraHooks::SetBeforeDrawUP([](IDirect3DDevice9* dev) { CountScreenDraw(); RestOnDraw(dev); }); // the game's interface draws with vertices in memory
+        ExtraHooks::AddClearListener([](IDirect3DDevice9*, DWORD, const D3DRECT*, DWORD flags) {
+            if ((flags & D3DCLEAR_TARGET) && g_curRT0 && g_curRT0 == g_backBuffer) g_bbCleared = true;
+        });
         D3D9Hooks::RegisterDrawPrimitive("Looks", [](D3D9Hooks::DeviceContext& ctx, D3DPRIMITIVETYPE type, UINT, UINT prims) {
             CountScreenDraw();
             RestOnDraw(ctx.device);

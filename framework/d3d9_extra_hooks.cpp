@@ -32,6 +32,7 @@ DrawIndexedPrimitiveUP_t oDrawIndexedPrimitiveUP = nullptr;
 
 std::atomic<ClearObserver> g_clearObs{nullptr};
 std::atomic<BeforeClear> g_beforeClear{nullptr};
+std::atomic<BeforeClear> g_clearListeners[4]{};
 std::atomic<SetDepthStencilObserver> g_setDsObs{nullptr};
 std::atomic<StretchRectObserver> g_stretchObs{nullptr};
 std::atomic<BeforeStretchRect> g_beforeStretch{nullptr};
@@ -155,6 +156,8 @@ HRESULT __stdcall HookedGetRenderTarget(IDirect3DDevice9* dev, DWORD index, IDir
 
 HRESULT __stdcall HookedClear(IDirect3DDevice9* dev, DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR color, float z, DWORD stencil) {
     if (auto before = g_beforeClear.load()) before(dev, count, rects, flags);
+    for (auto& l : g_clearListeners)
+        if (auto fn = l.load(std::memory_order_relaxed)) fn(dev, count, rects, flags);
     if (auto obs = g_clearObs.load()) obs(dev, count, flags, color, z);
     if (const auto* tr = D3D9Hooks::CurrentTrace(); tr && tr->clear) tr->clear(dev, count, rects, flags, color);
     return oClear(dev, count, rects, flags, color, z, stencil);
@@ -289,6 +292,12 @@ bool IsInstalled() { return g_installed.load(); }
 
 void SetClearObserver(ClearObserver fn) { g_clearObs.store(fn); }
 void SetBeforeClear(BeforeClear fn) { g_beforeClear.store(fn); }
+void AddClearListener(BeforeClear fn) {
+    for (auto& l : g_clearListeners) {
+        BeforeClear none = nullptr;
+        if (l.load() == fn || l.compare_exchange_strong(none, fn)) return;
+    }
+}
 void SetSetDepthStencilObserver(SetDepthStencilObserver fn) { g_setDsObs.store(fn); }
 void SetStretchRectObserver(StretchRectObserver fn) { g_stretchObs.store(fn); }
 void SetBeforeStretchRect(BeforeStretchRect fn) { g_beforeStretch.store(fn); }
