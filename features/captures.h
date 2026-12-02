@@ -120,6 +120,11 @@ struct Entry {
 std::vector<Entry> List();               // walks Captures\ (call at most every few seconds)
 void Open(const std::string& folder);    // Explorer on that capture
 bool Delete(const std::string& folder);  // removes that capture (only folders inside Captures\)
+// Apex Launcher, when it is installed for this Windows user (its Programs folder, or the one in install-folder.txt): checked
+// at most every 10 s. SendWithLauncher starts it on its Report a problem with that capture ticked ("" = none named): a
+// running launcher takes the ask over (docs/features/launcher/health.md).
+bool LauncherInstalled();
+void SendWithLauncher(const std::string& folder);
 // Reversible menu removal: move into .Removed, never overwrite or delete. Undo restores the last batch.
 bool Remove(const std::string& folder);
 int RemoveAll();

@@ -1304,6 +1304,50 @@ void Open(const std::string& folder) {
     if (PlainDirectory(p)) ShowInExplorer(p);
 }
 
+namespace {
+// %LOCALAPPDATA%\Apex Launcher\install-folder.txt names the folder the player moved it to; else Programs\Apex Launcher
+std::filesystem::path LauncherExe() {
+    wchar_t local[MAX_PATH]{};
+    if (!GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH)) return {};
+    const std::filesystem::path data = std::filesystem::path(local) / L"Apex Launcher";
+    std::filesystem::path dir = std::filesystem::path(local) / L"Programs" / L"Apex Launcher";
+    std::ifstream f(data / L"install-folder.txt", std::ios::binary);
+    std::string line;
+    if (f && std::getline(f, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        const std::filesystem::path chosen(ApexUtil::ToWide(line));
+        if (chosen.is_absolute()) dir = chosen;
+    }
+    std::error_code ec;
+    const std::filesystem::path exe = dir / L"ApexLauncher.exe";
+    return std::filesystem::is_regular_file(exe, ec) ? exe : std::filesystem::path{};
+}
+} // namespace
+
+bool LauncherInstalled() {
+    static unsigned long long at = 0;
+    static bool found = false;
+    const unsigned long long now = GetTickCount64();
+    if (!at || now - at > 10000) { found = !LauncherExe().empty(); at = now; }
+    return found;
+}
+
+void SendWithLauncher(const std::string& folder) {
+    if (!folder.empty() && !ChildName(folder)) return;
+    const std::filesystem::path exe = LauncherExe();
+    if (exe.empty()) return;
+    std::wstring args = L"--report";
+    if (!folder.empty()) args += L" \"" + (Root() / std::filesystem::path(ApexUtil::ToWide(folder))).wstring() + L"\"";
+    // (on its own thread with COM, as ShowInExplorer: ShellExecuteW from the menu frame pumps the game window's messages)
+    HookGuard::StartDetached("Captures: send with Apex Launcher", [exe, args] {
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        const HINSTANCE r = ShellExecuteW(nullptr, L"open", exe.c_str(), args.c_str(), exe.parent_path().c_str(), SW_SHOWNORMAL);
+        if (reinterpret_cast<INT_PTR>(r) <= 32) LOG_WARNING(std::format("[Captures] Could not start Apex Launcher ({})", reinterpret_cast<INT_PTR>(r)));
+        else LOG_INFO("[Captures] Apex Launcher started on Report a problem");
+        if (SUCCEEDED(com)) CoUninitialize();
+    });
+}
+
 bool Delete(const std::string& folder) {
     namespace fs = std::filesystem;
     if (!ChildName(folder) || Saving()) return false; // only a direct child of Captures\.

@@ -10,7 +10,7 @@ separate screenshot shortcut saves one filtered PNG, with all Apex effects, to t
 
 | | |
 |---|---|
-| Availability | Report a problem: Released in 2.5.0. Post-save title and description: Released in 2.5.5 (title optional); required title and Cancel that deletes the new capture: Released in 2.6.0. Filtered player screenshots: Released in 2.6.0. Light update trace in recordings: Released in 2.7.0. Screenshots to a folder the player chooses: Released in 2.15.1. One named session in the log, captures and crash report, the archived logs, Heartbeat and Detailed log: Released in 4.3.0 |
+| Availability | Report a problem: Released in 2.5.0. Post-save title and description: Released in 2.5.5 (title optional); required title and Cancel that deletes the new capture: Released in 2.6.0. Filtered player screenshots: Released in 2.6.0. Light update trace in recordings: Released in 2.7.0. Screenshots to a folder the player chooses: Released in 2.15.1. One named session in the log, captures and crash report, the archived logs, Heartbeat and Detailed log: Released in 4.3.0. Send with Apex Launcher: Released in 4.3.0 |
 | Default | Capture screenshots on (`[ui] capture_screenshot`); screenshot shortcut on, key `F8` (the game's own C is untouched), saved to the game's Screenshots folder, game UI hidden |
 | Menu | System > Report a problem. Settings > Menu > Screenshot capture. Settings > Shortcuts > Report a problem |
 | Configuration | `[ui] capture_screenshot`, `capture_max_mb`, `capture_max_folders`, `screenshot_folder`, `screenshot_custom_folder`, `screenshot_key`, `screenshot_hide_game_ui`, `recorder_key`, `probe_key`, `diagnostics_key` (see [ui.md](../ui.md#shortcuts)) |
@@ -51,8 +51,10 @@ frame.
 |---|---|
 | Capture session | Bug icon, three numbered steps, "Start a session". While open: elapsed time and count, the last 6 captures with check marks ("... and N more"), "End and save the session", "Open its folder" |
 | Save a capture | Save a report (Save); Record a few seconds (Start / Stop, shows its key); Capture the light at a spot (key chip only: close the menu, point and press the key); Lighting snapshot (Save, shows its key); note "The recording and the two lighting captures need Night Lights on" when Night Lights is off; switch "Include a screenshot" |
-| Your captures | Newest first, count and total size; each row shows the title (or date, time and kind), size, Open and Delete; "Open the captures folder"; "Delete all" |
-| How to report a problem | Three steps (make it happen, save a capture, zip the folder and send it on Nexus Mods or GitHub), a Compare tip with its key, and a warning when `ApexRadiance_Crash.txt` is less than 7 days old |
+| Your captures | Newest first, count and total size; each row shows the title (or date, time and kind), size, Send (with Apex Launcher installed; not the open session), Open and Delete; "Open the captures folder"; "Delete all" |
+| How to report a problem | Without Apex Launcher: three steps (make it happen, save a capture, zip the folder and send it on Nexus Mods or GitHub). With Apex Launcher installed, the card is *Send it with Apex Launcher* instead: *Open Apex Launcher* in its header and three steps (save a capture, press Send on it, follow it in Health › Your reports). Both keep the Compare tip with its key and the warning when `ApexRadiance_Crash.txt` is less than 7 days old |
+
+Apex Launcher counts as installed when `%LOCALAPPDATA%\Programs\Apex Launcher\ApexLauncher.exe` exists, or `ApexLauncher.exe` in the folder named by `%LOCALAPPDATA%\Apex Launcher\install-folder.txt` (checked at most every 10 seconds). *Open Apex Launcher* starts it with `--report`; Send adds the capture's folder after it. The launcher opens Report a problem with that capture ticked; a launcher already open takes the ask over, through its `ops` folder, and shows itself. The start runs on its own thread, as Open, so the menu frame never waits for Windows ([`captures.cpp`](../../features/captures.cpp)).
 
 Buttons are disabled while the game is loading, while files are being saved, while a light capture is running or while
 a recording runs (except Stop). After a failed save the page shows "Some files could not be saved" and "Retry saving".

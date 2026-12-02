@@ -22,6 +22,7 @@ constexpr const char* k407Improved[] = {
 constexpr const char* k430Added[] = {
     "Apex Launcher: report a problem with your logs and captures in one place",
     "Apex Launcher: Your reports shows when a developer sees, answers or fixes one",
+    "Report a problem: Send on a capture opens it in Apex Launcher, ready to go",
     nullptr};
 
 constexpr const char* k430Improved[] = {

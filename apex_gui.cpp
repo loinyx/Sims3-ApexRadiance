@@ -1755,6 +1755,19 @@ bool ConfirmDelete(const char* label, const std::string& id, const char* tooltip
 void ReportHowCard() {
     ImGui::PushID("ReportHow");
     if (ApexUi::BeginCard("##Card")) {
+        if (Captures::LauncherInstalled()) {
+            // (Apex Launcher installed: it sends the capture and the logs, and follows the report; its button opens its report)
+            if (ApexUi::CardStatusHeader(IconId::Send, "Send it with Apex Launcher", I18n::Tr("Your captures and logs reach the developers in one click"),
+                                         VioletTheme::kTextMuted, false, nullptr, "Open Apex Launcher", IconId::ExternalLink, ApexUi::ButtonKind::Primary,
+                                         true) == 1)
+                Captures::SendWithLauncher("");
+            ApexUi::CardDivider();
+            static const char* const kSend[3] = {
+                "1. Save a capture below, or with its key in the game, while the problem is on screen.",
+                "2. Press Send on it in Your captures: Apex Launcher opens its report with that capture ticked. Say what happened and send it.",
+                "3. Follow it in Apex Launcher, Health \xE2\x80\xBA Your reports: it shows when a developer sees it, answers or fixes it."};
+            ApexUi::NumberedSteps(kSend, 3);
+        } else {
         ApexUi::CardHeader(IconId::Info, "How to report a problem", "Three steps, about a minute", nullptr, nullptr);
         ApexUi::CardDivider();
         // (numbered as the capture session's steps above: one look for every list of steps)
@@ -1763,6 +1776,7 @@ void ReportHowCard() {
                                              "3. Open the captures folder, right-click the capture's folder, Send to \xE2\x80\xBA Compressed (zipped) folder, and send the .zip with a few "
                                              "words on what you saw: the Bugs tab on Nexus Mods, or GitHub."};
         ApexUi::NumberedSteps(kHow, 3);
+        }
         ApexUi::Gap(ApexUi::kSpace3);
         const std::string tip = I18n::Trf("Not sure it is Apex Radiance? Press {} (Compare with the game): if the problem goes away, it comes from the mod.",
                                           CaptureKey(Hotkeys::Action::Compare));
@@ -1870,13 +1884,19 @@ void ReportListCard() {
             const char* deleteLabel = deleteArmed ? "Click again to delete" : "Delete";
             const bool canDelete = e.folder != openSession;
             const float gap = ImGui::GetStyle().ItemSpacing.x;
+            // (Send, with Apex Launcher installed: its report opens with this capture ticked; not the session still open)
+            const bool canSend = Captures::LauncherInstalled() && e.folder != openSession;
             const float w = ImGui::CalcTextSize(size.c_str()).x + gap + ApexUi::ButtonWidth("Open", true) +
+                            (canSend ? gap + ApexUi::ButtonWidth("Send", true) : 0.0f) +
                             (canDelete ? gap + ApexUi::ButtonWidth(deleteLabel, true) : 0.0f);
             ApexUi::SetNextRowUntranslated();
             if (ApexUi::BeginControlRow(label.c_str(), nullptr, w)) {
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextColored(Col(VioletTheme::kTextMuted), "%s", size.c_str());
                 ImGui::SameLine();
+                if (canSend && ApexUi::IconTextButton("Send", IconId::Send, "Opens Apex Launcher's report with this capture ticked"))
+                    Captures::SendWithLauncher(e.folder);
+                if (canSend) ImGui::SameLine();
                 if (ApexUi::IconTextButton("Open", IconId::ExternalLink, "Shows this capture's folder")) Captures::Open(e.folder);
                 ImGui::SameLine();
                 ImGui::BeginDisabled(Captures::Saving() || Recorder::Active() || LightProbe::Busy());
