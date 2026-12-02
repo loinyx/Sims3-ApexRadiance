@@ -1661,7 +1661,6 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex Radiance until you press it again. If the problem goes away, it comes from the mod. Key: {}", "Ukáže hru bez Apex Radiance, dokud ho znovu nestiskneš. Pokud problém zmizí, způsobuje ho mod. Klávesa: {}"},
     {"Compare", "Porovnat"},
     {"Point", "Ukázat"},
-    {"These captures need Night Lights", "Tyto záznamy potřebují Noční osvětlení"},
     {"Turn on", "Zapnout"},
     {"1 capture since {}", "1 záznam od {}"},
     {"{} captures since {}", "Záznamy: {} (od {})"},

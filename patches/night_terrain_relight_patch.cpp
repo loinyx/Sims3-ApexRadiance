@@ -3052,9 +3052,6 @@ class NightTerrainRelightPatch : public ApexPatch {
         if (!isEnabled) return true;
         lastError.clear();
         LevelLightShare::SetCrossLotSafe(false); // before the arm sites go
-        // a recording runs in this frame update: one still going would never stop (and lock Report a problem)
-        Recorder::RequestCancel();
-        Recorder::OnPresent();
         D3D9Hooks::UnregisterAll("NightTerrainRelight");
         RestoreMoonlight();
         LightProbe::Shutdown();

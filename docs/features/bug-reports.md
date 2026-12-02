@@ -58,10 +58,10 @@ frame.
 
 Notes inside the current report: "Some files were not saved. Check free disk space" with *Retry saving*; "Apex Launcher did
 not open. Your report is saved" with *Open folder*; without the launcher, "Report saved in Captures › <folder>" with *Open
-folder* and how to zip and send it. With Night Lights off the three capture rows are disabled and "These captures need Night
-Lights" offers *Turn on*: the three captures run in Night Lights' frame update. Their keys pressed while it is off show
-that note instead of waiting (a press used to start a capture later, when Night Lights came back), and turning Night
-Lights off cancels a recording that is running.
+folder* and how to zip and send it. The three captures work with Night Lights on or off: they run in Night Lights' frame
+update, and with it off in a frame update of their own (`CapturesWithoutNightLights` in `apex_gui.cpp`, which also finds
+the game's lights for the snapshot itself). Every report also gets a copy of the look's preset in use ("Look preset -
+<name>.ini"), next to the log that says what the look loaded or failed to compile.
 
 Apex Launcher counts as installed when `%LOCALAPPDATA%\Programs\Apex Launcher\ApexLauncher.exe` exists, or `ApexLauncher.exe` in the folder named by `%LOCALAPPDATA%\Apex Launcher\install-folder.txt` (checked at most every 10 seconds). *Send report* closes the report (`Captures::SendReport`: the session is ended, an empty one is opened first so the log, the settings and a recent crash still go) and starts the launcher with `--report <folder>`. The launcher opens Report a problem with that report ticked; a launcher already open takes the ask over, through its `ops` folder, and shows itself. The start runs on its own thread, as Open, so the menu frame never waits for Windows ([`captures.cpp`](../../features/captures.cpp)); once it started, a note says "Your report is open in Apex Launcher. Press Alt+Tab to send it", as a fullscreen game stays in front.
 
@@ -124,8 +124,6 @@ Set in `ApexRadiance.toml` only; the menu has no control for them.
 - If the game does not process the posted F10 within 2 seconds, the player screenshot is cancelled.
 - Captures may contain local paths and session details; nothing is uploaded automatically. Zipping and sending is
   manual.
-- The recording, the light capture and the lighting snapshot need Night Lights on. The recording and the light capture
-  run from its Present hook, so with Night Lights off they never start.
 - Past 30 capture folders or 2,048 MB in `Captures\`, the oldest capture folders are deleted automatically. Raise the
   [limits](#capture-folder-limits), or set them to 0, to keep older captures.
 

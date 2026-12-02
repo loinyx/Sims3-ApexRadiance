@@ -1660,7 +1660,6 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex Radiance until you press it again. If the problem goes away, it comes from the mod. Key: {}", "もう一度押すまで、Apex Radiance なしのゲームを表示します。問題が消えるなら、原因は Mod です。キー: {}"},
     {"Compare", "比較"},
     {"Point", "指す"},
-    {"These captures need Night Lights", "これらのキャプチャにはナイトライトが必要です"},
     {"Turn on", "オンにする"},
     {"1 capture since {}", "{} 以降のキャプチャ 1 件"},
     {"{} captures since {}", "キャプチャ {} 件（{} 以降）"},

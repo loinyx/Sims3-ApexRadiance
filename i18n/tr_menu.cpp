@@ -1939,7 +1939,6 @@ const I18n::Entry kDirectReportEntries[] = {
     {"Shows the game without Apex Radiance until you press it again. If the problem goes away, it comes from the mod. Key: {}", "Mostra o jogo sem o Apex Radiance até você pressionar de novo. Se o problema sumir, ele vem do mod. Tecla: {}", "Muestra el juego sin Apex Radiance hasta que lo vuelvas a pulsar. Si el problema desaparece, viene del mod. Tecla: {}", "Affiche le jeu sans Apex Radiance jusqu'à ce que vous appuyiez de nouveau. Si le problème disparaît, il vient du mod. Touche : {}"},
     {"Compare", "Comparar", "Comparar", "Comparer"},
     {"Point", "Apontar", "Señalar", "Pointer"},
-    {"These captures need Night Lights", "Estas capturas precisam das Luzes noturnas", "Estas capturas necesitan Luces nocturnas", "Ces captures nécessitent Lumières nocturnes"},
     {"Turn on", "Ligar", "Activar", "Activer"},
     {"1 capture since {}", "1 captura desde {}", "1 captura desde las {}", "1 capture depuis {}"},
     {"{} captures since {}", "{} capturas desde {}", "{} capturas desde las {}", "{} captures depuis {}"},

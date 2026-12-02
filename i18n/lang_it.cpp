@@ -1661,7 +1661,6 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex Radiance until you press it again. If the problem goes away, it comes from the mod. Key: {}", "Mostra il gioco senza Apex Radiance finché non lo premi di nuovo. Se il problema sparisce, dipende dalla mod. Tasto: {}"},
     {"Compare", "Confronta"},
     {"Point", "Punta"},
-    {"These captures need Night Lights", "Queste acquisizioni richiedono Luci notturne"},
     {"Turn on", "Attiva"},
     {"1 capture since {}", "1 acquisizione dalle {}"},
     {"{} captures since {}", "{} acquisizioni dalle {}"},

@@ -995,6 +995,9 @@ void EndSession() {
     const bool configOk = CopyIfThere(Dir() / L"ApexRadiance.toml", s / L"ApexRadiance.toml");
     const bool crashOk = RecentCrash().empty() || CopyIfThere(Dir() / L"ApexRadiance_Crash.txt", s / L"ApexRadiance_Crash.txt");
     const std::string bridgeLogs = CopyBridgeLogs(s);
+    // the look in use (a ReShade/GShade preset): the log says what loaded or failed, this file lets a developer load the same one
+    if (const std::filesystem::path preset = ApexCapture::PresetFile(); !preset.empty() && !CopyIfThere(preset, s / (L"Look preset - " + preset.filename().wstring())))
+        LOG_WARNING("[Captures] The look's preset could not be copied into the report");
     std::ostringstream about;
     {
         about << std::format("{} {} - a report with {} captures, on {}.\n\n", APEX_PRODUCT_NAME, APEX_VERSION_STRING, items.size(), GetGameVersionName());

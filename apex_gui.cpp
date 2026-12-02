@@ -31,6 +31,7 @@
 #include "looks_preset.h"
 #include "light_diag.h"
 #include "light_probe.h"
+#include "d3d9_hooks.h"
 #include "hotkeys.h"
 #include "s3pp_settings.h"
 #include "s3ss_textures.h"
@@ -1740,6 +1741,25 @@ void ReturnAfterRecording() {
     }
 }
 
+// The recording, the lighting snapshot and the light capture run in Night Lights' frame update. With Night Lights off
+// they run in this one instead (each reads the game or its own hooks, not Night Lights'): registered once, idle while
+// Night Lights is on. The snapshot finds the game's lights itself (LightDiag::Init, which Night Lights calls when it
+// installs).
+void CapturesWithoutNightLights() {
+    static bool registered = false;
+    if (registered) return;
+    registered = true;
+    D3D9Hooks::RegisterPresent("ReportCaptures", [](D3D9Hooks::DeviceContext& ctx, const RECT*, const RECT*, HWND, const RGNDATA*) {
+        if (LightingCapturesAvailable()) return D3D9Hooks::HookAction::Continue; // (Night Lights' own update runs them)
+        static bool diagReady = false, diagTried = false;
+        if (!diagTried) { diagTried = true; diagReady = LightDiag::Init(); }
+        if (diagReady) HookGuard::Run("Lighting snapshot frame update (Night Lights off)", [] { LightDiag::OnPresent(); });
+        HookGuard::Run("Recorder frame update (Night Lights off)", [] { Recorder::OnPresent(); });
+        HookGuard::Run("Light Probe frame update (Night Lights off)", [&ctx] { LightProbe::OnPresent(ctx.device); });
+        return D3D9Hooks::HookAction::Continue;
+    });
+}
+
 // A crash newer than every saved report: the next Send takes its details
 std::string UnsentCrash() {
     const std::string crash = Captures::RecentCrash(); // "2026-09-30 21:50"
@@ -1831,7 +1851,6 @@ void ReportCaptureCard() {
     if (ApexUi::BeginCard("##Card")) {
         ApexUi::CardHeader(IconId::Camera, "Capture the problem", "Pick the one that matches what you see. Each one goes into your report", nullptr, nullptr);
         ApexUi::CardDivider();
-        const bool available = LightingCapturesAvailable();
         const bool busy = CaptureBusy();
         float column = 0.0f; // the widest button: every row gets this column, so the descriptions wrap at one edge
         for (const char* b : {"Record##Rec", "Stop##Rec", "Save##Snapshot", "Point##Probe", "Compare##Compare"}) column = std::max(column, ApexUi::ButtonWidth(I18n::Tr(b), true));
@@ -1853,25 +1872,19 @@ void ReportCaptureCard() {
             if (row(label.c_str(), description, "Stop##Rec", IconId::Activity, ApexUi::ButtonKind::Primary, true, true)) Recorder::RequestToggle();
         } else if (row("Recording", I18n::Trf("For something that goes wrong while you play: flicker, stutters, lights or effects that jump or change. It records the log, the frame times and what the lighting and effects do for up to a minute; it is not a video. Key: {}",
                                               CaptureKey(Hotkeys::Action::Recorder)),
-                       "Record##Rec", IconId::Activity, ApexUi::ButtonKind::Secondary, available && !busy, false)) {
+                       "Record##Rec", IconId::Activity, ApexUi::ButtonKind::Secondary, !busy, false)) {
             Recorder::RequestToggle();
             Overlay::SetVisible(false); // the game in view while it records; its pill shows the time and the key to stop
             g_returnAfterRecording = {1, GetTickCount64()}; // and the page comes back once it is saved, ready to send
         }
         if (row("Lighting snapshot", I18n::Trf("For a lamp or a room that stays lit wrong. It saves every lamp and room around you as they are now. Key: {}",
                                                CaptureKey(Hotkeys::Action::Diagnostics)),
-                "Save##Snapshot", IconId::Lightbulb, ApexUi::ButtonKind::Secondary, available && !busy, false))
+                "Save##Snapshot", IconId::Lightbulb, ApexUi::ButtonKind::Secondary, !busy, false))
             LightDiag::RequestDump();
         if (row("Light capture", I18n::Trf("For one object or surface that looks wrong, such as a dark wall, a strange texture or a glitch. Click Point, then click it in the game. Key: {}", CaptureKey(Hotkeys::Action::Probe)),
-                "Point##Probe", IconId::Crosshair, ApexUi::ButtonKind::Secondary, available && !busy, false)) {
+                "Point##Probe", IconId::Crosshair, ApexUi::ButtonKind::Secondary, !busy, false)) {
             LightProbe::Aim(); // the menu closes and the next click (or the key) captures what is under the pointer
             Overlay::SetVisible(false);
-        }
-        if (!available) {
-            ApexPatch* nl = Find("NightTerrainRelight");
-            if (nl && Switchable(nl)) {
-                if (ApexUi::NoteAction(IconId::Moon, "These captures need Night Lights", "Turn on", IconId::Power)) SetPatch(nl, true);
-            } else ApexUi::IconNote(IconId::Moon, "These captures need Night Lights");
         }
         if (row("Compare with the game", I18n::Trf("Shows the game without Apex Radiance until you press it again. If the problem goes away, it comes from the mod. Key: {}",
                                                     CaptureKey(Hotkeys::Action::Compare)),
@@ -5803,11 +5816,7 @@ class GuiClient final : public Overlay::Client {
         Captures::SetScreenshots(ApexConfig::GetUi().captureScreenshot); // [ui] capture_screenshot
         // The recording, snapshot and light capture keys run in Night Lights' frame update: with it off a press would wait
         // there and start a capture whenever Night Lights came back. Taken here, with a note instead.
-        if (!LightingCapturesAvailable()) {
-            bool asked = false;
-            for (const Hotkeys::Action a : {Hotkeys::Action::Recorder, Hotkeys::Action::Diagnostics, Hotkeys::Action::Probe}) asked |= Hotkeys::Take(a);
-            if (asked) Captures::Notify(I18n::Tr("These captures need Night Lights"), 5, Captures::NoteKind::Warning);
-        }
+        CapturesWithoutNightLights();
         static bool s_pruned = false;
         if (!s_pruned) { s_pruned = true; Captures::CloseLeftoverSessions(); Captures::Prune(); } // game start: keep Captures\ within [ui] capture_max_mb / capture_max_folders
         bool noticeShown = false;

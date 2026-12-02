@@ -1661,7 +1661,6 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex Radiance until you press it again. If the problem goes away, it comes from the mod. Key: {}", "在你再次按下之前，显示没有 Apex Radiance 的游戏画面。如果问题消失，就是模组导致的。按键：{}"},
     {"Compare", "对比"},
     {"Point", "指向"},
-    {"These captures need Night Lights", "这些捕获需要夜间灯光"},
     {"Turn on", "开启"},
     {"1 capture since {}", "自 {} 起 1 个捕获"},
     {"{} captures since {}", "{} 个捕获（自 {} 起）"},
