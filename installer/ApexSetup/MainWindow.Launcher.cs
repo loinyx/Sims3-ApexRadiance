@@ -36,7 +36,7 @@ public sealed partial class MainWindow
     void RefreshLauncher()
     {
         WindowTitle.Text = Maintenance ? T("Apex Launcher (administrator)") : "Apex Launcher";
-        HealthBadge.Visibility = _game is not null && _healthState != HealthState.Ready ? Visibility.Visible : Visibility.Collapsed;
+        HealthBadgeNow();
         switch (_step)
         {
             case Home: BuildHome(); break;
@@ -46,7 +46,7 @@ public sealed partial class MainWindow
             case HealthScreen: BuildHealth(); break;
             case NewsScreen: BuildNews(); break;
             case SettingsScreen: BuildSettings(); break;
-            case GalleryScreen: BuildGallery(); break;
+            case GalleryScreen: if (!_behind) BuildGallery(); break;
             case GameSettingsScreen: BuildGameSettings(); break;
             case WizardSettings: BuildWizardSettings(); break;
         }
@@ -57,12 +57,15 @@ public sealed partial class MainWindow
     // filled again when it is done, and a newer check replaces an older one still running)
     ConflictCheck? _conflicts;
     int _healthRun;
-    bool _healthChecking, _savesRecovered;
+    bool _healthChecking, _healthAgain, _savesRecovered;
     Task _healthDone = Task.CompletedTask;
     // (the task ends when this check's result is in _health; Play awaits it, the rest let it run)
     Task CheckHealth()
     {
         if (_game is not { } g || _state is not { } s) { SetHealth([]); return Task.CompletedTask; }
+        // (one check at a time: quick clicks through the screens asked for a full one each; the one running is followed by one more)
+        if (_healthChecking && _healthDone is { IsCompleted: false } running) { _healthAgain = true; return running; }
+        _healthAgain = false;
         var run = ++_healthRun;
         var done = new TaskCompletionSource();
         _healthDone = done.Task;
@@ -92,15 +95,27 @@ public sealed partial class MainWindow
                 {
                     if (run != _healthRun) return;
                     _healthChecking = false;
+                    // (asked again while it ran: the files changed since it started, so its result is stale; the next one sets it)
+                    if (_healthAgain) return;
                     if (read is not null && !_modsLoaded) _mods = read; // (for Show in Mods; the Mods screen still reads its own)
                     SetHealth(t.Result ?? _healthAll); // (a check that failed keeps the last findings: an empty list would read "Every check passed")
                     _checked = DateTime.Now;
+                    if (t.Result is not null)
+                    {
+                        _fullChecked = true;
+                        if (_settings.HealthLevel != LevelNow) { _settings.HealthLevel = LevelNow; _settings.Save(); }
+                    }
                     // (only the screens that show health are built again: Mods and the Gallery keep what the player is doing)
                     // (Worlds, What's new and Settings show none: rebuilt, they would close an open list or cut a slider's drag)
                     if (_step is Home or HealthScreen or SavesScreen) RefreshLauncher();
-                    else HealthBadge.Visibility = _game is not null && _healthState != HealthState.Ready ? Visibility.Visible : Visibility.Collapsed;
+                    else HealthBadgeNow();
                 }
-                finally { done.TrySetResult(); }
+                finally
+                {
+                    // (the next check is started before this one says it is done: HealthReady then waits for it, not for a stale result)
+                    if (_healthAgain) _ = CheckHealth();
+                    done.TrySetResult();
+                }
             })) done.TrySetResult();
         });
         return done.Task;
@@ -125,8 +140,11 @@ public sealed partial class MainWindow
 
     // how much needs attention, for the crystal's colour: nothing is 0, a blocked game 1; warnings fill the way between
     // (1 or 2 small ones a yellow-green, about 4 yellow, 8 or more orange)
-    double HealthLevel => _healthState == HealthState.Blocked ? 1
-        : _health.Count(i => i.Finding.Severity != Severity.Info) is var n && n == 0 ? 0 : Math.Min(0.8, 0.15 + n * 0.08);
+    // (at start the quick list, without the mod conflicts, shows first: until the full check is done the colour is the last full
+    // check's, so the crystal does not change colour a few seconds after the launcher opens)
+    double HealthLevel => _healthState == HealthState.Blocked ? 1 : !_fullChecked && _settings.HealthLevel is { } last ? last : LevelNow;
+    double LevelNow => _health.Count(i => i.Finding.Severity != Severity.Info) is var n && n == 0 ? 0 : Math.Min(0.8, 0.15 + n * 0.08);
+    bool _fullChecked;
 
     // the crystal's colour, at an alpha (0 to 255)
     Windows.UI.Color StateTint(byte alpha)
@@ -274,17 +292,20 @@ public sealed partial class MainWindow
         Process p;
         await BackupsBeforePlay();
         PlayPendingOptions(g);
-        ExperienceApply();
+        if (!await ExperienceApply()) return;
         MenuTheme(g);
         // (the EA app copy waits for the EA app to start it: busy meanwhile, so no install starts under it)
         _busy = true;
         // (the direct EA app start needs Apex Radiance loaded before the game reads its arguments: the wininet.dll loader
         // the launcher installs loads it that early; another loader may load it too late, and the save would start paused)
         var apexVersion = Scan.Loaders(g.Bin).Contains("wininet.dll", StringComparer.OrdinalIgnoreCase) ? _state?.ApexVersion : null;
-        try { p = await Task.Run(() => Launch.Start(g, save, apexVersion)); }
-        catch (Exception e) { _busy = false; App.Log(e); ExperienceAfter(); await Message(T("The game did not start"), ErrorText(e)); return; }
+        var id = Launch.NewSessionId();
+        App.Event("Play", $"session {id}, {g.Edition} copy, {(save is null ? "no save chosen" : "save " + save)}, Apex Radiance {_state?.ApexVersion ?? "not installed"}");
+        try { p = await Task.Run(() => Launch.Start(g, save, apexVersion, id)); }
+        catch (Exception e) { _busy = false; App.Event("Play", $"session {id} did not start: {e.Message}"); App.Log(e); ExperienceAfter(); await Message(T("The game did not start"), ErrorText(e)); return; }
         _busy = false;
-        var session = _session = new Session(p, Docs);
+        var session = _session = new Session(p, Docs, id);
+        App.Event("Play", $"session {id} started, pid {session.Pid}");
         _running = true;
         if (_settings.HideWhilePlaying) { TrayShow(T("Apex Launcher · The Sims 3 is running")); AppWindow.Hide(); }
         RefreshAll();
@@ -293,8 +314,10 @@ public sealed partial class MainWindow
             _tray?.Show(T("The Sims 3 · {0} · {1} MB", Duration(s.Played), s.MemoryBytes >> 20));
             if (_step == Home && Environment.TickCount64 % 30000 < 5000) BuildHome(); // (the playing time on Home, now and then)
         }));
+        App.Event("Play", $"session {id} ended: {info.End}, exit code 0x{info.ExitCode:X8}, played {(int)info.Played.TotalHours}:{info.Played:mm\\:ss}, memory peak {info.PeakBytes >> 20} MB");
         // (kept for Health's last sessions, and for Mods' "new since last play")
         try { SessionHistory.Add(info); ModViewPrefs.LastPlay = info.Started + info.Played; } catch (Exception e) { App.Log(e); }
+        KitSession(info.Started);
         _session = null;
         _running = Games.IsRunning();
         ExperienceAfter();
@@ -786,6 +809,7 @@ public sealed partial class MainWindow
             _settings.BackupsDir = LauncherSettings.Load().BackupsDir; // (Settings saves its own copy later)
             ModMerge.ForgetAll(); // (the merges' records and the mods list name the old folder)
             _modsLoaded = false;
+            _savesSig = ""; // (and so do the backups the Saves screen has read)
             if (left.Count > 0) await Message(T("Some files stayed in the old folder"), T("{0} files are in use or already there. They are still in {1}.", left.Count, Path.GetDirectoryName(left[0]) ?? ""));
         }
         catch (Exception e) { App.Log(e); await Message(T("The backups were not moved"), ErrorText(e)); }

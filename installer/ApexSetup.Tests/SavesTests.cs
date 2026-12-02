@@ -744,6 +744,17 @@ static class SavesTests
         using (new FileStream(Zips("A")[0].Path, FileMode.Open, FileAccess.Read, FileShare.None))
             check(Zips("A").Length == SaveCopies.ZipFiles(docs).Count(z => z.Name == "A") && !SaveBackups.IsOwn(Zips("A")[0]) && Throws<IOException>(() => SaveBackups.MoveTo(docs, null)) && Saves.BackupDir(docs) == away && !Directory.Exists(dir) | Snap(dir).Count == 0,
                 "backups: one another program holds stays listed and protected, and a move stops whole");
+        // a different zip of the same name already in the new folder gives way to the one listed; one only read by another
+        // program moves too, and the copy that stays behind is counted
+        var other2 = Path.Combine(beside, "Other2");
+        Directory.CreateDirectory(other2);
+        var (firstA, shaA) = (Path.GetFileName(Zips("A")[0].Path), File.ReadAllBytes(Zips("A")[0].Path));
+        File.WriteAllText(Path.Combine(other2, firstA), "an older copy");
+        var heldB = Zips("B")[0].Path;
+        int stayedN;
+        using (new FileStream(heldB, FileMode.Open, FileAccess.Read, FileShare.Read)) stayedN = SaveBackups.MoveTo(docs, other2);
+        var gaveWay = stayedN == 1 && File.ReadAllBytes(Path.Combine(other2, firstA)).AsSpan().SequenceEqual(shaA) && File.Exists(heldB) && Same(here, Snap(other2));
+        check(gaveWay && SaveBackups.MoveTo(docs, away) == 0 && Same(here, Snap(away)) && !Directory.Exists(other2), "backups: a stale copy of the same name gives way, and copies left in use are counted");
         // choices that can't be read remove nothing
         var text = File.ReadAllText(choices);
         File.WriteAllText(choices, "{");

@@ -2,6 +2,7 @@
 //
 // Part of Apex Radiance. Credits: @loinyx
 #include "captures.h"
+#include "apex_session.h"
 #include "apex_log.h"
 #include "hook_guard.h"
 #include "apex_paths.h"
@@ -1041,7 +1042,8 @@ void Finish(const std::filesystem::path& folder, const std::string& what, Captur
     GetLocalTime(&t);
     std::ostringstream about;
     about << std::format("{} {} - {}\n", APEX_PRODUCT_NAME, APEX_VERSION_STRING, what);
-    about << std::format("Taken {:04}-{:02}-{:02} {:02}:{:02}:{:02} on {}.\n\n", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, GetGameVersionName());
+    about << std::format("Taken {:04}-{:02}-{:02} {:02}:{:02}:{:02} on {}.\n", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, GetGameVersionName());
+    about << std::format("Session {}, {} after the game started.\n\n", ApexSession::Id(), ApexSession::Duration(ApexSession::UptimeMs()));
     about << "This folder contains the capture, available mod log, settings and crash report.\n"
              "To report a problem: compress this folder as ZIP and attach it to a Nexus Mods bug report or a GitHub issue "
              "(github.com/loinyx/Sims3-ApexRadiance/issues). Describe what happened and how to reproduce it. "
@@ -1300,6 +1302,50 @@ void Open(const std::string& folder) {
     if (!ChildName(folder)) return;
     const std::filesystem::path p = Root() / std::filesystem::path(ApexUtil::ToWide(folder));
     if (PlainDirectory(p)) ShowInExplorer(p);
+}
+
+namespace {
+// %LOCALAPPDATA%\Apex Launcher\install-folder.txt names the folder the player moved it to; else Programs\Apex Launcher
+std::filesystem::path LauncherExe() {
+    wchar_t local[MAX_PATH]{};
+    if (!GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH)) return {};
+    const std::filesystem::path data = std::filesystem::path(local) / L"Apex Launcher";
+    std::filesystem::path dir = std::filesystem::path(local) / L"Programs" / L"Apex Launcher";
+    std::ifstream f(data / L"install-folder.txt", std::ios::binary);
+    std::string line;
+    if (f && std::getline(f, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        const std::filesystem::path chosen(ApexUtil::ToWide(line));
+        if (chosen.is_absolute()) dir = chosen;
+    }
+    std::error_code ec;
+    const std::filesystem::path exe = dir / L"ApexLauncher.exe";
+    return std::filesystem::is_regular_file(exe, ec) ? exe : std::filesystem::path{};
+}
+} // namespace
+
+bool LauncherInstalled() {
+    static unsigned long long at = 0;
+    static bool found = false;
+    const unsigned long long now = GetTickCount64();
+    if (!at || now - at > 10000) { found = !LauncherExe().empty(); at = now; }
+    return found;
+}
+
+void SendWithLauncher(const std::string& folder) {
+    if (!folder.empty() && !ChildName(folder)) return;
+    const std::filesystem::path exe = LauncherExe();
+    if (exe.empty()) return;
+    std::wstring args = L"--report";
+    if (!folder.empty()) args += L" \"" + (Root() / std::filesystem::path(ApexUtil::ToWide(folder))).wstring() + L"\"";
+    // (on its own thread with COM, as ShowInExplorer: ShellExecuteW from the menu frame pumps the game window's messages)
+    HookGuard::StartDetached("Captures: send with Apex Launcher", [exe, args] {
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        const HINSTANCE r = ShellExecuteW(nullptr, L"open", exe.c_str(), args.c_str(), exe.parent_path().c_str(), SW_SHOWNORMAL);
+        if (reinterpret_cast<INT_PTR>(r) <= 32) LOG_WARNING(std::format("[Captures] Could not start Apex Launcher ({})", reinterpret_cast<INT_PTR>(r)));
+        else LOG_INFO("[Captures] Apex Launcher started on Report a problem");
+        if (SUCCEEDED(com)) CoUninitialize();
+    });
 }
 
 bool Delete(const std::string& folder) {

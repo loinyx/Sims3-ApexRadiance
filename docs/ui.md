@@ -413,8 +413,9 @@ item and a card asks "Turn off uncompressed textures?" with the menu closed (Gau
 textures are 4 to 8 times bigger and every upload is copied to the bridge's 64-bit process, so the camera stutters.
 **Turn off** copies the file to `S3SS.toml.apex-backup` and writes `enabled = false` in those two sections only (every
 other byte stays, through a temporary file); S3SS reads the file at start and writes it only when its own menu saves, so
-the item then says to restart the game. The card comes back at every start while the options are on; **Not now** hides it
-until the next start or until the options are turned on again during play. Apex reads the two code sites once a second
+the item then says to restart the game. The card is asked once: either answer sets `[ui] s3ss_textures_asked`. When
+both options are off (in the file and in the game code) that answer is forgotten, so turning one on again, in the file
+or in S3SS's menu during play, brings the card back once. The item stays in Settings > Compatibility while they are on. Apex reads the two code sites once a second
 and the file when its time stamp changes; it never writes the game code there. Offline checks: `tools/s3ss_textures_test`.
 
 **Notices.** Capture, recording, comparison and startup pills share one top-center anchor 20 scaled units below the top,

@@ -248,8 +248,26 @@ void Mark(const char* step) noexcept
     g_lastKey.store(step, std::memory_order_relaxed);
 }
 
+namespace {
+std::atomic<uint32_t> g_frames{0}, g_worstMs{0}, g_hitches{0};
+uint64_t g_lastPresent = 0; // render thread only
+}
+
+Pacing Pace() noexcept
+{
+    return {g_frames.exchange(0), g_worstMs.exchange(0), g_hitches.exchange(0)};
+}
+
 void Frame() noexcept
 {
+    const uint64_t now = GetTickCount64();
+    if (g_lastPresent) {
+        const auto gap = static_cast<uint32_t>(now - g_lastPresent);
+        if (gap > g_worstMs.load(std::memory_order_relaxed)) g_worstMs.store(gap, std::memory_order_relaxed);
+        if (gap >= kHitchMs) g_hitches.fetch_add(1, std::memory_order_relaxed);
+    }
+    g_lastPresent = now;
+    g_frames.fetch_add(1, std::memory_order_relaxed);
     if (!g_renderThread.load(std::memory_order_relaxed)) g_renderThread.store(GetCurrentThreadId(), std::memory_order_relaxed);
     if (TraceFile* t = g_f) ++t->frame;
     Mark("Present");

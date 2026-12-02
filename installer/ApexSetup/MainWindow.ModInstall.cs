@@ -25,6 +25,7 @@ public sealed partial class MainWindow
     public void TakeHandedFiles()
     {
         if (_started && HandedFiles() is { Count: > 0 } files) Safe(InstallFilesAsync(files));
+        if (_started) Safe(ReportPending()); // (the game's menu asked for Report a problem)
     }
 
     // what second launchers left in Paths.Ops\open-*.txt, taken
@@ -60,6 +61,7 @@ public sealed partial class MainWindow
         List<string> files = [.. _openWhenReady ?? [], .. Maintenance ? [] : HandedFiles()];
         _openWhenReady = null;
         if (files.Count > 0) await InstallFilesAsync(files);
+        await ReportPending();
     }
 
     // (every way in goes through here: a failure is logged and said, never lost in a task nobody awaits; files that come while

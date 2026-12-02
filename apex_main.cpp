@@ -53,6 +53,9 @@
 #include "shader_cache.h"
 #include "platform.h"
 #include "gpu_trace.h"
+#include "apex_session.h"
+#include "world_session.h"
+#include <psapi.h>
 #include "edit_in_game_arg.h"
 #include <tlhelp32.h>
 #include <format>
@@ -153,13 +156,51 @@ std::wstring ModuleName(HMODULE m) {
 }
 
 void OpenLog() {
-    if (ApexPaths::EnsureApexDirectory() && ApexLog::Open(ApexPaths::LogFile())) return;
+    const std::string header = ApexSession::LogHeader(), id = ApexSession::Id();
+    if (ApexPaths::EnsureApexDirectory() && ApexLog::Open(ApexPaths::LogFile(), header, id)) return;
     // Documents not reachable: next to the game (never S3SS_LOG.txt)
     wchar_t exe[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     std::wstring dir = exe;
     dir.resize(dir.find_last_of(L"\\/") + 1);
-    ApexLog::Open(dir + L"ApexRadiance_LOG.txt");
+    ApexLog::Open(dir + L"ApexRadiance_LOG.txt", header, id);
+}
+
+// Every kHeartbeatMs: memory, frames and the world, so a log that just stops still shows how the session was going.
+// The address space is what ends a TS3 session (a 32-bit game): a warning once less than kAddressHeadroomMb is left (of 4 GB
+// for a large-address-aware game, of 2 GB for one that is not).
+constexpr ULONGLONG kHeartbeatMs = 60000;
+constexpr uint64_t kAddressHeadroomMb = 600;
+void Heartbeat(ULONGLONG elapsedMs) {
+    PROCESS_MEMORY_COUNTERS_EX pm{};
+    pm.cb = sizeof pm;
+    GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pm), sizeof pm);
+    MEMORYSTATUSEX mem{sizeof mem};
+    GlobalMemoryStatusEx(&mem);
+    const uint64_t usedMb = (mem.ullTotalVirtual - mem.ullAvailVirtual) >> 20, totalMb = mem.ullTotalVirtual >> 20;
+    const GpuTrace::Pacing f = GpuTrace::Pace();
+    const std::string line = std::format("[Heartbeat] {} up | address space {} of {} MB | private {} MB, working set {} MB | RAM {} MB free | "
+                                         "{:.0f} fps, longest frame {} ms{}",
+                                         ApexSession::Duration(ApexSession::UptimeMs()), usedMb, totalMb, pm.PrivateUsage >> 20,
+                                         pm.WorkingSetSize >> 20, mem.ullAvailPhys >> 20, f.frames * 1000.0 / (elapsedMs ? elapsedMs : kHeartbeatMs), f.worstMs,
+                                         f.hitches ? std::format(", {} freeze(s) over {} ms (or the game was in the background)", f.hitches, GpuTrace::kHitchMs) : "");
+    static bool warned = false;
+    if (usedMb + kAddressHeadroomMb >= totalMb && !warned) {
+        warned = true;
+        LOG_WARNING(line + " | the game is close to its memory limit: a crash or a low-memory save may follow");
+    } else {
+        if (usedMb + kAddressHeadroomMb + 200 < totalMb) warned = false;
+        LOG_INFO(line);
+    }
+}
+
+// The world's state as it changes: loading, playing, back on the main menu (read-only, safe off the render thread)
+void WatchWorld() {
+    static int was = -1;
+    const int now = WorldSession::WorldActive() ? 1 : 0;
+    if (now == was) return;
+    if (was != -1) LOG_INFO(now ? "[World] A world is open" : "[World] The world closed (main menu, travel or quit)");
+    was = now;
 }
 
 // An older S3SSApex.asi loaded first and runs: this copy stays idle (no hooks, no menu) and only says why in its log.
@@ -303,6 +344,13 @@ DWORD InitBody() {
         LotWait::Install();        // PerfToggles::LotWaitFullBudget: open lot waits keep the game's lot budget (lot_wait.h)
         ReadbackBench::Install();  // developer mode, [readback_bench] run = true only (readback_bench.h)
         LOG_INFO("[Main] Features started");
+        {
+            std::string on;
+            for (const auto& p : PatchManager::Get().GetPatches())
+                if (p->IsEnabled()) on += (on.empty() ? "" : ", ") + p->GetName();
+            LOG_INFO("[Main] Features on: " + (on.empty() ? std::string("none") : on));
+            LOG_INFO(std::string("[Main] Detailed log: ") + (ApexLog::Verbose() ? "on" : "off"));
+        }
         LoadTiming::NoteFeaturesStarted();
         TransitionWatch::Start();
         TransitionCalls::Start();
@@ -310,7 +358,8 @@ DWORD InitBody() {
     CrashReport::Install(); // after the game's own start-up (it may set a filter too): ApexRadiance_Crash.txt on a crash
 
     // Pump: features' periodic work (deferred reinstalls, lamp scans scheduled off the render thread) and autosave.
-    ULONGLONG lastGuardTick = 0;
+    ULONGLONG lastGuardTick = 0, lastHeartbeat = GetTickCount64();
+    (void)GpuTrace::Pace(); // (the first heartbeat counts its own minute, not every frame since the device came)
     while (!Stopping(kPumpIntervalMs)) {
         // each step caught on its own (07/10, players' Runtime Error): one that throws is noted and the pump goes on
         if (ApexGui::GetStartup() == ApexGui::Startup::Running) HookGuard::Try("Pump: features' periodic work", [] { PatchManager::Get().UpdateAll(); });
@@ -326,6 +375,12 @@ DWORD InitBody() {
             lastGuardTick = now;
             HookGuard::Try("Pump: conflict guard", [] { ConflictGuard::Tick(); }); // TODO(step 8): watchdog
             CrashReport::Refresh();
+            HookGuard::Try("Pump: world watch", [] { WatchWorld(); });
+            if (now - lastHeartbeat >= kHeartbeatMs) {
+                const ULONGLONG elapsed = now - lastHeartbeat;
+                lastHeartbeat = now;
+                HookGuard::Try("Pump: heartbeat", [elapsed] { Heartbeat(elapsed); });
+            }
             HookGuard::Try("Pump: crash report feature line", [] {
                 std::string on;
                 for (const auto& p : PatchManager::Get().GetPatches())

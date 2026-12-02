@@ -229,6 +229,7 @@
     <ClCompile Include="features\terrain_chunk_relight.cpp" />
     <ClCompile Include="features\terrain_stamps.cpp" />
     <ClCompile Include="framework\apex_log.cpp" />
+    <ClCompile Include="framework\apex_session.cpp" />
     <ClCompile Include="framework\apex_paths.cpp" />
     <ClCompile Include="framework\apex_util.cpp" />
     <ClCompile Include="framework\call_chain.cpp" />
@@ -455,6 +456,7 @@
     <ClInclude Include="features\terrain_stamps.h" />
     <ClInclude Include="features\terrain_bake_cone.h" />
     <ClInclude Include="framework\apex_log.h" />
+    <ClInclude Include="framework\apex_session.h" />
     <ClInclude Include="framework\apex_paths.h" />
     <ClInclude Include="framework\session_file.h" />
     <ClInclude Include="framework\apex_util.h" />

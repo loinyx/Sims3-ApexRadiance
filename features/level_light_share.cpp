@@ -1524,11 +1524,14 @@ float UpwardHeadroom(uintptr_t tracker, int home, void* light) {
     }
 }
 
-// A story's lighting tile (1 m): mgr+0x260 pointers, width +0x264, height +0x268 (FUN_006a42d0); 0 = none
+// A story's lighting tile (1 m): mgr+0x260 pointers, width +0x264, height +0x268 (FUN_006a42d0); 0 = none. A story can
+// report a size with no pointer table (in game: a read of null + 4 * index under the rig light gather, 0x006BB2B3); that
+// is no tile.
 uintptr_t LightTile(uintptr_t mgr, int ix, int iz) {
     const uint32_t w = *reinterpret_cast<const uint32_t*>(mgr + 0x264), h = *reinterpret_cast<const uint32_t*>(mgr + 0x268);
     if (static_cast<uint32_t>(ix) >= w || static_cast<uint32_t>(iz) >= h || w > 1024 || h > 1024) return 0;
-    return reinterpret_cast<const uintptr_t*>(*reinterpret_cast<const uintptr_t*>(mgr + 0x260))[static_cast<size_t>(iz) * w + ix];
+    const uintptr_t* const tiles = *reinterpret_cast<const uintptr_t* const*>(mgr + 0x260);
+    return tiles ? tiles[static_cast<size_t>(iz) * w + ix] : 0;
 }
 // The room of a tile's quadrant (0 = outside; FUN_006a9760)
 int TileRoom(uintptr_t tile, int q) { return *reinterpret_cast<const int*>(tile + 0x7C + q * 0x14); }

@@ -29,7 +29,7 @@ public static class Compat
         string B(string n) => Path.Combine(bin, n);
         var mods = Path.Combine(docs, "Mods");
         var packages = Directory.Exists(mods)
-            ? Directory.EnumerateFiles(mods, "*.package", SearchOption.AllDirectories).Select(p => Path.GetRelativePath(mods, p)).ToList()
+            ? Directory.EnumerateFiles(mods, "*.package", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).Select(p => Path.GetRelativePath(mods, p)).ToList()
             : new List<string>();
 
         // leftovers that load Apex twice (README: remove S3SSApex.asi); moved to the backup folder

@@ -56,6 +56,38 @@ public sealed class SoftGlow : Grid
         return Made[(color, strength, at)] = bmp;
     }
 
+    // A round light the size given, from its colour at the middle (share 1 of peak, 0 to 255 alpha) through the stops given
+    // (distance from the middle 0 to 1, share) to nothing at its edge; premultiplied, with the same one-step dither. A bitmap
+    // rather than a RadialGradientBrush, which now and then draws its colour across its whole box (a square block of light).
+    static readonly Dictionary<(Color, byte, int), WriteableBitmap> Rounds = new();
+    public static WriteableBitmap Round(Color color, byte peak, int size, (double At, double Share)[] stops)
+    {
+        if (Rounds.TryGetValue((color, peak, size), out var made)) return made;
+        var px = new byte[size * size * 4];
+        var noise = new Random(7);
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                double dx = (x + 0.5) / size * 2 - 1, dy = (y + 0.5) / size * 2 - 1, d = Math.Sqrt(dx * dx + dy * dy);
+                var share = 0.0;
+                for (int i = 1; i < stops.Length; i++)
+                    if (d <= stops[i].At) { var (a0, s0) = stops[i - 1]; var (a1, s1) = stops[i]; share = s0 + (s1 - s0) * (d - a0) / Math.Max(1e-6, a1 - a0); break; }
+                var a = share * peak / 255.0;
+                var grain = noise.NextDouble();
+                byte Step(double v) => (byte)Math.Clamp(v * 255 + grain, 0, 255);
+                var alpha = Step(a);
+                var o = (y * size + x) * 4;
+                px[o] = Math.Min(alpha, Step(a * color.B / 255));
+                px[o + 1] = Math.Min(alpha, Step(a * color.G / 255));
+                px[o + 2] = Math.Min(alpha, Step(a * color.R / 255));
+                px[o + 3] = alpha;
+            }
+        var bmp = new WriteableBitmap(size, size);
+        using (var st = bmp.PixelBuffer.AsStream()) st.Write(px);
+        bmp.Invalidate();
+        return Rounds[(color, peak, size)] = bmp;
+    }
+
     // 1 in the middle to 0 at the edge, flat at both ends
     static double Fall(double d) => d >= 1 ? 0 : 1 - d * d * d * (d * (d * 6 - 15) + 10) is var t ? t * t : 0;
 

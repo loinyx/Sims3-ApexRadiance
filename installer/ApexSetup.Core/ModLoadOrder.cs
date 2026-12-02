@@ -45,7 +45,7 @@ public static class ModLoadOrder
     // goes under. Null when that is already the order the game reads (nothing written).
     public static Undo? Apply(string docs, IReadOnlyList<(ModFile Mod, int Section)> wanted)
     {
-        Engine.CheckWritable();
+        ModProfiles.CheckCanSwitch();
         var cfg = Cfg.Read(docs);
         var dirs = ModConflicts.ParseResourceCfg(cfg.Text);
         var secs = dirs.Select((d, i) => SectionOf(d, i)).ToList();
@@ -186,7 +186,7 @@ public static class ModLoadOrder
     public static Undo NewFolder(string docs, string name, int priority)
     {
         Engine.CheckWritable();
-        name = ModLibrary.CleanName(name).Replace(' ', '_'); // (Resource.cfg splits a line at spaces)
+        name = ModLibrary.CleanName(name).Replace(' ', '_').Replace('#', '_').Replace(';', '_'); // (Resource.cfg splits a line at spaces and ends it at a comment)
         if (name.Equals(FolderName, StringComparison.OrdinalIgnoreCase)) throw new SetupException("That name is taken by the launcher's own folder.");
         var cfg = Cfg.Read(docs);
         var lower = Enumerable.Range(0, cfg.Lines.Count).FirstOrDefault(i => cfg.IsPriority(i) && cfg.PriorityOf(i) < priority, -1);
@@ -230,7 +230,7 @@ public static class ModLoadOrder
         Engine.CheckWritable();
         var done = Shuffle(docs, u.Moves.Select(x => (x.Now, x.Was)).ToList());
         if (u.Before is not null)
-            try { File.WriteAllBytes(u.Cfg, u.Before); }
+            try { Fs.WriteAtomic(u.Cfg, u.Before); }
             catch { Shuffle(docs, done.Select(d => (d.Now, d.Was)).ToList()); throw; }
         Remove(u.Made);
     }
@@ -292,6 +292,6 @@ public static class ModLoadOrder
         }
         string Bom(string line) => _view == Encoding.Latin1 ? (line.StartsWith("ï»¿") ? "ï»¿" : "") : line.StartsWith('﻿') ? "﻿" : "";
 
-        public void Write() => File.WriteAllBytes(Path, _view.GetBytes(string.Join('\n', Lines)));
+        public void Write() => Fs.WriteAtomic(Path, _view.GetBytes(string.Join('\n', Lines)));
     }
 }

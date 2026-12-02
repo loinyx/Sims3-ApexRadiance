@@ -510,8 +510,14 @@ public sealed partial class MainWindow
     {
         var docs = Docs;
         var gone = _savesNow?.FolderGone is { } f && !Directory.Exists(f); // (what was there can't be reached: only the choice changes)
-        if (await SaveWork(T("Moving the backups"), (say, ct) => { say(T("Reading the backups…"), -1, true); SaveBackups.MoveTo(docs, folder, (i, n) => say(T("{0} of {1}", i + 1, n), (double)i / n, true), ct, gone); return docs; }) is not null)
-            SavesSay(InfoBarSeverity.Success, T("The backups are in the new folder"), "", T("Open folder"), () => OpenFolder(Saves.BackupDir(docs)));
+        var old = Saves.BackupDir(docs);
+        var stayed = 0;
+        if (await SaveWork(T("Moving the backups"), (say, ct) => { say(T("Reading the backups…"), -1, true); stayed = SaveBackups.MoveTo(docs, folder, (i, n) => say(T("{0} of {1}", i + 1, n), (double)i / n, true), ct, gone); return docs; }) is not null)
+        {
+            // (copies that were in use in the old folder: the moved ones are whole, these are only left to delete)
+            if (stayed > 0) SavesSay(InfoBarSeverity.Warning, T("The backups are in the new folder"), stayed == 1 ? T("1 copy stayed in the old folder because it was in use. You can delete it.") : T("{0} copies stayed in the old folder because they were in use. You can delete them.", stayed), T("Open old folder"), () => OpenFolder(old));
+            else SavesSay(InfoBarSeverity.Success, T("The backups are in the new folder"), "", T("Open folder"), () => OpenFolder(Saves.BackupDir(docs)));
+        }
         _savesSig = "";
         FillSaves();
     }

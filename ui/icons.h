@@ -145,6 +145,7 @@ enum class IconId : int {
     Pencil, // pencil
     Minus,  // minus
     RefreshCw, // refresh-cw
+    Send, // send
     Count,
     None = Count, // "no icon" for widgets that take an optional one
 };

@@ -6,15 +6,58 @@ Saves, Game settings, and Space and caches. Each tile opens its own page with th
 *Ignore* for a notice the player does not want to see. *Blocked* means only that Apex Radiance itself cannot load; the
 game still starts without it.
 
+*Send logs* zips the logs of the game (ScriptError and crash files), Sims 3 Modernization (`ts3native` logs and ini),
+Apex Radiance, the bridge and Sims3SettingsSetter into `ApexReports\report-<time>.zip` in the game's Documents folder.
+The user name, profile path and PC name become `<USER>` and `<PC>`; saves and mods are never included; the newest files
+stay within 24 MB and `manifest.txt` names what was left out. The dialog says the logs go to the Apex Radiance / Sims 3
+Modernization developers and are kept 30 days. The player signs in first (Discord, or GitHub), the launcher uploads the zip
+to a relay and shows the report id and the issue link. The session token is kept encrypted with DPAPI (current Windows
+user) in `%LOCALAPPDATA%\Apex Launcher\relay-session.bin`; *Sign out* in the dialog deletes it and ends the session. The relay
+address is the `RelayUrl` setting in `settings.json` (default `https://reports.pantonial.dev`, see `RelayClient.DefaultBaseUrl`). The relay is
+private infrastructure run by the maintainer, not part of this repository.
+
+The dialog is one field for what happened with the attachments in its tray: the logs (always; their folders open from the
+chip), each ticked capture with its ×, and *Add capture*, which turns the dialog into *Choose captures* (newest first by day;
+a capture over 24 MB stays listed, faded, as too large to send). *Done* keeps the ticks, *Cancel* and Esc put back the
+earlier ones. When the captures and logs pass 24 MB, a line in the field says so and *Send report* waits. A crash on
+Home (*The game closed on its own*) offers *Send report* there too. While it sends, the bar shows the upload in percent,
+then moves on its own with *Opening the report on GitHub*.
+
+*How reports work* (Your reports, and the report dialog's footer) is a dialog in four pages with *Next* and *Back*, each whole on screen: saving
+a capture in the game, drawn as the menu's Report a problem page (`GameMenuPicture`, translated, in the launcher's accent,
+the pointer going to *Start*; still while Windows' animations are off), which capture fits, the logs that go along on their own, and what
+*Seen*, *Answered* and *Fixed* mean, with the account signed in on this PC and *Sign out*.
+
+The relay's target is `apex` or `modernization` when a recent crash report names the mod, else
+`unsure`, which the relay files in Apex Radiance's repository with its own "not sure" line and the `unsure` label. The
+relay adds `send-logs` to every issue. A sent report reads as *Seen* only when the issue has the `seen` label (added by a
+developer by hand) or an assignee, *Answered* once a developer comments and *Fixed* once it is closed (`SentReports.Read`).
+
+The zip is uploaded with the exact headers the relay signs (`upload_headers`: length and the base64 SHA-256 checksum). A repeat of the
+same zip within 24 h is answered as already reported, with the existing issue link. If the server cannot open the issue (502)
+the launcher asks again once after a few seconds. A 429 is never retried: each one counts against the account, so only the wait is shown.
+
+Failures say what happened (login expired, banned or account too new, report too large, too many reports with the wait,
+server full, file rejected, no connection). One that can work a moment later (no connection, server full, an upload or
+issue that failed, a failed human check), a sign-in window closed or left 5 minutes, brings the report back as it was with
+the reason on top and *Try again*; the zip of that try is deleted. Any other failure keeps the zip in `ApexReports` and
+offers the earlier way: a prefilled GitHub issue (Apex Radiance or Sims 3 Modernization) and the zip selected in
+Explorer. Cancel or Esc while it sends stops it and deletes its zip; a report that arrived meanwhile still shows in Health.
+
+When the server wants a human check it answers 428; the launcher opens a small window with Microsoft WebView2 (the
+Windows 11 runtime) on `<relay>/v1/captcha` (Cloudflare Turnstile), accepts the token only from a page on the relay's own
+origin, and sends the report again once with it. A refused token (403 `captcha_failed`) says so and allows one more try. Cancel,
+or a PC without the WebView2 runtime, ends the send, keeps the zip and offers the GitHub issue as above.
+
 ## Status
 
 | | |
 |---|---|
-| Availability | Released in 4.1.0; one page per check and ignored notices: Released in 4.1.1 |
+| Availability | Released in 4.1.0; one page per check and ignored notices: Released in 4.1.1; Report a problem, Your reports and How reports work: Released in 4.3.0; [test kits](test-kits.md): Released in 4.3.0 |
 | Default | Checked at start and before Play; safe fixes offered before Play (*Apply safe fixes without asking*, off) |
 | Menu | Health (a badge on the sidebar entry when something needs a look); the health card on [Home](home-and-play.md) |
-| Configuration | `settings.json` `IgnoredFindings`, `IgnoredConflicts`, `FixWithoutAsking`; `sessions.json` |
-| Source | [`MainWindow.Health.cs`](../../../installer/ApexSetup/MainWindow.Health.cs), [`Crystal.cs`](../../../installer/ApexSetup/Crystal.cs), [`Health.cs`](../../../installer/ApexSetup.Core/Health.cs), [`Compat.cs`](../../../installer/ApexSetup.Core/Compat.cs), [`Verify.cs`](../../../installer/ApexSetup.Core/Verify.cs), [`ScriptErrors.cs`](../../../installer/ApexSetup.Core/ScriptErrors.cs), [`CrashTimeline.cs`](../../../installer/ApexSetup.Core/CrashTimeline.cs), [`CrashEvidence.cs`](../../../installer/ApexSetup.Core/CrashEvidence.cs), [`PlaceChecks.cs`](../../../installer/ApexSetup.Core/PlaceChecks.cs), [`GameCaches.cs`](../../../installer/ApexSetup.Core/GameCaches.cs) |
+| Configuration | `settings.json` `IgnoredFindings`, `IgnoredConflicts`, `FixWithoutAsking`, `RelayUrl`; `sessions.json` |
+| Source | [`MainWindow.Health.cs`](../../../installer/ApexSetup/MainWindow.Health.cs), [`Crystal.cs`](../../../installer/ApexSetup/Crystal.cs), [`Health.cs`](../../../installer/ApexSetup.Core/Health.cs), [`Compat.cs`](../../../installer/ApexSetup.Core/Compat.cs), [`Verify.cs`](../../../installer/ApexSetup.Core/Verify.cs), [`ScriptErrors.cs`](../../../installer/ApexSetup.Core/ScriptErrors.cs), [`CrashTimeline.cs`](../../../installer/ApexSetup.Core/CrashTimeline.cs), [`CrashEvidence.cs`](../../../installer/ApexSetup.Core/CrashEvidence.cs), [`PlaceChecks.cs`](../../../installer/ApexSetup.Core/PlaceChecks.cs), [`GameCaches.cs`](../../../installer/ApexSetup.Core/GameCaches.cs), [`SendLogs.cs`](../../../installer/ApexSetup.Core/SendLogs.cs), [`RelayClient.cs`](../../../installer/ApexSetup.Core/RelayClient.cs) |
 
 ## The problem
 
@@ -87,6 +130,8 @@ None recorded.
 
 ## See also
 
+- [Test kits](test-kits.md): a report's test fix, installed and answered from Your reports
+- [Bug reports](../bug-reports.md): the game's Report a problem page, whose Send starts the launcher with `--report <capture folder>` and opens Report a problem with that capture ticked
 - [installer/README.md](../../../installer/README.md#compatibility-fixes): the full list of compatibility fixes and
   suggestions
 - [Validation](../../validation/installer.md)

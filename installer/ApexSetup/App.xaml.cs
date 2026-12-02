@@ -59,18 +59,37 @@ public partial class App : Application
 
     static readonly Queue<string> Recent = new();
 
+    // One line in the log for something that happened (no error): "2026-11-30T19:16:02 [Play] session S-..., started, pid 1234"
+    public static void Event(string area, string text) => Append($"{DateTime.Now:s} [{area}] {text}\r\n");
+
+    // The log is kept to kLogBytes: the full one moves to ApexLauncher.1.log (and that one to .2), three files at most
+    const long kLogBytes = 5L << 20;
+    static void Append(string text)
+    {
+        try
+        {
+            Directory.CreateDirectory(LogDir);
+            lock (Recent)
+            {
+                if (File.Exists(LogPath) && new FileInfo(LogPath).Length > kLogBytes)
+                {
+                    var one = Path.ChangeExtension(LogPath, ".1.log");
+                    if (File.Exists(one)) File.Move(one, Path.ChangeExtension(LogPath, ".2.log"), true); // (none at the first turn: a throw here stopped the log for good)
+                    File.Move(LogPath, one, true);
+                }
+                File.AppendAllText(LogPath, text);
+            }
+        }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+    }
+
     public static void Log(object? e)
     {
         // (an expected dry-run refusal: one line, so the real errors stand out in the log)
         if (e is InvalidOperationException { Message: var dry } && dry.StartsWith("Dry run: ", StringComparison.Ordinal)) e = dry;
         string ctx;
         try { ctx = Context(); } catch (Exception) { ctx = ""; }
-        try
-        {
-            Directory.CreateDirectory(LogDir);
-            File.AppendAllText(LogPath, $"{DateTime.Now:s} Launcher {Version} {ctx}\r\n{e}\r\n");
-        }
-        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+        Append($"{DateTime.Now:s} Launcher {Version} {ctx}\r\n{e}\r\n");
     }
 
     // for "Copy details": the context and the log's last lines
@@ -97,7 +116,6 @@ public partial class App : Application
         var argv = Environment.GetCommandLineArgs().Skip(1).ToList();
         var self = Environment.ProcessPath;
         if (self is not null) SelfUpdate.CleanUp(self); // (the exe an update replaced)
-        SelfUpdate.CleanTemp(); // (and the copy it was downloaded to)
         var (maintain, screen) = Elevation.Parse(argv);
         // the administrator copy of an uninstall: no window, every game, then it closes
         if (maintain == "*" && screen is "uninstall" or "uninstall-keep" && Elevation.IsElevated)
@@ -109,6 +127,12 @@ public partial class App : Application
         if (MainWindow.GameSettingsElevated(maintain, screen, argv) is { } code)
         {
             Environment.Exit(code);
+            return;
+        }
+        // and of a test kit's install or removal
+        if (MainWindow.KitElevated(maintain, screen, argv) is { } kit)
+        {
+            Environment.Exit(kit);
             return;
         }
         var uninstall = argv.Contains(LauncherInstall.UninstallArg);
@@ -150,11 +174,14 @@ public partial class App : Application
             // (a second start with mod files, "Open with": the files are handed to the first one through the ops folder)
             if (!first)
             {
+                if (MainWindow.ReportIn(argv) is { Asked: true } report) MainWindow.HandReport(report.Capture);
                 if (MainWindow.ModFilesIn(argv) is { Count: > 0 } handed)
                     try { Directory.CreateDirectory(Paths.Ops); File.WriteAllLines(Path.Combine(Paths.Ops, $"open-{Guid.NewGuid():N}.txt"), handed); }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log(e); }
                 _show.Set(); Exit(); return;
             }
+            // (only the one launcher: a second start or an administrator copy would delete the update the running one offers)
+            SelfUpdate.CleanTemp();
             var show = _show;
             var replace = _replace;
             new Thread(() => { while (replace.WaitOne()) _window?.DispatcherQueue.TryEnqueue(() => (_window as MainWindow)?.QuitForNewerCopy()); }) { IsBackground = true }.Start();
@@ -164,6 +191,7 @@ public partial class App : Application
         var w = new MainWindow();
         _window = w;
         w.OpenWhenReady(MainWindow.ModFilesIn(argv));
+        if (MainWindow.ReportIn(argv) is { Asked: true } asked) w.ReportWhenReady(asked.Capture);
         if (argv.Contains(LauncherInstall.TrayArg)) w.StartInTray();
         else w.Activate();
         if (uninstall) w.UninstallWhenShown();

@@ -294,10 +294,17 @@ public static class Fs
     // made writable (the restore point keeps it as it was); a failed move leaves no temporary file behind.
     public static void WriteAtomic(string path, string text, System.Text.Encoding? encoding = null)
     {
+        // (as File.WriteAllText: UTF-8 without a byte order mark by default, a given encoding with its own)
+        var e = encoding ?? new System.Text.UTF8Encoding(false);
+        WriteAtomic(path, [.. e.GetPreamble(), .. e.GetBytes(text)]);
+    }
+    // the bytes reach the disk before the rename, so a power cut leaves the old file or the new one, never an empty one
+    public static void WriteAtomic(string path, byte[] bytes)
+    {
         var tmp = path + ".apex-tmp";
         try
         {
-            if (encoding is null) File.WriteAllText(tmp, text); else File.WriteAllText(tmp, text, encoding);
+            using (var f = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None)) { f.Write(bytes); f.Flush(true); }
             Writable(path);
             File.Move(tmp, path, true);
         }

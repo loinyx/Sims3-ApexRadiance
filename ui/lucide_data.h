@@ -813,6 +813,11 @@ inline constexpr Element kRefreshCw[] = {
     {Kind::Path, "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", {}, false},
     {Kind::Path, "M8 16H3v5", {}, false},
 };
+// send.svg (Lucide, ISC)
+inline constexpr Element kSend[] = {
+    {Kind::Path, "M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z", {}, false},
+    {Kind::Path, "m21.854 2.147-10.94 10.939", {}, false},
+};
 // package.svg (Lucide, ISC)
 inline constexpr Element kPackage[] = {
     {Kind::Path, "M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z", {}, false},
@@ -970,6 +975,7 @@ inline constexpr IconData kIcons[] = {
     {"pencil", kPencil, static_cast<int>(sizeof(kPencil) / sizeof(kPencil[0]))},
     {"minus", kMinus, static_cast<int>(sizeof(kMinus) / sizeof(kMinus[0]))},
     {"refresh-cw", kRefreshCw, static_cast<int>(sizeof(kRefreshCw) / sizeof(kRefreshCw[0]))},
+    {"send", kSend, static_cast<int>(sizeof(kSend) / sizeof(kSend[0]))},
 };
 
 } // namespace ApexUi::LucideData

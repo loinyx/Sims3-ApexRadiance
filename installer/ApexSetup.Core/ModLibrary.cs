@@ -314,7 +314,7 @@ public static partial class ModLibrary
     // the folder renamed, and its switched-off copy with it; the new relative path
     public static string RenameFolder(string docs, string rel, string name, IReadOnlyCollection<string>? locked = null)
     {
-        Engine.CheckWritable();
+        ModProfiles.CheckCanSwitch();
         var to = Path.Combine(Path.GetDirectoryName(rel) ?? "", CleanName(name));
         if (to.Equals(rel, StringComparison.Ordinal)) return rel;
         MoveWithOffCopy(docs, rel, to, caseOnly: to.Equals(rel, StringComparison.OrdinalIgnoreCase), locked: locked);
@@ -363,7 +363,7 @@ public static partial class ModLibrary
     // only an empty folder (no file in it or in its switched-off copy): a mod is never deleted with its folder
     public static void DeleteFolder(string docs, string rel)
     {
-        Engine.CheckWritable();
+        ModProfiles.CheckCanSwitch();
         var full = Under(docs, rel);
         var off = Path.Combine(Mods.Disabled(docs), rel);
         if (HasFiles(full) || HasFiles(off)) throw new SetupException("This folder still has files. Move or remove them first.");
@@ -372,10 +372,17 @@ public static partial class ModLibrary
         static bool HasFiles(string d) => Directory.Exists(d) && Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories).Any();
     }
 
+    // (the file has moved: notes that can't be written now are logged, and the merge record still follows)
+    static void NotesFollow(string from, string to)
+    {
+        try { ModNotes.Move(from, to); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+    }
+
     static void Mine(ModFile m)
     {
         if (m.Locked || m.FileType != "package") throw new SetupException("The launcher can't move, rename or remove this file.");
-        Engine.CheckWritable();
+        ModProfiles.CheckCanSwitch();
     }
 
     // to another folder under Mods (relative to Mods; "" is Mods itself), on or off as it was
@@ -388,9 +395,9 @@ public static partial class ModLibrary
         string onDir = Path.Combine(docs, "Mods", folderRel), offDir = Path.Combine(Mods.Disabled(docs), folderRel);
         var target = m.Enabled ? Mods.Free(Path.Combine(onDir, m.Name), offDir) : Mods.Free(Path.Combine(offDir, m.Name), onDir);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        File.Move(m.Path, target);
+        Fs.Retry(() => File.Move(m.Path, target)); // (a file just added: the antivirus may still hold it)
         var moved = m with { Path = target, Rel = Path.Combine("Mods", folderRel, Path.GetFileName(target)) };
-        ModNotes.Move(m.Rel, moved.Rel);
+        NotesFollow(m.Rel, moved.Rel);
         ModMerge.Moved(docs, m.Rel, moved.Rel);
         return moved;
     }
@@ -410,9 +417,9 @@ public static partial class ModLibrary
         var other = docs is null ? null : m.Enabled ? Path.Combine(Mods.Disabled(docs), Path.GetRelativePath("Mods", rel)) : Path.Combine(docs, rel);
         if ((File.Exists(target) || other is not null && File.Exists(other)) && !name.Equals(m.Name, StringComparison.OrdinalIgnoreCase))
             throw new SetupException("A file with that name already exists here.");
-        File.Move(m.Path, target);
+        Fs.Retry(() => File.Move(m.Path, target));
         var moved = m with { Path = target, Rel = rel };
-        ModNotes.Move(m.Rel, moved.Rel);
+        NotesFollow(m.Rel, moved.Rel);
         if (docs is not null) ModMerge.Moved(docs, m.Rel, moved.Rel);
         return moved;
     }

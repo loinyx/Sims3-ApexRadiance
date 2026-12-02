@@ -7,7 +7,7 @@ public static partial class ModLibrary
     // a folder moved into another (never into itself or below itself), its switched-off copy, notes and merges along
     public static string MoveFolder(string docs, string rel, string intoRel, IReadOnlyCollection<string>? locked = null)
     {
-        Engine.CheckWritable();
+        ModProfiles.CheckCanSwitch();
         var to = Path.Combine(intoRel, Path.GetFileName(rel));
         if (to.Equals(rel, StringComparison.OrdinalIgnoreCase)) return rel;
         if (intoRel.Equals(rel, StringComparison.OrdinalIgnoreCase) || intoRel.StartsWith(rel + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
@@ -40,7 +40,7 @@ public static partial class ModLibrary
             foreach (var m in group.OrderBy(m => m.Rel, StringComparer.OrdinalIgnoreCase))
             {
                 string hash;
-                try { using var s = File.OpenRead(m.Path); hash = Convert.ToHexString(SHA256.HashData(s)); }
+                try { hash = HashOf(m.Path); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
                 if (byHash.TryGetValue(hash, out var first)) { found[m.Path] = first; found.TryAdd(first, m.Path); }
                 else byHash[hash] = m.Path;
@@ -48,6 +48,19 @@ public static partial class ModLibrary
         }
         return found;
     }
+
+    // (a reload of the Mods screen hashes the same files again: kept per path while its size and time stay)
+    static string HashOf(string path)
+    {
+        var f = new FileInfo(path);
+        var stamp = (f.Length, f.LastWriteTimeUtc);
+        if (_hashes.TryGetValue(path, out var hit) && hit.Stamp == stamp) return hit.Hash;
+        using var s = File.OpenRead(path);
+        var hash = Convert.ToHexString(SHA256.HashData(s));
+        _hashes[path] = (stamp, hash);
+        return hash;
+    }
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ((long, DateTime) Stamp, string Hash)> _hashes = new(StringComparer.OrdinalIgnoreCase);
 }
 
 // How the Mods screen was left (the place, list or grid, the sort, the side groups folded) and when the game last closed,

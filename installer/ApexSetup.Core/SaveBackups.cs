@@ -128,10 +128,23 @@ public static class SaveBackups
                 var end = new byte[2 + text.Length];
                 (end[0], end[1]) = ((byte)text.Length, (byte)(text.Length >> 8));
                 text.CopyTo(end, 2);
-                f.Position = f.Length - tail.Length + at + 20;
-                f.Write(end);
-                f.SetLength(f.Position);
-                f.Flush(true);
+                var start = f.Length - tail.Length + at + 20;
+                try
+                {
+                    f.Position = start;
+                    f.Write(end);
+                    f.SetLength(f.Position);
+                    f.Flush(true);
+                }
+                catch (IOException)
+                {
+                    // (a write that failed halfway, a full disk: the end record as it was, so the backup still opens)
+                    // shortcut: a power cut in the middle of these few bytes is not covered; a copy of the whole zip would be
+                    f.Position = start;
+                    f.Write(tail, at + 20, tail.Length - at - 20);
+                    f.SetLength(f.Position);
+                    throw;
+                }
             }
             File.SetLastWriteTimeUtc(p.Path, day);
         }
@@ -289,14 +302,15 @@ public static class SaveBackups
 
     // Every backup copied to the other folder and compared there first; only then do they leave the old one. One that
     // fails, or a stop, leaves them all where they were. folder null: the launcher's own in Documents. leave: the folder of now
-    // is known to be out of reach, so only the choice changes.
-    public static void MoveTo(string docs, string? folder, Action<int, int>? say = null, CancellationToken ct = default, bool leave = false)
+    // is known to be out of reach, so only the choice changes. Returns how many stayed in the old folder as well (in use
+    // there, so not removed: they are copies of the ones moved).
+    public static int MoveTo(string docs, string? folder, Action<int, int>? say = null, CancellationToken ct = default, bool leave = false)
     {
         Engine.CheckDry();
         lock (SaveCopies.Gate)
         {
             string from = Path.GetFullPath(Saves.BackupDir(docs)), to = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder ?? Saves.OwnBackupDir(docs)));
-            if (from.Equals(to, StringComparison.OrdinalIgnoreCase)) return;
+            if (from.Equals(to, StringComparison.OrdinalIgnoreCase)) return 0;
             foreach (var game in new[] { Path.Combine(docs, "Saves"), Path.Combine(docs, "Mods") })
                 if ((to + Path.DirectorySeparatorChar).StartsWith(Path.GetFullPath(game) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new SetupException("Choose a folder the game does not use.");
             if (BackupChoices.Sure().Others(docs).Any(f => f.Equals(to, StringComparison.OrdinalIgnoreCase))) throw new SetupException("Another game already keeps its backups in this folder. Choose another folder.");
@@ -310,9 +324,11 @@ public static class SaveBackups
             // (the same folder by another path, a link or a mapped drive: nothing to move, and nothing may be removed)
             var probe = Path.Combine(to, Guid.NewGuid().ToString("N") + ".apex");
             File.WriteAllText(probe, "");
-            try { if (File.Exists(Path.Combine(from, Path.GetFileName(probe)))) { BackupChoices.Change(c => c.SetFolder(docs, folder is null ? null : to)); return; } }
+            try { if (File.Exists(Path.Combine(from, Path.GetFileName(probe)))) { BackupChoices.Change(c => c.SetFolder(docs, folder is null ? null : to)); return 0; } }
             finally { File.Delete(probe); }
             var done = new List<string>();
+            var held = new List<string>();
+            var aside = new List<(string Was, string Now)>(); // (a different zip of the same name already there, kept until the move holds)
             try
             {
                 for (var i = 0; i < zips.Count; i++)
@@ -321,6 +337,11 @@ public static class SaveBackups
                     say?.Invoke(i, zips.Count);
                     var there = Path.Combine(to, Path.GetFileName(zips[i]));
                     if (File.Exists(there) && SaveCopies.Sha(there) == SaveCopies.Sha(zips[i])) continue;
+                    // (two zips of one name moving here, from the folder and the one older versions used: the second stays
+                    // where it is, listed from there)
+                    if (done.Contains(there, StringComparer.OrdinalIgnoreCase)) { held.Add(zips[i]); continue; }
+                    // (the same backup, its name or pin changed since an earlier copy was left there: the one listed now wins)
+                    if (File.Exists(there)) { var away = there + ".was-" + Guid.NewGuid().ToString("N")[..8]; File.Move(there, away); aside.Add((there, away)); }
                     // (under another name until it is whole: one cut short would stand in the way of the next try)
                     var part = there + ".part";
                     try
@@ -338,10 +359,15 @@ public static class SaveBackups
             catch
             {
                 foreach (var f in done) try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+                foreach (var (was, now) in aside) try { File.Move(now, was, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
                 throw;
             }
-            foreach (var zip in zips) try { File.Delete(zip); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+            foreach (var (_, now) in aside) try { SaveCopies.RecycleOwn(now); } catch (Exception e) when (e is SetupException or IOException or UnauthorizedAccessException) { Engine.Log(e); }
+            var stayed = 0;
+            stayed += held.Count;
+            foreach (var zip in zips.Except(held)) try { File.Delete(zip); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); stayed++; }
             try { if (Directory.Exists(from) && !Directory.EnumerateFileSystemEntries(from).Any()) Directory.Delete(from); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return stayed;
         }
     }
 

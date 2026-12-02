@@ -235,7 +235,8 @@ public static class ModProfiles
 
     static void NoHunt() { if (ModHunt.Current() is not null) throw new SetupException("Finish finding the problem mod first."); }
 
-    // what stops a switch before anything is asked: the game running, a hunt
+    // what stops a switch before anything is asked: the game running, a hunt (also every move or rename of mods: the hunt
+    // keeps each mod by its place, and one moved meanwhile would stay off when it ends)
     public static void CheckCanSwitch()
     {
         Engine.CheckWritable();

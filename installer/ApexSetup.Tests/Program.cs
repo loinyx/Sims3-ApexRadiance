@@ -1485,8 +1485,8 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
                     using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
                         try { Backups.MoveRoot(Backups.Target(Path.Combine(xp, "elsewhere")), []); } catch (SetupException) { heldBack = true; }
                     Check(heldBack && Backups.Root == usual && File.Exists(held) && File.Exists(Path.Combine(Backups.Of(Ea("aside")), "kept.txt"))
-                          && !Directory.EnumerateFiles(Path.Combine(xp, "elsewhere"), "*", SearchOption.AllDirectories).Any(),
-                        "backups: a file in use puts everything back and the folder stays where it was");
+                          && !Directory.Exists(Path.Combine(xp, "elsewhere")),
+                        "backups: a file in use puts everything back, the folder stays where it was and the one made for it is gone");
                     File.Delete(held);
                     Check(away.Count == 0 && there == Path.Combine(picked, Path.GetFileName(ours)) && keptThere
                           && home.Count == 0 && Backups.Root == usual && !Backups.Chosen && File.Exists(Path.Combine(Backups.Of(Ea("aside")), "kept.txt"))
@@ -1500,7 +1500,7 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
         Check(Session.IsTestRun(@"C:\Games\The Sims 3\Game\Bin\TS3W.exe -NoInactiveIdle -ApexTestAgent:1") && !Session.IsTestRun(@"TS3W.exe -worldFile:""Sunset.sims3""") && !Session.IsTestRun(null),
             "a session does not follow Apex Radiance's test runner as a restart of the game");
         Check(Launch.EaParams(null) == "-editInGameMode:true -apexDirect" && Launch.EaParams("West Arbor") == "-worldFile:West Arbor.sims3\" -editInGameMode:true -apexDirect"
-            && Launch.CanStartDirect("4.1.6") && Launch.CanStartDirect("4.2.0") && !Launch.CanStartDirect("4.1.5") && !Launch.CanStartDirect(null),
+            && Launch.CanStartDirect("4.2.2") && Launch.CanStartDirect("4.3.0") && !Launch.CanStartDirect("4.2.1") && !Launch.CanStartDirect("4.1.6") && !Launch.CanStartDirect(null),
             "the EA app copy skips the Sims 3 launcher, the save first and closed by a quote for the EA app's own");
         var eaRoot = Path.Combine(Path.GetTempPath(), "apex-ea-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(eaRoot, "__Installer"));
@@ -1813,6 +1813,8 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
 ModConflictsTests.Run(Check);
 InstallTests.Run(Check);
 DesignTests.Run(Check);
+SendLogsTests.Run(Check);
+KitsTests.Run(Check);
 ModMergeTests.Run(Check);
 MergeDraftTests.Run(Check);
 ModKindsTests.Run(Check);

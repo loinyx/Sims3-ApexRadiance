@@ -261,7 +261,8 @@ public sealed partial class MainWindow
             // (an order being made stays while the mods and the lines are the same ones)
             string Sig(OrderData? d) => d is null ? "" : string.Join("|", d.Read.Select(x => x.Mod.Path + ">" + d.Secs[x.Section].Text).Order(StringComparer.OrdinalIgnoreCase));
             if (Sig(data) != Sig(_order)) _orderWant = data?.Read.ToList() ?? [];
-            else if (data is not null) _orderWant = _orderWant.Select(w => (data.Read.First(x => x.Mod.Path.Equals(w.Mod.Path, StringComparison.OrdinalIgnoreCase)).Mod, w.Section)).ToList();
+            else if (data is not null && data.Read.DistinctBy(x => x.Mod.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Mod.Path, x => x.Mod, StringComparer.OrdinalIgnoreCase) is var byPath)
+                _orderWant = _orderWant.Select(w => (byPath[w.Mod.Path], w.Section)).ToList();
             (_order, _orderClash, _orderReady) = (data, ClashOf(), true);
             FillRules();
             FillOrder();

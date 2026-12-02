@@ -98,7 +98,7 @@ public sealed partial class MainWindow : Window
         Lang = Environment.GetEnvironmentVariable("APEX_LAUNCHER_LANG") ?? SavedChoice() ?? SystemLanguage(System.Globalization.CultureInfo.CurrentUICulture); // (the variable: UI tests in one language)
         Root.Language = Bcp47(Lang);
         // every screen's buttons follow the game starting or closing (the status and Manage rows are built with that state)
-        _timer.Tick += (_, _) => { if (_session is not null) return; var r = Games.IsRunning(); var closed = _running && !r; if (r != _running) { _running = r; RefreshAll(); } if (closed) ExperienceAfter(); AutoBackupTick(closed); }; // (a watched game: its Session tells the end)
+        _timer.Tick += (_, _) => { if (_session is not null) return; var r = Games.IsRunning(); var closed = _running && !r; if (r != _running) { _running = r; RefreshAllBehind(); } if (closed) ExperienceAfter(); AutoBackupTick(closed); }; // (a watched game: its Session tells the end)
         // closing in the middle of an install or a removal would leave the game half changed
         AppWindow.Closing += (w, a) =>
         {
@@ -168,6 +168,7 @@ public sealed partial class MainWindow : Window
         if (!tour) StartUpgrade();
         var pending = tour ? Task.CompletedTask : OpenPendingAsync();
         await LoadReleasesAsync();
+        _ = ReportsLoop();
         if (!tour) MenuTheme();
         if (tour) _ = AuditTourAsync();
         await pending; // (before the dialogs below: a newer one would close theirs)
@@ -276,7 +277,7 @@ public sealed partial class MainWindow : Window
         _offline = false;
         _releaseError = null;
         _loading = true;
-        RefreshAll();
+        RefreshAllBehind();
         // each repo on its own: an optional mod's repo that fails only hides that mod's update (its install fetches it again)
         await Task.WhenAll(Repo.Values.Distinct().Select(async r =>
         {
@@ -292,7 +293,7 @@ public sealed partial class MainWindow : Window
         if (Preview is { } v && _latest.GetValueOrDefault(Releases.Apex) is { } apex) _latest[Releases.Apex] = apex with { Tag = "v" + v };
         _offline = !_latest.ContainsKey(Releases.Apex);
         _loading = false;
-        RefreshAll();
+        RefreshAllBehind();
     }
 
     GameItem Item(Game g) => new()
@@ -333,12 +334,25 @@ public sealed partial class MainWindow : Window
         if (s.Installed(c) is { } v) return v;
         var rel = _latest.GetValueOrDefault(Repo[c]);
         var digest = rel?.Assets.FirstOrDefault(a => a.Name == asset)?.Sha256;
-        return digest is not null && File.Exists(file) && Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))).Equals(digest, StringComparison.OrdinalIgnoreCase)
+        return digest is not null && File.Exists(file) && FileHash(file).Equals(digest, StringComparison.OrdinalIgnoreCase)
             ? rel!.Version : "";
     }
 
+    // (Known is asked many times per screen: a file is hashed again only when its size or time changed)
+    static string FileHash(string file)
+    {
+        var f = new FileInfo(file);
+        var stamp = (f.Length, f.LastWriteTimeUtc);
+        if (_fileHashes.TryGetValue(file, out var hit) && hit.Stamp == stamp) return hit.Hash;
+        using var s = File.OpenRead(file);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(s));
+        _fileHashes[file] = (stamp, hash);
+        return hash;
+    }
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ((long, DateTime) Stamp, string Hash)> _fileHashes = new(StringComparer.OrdinalIgnoreCase);
+
     // installed and known to be older than the latest release; a copy of unknown version stays as it is (Repair copies it again)
-    bool NeedsUpdate(string c) => Known(c) is { Length: > 0 } v && Newer(Latest(c), v);
+    bool NeedsUpdate(string c) => Known(c) is { Length: > 0 } v && Newer(Latest(c), v) && !(c == Components.Modernization && KitHolds(apex: false));
 
     static bool Newer(string? latest, string? installed) => Releases.Newer(latest, installed);
 
@@ -1122,6 +1136,15 @@ public sealed partial class MainWindow : Window
 
     // ---------- refresh ----------
 
+    // a refresh the player did not ask for (the game started or closed, the release check answered): the Gallery keeps what
+    // the player is doing on it (its scroll, an open album, a picture being placed)
+    void RefreshAllBehind()
+    {
+        _behind = true;
+        try { RefreshAll(); } finally { _behind = false; }
+    }
+    bool _behind;
+
     void RefreshAll()
     {
         LangText.Text = Languages.First(l => l.Code == Lang).Name;
@@ -1254,7 +1277,7 @@ public sealed partial class MainWindow : Window
         if (s.Layer == Layer.Bridge && Newer(Latest(Components.Bridge), s.Installed(Components.Bridge) ?? "")) l.Add(Components.Bridge);
         if (s.Layer == Layer.Dxvk && s.Installed(Components.Dxvk) is { } d && Newer(Latest(Components.Dxvk), d)) l.Add(Components.Dxvk);
         foreach (var c in new[] { Components.S3ss, Components.Modernization, Components.MonoPatcher, Components.RestartHost })
-            if (Known(c) is { Length: > 0 } v && Newer(Latest(c), v)) l.Add(c);
+            if (Known(c) is { Length: > 0 } v && Newer(Latest(c), v) && !(c == Components.Modernization && KitHolds(apex: false))) l.Add(c);
         return l;
     }
 
@@ -1840,7 +1863,7 @@ public sealed partial class MainWindow : Window
         {
             var g = new Grid { ColumnSpacing = Design.Space.IconToText };
             foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
-            g.Children.Add(Design.IconTile.Of(icon));
+            g.Children.Add(icon.StartsWith("brand:", StringComparison.Ordinal) ? Brand.Tile(icon[6..]) : Design.IconTile.Of(icon)); // (brand: a sign-in provider's own mark)
             var s = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             s.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
             if (text.Length > 0) s.Children.Add(new TextBlock { Text = text, FontSize = 12, Foreground = Res("ApexMutedBrush"), TextWrapping = TextWrapping.Wrap });
@@ -1876,7 +1899,8 @@ public sealed partial class MainWindow : Window
         if (_state is not { } s || _game is not { } g) return;
         SetDefaults();
         var latest = Latest(Components.Apex) ?? "";
-        ApexDesc.Text = TestBuildNow() ? T("Test build {0}: kept as it is.", s.ApexVersion!)
+        ApexDesc.Text = KitHolds(apex: true) ? T("Test fix for report #{0}: updates wait until it is removed.", _kit!.Report)
+            : TestBuildNow() ? T("Test build {0}: kept as it is.", s.ApexVersion!)
             : s.ApexVersion is null ? T("Installs {0} into Game\\Bin.", latest)
             : s.ApexVersion == "?" ? T("Replaces the installed copy with {0}. Your settings are kept.", latest)
             : Newer(latest, s.ApexVersion) ? T("Updates {0} to {1}. Your settings are kept.", s.ApexVersion, latest)
@@ -1943,7 +1967,7 @@ public sealed partial class MainWindow : Window
         UpdateFooter();
     }
 
-    bool TestBuildNow() => _game is { } g && _state is { } s && Verify.TestBuild(g, s, _latest.GetValueOrDefault(Repo[Components.Apex]));
+    bool TestBuildNow() => KitHolds(apex: true) || _game is { } g && _state is { } s && Verify.TestBuild(g, s, _latest.GetValueOrDefault(Repo[Components.Apex]));
 
     // what Apply does to a component, under its name: kept, installed, updated or removed
     (string, string) StateLine(string c, bool on, bool present, bool wrong)
@@ -2560,7 +2584,7 @@ public sealed partial class MainWindow : Window
         if (s.S3ss) l.Add(Components.S3ss);
         if (s.MonoPatcher) l.Add(Components.MonoPatcher);
         if (s.RestartHost) l.Add(Components.RestartHost);
-        if (s.Modernization && _game!.ModernizationSupported) l.Add(Components.Modernization);
+        if (s.Modernization && _game!.ModernizationSupported && !KitHolds(apex: false)) l.Add(Components.Modernization);
         if (Engine.NeedsLoader(s, false)) l.Add(Components.Loader);
         return InstallAsync(l);
     }
@@ -2778,12 +2802,14 @@ public sealed partial class MainWindow : Window
     ScrollViewer DialogScroll(UIElement body, double max = 640) => new()
     {
         Content = body, MaxHeight = Math.Clamp(Content.XamlRoot.Size.Height - 220, 280, max), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        Margin = new Thickness(0, 0, -Design.Space.X4, 0), Padding = new Thickness(0, 0, Design.Space.X4, 0),
+        Margin = new Thickness(0, 0, -Design.Space.X6, 0), Padding = new Thickness(0, 0, Design.Space.X6, 0), // (the bar on the dialog's edge: its padding is X6, Dialogs.Dress)
     };
 
+    bool _replacingDialog;
     async Task<ContentDialogResult> ShowDialog(ContentDialog d)
     {
-        while (_dialog is { } open) { open.Hide(); await _dialogShown!; }
+        // (_replacingDialog: a dialog that keeps itself open on Esc, as the report's captures view, lets this Hide through)
+        while (_dialog is { } open) { _replacingDialog = true; try { open.Hide(); } finally { _replacingDialog = false; } await _dialogShown!; }
         _dialog = d;
         d.RequestedTheme = Root.ActualTheme; // (nor the theme, when it is not Windows' own)
         d.Language = Root.Language; // (a dialog is a popup: it does not inherit the window's language)

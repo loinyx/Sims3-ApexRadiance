@@ -17,6 +17,12 @@ void Start() noexcept;                // the init thread, after the log opens: r
 void Mark(const char* step) noexcept; // any thread; step is copied (first 47 characters)
 void Frame() noexcept;                // after each Present (render thread)
 
+// Frames since the last Pace() call, for the log's heartbeat: how many, the longest gap between two Presents (ms) and how
+// many gaps were longer than kHitchMs (a freeze the player saw). Pace() resets them; any thread.
+constexpr uint32_t kHitchMs = 1000;
+struct Pacing { uint32_t frames = 0, worstMs = 0, hitches = 0; };
+Pacing Pace() noexcept;
+
 // Set by Start(); null in the offline tools that share Apex's sources (they do not link gpu_trace.cpp)
 inline std::atomic<void (*)(const char*) noexcept> g_mark{nullptr};
 inline std::atomic<volatile uint32_t*> g_state{nullptr}; // 1 running, 2 closed, 3 crash report written

@@ -1755,6 +1755,19 @@ bool ConfirmDelete(const char* label, const std::string& id, const char* tooltip
 void ReportHowCard() {
     ImGui::PushID("ReportHow");
     if (ApexUi::BeginCard("##Card")) {
+        if (Captures::LauncherInstalled()) {
+            // (Apex Launcher installed: it sends the capture and the logs, and follows the report; its button opens its report)
+            if (ApexUi::CardStatusHeader(IconId::Send, "Send it with Apex Launcher", I18n::Tr("Your captures and logs reach the developers in one click"),
+                                         VioletTheme::kTextMuted, false, nullptr, "Open Apex Launcher", IconId::ExternalLink, ApexUi::ButtonKind::Primary,
+                                         true) == 1)
+                Captures::SendWithLauncher("");
+            ApexUi::CardDivider();
+            static const char* const kSend[3] = {
+                "1. Save a capture below, or with its key in the game, while the problem is on screen.",
+                "2. Press Send on it in Your captures: Apex Launcher opens its report with that capture ticked. Say what happened and send it.",
+                "3. Follow it in Apex Launcher, Health \xE2\x80\xBA Your reports: it shows when a developer sees it, answers or fixes it."};
+            ApexUi::NumberedSteps(kSend, 3);
+        } else {
         ApexUi::CardHeader(IconId::Info, "How to report a problem", "Three steps, about a minute", nullptr, nullptr);
         ApexUi::CardDivider();
         // (numbered as the capture session's steps above: one look for every list of steps)
@@ -1763,6 +1776,7 @@ void ReportHowCard() {
                                              "3. Open the captures folder, right-click the capture's folder, Send to \xE2\x80\xBA Compressed (zipped) folder, and send the .zip with a few "
                                              "words on what you saw: the Bugs tab on Nexus Mods, or GitHub."};
         ApexUi::NumberedSteps(kHow, 3);
+        }
         ApexUi::Gap(ApexUi::kSpace3);
         const std::string tip = I18n::Trf("Not sure it is Apex Radiance? Press {} (Compare with the game): if the problem goes away, it comes from the mod.",
                                           CaptureKey(Hotkeys::Action::Compare));
@@ -1830,6 +1844,10 @@ void ReportCaptureCard() {
         if (ApexUi::SwitchRow("Include a screenshot", &ui.captureScreenshot,
                               "Each capture saves a screenshot without this menu to show the problem", true))
             { ApexConfig::SetUi(ui); Captures::SetScreenshots(ui.captureScreenshot); }
+        // [ui] detailed_log: debug lines and each line's thread, for a problem the normal log does not explain
+        if (ApexUi::SwitchRow("Detailed log", &ui.detailedLog,
+                              "Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", false))
+            ApexConfig::SetUi(ui);
     }
     ApexUi::EndCard();
     ImGui::PopID();
@@ -1866,13 +1884,19 @@ void ReportListCard() {
             const char* deleteLabel = deleteArmed ? "Click again to delete" : "Delete";
             const bool canDelete = e.folder != openSession;
             const float gap = ImGui::GetStyle().ItemSpacing.x;
+            // (Send, with Apex Launcher installed: its report opens with this capture ticked; not the session still open)
+            const bool canSend = Captures::LauncherInstalled() && e.folder != openSession;
             const float w = ImGui::CalcTextSize(size.c_str()).x + gap + ApexUi::ButtonWidth("Open", true) +
+                            (canSend ? gap + ApexUi::ButtonWidth("Send", true) : 0.0f) +
                             (canDelete ? gap + ApexUi::ButtonWidth(deleteLabel, true) : 0.0f);
             ApexUi::SetNextRowUntranslated();
             if (ApexUi::BeginControlRow(label.c_str(), nullptr, w)) {
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextColored(Col(VioletTheme::kTextMuted), "%s", size.c_str());
                 ImGui::SameLine();
+                if (canSend && ApexUi::IconTextButton("Send", IconId::Send, "Opens Apex Launcher's report with this capture ticked"))
+                    Captures::SendWithLauncher(e.folder);
+                if (canSend) ImGui::SameLine();
                 if (ApexUi::IconTextButton("Open", IconId::ExternalLink, "Shows this capture's folder")) Captures::Open(e.folder);
                 ImGui::SameLine();
                 ImGui::BeginDisabled(Captures::Saving() || Recorder::Active() || LightProbe::Busy());
@@ -4237,24 +4261,34 @@ void S3PPQuestionCard() {
         Overlay::SetVisible(true);
     }
 }
-// Sims3SettingsSetter's uncompressed textures under the RTX Remix bridge: asked at every start while they are on (Not now
-// hides it until the next start; the item in Settings > Compatibility stays until the file is changed)
-bool g_s3ssTexturesLater = false;
+// Sims3SettingsSetter's uncompressed textures under the RTX Remix bridge: asked once ([ui] s3ss_textures_asked, set by
+// either answer). With both options off (in S3SS.toml and in the game code) the answer is forgotten, so turning one on
+// again, in the file or in S3SS's menu during play, asks again. The item in Settings > Compatibility stays while they are on.
+int g_s3ssTexturesAsked = -1; // -1: not read from the settings yet
+void SetS3SSTexturesAsked(bool asked) {
+    g_s3ssTexturesAsked = asked;
+    auto ui = ApexConfig::GetUi();
+    if (ui.s3ssTexturesAsked == asked) return;
+    ui.s3ssTexturesAsked = asked;
+    ApexConfig::SetUi(ui);
+}
 bool S3SSTexturesQuestionPending() {
-    S3SSTextures::Refresh(); // (once a second at most: a switch in S3SS's menu during play brings the question back)
-    static bool s_was = false;
-    const bool now = S3SSTextures::Recommended();
-    if (now && !s_was) g_s3ssTexturesLater = false;
-    s_was = now;
-    if (g_s3ssTexturesLater || PublicTestPending() || WelcomeActive()) return false;
-    return now;
+    S3SSTextures::Refresh(); // (once a second at most: a switch in S3SS's menu during play is seen)
+    if (g_s3ssTexturesAsked < 0) g_s3ssTexturesAsked = ApexConfig::GetUi().s3ssTexturesAsked;
+    const S3SSTextures::State& s = S3SSTextures::Get();
+    if (g_s3ssTexturesAsked && s.s3ss && !s.lot && !s.sim && !s.liveLot && !s.liveSim) {
+        SetS3SSTexturesAsked(false);
+        LOG_INFO("[Menu] Sims3SettingsSetter uncompressed textures are off: the question comes back if they are turned on again");
+    }
+    if (g_s3ssTexturesAsked || PublicTestPending() || WelcomeActive()) return false;
+    return S3SSTextures::Recommended();
 }
 void S3SSTexturesQuestionCard() {
     const int answer = QuestionCard("##S3SSTexturesCard", IconId::Gauge, "Turn off uncompressed textures?", kS3SSTexturesText,
                                     "You can change it later in Settings \xE2\x80\xBA Compatibility", "Not now", "Turn off");
     if (answer < 0) return;
     const bool failed = answer == 1 && !S3SSTextures::Apply();
-    g_s3ssTexturesLater = answer == 0;
+    SetS3SSTexturesAsked(true);
     LOG_INFO(std::format("[Menu] Sims3SettingsSetter uncompressed textures question: {}", answer == 0 ? "not now" : failed ? "turn off failed" : "turned off"));
     if (failed) { // the reason and the way to change it by hand are in Settings > Compatibility
         g_page = PageSettings;

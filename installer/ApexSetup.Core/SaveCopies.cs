@@ -138,6 +138,7 @@ public static class SaveCopies
                 }
                 if (!same) throw new SetupException("The copy of {0} did not match the save. Try again.", Path.GetFileNameWithoutExtension(top));
             }
+            using (var f = new FileStream(part, FileMode.Open, FileAccess.ReadWrite)) f.Flush(true); // (on the disk before the name: a power cut leaves no empty backup)
             File.Move(part, zip, overwrite);
         }
         catch { try { File.Delete(part); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } throw; }
@@ -395,7 +396,8 @@ public static class SaveCopies
                     foreach (var d in Directory.EnumerateDirectories(WorkDir(root)).ToList())
                     {
                         var n = Path.GetFileName(d);
-                        if (n.LastIndexOf(".old-", StringComparison.Ordinal) is var at and > 0)
+                        // (the mark Work gives, at the end: a save may have ".old-" in its own name)
+                        if (System.Text.RegularExpressions.Regex.Match(n, @"\.old-[0-9a-f]+$") is { Success: true } m && m.Index is var at and > 0)
                         {
                             var home = Path.Combine(root, n[..at]);
                             if (Directory.Exists(home)) Recycle(d); else Fs.Retry(() => Directory.Move(d, home));
@@ -572,11 +574,11 @@ public static class SaveCopies
         static void Try(Action a) { try { a(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or SetupException) { Engine.Log(e); } }
         Try(() =>
         {
-            var dir = Saves.BackupDir(docs);
-            if (!Directory.Exists(dir)) return;
-            foreach (var zip in Directory.EnumerateFiles(dir, "*.zip").ToList())
-                if (Path.GetFileName(zip) is var n && n.Length == from.Length + 24 && n.StartsWith(from + " ", StringComparison.OrdinalIgnoreCase)
-                    && Path.Combine(dir, to + n[from.Length..]) is var z && !File.Exists(z)) File.Move(zip, z);
+            // (the folder of older launchers too: its zips would show as a save that is gone)
+            foreach (var dir in new[] { Saves.BackupDir(docs), Path.Combine(docs, "Saves backups (Apex Launcher)") }.Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists))
+                foreach (var zip in Directory.EnumerateFiles(dir, "*.zip").ToList())
+                    if (Path.GetFileName(zip) is var n && n.Length == from.Length + 24 && n.StartsWith(from + " ", StringComparison.OrdinalIgnoreCase)
+                        && Path.Combine(dir, to + n[from.Length..]) is var z && !File.Exists(z)) File.Move(zip, z);
         });
         Try(() => BackupChoices.Change(c => { if (c.Saves.Remove(from, out var own)) c.Saves[to] = own; }));
         Try(() => SaveHealth.Renamed(from, to));
@@ -598,7 +600,9 @@ public static class SaveCopies
     // mods' data follows a change that went through; a part that fails is logged and does not undo the change
     internal static void Companions(Action a)
     {
-        try { a(); } catch (Exception e) when (e is SetupException or IOException or UnauthorizedAccessException) { Engine.Log(e); }
+        // (under the saves' lock: a Recover meanwhile would tidy away the folder the data is unpacked to)
+        lock (Gate)
+            try { a(); } catch (Exception e) when (e is SetupException or IOException or UnauthorizedAccessException) { Engine.Log(e); }
     }
 
     // a save (or a lost one's .backup) to the Recycle Bin, whole, with mods' data no other save uses

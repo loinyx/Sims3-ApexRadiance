@@ -19,6 +19,24 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
+constexpr const char* k430Added[] = {
+    "Apex Launcher: report a problem with your logs and captures in one place",
+    "Apex Launcher: Your reports shows when a developer sees, answers or fixes one",
+    "Report a problem: Send on a capture opens it in Apex Launcher, ready to go",
+    nullptr};
+
+constexpr const char* k430Improved[] = {
+    "Report a problem: Detailed log adds more lines for a hard problem",
+    "Apex Launcher sends the RTX Remix and game logs too, with your names hidden",
+    nullptr};
+
+constexpr const char* k430Fixed[] = {
+    "The S3SS uncompressed textures question shows once, and again after a change",
+    "Apex Launcher: the tray icon comes back after Windows Explorer restarts",
+    "Game speed and pause work after starting a world from Apex Launcher",
+    "Some lots no longer crash the game while their lights load",
+    nullptr};
+
 constexpr const char* k423Improved[] = {
     "Apex Launcher: Add mods leads a merge's details, beside Split, on/off and delete",
     "Apex Launcher: Esc goes back from a mod inside a merge, and the keyboard stays in place",
@@ -950,6 +968,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"4.3.0", "2026-12-02", k430Added, k430Improved, k430Fixed, "Apex Launcher 2.5.0: report a problem without leaving the launcher"},
     {"4.2.3", "2026-12-01", nullptr, k423Improved, k423Fixed, "Apex Launcher 2.4.2: Add mods in a merge's details, and a list that scrolls to the end"},
     {"4.2.2", "2026-12-01", nullptr, nullptr, k422Fixed, "The EA app version always opens your worlds ready to play"},
     {"4.2.1", "2026-11-30", nullptr, nullptr, k421Fixed, "Apex Launcher 2.4.1: merge backups without folders inside folders"},

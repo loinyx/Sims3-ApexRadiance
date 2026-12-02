@@ -35,8 +35,8 @@ player's when the administrator copy runs) or from `APEX_LAUNCHER_LOCALAPPDATA`.
 | `language.txt` | The chosen language (absent: automatic) | [Languages](languages.md) |
 | `games.txt` | The games the launcher knows | [Components](../installer.md) |
 | `install-folder.txt` | A chosen install folder (absent: the default) | [Self-update](self-update.md) |
-| `ApexLauncher.log` | The launcher's log, errors included | [README](README.md#technical-reference) |
-| `sessions.json` | The last 20 game sessions | [Home and Play](home-and-play.md) |
+| `ApexLauncher.log` | The launcher's log: errors and each play session's start and end. Above 5 MB it moves to `ApexLauncher.1.log` (then `.2.log`) | [README](README.md#technical-reference) |
+| `sessions.json` | The last 20 game sessions, with each session's name and the game's pid | [Bug reports](../bug-reports.md#sessions-and-logs-frameworkapex_sessioncpp-frameworkapex_logcpp-frameworkcrash_reportcpp) |
 | `gallery.json`, `thumbs\` | Albums, favourites, captions, the Home picture, scrapbook looks; picture thumbnails | [Gallery](gallery.md) |
 | `backups.json`, `save-stars.json`, `save-sizes.json` | Automatic backup choices, pictures kept by a clean, save size history | [Saves and backups](saves-and-backups.md) |
 | `mod-notes.json`, `mod-pictures\` | Notes, tags, creator, kinds, page address and picture of each mod | [Mods](mods.md) |
@@ -48,6 +48,7 @@ player's when the administrator copy runs) or from `APEX_LAUNCHER_LOCALAPPDATA`.
 | `release-notes\` | Release notes read from GitHub | [Settings](settings.md) |
 | `logs\` | One log per merge | [Mod tools](mod-tools.md#merge) |
 | `ops\` | Plans for the administrator copy, files handed from a second launcher | [Elevation](elevation.md) |
+| `kits\` | The test kit in the game as the launcher shows it (`active.json`: counters, answer) and one folder per kit read; what a kit changed is in `Game\Bin\Apex Radiance backup\kit` | [Test kits](test-kits.md) |
 
 ### Other places
 
@@ -77,7 +78,11 @@ already there, or in use, stays and is still read where it is. The `Game\Bin` ba
 the game: the administrator copy writes them. Each game Documents folder holds an `Apex Launcher.id`; the
 same id, with the folder's path, is in the Backups folder it owns, so a Documents folder renamed or swapped with another
 keeps its own, and a copy of one gets a new id. Settings' *Change* moves the whole folder (an empty folder picked, or the
-usual one, as it is; another one gets an `Apex Launcher backups` folder of its own); a file in use puts everything back.
+usual one, as it is; another one gets an `Apex Launcher backups` folder of its own); a file in use puts everything back
+and removes the folder made for it. Picking the folder it is in already does nothing, and no save backup is written while
+it moves. The save backups' own folder (Saves, *Where and how*) moves its zips one by one, each checked where it lands: a
+different zip of the same name already there goes to the Recycle Bin, and a copy still in use in the old folder is counted
+and told (*Open old folder*).
 What a move at start left in an older folder (save backups, saves kept, the first copy of `Options.ini`, mods turned off,
 merges) is still read there. The administrator window and a dry run move nothing.
 

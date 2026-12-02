@@ -320,11 +320,14 @@ public static partial class LauncherInstall
 
     static void AfterExit(IEnumerable<string> commands)
     {
-        var rd = string.Join(" & ", commands);
-        if (rd.Length == 0) return;
         // (ping waits without a console; timeout refuses to run without one, and another timeout.exe can come first on the
         // PATH, so the delete ran at once while the exe was still open)
         var ping = Path.Combine(Environment.SystemDirectory, "ping.exe"); // (unquoted: cmd /c strips the first and last quote of a line that starts with one)
+        // each delete is tried again after 5 and 20 s only while its target is still there (a slow close): one that worked is
+        // not repeated, so a reinstall made in the meantime is left alone
+        var rd = string.Join(" & ", commands.Select(c => c[c.IndexOf('"')..] is var target
+            ? $"({c} & if exist {target} ({ping} -n 6 127.0.0.1 >nul & {c} & if exist {target} ({ping} -n 21 127.0.0.1 >nul & {c})))" : c));
+        if (rd.Length == 0) return;
         Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c {ping} -n 5 127.0.0.1 >nul & {rd}") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory }); // (not in the folder it removes)
     }
 

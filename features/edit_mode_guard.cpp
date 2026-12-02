@@ -59,6 +59,61 @@ uintptr_t CallTarget(const BYTE* at) {
     return reinterpret_cast<uintptr_t>(at) + 5 + rel;
 }
 
+// The scripts' CommandLine.FindSwitch reads the same store through a value lookup (name, default) that returns the
+// switch's text or the default. Environment caches FindSwitch("editInGameMode") != null, and with it Gameflow.SetGameSpeed
+// drops every speed change the player asks for (pause, 1, 2, 3), so the clock stays stopped.
+// The lookup takes UTF-16 names (the game compares wide strings), so the name is not a char string.
+using ValueFn = const wchar_t*(__cdecl*)(const wchar_t* name, const wchar_t* fallback);
+ValueFn g_value = nullptr;
+std::atomic<int> g_scriptAsks{0};
+
+const wchar_t* __cdecl ScriptSwitchOff(const wchar_t* name, const wchar_t* fallback) {
+    if (!name || _wcsicmp(name, L"editInGameMode") != 0) return g_value(name, fallback);
+    const int n = g_scriptAsks.fetch_add(1) + 1;
+    if (n <= kMaxTold)
+        LOG_INFO(std::format("[EditModeGuard] The scripts asked for editInGameMode ({} so far): its config said {}; answered no", n,
+                             g_value(name, nullptr) ? "yes" : "no"));
+    return fallback;
+}
+
+// The script call's native finds its value lookup right before it names its profiler scope "Scripting/GameHost/pSwitch"
+// (Steam 1.67.2: native 0x00EC2730, call 0x00EC2756 to 0x0058A930, scope stored at 0x00EC2785): the nearest call before
+// that store that pops two arguments (call; add esp, 8).
+void PatchScriptSwitch(BYTE* base, size_t size) {
+    static const BYTE kScope[] = "\0Scripting/GameHost/pSwitch";
+    const auto scopes = FindAll(base, size, kScope, sizeof kScope);
+    if (scopes.size() != 1) {
+        LOG_WARNING(std::format("[EditModeGuard] The scripts' switch lookup scope found {} times: scripts not covered", scopes.size()));
+        return;
+    }
+    const uint32_t va = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(base) + scopes[0] + 1);
+    BYTE imm[4];
+    std::memcpy(imm, &va, 4);
+    size_t at = 0;
+    int stores = 0;
+    for (size_t r : FindAll(base, size, imm, sizeof imm)) {
+        if (r < 0x60 || base[r - 4] != 0xC7 || base[r - 3] != 0x44 || base[r - 2] != 0x24) continue; // mov [esp+d8], imm32
+        ++stores;
+        for (size_t c = r - 9; c > r - 0x60; --c)
+            if (base[c] == 0xE8 && base[c + 5] == 0x83 && base[c + 6] == 0xC4 && base[c + 7] == 0x08) {
+                at = c;
+                break;
+            }
+    }
+    if (stores != 1 || !at) {
+        LOG_WARNING(std::format("[EditModeGuard] The scripts' switch lookup was not found ({} scope stores): scripts not covered", stores));
+        return;
+    }
+    const uintptr_t call = reinterpret_cast<uintptr_t>(base + at);
+    g_value = reinterpret_cast<ValueFn>(CallTarget(base + at));
+    BYTE bytes[5] = {0xE8};
+    const int32_t rel = MemPatch::CalculateRelativeOffset(call, reinterpret_cast<uintptr_t>(&ScriptSwitchOff));
+    std::memcpy(bytes + 1, &rel, 4);
+    const bool ok = MemPatch::WriteCodeSuspended(call, bytes, sizeof bytes);
+    LOG_INFO(std::format("[EditModeGuard] Apex Launcher start: the scripts' editInGameMode lookup {} (call {:#010x} to {:#010x})",
+                         ok ? "now answers no" : "could not be patched", call, reinterpret_cast<uintptr_t>(g_value)));
+}
+
 } // namespace
 
 void Install(bool apexDirect) {
@@ -66,6 +121,7 @@ void Install(bool apexDirect) {
     BYTE* base = nullptr;
     size_t size = 0;
     if (!MemPatch::GetModuleInfo(GetModuleHandleW(nullptr), &base, &size)) return;
+    PatchScriptSwitch(base, size);
     // the name in the game's data, with its NUL on both sides
     static const BYTE kName[] = "\0editInGameMode";
     const auto names = FindAll(base, size, kName, sizeof kName); // (sizeof: the closing NUL too)

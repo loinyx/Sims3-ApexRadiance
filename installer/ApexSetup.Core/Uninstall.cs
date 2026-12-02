@@ -14,6 +14,8 @@ public static class Uninstall
     public static List<string> FromGame(Game g, string docs)
     {
         var left = new List<string>();
+        // (a test kit first: its record and backups are in the backup folder, and it puts back the files it replaced)
+        try { Kits.Remove(g.Bin, docs); } catch (Exception e) when (e is KitException or IOException or UnauthorizedAccessException) { Engine.Log(e); }
         GameSettings.RestoreBin(g); // (before its copies, in the backup folder, go)
         Engine.RemoveAll(g, docs);
         var dir = Manifest.DirOf(g.Bin);

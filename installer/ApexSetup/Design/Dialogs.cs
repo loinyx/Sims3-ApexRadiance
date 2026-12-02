@@ -32,8 +32,12 @@ public static class Dialogs
         (d.Resources["ContentDialogMinWidth"], d.Resources["ContentDialogMaxWidth"], d.Resources["ContentDialogMaxHeight"]) = (Math.Min(outer, 320), outer, 900.0);
         (d.Resources["ContentDialogPadding"], d.Resources["ContentDialogTitleMargin"]) = (new Thickness(Space.X6), new Thickness(0, 0, 0, Space.X4));
         Title(d, icon);
-        // (some change their title while they are open)
-        d.RegisterPropertyChangedCallback(ContentDialog.TitleProperty, (_, _) => Title(d, icon));
+        // (some change their title while they are open, and with it their icon: a new Tag set before the title)
+        d.RegisterPropertyChangedCallback(ContentDialog.TitleProperty, (_, _) =>
+        {
+            if (d.Tag is string next) (icon, d.Tag) = (next, null);
+            Title(d, icon);
+        });
         // (as soon as its parts are there)
         var dressed = false;
         d.LayoutUpdated += (_, _) => { if (!dressed) dressed = Buttons(d, d.DefaultButton == ContentDialogButton.None); };
