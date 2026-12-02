@@ -10,7 +10,7 @@ using Windows.UI;
 namespace ApexSetup;
 
 // A drawing of Apex Radiance's in-game menu on its Report a problem page, floating over an evening lot, with the pointer
-// going to Start: How reports work shows where to click without a screenshot, so it follows the launcher's language and
+// going to Record: How reports work shows where to click without a screenshot, so it follows the launcher's language and
 // theme. The menu's own greys (violet_theme.h: window #050505, sidebar #040404, card #111111, border #1F1F1F, selected
 // #1D1D1D, muted #959595) are the game's, the same in both launcher themes; its accent is the launcher's, as in the game.
 static class GameMenuPicture
@@ -58,19 +58,19 @@ static class GameMenuPicture
             bar.Children.Add(item);
         }
 
-        // the page: its title and the Save a capture card
+        // the page: its title and the Current report card
         var page = new StackPanel { Spacing = 12, Padding = new Thickness(18, 20, 18, 0) };
         Grid.SetColumn(page, 1);
         menu.Children.Add(page);
         page.Children.Add(new TextBlock { Text = t("Report a problem"), FontSize = Design.TextSize.Lead, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = text });
         var rows = new StackPanel();
         var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Padding = new Thickness(14, 12, 14, 10) };
-        head.Children.Add(Lucide.Icon("camera", 14, muted));
-        head.Children.Add(new TextBlock { Text = t("Save a capture"), FontSize = Design.TextSize.Small, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = text });
+        head.Children.Add(Lucide.Icon("bug", 14, muted));
+        head.Children.Add(new TextBlock { Text = t("Current report"), FontSize = Design.TextSize.Small, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = text });
         rows.Children.Add(head);
         Border? start = null;
         Grid? startRow = null;
-        foreach (var (name, button, main) in new[] { (t("Save a report"), t("Save"), false), (t("Record a few seconds"), t("Start"), true), (t("Capture the light at a spot"), "", false), (t("Lighting snapshot"), t("Save"), false) })
+        foreach (var (name, button, main) in new[] { (t("Light that flickers or changes"), t("Record"), true), (t("A lamp or room lit wrong"), t("Save"), false), (t("One spot that looks wrong"), t("Point"), false) })
         {
             var r = new Grid { Height = 42, Padding = new Thickness(14, 0, 12, 0), BorderBrush = line, BorderThickness = new Thickness(0, 1, 0, 0) };
             r.Children.Add(new TextBlock { Text = name, FontSize = Design.TextSize.Caption, Foreground = text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 76, 0) });
@@ -93,7 +93,7 @@ static class GameMenuPicture
         // (the menu runs past the right edge: cut at the picture's own bounds)
         scene.SizeChanged += (_, e) => scene.Clip = new RectangleGeometry { Rect = new(0, 0, e.NewSize.Width, e.NewSize.Height) };
 
-        // Start: a soft ring that breathes around it, and the pointer that comes to click it
+        // Record: a soft ring that breathes around it, and the pointer that comes to click it
         if (start is not null)
         {
             var host = startRow!;
@@ -113,7 +113,7 @@ static class GameMenuPicture
         return scene;
     }
 
-    // one loop of 3.6 s: the pointer glides in, Start is pressed, the ring opens out and fades; still while Windows' animations are off
+    // one loop of 3.6 s: the pointer glides in, Record is pressed, the ring opens out and fades; still while Windows' animations are off
     static void Animate(Border ring, Path pointer, Border start, FrameworkElement owner)
     {
         var s = new Storyboard { RepeatBehavior = RepeatBehavior.Forever };

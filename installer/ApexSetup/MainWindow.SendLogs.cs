@@ -331,11 +331,10 @@ public sealed partial class MainWindow
             else if (page == 1)
             {
                 body.Children.Add(Facts(
-                    ("film", T("Record a few seconds"), T("Best for lighting that flickers, jumps or changes. Click Start, make the problem happen, then click Stop.")),
-                    ("lightbulb", T("Capture the light at a spot"), T("For one spot that looks wrong. Close the menu, point at the spot and press the capture key.")),
-                    ("sun", T("Lighting snapshot"), T("Saves every lamp and room at once, for a room that looks wrong as a whole.")),
-                    ("file-text", T("Save a report"), T("Only the log and your settings. Use it after a crash or for anything that isn't lighting."))));
-                body.Children.Add(Line(T("Each capture asks for a title so you can find it later. Recordings and the two lighting captures need Night Lights on. Their keys are in the menu's Settings › Shortcuts.")));
+                    ("film", T("Light that flickers or changes"), T("Click Record and make it happen. The recording stops by itself after a minute.")),
+                    ("sun", T("A lamp or room lit wrong"), T("Click Save. It keeps every lamp and room around you.")),
+                    ("lightbulb", T("One spot that looks wrong"), T("Click Point, then click the spot in the game."))));
+                body.Children.Add(Line(T("Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. These captures need Night Lights on; their keys are in the menu's Settings › Shortcuts.")));
             }
             else if (page == 2)
             {
@@ -385,7 +384,7 @@ public sealed partial class MainWindow
 
     static string CaptureKind(string kind) => kind switch
     {
-        "Recording" => T("Recording"), "Light capture" => T("Light capture"), "Lighting snapshot" => T("Lighting snapshot"), "Session" => T("Capture session"), _ => T("Report"),
+        "Recording" => T("Recording"), "Light capture" => T("Light capture"), "Lighting snapshot" => T("Lighting snapshot"), "Session" => T("Report"), _ => T("Log and settings"),
     };
 
     // ---------- from the game's menu ----------
