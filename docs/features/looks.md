@@ -204,8 +204,15 @@ refused; the same file is reused and a different file of that name gets a number
   built-in ports. A built-in port of the same technique and file wins.
 - What runs: vertex and pixel shader passes with their render targets (up to 4 per pass), blending, stencil, sRGB
   reads and writes, mipmaps, clears, texture files, ReShade's uniform sources (timer, frame time, frame count, random,
-  ping-pong, date, depth ready; keys and mouse stay 0), the `COLOR` and `DEPTH` textures (depth from the scene, so depth
-  shaders run on the world, never over the interface).
+  ping-pong, date, depth ready, keys, mouse buttons, position, movement and wheel, overlay open; a source Looks does not
+  know keeps the .fx's initial value), the `COLOR` and `DEPTH` textures (depth from the scene, so depth shaders run on
+  the world, never over the interface).
+- Without the scene's depth (under the RTX Remix bridge it can be missing at that point of the frame; the log line says
+  why after "depth no"), a shader that reads depth is skipped, except those that use it only as an option and look
+  right without it: SMAA, Deband, prod80's and Clarity. They run as ReShade runs them with no depth: the `DEPTH` texture
+  is a 1x1 texture that reads as far, and `bufready_depth` is 0.
+- Preset values reach array and small matrix uniforms (float3x3 and float4x4 keep the .fx's); a preset's lists, its
+  `TechniqueSorting` included, are read up to 4096 entries.
 - Direct3D 9 fallbacks before a shader is refused: formats D3D9 does not have are lowered to the nearest one (RG8 to
   RGBA8, RG11B10F to RGBA16F, integer textures to 32-bit float, 1D to 2D); other compile flags are tried when the first
   set fails.

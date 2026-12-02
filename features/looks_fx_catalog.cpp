@@ -696,13 +696,16 @@ void DescribeParams(const Effect& fx, std::deque<std::string>& text, std::vector
         const Ann* type = FindAnn(un.ann, "ui_type");
         const std::string t = type && type->isString ? type->s : "";
         const Ann* hid = FindAnn(un.ann, "hidden");
-        if (FindAnn(un.ann, "source") || un.array || un.cols > 1)
-            p.kind = LooksParamKind::Source; // set by the runtime, or no control (matrix, array): the .fx's value
+        // ReShade's preset holds a matrix's or array's first element (type.components() values): read here when it fits
+        // the 4 values a parameter keeps, without a control. Larger matrices keep the .fx's value.
+        // shortcut: float3x3 / float4x4 presets values are ignored, widen the per-parameter values when one matters
+        if (FindAnn(un.ann, "source") || un.Comps() > 4)
+            p.kind = LooksParamKind::Source; // set by the runtime, or a matrix past 4 values: the .fx's value
         else if (un.base == kBool) p.kind = LooksParamKind::Bool;
         else if (t == "combo" || t == "radio" || t == "list") p.kind = LooksParamKind::Combo;
         else if (t == "color") p.kind = LooksParamKind::Color;
         else p.kind = un.base == kFloat ? LooksParamKind::Float : LooksParamKind::Int;
-        if (hid && (hid->isString ? hid->s == "true" : hid->f[0] != 0.0f)) p.flags |= kParamHidden;
+        if ((hid && (hid->isString ? hid->s == "true" : hid->f[0] != 0.0f)) || un.array || un.cols > 1) p.flags |= kParamHidden;
         if (t.empty() || t == "input") p.flags |= kParamField;
         const Ann* mn = FindAnn(un.ann, "ui_min");
         const Ann* mx = FindAnn(un.ann, "ui_max");

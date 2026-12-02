@@ -962,6 +962,8 @@ void EffectImpl(IDirect3DDevice9* dev, bool atEndScene, unsigned mask, int restG
 
     // Depth only when it is the scene's own depth bound right now (not a reflection or UI pass)
     IDirect3DTexture9* depth = DepthShare::Texture();
+    static std::string noDepthWhy; // (for the log line: why a depth shader had no depth this time)
+    if (!depth) noDepthWhy = "the shared depth is not ready: " + DepthShare::Status();
     if (depth)
     {
         IDirect3DSurface9* ds = nullptr;
@@ -969,7 +971,10 @@ void EffectImpl(IDirect3DDevice9* dev, bool atEndScene, unsigned mask, int restG
         // A REST group's run also takes it when its draw has none bound (the interface's) once this frame's scene boundary
         // has passed: the shared copy holds the whole scene then, as ReShade's depth does
         const bool bound = ds && ds == DepthShare::Surface();
-        if (!(bound || (restGroup != kRestNone && g_boundaryThisFrame)) || !PostScene::SceneDepthValid()) depth = nullptr;
+        if (!(bound || (restGroup != kRestNone && g_boundaryThisFrame)) || !PostScene::SceneDepthValid()) {
+            noDepthWhy = !bound ? (ds ? "another depth surface is bound here" : "no depth surface is bound here") : "the scene did not draw into the shared depth this frame";
+            depth = nullptr;
+        }
         if (ds) ds->Release();
     }
 
@@ -1017,7 +1022,7 @@ void EffectImpl(IDirect3DDevice9* dev, bool atEndScene, unsigned mask, int restG
             if (lastLine[slot].empty() || !(k == lastKey[slot]) || skipped != lastSkipped[slot])
             {
                 std::string s = std::format("drawing {} on {}x{} (format {}), depth {}: {} shaders, {}, mix {:.0f}%",
-                    g_mode, rd.Width, rd.Height, (int)rd.Format, depth ? "yes" : "no", steps.size(), drew ? "drew" : "nothing drawn", g.mix * 100.0f);
+                    g_mode, rd.Width, rd.Height, (int)rd.Format, depth ? std::string("yes") : "no (" + noDepthWhy + ")", steps.size(), drew ? "drew" : "nothing drawn", g.mix * 100.0f);
                 if (keptOffUi) s += std::format("; {} kept off the UI (depth{})", keptOffUi, g_boundaryThisFrame ? ", run on the world before it" : "");
                 if (!skipped.empty()) { s += "; skipped:"; for (auto& sk : skipped) s += " " + sk; }
                 lastLine[slot] = std::move(s);

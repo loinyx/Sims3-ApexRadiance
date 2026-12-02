@@ -372,13 +372,26 @@ bool Runner::Run(const Frame& f, const std::vector<Step>& steps)
 
     // The last step draws straight into the target (no write-back pass) when that gives the same pixels: full mix, an
     // 8-bit target like the ping-pong textures, and no sRGB write (not every target format takes it)
+    // Shaders that read the depth only as an extra and look right without it, as ReShade runs them with an empty depth
+    // (bufready_depth 0, the depth reading as far): SMAA finds its edges in the colours by default, Deband smooths the
+    // colours, prod80's colour shaders and Clarity only mask by depth as an option. Skipping them left the picture
+    // different from the same preset in ReShade under the RTX Remix bridge. Any other depth shader (MXAO, DOF, SSR, AO,
+    // GI, fog) still waits for the depth.
+    auto depthOptional = [](const LooksShader& d) {
+        std::string t = std::string(d.technique ? d.technique : "") + "@" + (d.file ? d.file : "");
+        for (char& ch : t) ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
+        for (const char* k : { "smaa", "deband", "prod80", "clarity" })
+            if (t.find(k) != std::string::npos) return true;
+        return false;
+    };
+    auto needsMissingDepth = [&](const LooksShader& d) { return d.needsDepth && !f.depth && !depthOptional(d); };
     const Step* direct = nullptr;
     if (f.mix >= 0.999f && !curved)
     {
         D3DSURFACE_DESC td{};
         const bool same = SUCCEEDED(f.target->GetDesc(&td)) && (td.Format == D3DFMT_A8R8G8B8 || td.Format == D3DFMT_X8R8G8B8);
         for (const Step& s : steps)
-            if (ValidShader(s.shader) && s.values && !(Shader(s.shader).needsDepth && !f.depth)) direct = &s;
+            if (ValidShader(s.shader) && s.values && !needsMissingDepth(Shader(s.shader))) direct = &s;
         if (direct && (!same || IsUserShader(direct->shader) || Shader(direct->shader).srgb || direct->hair < 0.999f)) direct = nullptr;
     }
     bool wroteTarget = false;
@@ -390,7 +403,7 @@ bool Runner::Run(const Frame& f, const std::vector<Step>& steps)
         if (!ValidShader(s.shader) || !s.values) continue;
         out_ = &s == direct ? f.target : pong_.surf;
         const LooksShader& d = Shader(s.shader);
-        if (d.needsDepth && !f.depth) { skipped_.push_back(std::string(d.technique) + " (no depth)"); continue; }
+        if (needsMissingDepth(d)) { skipped_.push_back(std::string(d.technique) + " (no depth)"); continue; }
         // Sims' hair as before this shader: the picture kept now, put back where the mask has hair after it ran
         const bool keepHair = s.hair < 0.999f && hairMask && Ensure(dev, keep_, f.width, f.height, D3DFMT_A8R8G8B8);
         if (keepHair) dev->StretchRect(ping_.surf, nullptr, keep_.surf, nullptr, D3DTEXF_NONE);

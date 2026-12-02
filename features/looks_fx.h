@@ -187,6 +187,7 @@ private:
     IDirect3DSurface9* stencil_ = nullptr;
     IDirect3DVertexDeclaration9* decl_ = nullptr;
     IDirect3DVertexBuffer9* vb_ = nullptr; // vertex ids 0..max-1 as float TEXCOORD0
+    IDirect3DTexture9* farDepth_ = nullptr; // 1x1 at 1.0 (far), DEPTH when the game gives none, as ReShade's empty depth
     UINT maxPrims_ = 1;
     uint64_t gpuBytes_ = 0;
     std::vector<float> c_;
