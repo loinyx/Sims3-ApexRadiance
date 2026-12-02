@@ -34,6 +34,7 @@
 #include "apex_capture.h"
 #include "apex_version.h"
 #include "platform.h"
+#include "recorder.h"
 
 #include <d3d9.h>
 #include <d3dcompiler.h>
@@ -546,6 +547,9 @@ int WhereOf(size_t i)
     return g.onUi ? kEndOfFrame : kWorld;
 }
 bool g_ranThisFrame = false;      // end-of-frame part done
+// What the end of this frame did, for a Report a problem recording's [looks] lines (TraceFrame)
+const char* g_traceEnd = nullptr;
+int g_traceDepth = -1;            // the game's depth-writing draws when the frame ended (-1: the end was not reached)
 bool g_boundaryThisFrame = false; // scene boundary seen this frame
 bool g_worldDone = false;         // the World only part ran this frame (PostScene can reach a second boundary)
 bool g_worldPending = false;      // ... waits for the boundary's draw (the bloom) to be drawn
@@ -739,6 +743,8 @@ void AtEndScene(IDirect3DDevice9* dev)
     if (rt) rt->Release();
     if (!onBackBuffer) return; // an off-screen pass (reflection, thumbnail): wait for the frame's own EndScene
     g_ranThisFrame = true;
+    g_traceDepth = PostScene::DepthWritesThisFrame();
+    g_traceEnd = "nothing at the end";
     if (g_rest.on)
     {
         RestFlush(dev, false, nullptr, nullptr);
@@ -750,7 +756,7 @@ void AtEndScene(IDirect3DDevice9* dev)
         }
     }
     if (g_worldPending) World(dev, false); // the frame ended on the bloom (no UI, no colour pass)
-    if (!g.onUi) return; // UI left clean: nothing at the end of frame
+    if (!g.onUi) { g_traceEnd = "interface left clean"; return; } // UI left clean: nothing at the end of frame
     // A world loading (Edit Town, a travel): some frames draw no scene at all and leave last frame's picture, the look
     // already on it, in the back buffer (the RTX Remix bridge / DXVK keeps it). Shading it again stacked the look frame
     // after frame until the screen washed out white, then snapped back when the world drew again: the load "flickered".
@@ -758,10 +764,34 @@ void AtEndScene(IDirect3DDevice9* dev)
     if (WorldSession::WorldActive() && !WorldSession::InWorld() && PostScene::Counting() && PostScene::DepthWritesThisFrame() == 0) {
         static bool noted = false;
         if (!std::exchange(noted, true)) LOG_INFO("[Looks] A loading frame with no scene drawn keeps its picture (not shaded twice)");
+        g_traceEnd = "skipped: a loading frame with no scene";
         return;
     }
     g_mode = "at the end of frame";
     EffectImpl(dev, true, 1u << kEndOfFrame);
+    g_traceEnd = "shaded the whole frame";
+}
+
+// While a Report a problem recording runs: what Looks did in the frame that ends, one [looks] line each time that changes
+// (with how many frames it held). The world pass, the end of the frame, the game's depth-writing draws, the world and
+// loading-window state, and the back buffer (a swap chain that hands out two back buffers in turn shows here). For a
+// flicker: which frames were shaded, and on what.
+void TraceFrame()
+{
+    static std::string last;
+    static int repeat = 0;
+    static unsigned long long lastBb = 0;
+    const unsigned long long bb = reinterpret_cast<uintptr_t>(g_backBuffer);
+    const char* bbNote = !lastBb || bb == lastBb ? "same back buffer" : "another back buffer";
+    lastBb = bb;
+    const std::string line = std::format("world pass {}, end of frame: {}, depth writes {}, world {}, in the world {}, loading window {}, {}, look {}",
+                                         g_worldDone ? "ran" : "no", g_traceEnd ? g_traceEnd : "not reached", g_traceDepth,
+                                         WorldSession::WorldActive() ? "active" : "not active", WorldSession::InWorld() ? "yes" : "no",
+                                         WorldSession::LoaderDismissed() ? "gone" : "up", bbNote, g.loaded ? g.status : std::string("not loaded"));
+    if (line == last) { ++repeat; return; }
+    if (!last.empty()) Recorder::Note(std::format("[looks] {} frame(s): {}", repeat, last));
+    last = line;
+    repeat = 1;
 }
 
 // The scene depth (DepthBlur's INTZ copy) is asked for only while a shader that is on reads it
@@ -779,6 +809,9 @@ void SyncDepth(bool installed)
 
 void OnPresent(IDirect3DDevice9* dev)
 {
+    if (Recorder::Active()) TraceFrame(); // (the frame that ends here, before its state is reset)
+    g_traceEnd = nullptr;
+    g_traceDepth = -1;
     if (!g_frameWhy.empty()) Why(g_frameWhy);
     else if (g_frameTried) { static const std::string kNothing = "nothing to run: every shader is switched off or not built in"; Why(kNothing); }
     g_frameWhy.clear();

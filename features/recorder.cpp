@@ -775,6 +775,7 @@ void Stop() {
         out << "[room] = an indoor room of a loaded lot, once at the start and again when its ambient (+0x110, the colour its walls take; "
                "+0x120), normalisation, solve state, LOD class (solving / shown), light count or shown story changes (checked every 100 ms)\n";
         out << "[probe] = a Light capture\n";
+        out << "[looks] = what Looks (the look's shaders) did in a run of identical frames: its world pass, the end of the frame (shaded, skipped and why), the game's depth-writing draws, the world and loading-window state, and whether the back buffer was the same as the frame before\n";
         out << "[edit] = a lamp the player switched, moved or changed; [solve] ... E = a room's solve ended: it shows its new light from the next "
                "frame (during a recording every room is noted)\n";
         out << "[ground] = a terrain chunk's smoothed light map (also what lots, floors and fences read) shows new light from this frame\n";

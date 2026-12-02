@@ -258,7 +258,9 @@ std::string CopyBridgeLogs(const std::filesystem::path& folder) {
     wchar_t exe[MAX_PATH]{};
     if (!GetModuleFileNameW(nullptr, exe, MAX_PATH)) return "";
     const std::filesystem::path bin = std::filesystem::path(exe).parent_path();
-    const wchar_t* logs[] = {L"rtx-remix\\logs\\bridge32.log", L"rtx-remix\\logs\\bridge64.log", L"NvRemixBridge_d3d9.log", L"TS3W_d3d9.log"};
+    // (ReShade or GShade installed beside the game, as well as Apex's Looks: their logs and settings say what they loaded)
+    const wchar_t* logs[] = {L"rtx-remix\\logs\\bridge32.log", L"rtx-remix\\logs\\bridge64.log", L"NvRemixBridge_d3d9.log", L"TS3W_d3d9.log",
+                             L"ReShade.log", L"ReShade.ini", L"GShade.log", L"GShade.ini", L"d3d9.log"};
     std::vector<std::pair<std::filesystem::path, std::filesystem::path>> jobs;
     std::string lines;
     for (const wchar_t* rel : logs) {
@@ -291,7 +293,7 @@ std::string CopyBridgeLogs(const std::filesystem::path& folder) {
             if (!out) LOG_WARNING("[Captures] Could not copy " + ApexUtil::ToUtf8(from.filename().wstring()));
         }
     });
-    return "\nRTX Remix bridge and DXVK logs found beside the game (copied here; a large one keeps its last 8 MB):\n" + lines;
+    return "\nRTX Remix bridge, DXVK and ReShade files found beside the game (copied here; a large one keeps its last 8 MB):\n" + lines;
 }
 
 uint64_t FolderSize(const std::filesystem::path& path) {
