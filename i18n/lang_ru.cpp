@@ -188,6 +188,8 @@ const I18n::Pair kPairs[] = {
     {"Apex Launcher sends the RTX Remix and game logs too, with your names hidden", "Apex Launcher отправляет и журналы RTX Remix и игры, имена скрыты"},
     {"The S3SS uncompressed textures question shows once, and again after a change", "Вопрос о несжатых текстурах S3SS задаётся один раз и снова после изменения"},
     {"Apex Launcher: the tray icon comes back after Windows Explorer restarts", "Apex Launcher: значок в области уведомлений возвращается после перезапуска Проводника Windows"},
+    {"Game speed and pause work after starting a world from Apex Launcher", "Скорость игры и пауза работают после запуска мира из Apex Launcher"},
+    {"Some lots no longer crash the game while their lights load", "Некоторые участки больше не роняют игру при загрузке освещения"},
     {"The EA app version always opens your worlds ready to play", "Версия из приложения EA всегда открывает ваши миры готовыми к игре"},
     {"EA app version: worlds no longer open without a household or with time stopped", "Версия из приложения EA: миры больше не открываются без семьи или с остановленным временем"},
     {"Apex Launcher 2.4.2: Add mods in a merge's details, and a list that scrolls to the end", "Apex Launcher 2.4.2: «Добавить моды» в сведениях объединения и список, который прокручивается до конца"},

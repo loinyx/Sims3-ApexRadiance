@@ -188,6 +188,8 @@ const I18n::Pair kPairs[] = {
     {"Apex Launcher sends the RTX Remix and game logs too, with your names hidden", "Apex Launcher가 RTX Remix와 게임 로그도 보냅니다(이름은 가려짐)"},
     {"The S3SS uncompressed textures question shows once, and again after a change", "S3SS 비압축 텍스처 질문은 한 번, 그리고 변경 후에 다시 나옵니다"},
     {"Apex Launcher: the tray icon comes back after Windows Explorer restarts", "Apex Launcher: Windows 탐색기가 다시 시작된 뒤 알림 영역 아이콘이 돌아옵니다"},
+    {"Game speed and pause work after starting a world from Apex Launcher", "Apex Launcher에서 월드를 연 뒤에도 게임 속도와 일시 정지가 작동합니다"},
+    {"Some lots no longer crash the game while their lights load", "일부 부지에서 조명을 불러오는 동안 게임이 더 이상 꺼지지 않습니다"},
     {"The EA app version always opens your worlds ready to play", "EA 앱 버전에서 월드가 항상 바로 플레이할 수 있게 열려요"},
     {"EA app version: worlds no longer open without a household or with time stopped", "EA 앱 버전: 월드가 더 이상 가구 없이 또는 시간이 멈춘 채로 열리지 않아요"},
     {"Apex Launcher 2.4.2: Add mods in a merge's details, and a list that scrolls to the end", "Apex Launcher 2.4.2: 병합 세부 정보의 모드 추가, 그리고 끝까지 스크롤되는 목록"},

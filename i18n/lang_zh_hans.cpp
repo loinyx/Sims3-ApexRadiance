@@ -188,6 +188,8 @@ const I18n::Pair kPairs[] = {
     {"Apex Launcher sends the RTX Remix and game logs too, with your names hidden", "Apex Launcher 也会发送 RTX Remix 和游戏的日志，名称已隐藏"},
     {"The S3SS uncompressed textures question shows once, and again after a change", "S3SS 未压缩纹理的问题只问一次，更改后再问"},
     {"Apex Launcher: the tray icon comes back after Windows Explorer restarts", "Apex Launcher：Windows 资源管理器重启后通知区域图标会回来"},
+    {"Game speed and pause work after starting a world from Apex Launcher", "从 Apex Launcher 打开世界后，游戏速度和暂停可以正常使用"},
+    {"Some lots no longer crash the game while their lights load", "部分地块在加载灯光时不再导致游戏崩溃"},
     {"The EA app version always opens your worlds ready to play", "EA 应用版本总能打开可直接游玩的世界"},
     {"EA app version: worlds no longer open without a household or with time stopped", "EA 应用版本：世界不再在没有家庭或时间停止的状态下打开"},
     {"Apex Launcher 2.4.2: Add mods in a merge's details, and a list that scrolls to the end", "Apex Launcher 2.4.2：合并详情中的“添加模组”，以及可以滚动到底的列表"},

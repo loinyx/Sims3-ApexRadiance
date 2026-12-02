@@ -32,6 +32,8 @@ constexpr const char* k430Improved[] = {
 constexpr const char* k430Fixed[] = {
     "The S3SS uncompressed textures question shows once, and again after a change",
     "Apex Launcher: the tray icon comes back after Windows Explorer restarts",
+    "Game speed and pause work after starting a world from Apex Launcher",
+    "Some lots no longer crash the game while their lights load",
     nullptr};
 
 constexpr const char* k423Improved[] = {

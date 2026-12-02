@@ -188,6 +188,8 @@ const I18n::Pair kPairs[] = {
     {"Apex Launcher sends the RTX Remix and game logs too, with your names hidden", "Το Apex Launcher στέλνει και τα αρχεία καταγραφής του RTX Remix και του παιχνιδιού, με κρυμμένα ονόματα"},
     {"The S3SS uncompressed textures question shows once, and again after a change", "Η ερώτηση για τις ασυμπίεστες υφές του S3SS εμφανίζεται μία φορά και ξανά μετά από αλλαγή"},
     {"Apex Launcher: the tray icon comes back after Windows Explorer restarts", "Apex Launcher: το εικονίδιο στην περιοχή ειδοποιήσεων επιστρέφει μετά την επανεκκίνηση της Εξερεύνησης"},
+    {"Game speed and pause work after starting a world from Apex Launcher", "Η ταχύτητα του παιχνιδιού και η παύση λειτουργούν μετά την έναρξη ενός κόσμου από το Apex Launcher"},
+    {"Some lots no longer crash the game while their lights load", "Ορισμένα οικόπεδα δεν κάνουν πια το παιχνίδι να κλείνει όσο φορτώνουν τα φώτα τους"},
     {"The EA app version always opens your worlds ready to play", "Η έκδοση της εφαρμογής EA ανοίγει πάντα τους κόσμους σου έτοιμους για παιχνίδι"},
     {"EA app version: worlds no longer open without a household or with time stopped", "Έκδοση της εφαρμογής EA: οι κόσμοι δεν ανοίγουν πια χωρίς νοικοκυριό ή με σταματημένο χρόνο"},
     {"Apex Launcher 2.4.2: Add mods in a merge's details, and a list that scrolls to the end", "Apex Launcher 2.4.2: Προσθήκη mods στις λεπτομέρειες μιας συγχώνευσης και λίστα που κυλά ως το τέλος"},
