@@ -764,7 +764,7 @@ void AtEndScene(IDirect3DDevice9* dev)
     if (!g.onUi) { g_traceEnd = "interface left clean"; return; } // UI left clean: nothing at the end of frame
     // A frame with no scene whose back buffer was not cleared starts from last frame's picture, the look already on it:
     // Edit Town's load draws its interface (about 40 quads) over the old picture with no Clear and no scene, for tens of
-    // frames (recording 2026-12-02, the RTX Remix bridge keeping the back buffer). Shading the whole frame again stacked
+    // frames (seen in a recording, the RTX Remix bridge keeping the back buffer). Shading the whole frame again stacked
     // the look frame after frame until the screen washed out white, then snapped back when the world drew again: a
     // flicker. Such a frame is not shaded again; its new interface stays as the game drew it. A frame with a scene, or
     // whose back buffer was cleared, is shaded as before.

@@ -380,6 +380,7 @@ bool Runner::Run(const Frame& f, const std::vector<Step>& steps)
     auto depthOptional = [](const LooksShader& d) {
         std::string t = std::string(d.technique ? d.technique : "") + "@" + (d.file ? d.file : "");
         for (char& ch : t) ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
+        if (t.find("depth") != std::string::npos) return false; // (prod80's Depth Slicer and the like are depth effects)
         for (const char* k : { "smaa", "deband", "prod80", "clarity" })
             if (t.find(k) != std::string::npos) return true;
         return false;
