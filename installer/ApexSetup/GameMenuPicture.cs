@@ -58,19 +58,19 @@ static class GameMenuPicture
             bar.Children.Add(item);
         }
 
-        // the page: its title and the Current report card
+        // the page: its title and the Capture the problem card
         var page = new StackPanel { Spacing = 12, Padding = new Thickness(18, 20, 18, 0) };
         Grid.SetColumn(page, 1);
         menu.Children.Add(page);
         page.Children.Add(new TextBlock { Text = t("Report a problem"), FontSize = Design.TextSize.Lead, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = text });
         var rows = new StackPanel();
         var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Padding = new Thickness(14, 12, 14, 10) };
-        head.Children.Add(Lucide.Icon("bug", 14, muted));
-        head.Children.Add(new TextBlock { Text = t("Current report"), FontSize = Design.TextSize.Small, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = text });
+        head.Children.Add(Lucide.Icon("camera", 14, muted));
+        head.Children.Add(new TextBlock { Text = t("Capture the problem"), FontSize = Design.TextSize.Small, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = text });
         rows.Children.Add(head);
         Border? start = null;
         Grid? startRow = null;
-        foreach (var (name, button, main) in new[] { (t("Light that flickers or changes"), t("Record"), true), (t("A lamp or room lit wrong"), t("Save"), false), (t("One spot that looks wrong"), t("Point"), false) })
+        foreach (var (name, button, main) in new[] { (t("Recording"), t("Record"), true), (t("Lighting snapshot"), t("Save"), false), (t("Light capture"), t("Point"), false) })
         {
             var r = new Grid { Height = 42, Padding = new Thickness(14, 0, 12, 0), BorderBrush = line, BorderThickness = new Thickness(0, 1, 0, 0) };
             r.Children.Add(new TextBlock { Text = name, FontSize = Design.TextSize.Caption, Foreground = text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 76, 0) });

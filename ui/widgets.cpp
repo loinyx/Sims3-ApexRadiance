@@ -2392,19 +2392,11 @@ bool SliderFloat(const char* label, float* v, float min, float max, const char* 
 
 // ---- cards ----
 
-bool BeginCard(const char* id, bool warning, bool accent) {
+bool BeginCard(const char* id, bool warning) {
     if (Hidden()) { g_filter.card.clear(); return true; } // search: no frame, the rows go straight into the results
     const float u = Unit();
     ImVec4 background = Col(VioletTheme::kCardBg), border = Col(VioletTheme::kCardBorder);
-    if (accent) { // something in progress the player should not forget (the current report with captures)
-        const ImVec4 fill = Col(VioletTheme::kAccentDark), edge = Col(VioletTheme::kAccent);
-        background.x += (fill.x - background.x) * 0.28f;
-        background.y += (fill.y - background.y) * 0.28f;
-        background.z += (fill.z - background.z) * 0.28f;
-        border.x += (edge.x - border.x) * 0.65f;
-        border.y += (edge.y - border.y) * 0.65f;
-        border.z += (edge.z - border.z) * 0.65f;
-    } else if (warning) {
+    if (warning) {
         const ImVec4 tint = Col(VioletTheme::kWarning);
         background.x += (tint.x - background.x) * 0.12f;
         background.y += (tint.y - background.y) * 0.12f;

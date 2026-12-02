@@ -351,8 +351,7 @@ bool SliderFloat(const char* label, float* v, float min, float max, const char* 
 // A feature card: rounded panel, card colour, 1 px border, padding kSpace4 x kSpace3, auto height, kSpace3 below it.
 // ALWAYS call EndCard(), whatever BeginCard returned; submit the contents only when it returned true (false = scrolled
 // out of view).
-// accent: a violet-tinted card with a violet border, for something in progress (the current report with captures)
-bool BeginCard(const char* id, bool warning = false, bool accent = false);
+bool BeginCard(const char* id, bool warning = false);
 void EndCard();
 // Between a card's header and its body: a hairline with kSpace3 above and below. Call it only when a body follows.
 void CardDivider();
