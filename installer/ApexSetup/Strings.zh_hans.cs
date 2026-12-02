@@ -241,6 +241,7 @@ public static partial class Strings
         ["How to do it by hand"] = "如何手动设置",
         ["GitHub's download limit was reached. Try again in {0} minutes."] = "已达到 GitHub 的下载上限。请在 {0} 分钟后重试。",
         ["Your antivirus removed or blocked {0}. Add an exception for {1} and open the launcher again."] = "你的杀毒软件删除或拦截了 {0}。请为 {1} 添加例外，然后重新打开启动器。",
+        ["A part of Apex Launcher is missing ({0}). Close the launcher and open it again: it repairs itself."] = "Apex Launcher 缺少一个组件（{0}）。关闭启动器后重新打开，它会自行修复。",
         ["Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe), then try again."] = "请关闭《模拟人生3》、其启动器、游戏重启 (ts3wrap.exe) 和 RTX Remix bridge (NvRemixBridge.exe)，然后重试。",
         ["The launcher can't save files in {0}. If Controlled folder access is on in Windows Security, allow ApexLauncher.exe there. Or move the game out of the protected folder."] = "启动器无法在 {0} 中保存文件。如果“Windows 安全中心”的“受控制文件夹的访问”已开启，请在那里允许 ApexLauncher.exe。或者将游戏移出受保护的文件夹。",
         ["The launcher needs {0} MB free on drive {1}. Free some space, then try again."] = "启动器需要 {1} 盘有 {0} MB 可用空间。请腾出空间，然后重试。",

@@ -222,6 +222,7 @@ public static partial class Strings
         ["How to do it by hand"] = "如何手動設定",
         ["GitHub's download limit was reached. Try again in {0} minutes."] = "已達到 GitHub 的下載上限。請在 {0} 分鐘後再試。",
         ["Your antivirus removed or blocked {0}. Add an exception for {1} and open the launcher again."] = "你的防毒軟體刪除或封鎖了 {0}。請為 {1} 加入例外，然後重新開啟啟動器。",
+        ["A part of Apex Launcher is missing ({0}). Close the launcher and open it again: it repairs itself."] = "Apex Launcher 缺少一個元件（{0}）。關閉啟動器後重新開啟，它會自行修復。",
         ["Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe), then try again."] = "請關閉《模擬市民3》、其啟動器、遊戲重新啟動 (ts3wrap.exe) 和 RTX Remix bridge (NvRemixBridge.exe)，然後再試一次。",
         ["The launcher can't save files in {0}. If Controlled folder access is on in Windows Security, allow ApexLauncher.exe there. Or move the game out of the protected folder."] = "啟動器無法在 {0} 中儲存檔案。如果「Windows 安全性」的「受控資料夾存取權」已開啟，請在那裡允許 ApexLauncher.exe。或者將遊戲移出受保護的資料夾。",
         ["The launcher needs {0} MB free on drive {1}. Free some space, then try again."] = "啟動器需要 {1} 磁碟機有 {0} MB 可用空間。請騰出空間，然後再試一次。",

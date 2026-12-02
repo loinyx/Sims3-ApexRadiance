@@ -222,7 +222,8 @@ public sealed partial class MainWindow : Window
                     App.Log(e);
                     SetupUpdateInfo.IsOpen = false;
                     // (the new exe quarantined or blocked by an antivirus: said as such)
-                    var shown = e is FileNotFoundException || e is System.ComponentModel.Win32Exception { NativeErrorCode: 2 or 225 or 226 } || Engine.IsVirusBlock(e)
+                    var shown = e is FileNotFoundException own && Engine.OwnLibrary(own) ? Engine.LauncherDamaged(own)
+                        : e is FileNotFoundException || e is System.ComponentModel.Win32Exception { NativeErrorCode: 2 or 225 or 226 } || Engine.IsVirusBlock(e)
                         ? Engine.Antivirus(SelfUpdate.AssetName, Path.GetDirectoryName(file) ?? "") : e;
                     _ = ShowDialog(new ContentDialog { Tag = "!circle-alert", Title = T("The launcher could not update itself"), Content = ErrorContent(ErrorText(shown)), CloseButtonText = T("OK"), XamlRoot = Content.XamlRoot });
                 }

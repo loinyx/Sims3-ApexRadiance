@@ -222,6 +222,7 @@ public static partial class Strings
         ["How to do it by hand"] = "วิธีทำด้วยตัวเอง",
         ["GitHub's download limit was reached. Try again in {0} minutes."] = "ถึงขีดจำกัดการดาวน์โหลดของ GitHub แล้ว ลองใหม่ในอีก {0} นาที",
         ["Your antivirus removed or blocked {0}. Add an exception for {1} and open the launcher again."] = "โปรแกรมป้องกันไวรัสลบหรือบล็อก {0} แล้ว เพิ่มข้อยกเว้นให้ {1} แล้วเปิดลอนเชอร์อีกครั้ง",
+        ["A part of Apex Launcher is missing ({0}). Close the launcher and open it again: it repairs itself."] = "ส่วนหนึ่งของ Apex Launcher หายไป ({0}) ปิดลอนเชอร์แล้วเปิดใหม่ ลอนเชอร์จะซ่อมแซมตัวเอง",
         ["Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe), then try again."] = "ปิด The Sims 3, ตัวเปิดเกม, ตัวรีสตาร์ตเกม (ts3wrap.exe) และ RTX Remix bridge (NvRemixBridge.exe) แล้วลองอีกครั้ง",
         ["The launcher can't save files in {0}. If Controlled folder access is on in Windows Security, allow ApexLauncher.exe there. Or move the game out of the protected folder."] = "ลอนเชอร์บันทึกไฟล์ใน {0} ไม่ได้ หากเปิดการเข้าถึงโฟลเดอร์ที่ควบคุมใน Windows Security อยู่ ให้อนุญาต ApexLauncher.exe ที่นั่น หรือย้ายเกมออกจากโฟลเดอร์ที่ถูกป้องกัน",
         ["The launcher needs {0} MB free on drive {1}. Free some space, then try again."] = "ลอนเชอร์ต้องใช้พื้นที่ว่าง {0} MB บนไดรฟ์ {1} ทำให้มีพื้นที่ว่าง แล้วลองอีกครั้ง",

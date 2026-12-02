@@ -246,6 +246,7 @@ public static partial class Strings
         ["How to do it by hand"] = "手動での設定方法",
         ["GitHub's download limit was reached. Try again in {0} minutes."] = "GitHub のダウンロード上限に達しました。{0} 分後にもう一度お試しください。",
         ["Your antivirus removed or blocked {0}. Add an exception for {1} and open the launcher again."] = "ウイルス対策ソフトが {0} を削除またはブロックしました。{1} を除外に追加して、ランチャーをもう一度開いてください。",
+        ["A part of Apex Launcher is missing ({0}). Close the launcher and open it again: it repairs itself."] = "Apex Launcher の一部が見つかりません（{0}）。ランチャーを閉じて、もう一度開いてください。自動で修復されます。",
         ["Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe), then try again."] = "The Sims 3、ランチャー、ゲームの再起動 (ts3wrap.exe)、RTX Remix bridge (NvRemixBridge.exe) を閉じてから、もう一度お試しください。",
         ["The launcher can't save files in {0}. If Controlled folder access is on in Windows Security, allow ApexLauncher.exe there. Or move the game out of the protected folder."] = "ランチャーは {0} にファイルを保存できません。Windows セキュリティの「コントロールされたフォルダー アクセス」がオンなら、そこで ApexLauncher.exe を許可してください。または、ゲームを保護されたフォルダーの外に移動してください。",
         ["The launcher needs {0} MB free on drive {1}. Free some space, then try again."] = "ランチャーにはドライブ {1} に {0} MB の空きが必要です。空きを作ってから、もう一度お試しください。",

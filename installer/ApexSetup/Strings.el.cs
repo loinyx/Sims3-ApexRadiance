@@ -255,6 +255,7 @@ public static partial class Strings
         ["How to do it by hand"] = "Πώς γίνεται με το χέρι",
         ["GitHub's download limit was reached. Try again in {0} minutes."] = "Συμπληρώθηκε το όριο λήψεων του GitHub. Δοκίμασε ξανά σε {0} λεπτά.",
         ["Your antivirus removed or blocked {0}. Add an exception for {1} and open the launcher again."] = "Το antivirus σου αφαίρεσε ή μπλόκαρε το {0}. Πρόσθεσε εξαίρεση για το {1} και άνοιξε ξανά τον launcher.",
+        ["A part of Apex Launcher is missing ({0}). Close the launcher and open it again: it repairs itself."] = "Λείπει ένα μέρος του Apex Launcher ({0}). Κλείσε τον launcher και άνοιξέ τον ξανά: επισκευάζεται μόνος του.",
         ["Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe), then try again."] = "Κλείστε το The Sims 3, τον launcher, την επανεκκίνηση του παιχνιδιού (ts3wrap.exe) και το RTX Remix bridge (NvRemixBridge.exe) και δοκιμάστε ξανά.",
         ["The launcher can't save files in {0}. If Controlled folder access is on in Windows Security, allow ApexLauncher.exe there. Or move the game out of the protected folder."] = "Ο launcher δεν μπορεί να αποθηκεύσει αρχεία στο {0}. Αν η Ελεγχόμενη πρόσβαση φακέλων είναι ενεργή στην Ασφάλεια των Windows, επίτρεψε εκεί το ApexLauncher.exe. Ή μετακίνησε το παιχνίδι έξω από τον προστατευμένο φάκελο.",
         ["The launcher needs {0} MB free on drive {1}. Free some space, then try again."] = "Ο launcher χρειάζεται {0} MB ελεύθερα στον δίσκο {1}. Ελευθερώστε χώρο και δοκιμάστε ξανά.",

@@ -247,6 +247,7 @@ public static partial class Strings
         ["How to do it by hand"] = "Jak to udělat ručně",
         ["GitHub's download limit was reached. Try again in {0} minutes."] = "Byl dosažen limit stahování GitHubu. Zkuste to znovu za {0} min.",
         ["Your antivirus removed or blocked {0}. Add an exception for {1} and open the launcher again."] = "Váš antivirus odstranil nebo zablokoval {0}. Přidejte výjimku pro {1} a znovu otevřete spouštěč.",
+        ["A part of Apex Launcher is missing ({0}). Close the launcher and open it again: it repairs itself."] = "Chybí část aplikace Apex Launcher ({0}). Zavřete spouštěč a znovu ho otevřete: sám se opraví.",
         ["Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe), then try again."] = "Zavřete The Sims 3, jeho spouštěč, restart hry (ts3wrap.exe) a RTX Remix bridge (NvRemixBridge.exe) a zkuste to znovu.",
         ["The launcher can't save files in {0}. If Controlled folder access is on in Windows Security, allow ApexLauncher.exe there. Or move the game out of the protected folder."] = "Spouštěč nemůže ukládat soubory do {0}. Pokud je v Zabezpečení Windows zapnutý řízený přístup ke složkám, povolte tam ApexLauncher.exe. Nebo přesuňte hru z chráněné složky.",
         ["The launcher needs {0} MB free on drive {1}. Free some space, then try again."] = "Spouštěč potřebuje {0} MB volného místa na jednotce {1}. Uvolněte místo a zkuste to znovu.",

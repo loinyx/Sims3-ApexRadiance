@@ -256,6 +256,7 @@ public static partial class Strings
         ["How to do it by hand"] = "Így csináld kézzel",
         ["GitHub's download limit was reached. Try again in {0} minutes."] = "Elérted a GitHub letöltési korlátját. Próbáld újra {0} perc múlva.",
         ["Your antivirus removed or blocked {0}. Add an exception for {1} and open the launcher again."] = "A víruskeresőd eltávolította vagy blokkolta ezt: {0}. Adj hozzá kivételt ehhez: {1}, és nyisd meg újra a launchert.",
+        ["A part of Apex Launcher is missing ({0}). Close the launcher and open it again: it repairs itself."] = "Hiányzik az Apex Launcher egy része ({0}). Zárd be a launchert, és nyisd meg újra: kijavítja magát.",
         ["Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe), then try again."] = "Zárd be a The Sims 3-at, az indítóját, a játékújraindítót (ts3wrap.exe) és az RTX Remix bridge-et (NvRemixBridge.exe), majd próbáld újra.",
         ["The launcher can't save files in {0}. If Controlled folder access is on in Windows Security, allow ApexLauncher.exe there. Or move the game out of the protected folder."] = "A launcher nem tud fájlokat menteni ide: {0}. Ha a Windows biztonság Szabályozott mappahozzáférése be van kapcsolva, engedélyezd ott az ApexLauncher.exe-t. Vagy vidd ki a játékot a védett mappából.",
         ["The launcher needs {0} MB free on drive {1}. Free some space, then try again."] = "A launchernek {0} MB szabad hely kell a(z) {1} meghajtón. Szabadíts fel helyet, majd próbáld újra.",

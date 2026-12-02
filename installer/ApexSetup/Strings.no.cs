@@ -250,6 +250,7 @@ public static partial class Strings
         ["How to do it by hand"] = "Slik gjør du det for hånd",
         ["GitHub's download limit was reached. Try again in {0} minutes."] = "GitHubs nedlastingsgrense er nådd. Prøv igjen om {0} minutter.",
         ["Your antivirus removed or blocked {0}. Add an exception for {1} and open the launcher again."] = "Antiviruset ditt fjernet eller blokkerte {0}. Legg til et unntak for {1} og åpne launcheren igjen.",
+        ["A part of Apex Launcher is missing ({0}). Close the launcher and open it again: it repairs itself."] = "En del av Apex Launcher mangler ({0}). Lukk launcheren og åpne den igjen: den reparerer seg selv.",
         ["Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe), then try again."] = "Lukk The Sims 3, startprogrammet, spillomstarten (ts3wrap.exe) og RTX Remix bridge (NvRemixBridge.exe), og prøv igjen.",
         ["The launcher can't save files in {0}. If Controlled folder access is on in Windows Security, allow ApexLauncher.exe there. Or move the game out of the protected folder."] = "Launcheren kan ikke lagre filer i {0}. Hvis kontrollert mappetilgang er på i Windows-sikkerhet, tillat ApexLauncher.exe der. Eller flytt spillet ut av den beskyttede mappen.",
         ["The launcher needs {0} MB free on drive {1}. Free some space, then try again."] = "Launcheren trenger {0} MB ledig på stasjon {1}. Frigjør plass og prøv igjen.",

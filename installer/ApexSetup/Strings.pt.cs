@@ -267,6 +267,7 @@ public static partial class Strings
         // checks before a change, errors in plain words
         ["GitHub's download limit was reached. Try again in {0} minutes."] = "O limite de downloads do GitHub foi atingido. Tente de novo em {0} minutos.",
         ["Your antivirus removed or blocked {0}. Add an exception for {1} and open the launcher again."] = "Seu antivírus removeu ou bloqueou {0}. Adicione uma exceção para {1} e abra o launcher de novo.",
+        ["A part of Apex Launcher is missing ({0}). Close the launcher and open it again: it repairs itself."] = "Falta uma parte do Apex Launcher ({0}). Feche o launcher e abra de novo: ele se repara sozinho.",
         ["Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe), then try again."] = "Feche o The Sims 3, o launcher do jogo, o TS3Wrap (ts3wrap.exe) e a RTX Remix bridge (NvRemixBridge.exe) e tente de novo.",
         ["The launcher can't save files in {0}. If Controlled folder access is on in Windows Security, allow ApexLauncher.exe there. Or move the game out of the protected folder."] = "O launcher não consegue salvar arquivos em {0}. Se o Acesso controlado a pastas estiver ativo na Segurança do Windows, permita o ApexLauncher.exe lá. Ou tire o jogo da pasta protegida.",
         ["The launcher needs {0} MB free on drive {1}. Free some space, then try again."] = "O launcher precisa de {0} MB livres no disco {1}. Libere espaço e tente de novo.",

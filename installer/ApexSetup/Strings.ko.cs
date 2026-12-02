@@ -244,6 +244,7 @@ public static partial class Strings
         ["How to do it by hand"] = "직접 하는 방법",
         ["GitHub's download limit was reached. Try again in {0} minutes."] = "GitHub 다운로드 한도에 도달했습니다. {0}분 뒤에 다시 시도하세요.",
         ["Your antivirus removed or blocked {0}. Add an exception for {1} and open the launcher again."] = "백신이 {0}을(를) 삭제하거나 차단했습니다. {1}을(를) 예외에 추가하고 런처를 다시 여세요.",
+        ["A part of Apex Launcher is missing ({0}). Close the launcher and open it again: it repairs itself."] = "Apex Launcher의 일부가 없습니다({0}). 런처를 닫고 다시 여세요. 자동으로 복구됩니다.",
         ["Close The Sims 3, its launcher, TS3Wrap (ts3wrap.exe) and the RTX Remix bridge (NvRemixBridge.exe), then try again."] = "심즈 3, 런처, 게임 재시작(ts3wrap.exe), RTX Remix bridge(NvRemixBridge.exe)를 닫은 뒤 다시 시도하세요.",
         ["The launcher can't save files in {0}. If Controlled folder access is on in Windows Security, allow ApexLauncher.exe there. Or move the game out of the protected folder."] = "런처가 {0}에 파일을 저장할 수 없습니다. Windows 보안의 제어된 폴더 액세스가 켜져 있으면 거기서 ApexLauncher.exe를 허용하세요. 아니면 게임을 보호된 폴더 밖으로 옮기세요.",
         ["The launcher needs {0} MB free on drive {1}. Free some space, then try again."] = "런처에 {1} 드라이브의 여유 공간 {0}MB가 필요합니다. 공간을 확보한 뒤 다시 시도하세요.",
