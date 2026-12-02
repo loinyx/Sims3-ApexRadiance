@@ -1001,9 +1001,20 @@ sealed class InlineCaptcha(Border host, TextBlock status, string relayBase) : IC
     public async Task<CaptchaOutcome> Solve(string pageUrl, bool retry, CancellationToken ct)
     {
         // (the Cloudflare check only, on the dialog's own background: SignInWindow.RelayPages)
-        // (kept 1 high and see-through until its page has loaded: before that WebView2 is a blank block under the card)
+        // (kept 1 high and see-through until the check itself is drawn: before that WebView2 is a blank block under the card,
+        // and so is a loaded page whose Cloudflare frame has not appeared yet; shown anyway after 8 s)
         var wv = new WebView2 { Height = 1, Opacity = 0, HorizontalAlignment = HorizontalAlignment.Stretch, DefaultBackgroundColor = Microsoft.UI.Colors.Transparent };
-        wv.NavigationCompleted += (_, _) => (wv.Height, wv.Opacity) = (96, 1);
+        wv.NavigationCompleted += async (_, _) =>
+        {
+            for (var waited = 0; waited < 8000; waited += 150)
+                try
+                {
+                    if (await wv.CoreWebView2.ExecuteScriptAsync("(() => { const f = document.querySelector('iframe'); return !!f && f.getBoundingClientRect().height > 20; })()") == "true") break;
+                    await Task.Delay(150);
+                }
+                catch (Exception) { break; } // (the dialog closed meanwhile)
+            (wv.Height, wv.Opacity) = (96, 1);
+        };
         (host.Child, host.Visibility) = (wv, Visibility.Visible);
         var before = status.Text;
         status.Text = T(retry ? RelayText.For(RelayError.CaptchaFailed) : "One quick check before sending");
