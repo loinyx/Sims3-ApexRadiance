@@ -163,8 +163,9 @@ public sealed partial class MainWindow
         var chip = HealthChip();
         chip.HorizontalAlignment = HorizontalAlignment.Right;
         chip.VerticalAlignment = VerticalAlignment.Top;
-        chip.Margin = new Thickness(0, 40, 48, 0);
-        g.Children.Add(chip);
+        // (inside the picture's frame, whose round corners also end the crystal's light at the picture's edge)
+        chip.Margin = new Thickness(0, 16, 16, 0);
+        pic.Children.Add(chip);
         return g;
     }
 
@@ -327,12 +328,15 @@ public sealed partial class MainWindow
         // the crystal on the left, outside the glass; the card beside it
         var root = new Grid { ColumnSpacing = Design.Space.X3 };
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(size) });
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        // (the card takes what is left of the chip's width: a long note ends in "…" inside it instead of running past its edge)
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var g = new Grid { Padding = new Thickness(Design.Space.X4, Design.Space.X3, Design.Space.X3, Design.Space.X3), ColumnSpacing = Design.Space.X3 };
         g.ColumnDefinitions.Add(new ColumnDefinition());
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var black = Windows.UI.Color.FromArgb(255, 0, 0, 0);
-        Brush rest = photo ? Glass(0.42, black) : Res("ApexPillBrush"), hover = photo ? Glass(0.3, black) : Res("ApexHoverBrush");
+        // (on the picture a dark see-through layer, the same in both themes: an acrylic here blurred the window's own background,
+        // not the picture, and turned light grey in the light theme)
+        Brush rest = photo ? new SolidColorBrush(Windows.UI.Color.FromArgb(0xCC, 20, 20, 20)) : Res("ApexPillBrush"),
+            hover = photo ? new SolidColorBrush(Windows.UI.Color.FromArgb(0xB3, 28, 28, 28)) : Res("ApexHoverBrush");
         var card = new Border { Child = g, CornerRadius = new CornerRadius(Design.Radius.Card), Background = rest, BorderThickness = new Thickness(1),
             BorderBrush = photo ? new SolidColorBrush(Alpha(Microsoft.UI.Colors.White, 0x24)) : Res("ApexCardBorderBrush"), VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(card, 1);
@@ -347,27 +351,23 @@ public sealed partial class MainWindow
         g.Children.Add(go);
         // the light around the crystal, round, over the glass's edge rather than under it (glass would blur it into a block)
         var tint = StateTint(255);
-        var fade = new Microsoft.UI.Xaml.Media.RadialGradientBrush();
         // (on the picture the light has to carry over its colours; on the plain card the same strength blooms into a block)
-        var peak = photo ? (calm ? 0xC0 : 0xE8) : (calm ? 0x38 : 0x50);
-        foreach (var (at, share) in new[] { (0.0, 1.0), (0.25, 0.8), (0.45, 0.48), (0.65, 0.2), (0.82, 0.06), (1.0, 0.0) })
-            fade.GradientStops.Add(new GradientStop { Offset = at, Color = Alpha(tint, (byte)(share * peak)) });
+        var peak = (byte)(photo ? (calm ? 0xC0 : 0xE8) : (calm ? 0x38 : 0x50));
+        var fade = SoftGlow.Round(tint, peak, (int)light, [(0.0, 1.0), (0.25, 0.8), (0.45, 0.48), (0.65, 0.2), (0.82, 0.06), (1.0, 0.0)]);
         var pulse = new ScaleTransform();
-        var glow = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = light, Height = light, Fill = fade, RenderTransform = pulse, RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5) };
-        // (a canvas, so nothing cuts the light at a box's edge)
+        var glow = new Image { Width = light, Height = light, Source = fade, Stretch = Stretch.Fill, RenderTransform = pulse, RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5) };
+        // (a canvas, so nothing cuts the light at a box's edge; it and the crystal sit beside the button, not in it: a button
+        // cuts its content at its own bounds, which made the round light a square block)
         var halo = new Canvas { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
         Canvas.SetLeft(glow, -(light - size) / 2);
         Canvas.SetTop(glow, -(light - size) / 2);
         halo.Children.Add(glow);
-        Grid.SetColumnSpan(halo, 2);
         halo.HorizontalAlignment = HorizontalAlignment.Left;
-        root.Children.Add(halo);
         var bob = new CompositeTransform();
-        var holder = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center, RenderTransform = bob, IsHitTestVisible = false };
+        var holder = new Grid { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, RenderTransform = bob, IsHitTestVisible = false };
         var crystal = new Crystal(size) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         crystal.SetLevel(HealthLevel, animate: false);
         holder.Children.Add(crystal);
-        root.Children.Add(holder);
         if (new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
         {
             var float_ = new Microsoft.UI.Xaml.Media.Animation.Storyboard { RepeatBehavior = Microsoft.UI.Xaml.Media.Animation.RepeatBehavior.Forever, AutoReverse = true };
@@ -405,23 +405,11 @@ public sealed partial class MainWindow
         b.Click += (_, _) => Show(HealthScreen);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, title + (note.Length > 0 ? ". " + note : "") + ". " + T("Open Health"));
         HandCursor.On(b);
-        return b;
+        // (the light over the glass's edge, the crystal over the light; neither takes the pointer from the button)
+        return new Grid { MaxWidth = 420, Children = { b, halo, holder } };
     }
 
     static Windows.UI.Color Alpha(Windows.UI.Color c, byte a) => Windows.UI.Color.FromArgb(a, c.R, c.G, c.B);
-    // the dark glass, with a breath of the state's colour in it
-    static Microsoft.UI.Xaml.Media.AcrylicBrush Glass(double tint, Windows.UI.Color hue) => new()
-    {
-        TintColor = Windows.UI.Color.FromArgb(255, (byte)(20 + hue.R * 0.12), (byte)(20 + hue.G * 0.12), (byte)(20 + hue.B * 0.12)), TintOpacity = tint, TintLuminosityOpacity = 0.3,
-        FallbackColor = Windows.UI.Color.FromArgb(0xD0, 20, 20, 20),
-    };
-
-    static Microsoft.UI.Xaml.Media.AcrylicBrush Glass(double tint) => new()
-    {
-        TintColor = Windows.UI.Color.FromArgb(255, 20, 20, 20), TintOpacity = tint, TintLuminosityOpacity = 0.25,
-        FallbackColor = Windows.UI.Color.FromArgb(0xC8, 20, 20, 20),
-    };
-
     // ---------- the newest saves: a row of tiles, each with its household and its own Play ----------
 
     readonly Dictionary<string, string> _homeNames = new(); // (a tile made again shows its family at once)
