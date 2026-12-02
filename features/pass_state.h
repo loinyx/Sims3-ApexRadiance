@@ -7,6 +7,7 @@
 // resets the viewport and the scissor rect).
 #include <d3d9.h>
 #include "d3d9_extra_hooks.h"
+#include "d3d9_hooks.h"
 
 namespace PassState {
 
@@ -42,9 +43,9 @@ struct Saved {
 
     static DWORD Stage(DWORD i) { return i < kStages ? i : D3DVERTEXTEXTURESAMPLER0 + (i - kStages); }
 
-    // after D3D9Hooks::SettleDeferredShaders (the shaders read are the device's)
     void Capture(IDirect3DDevice9* dev) {
         Drop(); // (a Begin without its End: nothing kept twice)
+        D3D9Hooks::SettleDeferredShaders(dev); // (the shaders read back are the device's)
         dev->GetVertexShader(&vs);
         dev->GetPixelShader(&ps);
         dev->GetVertexDeclaration(&decl);
