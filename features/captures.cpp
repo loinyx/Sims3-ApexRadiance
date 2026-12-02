@@ -28,6 +28,7 @@
 #include <fstream>
 #include <mutex>
 #include <map>
+#include <set>
 #include <sstream>
 #include <thread>
 
@@ -53,6 +54,7 @@ std::filesystem::path g_retryFolder;
 std::map<std::filesystem::path, std::string> g_failedText;
 std::map<std::filesystem::path, bool> g_shotJobs; // pending PNGs; protected by g_lock
 std::map<std::filesystem::path, int> g_dumpJobs; // pending texture-dump PNGs per capture folder; protected by g_lock
+std::set<std::filesystem::path> g_dumpFailedIn; // capture folders with a texture PNG that could not be written; protected by g_lock
 bool g_copyFailed = false, g_shotFailed = false, g_dumpFailed = false;
 bool g_notifyCompletion = false;
 CaptureKind g_retryKind = CaptureKind::Generic;
@@ -60,6 +62,20 @@ std::vector<std::pair<std::filesystem::path, std::filesystem::path>> g_removed;
 
 std::string DescriptionText(const std::string& title, const std::string& text) {
     return (title.empty() ? std::string() : "Title: " + title + "\n\n") + text + "\n";
+}
+
+std::atomic<bool> g_launchFailed{false};
+
+// The note once a capture is saved: inside the current report, how many it holds now; else what was saved
+std::string SavedText(CaptureKind kind, bool inReport, int count) {
+    if (inReport)
+        return count <= 1 ? std::string(I18n::Tr("Added to your report. Send it from Report a problem"))
+                          : I18n::Trf("Added. The report has {} captures", count);
+    const char* message = "Capture saved. Open Report a problem to find your files";
+    if (kind == CaptureKind::Recording) message = "Recording saved. Open Report a problem to find your files";
+    else if (kind == CaptureKind::LightCapture) message = "Light capture saved. Open Report a problem to find your files";
+    else if (kind == CaptureKind::LightingSnapshot) message = "Lighting snapshot saved. Open Report a problem to find your files";
+    return I18n::Tr(message);
 }
 
 bool ChildName(const std::string& name) {
@@ -96,6 +112,7 @@ void CompleteDump(const std::filesystem::path& folder, bool ok) {
         std::lock_guard<std::mutex> lk(g_lock);
         auto it = g_dumpJobs.find(folder);
         if (it != g_dumpJobs.end() && --it->second <= 0) g_dumpJobs.erase(it);
+        if (!ok) g_dumpFailedIn.insert(folder);
         if (folder == g_retryFolder) {
             if (!ok) g_dumpFailed = true;
             UpdateResultLocked();
@@ -125,6 +142,7 @@ bool EncodePng(const std::filesystem::path& file, const BYTE* pixels, size_t siz
     if (enc) enc->Release();
     if (stream) stream->Release();
     if (factory) factory->Release();
+    if (!ok) DeleteFileW(file.c_str()); // (no half-written picture left behind)
     return ok;
 }
 
@@ -169,6 +187,7 @@ bool EncodePicture(const std::filesystem::path& file, const BYTE* bgr, size_t si
     if (scaler) scaler->Release();
     if (bmp) bmp->Release();
     if (factory) factory->Release();
+    if (!ok) DeleteFileW(file.c_str()); // (no half-written picture left behind)
     return ok;
 }
 
@@ -239,7 +258,9 @@ std::string CopyBridgeLogs(const std::filesystem::path& folder) {
     wchar_t exe[MAX_PATH]{};
     if (!GetModuleFileNameW(nullptr, exe, MAX_PATH)) return "";
     const std::filesystem::path bin = std::filesystem::path(exe).parent_path();
-    const wchar_t* logs[] = {L"rtx-remix\\logs\\bridge32.log", L"rtx-remix\\logs\\bridge64.log", L"NvRemixBridge_d3d9.log", L"TS3W_d3d9.log"};
+    // (ReShade or GShade installed beside the game, as well as Apex's Looks: their logs and settings say what they loaded)
+    const wchar_t* logs[] = {L"rtx-remix\\logs\\bridge32.log", L"rtx-remix\\logs\\bridge64.log", L"NvRemixBridge_d3d9.log", L"TS3W_d3d9.log",
+                             L"ReShade.log", L"ReShade.ini", L"GShade.log", L"GShade.ini", L"d3d9.log"};
     std::vector<std::pair<std::filesystem::path, std::filesystem::path>> jobs;
     std::string lines;
     for (const wchar_t* rel : logs) {
@@ -272,7 +293,7 @@ std::string CopyBridgeLogs(const std::filesystem::path& folder) {
             if (!out) LOG_WARNING("[Captures] Could not copy " + ApexUtil::ToUtf8(from.filename().wstring()));
         }
     });
-    return "\nRTX Remix bridge and DXVK logs found beside the game (copied here; a large one keeps its last 8 MB):\n" + lines;
+    return "\nRTX Remix bridge, DXVK and ReShade files found beside the game (copied here; a large one keeps its last 8 MB):\n" + lines;
 }
 
 uint64_t FolderSize(const std::filesystem::path& path) {
@@ -523,7 +544,7 @@ bool PlayerJobsLeft() { return std::any_of(g_shots.begin(), g_shots.end(), [](co
 bool BeforeJobsLeft() { return std::any_of(g_shots.begin(), g_shots.end(), [](const ShotJob& j) { return !j.report && j.before; }); }
 
 // atPresent false: before the Apex menu draws (filteredSceneBeforeOverlay); jobs that keep the menu wait for Present
-void TakeShots(IDirect3DDevice9* dev, bool atPresent) {
+void TakeShotsOnce(IDirect3DDevice9* dev, bool atPresent) {
     // a burst that cannot finish (at most 30 s by its settings): the rest dropped, the UI and the menu back
     if (g_playerPhoto.active && (!PlayerJobsLeft() || GetTickCount64() - g_playerPhoto.requestedAt > ApexCapture::kMaxBurstMs + 5000)) {
         if (PlayerJobsLeft()) LOG_WARNING("[Captures] Screenshot burst stopped: it took too long");
@@ -633,6 +654,25 @@ void TakeShots(IDirect3DDevice9* dev, bool atPresent) {
         WritePng(std::move(jobs[i]), mouse ? withMouse : lastJob ? std::move(bgr) : bgr, d.Width, d.Height, std::move(b), bw, bh);
     }
     if (hasPlayerPhoto) restore();
+}
+
+// An exception (no memory for a 4K frame's copies in the 32-bit game) would turn the Present callback off for good and leave
+// every pending screenshot "saving": the Report page locked and a player photo's hidden UI never back. The jobs are dropped.
+void TakeShots(IDirect3DDevice9* dev, bool atPresent) {
+    try {
+        TakeShotsOnce(dev, atPresent);
+    } catch (...) {
+        LOG_WARNING("[Captures] A screenshot could not be taken (out of memory?): the pending ones are dropped");
+        g_shots.clear();
+        ApexCapture::WantBefore(false);
+        std::vector<std::filesystem::path> pending;
+        {
+            std::lock_guard<std::mutex> lk(g_lock);
+            for (const auto& [folder, on] : g_shotJobs) { (void)on; pending.push_back(folder); }
+        }
+        for (const auto& folder : pending) CompleteShot(folder, false);
+        if (g_playerPhoto.active) RestorePlayerPhoto();
+    }
 }
 
 void TakeShots(IDirect3DDevice9* dev) { TakeShots(dev, true); }
@@ -789,6 +829,12 @@ void DrawMousePointerNv12(IDirect3DDevice9* dev, BYTE* nv12, UINT w, UINT h) { D
 
 void Prune() { PruneLater(); }
 
+void HoldWhileWriting(const std::filesystem::path& folder) {
+    std::lock_guard<std::mutex> lk(g_lock);
+    g_dumpJobs[folder]++;
+}
+void DoneWriting(const std::filesystem::path& folder, bool ok) { CompleteDump(folder, ok); }
+
 void WritePngAsync(const std::filesystem::path& folder, const std::filesystem::path& file, std::vector<BYTE> pixels, UINT w, UINT h, int channels) {
     if (pixels.size() < static_cast<size_t>(w) * h * channels || (channels != 1 && channels != 3)) return;
     { std::lock_guard<std::mutex> lk(g_lock); g_dumpJobs[folder]++; }
@@ -830,28 +876,113 @@ std::filesystem::path MakeFolder(const std::filesystem::path& parent, const char
     return p;
 }
 
-std::filesystem::path NewFolder(const char* kind) {
-    std::lock_guard<std::mutex> lk(g_lock);
-    if (!g_session.empty()) return MakeFolder(g_session, kind, false); // inside the open session
-    return MakeFolder(Root(), kind, true);
-}
-
-void BeginSession() {
-    std::lock_guard<std::mutex> lk(g_lock);
-    if (!g_session.empty()) return;
+namespace {
+// The open session (the current report), created when there is none; under g_lock
+bool OpenSessionLocked() {
+    if (!g_session.empty()) return true;
     g_session = MakeFolder(Root(), "Session", true);
     if (!PlainDirectory(g_session)) {
         g_session.clear();
         g_note = I18n::Tr("Could not create the collection. Check folder access and free space");
         g_noteKind = NoteKind::Warning;
         g_noteUntil = GetTickCount64() + 6000;
-        return;
+        return false;
     }
     g_sessionCount = 0;
     g_sessionStart = GetTickCount64();
     g_sessionItems.clear();
     LOG_INFO("[Captures] Session started: Captures\\" + ApexUtil::ToUtf8(g_session.filename().wstring()));
+    return true;
 }
+} // namespace
+
+std::filesystem::path NewFolder(const char* kind) {
+    std::lock_guard<std::mutex> lk(g_lock);
+    OpenSessionLocked(); // the current report opens with its first capture
+    if (!g_session.empty()) return MakeFolder(g_session, kind, false); // inside the open session
+    return MakeFolder(Root(), kind, true);
+}
+
+void BeginSession() {
+    std::lock_guard<std::mutex> lk(g_lock);
+    OpenSessionLocked();
+}
+
+void CloseLeftoverSessions() {
+    namespace fs = std::filesystem;
+    std::vector<fs::path> left;
+    {
+        std::lock_guard<std::mutex> lk(g_lock);
+        std::error_code ec;
+        for (auto it = fs::directory_iterator(Root(), fs::directory_options::skip_permission_denied, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
+            const fs::path p = it->path();
+            const std::wstring name = p.filename().wstring();
+            if (!PlainDirectory(p) || !CaptureFolderName(name) || name.compare(20, 7, L"Session") != 0 || p == g_session) continue;
+            std::error_code exists;
+            if (!fs::exists(p / L"About this session.txt", exists) && !exists) left.push_back(p);
+        }
+    }
+    for (const fs::path& s : left) {
+        std::vector<std::string> items;
+        std::error_code ec;
+        for (auto it = fs::directory_iterator(s, fs::directory_options::skip_permission_denied, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
+            if (PlainDirectory(it->path())) items.push_back(ApexUtil::ToUtf8(it->path().filename().wstring()));
+        std::sort(items.begin(), items.end());
+        std::ostringstream about;
+        about << std::format("{} {} - a report with {} captures, left open when the game closed.\n\n", APEX_PRODUCT_NAME, APEX_VERSION_STRING, items.size());
+        for (const std::string& i : items) about << "- " << i << "\n";
+        about << "\nEach capture is in its own folder here, with the log as it was at that moment.\n\nTo report a problem: right-click this folder > Send to > "
+                 "Compressed (zipped) folder, then attach the .zip to your post in the Bugs tab of Apex Radiance on Nexus Mods, or to an issue on GitHub "
+                 "(github.com/loinyx/Sims3-ApexRadiance/issues). Say in a few words what you saw and what you did just before.\n";
+        WriteText(s / L"About this session.txt", about.str());
+        LOG_INFO(std::format("[Captures] Report left open when the game closed kept with the saved reports: Captures\\{} ({} captures)",
+                             ApexUtil::ToUtf8(s.filename().wstring()), items.size()));
+    }
+}
+
+bool ClearSession() {
+    namespace fs = std::filesystem;
+    if (Saving()) return false;
+    fs::path s;
+    { std::lock_guard<std::mutex> lk(g_lock); s = g_session; }
+    if (s.empty()) return false;
+    std::error_code ec;
+    fs::remove_all(s, ec);
+    if (ec) {
+        LOG_WARNING(std::format("[Captures] Could not clear Captures\\{} ({})", ApexUtil::ToUtf8(s.filename().wstring()), ec.message()));
+        return false;
+    }
+    std::lock_guard<std::mutex> lk(g_lock);
+    if (g_session == s) {
+        g_session.clear();
+        g_sessionItems.clear();
+        g_sessionCount = 0;
+    }
+    std::erase_if(g_failedText, [&](const auto& f) { return f.first.parent_path() == s || f.first.parent_path().parent_path() == s; });
+    if (g_retryFolder == s || g_retryFolder.parent_path() == s) {
+        g_retryFolder.clear();
+        g_copyFailed = g_shotFailed = g_dumpFailed = false;
+        g_notifyCompletion = false;
+        g_result = {g_result.serial, std::string(), false, false};
+    }
+    LOG_INFO("[Captures] Report cleared from the menu: Captures\\" + ApexUtil::ToUtf8(s.filename().wstring()));
+    return true;
+}
+
+void SendReport(bool withLauncher) {
+    if (Saving()) return;
+    std::string name;
+    {
+        std::lock_guard<std::mutex> lk(g_lock);
+        if (!OpenSessionLocked()) return;
+        name = ApexUtil::ToUtf8(g_session.filename().wstring());
+    }
+    EndSession();
+    if (SessionActive()) return; // a file could not be written: the report stays open, with Retry on the page
+    if (withLauncher) SendWithLauncher(name);
+}
+
+bool LauncherFailed() { return g_launchFailed.load(); }
 
 void EndSession() {
     std::filesystem::path s;
@@ -866,9 +997,12 @@ void EndSession() {
     const bool configOk = CopyIfThere(Dir() / L"ApexRadiance.toml", s / L"ApexRadiance.toml");
     const bool crashOk = RecentCrash().empty() || CopyIfThere(Dir() / L"ApexRadiance_Crash.txt", s / L"ApexRadiance_Crash.txt");
     const std::string bridgeLogs = CopyBridgeLogs(s);
+    // the look in use (a ReShade/GShade preset): the log says what loaded or failed, this file lets a developer load the same one
+    if (const std::filesystem::path preset = ApexCapture::PresetFile(); !preset.empty() && !CopyIfThere(preset, s / (L"Look preset - " + preset.filename().wstring())))
+        LOG_WARNING("[Captures] The look's preset could not be copied into the report");
     std::ostringstream about;
     {
-        about << std::format("{} {} - a capture session with {} captures, on {}.\n\n", APEX_PRODUCT_NAME, APEX_VERSION_STRING, items.size(), GetGameVersionName());
+        about << std::format("{} {} - a report with {} captures, on {}.\n\n", APEX_PRODUCT_NAME, APEX_VERSION_STRING, items.size(), GetGameVersionName());
         for (const std::string& i : items) about << "- " << i << "\n";
         about << "\nEach capture is in its own folder here, with the log as it was at that moment; the log and settings at the end of the session are "
                  "beside them.\n\nTo report a problem: right-click this folder > Send to > Compressed (zipped) folder, then attach the .zip to your post "
@@ -889,6 +1023,7 @@ void EndSession() {
         g_retryKind = CaptureKind::Generic;
         g_copyFailed = !logOk || !configOk || !crashOk;
         g_shotFailed = false;
+        g_dumpFailed = false; // (a capture's missing texture pictures cannot be taken again; they do not hold the report open)
         g_result = {g_result.serial + 1, ApexUtil::ToUtf8(s.filename().wstring()), false, false};
         UpdateResultLocked();
         if (!g_result.failed) g_session.clear();
@@ -896,7 +1031,7 @@ void EndSession() {
     const std::string name = ApexUtil::ToUtf8(s.filename().wstring());
     LOG_INFO(std::format("[Captures] Session ended: Captures\\{} ({} captures)", name, items.size()));
     const bool failed = LastSave().failed;
-    Notify(failed ? I18n::Tr("Some files could not be saved. Open Report a problem to retry") : I18n::Trf("Session saved in Captures \xE2\x80\xBA {}", name), 6,
+    Notify(failed ? I18n::Tr("Some files could not be saved. Open Report a problem to retry") : I18n::Trf("Report saved in Captures \xE2\x80\xBA {}", name), 6,
            failed ? NoteKind::Warning : NoteKind::Success);
 }
 
@@ -1002,8 +1137,13 @@ bool SaveFolderDescription(const std::string& folder, const std::string& title, 
 }
 
 void Finish(const std::filesystem::path& folder, const std::string& what, CaptureKind kind) {
+    {
+        std::error_code made;
+        std::filesystem::create_directories(folder, made); // (NewFolder does not report a failure: the copies below do)
+    }
     std::string description, title;
     bool retry = false, inSession = false, texturesPending = false;
+    int sessionCount = 0;
     {
         std::lock_guard<std::mutex> lk(g_lock);
         retry = folder == g_retryFolder && g_result.failed;
@@ -1028,7 +1168,7 @@ void Finish(const std::filesystem::path& folder, const std::string& what, Captur
         g_retryDescription = description;
         g_retryTitle = title;
         g_shotFailed = false;
-        if (!retry) g_dumpFailed = false;
+        if (!retry) g_dumpFailed = g_dumpFailedIn.contains(folder);
         texturesPending = g_dumpJobs.contains(folder);
         g_notifyCompletion = false;
         g_result = {g_result.serial + 1, ApexUtil::ToUtf8(folder.filename().wstring()), false, false};
@@ -1067,20 +1207,17 @@ void Finish(const std::filesystem::path& folder, const std::string& what, Captur
                 g_sessionCount++;
                 g_sessionItems.push_back(item);
             }
+            sessionCount = g_sessionCount;
         }
         UpdateResultLocked();
     }
     LOG_INFO(std::format("[Captures] {}: {} ({})", LastSave().failed ? "Save incomplete" : "Capture written", ApexUtil::ToUtf8(folder.wstring()), what));
     const SaveResult result = LastSave();
     const bool saving = Saving();
-    const char* message = "Capture saved. Open Report a problem to find your files";
-    if (result.failed) message = "Some files could not be saved. Open Report a problem to retry";
-    else if (saving) message = "Saving the capture and screenshot...";
-    else if (kind == CaptureKind::Recording) message = "Recording saved. Open Report a problem to find your files";
-    else if (kind == CaptureKind::LightCapture) message = "Light capture saved. Open Report a problem to find your files";
-    else if (kind == CaptureKind::LightingSnapshot) message = "Lighting snapshot saved. Open Report a problem to find your files";
-    Notify(I18n::Tr(message), 6, result.failed ? NoteKind::Warning : saving ? NoteKind::Saving : NoteKind::Success);
-    (void)inSession;
+    const std::string message = result.failed ? std::string(I18n::Tr("Some files could not be saved. Open Report a problem to retry"))
+                                : saving      ? std::string(I18n::Tr("Saving the capture and screenshot..."))
+                                              : SavedText(kind, inSession, sessionCount);
+    Notify(message, 6, result.failed ? NoteKind::Warning : saving ? NoteKind::Saving : NoteKind::Success);
     PruneLater(); // the new capture itself is protected
 }
 
@@ -1098,6 +1235,13 @@ void RetrySave() {
         for (const auto& [file, text] : g_failedText) if (file.parent_path() == folder) pending.emplace(file, text);
     }
     for (const auto& [file, text] : pending) WriteText(file, text);
+    {
+        std::lock_guard<std::mutex> lk(g_lock);
+        g_dumpFailed = false; // texture pictures are not taken again (the capture's moment has passed)
+        g_dumpFailedIn.erase(folder);
+    }
+    std::error_code made;
+    std::filesystem::create_directories(folder, made); // (freed space or access: the folder may never have been made)
     if (what.empty()) {
         if (SessionActive()) EndSession();
         else {
@@ -1204,12 +1348,8 @@ Note CurrentNote() {
     if (g_notifyCompletion && !g_result.saving) {
         g_notifyCompletion = false;
         const bool failed = g_result.failed;
-        const char* message = "Capture saved. Open Report a problem to find your files";
-        if (failed) message = "Some files could not be saved. Open Report a problem to retry";
-        else if (g_retryKind == CaptureKind::Recording) message = "Recording saved. Open Report a problem to find your files";
-        else if (g_retryKind == CaptureKind::LightCapture) message = "Light capture saved. Open Report a problem to find your files";
-        else if (g_retryKind == CaptureKind::LightingSnapshot) message = "Lighting snapshot saved. Open Report a problem to find your files";
-        g_note = I18n::Tr(message);
+        const bool inReport = !g_session.empty() && g_retryFolder.parent_path() == g_session;
+        g_note = failed ? std::string(I18n::Tr("Some files could not be saved. Open Report a problem to retry")) : SavedText(g_retryKind, inReport, g_sessionCount);
         g_noteKind = failed ? NoteKind::Warning : NoteKind::Success;
         g_noteUntil = GetTickCount64() + 6000;
     }
@@ -1334,18 +1474,30 @@ bool LauncherInstalled() {
 
 void SendWithLauncher(const std::string& folder) {
     if (!folder.empty() && !ChildName(folder)) return;
+    g_launchFailed = false;
     const std::filesystem::path exe = LauncherExe();
-    if (exe.empty()) return;
+    if (exe.empty()) {
+        g_launchFailed = true;
+        LOG_WARNING("[Captures] Apex Launcher was not found");
+        return;
+    }
     std::wstring args = L"--report";
     if (!folder.empty()) args += L" \"" + (Root() / std::filesystem::path(ApexUtil::ToWide(folder))).wstring() + L"\"";
     // (on its own thread with COM, as ShowInExplorer: ShellExecuteW from the menu frame pumps the game window's messages)
-    HookGuard::StartDetached("Captures: send with Apex Launcher", [exe, args] {
+    if (!HookGuard::StartDetached("Captures: send with Apex Launcher", [exe, args] {
         const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         const HINSTANCE r = ShellExecuteW(nullptr, L"open", exe.c_str(), args.c_str(), exe.parent_path().c_str(), SW_SHOWNORMAL);
-        if (reinterpret_cast<INT_PTR>(r) <= 32) LOG_WARNING(std::format("[Captures] Could not start Apex Launcher ({})", reinterpret_cast<INT_PTR>(r)));
-        else LOG_INFO("[Captures] Apex Launcher started on Report a problem");
+        if (reinterpret_cast<INT_PTR>(r) <= 32) {
+            g_launchFailed = true;
+            LOG_WARNING(std::format("[Captures] Could not start Apex Launcher ({})", reinterpret_cast<INT_PTR>(r)));
+        } else {
+            LOG_INFO("[Captures] Apex Launcher started on Report a problem");
+            // a fullscreen game stays in front of it
+            Notify(I18n::Tr("Your report is open in Apex Launcher. Press Alt+Tab to send it"), 8, NoteKind::Info);
+        }
         if (SUCCEEDED(com)) CoUninitialize();
-    });
+    }))
+        g_launchFailed = true;
 }
 
 bool Delete(const std::string& folder) {
@@ -1356,6 +1508,15 @@ bool Delete(const std::string& folder) {
     const fs::path p = Root() / fs::path(ApexUtil::ToWide(folder));
     if (!PlainDirectory(p)) return false;
     const bool ok = fs::remove_all(p, ec) != static_cast<std::uintmax_t>(-1) && !ec;
+    if (ok) {
+        std::lock_guard<std::mutex> lk(g_lock);
+        if (g_result.folder == folder) {
+            g_retryFolder.clear();
+            g_copyFailed = g_shotFailed = g_dumpFailed = false;
+            g_notifyCompletion = false;
+            g_result = {g_result.serial, std::string(), false, false};
+        }
+    }
     LOG_INFO(std::format("[Captures] Deleted from the menu: Captures\\{}{}", folder, ok ? "" : " (failed: " + ec.message() + ")"));
     return ok;
 }

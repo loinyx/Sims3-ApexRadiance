@@ -408,6 +408,12 @@ public static class Engine
 
     // a file a scan removed, blocked (ERROR_VIRUS_INFECTED, ERROR_VIRUS_DELETED) or emptied as Setup downloaded or placed it: the
     // player's words, with the file names and the folder it was in (%TEMP%\ApexRadianceSetup for a download, Game\Bin for a copy)
+    // A library of the launcher itself missing ("System.IO.Compression.ZipFile, Version=8.0.0.0, ..."): not a downloaded
+    // file and not the antivirus, but the folder .NET unpacked the launcher into, emptied by a disk cleaner (RuntimeFiles
+    // starts the launcher again unpacked whole when it opens)
+    public static bool OwnLibrary(FileNotFoundException e) => e.FileName?.Contains("Version=", StringComparison.Ordinal) == true;
+    public static SetupException LauncherDamaged(FileNotFoundException e) =>
+        new("A part of Apex Launcher is missing ({0}). Close the launcher and open it again: it repairs itself.", e.FileName?.Split(',')[0] ?? "");
     public static SetupException Antivirus(string? file, string folder) =>
         new("Your antivirus removed or blocked {0}. Add an exception for {1} and open the launcher again.",
             Path.GetFileName(file ?? "") is { Length: > 0 } n && !n.Contains(", ") ? n : file ?? "", folder);
@@ -497,6 +503,7 @@ public static class Engine
             // (downloaded, then gone or blocked: a scan took it; the Performance Patch archive is the player's own file)
             catch (FileNotFoundException e) when (list[i] == Components.S3pp)
             { throw new SetupException("The launcher can't find {0}. Download the Sims 3 Performance Patch again, or choose the file you downloaded.", Path.GetFileName(e.FileName ?? "")); }
+            catch (FileNotFoundException e) when (OwnLibrary(e)) { throw LauncherDamaged(e); }
             catch (FileNotFoundException e) { throw Antivirus(e.FileName, GitHubSource.TempRoot); }
             catch (IOException e) when (IsVirusBlock(e)) { throw Antivirus(Components.Name(list[i]), GitHubSource.TempRoot); }
         }
@@ -533,6 +540,7 @@ public static class Engine
                         if (channelLeft is not null || !(Path.GetFileName(to).Equals("ts3native.ini", StringComparison.OrdinalIgnoreCase) && File.Exists(to))) sizes[to] = new FileInfo(from).Length;
                         Place(m, c, from, to, own, channelLeft);
                     }
+                    catch (FileNotFoundException e) when (OwnLibrary(e)) { throw LauncherDamaged(e); }
                     catch (FileNotFoundException e) { throw Antivirus(e.FileName ?? from, File.Exists(from) ? g.Bin : GitHubSource.TempRoot); }
                     catch (IOException e) when (IsVirusBlock(e)) { throw Antivirus(Path.GetFileName(to), g.Bin); }
                 }

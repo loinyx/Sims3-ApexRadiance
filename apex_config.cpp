@@ -402,6 +402,7 @@ void LoadSettings() {
         u.recommendS3SS = (*ui)["recommend_s3ss"].value_or(true);
         u.startNote = (*ui)["start_note"].value_or(true);
         u.captureScreenshot = (*ui)["capture_screenshot"].value_or(true);
+        u.captureVideo = (*ui)["capture_video"].value_or(false);
         u.captureMaxMb = static_cast<int>(std::clamp<int64_t>((*ui)["capture_max_mb"].value_or(int64_t{2048}), 0, 1000000));
         u.captureMaxFolders = static_cast<int>(std::clamp<int64_t>((*ui)["capture_max_folders"].value_or(int64_t{30}), 0, 100000));
         u.developerMode = (*ui)["developer_mode"].value_or(false);
@@ -435,7 +436,7 @@ void LoadSettings() {
         u.s3ppSpinAsked = (*ui)["s3pp_spin_asked"].value_or(false);
         u.s3ssTexturesAsked = (*ui)["s3ss_textures_asked"].value_or(false);
         u.restartHost = (*ui)["restart_host"].value_or(false);
-        u.detailedLog = (*ui)["detailed_log"].value_or(false);
+        u.detailedLog = (*ui)["detailed_log"].value_or(true);
         ApexLog::SetVerbose(u.detailedLog);
         ReadThemeColours(*ui);
         const std::string lang = (*ui)["language"].value_or(std::string("auto"));
@@ -518,6 +519,7 @@ bool Save(std::string* error) {
         ui.insert("recommend_s3ss", u.recommendS3SS);
         ui.insert("start_note", u.startNote);
         ui.insert("capture_screenshot", u.captureScreenshot);
+        if (u.captureVideo) ui.insert("capture_video", true);
         ui.insert("capture_max_mb", static_cast<int64_t>(u.captureMaxMb));
         ui.insert("capture_max_folders", static_cast<int64_t>(u.captureMaxFolders));
         ui.insert("developer_mode", u.developerMode);
@@ -549,7 +551,7 @@ bool Save(std::string* error) {
         if (u.s3ppSpinAsked) ui.insert("s3pp_spin_asked", true);
         if (u.s3ssTexturesAsked) ui.insert("s3ss_textures_asked", true);
         ui.insert("restart_host", u.restartHost);
-        if (u.detailedLog) ui.insert("detailed_log", true);
+        if (!u.detailedLog) ui.insert("detailed_log", false); // (saved when it is not the default)
         ui.insert("language", u.language >= 0 && u.language < static_cast<int>(I18n::Lang::Count) ? I18n::Code(static_cast<I18n::Lang>(u.language)) : "auto");
         toml::table profileShortcuts;
         for (const ProfileShortcut& shortcut : u.profileShortcuts) {

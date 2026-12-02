@@ -1059,6 +1059,7 @@ void UpdateSources(const Effect& fx, std::vector<float>& regs, SourceState& st)
             v[0] = val; v[1] = notches;
         }
         else if (n == "overlay_open" || n == "ui_open") v[0] = st.overlayOpen ? 1.0f : 0.0f;
+        else continue; // a source this runner doesn't know: the .fx's own value, not 0
         SetUniform(fx, i, v, std::min<size_t>(4, u.Comps()), regs);
     }
 }
@@ -1133,6 +1134,7 @@ void Instance::Release()
     if (stencil_) stencil_->Release(), stencil_ = nullptr;
     if (decl_) decl_->Release(), decl_ = nullptr;
     if (vb_) vb_->Release(), vb_ = nullptr;
+    if (farDepth_) farDepth_->Release(), farDepth_ = nullptr;
     fx_.reset();
     gpuBytes_ = 0;
 }
@@ -1158,6 +1160,12 @@ bool Instance::Create(IDirect3DDevice9* dev, std::shared_ptr<const Effect> fxp, 
     {
         const Texture& t = fx.textures[i];
         if (t.semantic == "COLOR") { tex_[i] = colorTex_; continue; }
+        if (t.semantic == "DEPTH" && !farDepth_ // 0 would linearize to near everywhere (not reversed); optional, not fatal
+            && SUCCEEDED(dev->CreateTexture(1, 1, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &farDepth_, nullptr)))
+        {
+            IDirect3DSurface9* s = nullptr;
+            if (SUCCEEDED(farDepth_->GetSurfaceLevel(0, &s))) { dev->ColorFill(s, nullptr, 0xFFFFFFFF); s->Release(); }
+        }
         if (!t.semantic.empty() || !t.error.empty()) continue; // DEPTH (bound at Run) / refused: its techniques do not run
         if (auto sh = g_shared.find(t.unique); sh != g_shared.end()) { (tex_[i] = sh->second.first)->AddRef(); ++sh->second.second; continue; }
         const DWORD usage = D3DUSAGE_RENDERTARGET | (t.levels > 1 ? D3DUSAGE_AUTOGENMIPMAP : 0);
@@ -1248,7 +1256,7 @@ bool Instance::Run(IDirect3DDevice9* dev, size_t technique, IDirect3DSurface9* t
             c[t.semReg * 4 + 0] = 1.0f / W; c[t.semReg * 4 + 1] = 1.0f / H; // COLOR and DEPTH are the picture's size here
         }
 
-    auto texOf = [&](size_t i) { return fx.textures[i].semantic == "DEPTH" ? depth : tex_[i]; };
+    auto texOf = [&](size_t i) { return fx.textures[i].semantic == "DEPTH" ? (depth ? depth : farDepth_) : tex_[i]; };
     // an 8-bit texture (COLOR, RGBA8): the only kind ReShade gives an sRGB view; on others SRGBTexture / SRGBWriteEnable do nothing
     auto Srgb8 = [&](int i) {
         if (i < 0 || (size_t)i >= fx.textures.size()) return false;

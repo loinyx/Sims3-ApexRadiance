@@ -40,6 +40,8 @@
 #include "post_scene.h"
 #include "capture_video.h"
 #include "capture_burst.h"
+#include "apex_capture.h"
+#include "apex_config.h"
 #include "no_scene_trace.h"
 #include "lot_lighting_motion.h"
 #include "patch_base.h"
@@ -85,6 +87,7 @@ size_t g_roomNotes = 0;
 constexpr size_t kMaxRoomNotes = 60000;
 std::atomic<bool> g_toggleRequest{false}; // the Report a problem page asked to start / stop
 std::string g_saved; // the file just written (the on-screen note)
+std::filesystem::path g_videoFolder; // [ui] capture_video: the folder made at the start for the recording and its video
 DWORD g_savedAt = 0;
 
 std::filesystem::path Dir() { return std::filesystem::path(ApexPaths::ApexDirectory()); }
@@ -688,6 +691,12 @@ void Start() {
             g_lines.push_back({g_startTick, std::move(line)});
         }
     Status(g_startTick);
+    // [ui] capture_video: a video of the same minute goes into the recording's folder, made now so the video can start
+    g_videoFolder.clear();
+    if (ApexConfig::GetUi().captureVideo && !ApexCapture::CannotRecordReport()) {
+        g_videoFolder = Captures::NewFolder("Recording");
+        ApexCapture::StartReportVideo(g_videoFolder);
+    }
     LOG_INFO("[Recorder] Recording started (its shortcut again to stop; stops by itself after 60 s)");
 }
 
@@ -735,7 +744,8 @@ void Stop() {
     g_settleAt = 0;
     for (auto& l : logLines) all.emplace_back(l.first, "[log] " + l.second);
     std::stable_sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-    const std::filesystem::path folder = Captures::NewFolder("Recording");
+    if (!g_videoFolder.empty()) ApexCapture::StopReportVideo();
+    const std::filesystem::path folder = g_videoFolder.empty() ? Captures::NewFolder("Recording") : std::exchange(g_videoFolder, {});
     {
         std::lock_guard<std::mutex> lk(g_editMx);
         for (auto& [key, c] : g_cubes) {
@@ -765,6 +775,7 @@ void Stop() {
         out << "[room] = an indoor room of a loaded lot, once at the start and again when its ambient (+0x110, the colour its walls take; "
                "+0x120), normalisation, solve state, LOD class (solving / shown), light count or shown story changes (checked every 100 ms)\n";
         out << "[probe] = a Light capture\n";
+        out << "[looks] = what Looks (the look's shaders) did in a run of identical frames: its world pass, the end of the frame (shaded, skipped and why), the game's depth-writing draws, the world and loading-window state, and whether the back buffer was the same as the frame before\n";
         out << "[edit] = a lamp the player switched, moved or changed; [solve] ... E = a room's solve ended: it shows its new light from the next "
                "frame (during a recording every room is noted)\n";
         out << "[ground] = a terrain chunk's smoothed light map (also what lots, floors and fences read) shows new light from this frame\n";
@@ -850,8 +861,12 @@ void OnPresent() {
             g_settingsAtStart.clear();
             g_saved.clear();
             g_notes = g_roomNotes = 0;
+            if (!g_videoFolder.empty()) { // its video stops; ApexCapture removes the folder once the video is finished
+                ApexCapture::StopReportVideo(true);
+                g_videoFolder.clear();
+            }
             ReleaseBuffers();
-            LOG_INFO("[Recorder] Cancelled: no capture folder created");
+            LOG_INFO("[Recorder] Cancelled: no capture saved");
             Captures::Notify(I18n::Tr("Recording cancelled. No capture was saved"));
         }
         return; // cancellation wins over a shortcut, Stop or the 20-second deadline

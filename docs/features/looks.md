@@ -75,7 +75,9 @@ Recycle Bin only when the toast is gone (`FlushDeletes`, every menu frame), so U
 list is the Looks table's `deleting` (Undo can only take looks off it, and it is never read from the settings file:
 a look still waiting when the game closes is kept). A file that could not be moved says so under the row. *New look*, *Import* and the folder button (*Open the Looks folder*) end the list. Stars are saved as
 `favorites` in the Looks table. *Strength*; *Interface without shaders* (a switch, on by default: "Menus, the game's panels
-and loading screens keep their own colors"); under Advanced, *Order* (After Apex Color / Before Apex Color). While a LUT
+and loading screens keep their own colors"; with it off, a frame with no scene whose back buffer the game did not clear (its interface drawn over the last picture)
+is not shaded again, which stacked the look into a white flicker during Edit Town loads with the
+RTX Remix bridge); under Advanced, *Order* (After Apex Color / Before Apex Color). While a LUT
 is also on (Color > LUTs), a row "A LUT is on too" with an amber description ("Both change color, so the picture may
 look too strong") and *Turn off the LUT* (undoable) ends the card. In developer mode a *Live counters* disclosure shows
 the status, the last frame's run, skipped shaders, Reload and the GPU memory.
@@ -202,8 +204,15 @@ refused; the same file is reused and a different file of that name gets a number
   built-in ports. A built-in port of the same technique and file wins.
 - What runs: vertex and pixel shader passes with their render targets (up to 4 per pass), blending, stencil, sRGB
   reads and writes, mipmaps, clears, texture files, ReShade's uniform sources (timer, frame time, frame count, random,
-  ping-pong, date, depth ready; keys and mouse stay 0), the `COLOR` and `DEPTH` textures (depth from the scene, so depth
-  shaders run on the world, never over the interface).
+  ping-pong, date, depth ready, keys, mouse buttons, position, movement and wheel, overlay open; a source Looks does not
+  know keeps the .fx's initial value), the `COLOR` and `DEPTH` textures (depth from the scene, so depth shaders run on
+  the world, never over the interface).
+- Without the scene's depth (under the RTX Remix bridge it can be missing at that point of the frame; the log line says
+  why after "depth no"), a shader that reads depth is skipped, except those that use it only as an option and look
+  right without it: SMAA, Deband, prod80's and Clarity. They run as ReShade runs them with no depth: the `DEPTH` texture
+  is a 1x1 texture that reads as far, and `bufready_depth` is 0.
+- Preset values reach array and small matrix uniforms (float3x3 and float4x4 keep the .fx's); a preset's lists, its
+  `TechniqueSorting` included, are read up to 4096 entries.
 - Direct3D 9 fallbacks before a shader is refused: formats D3D9 does not have are lowered to the nearest one (RG8 to
   RGBA8, RG11B10F to RGBA16F, integer textures to 32-bit float, 1D to 2D); other compile flags are tried when the first
   set fails.

@@ -24,6 +24,8 @@ void SetClearObserver(ClearObserver fn);
 // Called before every Clear, separate from the observer slot (PostScene: a partial depth clear ends the scene)
 using BeforeClear = void (*)(IDirect3DDevice9* device, DWORD count, const D3DRECT* rects, DWORD flags);
 void SetBeforeClear(BeforeClear fn);
+// More listeners before every Clear (up to 4, kept for the process; Looks: was the back buffer cleared this frame)
+void AddClearListener(BeforeClear fn);
 void SetSetDepthStencilObserver(SetDepthStencilObserver fn);
 void SetStretchRectObserver(StretchRectObserver fn);
 // Separate from the diagnostic observer: run before the game's scene snapshot is copied.

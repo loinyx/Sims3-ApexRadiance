@@ -53,6 +53,10 @@ void DrawMousePointer(IDirect3DDevice9* dev, BYTE* px, UINT w, UINT h, UINT byte
 // The same into an NV12 frame: w x h luma bytes, then h/2 rows of w bytes of interleaved U V (BT.709, 16-235)
 void DrawMousePointerNv12(IDirect3DDevice9* dev, BYTE* nv12, UINT w, UINT h);
 void WritePngAsync(const std::filesystem::path& folder, const std::filesystem::path& file, std::vector<BYTE> pixels, UINT w, UINT h, int channels);
+// A file another module writes into the capture folder (the recording's video): the folder counts as saving from
+// HoldWhileWriting until DoneWriting, and a failure shows like a failed picture
+void HoldWhileWriting(const std::filesystem::path& folder);
+void DoneWriting(const std::filesystem::path& folder, bool ok);
 // Keeps Captures\ within [ui] capture_max_mb and capture_max_folders on a background thread, removing the oldest capture
 // folders first ("YYYY-MM-DD HH-MM-SS <kind>" direct children only; never the open session or a capture still being
 // written). Runs at game start and after every capture.
@@ -98,8 +102,17 @@ int DeleteAll();           // removes every capture folder; the number removed
 // Capture sessions (everything of one test in one place): while one is open, every capture goes into
 // Captures\<date time> Session\<time> <kind>\; EndSession adds the log, the settings and "About this session.txt" (the list
 // of its captures) to the session folder. A session left open when the game closes stays as it is (its captures are complete).
+// Report a problem treats the open session as "the current report": the first capture opens one (NewFolder), Send closes
+// it, and one left open when the game closed is kept with the saved reports at the next start (CloseLeftoverSessions): every
+// game starts with an empty report.
 void BeginSession();
 void EndSession();
+void CloseLeftoverSessions(); // game start: session folders with no "About this session.txt" get it, as saved reports
+bool ClearSession();     // deletes the open session and its captures (not while saving); false when nothing was removed
+// Closes the current report (one is opened first when none is, so an empty report still takes the log, the settings and a
+// recent crash) and, with Apex Launcher, opens it there. Not while a capture is saving.
+void SendReport(bool withLauncher);
+bool LauncherFailed();   // the last SendWithLauncher could not start Apex Launcher (cleared by the next one)
 bool SessionActive();
 int SessionCaptures();       // captures saved in the open session
 std::string SessionFolder(); // its folder name ("" when none)

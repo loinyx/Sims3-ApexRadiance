@@ -1811,8 +1811,6 @@ void DecideEdit(uintptr_t cells, float level, bool night, int c38, Clock::time_p
 
 // Runs on the render thread, the same thread as the game's light update and terrain update.
 void OnPresent() {
-    LightDiag::OnPresent(); // the lighting snapshot (F8 with the F-key set; Report a problem page)
-    Recorder::OnPresent(); // the recording (F6): a few seconds of lighting activity, with the clock time
     LightState s;
     if (!ReadLightState(s)) {
         g_restart.Cancel();
@@ -2842,6 +2840,10 @@ class NightTerrainRelightPatch : public ApexPatch {
             }
             // 07/10, players' Runtime Error: each part's frame update is caught on its own (HookGuard), so one that throws is
             // turned off and the others keep running; the settings pushed in between are plain stores
+            // the lighting snapshot (F8) and the recording (F6) on their own sites: a Night Lighting update that throws must
+            // not take the Report a problem captures with it
+            HookGuard::Run("Lighting snapshot frame update", [] { LightDiag::OnPresent(); });
+            HookGuard::Run("Recorder frame update", [] { Recorder::OnPresent(); });
             HookGuard::Run("Night Lighting frame update", [] { OnPresent(); });
             HookGuard::Run("Light Probe frame update", [&ctx] { LightProbe::OnPresent(ctx.device); }); // the light capture (F7): the draws painting the pixel under the mouse
             HookGuard::Run("Screen watch frame update", [&ctx] { ScreenWatch::OnPresent(ctx.device); }); // the recording's screen pixels (light update trace)

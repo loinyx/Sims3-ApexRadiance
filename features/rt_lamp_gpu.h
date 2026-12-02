@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 #include "d3d9_extra_hooks.h"
+#include "pass_state.h"
 #include "rt_lamp_blockers.h"
 #include "rt_lamp_model.h"
 #include "rt_lamp_proxy.h"
@@ -426,6 +427,7 @@ class Engine {
                      IDirect3DTexture9* scale = nullptr);
     IDirect3DStateBlock9* saved_ = nullptr;
     ExtraHooks::VertexInputMark savedInput_; // (saved_ restores the vertex input unseen by the detours)
+    PassState::Saved savedBridge_; // under the RTX Remix bridge, in place of saved_ (pass_state.h)
     IDirect3DSurface9* savedRt_[4] = {};
     IDirect3DSurface9* savedDs_ = nullptr;
     Stats stats_;

@@ -15,7 +15,8 @@
 namespace Looks {
 
 inline constexpr size_t kMaxPresetBytes = 1u << 20; // a ReShade preset is a few KB; larger files are refused
-inline constexpr size_t kMaxTechniques = 256;       // Techniques= / TechniqueSorting= entries kept
+inline constexpr size_t kMaxTechniques = 4096;      // Techniques= / TechniqueSorting= entries kept (a full shader
+                                                     // collection's TechniqueSorting lists 500+; cut short, its order was lost)
 inline constexpr size_t kMaxLooks = 2000;            // files listed per source
 
 struct PresetEntry

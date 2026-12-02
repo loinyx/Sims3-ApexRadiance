@@ -23,7 +23,7 @@ HANDLE g_file = INVALID_HANDLE_VALUE; // changed only under both locks
 HANDLE g_wake = nullptr;           // writer thread: set to stop it
 bool g_opened = false;             // Open ran (successfully or not)
 bool g_openResult = false;
-std::atomic<bool> g_verbose{false};
+std::atomic<bool> g_verbose{true}; // ([ui] detailed_log, on by default: a game with no [ui] yet never calls SetVerbose)
 std::atomic<uint32_t> g_day{0};    // yyyymmdd of the last line written (a date line marks a new day)
 char g_session[48] = {};           // the session's name, for the closing line (static storage: read at process exit)
 uint64_t g_openTick = 0;

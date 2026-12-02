@@ -108,6 +108,7 @@ private:
     int shadeW_ = 0, shadeH_ = 0, aW_ = 0, aH_ = 0, bW_ = 0, bH_ = 0, accW_[2] = {}, accH_[2] = {}, mipW_ = 0, mipH_ = 0;
     IDirect3DStateBlock9* saved_ = nullptr;
     ExtraHooks::VertexInputMark savedInput_; // (saved_ restores the vertex input unseen by the detours)
+    PassState::Saved savedBridge_; // under the RTX Remix bridge, in place of saved_ (pass_state.h)
     IDirect3DSurface9* savedRt_[4] = {};
     IDirect3DSurface9* savedDs_ = nullptr;
     IDirect3DQuery9 *qDis_ = nullptr, *qFreq_ = nullptr, *qT0_ = nullptr, *qT1_ = nullptr;

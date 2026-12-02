@@ -16,6 +16,8 @@ public partial class App : Application
 
     public App()
     {
+        // the libraries .NET unpacked into %TEMP%, kept from disk cleaners while the launcher is open (RuntimeFiles)
+        RuntimeFiles.Hold();
         // (before anything writes to the new folder; not in the administrator copy an old Setup starts, which only opens the
         // player's: moved there, the player's copy found nothing left and never said that Setup became the launcher)
         if (!Elevation.IsUacElevated) Paths.MigrateOldData();
