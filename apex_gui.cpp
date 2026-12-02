@@ -31,6 +31,8 @@
 #include "looks_preset.h"
 #include "light_diag.h"
 #include "light_probe.h"
+#include "screen_watch.h"
+#include "capture_burst.h"
 #include "d3d9_hooks.h"
 #include "hotkeys.h"
 #include "s3pp_settings.h"
@@ -1711,13 +1713,13 @@ void RefreshReports() {
     if ((g_report.scannedAt && t - g_report.scannedAt <= 2000) || g_reportListRunning.exchange(true)) return;
     g_report.scannedAt = t;
     if (!HookGuard::StartDetached("Report a problem: list the saved reports", [] {
+            struct Done { ~Done() { g_reportListRunning = false; } } done; // (also when List throws: the list keeps refreshing)
             std::vector<Captures::Entry> list = Captures::List();
             {
                 std::lock_guard<std::mutex> lk(g_reportListLock);
                 g_reportListNext = std::move(list);
             }
             g_reportListReady = true;
-            g_reportListRunning = false;
         }))
         g_reportListRunning = false;
 }
@@ -1756,6 +1758,8 @@ void CapturesWithoutNightLights() {
         if (diagReady) HookGuard::Run("Lighting snapshot frame update (Night Lights off)", [] { LightDiag::OnPresent(); });
         HookGuard::Run("Recorder frame update (Night Lights off)", [] { Recorder::OnPresent(); });
         HookGuard::Run("Light Probe frame update (Night Lights off)", [&ctx] { LightProbe::OnPresent(ctx.device); });
+        HookGuard::Run("Screen watch frame update (Night Lights off)", [&ctx] { ScreenWatch::OnPresent(ctx.device); });
+        HookGuard::Run("Capture burst frame update (Night Lights off)", [&ctx] { CaptureBurst::OnPresent(ctx.device); });
         return D3D9Hooks::HookAction::Continue;
     });
 }
