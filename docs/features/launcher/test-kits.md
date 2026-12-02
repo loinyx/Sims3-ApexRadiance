@@ -167,8 +167,10 @@ vectors.
   kit until the tag or the manifest names the issue's repo.
 - The player's report numbers come from the reports sent from this PC, not from the relay.
 - A log that keeps growing across sessions is counted whole again after each session.
-- Not tested with a real kit, a real signing key or the real relay endpoint; the install, rollback, signature and listing
-  logic is covered by `KitsTests.cs`, and the card was seen in a test copy with sample kits.
+- Seen end to end through the launcher's own screens with a test key and a local stand-in for GitHub and the relay:
+  listing, download, signature, install (files and record checked by hash), Works now posted to the stand-in, removal
+  putting every file back. Not seen: a real kit, key or relay endpoint, the administrator copy's path (it needs a
+  Windows prompt), and the counters after a real session (covered by `KitsTests.cs`).
 
 ## See also
 

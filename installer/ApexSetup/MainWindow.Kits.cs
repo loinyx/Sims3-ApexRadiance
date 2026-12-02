@@ -214,7 +214,7 @@ public sealed partial class MainWindow
     string? KitNext(SentReport r)
     {
         var n = ReportNumber(r);
-        if (_kit is { } st && st.Report == n) return T("Next: your answer");
+        if (_kit is { } st && st.Report == n) return st.Answer is null ? T("Next: your answer") : T("Next: an answer");
         if (_kits.TryGetValue(n, out var k) && k.Refused is null) return T("Next: you test the fix");
         if (r.Labels.Contains("fix-in-experimental")) return T("Fixed in the experimental build");
         if (r.Milestone is { Length: > 0 } ms) return T("Next: the fix ships in {0}", ms);
