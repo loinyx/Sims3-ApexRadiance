@@ -48,11 +48,20 @@ public sealed record KitManifest(int Schema, string KitId, int Report, string Ti
 // The kit taken from a release: where its three files are
 public sealed record KitRelease(int Report, int Rev, string Tag, Asset Manifest, Asset Signature, Asset Zip);
 
-// The kit in the game now, kept in the launcher's data folder so an install or removal cut short is finished at the next start
+// The kit in the game now as the launcher shows it (its answers and counters), in the launcher's data folder; what it changed
+// is the game's own KitRecord
 public sealed class KitBackup
 {
     public string Dest { get; set; } = "";
-    public string? Backup { get; set; }       // the file the kit replaced; null when there was none (the kit's file is deleted)
+    public bool Kept { get; set; }            // the file the kit replaced is in backup\<n>; false: there was none (the kit's file is deleted)
+}
+
+// what the kit changed in one game: kit.json in Game\Bin\Apex Radiance backup\kit, beside the backups and the staged files
+public sealed class KitRecord
+{
+    public string KitId { get; set; } = "";
+    public string Phase { get; set; } = "";   // installing, installed, removing
+    public List<KitBackup> Files { get; set; } = [];
 }
 
 public sealed class KitState
@@ -60,12 +69,11 @@ public sealed class KitState
     public string KitId { get; set; } = "";
     public int Report { get; set; }
     public string Bin { get; set; } = "";
-    public string Dir { get; set; } = "";     // the kit's folder: manifest.json, its signature and the backups
+    public string Dir { get; set; } = "";     // the kit's folder in the launcher's data: manifest.json, its signature, kit.zip
     public string Phase { get; set; } = "";   // installing, installed, removing
     public DateTime InstalledAt { get; set; }
     public bool HoldsApex { get; set; }
     public bool HoldsOurs { get; set; }
-    public List<KitBackup> Files { get; set; } = [];
     public Dictionary<string, int> Counts { get; set; } = [];   // log check pattern -> matches over the sessions with the kit
     public string? Answer { get; set; }       // works, broken (the player's buttons)
     public string? Note { get; set; }
@@ -185,11 +193,20 @@ public static partial class Kits
         var dir = DirOf(k.Tag);
         foreach (var a in new[] { k.Manifest, k.Signature })
             if (!File.Exists(Path.Combine(dir, a.Name))) await Releases.DownloadAsync(a, dir, ct);
-        var bytes = await File.ReadAllBytesAsync(Path.Combine(dir, "manifest.json"), ct);
-        if (!Signed(bytes, await File.ReadAllTextAsync(Path.Combine(dir, "manifest.json.sig"), ct))) throw new KitException("This test fix is not signed by the developers.");
-        var m = KitManifest.Parse(bytes);
-        if (m.KitId != k.Tag || m.Report != k.Report) throw new KitException("This test fix is not signed by the developers.");
-        return m;
+        try
+        {
+            var bytes = await File.ReadAllBytesAsync(Path.Combine(dir, "manifest.json"), ct);
+            if (!Signed(bytes, await File.ReadAllTextAsync(Path.Combine(dir, "manifest.json.sig"), ct))) throw new KitException("This test fix is not signed by the developers.");
+            var m = KitManifest.Parse(bytes);
+            if (m.KitId != k.Tag || m.Report != k.Report) throw new KitException("This test fix is not signed by the developers.");
+            return m;
+        }
+        catch (Exception) // (a download cut short is not kept: read again next time)
+        {
+            foreach (var a in new[] { k.Manifest, k.Signature })
+                try { File.Delete(Path.Combine(dir, a.Name)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+            throw;
+        }
     }
 
     // kit.zip, when the player presses Install (a fresh copy each time: a damaged one is never kept)
@@ -239,64 +256,134 @@ public static partial class Kits
         Fs.WriteAtomic(StateFile, JsonSerializer.Serialize(s, SetupJson.Default.KitState));
     }
 
-    // Backs up every file the kit replaces and writes the record before the first copy; a failure puts everything back.
-    // A kit already in the game (an older rev, another report) comes out first: one at a time.
+    // The record of the kit in one game, its staged files and its backups live in that game's own backup folder
+    // (Game\Bin\Apex Radiance backup\kit), as protected as Game\Bin: the administrator copy never acts on files the
+    // player's account could have changed after they were checked.
+    public static string RecordDir(string bin) => Path.Combine(Manifest.DirOf(bin), "kit");
+
+    public static KitRecord? LoadRecord(string bin)
+    {
+        var f = Path.Combine(RecordDir(bin), "kit.json");
+        try { return File.Exists(f) ? JsonSerializer.Deserialize(File.ReadAllText(f), SetupJson.Default.KitRecord) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { Engine.Log(e); return null; }
+    }
+
+    static void StoreRecord(string bin, KitRecord r) => Fs.WriteAtomic(Path.Combine(RecordDir(bin), "kit.json"), JsonSerializer.Serialize(r, SetupJson.Default.KitRecord));
+
+    // a folder on the way to a Mods file that is a link elsewhere (a junction to Windows, say): refused for the administrator copy
+    static bool Linked(string docs, string dest)
+    {
+        var top = Path.GetFullPath(docs).TrimEnd(Path.DirectorySeparatorChar);
+        for (var d = Path.GetDirectoryName(dest); d is not null && d.StartsWith(top, StringComparison.OrdinalIgnoreCase); d = Path.GetDirectoryName(d))
+            if (Directory.Exists(d) && new DirectoryInfo(d).Attributes.HasFlag(FileAttributes.ReparsePoint)) return true;
+        return false;
+    }
+
+    // where each of the kit's files goes in this game, refused when one would leave its folder
+    static List<string> Dests(KitManifest m, Game g, string docs) =>
+        [.. m.Files.Select(f => TargetDir(f.Target, g, docs) is { } root && Inside(root, f.Path) is { } d && !(f.Target == "mods" && Elevation.IsElevated && Linked(docs, d))
+            ? d : throw new KitException("This test fix holds a file in a place it may not change."))];
+
+    // Checks the kit again, stages its files in the game's backup folder and checks those copies (what goes in is what was
+    // checked), backs up every file it replaces and writes the record before the first copy; a failure puts everything back.
+    // A kit already in a game comes out first: one at a time.
     public static KitState Install(string dir, Game g, State s, string docs, DateTime now, IEnumerable<string>? keys = null)
     {
         if (Games.IsRunning()) throw new KitException("Close the game first");
-        var m = Open(dir, keys);
+        Open(dir, keys);
+        var bytes = File.ReadAllBytes(Path.Combine(dir, "manifest.json"));
+        var sig = File.ReadAllText(Path.Combine(dir, "manifest.json.sig"));
+        if (!Signed(bytes, sig, keys)) throw new KitException("This test fix is not signed by the developers.");
+        var m = KitManifest.Parse(bytes);
         if (Problem(m, g, s, docs, now) is { } why) throw new KitException(why, m.Apex?.BaseRelease ?? "");
-        if (Active() is { } old) Remove(old);
-        var st = new KitState { KitId = m.KitId, Report = m.Report, Bin = g.Bin, Dir = dir, Phase = "installing", InstalledAt = now, HoldsApex = m.Apex is not null, HoldsOurs = m.Ours is not null };
-        var backups = Path.Combine(dir, "backup");
-        if (Directory.Exists(backups)) Directory.Delete(backups, true);
-        Directory.CreateDirectory(backups);
+        var dests = Dests(m, g, docs);
+        if (Active() is { } old && !string.Equals(old.Bin, g.Bin, StringComparison.OrdinalIgnoreCase)) Remove(old.Bin, Scan.DocumentsFor(Games.FromFolder(old.Bin) ?? g));
+        Remove(g.Bin, docs);
+
+        var rec = RecordDir(g.Bin);
+        Directory.CreateDirectory(Path.Combine(rec, "files"));
+        Directory.CreateDirectory(Path.Combine(rec, "backup"));
+        File.WriteAllBytes(Path.Combine(rec, "manifest.json"), bytes);
+        File.WriteAllText(Path.Combine(rec, "manifest.json.sig"), sig);
         for (var i = 0; i < m.Files.Count; i++)
         {
-            var dest = Inside(TargetDir(m.Files[i].Target, g, docs)!, m.Files[i].Path)!;
-            string? keep = null;
-            if (File.Exists(dest)) File.Copy(dest, keep = Path.Combine(backups, i.ToString()), true);
-            st.Files.Add(new KitBackup { Dest = dest, Backup = keep });
+            var staged = Path.Combine(rec, "files", i.ToString());
+            File.Copy(Inside(Path.Combine(dir, "files"), m.Files[i].Path)!, staged, true);
+            if (m.Files[i].Size >= 0 && new FileInfo(staged).Length != m.Files[i].Size || !Verify.Sha256Of(staged).Equals(m.Files[i].Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.Delete(rec, true);
+                throw new KitException("The download of the test fix is damaged. Try again.");
+            }
         }
+        var record = new KitRecord { KitId = m.KitId, Phase = "installing" };
+        for (var i = 0; i < m.Files.Count; i++)
+        {
+            var keep = File.Exists(dests[i]);
+            if (keep) File.Copy(dests[i], Path.Combine(rec, "backup", i.ToString()), true);
+            record.Files.Add(new KitBackup { Dest = dests[i], Kept = keep });
+        }
+        StoreRecord(g.Bin, record);
+        var st = new KitState { KitId = m.KitId, Report = m.Report, Bin = g.Bin, Dir = dir, Phase = "installing", InstalledAt = now, HoldsApex = m.Apex is not null, HoldsOurs = m.Ours is not null };
         Store(st);
         var done = 0;
         try
         {
-            foreach (var (f, b) in m.Files.Zip(st.Files))
+            for (; done < dests.Count; done++)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(b.Dest)!);
-                File.Copy(Inside(Path.Combine(dir, "files"), f.Path)!, b.Dest, true);
-                done++;
+                Directory.CreateDirectory(Path.GetDirectoryName(dests[done])!);
+                File.Copy(Path.Combine(rec, "files", done.ToString()), dests[done], true);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            st.Files = st.Files.Take(done).ToList(); // (the files not reached are as they were)
-            Remove(st);
+            record.Files = record.Files.Take(done + 1).ToList(); // (the one that failed too: a copy cut short may have changed it)
+            StoreRecord(g.Bin, record);
+            // (a file still in use stays on the record: the next start, or Remove, finishes putting it back)
+            try { Remove(g.Bin, docs); } catch (KitException k) { Engine.Log(k); }
             throw new KitException("The test fix could not be copied into the game. Nothing was changed.", e.Message);
         }
-        st.Phase = "installed";
+        record.Phase = st.Phase = "installed";
+        StoreRecord(g.Bin, record);
         Store(st);
         return st;
     }
 
-    // every file back as it was before the kit, then the record and the backups go. Also finishes an install or removal cut short.
-    public static void Remove(KitState st)
+    // Every file of the game's kit record back as it was before the kit, then the record, the backups and the launcher's own
+    // note of it go. Only files inside this game's Game\Bin and Mods\Packages are touched, from the backups beside the record.
+    // Also finishes an install or removal cut short; a file whose folder is gone counts as done.
+    public static void Remove(string bin, string docs)
     {
-        st.Phase = "removing";
-        Store(st);
-        var failed = false;
-        foreach (var b in st.Files)
-            try
+        if (LoadRecord(bin) is { } record)
+        {
+            var rec = RecordDir(bin);
+            var packages = Scan.Packages(docs);
+            bool In(string root, string d) => Inside(root, Path.GetRelativePath(root, d)) is { } x && x.Equals(Path.GetFullPath(d), StringComparison.OrdinalIgnoreCase);
+            bool Ours(string d) => In(bin, d) || In(packages, d) && !(Elevation.IsElevated && Linked(docs, d));
+            record.Phase = "removing";
+            StoreRecord(bin, record);
+            var failed = false;
+            for (var i = 0; i < record.Files.Count; i++)
             {
-                if (b.Backup is { } keep && File.Exists(keep)) File.Copy(keep, b.Dest, true);
-                else if (b.Backup is null && File.Exists(b.Dest)) File.Delete(b.Dest);
+                var b = record.Files[i];
+                if (!Ours(b.Dest) || !Directory.Exists(Path.GetDirectoryName(b.Dest))) continue;
+                try
+                {
+                    var keep = Path.Combine(rec, "backup", i.ToString());
+                    if (b.Kept && File.Exists(keep)) File.Copy(keep, b.Dest, true);
+                    else if (!b.Kept && File.Exists(b.Dest)) File.Delete(b.Dest);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); failed = true; }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); failed = true; }
-        // (the record stays: the next start, or the next try, finishes it)
-        if (failed) throw new KitException("The test fix could not be taken out completely. Close the game and try again.");
-        try { Directory.Delete(st.Dir, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
-        File.Delete(StateFile);
+            // (the record stays: the next start, or the next try, finishes it)
+            if (failed) throw new KitException("The test fix could not be taken out completely. Close the game and try again.");
+            Directory.Delete(rec, true);
+        }
+        if (Active() is { } st && string.Equals(st.Bin, bin, StringComparison.OrdinalIgnoreCase))
+        {
+            var mine = Path.GetFullPath(st.Dir).StartsWith(Path.GetFullPath(Root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+            try { if (mine && Directory.Exists(st.Dir)) Directory.Delete(st.Dir, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+            File.Delete(StateFile);
+        }
     }
 
     // ---------- after a session: the log checks ----------

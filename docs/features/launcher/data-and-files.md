@@ -48,7 +48,7 @@ player's when the administrator copy runs) or from `APEX_LAUNCHER_LOCALAPPDATA`.
 | `release-notes\` | Release notes read from GitHub | [Settings](settings.md) |
 | `logs\` | One log per merge | [Mod tools](mod-tools.md#merge) |
 | `ops\` | Plans for the administrator copy, files handed from a second launcher | [Elevation](elevation.md) |
-| `kits\` | The test kit in the game (`active.json`: its files and backups, counters, answer) and one folder per kit read | [Test kits](test-kits.md) |
+| `kits\` | The test kit in the game as the launcher shows it (`active.json`: counters, answer) and one folder per kit read; what a kit changed is in `Game\Bin\Apex Radiance backup\kit` | [Test kits](test-kits.md) |
 
 ### Other places
 

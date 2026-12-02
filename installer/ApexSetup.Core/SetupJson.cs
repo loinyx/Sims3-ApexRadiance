@@ -20,4 +20,5 @@ namespace ApexSetup;
 [JsonSerializable(typeof(GalleryData))]
 [JsonSerializable(typeof(List<SentReport>))]
 [JsonSerializable(typeof(KitState))]
+[JsonSerializable(typeof(KitRecord))]
 public partial class SetupJson : JsonSerializerContext;

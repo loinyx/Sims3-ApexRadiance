@@ -352,7 +352,7 @@ public sealed partial class MainWindow : Window
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ((long, DateTime) Stamp, string Hash)> _fileHashes = new(StringComparer.OrdinalIgnoreCase);
 
     // installed and known to be older than the latest release; a copy of unknown version stays as it is (Repair copies it again)
-    bool NeedsUpdate(string c) => Known(c) is { Length: > 0 } v && Newer(Latest(c), v);
+    bool NeedsUpdate(string c) => Known(c) is { Length: > 0 } v && Newer(Latest(c), v) && !(c == Components.Modernization && KitHolds(apex: false));
 
     static bool Newer(string? latest, string? installed) => Releases.Newer(latest, installed);
 
@@ -2584,7 +2584,7 @@ public sealed partial class MainWindow : Window
         if (s.S3ss) l.Add(Components.S3ss);
         if (s.MonoPatcher) l.Add(Components.MonoPatcher);
         if (s.RestartHost) l.Add(Components.RestartHost);
-        if (s.Modernization && _game!.ModernizationSupported) l.Add(Components.Modernization);
+        if (s.Modernization && _game!.ModernizationSupported && !KitHolds(apex: false)) l.Add(Components.Modernization);
         if (Engine.NeedsLoader(s, false)) l.Add(Components.Loader);
         return InstallAsync(l);
     }

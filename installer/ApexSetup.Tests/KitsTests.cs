@@ -101,6 +101,9 @@ static class KitsTests
             check(File.ReadAllText(Path.Combine(bin, "ApexRadiance.asi")) == "kit asi" && File.Exists(pkgDest) && Kits.Active()?.Phase == "installed" && st.HoldsApex && st.HoldsOurs,
                 "kits: install copies the files and records the kit");
 
+            var record = Kits.LoadRecord(bin);
+            check(record is { Phase: "installed", Files.Count: 2 } && File.Exists(Path.Combine(Kits.RecordDir(bin), "backup", "0")) && File.Exists(Path.Combine(Kits.RecordDir(bin), "files", "0")),
+                "kits: the record, the staged files and the backups are in the game's own backup folder");
             // the log checks: two sessions, one match each
             var apexDir = Scan.ApexDir(docs);
             Directory.CreateDirectory(apexDir);
@@ -115,9 +118,17 @@ static class KitsTests
             var fb = Kits.Feedback(st, m, "counters", "works", "steam-1.67", "4.2.3");
             check(fb["logChecks"]![0]!["count"]!.GetValue<int>() == 2 && fb["kitId"]!.GetValue<string>() == "kit-812-2", "kits: the feedback carries counts, never log text");
 
-            Kits.Remove(Kits.Active()!);
-            check(File.ReadAllText(Path.Combine(bin, "ApexRadiance.asi")) == "release asi" && !File.Exists(pkgDest) && Kits.Active() is null && !Directory.Exists(dir),
+            Kits.Remove(bin, docs);
+            check(File.ReadAllText(Path.Combine(bin, "ApexRadiance.asi")) == "release asi" && !File.Exists(pkgDest) && Kits.Active() is null && !Directory.Exists(dir) && !Directory.Exists(Kits.RecordDir(bin)),
                 "kits: removal puts back the replaced file, deletes the new one and forgets the kit");
+            // a record changed to point outside the game is not followed
+            var outside = Path.Combine(root, "outside.dll");
+            File.WriteAllText(outside, "keep me");
+            Directory.CreateDirectory(Path.Combine(Kits.RecordDir(bin), "backup"));
+            File.WriteAllText(Path.Combine(Kits.RecordDir(bin), "backup", "0"), "not the player's");
+            File.WriteAllText(Path.Combine(Kits.RecordDir(bin), "kit.json"), "{\"KitId\":\"x\",\"Phase\":\"installed\",\"Files\":[{\"Dest\":" + System.Text.Json.JsonSerializer.Serialize(outside) + ",\"Kept\":true}]}");
+            Kits.Remove(bin, docs);
+            check(File.ReadAllText(outside) == "keep me" && !Directory.Exists(Kits.RecordDir(bin)), "kits: a record entry outside the game's folders is left alone");
 
             // a kit that cannot be copied whole leaves the game as it was
             Directory.CreateDirectory(dir);
@@ -131,7 +142,8 @@ static class KitsTests
             File.WriteAllText(pkgDest, "player's own");
             using (new FileStream(pkgDest, FileMode.Open, FileAccess.Read, FileShare.Read))
                 check(Refused(() => Kits.Install(dir, g, s, docs, now, [key])) == "The test fix could not be copied into the game. Nothing was changed.", "kits: a file in use stops the install");
-            check(File.ReadAllText(Path.Combine(bin, "ApexRadiance.asi")) == "release asi" && File.ReadAllText(pkgDest) == "player's own" && Kits.Active() is null,
+            Kits.Remove(bin, docs); // (what the next start does with the record the locked file kept)
+            check(File.ReadAllText(Path.Combine(bin, "ApexRadiance.asi")) == "release asi" && File.ReadAllText(pkgDest) == "player's own" && Kits.Active() is null && Kits.LoadRecord(bin) is null,
                 "kits: a stopped install puts every file back");
 
             Games.IsRunning = () => true;

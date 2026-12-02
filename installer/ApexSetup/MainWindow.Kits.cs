@@ -42,7 +42,7 @@ public sealed partial class MainWindow
         {
             foreach (var k in await Kits.ListAsync(IssueHttp, reports))
             {
-                if (_kits.TryGetValue(k.Report, out var had) && had.Release.Tag == k.Tag) continue;
+                if (_kits.TryGetValue(k.Report, out var had) && had.Release.Tag == k.Tag && had.Refused is null) continue;
                 try { _kits[k.Report] = (k, await Kits.PeekAsync(k), null); }
                 catch (Exception e) when (e is KitException or InvalidDataException or HttpRequestException or IOException or SetupException or TaskCanceledException)
                 {
@@ -63,30 +63,43 @@ public sealed partial class MainWindow
         if (!st.Covered)
             try { st.Covered = await Kits.Released(IssueHttp, m, _latest.GetValueOrDefault(Releases.Apex)?.Tag, _latest.GetValueOrDefault(Releases.Modernization)?.Tag); }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException) { App.Log(e); }
-        try { Kits.Store(st); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
+        // (a removal that finished meanwhile is not undone by this copy of the record)
+        try { if (!_kitBusy && Kits.Active()?.KitId == st.KitId) Kits.Store(st); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
         await KitSend(st, m);
         if (st.Covered || m.Expires <= DateTime.UtcNow) await KitRemove(quiet: true);
     }
 
     // the player's answer and the counters to the relay, each once; kept for later when signed out or offline
+    bool _kitSending;
     async Task KitSend(KitState st, KitManifest m)
     {
+        if (_kitSending) return;
         var counters = Kits.Confirmed(st, m) && !st.CountersSent && st.Answer != "broken";
         var answer = st.Answer is not null && !st.AnswerSent;
         if (!counters && !answer || RelaySessionStore.Load() is not { } session || _game is not { } g) return;
         var edition = Kits.EditionId(g);
-        if (answer && (await Relay.KitFeedback(session.Token, st.Report, Kits.Feedback(st, m, "player", st.Answer!, edition, _state?.ApexVersion))).Ok) st.AnswerSent = true;
-        if (counters && (await Relay.KitFeedback(session.Token, st.Report, Kits.Feedback(st, m, "counters", "works", edition, _state?.ApexVersion))).Ok) st.CountersSent = true;
-        try { if (Kits.Active() is not null) Kits.Store(st); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
+        _kitSending = true;
+        try
+        {
+            if (answer && (await Relay.KitFeedback(session.Token, st.Report, Kits.Feedback(st, m, "player", st.Answer!, edition, _state?.ApexVersion))).Ok) st.AnswerSent = true;
+            if (counters && (await Relay.KitFeedback(session.Token, st.Report, Kits.Feedback(st, m, "counters", "works", edition, _state?.ApexVersion))).Ok) st.CountersSent = true;
+            try { if (!_kitBusy && Kits.Active()?.KitId == st.KitId) Kits.Store(st); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
+        }
+        finally { _kitSending = false; }
     }
 
     // after a session: the checks counted in the logs it wrote
-    void KitSession(DateTime started)
+    async void KitSession(DateTime started)
     {
-        if (_kit is not { Phase: "installed" } st || KitManifestOf(st) is not { } m || (Games.FromFolder(st.Bin) ?? _game) is not { } g) return;
-        try { Kits.Count(st, m, Scan.DocumentsFor(g), started); Kits.Store(st); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
-        _ = KitAfter();
+        try
+        {
+            if (_kit is not { Phase: "installed" } st || KitManifestOf(st) is not { } m || (Games.FromFolder(st.Bin) ?? _game) is not { } g) return;
+            var docs = Scan.DocumentsFor(g);
+            await Task.Run(() => Kits.Count(st, m, docs, started)); // (whole logs: off the window's thread)
+            Kits.Store(st);
+            await KitAfter();
+        }
+        catch (Exception e) { App.Log(e); }
     }
 
     // ---------- install, removal, answers ----------
@@ -128,7 +141,8 @@ public sealed partial class MainWindow
         _kitBusy = true;
         ReportsChanged();
         string? error = null;
-        try { await KitInGame(g, () => Kits.Remove(st), new() { ["action"] = "remove" }); }
+        var docs = Scan.DocumentsFor(g);
+        try { await KitInGame(g, () => Kits.Remove(st.Bin, docs), new() { ["action"] = "remove" }); }
         catch (OperationCanceledException) { }
         catch (KitException e) { error = T(e.Message, e.Arg); }
         catch (Exception e) { App.Log(e); error = ErrorText(e); }
@@ -181,7 +195,7 @@ public sealed partial class MainWindow
                 if (!dir.StartsWith(Path.GetFullPath(Kits.Root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return 1;
                 Kits.Install(dir, g, Scan.Run(g), Scan.DocumentsFor(g), DateTime.UtcNow);
             }
-            else if (Kits.Active() is { } st) Kits.Remove(st);
+            else Kits.Remove(g.Bin, Scan.DocumentsFor(g)); // (the game's own record, never the launcher's data)
             return 0;
         }
         catch (KitException e)
@@ -237,7 +251,9 @@ public sealed partial class MainWindow
         {
             words.Children.Add(Title(T("Test fix installed")));
             var runs = Kits.Runs(mine);
+            var expired = KitManifestOf(mine)?.Expires <= DateTime.UtcNow;
             line.Text = mine.Phase != "installed" ? T("The test fix did not finish going in. Remove it to put your files back.")
+                : expired ? T("This test fix has expired.")
                 : mine.Covered ? T("The fix is in the latest update. Remove the test fix to get it.")
                 : mine.Answer == "works" ? T("You said it works now. Thanks for testing.")
                 : mine.Answer == "broken" ? T("You said it is still broken. The developers can see that.")
@@ -245,7 +261,8 @@ public sealed partial class MainWindow
                 : runs > 1 ? T("It ran {0} times in the game. Is the problem gone?", runs)
                 : T("Play until the problem would show. Is it gone?");
             words.Children.Add(line);
-            if (mine.Phase == "installed" && !mine.Covered)
+            var asking = mine.Phase == "installed" && !mine.Covered && !expired;
+            if (asking)
             {
                 var acts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2, Margin = new Thickness(0, Design.Space.X3 - Design.Space.TitleToSub, 0, 0) };
                 var works = Button(T("Works now"), () => KitAnswer("works"), accent: true);
@@ -264,7 +281,7 @@ public sealed partial class MainWindow
             AutomationProperties.SetAutomationId(remove, "KitRemove");
             remove.IsEnabled = !_kitBusy;
             remove.Click += async (_, _) => await KitRemove();
-            remove.VerticalAlignment = mine.Phase == "installed" && !mine.Covered ? VerticalAlignment.Top : VerticalAlignment.Center;
+            remove.VerticalAlignment = asking ? VerticalAlignment.Top : VerticalAlignment.Center;
             end = remove;
         }
         else

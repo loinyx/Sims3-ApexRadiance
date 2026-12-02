@@ -149,8 +149,10 @@ public sealed partial class MainWindow
             try { SentReports.Store(all); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
             HealthBadgeNow();
         }
-        var open = all.Where(r => !SentReports.Finished.Contains(r.State)).ToList();
-        var done = all.Where(r => SentReports.Finished.Contains(r.State)).ToList();
+        // (a finished report whose kit is still in the game keeps its card: the kit is taken out there)
+        bool Open(SentReport r) => !SentReports.Finished.Contains(r.State) || _kit is { } k && k.Report == ReportNumber(r);
+        var open = all.Where(Open).ToList();
+        var done = all.Where(r => !Open(r)).ToList();
         if (open.Count > 0)
         {
             var list = new StackPanel { Spacing = Design.Space.Grid };

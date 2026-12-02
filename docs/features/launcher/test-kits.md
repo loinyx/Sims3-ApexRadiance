@@ -11,7 +11,7 @@ A player who sent a report with Send report gets the test fix for that report in
 | Availability | Released in 4.3.0 |
 | Default | Nothing changes until the player presses Install on a kit |
 | Menu | Health > Your reports: a block in the report's card; a notice on Home |
-| Configuration | `%LOCALAPPDATA%\Apex Launcher\kits\` (`active.json`, one folder per kit); `reports.json` (`Labels`, `Milestone`) |
+| Configuration | `Game\Bin\Apex Radiance backup\kit\` (the record, staged files and backups); `%LOCALAPPDATA%\Apex Launcher\kits\` (`active.json`, one folder per kit); `reports.json` (`Labels`, `Milestone`) |
 | Source | [`Kits.cs`](../../../installer/ApexSetup.Core/Kits.cs), [`MainWindow.Kits.cs`](../../../installer/ApexSetup/MainWindow.Kits.cs), [`Reports.cs`](../../../installer/ApexSetup.Core/Reports.cs), [`RelayClient.cs`](../../../installer/ApexSetup.Core/RelayClient.cs), [`KitsTests.cs`](../../../installer/ApexSetup.Tests/KitsTests.cs) |
 
 ## The problem
@@ -34,8 +34,10 @@ existing report relay only receives the player's answer.
 4. The report's card shows the kit between its title and its timeline: **Test fix ready** with what it changes, until
    when, and **Install**; or **Test fix unavailable** with the reason. The timeline's next step reads
    *Next: you test the fix*. Home shows a notice once.
-5. Install downloads `kit.zip`, checks it and copies it with a backup of every file it replaces. When `Game\Bin` needs
-   administrator rights, a copy of the launcher run as administrator does it without a window (one Windows prompt).
+5. Install downloads `kit.zip`, checks it, stages its files in the game's own backup folder
+   (`Game\Bin\Apex Radiance backup\kit`) and checks those copies again, backs up every file it replaces there, writes
+   the record, then copies. When `Game\Bin` needs administrator rights, a copy of the launcher run as administrator does
+   it without a window (one Windows prompt); the record and backups are then as protected as `Game\Bin` itself.
 6. After each session with the kit, the launcher counts the kit's log checks in the logs that session wrote. The card
    asks *Is the problem gone?* with **Works now** and **Still broken**; Still broken opens Send report with the kit's
    name filled in. The answer, and the counters once they reach their minimum, go to the relay.
@@ -109,7 +111,13 @@ Each `kit-<N>-<rev>` prerelease has:
 - Install and removal run only while The Sims 3 is closed. A kit that expires or is released during a session comes out
   after the game closes.
 - One kit at a time; a newer rev for the same report replaces the old one.
-- The administrator copy installs only from a folder under `kits\` and only after checking it again itself.
+- The administrator copy installs only from a folder under `kits\`, checks it again itself, and copies only the files it
+  staged and checked in the game's backup folder. Removal reads the game's own record, never the launcher's data, and
+  touches only files inside that game's `Game\Bin` and `Mods\Packages`; for the administrator copy a Mods folder that is a
+  link to another place (a junction) is refused.
+- A finished report whose kit is still in the game keeps its card, so the kit can be removed there.
+- Apply, Repair and Uninstall everything respect the kit: Apply and Repair leave the held part alone, and Uninstall
+  everything takes the kit out first.
 
 ### Notices
 
@@ -148,7 +156,6 @@ vectors.
 ## Compatibility and interactions
 
 - Works on both editions and with every renderer: a kit only replaces files.
-- Uninstall everything does not take a kit out first; its backups are left in `kits\`.
 - GitHub allows 60 reads an hour per address without sign-in: one check at start and one an hour stay well below it.
 
 ## Limitations
