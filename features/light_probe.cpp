@@ -1226,9 +1226,9 @@ bool ReadScreenPixel(IDirect3DDevice9* dev, float out[3]) {
 
 // Two captures in a row (piece A, then piece B of a modular object): which constants of the object draw differ.
 void WriteComparison(std::ostream& out, const Pick& a, const Pick& b) {
-    out << "== COMPARACAO COM A CAPTURA ANTERIOR (desenho do objeto em cada pixel) ==\n";
+    out << "== COMPARED WITH THE PREVIOUS CAPTURE (the object's draw at each pixel) ==\n";
     auto line = [&](const char* name, const Pick& p) {
-        out << std::format("{}: pixel ({}, {}) desenho #{} VS={:08X} PS={:08X} cor na tela {}\n   mod: {}\n", name, p.pixel.x, p.pixel.y, p.index, p.vs, p.ps,
+        out << std::format("{}: pixel ({}, {}) draw #{} VS={:08X} PS={:08X} colour on screen {}\n   mod: {}\n", name, p.pixel.x, p.pixel.y, p.index, p.vs, p.ps,
             p.hasColor ? std::format("({:.3f} {:.3f} {:.3f})", p.color[0], p.color[1], p.color[2]) : std::string("(not read)"), p.bridge);
     };
     line("anterior", a);
@@ -1357,10 +1357,10 @@ void FinishCapture(IDirect3DDevice9* dev) {
     StartCaptureFolder();
     std::map<IDirect3DBaseTexture9*, int> texIndex;
     std::ostringstream out; // written to the capture folder and to ApexRadiance_LightProbe.txt (the latest) at the end
-    out << std::format("S3SS Light Probe | {} | pixel ({}, {}) | tela {}x{} | desenhos na tela: {} | sem resposta: {}\n", g_capName, g_pixel.x, g_pixel.y, g_bbWidth, g_bbHeight,
+    out << std::format("Apex Radiance light capture | {} | pixel ({}, {}) | screen {}x{} | draws on screen: {} | no answer: {}\n", g_capName, g_pixel.x, g_pixel.y, g_bbWidth, g_bbHeight,
         g_draws.size(), pending);
     out << "Capture: " << g_captureWhy << "\n";
-    out << "Estados: z/zwrite/zfunc/blend/src/dst/blendop/atest/cw/stencil/cull/srgb/depthbias/slopebias (bits de float)\n\n";
+    out << "States: z/zwrite/zfunc/blend/src/dst/blendop/atest/cw/stencil/cull/srgb/depthbias/slopebias (float bits)\n\n";
     int covering = 0, pickRank = -1;
     const DrawRec* pick = nullptr;
     float screen[3] = {};
@@ -1467,7 +1467,7 @@ void FinishCapture(IDirect3DDevice9* dev) {
                 pts.push_back(p);
             }
         }
-        out << "== PAREDES DA CENA (todas as paredes na tela: a base que a luz usa x onde a parede e desenhada): " << LevelLightShare::WallSurvey(pts) << "\n";
+        out << "== WALLS IN THE SCENE (every wall on screen: the base the light uses x where the wall is drawn): " << LevelLightShare::WallSurvey(pts) << "\n";
     }
     if (g_prevPick.valid && now.valid) WriteComparison(out, g_prevPick, now);
     if (now.valid) g_prevPick = std::move(now);

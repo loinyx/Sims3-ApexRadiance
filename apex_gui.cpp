@@ -1648,83 +1648,20 @@ void CapturePage() {
     else CaptureShotsContent();
 }
 
-// ---- System > Report a problem (30/09): the captures players send with a bug report (features/captures.h) ----
-// Everything a player needs on one page, in plain words: how to report, the capture buttons with their keys, capture
-// sessions that gather several captures in one folder, and the list of saved captures with Open / Delete.
+// ---- System > Report a problem: one report that fills itself (features/captures.h, docs/features/bug-reports.md) ----
+// The current report is the open capture session: the first capture opens it (by its button or its key, menu open or not),
+// Send report closes it and opens it in Apex Launcher (Save report without the launcher). The three captures are named by
+// what the player sees, each with its key; the reports kept on this PC and the options are folded in a second card.
 
 struct ReportState {
     std::vector<Captures::Entry> list;
     unsigned long long scannedAt = 0;
-    std::string confirmDelete; // the folder whose Delete was clicked once ("*" = Delete all)
+    std::string confirmDelete; // the folder whose Delete was clicked once ("*" = Clear report)
     unsigned long long confirmAt = 0;
-    bool receiptInitialized = false;
-    uint64_t receiptSeen = 0;
-    std::string notesFolder;
-    Captures::Description fallbackNote;
-    char optionalTitle[256]{};
-    char optionalDescription[3072]{};
-    bool notesError = false;
-    bool notesDeleteError = false;
+    std::string savedFolder;   // without Apex Launcher: the report just saved, shown until the next capture
+    std::string sentFolder;    // the report last handed to Apex Launcher (its folder, when the launcher did not open)
 };
 ReportState g_report;
-
-void ReportOptionalNotes() {
-    const auto saved = Captures::LastSave();
-    if (saved.serial != g_report.receiptSeen && !saved.saving && !Captures::Saving() && !Recorder::Active()) {
-        g_report.receiptSeen = saved.serial;
-        if (saved.serial && !saved.failed && !Captures::SessionActive()) {
-            g_report.notesFolder = saved.folder;
-            g_report.fallbackNote = Captures::ReadDescription(saved.folder);
-            g_report.optionalTitle[0] = g_report.optionalDescription[0] = 0;
-            g_report.notesError = false;
-            g_report.notesDeleteError = false;
-            ImGui::OpenPopup("OptionalCaptureNotes");
-        }
-    }
-    if (ApexUi::BeginModal("OptionalCaptureNotes", ApexUi::kModalNarrow)) {
-        ApexUi::CardHeader(IconId::Check, "Capture saved", "Give it a name to find it more easily", nullptr, nullptr);
-        ApexUi::CardDivider();
-        {
-            const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Primary);
-            ImGui::TextUnformatted(I18n::Tr("Title (required)"));
-            ImGui::SetNextItemWidth(-1);
-            ImGui::InputText("##OptionalCaptureTitle", g_report.optionalTitle, sizeof(g_report.optionalTitle));
-            ApexUi::Gap(ApexUi::kSpace2);
-            ImGui::TextUnformatted(I18n::Tr("Description (optional)"));
-            ImGui::SetNextItemWidth(-1);
-            ImGui::InputTextMultiline("##OptionalCaptureDescription", g_report.optionalDescription, sizeof(g_report.optionalDescription), ImVec2(-1, 100 * ApexUi::Unit()));
-            ApexUi::MutedText("Enter a title to finish. The description is optional; your capture files are already saved.");
-            if (g_report.notesDeleteError) ApexUi::IconNote(IconId::TriangleAlert, "Could not delete the capture. Check folder access and try again");
-            if (g_report.notesError) ApexUi::IconNote(IconId::TriangleAlert, "Could not save the description. Check free space and folder access");
-            const auto filled = [](const char* value) { return std::string_view(value).find_first_not_of(" \t\r\n") != std::string_view::npos; };
-            const bool titleValid = filled(g_report.optionalTitle);
-            const ApexUi::ControlSizeScope footer(ApexUi::ControlSize::Compact);
-            // (the button that deletes the new capture says so: it is not a neutral Cancel)
-            const bool oneRow = ApexUi::ModalFooter(ApexUi::ButtonWidth("Delete capture", true), ApexUi::ButtonWidth("Save capture", true));
-            ImGui::BeginDisabled(Captures::Saving() || Recorder::Active() || LightProbe::Busy());
-            if (ApexUi::IconTextButton("Delete capture", IconId::Trash2, "Deletes this new capture and closes the form", ButtonKind::Danger)) {
-                if (Captures::Delete(g_report.notesFolder)) {
-                    g_report.scannedAt = 0;
-                    g_report.notesFolder.clear();
-                    ImGui::CloseCurrentPopup();
-                } else g_report.notesDeleteError = true;
-            }
-            ImGui::EndDisabled();
-            ApexUi::ModalLastAction(ApexUi::ButtonWidth("Save capture", true), oneRow);
-            ImGui::BeginDisabled(!titleValid || Captures::Saving() || Recorder::Active() || LightProbe::Busy());
-            if (ApexUi::IconTextButton("Save capture", IconId::Save, nullptr, ButtonKind::Primary)) {
-                const std::string title = g_report.optionalTitle;
-                const std::string text = filled(g_report.optionalDescription) ? g_report.optionalDescription : g_report.fallbackNote.text;
-                if (Captures::SaveFolderDescription(g_report.notesFolder, title, text)) {
-                    g_report.scannedAt = 0;
-                    ImGui::CloseCurrentPopup();
-                } else g_report.notesError = true;
-            }
-            ImGui::EndDisabled();
-        } // restore the frame style before EndPopup checks its stack
-        ImGui::EndPopup();
-    }
-}
 
 std::string SizeText(uint64_t bytes) {
     std::string s = bytes >= (1ull << 30) ? std::format("{:.1f} GB", static_cast<double>(bytes) / (1ull << 30))
@@ -1737,11 +1674,11 @@ std::string SizeText(uint64_t bytes) {
 // The key of a capture action, as text ("F6")
 std::string CaptureKey(Hotkeys::Action a) { return ApexConfig::KeyChordText(Hotkeys::Key(a)); }
 
-// A Delete button that asks for a second click within 4 s (id = the folder, "*" = all); true on the confirming click
-bool ConfirmDelete(const char* label, const std::string& id, const char* tooltip) {
+// A button that asks for a second click within 4 s (id = the folder, "*" = the current report); true on the confirming click
+bool ConfirmDelete(const char* label, const std::string& id, const char* tooltip, const char* armedLabel = "Click again to delete") {
     const unsigned long long now = GetTickCount64();
     const bool armed = g_report.confirmDelete == id && now - g_report.confirmAt < 4000;
-    const std::string text = armed ? std::string(I18n::Tr("Click again to delete")) + "##" + id : std::string(I18n::Tr(label)) + "##" + id;
+    const std::string text = armed ? std::string(I18n::Tr(armedLabel)) + "##" + id : std::string(I18n::Tr(label)) + "##" + id;
     if (!ApexUi::IconTextButton(text.c_str(), IconId::Trash2, tooltip)) return false;
     if (armed) {
         g_report.confirmDelete.clear();
@@ -1752,43 +1689,181 @@ bool ConfirmDelete(const char* label, const std::string& id, const char* tooltip
     return false;
 }
 
-void ReportHowCard() {
-    ImGui::PushID("ReportHow");
-    if (ApexUi::BeginCard("##Card")) {
-        if (Captures::LauncherInstalled()) {
-            // (Apex Launcher installed: it sends the capture and the logs, and follows the report; its button opens its report)
-            if (ApexUi::CardStatusHeader(IconId::Send, "Send it with Apex Launcher", I18n::Tr("Your captures and logs reach the developers in one click"),
-                                         VioletTheme::kTextMuted, false, nullptr, "Open Apex Launcher", IconId::ExternalLink, ApexUi::ButtonKind::Primary,
-                                         true) == 1)
-                Captures::SendWithLauncher("");
-            ApexUi::CardDivider();
-            static const char* const kSend[3] = {
-                "1. Save a capture below, or with its key in the game, while the problem is on screen.",
-                "2. Press Send on it in Your captures: Apex Launcher opens its report with that capture ticked. Say what happened and send it.",
-                "3. Follow it in Apex Launcher, Health \xE2\x80\xBA Your reports: it shows when a developer sees it, answers or fixes it."};
-            ApexUi::NumberedSteps(kSend, 3);
-        } else {
-        ApexUi::CardHeader(IconId::Info, "How to report a problem", "Three steps, about a minute", nullptr, nullptr);
-        ApexUi::CardDivider();
-        // (numbered as the capture session's steps above: one look for every list of steps)
-        static const char* const kHow[3] = {"1. Make the problem happen in the game (or keep it on screen).",
-                                             "2. Save a capture below, or use its shortcut in the game. A note at the top center confirms the capture and saving.",
-                                             "3. Open the captures folder, right-click the capture's folder, Send to \xE2\x80\xBA Compressed (zipped) folder, and send the .zip with a few "
-                                             "words on what you saw: the Bugs tab on Nexus Mods, or GitHub."};
-        ApexUi::NumberedSteps(kHow, 3);
+bool CaptureBusy() { return Loading() || Captures::Saving() || LightProbe::Busy() || Recorder::Active(); }
+// The three captures run in Night Lights' frame update: with it off they cannot start
+bool LightingCapturesAvailable() {
+    ApexPatch* nl = Find("NightTerrainRelight");
+    return nl && nl->IsEnabled();
+}
+
+// The saved reports, read again every 2 s while the page is open, on a short-lived thread: List sizes every file of up to
+// 2 GB of captures, which stuttered the game every 2 s on the render thread
+std::mutex g_reportListLock;
+std::vector<Captures::Entry> g_reportListNext;
+std::atomic<bool> g_reportListRunning{false}, g_reportListReady{false};
+void RefreshReports() {
+    if (g_reportListReady.exchange(false)) {
+        std::lock_guard<std::mutex> lk(g_reportListLock);
+        g_report.list = std::move(g_reportListNext);
+    }
+    const unsigned long long t = GetTickCount64();
+    if ((g_report.scannedAt && t - g_report.scannedAt <= 2000) || g_reportListRunning.exchange(true)) return;
+    g_report.scannedAt = t;
+    if (!HookGuard::StartDetached("Report a problem: list the saved reports", [] {
+            std::vector<Captures::Entry> list = Captures::List();
+            {
+                std::lock_guard<std::mutex> lk(g_reportListLock);
+                g_reportListNext = std::move(list);
+            }
+            g_reportListReady = true;
+            g_reportListRunning = false;
+        }))
+        g_reportListRunning = false;
+}
+
+// "1 capture" / "3 captures"
+std::string CaptureCount(int n) { return n == 1 ? std::string(I18n::Tr("1 capture")) : I18n::Trf("{} captures", n); }
+
+// The three captures: what the player sees, the key on the right, one button. brief: without the descriptions (the
+// report already has captures, so the player knows them)
+void ReportCaptureRows(bool brief) {
+    const bool available = LightingCapturesAvailable();
+    const bool busy = CaptureBusy();
+    const float gap = ImGui::GetStyle().ItemSpacing.x;
+    const auto row = [&](const char* label, const char* description, const std::string& key, const char* button, IconId icon, ApexUi::ButtonKind kind,
+                         bool enabled, bool translated) {
+        const float w = ImGui::CalcTextSize(key.c_str()).x + (button ? gap + ApexUi::ButtonWidth(I18n::Tr(button), true) : 0.0f);
+        if (translated) ApexUi::SetNextRowUntranslated();
+        bool clicked = false;
+        if (ApexUi::BeginControlRow(label, description, w)) {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(Col(VioletTheme::kTextMuted), "%s", key.c_str());
+            if (button) {
+                ImGui::SameLine();
+                ImGui::BeginDisabled(!enabled);
+                clicked = ApexUi::IconTextButton(button, icon, nullptr, kind);
+                ImGui::EndDisabled();
+            }
+            ApexUi::EndControlRow();
         }
-        ApexUi::Gap(ApexUi::kSpace3);
-        const std::string tip = I18n::Trf("Not sure it is Apex Radiance? Press {} (Compare with the game): if the problem goes away, it comes from the mod.",
-                                          CaptureKey(Hotkeys::Action::Compare));
-        ApexUi::IconNote(IconId::Lightbulb, tip.c_str());
-        const std::string crash = ApexUi::LocaleDate(Captures::RecentCrash());
-        if (!crash.empty()) {
-            const std::string note = I18n::Trf("The game crashed on {}: \"Save a report\" includes the crash details.", crash);
-            // (with its action inside: the report it points to is one click away)
-            const bool busy = Loading() || Captures::Saving() || LightProbe::Busy() || Recorder::Active();
-            if (ApexUi::NoteAction(IconId::TriangleAlert, note.c_str(), "Save a report", IconId::Save, !busy, VioletTheme::kWarning)) {
-                Captures::SaveReport();
+        return clicked;
+    };
+    const std::string recKey = CaptureKey(Hotkeys::Action::Recorder);
+    if (const int secs = Recorder::SecondsRecorded(); secs >= 0) {
+        const std::string label = I18n::Trf("Recording {}:{:02}", secs / 60, secs % 60);
+        const char* description = Recorder::Settling() ? I18n::Tr("Saving in a few seconds. Stop saves it now")
+                                                       : I18n::Tr("Make it happen now. Recording stops after a minute");
+        if (row(label.c_str(), description, recKey, "Stop##Rec", IconId::Activity, ApexUi::ButtonKind::Primary, true, true)) Recorder::RequestToggle();
+    } else if (row("Light that flickers or changes", brief ? nullptr : "Records up to a minute while it happens", recKey, "Record##Rec", IconId::Activity,
+                   ApexUi::ButtonKind::Secondary, available && !busy, false)) {
+        Recorder::RequestToggle();
+        Overlay::SetVisible(false); // the game in view while it records; its pill shows the time and the key to stop
+    }
+    if (row("A lamp or room lit wrong", brief ? nullptr : "Saves the lamps and rooms around you", CaptureKey(Hotkeys::Action::Diagnostics), "Save##Snapshot",
+            IconId::Lightbulb, ApexUi::ButtonKind::Secondary, available && !busy, false))
+        LightDiag::RequestDump();
+    if (row("One spot that looks wrong", brief ? nullptr : "Click it in the game, or point at it with the mouse and press the key", CaptureKey(Hotkeys::Action::Probe),
+            "Point##Probe", IconId::Crosshair, ApexUi::ButtonKind::Secondary, available && !busy, false)) {
+        LightProbe::Aim(); // the menu closes and the next click (or the key) captures what is under the pointer
+        Overlay::SetVisible(false);
+    }
+    if (!available) {
+        ApexPatch* nl = Find("NightTerrainRelight");
+        if (nl && Switchable(nl)) {
+            if (ApexUi::NoteAction(IconId::Moon, "These captures need Night Lights", "Turn on", IconId::Power)) SetPatch(nl, true);
+        } else ApexUi::IconNote(IconId::Moon, "These captures need Night Lights");
+    }
+}
+
+// A crash newer than every saved report: the next Send takes its details
+std::string UnsentCrash() {
+    const std::string crash = Captures::RecentCrash(); // "2026-09-30 21:50"
+    if (crash.empty()) return {};
+    const std::string open = Captures::SessionFolder();
+    for (const auto& e : g_report.list)
+        if (e.folder != open && e.kind.rfind("Session", 0) == 0 && e.date + " " + e.time.substr(0, 5) >= crash) return {};
+    return crash;
+}
+
+void ReportCard() {
+    ImGui::PushID("ReportCurrent");
+    const std::string open = Captures::SessionFolder();
+    const std::vector<std::string> items = Captures::SessionItems();
+    const bool filled = !open.empty() && !items.empty();
+    if (filled) g_report.savedFolder.clear(), g_report.sentFolder.clear();
+    const bool launcher = Captures::LauncherInstalled();
+    if (ApexUi::BeginCard("##Card", false, filled)) {
+        // "2026-12-02 14-02-11 Session": opened at 14:02
+        const std::string since = open.size() > 16 ? open.substr(11, 2) + ":" + open.substr(14, 2) : std::string();
+        const std::string subtitle = filled ? (items.size() == 1 ? I18n::Trf("1 capture since {}", since) : I18n::Trf("{} captures since {}", items.size(), since))
+                                            : std::string(I18n::Tr("Everything you capture goes into it"));
+        ApexUi::CardHeader(IconId::Bug, "Current report", subtitle.c_str(), nullptr, nullptr);
+        ApexUi::CardDivider();
+        if (const std::string crash = UnsentCrash(); !crash.empty()) {
+            const std::string note = I18n::Trf("The game crashed on {}. The details are in your report", ApexUi::LocaleDate(crash));
+            ApexUi::IconNote(IconId::TriangleAlert, note.c_str(), VioletTheme::kWarning);
+        }
+        if (Captures::LastSave().failed) {
+            if (ApexUi::NoteAction(IconId::TriangleAlert, "Some files were not saved. Check free disk space", "Retry saving", IconId::RotateCcw,
+                                   !Captures::Saving() && !Recorder::Active(), VioletTheme::kWarning))
+                Captures::RetrySave();
+        }
+        if (!filled && !g_report.sentFolder.empty() && Captures::LauncherFailed()) {
+            if (ApexUi::NoteAction(IconId::TriangleAlert, "Apex Launcher did not open. Your report is saved", "Open folder", IconId::ExternalLink, true,
+                                   VioletTheme::kWarning))
+                Captures::Open(g_report.sentFolder);
+        }
+        if (!filled && !g_report.savedFolder.empty()) {
+            const std::string note = I18n::Trf("Report saved in Captures \xE2\x80\xBA {}", g_report.savedFolder);
+            if (ApexUi::NoteAction(IconId::CircleCheck, note.c_str(), "Open folder", IconId::ExternalLink, true, VioletTheme::kSuccess))
+                Captures::Open(g_report.savedFolder);
+            // (installed by hand, without Apex Launcher: how to send it, and the launcher that would do it for them)
+            ApexUi::MutedText("Right-click the folder, choose Send to \xE2\x80\xBA Compressed (zipped) folder, and attach the zip to a bug report on Nexus Mods or GitHub");
+            if (ApexUi::IconTextButton("Get Apex Launcher", IconId::Download, "Apex Launcher sends your reports for you. Opens the Apex Radiance releases page on GitHub"))
+                OpenPage(kApexReleasesUrl);
+        }
+        if (filled) {
+            // "14-02-11 Recording" -> "14:02  Recording"
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const float u = ApexUi::Unit(), lineH = ImGui::GetTextLineHeight();
+            const size_t from = items.size() > 6 ? items.size() - 6 : 0;
+            if (from) ImGui::TextColored(Col(VioletTheme::kTextMuted), "%s", I18n::Trf("\xE2\x80\xA6 and {} more", from).c_str());
+            for (size_t i = from; i < items.size(); i++) {
+                const std::string& item = items[i];
+                const bool timed = item.size() > 9 && item[2] == '-' && item[5] == '-';
+                std::string kind = timed ? item.substr(9) : item;
+                if (kind == "Report") kind = "Log and settings";
+                const std::string line = timed ? item.substr(0, 2) + ":" + item.substr(3, 2) + "  " + I18n::Tr(kind.c_str()) : std::string(I18n::Tr(kind.c_str()));
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                ApexUi::DrawIcon(dl, IconId::Check, ImVec2(at.x, at.y + (lineH - ApexUi::kIconSmall * u) * 0.5f), ApexUi::kIconSmall * u,
+                                 ImGui::GetColorU32(Col(VioletTheme::kSuccess)));
+                ImGui::Dummy(ImVec2(ApexUi::kIconSmall * u, lineH));
+                ImGui::SameLine(0.0f, ApexUi::kSpace2 * u);
+                ImGui::TextColored(Col(VioletTheme::kText, 0.9f), "%s", line.c_str());
+            }
+            ApexUi::CardDivider();
+        }
+        ReportCaptureRows(filled);
+        ApexUi::CardDivider();
+        {
+            const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Primary);
+            ImGui::BeginDisabled(CaptureBusy());
+            if (ApexUi::IconTextButton(launcher ? "Send report" : "Save report", launcher ? IconId::Send : IconId::Save,
+                                       launcher ? "Opens Apex Launcher with this report ready to send" : "Saves this report in Captures, ready to zip and send",
+                                       ApexUi::ButtonKind::Primary)) {
+                Captures::SendReport(launcher);
+                if (!Captures::SessionActive()) (launcher ? g_report.sentFolder : g_report.savedFolder) = Captures::LastSave().folder;
                 g_report.scannedAt = 0;
+            }
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            if (filled) {
+                ImGui::BeginDisabled(CaptureBusy());
+                if (ConfirmDelete("Clear report", "*", "Deletes the captures in this report", "Click again to clear")) Captures::ClearSession();
+                ImGui::EndDisabled();
+            } else {
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(Col(VioletTheme::kTextMuted), "%s", I18n::Tr("The log and your settings always go with it"));
             }
         }
     }
@@ -1796,237 +1871,86 @@ void ReportHowCard() {
     ImGui::PopID();
 }
 
-void ReportCaptureCard() {
-    ImGui::PushID("ReportCapture");
+// Saved reports and Options, folded: the reports kept on this PC (newest first) and the capture switches
+void ReportMoreCard() {
+    ImGui::PushID("ReportMore");
     if (ApexUi::BeginCard("##Card")) {
-        ApexUi::CardHeader(IconId::Camera, "Save a capture", "Each one goes into its own dated folder; nothing is ever overwritten", nullptr, nullptr);
-        ApexUi::CardDivider();
-        const float u = ApexUi::Unit();
-        // a row: name, plain explanation (with its key), one button
-        const auto row = [&](const char* label, const std::string& description, const char* button, IconId icon, ApexUi::ButtonKind kind) {
-            if (!ApexUi::BeginControlRow(label, description.c_str(), ApexUi::ButtonWidth(I18n::Tr(button), true))) return false;
-            const bool stopping = Recorder::Active() && std::string_view(button).starts_with("Stop");
-            ImGui::BeginDisabled(!stopping && (Loading() || Captures::Saving() || LightProbe::Busy() || Recorder::Active()));
-            const bool clicked = ApexUi::IconTextButton(button, icon, nullptr, kind);
-            ImGui::EndDisabled();
-            ApexUi::EndControlRow();
-            return clicked;
-        };
-        if (row("Save a report", I18n::Tr("The log and your settings. Good for any problem, and after a crash"), "Save##Report", IconId::Save,
-                ApexUi::ButtonKind::Secondary)) {
-            Captures::SaveReport();
-            g_report.scannedAt = 0;
-        }
-        const int secs = Recorder::SecondsRecorded();
-        const std::string recDesc =
-            I18n::Trf("Records lighting for up to 60 seconds while you reproduce the problem. Key: {}",
-                      CaptureKey(Hotkeys::Action::Recorder));
-        if (row("Record a few seconds", recDesc, secs >= 0 ? "Stop##Rec" : "Start##Rec", IconId::Activity, secs >= 0 ? ApexUi::ButtonKind::Primary : ApexUi::ButtonKind::Secondary)) {
-            Recorder::RequestToggle();
-            g_report.scannedAt = 0;
-        }
-        const std::string probeKey = CaptureKey(Hotkeys::Action::Probe);
-        const std::string probeDesc = I18n::Trf("Close the menu, point at the problem and press {} to capture that spot and its textures",
-                                                probeKey);
-        // (no button: it is aimed in the game with the menu closed; its key is in the description, as on the other rows)
-        if (ApexUi::BeginControlRow("Capture the light at a spot", probeDesc.c_str(), 0.0f)) ApexUi::EndControlRow();
-        const std::string snapDesc = I18n::Trf("Saves the current lamps and rooms to investigate incorrect lighting. Key: {}",
-                                               CaptureKey(Hotkeys::Action::Diagnostics));
-        if (row("Lighting snapshot", snapDesc, "Save##Snapshot", IconId::Lightbulb, ApexUi::ButtonKind::Secondary)) {
-            LightDiag::RequestDump();
-            g_report.scannedAt = 0;
-        }
-        ApexPatch* nl = Find("NightTerrainRelight");
-        if (!nl || !nl->IsEnabled()) ApexUi::IconNote(IconId::Info, "The recording and the two lighting captures need Night Lights on");
-
-        // a picture of the screen with every capture ([ui] capture_screenshot)
-        ApexConfig::UiSettings ui = ApexConfig::GetUi();
-        if (ApexUi::SwitchRow("Include a screenshot", &ui.captureScreenshot,
-                              "Each capture saves a screenshot without this menu to show the problem", true))
-            { ApexConfig::SetUi(ui); Captures::SetScreenshots(ui.captureScreenshot); }
-        // [ui] detailed_log: debug lines and each line's thread, for a problem the normal log does not explain
-        if (ApexUi::SwitchRow("Detailed log", &ui.detailedLog,
-                              "Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", false))
-            ApexConfig::SetUi(ui);
-    }
-    ApexUi::EndCard();
-    ImGui::PopID();
-}
-
-void ReportListCard() {
-    ImGui::PushID("ReportList");
-    const unsigned long long now = GetTickCount64();
-    if (!g_report.scannedAt || now - g_report.scannedAt > 2000) { // the folder is read again every 2 s while the page is open
-        g_report.list = Captures::List();
-        g_report.scannedAt = now;
-    }
-    if (ApexUi::BeginCard("##Card")) {
-        uint64_t total = 0;
-        for (const auto& e : g_report.list) total += e.bytes;
-        const std::string sub = g_report.list.empty() ? std::string(I18n::Tr("None yet"))
-                                                      : I18n::Trf("{} saved, {} in all; newest first", g_report.list.size(), SizeText(total));
-        ApexUi::CardHeader(IconId::Image, "Your captures", sub.c_str(), nullptr, nullptr);
-        ApexUi::CardDivider();
-        const std::string openSession = Captures::SessionFolder();
-        // (the five newest; the rest behind "Show all", so the card does not run down the whole page)
-        static bool showAll = false;
-        constexpr size_t kShown = 5;
-        size_t index = 0;
-        for (const auto& e : g_report.list) {
-            if (!showAll && !ApexUi::FilterActive() && index++ >= kShown) break;
-            ImGui::PushID(e.folder.c_str());
-            std::string kind = I18n::Tr(e.kind.c_str());
-            if (e.kind.rfind("Session", 0) == 0) kind = (e.items == 1 ? std::string(I18n::Tr("Session (1 capture)")) : I18n::Trf("Session ({} captures)", e.items)) + (e.folder == openSession ? std::string(" \xC2\xB7 ") + I18n::Tr("open") : "");
-            const std::string label = !e.title.empty() && e.title != e.folder ? e.title :
-                e.date.empty() ? kind : std::format("{} \xC2\xB7 {} \xC2\xB7 {}", ApexUi::LocaleDate(e.date), e.time, kind);
-            const std::string size = SizeText(e.bytes);
-            const bool deleteArmed = g_report.confirmDelete == e.folder && now - g_report.confirmAt < 4000;
-            const char* deleteLabel = deleteArmed ? "Click again to delete" : "Delete";
-            const bool canDelete = e.folder != openSession;
-            const float gap = ImGui::GetStyle().ItemSpacing.x;
-            // (Send, with Apex Launcher installed: its report opens with this capture ticked; not the session still open)
-            const bool canSend = Captures::LauncherInstalled() && e.folder != openSession;
-            const float w = ImGui::CalcTextSize(size.c_str()).x + gap + ApexUi::ButtonWidth("Open", true) +
-                            (canSend ? gap + ApexUi::ButtonWidth("Send", true) : 0.0f) +
-                            (canDelete ? gap + ApexUi::ButtonWidth(deleteLabel, true) : 0.0f);
-            ApexUi::SetNextRowUntranslated();
-            if (ApexUi::BeginControlRow(label.c_str(), nullptr, w)) {
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextColored(Col(VioletTheme::kTextMuted), "%s", size.c_str());
-                ImGui::SameLine();
-                if (canSend && ApexUi::IconTextButton("Send", IconId::Send, "Opens Apex Launcher's report with this capture ticked"))
-                    Captures::SendWithLauncher(e.folder);
-                if (canSend) ImGui::SameLine();
-                if (ApexUi::IconTextButton("Open", IconId::ExternalLink, "Shows this capture's folder")) Captures::Open(e.folder);
-                ImGui::SameLine();
-                ImGui::BeginDisabled(Captures::Saving() || Recorder::Active() || LightProbe::Busy());
-                if (e.folder != openSession && ConfirmDelete("Delete", e.folder, "Deletes this capture for good")) {
-                    Captures::Delete(e.folder);
-                    g_report.scannedAt = 0;
+        if (ApexUi::CardGroupToggle("SavedReports", "Saved reports", false)) {
+            const std::string open = Captures::SessionFolder();
+            const bool launcher = Captures::LauncherInstalled();
+            static bool showAll = false;
+            constexpr size_t kShown = 5;
+            size_t shown = 0, total = 0;
+            for (const auto& e : g_report.list) {
+                if (e.folder == open) continue;
+                total++;
+                if (!showAll && !ApexUi::FilterActive() && shown >= kShown) continue;
+                shown++;
+                ImGui::PushID(e.folder.c_str());
+                const bool report = e.kind.rfind("Session", 0) == 0;
+                std::string kind = report ? CaptureCount(e.items) : std::string(I18n::Tr(e.kind == "Report" ? "Log and settings" : e.kind.c_str()));
+                const std::string label = e.date.empty() ? e.folder : ApexUi::LocaleDate(e.date) + " " + e.time.substr(0, 5);
+                const std::string detail = kind + " \xC2\xB7 " + SizeText(e.bytes);
+                const float gap = ImGui::GetStyle().ItemSpacing.x;
+                const bool armed = g_report.confirmDelete == e.folder && GetTickCount64() - g_report.confirmAt < 4000;
+                const float w = (launcher ? ApexUi::ButtonWidth(I18n::Tr("Send"), true) + gap : 0.0f) + ApexUi::ButtonWidth(I18n::Tr("Open"), true) + gap +
+                                ApexUi::ButtonWidth(I18n::Tr(armed ? "Click again to delete" : "Delete"), true);
+                ApexUi::SetNextRowUntranslated();
+                if (ApexUi::BeginControlRow(label.c_str(), detail.c_str(), w)) {
+                    if (launcher) {
+                        if (ApexUi::IconTextButton("Send", IconId::Send, "Opens Apex Launcher with this report ready to send")) {
+                            g_report.sentFolder = e.folder;
+                            Captures::SendWithLauncher(e.folder);
+                        }
+                        ImGui::SameLine();
+                    }
+                    if (ApexUi::IconTextButton("Open", IconId::ExternalLink, "Shows this report's folder")) Captures::Open(e.folder);
+                    ImGui::SameLine();
+                    ImGui::BeginDisabled(Captures::Saving() || Recorder::Active() || LightProbe::Busy());
+                    if (ConfirmDelete("Delete", e.folder, "Deletes this report for good")) {
+                        Captures::Delete(e.folder);
+                        g_report.scannedAt = 0;
+                    }
+                    ImGui::EndDisabled();
+                    ApexUi::EndControlRow();
                 }
-                ImGui::EndDisabled();
+                ImGui::PopID();
+            }
+            if (!total) ApexUi::MutedText("Nothing saved yet");
+            if (total > kShown && !ApexUi::FilterActive()) {
+                const std::string more = showAll ? std::string(I18n::Tr("Show fewer")) : I18n::Trf("Show all ({})", total);
+                if (ApexUi::TextButton(more.c_str())) showAll = !showAll;
+            }
+            if (ApexUi::IconTextButton("Open the captures folder", IconId::ExternalLink, "Opens Apex Radiance \xE2\x80\xBA Captures in your Documents folder"))
+                Captures::OpenFolder();
+            ApexUi::IconNote(IconId::Info, "Apex keeps your last 30 reports (up to 2 GB) and deletes older ones at game start");
+        }
+        if (ApexUi::CardGroupToggle("ReportOptions", "Options", false)) {
+            ApexConfig::UiSettings ui = ApexConfig::GetUi();
+            if (ApexUi::SwitchRow("Include a screenshot", &ui.captureScreenshot, "Each capture saves a screenshot without this menu to show the problem", true)) {
+                ApexConfig::SetUi(ui);
+                Captures::SetScreenshots(ui.captureScreenshot);
+            }
+            // [ui] detailed_log: debug lines and each line's thread, for a problem the normal log does not explain
+            if (ApexUi::SwitchRow("Detailed log", &ui.detailedLog, "Adds detail to the log while you reproduce a problem. Turn it off after: it grows fast", false))
+                ApexConfig::SetUi(ui);
+            const std::string key = CaptureKey(Hotkeys::Action::Compare);
+            if (ApexUi::BeginControlRow("Compare with the game", "If the problem goes away, it comes from Apex Radiance", ImGui::CalcTextSize(key.c_str()).x)) {
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(Col(VioletTheme::kTextMuted), "%s", key.c_str());
                 ApexUi::EndControlRow();
             }
-            ImGui::PopID();
         }
-        if (g_report.list.size() > kShown && !ApexUi::FilterActive()) {
-            ApexUi::Gap(ApexUi::kSpace1);
-            const std::string more = showAll ? std::string(I18n::Tr("Show fewer")) : I18n::Trf("Show all ({})", g_report.list.size());
-            if (ApexUi::TextButton(more.c_str())) showAll = !showAll;
-        }
-        ApexUi::Gap(ApexUi::kSpace1);
-        if (ApexUi::IconTextButton("Open the captures folder", IconId::ExternalLink, "Opens Apex Radiance \xE2\x80\xBA Captures in your Documents folder"))
-            Captures::OpenFolder();
-        if (!g_report.list.empty()) {
-            ImGui::SameLine();
-            ImGui::BeginDisabled(Captures::Saving() || Recorder::Active() || LightProbe::Busy());
-            if (ConfirmDelete("Delete all", "*", "Deletes every saved capture for good")) {
-                Captures::DeleteAll();
-                g_report.scannedAt = 0;
-            }
-        }
-        if (!g_report.list.empty()) ImGui::EndDisabled();
-        ApexUi::IconNote(IconId::Info, "Apex keeps your last 30 captures (up to 2 GB) and deletes older ones at game start; delete others here.");
     }
     ApexUi::EndCard();
-    ImGui::PopID();
-}
-
-// The capture session, first on the page and drawn apart (higher up, clearer and set off from the other cards):
-// a violet-edged card with a big icon, the three steps as numbered
-// bubbles and one large button; while a session is open, a pulsing dot, its time and count, the captures so far and the
-// End button.
-void SessionHeroCard() {
-    ImGui::PushID("ReportSession");
-    const float u = ApexUi::Unit();
-    const bool open = Captures::SessionActive();
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, Col(open ? VioletTheme::kAccentDark : VioletTheme::kCardBg, open ? 0.28f : 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_Border, Col(VioletTheme::kAccent, open ? 0.65f : 0.35f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, ImGui::GetStyle().ChildRounding); // (a card's corners)
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ApexUi::kSpace4 * u, ApexUi::kSpace3 * u));
-    const bool visible = ImGui::BeginChild("##Hero", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
-                                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    ImGui::PopStyleVar(3);
-    ImGui::PopStyleColor(2);
-    if (visible) {
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        const float lineH = ImGui::GetTextLineHeight();
-        const int seconds = Captures::SessionSeconds();
-        const std::string subtitle = open
-            ? I18n::Trf("Recording a session \xC2\xB7 {}:{:02} \xC2\xB7 {} captures", seconds / 60, seconds % 60, Captures::SessionCaptures())
-            : std::string(I18n::Tr("The best way to report a problem: everything you capture goes into one folder"));
-        ApexUi::CardHeader(IconId::Bug, "Capture session", subtitle.c_str(), nullptr, nullptr);
-        ApexUi::CardDivider();
-        if (!open) {
-            // the three steps as numbered bubbles
-            static const char* const kSteps[3] = {"Start a session here", "Make the problem happen and save captures, with the buttons below or their keys",
-                                                  "End it: one folder with the captures, the log and your settings, ready to send"};
-            ApexUi::NumberedSteps(kSteps, 3);
-            ApexUi::CardDivider();
-            const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Primary);
-            ImGui::BeginDisabled(Loading() || Captures::Saving() || Recorder::Active() || LightProbe::Busy());
-            if (ApexUi::IconTextButton("Start a session##Sess", IconId::Camera, "Every capture you save goes into this session's folder until you end it",
-                                       ApexUi::ButtonKind::Primary)) {
-                Captures::BeginSession();
-                g_report.scannedAt = 0;
-            }
-            ImGui::EndDisabled();
-        } else {
-            const std::vector<std::string> items = Captures::SessionItems();
-            if (items.empty()) {
-                ApexUi::IconNote(IconId::Info, "No captures yet: make the problem happen, then save captures with the buttons below or their keys.");
-            } else {
-                const size_t from = items.size() > 6 ? items.size() - 6 : 0;
-                if (from) ImGui::TextColored(Col(VioletTheme::kTextMuted), "%s", I18n::Trf("\xE2\x80\xA6 and {} more", from).c_str());
-                for (size_t i = from; i < items.size(); i++) {
-                    // "HH-MM-SS kind" -> "HH:MM:SS  kind"
-                    std::string line = items[i];
-                    if (line.size() > 9 && line[2] == '-' && line[5] == '-') line = line.substr(0, 2) + ":" + line.substr(3, 2) + ":" + line.substr(6, 2) + "  " + I18n::Tr(line.substr(9).c_str());
-                    ApexUi::DrawIcon(dl, IconId::Check, ImVec2(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y + (lineH - ApexUi::kIconSmall * u) * 0.5f), ApexUi::kIconSmall * u,
-                                     ImGui::GetColorU32(Col(VioletTheme::kSuccess)));
-                    ImGui::Dummy(ImVec2(ApexUi::kIconSmall * u, lineH));
-                    ImGui::SameLine(0.0f, ApexUi::kSpace2 * u);
-                    ImGui::TextColored(Col(VioletTheme::kText, 0.9f), "%s", line.c_str());
-                }
-            }
-            ApexUi::Gap(ApexUi::kSpace3);
-            const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Primary);
-            ImGui::BeginDisabled(Captures::Saving() || Recorder::Active() || LightProbe::Busy());
-            if (ApexUi::IconTextButton("End and save the session##Sess", IconId::Check, "Adds the log, your settings and a list of the captures, ready to zip and send",
-                                       ApexUi::ButtonKind::Primary)) {
-                Captures::EndSession();
-                g_report.scannedAt = 0;
-            }
-            ImGui::EndDisabled();
-            ImGui::SameLine();
-            if (ApexUi::IconTextButton("Open its folder##Sess", IconId::ExternalLink, "Shows this session's folder")) Captures::Open(Captures::SessionFolder());
-        }
-    }
-    ImGui::EndChild();
-    ImGui::Dummy(ImVec2(0.0f, ApexUi::kSpace2 * u));
     ImGui::PopID();
 }
 
 void ReportPage() {
-    if (!g_report.receiptInitialized) {
-        g_report.receiptSeen = Captures::LastSave().serial;
-        g_report.receiptInitialized = true;
-    }
-    ApexUi::PageTitle("Report a problem", "Save what helps fix a bug, then send it");
-    SessionHeroCard();
-    // (How to report says "save a capture below": it comes before the capture card)
-    ReportHowCard();
-    ReportCaptureCard();
-    ReportListCard();
-    ReportOptionalNotes();
-    const auto saved = Captures::LastSave();
-    if (saved.failed) {
-        ApexUi::IconNote(IconId::TriangleAlert, "Some files could not be saved");
-        ImGui::BeginDisabled(Captures::Saving() || Recorder::Active() || LightProbe::Busy());
-        if (ApexUi::IconTextButton("Retry saving", IconId::RotateCcw)) Captures::RetrySave();
-        ImGui::EndDisabled();
-    }
+    RefreshReports();
+    ApexUi::PageTitle("Report a problem", "Show what went wrong, then send it");
+    ReportCard();
+    ReportMoreCard();
 }
 
 // ---- System > Developer (development build) ----
@@ -2249,11 +2173,11 @@ void DeveloperPage() {
     if (tab == 0) DevLightingTab();
     else if (tab == 1) DevProfilerTab();
     else if (tab == 2) {
-        ApexUi::IconNote(IconId::Info, "A session groups related captures. Profiler measurements are saved separately.");
-        SessionHeroCard();
-        ReportCaptureCard();
+        ApexUi::IconNote(IconId::Info, "Captures go into the current report. Profiler measurements are saved separately.");
+        RefreshReports();
+        ReportCard();
         FeatureCard("FrameCapture", IconId::Camera, "Capture two drawn frames", "Save two frames of rendering operations for detailed investigation.");
-        ReportListCard();
+        ReportMoreCard();
     } else if (tab == 3) DevDebugViewsTab();
     else if (tab == 5) DevTesterTab();
     else {
@@ -5816,8 +5740,15 @@ class GuiClient final : public Overlay::Client {
             Overlay::SetVisible(true);
         }
         Captures::SetScreenshots(ApexConfig::GetUi().captureScreenshot); // [ui] capture_screenshot
+        // The recording, snapshot and light capture keys run in Night Lights' frame update: with it off a press would wait
+        // there and start a capture whenever Night Lights came back. Taken here, with a note instead.
+        if (!LightingCapturesAvailable()) {
+            bool asked = false;
+            for (const Hotkeys::Action a : {Hotkeys::Action::Recorder, Hotkeys::Action::Diagnostics, Hotkeys::Action::Probe}) asked |= Hotkeys::Take(a);
+            if (asked) Captures::Notify(I18n::Tr("These captures need Night Lights"), 5, Captures::NoteKind::Warning);
+        }
         static bool s_pruned = false;
-        if (!s_pruned) { s_pruned = true; Captures::Prune(); } // game start: keep Captures\ within [ui] capture_max_mb / capture_max_folders
+        if (!s_pruned) { s_pruned = true; Captures::RestoreSession(); Captures::Prune(); } // game start: keep Captures\ within [ui] capture_max_mb / capture_max_folders
         bool noticeShown = false;
         const bool noticesAllowed = !BannerNeeded() && !Captures::ScreenshotPending();
         if (!Captures::ScreenshotPending()) {

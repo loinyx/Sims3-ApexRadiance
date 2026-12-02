@@ -1963,6 +1963,50 @@ Saves the current lamps and rooms to investigate incorrect lighting. Key: {}	tr_
 Language, text size and startup notice	tr_menu.cpp:kDirectReportEntries	Idioma, tamanho do texto e aviso inicial	Idioma, tamaño del texto y aviso inicial	Langue, taille du texte et message de démarrage	
 Settings and maintenance	tr_menu.cpp:kDirectReportEntries	Configurações e manutenção	Ajustes y mantenimiento	Réglages et maintenance	
 Saving, reset and optional developer tools	tr_menu.cpp:kDirectReportEntries	Salvamento, restauração e ferramentas opcionais de desenvolvimento	Guardado, restablecimiento y herramientas opcionales de desarrollo	Enregistrement, réinitialisation et outils de développement facultatifs	
+Added to your report. Send it from Report a problem	tr_menu.cpp:kDirectReportEntries	Adicionado ao seu relatório. Envie em Relatar um problema	Añadido a tu informe. Envíalo desde Informar un problema	Ajouté à votre rapport. Envoyez-le depuis Signaler un problème	
+Added. The report has {} captures	tr_menu.cpp:kDirectReportEntries	Adicionado. O relatório tem {} capturas	Añadido. El informe tiene {} capturas	Ajouté. Le rapport contient {} captures	{}
+Report saved in Captures › {}	tr_menu.cpp:kDirectReportEntries	Relatório salvo em Captures › {}	Informe guardado en Captures › {}	Rapport enregistré dans Captures › {}	{}
+Your report is open in Apex Launcher. Press Alt+Tab to send it	tr_menu.cpp:kDirectReportEntries	Seu relatório está aberto no Apex Launcher. Pressione Alt+Tab para enviar	Tu informe está abierto en Apex Launcher. Pulsa Alt+Tab para enviarlo	Votre rapport est ouvert dans Apex Launcher. Appuyez sur Alt+Tab pour l'envoyer	
+1 capture	tr_menu.cpp:kDirectReportEntries	1 captura	1 captura	1 capture	
+Recording {}:{:02}	tr_menu.cpp:kDirectReportEntries	Gravação {}:{:02}	Grabación {}:{:02}	Enregistrement {}:{:02}	{} {:02}
+Saving in a few seconds. Stop saves it now	tr_menu.cpp:kDirectReportEntries	Salvando em alguns segundos. Parar salva agora	Se guardará en unos segundos. Detener lo guarda ahora	Sauvegarde dans quelques secondes. Arrêter l'enregistre maintenant	
+Make it happen now. Recording stops after a minute	tr_menu.cpp:kDirectReportEntries	Faça acontecer agora. A gravação para após um minuto	Haz que ocurra ahora. La grabación se detiene al minuto	Reproduisez-le maintenant. L'enregistrement s'arrête après une minute	
+Light that flickers or changes	tr_menu.cpp:kDirectReportEntries	Luz que pisca ou muda	Luz que parpadea o cambia	Lumière qui clignote ou change	
+Records up to a minute while it happens	tr_menu.cpp:kDirectReportEntries	Grava até um minuto enquanto acontece	Graba hasta un minuto mientras ocurre	Enregistre jusqu'à une minute pendant que ça se produit	
+A lamp or room lit wrong	tr_menu.cpp:kDirectReportEntries	Uma lâmpada ou cômodo com luz errada	Una lámpara o habitación mal iluminada	Une lampe ou une pièce mal éclairée	
+Saves the lamps and rooms around you	tr_menu.cpp:kDirectReportEntries	Salva as lâmpadas e os cômodos ao seu redor	Guarda las lámparas y habitaciones a tu alrededor	Enregistre les lampes et pièces autour de vous	
+One spot that looks wrong	tr_menu.cpp:kDirectReportEntries	Um ponto que parece errado	Un punto que se ve mal	Un endroit qui semble anormal	
+Click it in the game, or point at it with the mouse and press the key	tr_menu.cpp:kDirectReportEntries	Clique nele no jogo, ou aponte com o mouse e pressione a tecla	Haz clic en él en el juego, o apúntalo con el ratón y pulsa la tecla	Cliquez dessus dans le jeu, ou pointez-le avec la souris et appuyez sur la touche	
+Point	tr_menu.cpp:kDirectReportEntries	Apontar	Señalar	Pointer	
+These captures need Night Lights	tr_menu.cpp:kDirectReportEntries	Estas capturas precisam das Luzes noturnas	Estas capturas necesitan Luces nocturnas	Ces captures nécessitent Lumières nocturnes	
+Turn on	tr_menu.cpp:kDirectReportEntries	Ligar	Activar	Activer	
+1 capture since {}	tr_menu.cpp:kDirectReportEntries	1 captura desde {}	1 captura desde las {}	1 capture depuis {}	{}
+{} captures since {}	tr_menu.cpp:kDirectReportEntries	{} capturas desde {}	{} capturas desde las {}	{} captures depuis {}	{} {}
+Everything you capture goes into it	tr_menu.cpp:kDirectReportEntries	Tudo o que você capturar entra nele	Todo lo que captures va aquí	Tout ce que vous capturez y est ajouté	
+Current report	tr_menu.cpp:kDirectReportEntries	Relatório atual	Informe actual	Rapport en cours	
+The game crashed on {}. The details are in your report	tr_menu.cpp:kDirectReportEntries	O jogo fechou inesperadamente em {}. Os detalhes estão no seu relatório	El juego se cerró el {}. Los detalles están en tu informe	Le jeu a planté le {}. Les détails sont dans votre rapport	{}
+Some files were not saved. Check free disk space	tr_menu.cpp:kDirectReportEntries	Alguns arquivos não foram salvos. Verifique o espaço livre em disco	Algunos archivos no se guardaron. Comprueba el espacio libre en disco	Certains fichiers n'ont pas été enregistrés. Vérifiez l'espace disque libre	
+Apex Launcher did not open. Your report is saved	tr_menu.cpp:kDirectReportEntries	O Apex Launcher não abriu. Seu relatório está salvo	Apex Launcher no se abrió. Tu informe está guardado	Apex Launcher ne s'est pas ouvert. Votre rapport est enregistré	
+Open folder	tr_menu.cpp:kDirectReportEntries	Abrir pasta	Abrir carpeta	Ouvrir le dossier	
+Right-click the folder, choose Send to › Compressed (zipped) folder, and attach the zip to a bug report on Nexus Mods or GitHub	tr_menu.cpp:kDirectReportEntries	Clique com o botão direito na pasta, escolha Enviar para › Pasta compactada e anexe o zip a um relato de problema no Nexus Mods ou no GitHub	Haz clic derecho en la carpeta, elige Enviar a › Carpeta comprimida (en zip) y adjunta el zip a un informe de error en Nexus Mods o GitHub	Faites un clic droit sur le dossier, choisissez Envoyer vers › Dossier compressé, puis joignez le zip à un rapport de bug sur Nexus Mods ou GitHub	
+Log and settings	tr_menu.cpp:kDirectReportEntries	Log e configurações	Registro y ajustes	Journal et réglages	
+Send report	tr_menu.cpp:kDirectReportEntries	Enviar relatório	Enviar informe	Envoyer le rapport	
+Opens Apex Launcher with this report ready to send	tr_menu.cpp:kDirectReportEntries	Abre o Apex Launcher com este relatório pronto para enviar	Abre Apex Launcher con este informe listo para enviar	Ouvre Apex Launcher avec ce rapport prêt à envoyer	
+Saves this report in Captures, ready to zip and send	tr_menu.cpp:kDirectReportEntries	Salva este relatório em Captures, pronto para compactar e enviar	Guarda este informe en Captures, listo para comprimir y enviar	Enregistre ce rapport dans Captures, prêt à compresser et envoyer	
+Clear report	tr_menu.cpp:kDirectReportEntries	Limpar relatório	Vaciar informe	Vider le rapport	
+Click again to clear	tr_menu.cpp:kDirectReportEntries	Clique de novo para limpar	Haz clic de nuevo para vaciar	Cliquez encore pour vider	
+Deletes the captures in this report	tr_menu.cpp:kDirectReportEntries	Apaga as capturas deste relatório	Borra las capturas de este informe	Supprime les captures de ce rapport	
+The log and your settings always go with it	tr_menu.cpp:kDirectReportEntries	O log e suas configurações sempre vão junto	El registro y tus ajustes siempre se incluyen	Le journal et vos réglages sont toujours inclus	
+Saved reports	tr_menu.cpp:kDirectReportEntries	Relatórios salvos	Informes guardados	Rapports enregistrés	
+Shows this report's folder	tr_menu.cpp:kDirectReportEntries	Mostra a pasta deste relatório	Muestra la carpeta de este informe	Affiche le dossier de ce rapport	
+Deletes this report for good	tr_menu.cpp:kDirectReportEntries	Apaga este relatório de vez	Borra este informe para siempre	Supprime ce rapport définitivement	
+Nothing saved yet	tr_menu.cpp:kDirectReportEntries	Nada salvo ainda	Aún no hay nada guardado	Rien d'enregistré pour l'instant	
+Apex keeps your last 30 reports (up to 2 GB) and deletes older ones at game start	tr_menu.cpp:kDirectReportEntries	O Apex guarda seus últimos 30 relatórios (até 2 GB) e apaga os mais antigos ao iniciar o jogo	Apex guarda tus últimos 30 informes (hasta 2 GB) y borra los más antiguos al iniciar el juego	Apex conserve vos 30 derniers rapports (jusqu'à 2 GB) et supprime les plus anciens au lancement du jeu	
+Options	tr_menu.cpp:kDirectReportEntries	Opções	Opciones	Options	
+If the problem goes away, it comes from Apex Radiance	tr_menu.cpp:kDirectReportEntries	Se o problema sumir, ele vem do Apex Radiance	Si el problema desaparece, viene de Apex Radiance	Si le problème disparaît, il vient d'Apex Radiance	
+Show what went wrong, then send it	tr_menu.cpp:kDirectReportEntries	Mostre o que deu errado e depois envie	Muestra qué salió mal y luego envíalo	Montrez ce qui ne va pas, puis envoyez-le	
+Get Apex Launcher	tr_menu.cpp:kDirectReportEntries	Baixar o Apex Launcher	Obtener Apex Launcher	Obtenir Apex Launcher	
+Apex Launcher sends your reports for you. Opens the Apex Radiance releases page on GitHub	tr_menu.cpp:kDirectReportEntries	O Apex Launcher envia seus relatórios por você. Abre a página de versões do Apex Radiance no GitHub	Apex Launcher envía tus informes por ti. Abre la página de versiones de Apex Radiance en GitHub	Apex Launcher envoie vos rapports pour vous. Ouvre la page des versions d'Apex Radiance sur GitHub	
 Lamp light on plants and outdoor furniture	tr_menu.cpp:kOrganizationEntries	Luz das lâmpadas em plantas e móveis externos	Luz de las lámparas en plantas y muebles exteriores	Lumière des lampes sur les plantes et le mobilier extérieur	
 Ground intensity	tr_menu.cpp:kOrganizationEntries	Intensidade no solo	Intensidad en el suelo	Intensité au sol	
 Balance surfaces and lamp brightness	tr_menu.cpp:kOrganizationEntries	Equilibre as superfícies e o brilho das lâmpadas	Equilibra las superficies y el brillo de las lámparas	Équilibrez les surfaces et la luminosité des lampes	
