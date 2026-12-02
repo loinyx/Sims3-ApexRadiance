@@ -968,7 +968,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
-    {"4.3.0", "2026-12-01", k430Added, k430Improved, k430Fixed, "Apex Launcher 2.5.0: report a problem without leaving the launcher"},
+    {"4.3.0", "2026-12-02", k430Added, k430Improved, k430Fixed, "Apex Launcher 2.5.0: report a problem without leaving the launcher"},
     {"4.2.3", "2026-12-01", nullptr, k423Improved, k423Fixed, "Apex Launcher 2.4.2: Add mods in a merge's details, and a list that scrolls to the end"},
     {"4.2.2", "2026-12-01", nullptr, nullptr, k422Fixed, "The EA app version always opens your worlds ready to play"},
     {"4.2.1", "2026-11-30", nullptr, nullptr, k421Fixed, "Apex Launcher 2.4.1: merge backups without folders inside folders"},
