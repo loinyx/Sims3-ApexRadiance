@@ -185,7 +185,7 @@ patches in order and builds x86 and x64 with meson; `package.ps1` makes the zip.
   game is not known to use state blocks; unverified).
 - **No persistent state blocks for Night Lights' GPU passes** (`features/pass_state.h`): under the bridge, the RT lamp
   and ground-shade passes save the device state with `Get*` calls (which hold a reference to every buffer, texture and
-  shader) and put it back by hand, instead of a persistent `D3DSBT_ALL` state block. A game crash on 2026-12-02 under
+  shader) and put it back by hand, instead of a persistent `D3DSBT_ALL` state block. A game crash under
   the bridge was the game's `SetStreamSource` releasing a stream-0 binding the bridge client held as a corrupt value;
   no Apex `Get`/`Set` of stream sources was unbalanced, and the client implements state blocks itself, so a block that
   keeps a buffer without a reference and gives it back after the game freed it fits the crash (unproven). Without the

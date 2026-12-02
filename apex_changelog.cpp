@@ -19,6 +19,26 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
+constexpr const char* k431Added[] = {
+    "Report a problem: each game starts a report that your captures fill on their own",
+    "Report a problem: Record a video too adds a video to a recording",
+    nullptr};
+
+constexpr const char* k431Improved[] = {
+    "Report a problem: a clearer page that says when to use each capture",
+    "Report a problem: captures work with Night Lights off too",
+    "The menu comes back when a recording ends",
+    "Saved reports: when each was made, with Send, Open and Delete on each",
+    "Looks: SMAA, Deband and other ReShade effects run as they do in ReShade",
+    nullptr};
+
+constexpr const char* k431Fixed[] = {
+    "Looks no longer flickers while Edit Town loads",
+    "Fewer crashes with Night Lights under the RTX Remix bridge",
+    "The S3PP question no longer asks again about Short Wait Spin once it is off",
+    "Apex Launcher installs its update after staying open for days",
+    nullptr};
+
 constexpr const char* k430Added[] = {
     "Apex Launcher: report a problem with your logs and captures in one place",
     "Apex Launcher: Your reports shows when a developer sees, answers or fixes one",
@@ -968,6 +988,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"4.3.1", "2026-12-02", k431Added, k431Improved, k431Fixed, "Apex Launcher 2.5.1: a report that fills itself while you play"},
     {"4.3.0", "2026-12-02", k430Added, k430Improved, k430Fixed, "Apex Launcher 2.5.0: report a problem without leaving the launcher"},
     {"4.2.3", "2026-12-01", nullptr, k423Improved, k423Fixed, "Apex Launcher 2.4.2: Add mods in a merge's details, and a list that scrolls to the end"},
     {"4.2.2", "2026-12-01", nullptr, nullptr, k422Fixed, "The EA app version always opens your worlds ready to play"},
