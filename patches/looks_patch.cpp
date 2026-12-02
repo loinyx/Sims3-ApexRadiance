@@ -751,6 +751,15 @@ void AtEndScene(IDirect3DDevice9* dev)
     }
     if (g_worldPending) World(dev, false); // the frame ended on the bloom (no UI, no colour pass)
     if (!g.onUi) return; // UI left clean: nothing at the end of frame
+    // A world loading (Edit Town, a travel): some frames draw no scene at all and leave last frame's picture, the look
+    // already on it, in the back buffer (the RTX Remix bridge / DXVK keeps it). Shading it again stacked the look frame
+    // after frame until the screen washed out white, then snapped back when the world drew again: the load "flickered".
+    // Such a frame keeps the picture it has. Only while a world loads; the main menu and the world itself are unchanged.
+    if (WorldSession::WorldActive() && !WorldSession::InWorld() && PostScene::Counting() && PostScene::DepthWritesThisFrame() == 0) {
+        static bool noted = false;
+        if (!std::exchange(noted, true)) LOG_INFO("[Looks] A loading frame with no scene drawn keeps its picture (not shaded twice)");
+        return;
+    }
     g_mode = "at the end of frame";
     EffectImpl(dev, true, 1u << kEndOfFrame);
 }

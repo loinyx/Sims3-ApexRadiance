@@ -75,7 +75,9 @@ Recycle Bin only when the toast is gone (`FlushDeletes`, every menu frame), so U
 list is the Looks table's `deleting` (Undo can only take looks off it, and it is never read from the settings file:
 a look still waiting when the game closes is kept). A file that could not be moved says so under the row. *New look*, *Import* and the folder button (*Open the Looks folder*) end the list. Stars are saved as
 `favorites` in the Looks table. *Strength*; *Interface without shaders* (a switch, on by default: "Menus, the game's panels
-and loading screens keep their own colors"); under Advanced, *Order* (After Apex Color / Before Apex Color). While a LUT
+and loading screens keep their own colors"; with it off, a frame of a world load that draws no scene keeps the picture it
+already has instead of being shaded again, which stacked the look into a white flicker during Edit Town loads with the
+RTX Remix bridge); under Advanced, *Order* (After Apex Color / Before Apex Color). While a LUT
 is also on (Color > LUTs), a row "A LUT is on too" with an amber description ("Both change color, so the picture may
 look too strong") and *Turn off the LUT* (undoable) ends the card. In developer mode a *Live counters* disclosure shows
 the status, the last frame's run, skipped shaders, Reload and the GPU memory.
