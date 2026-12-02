@@ -445,6 +445,8 @@ const I18n::Pair kPairs[] = {
     {"Opens the file in your text editor", "텍스트 편집기에서 파일을 엽니다"},
     {"Turn off Short Wait Spin?", "Short Wait Spin을 끌까요?"},
     {"With Sims 3 Modernization installed, Short Wait Spin and Thread Stack Diet in Sims 3 Performance Patch can freeze your Sims for minutes. Apex can turn both off for you, and the change applies after a restart.", "Sims 3 Modernization이 설치되어 있으면 Sims 3 Performance Patch의 Short Wait Spin과 Thread Stack Diet 때문에 심이 몇 분 동안 멈출 수 있습니다. Apex가 둘 다 꺼 드릴 수 있으며, 변경 사항은 다시 시작한 뒤 적용됩니다."},
+    {"Turn off Thread Stack Diet?", "Thread Stack Diet를 끌까요?"},
+    {"With Sims 3 Modernization installed, Thread Stack Diet in Sims 3 Performance Patch can freeze your Sims for minutes. Apex can turn it off for you, and the change applies after a restart.", "Sims 3 Modernization이 설치되어 있으면 Sims 3 Performance Patch의 Thread Stack Diet 때문에 심이 몇 분 동안 멈출 수 있습니다. Apex가 꺼 드릴 수 있으며, 변경 사항은 다시 시작한 뒤 적용됩니다."},
     {"You can change it later in Settings › Compatibility", "나중에 설정 › 호환성에서 바꿀 수 있습니다"},
     {"Keep it on", "켜 두기"},
     {"Turn it off", "끄기"},

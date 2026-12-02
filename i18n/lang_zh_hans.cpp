@@ -445,6 +445,8 @@ const I18n::Pair kPairs[] = {
     {"Opens the file in your text editor", "在文本编辑器中打开该文件"},
     {"Turn off Short Wait Spin?", "关闭 Short Wait Spin？"},
     {"With Sims 3 Modernization installed, Short Wait Spin and Thread Stack Diet in Sims 3 Performance Patch can freeze your Sims for minutes. Apex can turn both off for you, and the change applies after a restart.", "安装了 Sims 3 Modernization 时，Sims 3 Performance Patch 的 Short Wait Spin 和 Thread Stack Diet 可能让你的模拟市民冻结数分钟。Apex 可以替你关闭这两项，重启游戏后生效。"},
+    {"Turn off Thread Stack Diet?", "关闭 Thread Stack Diet？"},
+    {"With Sims 3 Modernization installed, Thread Stack Diet in Sims 3 Performance Patch can freeze your Sims for minutes. Apex can turn it off for you, and the change applies after a restart.", "安装了 Sims 3 Modernization 时，Sims 3 Performance Patch 的 Thread Stack Diet 可能让你的模拟市民冻结数分钟。Apex 可以替你关闭它，重启游戏后生效。"},
     {"You can change it later in Settings › Compatibility", "之后可以在“设置 › 兼容性”中更改"},
     {"Keep it on", "保持开启"},
     {"Turn it off", "关闭"},

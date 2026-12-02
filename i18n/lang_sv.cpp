@@ -445,6 +445,8 @@ const I18n::Pair kPairs[] = {
     {"Opens the file in your text editor", "Öppnar filen i din textredigerare"},
     {"Turn off Short Wait Spin?", "Stänga av Short Wait Spin?"},
     {"With Sims 3 Modernization installed, Short Wait Spin and Thread Stack Diet in Sims 3 Performance Patch can freeze your Sims for minutes. Apex can turn both off for you, and the change applies after a restart.", "Med Sims 3 Modernization installerat kan Short Wait Spin och Thread Stack Diet i Sims 3 Performance Patch frysa dina simmar i flera minuter. Apex kan stänga av båda åt dig, och ändringen gäller efter en omstart."},
+    {"Turn off Thread Stack Diet?", "Stänga av Thread Stack Diet?"},
+    {"With Sims 3 Modernization installed, Thread Stack Diet in Sims 3 Performance Patch can freeze your Sims for minutes. Apex can turn it off for you, and the change applies after a restart.", "Med Sims 3 Modernization installerat kan Thread Stack Diet i Sims 3 Performance Patch frysa dina simmar i flera minuter. Apex kan stänga av den åt dig, och ändringen gäller efter en omstart."},
     {"You can change it later in Settings › Compatibility", "Du kan ändra det senare under Inställningar › Kompatibilitet"},
     {"Keep it on", "Låt det vara på"},
     {"Turn it off", "Stäng av"},

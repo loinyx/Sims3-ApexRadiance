@@ -4243,8 +4243,13 @@ bool S3PPQuestionPending() {
     return true;
 }
 void S3PPQuestionCard() {
-    const int answer = QuestionCard("##S3PPSpinCard", IconId::Gauge, "Turn off Short Wait Spin?",
-                                    "With Sims 3 Modernization installed, Short Wait Spin and Thread Stack Diet in Sims 3 Performance Patch can freeze your Sims for minutes. Apex can turn both off for you, and the change applies after a restart.",
+    // (what is on now: Apex Launcher's Health may have turned Short Wait Spin off already, leaving Thread Stack Diet; asking
+    // about Short Wait Spin then read as the same question twice)
+    const S3PPSettings::State& s3pp = S3PPSettings::Get();
+    const bool dietOnly = !s3pp.spin && s3pp.diet;
+    const int answer = QuestionCard("##S3PPSpinCard", IconId::Gauge, dietOnly ? "Turn off Thread Stack Diet?" : "Turn off Short Wait Spin?",
+                                    dietOnly ? "With Sims 3 Modernization installed, Thread Stack Diet in Sims 3 Performance Patch can freeze your Sims for minutes. Apex can turn it off for you, and the change applies after a restart."
+                                             : "With Sims 3 Modernization installed, Short Wait Spin and Thread Stack Diet in Sims 3 Performance Patch can freeze your Sims for minutes. Apex can turn both off for you, and the change applies after a restart.",
                                     "You can change it later in Settings \xE2\x80\xBA Compatibility", "Not now", "Turn off");
     if (answer < 0) return;
     const bool failed = answer == 1 && !S3PPSettings::Apply();
