@@ -62,12 +62,13 @@ uintptr_t CallTarget(const BYTE* at) {
 // The scripts' CommandLine.FindSwitch reads the same store through a value lookup (name, default) that returns the
 // switch's text or the default. Environment caches FindSwitch("editInGameMode") != null, and with it Gameflow.SetGameSpeed
 // drops every speed change the player asks for (pause, 1, 2, 3), so the clock stays stopped.
-using ValueFn = const char*(__cdecl*)(const char* name, const char* fallback);
+// The lookup takes UTF-16 names (the game compares wide strings), so the name is not a char string.
+using ValueFn = const wchar_t*(__cdecl*)(const wchar_t* name, const wchar_t* fallback);
 ValueFn g_value = nullptr;
 std::atomic<int> g_scriptAsks{0};
 
-const char* __cdecl ScriptSwitchOff(const char* name, const char* fallback) {
-    if (!name || _stricmp(name, "editInGameMode") != 0) return g_value(name, fallback);
+const wchar_t* __cdecl ScriptSwitchOff(const wchar_t* name, const wchar_t* fallback) {
+    if (!name || _wcsicmp(name, L"editInGameMode") != 0) return g_value(name, fallback);
     const int n = g_scriptAsks.fetch_add(1) + 1;
     if (n <= kMaxTold)
         LOG_INFO(std::format("[EditModeGuard] The scripts asked for editInGameMode ({} so far): its config said {}; answered no", n,
