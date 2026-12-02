@@ -4,6 +4,7 @@
 
 #include "rt_lamp_gpu.h"
 #include "d3d9_hooks.h"
+#include "platform.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -357,9 +358,12 @@ bool Engine::MakePreblur(IDirect3DDevice9* dev, int w, int h, const uint32_t* px
 
 bool Engine::Begin(IDirect3DDevice9* dev) {
     D3D9Hooks::SettleDeferredShaders(dev);
-    if (!saved_ && (FAILED(dev->CreateStateBlock(D3DSBT_ALL, &saved_)) || !saved_)) return saved_ = nullptr, false; // (nothing to restore: nothing is touched)
-    saved_->Capture();
-    savedInput_ = ExtraHooks::MarkVertexInput();
+    if (Platform::RemixBridge()) savedBridge_.Capture(dev);
+    else {
+        if (!saved_ && (FAILED(dev->CreateStateBlock(D3DSBT_ALL, &saved_)) || !saved_)) return saved_ = nullptr, false; // (nothing to restore: nothing is touched)
+        saved_->Capture();
+        savedInput_ = ExtraHooks::MarkVertexInput();
+    }
     for (DWORD i = 0; i < 4; i++)
         if (FAILED(dev->GetRenderTarget(i, &savedRt_[i]))) savedRt_[i] = nullptr;
     if (!c_.GetDepthStencil || FAILED(c_.GetDepthStencil(dev, &savedDs_))) savedDs_ = nullptr;
@@ -372,7 +376,8 @@ void Engine::End(IDirect3DDevice9* dev) {
     c_.SetRenderTarget(dev, 0, savedRt_[0]);
     for (DWORD i = 1; i < 4; i++) c_.SetRenderTarget(dev, i, savedRt_[i]);
     c_.SetDepthStencil(dev, savedDs_);
-    if (saved_) saved_->Apply(), ExtraHooks::RestoreVertexInput(savedInput_); // (after the targets: setting target 0 resets the viewport)
+    if (savedBridge_.on) savedBridge_.Restore(dev, c_); // (after the targets too)
+    else if (saved_) saved_->Apply(), ExtraHooks::RestoreVertexInput(savedInput_); // (after the targets: setting target 0 resets the viewport)
     if (c_.StateRestored) c_.StateRestored();
     for (auto*& s : savedRt_) Rel(s);
     Rel(savedDs_);
