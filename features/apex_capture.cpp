@@ -292,6 +292,7 @@ void ReleaseBefore() { if (g_beforeRt) { g_beforeRt->Release(); g_beforeRt = nul
 std::atomic<bool> g_toggle{false};
 // The Report a problem recording's video: 1 = start, 2 = stop (asked from any thread, done at the next frame)
 std::atomic<int> g_reportAsk{0};
+std::atomic<bool> g_reportDiscard{false}; // the recording was cancelled: its folder goes with the video
 std::mutex g_reportLock;
 std::filesystem::path g_reportFolder; // the capture folder of the video being recorded or finished (under g_reportLock)
 bool g_reportMode = false;            // render thread: the video now recording is a report's
@@ -447,10 +448,19 @@ void StopRecording() {
     Note(I18n::Tr("Saving the video..."), 4, Captures::NoteKind::Saving);
 }
 
+// the report's video is over or never started: the next recording may start one; a cancelled recording's folder goes
+void DropReportFolder(bool discard) {
+    std::filesystem::path folder;
+    { std::lock_guard<std::mutex> lk(g_reportLock); folder = std::exchange(g_reportFolder, {}); }
+    std::error_code ec;
+    if (discard && !folder.empty()) std::filesystem::remove_all(folder, ec);
+}
+
 void StartReportVideoNow(IDirect3DDevice9* dev) {
     std::filesystem::path folder;
     { std::lock_guard<std::mutex> lk(g_reportLock); folder = g_reportFolder; }
-    if (folder.empty() || Recording() || VideoMp4::Finishing() || CannotRecordReport()) return;
+    if (folder.empty()) return;
+    if (Recording() || VideoMp4::Finishing() || CannotRecordReport()) { DropReportFolder(false); return; }
     g_rec = Get(); // (the grab point follows the player's video settings; the menu and the timer stay out)
     g_rec.video.includeMenu = false;
     g_rec.video.timerInVideo = false;
@@ -466,7 +476,8 @@ void StartReportVideoNow(IDirect3DDevice9* dev) {
     Captures::HoldWhileWriting(folder);
     if (!VideoMp4::Start(dev, folder / L"Video.mp4", o, why)) {
         LOG_WARNING("[Video] The recording's video did not start: " + why);
-        Captures::DoneWriting(folder, false);
+        Captures::DoneWriting(folder, true); // (nothing of the recording was lost: its other files still come)
+        DropReportFolder(false);
         return;
     }
     g_reportMode = true;
@@ -478,6 +489,7 @@ void OnPresent(IDirect3DDevice9* dev) {
     if (const int ask = g_reportAsk.exchange(0)) {
         if (ask == 1) StartReportVideoNow(dev);
         else if (g_reportMode && VideoMp4::Active()) VideoMp4::Stop();
+        else if (!g_reportMode) DropReportFolder(g_reportDiscard.exchange(false)); // (stopped before its video started)
     }
     if (!g_bbH && dev) { IDirect3DSurface9* bb = nullptr; if (SUCCEEDED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb)) && bb) { D3DSURFACE_DESC d{}; bb->GetDesc(&d); g_bbW = static_cast<int>(d.Width); g_bbH = static_cast<int>(d.Height); bb->Release(); } }
     if (g_toggle.exchange(false) && !g_reportMode) { if (Recording()) StopRecording(); else StartRecording(dev); }
@@ -513,14 +525,10 @@ void OnPresent(IDirect3DDevice9* dev) {
     if (const std::string result = VideoMp4::TakeResult(ok, &saved); !result.empty() && g_reportMode) {
         g_reportMode = false;
         std::filesystem::path folder;
-        { std::lock_guard<std::mutex> lk(g_reportLock); folder = std::exchange(g_reportFolder, {}); }
+        { std::lock_guard<std::mutex> lk(g_reportLock); folder = g_reportFolder; }
         LOG_INFO("[Video] Recording's video " + std::string(ok ? "saved: " : "not saved: ") + result);
-        if (!folder.empty()) {
-            Captures::DoneWriting(folder, ok);
-            // a recording cancelled while its video ran never wrote Recording.txt: its folder (the video alone) goes
-            std::error_code ec;
-            if (!std::filesystem::exists(folder / L"Recording.txt", ec) && !ec) std::filesystem::remove_all(folder, ec);
-        }
+        if (!folder.empty()) Captures::DoneWriting(folder, ok);
+        DropReportFolder(g_reportDiscard.exchange(false)); // (a cancelled recording: its folder, the video alone, goes)
     } else if (!result.empty()) {
         if (ok) SetLastSaved(true, saved);
         if (!ok) Note(I18n::Tr("The video could not be saved; the reason is in the log"), 8, Captures::NoteKind::Warning);
@@ -535,7 +543,10 @@ void BeforeOverlay(IDirect3DDevice9* dev) {
 }
 
 void OnPreReset(IDirect3DDevice9*) {
-    if (VideoMp4::Active()) { StopRecording(); LOG_INFO("[Video] Stopped: the screen was reset"); }
+    if (VideoMp4::Active()) { // (a report's video stops quietly: no sound or note of the player's own video)
+        if (g_reportMode) VideoMp4::Stop(); else StopRecording();
+        LOG_INFO("[Video] Stopped: the screen was reset");
+    }
     VideoMp4::Release();
     g_bbH = g_bbW = 0;
     ReleaseBefore();
@@ -1153,7 +1164,7 @@ void StartReportVideo(const std::filesystem::path& folder) {
     { std::lock_guard<std::mutex> lk(g_reportLock); if (!g_reportFolder.empty()) return; g_reportFolder = folder; }
     g_reportAsk = 1;
 }
-void StopReportVideo() { g_reportAsk = 2; }
+void StopReportVideo(bool discard) { g_reportDiscard = discard; g_reportAsk = 2; }
 
 void OnGameClosing() {
     if (g_externalOn.exchange(false)) SendExternalKey(g_rec.video.externalKey);
@@ -1345,7 +1356,7 @@ void SetLastSaved(bool video, const std::filesystem::path& file) {
 
 const char* CannotRecordReport() {
     if (!VideoMp4::MediaFoundationAvailable()) return "Videos need Windows' Media Feature Pack, which this Windows does not have";
-    if (Recording()) return "A video is already recording";
+    if (Recording() || VideoMp4::Finishing()) return "A video is already recording";
     static unsigned long long checkedAt = 0; // (as CannotRecord: one 192 MB block, walked at most once a second)
     static bool low = false;
     const unsigned long long now = GetTickCount64();

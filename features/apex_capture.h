@@ -108,7 +108,7 @@ void ToggleRecording();                 // any thread: start or stop at the next
 // report stays small). Any thread; started and stopped at the next frame. Not when a video is already recording. The
 // capture folder counts as saving until the file is finished (Captures::HoldWhileWriting).
 void StartReportVideo(const std::filesystem::path& folder);
-void StopReportVideo();
+void StopReportVideo(bool discard = false); // discard: a cancelled recording, its folder goes with the video
 const char* CannotRecordReport();      // why a report video cannot be recorded now (nullptr: it can)
 void Poll();                            // render thread, every frame: hooks the frame once a recording is asked for
 void OnGameClosing();                   // window thread (WM_CLOSE, WM_DESTROY, WM_ENDSESSION): stop and wait for the file

@@ -861,8 +861,8 @@ void OnPresent() {
             g_settingsAtStart.clear();
             g_saved.clear();
             g_notes = g_roomNotes = 0;
-            if (!g_videoFolder.empty()) { // its video stops; ApexCapture removes the folder once the video is finished (no Recording.txt in it)
-                ApexCapture::StopReportVideo();
+            if (!g_videoFolder.empty()) { // its video stops; ApexCapture removes the folder once the video is finished
+                ApexCapture::StopReportVideo(true);
                 g_videoFolder.clear();
             }
             ReleaseBuffers();
