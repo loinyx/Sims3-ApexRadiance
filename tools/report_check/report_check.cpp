@@ -167,7 +167,7 @@ int wmain(int argc, wchar_t** argv) {
     Check(testGameKeyPresses == 2, "player screenshot restores the previous game UI state after capture");
     Check(!testCaptureSuppressed && !Captures::g_playerPhoto.active, "player screenshot restores the overlay capture state");
 
-    // The current report (Report a problem): the first capture opens it, Send closes it, a restart brings it back
+    // The current report (Report a problem): the first capture opens it, Send closes it, a restart starts an empty one
     Captures::SetScreenshots(false);
     Check(!Captures::SessionActive(), "no report open before the first capture");
     const auto took = Captures::NewFolder("Recording");
@@ -178,13 +178,15 @@ int wmain(int argc, wchar_t** argv) {
     Captures::Finish(Captures::NewFolder("Lighting snapshot"), "snapshot");
     Check(Captures::CurrentNote().text.find("The report has 2 captures") != std::string::npos && Captures::SessionCaptures() == 2, "the next ones count");
     { std::lock_guard<std::mutex> lk(Captures::g_lock); Captures::g_session.clear(); Captures::g_sessionItems.clear(); Captures::g_sessionCount = 0; } // the game closed
-    Captures::RestoreSession();
-    Check(Captures::SessionFolder() == report && Captures::SessionCaptures() == 2, "a report left open comes back after a restart");
-    Captures::SendReport(false);
+    Captures::CloseLeftoverSessions();
     Check(!Captures::SessionActive() && fs::exists(Captures::Root() / ApexUtil::ToWide(report) / L"About this session.txt") &&
-          fs::exists(Captures::Root() / ApexUtil::ToWide(report) / L"ApexRadiance_LOG.txt"), "Save report closes it with the log and its manifest");
-    Captures::RestoreSession();
-    Check(!Captures::SessionActive(), "a sent report is not opened again");
+          Read(Captures::Root() / ApexUtil::ToWide(report) / L"About this session.txt").find("left open when the game closed") != std::string::npos,
+          "a report left open when the game closed is kept with the saved reports, and the next game starts empty");
+    Captures::Finish(Captures::NewFolder("Recording"), "recording");
+    const std::string sent = Captures::SessionFolder();
+    Captures::SendReport(false);
+    Check(!Captures::SessionActive() && fs::exists(Captures::Root() / ApexUtil::ToWide(sent) / L"About this session.txt") &&
+          fs::exists(Captures::Root() / ApexUtil::ToWide(sent) / L"ApexRadiance_LOG.txt"), "Save report closes it with the log and its manifest");
     Captures::SendReport(false);
     const std::string empty = Captures::LastSave().folder;
     Check(!Captures::SessionActive() && empty.find(" Session") != std::string::npos && fs::exists(Captures::Root() / ApexUtil::ToWide(empty) / L"ApexRadiance.toml"),

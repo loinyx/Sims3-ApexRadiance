@@ -900,29 +900,36 @@ void BeginSession() {
     OpenSessionLocked();
 }
 
-void RestoreSession() {
+void CloseLeftoverSessions() {
     namespace fs = std::filesystem;
-    std::lock_guard<std::mutex> lk(g_lock);
-    if (!g_session.empty()) return;
-    fs::path best;
-    std::error_code ec;
-    for (auto it = fs::directory_iterator(Root(), fs::directory_options::skip_permission_denied, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
-        const fs::path p = it->path();
-        const std::wstring name = p.filename().wstring();
-        if (!PlainDirectory(p) || !CaptureFolderName(name) || name.compare(20, 7, L"Session") != 0) continue;
-        std::error_code exists;
-        if (fs::exists(p / L"About this session.txt", exists) || exists) continue; // ended (or unreadable): a saved report
-        if (best.empty() || name > best.filename().wstring()) best = p;
+    std::vector<fs::path> left;
+    {
+        std::lock_guard<std::mutex> lk(g_lock);
+        std::error_code ec;
+        for (auto it = fs::directory_iterator(Root(), fs::directory_options::skip_permission_denied, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
+            const fs::path p = it->path();
+            const std::wstring name = p.filename().wstring();
+            if (!PlainDirectory(p) || !CaptureFolderName(name) || name.compare(20, 7, L"Session") != 0 || p == g_session) continue;
+            std::error_code exists;
+            if (!fs::exists(p / L"About this session.txt", exists) && !exists) left.push_back(p);
+        }
     }
-    if (best.empty()) return;
-    g_session = best;
-    g_sessionStart = GetTickCount64();
-    g_sessionItems.clear();
-    for (auto it = fs::directory_iterator(best, fs::directory_options::skip_permission_denied, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
-        if (PlainDirectory(it->path())) g_sessionItems.push_back(ApexUtil::ToUtf8(it->path().filename().wstring()));
-    std::sort(g_sessionItems.begin(), g_sessionItems.end()); // "HH-MM-SS kind": oldest first
-    g_sessionCount = static_cast<int>(g_sessionItems.size());
-    LOG_INFO(std::format("[Captures] Report left open last time continued: Captures\\{} ({} captures)", ApexUtil::ToUtf8(best.filename().wstring()), g_sessionCount));
+    for (const fs::path& s : left) {
+        std::vector<std::string> items;
+        std::error_code ec;
+        for (auto it = fs::directory_iterator(s, fs::directory_options::skip_permission_denied, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
+            if (PlainDirectory(it->path())) items.push_back(ApexUtil::ToUtf8(it->path().filename().wstring()));
+        std::sort(items.begin(), items.end());
+        std::ostringstream about;
+        about << std::format("{} {} - a report with {} captures, left open when the game closed.\n\n", APEX_PRODUCT_NAME, APEX_VERSION_STRING, items.size());
+        for (const std::string& i : items) about << "- " << i << "\n";
+        about << "\nEach capture is in its own folder here, with the log as it was at that moment.\n\nTo report a problem: right-click this folder > Send to > "
+                 "Compressed (zipped) folder, then attach the .zip to your post in the Bugs tab of Apex Radiance on Nexus Mods, or to an issue on GitHub "
+                 "(github.com/loinyx/Sims3-ApexRadiance/issues). Say in a few words what you saw and what you did just before.\n";
+        WriteText(s / L"About this session.txt", about.str());
+        LOG_INFO(std::format("[Captures] Report left open when the game closed kept with the saved reports: Captures\\{} ({} captures)",
+                             ApexUtil::ToUtf8(s.filename().wstring()), items.size()));
+    }
 }
 
 bool ClearSession() {

@@ -1724,6 +1724,22 @@ void RefreshReports() {
 // "1 capture" / "3 captures"
 std::string CaptureCount(int n) { return n == 1 ? std::string(I18n::Tr("1 capture")) : I18n::Trf("{} captures", n); }
 
+// After every recording (its button or its key): 1 = asked from the page (the recorder starts at its next frame), 2 = seen
+// running. Once it is saved the menu opens again on Report a problem, ready to send; an ask that never started is dropped
+// after 5 s.
+struct ReturnAfter { int state = 0; unsigned long long at = 0; };
+ReturnAfter g_returnAfterRecording;
+void ReturnAfterRecording() {
+    ReturnAfter& r = g_returnAfterRecording;
+    if (Recorder::Active()) r.state = 2; // (started here or by its key: stopped by Stop, the key or the one-minute limit, it comes back)
+    else if (r.state == 1 && GetTickCount64() - r.at > 5000) r.state = 0;
+    else if (r.state == 2 && !Recorder::Active() && !Captures::Saving() && !Captures::ScreenshotPending()) {
+        r.state = 0;
+        g_page = PageReport;
+        Overlay::SetVisible(true);
+    }
+}
+
 // A crash newer than every saved report: the next Send takes its details
 std::string UnsentCrash() {
     const std::string crash = Captures::RecentCrash(); // "2026-09-30 21:50"
@@ -1837,6 +1853,7 @@ void ReportCaptureCard() {
                        "Record##Rec", IconId::Activity, ApexUi::ButtonKind::Secondary, available && !busy, false)) {
             Recorder::RequestToggle();
             Overlay::SetVisible(false); // the game in view while it records; its pill shows the time and the key to stop
+            g_returnAfterRecording = {1, GetTickCount64()}; // and the page comes back once it is saved, ready to send
         }
         if (row("Lighting snapshot", I18n::Trf("For a lamp or a room that stays lit wrong. It saves every lamp and room around you as they are now. Key: {}",
                                                CaptureKey(Hotkeys::Action::Diagnostics)),
@@ -5725,6 +5742,7 @@ class GuiClient final : public Overlay::Client {
             return;
         }
         TourFrame();
+        ReturnAfterRecording();
         if (g_returnFromProbe.load() && !LightProbe::Busy() && !Captures::ScreenshotPending() && !Captures::Saving()) {
             g_returnFromProbe.store(false);
             g_page = PageReport;
@@ -5739,7 +5757,7 @@ class GuiClient final : public Overlay::Client {
             if (asked) Captures::Notify(I18n::Tr("These captures need Night Lights"), 5, Captures::NoteKind::Warning);
         }
         static bool s_pruned = false;
-        if (!s_pruned) { s_pruned = true; Captures::RestoreSession(); Captures::Prune(); } // game start: keep Captures\ within [ui] capture_max_mb / capture_max_folders
+        if (!s_pruned) { s_pruned = true; Captures::CloseLeftoverSessions(); Captures::Prune(); } // game start: keep Captures\ within [ui] capture_max_mb / capture_max_folders
         bool noticeShown = false;
         const bool noticesAllowed = !BannerNeeded() && !Captures::ScreenshotPending();
         if (!Captures::ScreenshotPending()) {

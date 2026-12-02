@@ -69,8 +69,10 @@ Buttons are disabled while the game is loading, while files are being saved, whi
 a recording runs (except Stop). The saved reports are read again every 2 seconds while the page is open, on a
 short-lived thread (sizing every file of up to 2 GB of captures on the render thread stuttered the game).
 
-A report left open when the game closed is opened again at the next start (`Captures::RestoreSession`: the newest
-`... Session` folder without `About this session.txt`). After each capture a note says "Added to your report. Send it from
+A report left open when the game closed is kept with the saved reports at the next start
+(`Captures::CloseLeftoverSessions` writes its `About this session.txt`), so every game starts with an empty report. Every
+recording, started from the page or by its key, brings the page back once it is saved (stopped by Stop, the key or the
+one-minute limit), ready to send, as Point does. After each capture a note says "Added to your report. Send it from
 Report a problem" (the first) or "Added. The report has N captures"; there is no form to fill in the game: the player
 says what happened in Apex Launcher.
 
@@ -222,7 +224,7 @@ priority are in [ui.md](../ui.md#startup-and-notices).
 | File | Symbol | Role |
 |---|---|---|
 | `features/captures.h/.cpp` | `Root`, `NewFolder`, `Finish`, `WriteText`, `SaveReport`, `RecentCrash`, `CopyBridgeLogs` | Folders and completion |
-| | `BeginSession`, `EndSession`, `SessionActive`, `SessionItems`, `SessionFolder`, `RestoreSession`, `ClearSession`, `SendReport`, `LauncherFailed` | The current report (the open session) |
+| | `BeginSession`, `EndSession`, `SessionActive`, `SessionItems`, `SessionFolder`, `CloseLeftoverSessions`, `ClearSession`, `SendReport`, `LauncherFailed` | The current report (the open session) |
 | | `List`, `Open`, `OpenFolder`, `Delete`, `DeleteAll`, `Prune` | Library and automatic cleanup |
 | | `ReadDescription`, `SaveFolderDescription`, `LastSave`, `RetrySave` | Notes and receipts |
 | | `QueueShot`, `TakeShots`, `RequestPlayerScreenshot`, `ObserveGameUiKey` | Screenshots |
