@@ -2226,6 +2226,7 @@ public static partial class Strings
         ["Wait until it finishes, then try again."] = "끝날 때까지 기다린 다음 다시 시도하세요.",
         ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "파일 {0}개가 사용 중이어서 아무것도 옮기지 않았습니다. 사용 중인 프로그램을 닫고 다시 시도하세요.",
         ["A file is in use, so nothing was moved. Close what uses it and try again."] = "파일이 사용 중이어서 아무것도 이동하지 않았습니다. 파일을 사용하는 프로그램을 닫고 다시 시도하세요.",
+        ["A mod moved since this page was shown, so nothing was moved. Try again."] = "이 페이지가 표시된 뒤 모드가 옮겨져서 아무것도 이동하지 않았습니다. 다시 시도하세요.",
         ["Step {0} of {1}"] = "{1}단계 중 {0}단계",
         ["The one you pick counts where they overlap; the other still goes in for the rest."] = "겹치는 부분에서는 선택한 모드가 적용되고, 다른 모드도 나머지 부분은 들어갑니다.",
         ["The one you pick counts where they overlap; the others still go in for the rest."] = "겹치는 부분에서는 선택한 모드가 적용되고, 나머지 모드도 그 외 부분은 들어갑니다.",

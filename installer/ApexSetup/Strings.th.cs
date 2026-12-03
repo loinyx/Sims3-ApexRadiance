@@ -2204,6 +2204,7 @@ public static partial class Strings
         ["Wait until it finishes, then try again."] = "รอให้เสร็จแล้วลองอีกครั้ง",
         ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "มี {0} ไฟล์ที่กำลังใช้งาน จึงไม่ได้ย้ายอะไรเลย ปิดโปรแกรมที่ใช้ไฟล์เหล่านั้นแล้วลองอีกครั้ง",
         ["A file is in use, so nothing was moved. Close what uses it and try again."] = "มีไฟล์หนึ่งกำลังถูกใช้งาน จึงไม่มีการย้ายอะไร ปิดสิ่งที่ใช้ไฟล์นั้นแล้วลองอีกครั้ง",
+        ["A mod moved since this page was shown, so nothing was moved. Try again."] = "ม็อดถูกย้ายไปแล้วหลังจากหน้านี้แสดงขึ้น จึงไม่มีการย้ายอะไร ลองอีกครั้ง",
         ["Step {0} of {1}"] = "ขั้นที่ {0} จาก {1}",
         ["The one you pick counts where they overlap; the other still goes in for the rest."] = "ตัวที่คุณเลือกจะใช้ในส่วนที่ทับกัน ส่วนที่เหลือของอีกตัวยังรวมเข้าไป",
         ["The one you pick counts where they overlap; the others still go in for the rest."] = "ตัวที่คุณเลือกจะใช้ในส่วนที่ทับกัน ส่วนที่เหลือของตัวอื่นยังรวมเข้าไป",

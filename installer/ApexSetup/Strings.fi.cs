@@ -2226,6 +2226,7 @@ public static partial class Strings
         ["Wait until it finishes, then try again."] = "Odota, että se valmistuu, ja yritä sitten uudelleen.",
         ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} tiedostoa on käytössä, joten mitään ei siirretty. Sulje niitä käyttävä ohjelma ja yritä uudelleen.",
         ["A file is in use, so nothing was moved. Close what uses it and try again."] = "Tiedosto on käytössä, joten mitään ei siirretty. Sulje sitä käyttävä ohjelma ja yritä uudelleen.",
+        ["A mod moved since this page was shown, so nothing was moved. Try again."] = "Modi on siirtynyt sen jälkeen, kun sivu näytettiin, joten mitään ei siirretty. Yritä uudelleen.",
         ["Step {0} of {1}"] = "Vaihe {0}/{1}",
         ["The one you pick counts where they overlap; the other still goes in for the rest."] = "Valitsemasi pätee päällekkäisissä kohdissa; toinen tulee mukaan muilta osin.",
         ["The one you pick counts where they overlap; the others still go in for the rest."] = "Valitsemasi pätee päällekkäisissä kohdissa; muut tulevat mukaan muilta osin.",

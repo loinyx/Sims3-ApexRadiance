@@ -2226,6 +2226,7 @@ public static partial class Strings
         ["Wait until it finishes, then try again."] = "Vent, til det er færdigt, og prøv igen.",
         ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} filer er i brug, så intet blev flyttet. Luk det, der bruger dem, og prøv igen.",
         ["A file is in use, so nothing was moved. Close what uses it and try again."] = "En fil er i brug, så intet blev flyttet. Luk det, der bruger den, og prøv igen.",
+        ["A mod moved since this page was shown, so nothing was moved. Try again."] = "Et mod er flyttet, siden siden blev vist, så intet blev flyttet. Prøv igen.",
         ["Step {0} of {1}"] = "Trin {0} af {1}",
         ["The one you pick counts where they overlap; the other still goes in for the rest."] = "Den, du vælger, gælder, hvor de overlapper; den anden kommer med for resten.",
         ["The one you pick counts where they overlap; the others still go in for the rest."] = "Den, du vælger, gælder, hvor de overlapper; de andre kommer med for resten.",

@@ -830,6 +830,37 @@ static class ModMergeTests
             var there = File.Exists(Path.Combine(mods, @"Overrides\k2.package")) && !File.Exists(Path.Combine(mods, P("k2")));
             ModPriority.Back(docs, put);
             check(there && Same(wasAll, Snap(docs)), "priority: the file moves and the undo puts it back identical");
+            // stress: priority switched back and forth many times, each from the files as they are now; then every undo in turn
+            {
+                var cur = new Dictionary<string, ModFile> { ["k1"] = M(P("k1")), ["k2"] = M(P("k2")) };
+                var bytes = cur.ToDictionary(x => x.Key, x => File.ReadAllBytes(x.Value.Path));
+                var undo = new Stack<List<(ModFile Mod, string From)>>();
+                var rng = new Random(7);
+                var ok = true;
+                for (var i = 0; i < 40 && ok; i++)
+                {
+                    var (w, o) = rng.Next(2) == 0 ? ("k1", "k2") : ("k2", "k1");
+                    var mv = ModPriority.Moves(docs, cur[w], [cur[o]]);
+                    if (mv is null) { ok = false; break; }
+                    var done = ModPriority.Apply(docs, mv);
+                    undo.Push(done);
+                    foreach (var (m, _) in done) cur[Path.GetFileNameWithoutExtension(m.Name)] = m;
+                    ok = ModPriority.Moves(docs, cur[w], [cur[o]]) is { Count: 0 } && ModPriority.Moves(docs, cur[o], [cur[w]]) is { Count: > 0 }
+                        && cur.All(x => File.Exists(x.Value.Path) && File.ReadAllBytes(x.Value.Path).SequenceEqual(bytes[x.Key]))
+                        && Directory.EnumerateFiles(mods, "k?.package", SearchOption.AllDirectories).Count(f => Path.GetFileName(f) is "k1.package" or "k2.package") == 2;
+                }
+                // a move worked out from files that have moved since: refused, nothing moved
+                var stressSnap = Snap(docs);
+                var refused = false;
+                if (!File.Exists(M(P("k1")).Path) || !File.Exists(M(P("k2")).Path))
+                    try { ModPriority.Apply(docs, [(M(P("k1")), "Overrides"), (M(P("k2")), "Packages")]); } catch (Exception e) when (e is IOException or SetupException) { refused = true; }
+                else refused = true; // (back where they started: nothing stale to try)
+                var untouched = Same(stressSnap, Snap(docs));
+                try { while (undo.Count > 0) ModPriority.Back(docs, undo.Pop()); }
+                catch (Exception e) when (e is IOException or SetupException) { ok = false; }
+                check(ok && refused && untouched && Same(wasAll, Snap(docs)),
+                    "priority: 40 switches each leave the chosen mod first with both files whole; a stale move changes nothing; every undo restores the start");
+            }
             // the packages' name lists become one with every name
             static byte[] Names(params (ulong Id, string N)[] l)
             {

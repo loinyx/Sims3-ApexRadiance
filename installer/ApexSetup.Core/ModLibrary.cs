@@ -389,6 +389,8 @@ public static partial class ModLibrary
     public static ModFile Move(ModFile m, string docs, string folderRel)
     {
         Mine(m);
+        // (a list read before another change: the file is elsewhere now, and "already there" would hide that)
+        if (!File.Exists(m.Path)) throw new SetupException("A mod moved since this page was shown, so nothing was moved. Try again.");
         var rel = Path.Combine("Mods", folderRel, m.Name);
         if (rel.Equals(m.Rel, StringComparison.OrdinalIgnoreCase)) return m;
         Under(docs, folderRel);

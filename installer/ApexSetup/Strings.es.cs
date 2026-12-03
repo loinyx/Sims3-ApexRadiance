@@ -2234,6 +2234,7 @@ public static partial class Strings
         ["Wait until it finishes, then try again."] = "Espera a que termine e inténtalo de nuevo.",
         ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} archivos están en uso, así que no se movió nada. Cierra lo que los usa e inténtalo de nuevo.",
         ["A file is in use, so nothing was moved. Close what uses it and try again."] = "Un archivo está en uso, así que no se movió nada. Cierra lo que lo usa e inténtalo de nuevo.",
+        ["A mod moved since this page was shown, so nothing was moved. Try again."] = "Un mod cambió de lugar desde que se mostró esta página, así que no se movió nada. Inténtalo de nuevo.",
         ["Step {0} of {1}"] = "Paso {0} de {1}",
         ["The one you pick counts where they overlap; the other still goes in for the rest."] = "El que elijas cuenta donde se solapan; el otro entra con el resto.",
         ["The one you pick counts where they overlap; the others still go in for the rest."] = "El que elijas cuenta donde se solapan; los demás entran con el resto.",

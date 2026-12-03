@@ -2229,6 +2229,7 @@ public static partial class Strings
         ["Wait until it finishes, then try again."] = "Počkejte na dokončení a zkuste to znovu.",
         ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "Souborů v použití: {0}, takže se nic nepřesunulo. Zavřete, co je používá, a zkuste to znovu.",
         ["A file is in use, so nothing was moved. Close what uses it and try again."] = "Soubor se používá, proto se nic nepřesunulo. Zavřete, co ho používá, a zkuste to znovu.",
+        ["A mod moved since this page was shown, so nothing was moved. Try again."] = "Mod se mezitím přesunul, proto se nic nepřesunulo. Zkuste to znovu.",
         ["Step {0} of {1}"] = "Krok {0} z {1}",
         ["The one you pick counts where they overlap; the other still goes in for the rest."] = "Vybraný platí tam, kde se překrývají; druhý vstoupí se zbytkem.",
         ["The one you pick counts where they overlap; the others still go in for the rest."] = "Vybraný platí tam, kde se překrývají; ostatní vstoupí se zbytkem.",

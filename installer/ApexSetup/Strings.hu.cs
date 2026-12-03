@@ -2238,6 +2238,7 @@ public static partial class Strings
         ["Wait until it finishes, then try again."] = "Várd meg, amíg befejeződik, majd próbáld újra.",
         ["{0} files are in use, so nothing was moved. Close what uses them and try again."] = "{0} fájl használatban van, ezért semmi sem került át. Zárd be, ami használja őket, és próbáld újra.",
         ["A file is in use, so nothing was moved. Close what uses it and try again."] = "Egy fájl használatban van, ezért semmi sem lett áthelyezve. Zárd be, ami használja, és próbáld újra.",
+        ["A mod moved since this page was shown, so nothing was moved. Try again."] = "Egy mod azóta máshová került, hogy ez az oldal megjelent, ezért semmi sem lett áthelyezve. Próbáld újra.",
         ["Step {0} of {1}"] = "{0}/{1}. lépés",
         ["The one you pick counts where they overlap; the other still goes in for the rest."] = "A választott érvényes ott, ahol átfedik egymást; a másik a maradékkal kerül be.",
         ["The one you pick counts where they overlap; the others still go in for the rest."] = "A választott érvényes ott, ahol átfedik egymást; a többi a maradékkal kerül be.",
