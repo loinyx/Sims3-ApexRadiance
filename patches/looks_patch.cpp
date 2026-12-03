@@ -526,31 +526,29 @@ void PartWhy(std::string_view s) // appended in place: no allocation once the li
 // Where each shader runs. The game's frame: its 3D scene, then Apex's scene boundary (first depth-off back-buffer draw,
 // Apex's post-scene effects; PostScene), then the UI, then the game's colour pass, which redraws the whole picture in
 // 256x256 tiles with x (1 + 0.4) / (x + 0.4) (PostScene::ColourCurveLastFrame).
-//  0 scene boundary   shaders that read depth: never over the UI
+//  0 scene boundary   "World only": shaders that read depth, and those listed before them
 //  1 world            the look when "World only": right after the boundary's own draw when that is the game's bloom (a
 //                     two-triangle strip), before the next back-buffer draw (the UI) or the colour pass's first copy,
 //                     else at the boundary. Never inside the colour pass: tiles copied before the look were drawn back
 //                     without it (two squares at the top left). The shaders are made for the picture after the game's
 //                     curve (what "World and menus" and ReShade see), so they get it applied and their result is written
 //                     back through its inverse (Frame::gameCurve)
-//  2 end of frame     the look when "World and menus" (HUD included, like GShade)
+//  2 end of frame     the whole look when "World and menus" (HUD included, like ReShade), depth shaders with the scene's
+//                     depth once its boundary has passed this frame
 // Outside a world only point 2 runs.
 enum Where { kBoundary = 0, kWorld = 1, kEndOfFrame = 2 };
 int WhereOf(size_t i)
 {
-    // (with "World and menus", a shader that reads the depth only as an extra runs at the end of the frame like the rest:
-    // a Deband listed last pulled the whole look under the UI, so the UI option seemed to do nothing)
-    auto depthAt = [](size_t j) {
-        if (!Runnable(j)) return false;
-        const LooksShader& d = Looks::Shader(g.order[j].shader);
-        return d.needsDepth && !(g.onUi && Looks::DepthOptional(d));
-    };
+    // "World and menus": every shader at the end of the frame in the list's order, depth ones with the scene's depth, as
+    // ReShade runs a preset at Present (a depth shader pulled the look under the UI, so the UI option seemed to do nothing)
+    if (g.onUi) return kEndOfFrame;
+    auto depthAt = [](size_t j) { return Runnable(j) && Looks::Shader(g.order[j].shader).needsDepth; };
     if (depthAt(i)) return kBoundary;
     // a shader listed before a depth shader runs before it, as in ReShade (the list's order): at the boundary too, else the
     // depth shader ran first (a tonemap listed before MXAO shaded MXAO's result instead of the other way round)
     for (size_t j = i + 1; j < g.order.size(); ++j)
         if (depthAt(j) && !IsOff(j)) return kBoundary;
-    return g.onUi ? kEndOfFrame : kWorld;
+    return kWorld;
 }
 bool g_ranThisFrame = false;      // end-of-frame part done
 // What the end of this frame did, for a Report a problem recording's [looks] lines (TraceFrame)
@@ -974,10 +972,10 @@ void EffectImpl(IDirect3DDevice9* dev, bool atEndScene, unsigned mask, int restG
     {
         IDirect3DSurface9* ds = nullptr;
         ExtraHooks::RawGetDepthStencilSurface(dev, &ds);
-        // A REST group's run also takes it when its draw has none bound (the interface's) once this frame's scene boundary
-        // has passed: the shared copy holds the whole scene then, as ReShade's depth does
+        // A REST group's run and the end of the frame also take it when none is bound (the interface's) once this frame's
+        // scene boundary has passed: the shared copy holds the whole scene then, as ReShade's depth does at Present
         const bool bound = ds && ds == DepthShare::Surface();
-        if (!(bound || (restGroup != kRestNone && g_boundaryThisFrame)) || !PostScene::SceneDepthValid()) {
+        if (!(bound || ((restGroup != kRestNone || atEndScene) && g_boundaryThisFrame)) || !PostScene::SceneDepthValid()) {
             noDepthWhy = !bound ? (ds ? "another depth surface is bound here" : "no depth surface is bound here") : "the scene did not draw into the shared depth this frame";
             depth = nullptr;
         }

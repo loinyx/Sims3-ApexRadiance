@@ -48,7 +48,8 @@ order with its values, and blends the result over the picture by *Strength*.
    shaders* on (the default) they run right after the game's bloom, before the interface and the game's colour pass,
    so menus, panels and loading screens keep their own colours; with it off they run at the end of the frame, like
    GShade, over the interface too. Both give the world the same colours ([Technical reference](#technical-reference)).
-   Shaders that read depth always run at the scene boundary, never over the interface.
+   With it off every shader runs there in the list's order, depth shaders with the scene's depth, as ReShade runs a
+   preset; with it on, shaders that read depth run at the scene boundary, before the interface.
 5. Holding the card's eye, the picture-compare key (B) or the menu's eye in the Color header skips the look for as
    long as it is held; *Compare with the game* turns it off with the other Apex effects, and so do *Turn off Apex* and
    the Overview's *All effects* (both turn it back on with the rest).
@@ -461,12 +462,14 @@ the copy gets a numbered name, which the look then does not use); names with a f
 
 ## Technical reference
 
-- Post-scene order 45 (after Picture) or 35 (before). Run points (`WhereOf` in `patches/looks_patch.cpp`): shaders
-  that read depth at the scene boundary, under the game's colour curve like the World run (4.0.4: before, MXAO's shade
-  came out about half as strong in mid and bright tones and SMAA found fewer dark edges than in ReShade), and the
-  shaders listed before one of them, to keep the list's order; with *Interface without shaders* off, a shader that
-  reads the depth only as an extra (`Looks::DepthOptional`: SMAA, Deband, prod80's colour shaders, Clarity) is not one
-  of them (4.3.2: a Deband listed last pulled the whole look under the UI), and the rest run at the end of the frame from
+- Post-scene order 45 (after Picture) or 35 (before). Run points (`WhereOf` in `patches/looks_patch.cpp`): with
+  *Interface without shaders* off, every shader at the end of the frame in the list's order, as ReShade runs a preset at
+  Present; a depth shader takes the shared scene depth there once the frame's scene boundary has passed (4.3.3: before,
+  depth shaders and the ones listed before them ran at the scene boundary, so a Deband or SMAA in the preset kept the
+  whole look off the interface and off the main menu and load screens). With it on, shaders that read depth run at the
+  scene boundary, under the game's colour curve like the World run (4.0.4: before, MXAO's shade came out about half as
+  strong in mid and bright tones and SMAA found fewer dark edges than in ReShade), with the shaders listed before one of
+  them, to keep the list's order. The end of the frame runs from
   `endSceneBeforeOverlay` on the back buffer; with it on (`World`), right after the boundary's own draw when that draw
   is the game's bloom (a full-screen two-triangle strip), before the next back-buffer draw (the UI) or the first copy
   of the game's colour pass, else at the boundary.
