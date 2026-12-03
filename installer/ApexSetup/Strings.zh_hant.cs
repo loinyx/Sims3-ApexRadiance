@@ -2220,7 +2220,7 @@ public static partial class Strings
         ["For a lamp or a room that stays lit wrong. Click Save: it keeps every lamp and room around you."] = "用於一直照明不對的燈或房間。點選「儲存」：會保留你周圍的所有燈和房間。",
         ["For one object or surface that looks wrong, such as a dark wall or a strange texture. Click Point, then click it in the game."] = "用於看起來不對的某個物件或表面，例如偏暗的牆面或奇怪的材質。點選「指向」，然後在遊戲中點選它。",
         ["Capture the problem"] = "擷取問題",
-        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. These captures need Night Lights on; their keys are in the menu's Settings › Shortcuts."] = "你擷取的所有內容都會和記錄檔及你的設定一起放進同一份報告。在遊戲中點擊「傳送報告」會在這裡開啟它，隨時可以傳送。這些擷取需要開啟夜間燈光；它們的按鍵在選單的 設定 › 快速鍵 中。",
+        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. Their keys are in the menu's Settings › Shortcuts."] = "你擷取的所有內容都會和記錄檔及你的設定一起放進同一份報告。在遊戲中點擊「傳送報告」會在這裡開啟它，隨時可以傳送。它們的按鍵在選單的 設定 › 快速鍵 中。",
         ["Log and settings"] = "記錄檔和設定",
         ["Record"] = "錄製",
         ["Point"] = "指向",

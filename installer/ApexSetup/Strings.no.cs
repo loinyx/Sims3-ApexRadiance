@@ -2248,7 +2248,7 @@ public static partial class Strings
         ["For a lamp or a room that stays lit wrong. Click Save: it keeps every lamp and room around you."] = "For en lampe eller et rom som forblir feil opplyst. Klikk på Lagre: det tar vare på alle lamper og rom rundt deg.",
         ["For one object or surface that looks wrong, such as a dark wall or a strange texture. Click Point, then click it in the game."] = "For én gjenstand eller overflate som ser feil ut, som en mørk vegg eller en rar tekstur. Klikk på Pek, og klikk deretter på den i spillet.",
         ["Capture the problem"] = "Ta opp problemet",
-        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. These captures need Night Lights on; their keys are in the menu's Settings › Shortcuts."] = "Alt du tar opp havner i én rapport, sammen med loggen og innstillingene dine. Send rapport i spillet åpner den her, klar til å sendes. Disse opptakene krever at Nattlys er på; tastene deres står i menyen under Innstillinger › Snarveier.",
+        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. Their keys are in the menu's Settings › Shortcuts."] = "Alt du tar opp havner i én rapport, sammen med loggen og innstillingene dine. Send rapport i spillet åpner den her, klar til å sendes. Tastene deres står i menyen under Innstillinger › Snarveier.",
         ["Log and settings"] = "Logg og innstillinger",
         ["Record"] = "Ta opp",
         ["Point"] = "Pek",

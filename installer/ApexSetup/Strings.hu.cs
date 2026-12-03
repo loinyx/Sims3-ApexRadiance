@@ -2254,7 +2254,7 @@ public static partial class Strings
         ["For a lamp or a room that stays lit wrong. Click Save: it keeps every lamp and room around you."] = "Tartósan hibás fényű lámpához vagy szobához. Kattints a Mentés gombra: megőrzi a körülötted lévő összes lámpát és szobát.",
         ["For one object or surface that looks wrong, such as a dark wall or a strange texture. Click Point, then click it in the game."] = "Egy hibásnak látszó tárgyhoz vagy felülethez, például sötét falhoz vagy furcsa textúrához. Kattints a Mutatás gombra, majd kattints rá a játékban.",
         ["Capture the problem"] = "Hiba rögzítése",
-        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. These captures need Night Lights on; their keys are in the menu's Settings › Shortcuts."] = "Minden, amit rögzítesz, egy jelentésbe kerül a naplóval és a beállításaiddal együtt. A játékban a Jelentés küldése itt nyitja meg, küldésre készen. Ezekhez a felvételekhez be kell kapcsolni az Éjszakai fényeket; a billentyűik a menüben, a Beállítások › Gyorsbillentyűk alatt vannak.",
+        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. Their keys are in the menu's Settings › Shortcuts."] = "Minden, amit rögzítesz, egy jelentésbe kerül a naplóval és a beállításaiddal együtt. A játékban a Jelentés küldése itt nyitja meg, küldésre készen. A billentyűik a menüben, a Beállítások › Gyorsbillentyűk alatt vannak.",
         ["Log and settings"] = "Napló és beállítások",
         ["Record"] = "Rögzítés",
         ["Point"] = "Mutatás",

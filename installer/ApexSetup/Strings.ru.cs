@@ -2240,7 +2240,7 @@ public static partial class Strings
         ["For a lamp or a room that stays lit wrong. Click Save: it keeps every lamp and room around you."] = "Для лампы или комнаты, которая остаётся освещена неправильно. Нажмите «Сохранить»: сохранятся все лампы и комнаты вокруг вас.",
         ["For one object or surface that looks wrong, such as a dark wall or a strange texture. Click Point, then click it in the game."] = "Для одного объекта или поверхности, которые выглядят неправильно, например тёмной стены или странной текстуры. Нажмите «Указать», затем щёлкните по нему в игре.",
         ["Capture the problem"] = "Захватите проблему",
-        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. These captures need Night Lights on; their keys are in the menu's Settings › Shortcuts."] = "Всё, что вы захватываете, попадает в один отчёт вместе с журналом и вашими настройками. Кнопка «Отправить отчёт» в игре открывает его здесь, готовым к отправке. Для этих захватов должна быть включена функция Ночное освещение; их клавиши находятся в меню, в Настройки › Сочетания клавиш.",
+        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. Their keys are in the menu's Settings › Shortcuts."] = "Всё, что вы захватываете, попадает в один отчёт вместе с журналом и вашими настройками. Кнопка «Отправить отчёт» в игре открывает его здесь, готовым к отправке. Их клавиши находятся в меню, в Настройки › Сочетания клавиш.",
         ["Log and settings"] = "Журнал и настройки",
         ["Record"] = "Записать",
         ["Point"] = "Указать",

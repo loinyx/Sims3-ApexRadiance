@@ -2245,7 +2245,7 @@ public static partial class Strings
         ["For a lamp or a room that stays lit wrong. Click Save: it keeps every lamp and room around you."] = "Pro lampu nebo místnost, která zůstává špatně osvětlená. Klikni na Uložit: uloží všechny lampy a místnosti kolem tebe.",
         ["For one object or surface that looks wrong, such as a dark wall or a strange texture. Click Point, then click it in the game."] = "Pro jeden objekt nebo povrch, který vypadá špatně, třeba tmavou zeď nebo divnou texturu. Klikni na Ukázat a pak na něj klikni ve hře.",
         ["Capture the problem"] = "Zaznamenat problém",
-        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. These captures need Night Lights on; their keys are in the menu's Settings › Shortcuts."] = "Vše, co zaznamenáte, jde do jednoho hlášení spolu s logem a vaším nastavením. Odeslat hlášení ve hře ho otevře tady, připravené k odeslání. Tyto záznamy potřebují zapnuté Noční osvětlení; jejich klávesy jsou v nabídce v Nastavení › Zkratky.",
+        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. Their keys are in the menu's Settings › Shortcuts."] = "Vše, co zaznamenáte, jde do jednoho hlášení spolu s logem a vaším nastavením. Odeslat hlášení ve hře ho otevře tady, připravené k odeslání. Jejich klávesy jsou v nabídce v Nastavení › Zkratky.",
         ["Log and settings"] = "Log a nastavení",
         ["Record"] = "Nahrát",
         ["Point"] = "Ukázat",

@@ -334,7 +334,7 @@ public sealed partial class MainWindow
                     ("film", T("Recording"), T("For something that goes wrong while you play: flicker, stutters, lights or effects that jump. Click Record and make it happen; it stops by itself after a minute. It is not a video.")),
                     ("sun", T("Lighting snapshot"), T("For a lamp or a room that stays lit wrong. Click Save: it keeps every lamp and room around you.")),
                     ("lightbulb", T("Light capture"), T("For one object or surface that looks wrong, such as a dark wall or a strange texture. Click Point, then click it in the game."))));
-                body.Children.Add(Line(T("Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. These captures need Night Lights on; their keys are in the menu's Settings › Shortcuts.")));
+                body.Children.Add(Line(T("Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. Their keys are in the menu's Settings › Shortcuts.")));
             }
             else if (page == 2)
             {

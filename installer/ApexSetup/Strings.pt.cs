@@ -2267,7 +2267,7 @@ public static partial class Strings
         ["For a lamp or a room that stays lit wrong. Click Save: it keeps every lamp and room around you."] = "Para uma lâmpada ou um cômodo que continua com a luz errada. Clique em Salvar: guarda todas as lâmpadas e cômodos ao seu redor.",
         ["For one object or surface that looks wrong, such as a dark wall or a strange texture. Click Point, then click it in the game."] = "Para um objeto ou superfície que parece errado, como uma parede escura ou uma textura estranha. Clique em Apontar e depois clique nele no jogo.",
         ["Capture the problem"] = "Capturar o problema",
-        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. These captures need Night Lights on; their keys are in the menu's Settings › Shortcuts."] = "Tudo o que você captura vai para um só relatório, com o log e as suas configurações. Enviar relatório no jogo abre ele aqui, pronto para enviar. Essas capturas precisam de Luzes noturnas ligado; as teclas delas ficam no menu, em Configurações › Atalhos.",
+        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. Their keys are in the menu's Settings › Shortcuts."] = "Tudo o que você captura vai para um só relatório, com o log e as suas configurações. Enviar relatório no jogo abre ele aqui, pronto para enviar. As teclas delas ficam no menu, em Configurações › Atalhos.",
         ["Log and settings"] = "Log e configurações",
         ["Record"] = "Gravar",
         ["Point"] = "Apontar",

@@ -2244,7 +2244,7 @@ public static partial class Strings
         ["For a lamp or a room that stays lit wrong. Click Save: it keeps every lamp and room around you."] = "照明がおかしいままのランプや部屋に。「保存」をクリックすると、周りのすべてのランプと部屋が保存されます。",
         ["For one object or surface that looks wrong, such as a dark wall or a strange texture. Click Point, then click it in the game."] = "おかしく見える1つのオブジェクトや面に。暗い壁や変なテクスチャなど。「指す」をクリックし、ゲーム内でそれをクリックします。",
         ["Capture the problem"] = "問題をキャプチャ",
-        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. These captures need Night Lights on; their keys are in the menu's Settings › Shortcuts."] = "キャプチャしたものはすべて、ログと設定と一緒に 1 つのレポートに入ります。ゲームの「レポートを送信」でここに開き、そのまま送信できます。これらのキャプチャにはナイトライトをオンにする必要があります。キーはメニューの 設定 › ショートカット にあります。",
+        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. Their keys are in the menu's Settings › Shortcuts."] = "キャプチャしたものはすべて、ログと設定と一緒に 1 つのレポートに入ります。ゲームの「レポートを送信」でここに開き、そのまま送信できます。キーはメニューの 設定 › ショートカット にあります。",
         ["Log and settings"] = "ログと設定",
         ["Record"] = "記録",
         ["Point"] = "指す",

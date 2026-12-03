@@ -2241,7 +2241,7 @@ public static partial class Strings
         ["For a lamp or a room that stays lit wrong. Click Save: it keeps every lamp and room around you."] = "Voor een lamp of kamer die verkeerd verlicht blijft. Klik op Opslaan: alle lampen en kamers om je heen worden bewaard.",
         ["For one object or surface that looks wrong, such as a dark wall or a strange texture. Click Point, then click it in the game."] = "Voor één object of oppervlak dat er verkeerd uitziet, zoals een donkere muur of een vreemde textuur. Klik op Aanwijzen en klik het daarna aan in het spel.",
         ["Capture the problem"] = "Het probleem vastleggen",
-        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. These captures need Night Lights on; their keys are in the menu's Settings › Shortcuts."] = "Alles wat je vastlegt komt in één rapport, met het logboek en je instellingen. Rapport verzenden in het spel opent het hier, klaar om te verzenden. Deze opnames werken alleen als Nachtverlichting aan staat; hun toetsen staan in het menu onder Instellingen › Sneltoetsen.",
+        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. Their keys are in the menu's Settings › Shortcuts."] = "Alles wat je vastlegt komt in één rapport, met het logboek en je instellingen. Rapport verzenden in het spel opent het hier, klaar om te verzenden. Hun toetsen staan in het menu onder Instellingen › Sneltoetsen.",
         ["Log and settings"] = "Logboek en instellingen",
         ["Record"] = "Opnemen",
         ["Point"] = "Aanwijzen",

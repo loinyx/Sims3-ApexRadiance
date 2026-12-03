@@ -2220,7 +2220,7 @@ public static partial class Strings
         ["For a lamp or a room that stays lit wrong. Click Save: it keeps every lamp and room around you."] = "สำหรับโคมไฟหรือห้องที่แสงผิดอยู่ตลอด คลิก บันทึก เพื่อเก็บโคมไฟและห้องทั้งหมดรอบตัวคุณ",
         ["For one object or surface that looks wrong, such as a dark wall or a strange texture. Click Point, then click it in the game."] = "สำหรับวัตถุหรือพื้นผิวชิ้นหนึ่งที่ดูผิดปกติ เช่น ผนังที่มืดหรือเท็กซ์เจอร์แปลก ๆ คลิก ชี้ แล้วคลิกที่สิ่งนั้นในเกม",
         ["Capture the problem"] = "แคปเจอร์ปัญหา",
-        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. These captures need Night Lights on; their keys are in the menu's Settings › Shortcuts."] = "ทุกอย่างที่คุณแคปเจอร์จะรวมอยู่ในรายงานเดียว พร้อมล็อกและการตั้งค่าของคุณ ส่งรายงานในเกมจะเปิดรายงานที่นี่ พร้อมส่ง แคปเจอร์เหล่านี้ต้องเปิดไฟกลางคืน ปุ่มของมันอยู่ในเมนูที่ การตั้งค่า › ปุ่มลัด",
+        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. Their keys are in the menu's Settings › Shortcuts."] = "ทุกอย่างที่คุณแคปเจอร์จะรวมอยู่ในรายงานเดียว พร้อมล็อกและการตั้งค่าของคุณ ส่งรายงานในเกมจะเปิดรายงานที่นี่ พร้อมส่ง ปุ่มของมันอยู่ในเมนูที่ การตั้งค่า › ปุ่มลัด",
         ["Log and settings"] = "ล็อกและการตั้งค่า",
         ["Record"] = "บันทึก",
         ["Point"] = "ชี้",

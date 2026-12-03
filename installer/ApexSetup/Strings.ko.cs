@@ -2242,7 +2242,7 @@ public static partial class Strings
         ["For a lamp or a room that stays lit wrong. Click Save: it keeps every lamp and room around you."] = "계속 조명이 이상한 램프나 방에 사용해요. 저장을 클릭하면 주변의 모든 램프와 방을 저장해요.",
         ["For one object or surface that looks wrong, such as a dark wall or a strange texture. Click Point, then click it in the game."] = "이상해 보이는 물체나 표면 하나에 사용해요. 어두운 벽이나 이상한 텍스처 등. 가리키기를 클릭한 다음 게임에서 그것을 클릭하세요.",
         ["Capture the problem"] = "문제 캡처",
-        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. These captures need Night Lights on; their keys are in the menu's Settings › Shortcuts."] = "캡처한 모든 것은 로그와 설정과 함께 하나의 보고서에 들어가요. 게임에서 보고서 보내기를 누르면 여기서 열리고 바로 보낼 수 있어요. 이 캡처들은 야간 조명이 켜져 있어야 해요. 키는 메뉴의 설정 › 단축키에 있어요.",
+        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. Their keys are in the menu's Settings › Shortcuts."] = "캡처한 모든 것은 로그와 설정과 함께 하나의 보고서에 들어가요. 게임에서 보고서 보내기를 누르면 여기서 열리고 바로 보낼 수 있어요. 키는 메뉴의 설정 › 단축키에 있어요.",
         ["Log and settings"] = "로그와 설정",
         ["Record"] = "녹화",
         ["Point"] = "가리키기",

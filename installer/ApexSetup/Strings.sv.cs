@@ -2250,7 +2250,7 @@ public static partial class Strings
         ["For a lamp or a room that stays lit wrong. Click Save: it keeps every lamp and room around you."] = "För en lampa eller ett rum som förblir fel belyst. Klicka på Spara: det behåller alla lampor och rum runt dig.",
         ["For one object or surface that looks wrong, such as a dark wall or a strange texture. Click Point, then click it in the game."] = "För ett objekt eller en yta som ser fel ut, till exempel en mörk vägg eller en konstig textur. Klicka på Peka och klicka sedan på det i spelet.",
         ["Capture the problem"] = "Spela in problemet",
-        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. These captures need Night Lights on; their keys are in the menu's Settings › Shortcuts."] = "Allt du spelar in hamnar i en rapport, tillsammans med loggen och dina inställningar. Skicka rapport i spelet öppnar den här, klar att skicka. De här inspelningarna kräver att Nattbelysning är på; deras tangenter finns i menyn under Inställningar › Kortkommandon.",
+        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. Their keys are in the menu's Settings › Shortcuts."] = "Allt du spelar in hamnar i en rapport, tillsammans med loggen och dina inställningar. Skicka rapport i spelet öppnar den här, klar att skicka. Deras tangenter finns i menyn under Inställningar › Kortkommandon.",
         ["Log and settings"] = "Logg och inställningar",
         ["Record"] = "Spela in",
         ["Point"] = "Peka",

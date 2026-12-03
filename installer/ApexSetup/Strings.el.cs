@@ -2253,7 +2253,7 @@ public static partial class Strings
         ["For a lamp or a room that stays lit wrong. Click Save: it keeps every lamp and room around you."] = "Για λάμπα ή δωμάτιο που μένει με λάθος φωτισμό. Κάνε κλικ στην Αποθήκευση: κρατά όλες τις λάμπες και τα δωμάτια γύρω σου.",
         ["For one object or surface that looks wrong, such as a dark wall or a strange texture. Click Point, then click it in the game."] = "Για ένα αντικείμενο ή επιφάνεια που φαίνεται λάθος, όπως ένας σκοτεινός τοίχος ή μια περίεργη υφή. Κάνε κλικ στη Στόχευση και μετά κάνε κλικ πάνω του στο παιχνίδι.",
         ["Capture the problem"] = "Κατέγραψε το πρόβλημα",
-        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. These captures need Night Lights on; their keys are in the menu's Settings › Shortcuts."] = "Ό,τι καταγράφεις μπαίνει σε μία αναφορά, μαζί με το αρχείο καταγραφής και τις ρυθμίσεις σου. Η Αποστολή αναφοράς στο παιχνίδι την ανοίγει εδώ, έτοιμη για αποστολή. Αυτές οι καταγραφές χρειάζονται τα Νυχτερινά Φώτα ενεργά· τα πλήκτρα τους είναι στο μενού, στις Ρυθμίσεις › Συντομεύσεις.",
+        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. Their keys are in the menu's Settings › Shortcuts."] = "Ό,τι καταγράφεις μπαίνει σε μία αναφορά, μαζί με το αρχείο καταγραφής και τις ρυθμίσεις σου. Η Αποστολή αναφοράς στο παιχνίδι την ανοίγει εδώ, έτοιμη για αποστολή. Τα πλήκτρα τους είναι στο μενού, στις Ρυθμίσεις › Συντομεύσεις.",
         ["Log and settings"] = "Αρχείο καταγραφής και ρυθμίσεις",
         ["Record"] = "Εγγραφή",
         ["Point"] = "Στόχευση",

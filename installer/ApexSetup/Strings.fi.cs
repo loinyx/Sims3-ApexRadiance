@@ -2242,7 +2242,7 @@ public static partial class Strings
         ["For a lamp or a room that stays lit wrong. Click Save: it keeps every lamp and room around you."] = "Lampulle tai huoneelle, joka pysyy väärin valaistuna. Napsauta Tallenna: se tallentaa kaikki ympärilläsi olevat lamput ja huoneet.",
         ["For one object or surface that looks wrong, such as a dark wall or a strange texture. Click Point, then click it in the game."] = "Yhdelle esineelle tai pinnalle, joka näyttää väärältä, kuten tumma seinä tai outo tekstuuri. Napsauta Osoita ja napsauta sitten sitä pelissä.",
         ["Capture the problem"] = "Tallenna ongelma",
-        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. These captures need Night Lights on; their keys are in the menu's Settings › Shortcuts."] = "Kaikki tallentamasi menee yhteen raporttiin lokin ja asetustesi kanssa. Pelin Lähetä raportti avaa sen täällä valmiina lähetettäväksi. Nämä tallenteet vaativat, että Yövalot on päällä; niiden näppäimet ovat valikossa kohdassa Asetukset › Pikanäppäimet.",
+        ["Everything you capture goes into one report, with the log and your settings. Send report in the game opens it here, ready to send. Their keys are in the menu's Settings › Shortcuts."] = "Kaikki tallentamasi menee yhteen raporttiin lokin ja asetustesi kanssa. Pelin Lähetä raportti avaa sen täällä valmiina lähetettäväksi. Niiden näppäimet ovat valikossa kohdassa Asetukset › Pikanäppäimet.",
         ["Log and settings"] = "Loki ja asetukset",
         ["Record"] = "Nauhoita",
         ["Point"] = "Osoita",
