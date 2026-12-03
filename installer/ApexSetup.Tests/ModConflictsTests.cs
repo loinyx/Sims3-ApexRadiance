@@ -316,6 +316,19 @@ static class ModConflictsTests
             check(ag is not null && ag.Parties.All(p => p.Calls[0] == "listens kSimDied x1"), "mod conflicts: AddListener(kSimDied) counts in aging, by the game's event name");
             check(Kind(r2, "core mod").Count == 0 && r2.Info.Any(i => i.Text.StartsWith("duplicate copy: 1 identical")), "mod conflicts: the game's own build is no core mod; identical copies are INFO");
 
+            // the scripts kept between scans: the same report as reading them, after a mod moves and with another game build
+            var kept = new ModConflicts.ScriptCache();
+            string Both(bool keep) => ModConflicts.Render(ModConflicts.Scan(new() { Roots = { mods }, Rules = rules, AsmDir = Path.Combine(tmp, "asm"), Scripts = keep ? kept : null }));
+            var first = Both(true) == Both(false) && Both(true) == Both(false);
+            var moved = Path.Combine(packages, "sub", "b_route.package");
+            File.Move(Path.Combine(packages, "b_route.package"), moved);
+            var afterMove = Both(true) == Both(false);
+            File.Move(moved, Path.Combine(packages, "b_route.package"));
+            var ownBuild = Both(true);
+            File.Delete(Path.Combine(tmp, "asm", "Sims3GameplaySystems.dll"));
+            var otherGame = Both(true) == Both(false) && Both(true) != ownBuild;
+            check(first && afterMove && otherGame, "mod conflicts: scripts kept between scans give the same report, after a move and with another game build");
+
             // two mods blanking the same video with their own small placeholders: the same fix twice, no conflict; a real
             // resource in one of them still is one
             var blanks = Path.Combine(tmp, "Blanks");
