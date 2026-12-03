@@ -455,12 +455,18 @@ the copy gets a numbered name, which the look then does not use); names with a f
 - Downloaded packs compile for the picture's size like the player's files. The check cache knows only a file's own
   size and time: a pack's changed `.fxh` alone shows in "<x> of <y> run here" after *Check again*.
 - *Reset all settings* resets the switch, Strength, Interface without shaders and Order; the chosen look and its edits stay.
+- With *Interface without shaders* on, the look starts with the world: the main menu and the load screens stay as the
+  game draws them. With it off, a frame with no scene drawn over the last picture without a Clear (Edit Town's load,
+  some menus under the RTX Remix bridge) is not shaded again, so those can show without the look.
 
 ## Technical reference
 
 - Post-scene order 45 (after Picture) or 35 (before). Run points (`WhereOf` in `patches/looks_patch.cpp`): shaders
   that read depth at the scene boundary, under the game's colour curve like the World run (4.0.4: before, MXAO's shade
-  came out about half as strong in mid and bright tones and SMAA found fewer dark edges than in ReShade); with *Interface without shaders* off, the rest at the end of the frame from
+  came out about half as strong in mid and bright tones and SMAA found fewer dark edges than in ReShade), and the
+  shaders listed before one of them, to keep the list's order; with *Interface without shaders* off, a shader that
+  reads the depth only as an extra (`Looks::DepthOptional`: SMAA, Deband, prod80's colour shaders, Clarity) is not one
+  of them (4.3.2: a Deband listed last pulled the whole look under the UI), and the rest run at the end of the frame from
   `endSceneBeforeOverlay` on the back buffer; with it on (`World`), right after the boundary's own draw when that draw
   is the game's bloom (a full-screen two-triangle strip), before the next back-buffer draw (the UI) or the first copy
   of the game's colour pass, else at the boundary.

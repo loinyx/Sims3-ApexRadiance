@@ -538,7 +538,13 @@ void PartWhy(std::string_view s) // appended in place: no allocation once the li
 enum Where { kBoundary = 0, kWorld = 1, kEndOfFrame = 2 };
 int WhereOf(size_t i)
 {
-    auto depthAt = [](size_t j) { return Runnable(j) && Looks::Shader(g.order[j].shader).needsDepth; };
+    // (with "World and menus", a shader that reads the depth only as an extra runs at the end of the frame like the rest:
+    // a Deband listed last pulled the whole look under the UI, so the UI option seemed to do nothing)
+    auto depthAt = [](size_t j) {
+        if (!Runnable(j)) return false;
+        const LooksShader& d = Looks::Shader(g.order[j].shader);
+        return d.needsDepth && !(g.onUi && Looks::DepthOptional(d));
+    };
     if (depthAt(i)) return kBoundary;
     // a shader listed before a depth shader runs before it, as in ReShade (the list's order): at the boundary too, else the
     // depth shader ran first (a tonemap listed before MXAO shaded MXAO's result instead of the other way round)
