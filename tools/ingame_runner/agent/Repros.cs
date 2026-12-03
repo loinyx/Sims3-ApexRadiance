@@ -327,6 +327,23 @@ namespace ApexTestAgent
                 else RunAsync("set_mode live", delegate { GameStates.TransitionToLiveMode(); });
                 return r;
             }
+            // editlot: from Edit Town, Build Mode on the active household's lot as Edit Town's build tool does
+            // (EditTownBuildTool.BuildOnLot -> IEditTownModel.BuildOnLot); edittown from that Build Mode goes back
+            if (mode == "editlot")
+            {
+                if (!from.StartsWith("EditTownState")) throw new AgentException("not in Edit Town (state " + from + ")");
+                Lot lot = Household.ActiveHousehold == null ? null : Household.ActiveHousehold.LotHome;
+                if (lot == null) throw new AgentException("no home lot for the active household");
+                ulong id = lot.LotId;
+                RunAsync("set_mode editlot", delegate { Sims3.Gameplay.UI.Responder.Instance.EditTownModel.BuildOnLot(id); });
+                r["lot"] = lot.Name;
+                return r;
+            }
+            if (mode == "edittown" && from.StartsWith("BuildModeState"))
+            {
+                RunAsync("set_mode edittown (from Build)", delegate { GameStates.TransitionToEditTown(); });
+                return r;
+            }
             RequireLive();
             Household hh = Household.ActiveHousehold;
             Lot home = hh == null ? null : hh.LotHome;
@@ -355,7 +372,7 @@ namespace ApexTestAgent
                         GameStates.TransitionToCASMode();
                     });
                     break;
-                default: throw new AgentException("mode must be build, buy, cas, edittown or live");
+                default: throw new AgentException("mode must be build, buy, cas, edittown, editlot or live");
             }
             return r;
         }

@@ -17,7 +17,7 @@ $script:DefaultFailPatterns = @(
 )
 
 # The mode step's targets and the in-world sub state each one waits for (agent set_mode).
-$script:ModeStates = [ordered]@{ build = 'BuildModeState'; buy = 'BuyModeState'; cas = 'CASFullModeState'; edittown = 'EditTownState'; live = 'LiveModeState' }
+$script:ModeStates = [ordered]@{ build = 'BuildModeState'; buy = 'BuyModeState'; cas = 'CASFullModeState'; edittown = 'EditTownState'; editlot = 'BuildModeState'; live = 'LiveModeState' }
 # A wait's `until` field: the repro command whose status holds the count.
 $script:UntilFields = @{ jumps = 'camera_jumps'; loops = 'camera_jumps'; outfitChanges = 'camera_jumps'; spawned = 'camera_jumps'; rounds = 'vfx_burst'; started = 'vfx_burst' }
 function Get-UntilCommand([string]$Field) {
