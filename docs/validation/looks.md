@@ -40,6 +40,10 @@ The feature is described in [features/looks.md](../features/looks.md). It must:
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2026-12-03 | cca3735e (with a temporary per-frame trace) | In-game runner `looks-edit-modes` (heartthrob, *Interface without shaders* off, ApexTest-Town): Edit Town, Build Mode on the home lot from Edit Town, back, one rotation, Build Mode again, back, live mode | 13,736 frames, every one ended "shaded the whole frame" with the unshaded copy kept; none skipped, none without the look, none shaded twice | RTX Remix bridge, 3840x2160 |
+| 2026-12-03 | cca3735e | In-game runner, heartthrob on a paused day view of ApexTest-Town, *Interface without shaders* off, against ReShade 5.1 (two ReShade launches for the noise) | mean abs diff 4.54 levels and 13.7% of pixels over 8, against 4.63 and 13.8% between two ReShade runs | ReShade d3d9 and Apex, no bridge |
+| 2026-12-03 | cca3735e | In-game runner, the same look recorded at 4 fps | 295 frames, 0 flash frames, steady brightness | RTX Remix bridge |
+| 2026-12-03 | cca3735e | `looks_fx_check --state`; `--run` at 3840x2160 on a 514-file ReShade Shaders folder | 0 problems; 472 of 500 techniques run on Direct3D 9, 468 ran, 4 failed (missing texture files, one refused by the driver) | Direct3D 9 HAL |
 | 2026-11-20 | 0a0a4e25 (release/4.0.13) | In-game runner, Comic.fx in CAS at On Sims' hair 0% | no outline lines inside the hairstyle (before the 1/16 coverage rule: streaks along faint strands) | RTX Remix bridge (#126 build) |
 | 2026-11-20 | release/4.0.12 | `looks_fx_check --run` on SlowSharp (GShade, NiceGuy, gposingway) and Hybred's MicrocontrastReducer | 4 of 4 compile and run; the three that failed with `cannot unroll` take the level-0 last resort | Direct3D 9 HAL |
 | 2026-11-20 | release/4.0.12 | `looks_fx_check` on 199 pack files, 4.0.11 against this branch | every row the same | None |
