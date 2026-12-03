@@ -29,17 +29,19 @@ public static class ModPriority
             return new[] { sub, root }.FirstOrDefault(f => At(Path.Combine(f, m.Name)) is { } p && ok(p));
         }
         // where it could be (its own folder, then each other), with the others that are not below it there going down, never
-        // under the game's own files: the fewest moves
+        // under the game's own files: the fewest other mods moved (the one chosen moves, not the others, when it can), then
+        // the fewest moves, then the lowest folder that is enough
         int P(string folder, ModFile m) => At(Path.Combine(folder, m.Name))!.Value;
-        List<(ModFile, string)>? best = null;
+        List<(ModFile Mod, string)>? best = null;
+        static int Others(List<(ModFile Mod, string)> l, ModFile first) => l.Count(x => !ReferenceEquals(x.Mod, first));
         foreach (var (folder, p) in roots.Select(r => In(first, r, _ => true)).OfType<string>().Select(f => ((string?)f, P(f, first))).Prepend((null, mine)).OrderBy(x => x.Item2))
         {
-            var moves = new List<(ModFile, string)>();
+            var moves = new List<(ModFile Mod, string)>();
             if (folder is not null) { if (p == mine) continue; moves.Add((first, folder)); }
             foreach (var m in others.Where(m => At(Under(m))!.Value >= p))
                 if (roots.Select(r => In(m, r, q => q < p && q >= 0)).OfType<string>().OrderByDescending(f => P(f, m)).FirstOrDefault() is { } down) moves.Add((m, down));
                 else { moves = null; break; }
-            if (moves is not null && (best is null || moves.Count < best.Count)) best = moves;
+            if (moves is not null && (best is null || (Others(moves, first), moves.Count).CompareTo((Others(best, first), best.Count)) < 0)) best = moves;
         }
         return best;
     }

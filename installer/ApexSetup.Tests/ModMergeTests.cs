@@ -861,6 +861,22 @@ static class ModMergeTests
                 check(ok && refused && untouched && Same(wasAll, Snap(docs)),
                     "priority: 40 switches each leave the chosen mod first with both files whole; a stale move changes nothing; every undo restores the start");
             }
+            // a folder above Overrides and one just under Packages (a player's own): the chosen mod goes up, the other is not
+            // pushed down into the lower one
+            {
+                var cfgPath = Path.Combine(mods, "Resource.cfg");
+                var cfgWas = File.ReadAllText(cfgPath);
+                File.WriteAllText(cfgPath, "Priority 1100\nPackedFile Top/*/*.package\nPriority 1000\nPackedFile Overrides/*/*.package\nPriority 500\nPackedFile Packages/*/*.package\nPriority 499\nPackedFile Test/*/*.package\n");
+                Pkg(Path.Combine(mods, @"Overrides\Store\fix.package"), Raw(40, 40, "fix"));
+                Pkg(Path.Combine(mods, @"Packages\River\items.package"), Raw(40, 40, "items"));
+                var up = ModPriority.Moves(docs, M(@"Packages\River\items.package"), [M(@"Overrides\Store\fix.package")]);
+                var back = ModPriority.Moves(docs, M(@"Overrides\Store\fix.package"), [M(@"Packages\River\items.package")]);
+                File.Delete(Path.Combine(mods, @"Overrides\Store\fix.package"));
+                File.Delete(Path.Combine(mods, @"Packages\River\items.package"));
+                File.WriteAllText(cfgPath, cfgWas);
+                check(up is [var only] && only.Mod.Name == "items.package" && only.Folder == @"Top\River" && back is { Count: 0 },
+                    "priority: the chosen mod moves up to a folder that loads first; the other one stays where it is");
+            }
             // the packages' name lists become one with every name
             static byte[] Names(params (ulong Id, string N)[] l)
             {
