@@ -19,6 +19,15 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
+constexpr const char* k433Improved[] = {
+    "Shaders: a shaded interface gets the whole preset, as in ReShade",
+    nullptr};
+
+constexpr const char* k433Fixed[] = {
+    "Shaders: the look stays on in Edit Town, its Processing screen and lot editing",
+    "Shaders: Deband or SMAA in a preset no longer leaves the interface unshaded",
+    nullptr};
+
 constexpr const char* k432Improved[] = {
     "Apex Launcher: Health checks your mods again in a moment after a change, with a progress bar",
     "Crash reports say more about each crash, and the last ten are kept",
@@ -998,6 +1007,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"4.3.3", "2026-12-03", nullptr, k433Improved, k433Fixed, "Shaders: presets look as they do in ReShade, and stay on in Edit Town"},
     {"4.3.2", "2026-12-03", nullptr, k432Improved, k432Fixed, "Apex Launcher 2.5.2: mod priority you can switch back and forth"},
     {"4.3.1", "2026-12-02", k431Added, k431Improved, k431Fixed, "Apex Launcher 2.5.1: a report that fills itself while you play"},
     {"4.3.0", "2026-12-02", k430Added, k430Improved, k430Fixed, "Apex Launcher 2.5.0: report a problem without leaving the launcher"},

@@ -40,6 +40,7 @@ The feature is described in [features/looks.md](../features/looks.md). It must:
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2026-12-03 | 57eb9ac6 (with a temporary per-frame trace) | In-game runner `looks-edit-modes`, the same steps, after the end-of-frame order fix | 16,567 frames, every one "shaded the whole frame" with the copy kept | RTX Remix bridge, 3840x2160 |
 | 2026-12-03 | cca3735e (with a temporary per-frame trace) | In-game runner `looks-edit-modes` (heartthrob, *Interface without shaders* off, ApexTest-Town): Edit Town, Build Mode on the home lot from Edit Town, back, one rotation, Build Mode again, back, live mode | 13,736 frames, every one ended "shaded the whole frame" with the unshaded copy kept; none skipped, none without the look, none shaded twice | RTX Remix bridge, 3840x2160 |
 | 2026-12-03 | cca3735e | In-game runner, heartthrob on a paused day view of ApexTest-Town, *Interface without shaders* off, against ReShade 5.1 (two ReShade launches for the noise) | mean abs diff 4.54 levels and 13.7% of pixels over 8, against 4.63 and 13.8% between two ReShade runs | ReShade d3d9 and Apex, no bridge |
 | 2026-12-03 | cca3735e | In-game runner, the same look recorded at 4 fps | 295 frames, 0 flash frames, steady brightness | RTX Remix bridge |
