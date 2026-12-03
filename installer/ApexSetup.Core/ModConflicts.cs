@@ -853,9 +853,13 @@ public static partial class ModConflicts
 
         // (the game's assemblies decide what an event or a core mod is: another game build reads every script again)
         var readWith = string.Join(",", gameMvid.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => x.Key + "=" + x.Value)) + "|" + eventNames.Count;
+        object? readFor = null; // (the cache's key this scan reads and writes with; another scan may change it meanwhile)
         if (o.Scripts is { } sc)
             lock (sc)
+            {
                 if (sc.For is not (Rules r, string g) || !ReferenceEquals(r, R) || g != readWith) { sc.Seen.Clear(); sc.For = (R, readWith); }
+                readFor = sc.For;
+            }
 
         // an assembly read before is not read again: what it showed is added to this party ("\0" stands for where it is)
         void DoAsm(Party p, byte[] img, string where)
@@ -863,11 +867,15 @@ public static partial class ModConflicts
             if (o.Scripts is not { } cache) { ReadAsm(p, img, where); return; }
             var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(img));
             Party? seen;
-            lock (cache) { cache.Seen.TryGetValue(key, out seen); cache.Used.Add(key); }
+            lock (cache)
+            {
+                seen = null;
+                if (ReferenceEquals(cache.For, readFor)) { cache.Seen.TryGetValue(key, out seen); cache.Used.Add(key); }
+            }
             if (seen is null)
             {
                 ReadAsm(seen = new Party("", "", ""), img, "\0");
-                lock (cache) cache.Seen[key] = seen;
+                lock (cache) if (ReferenceEquals(cache.For, readFor)) cache.Seen[key] = seen; // (not into a cache another game build reset)
             }
             p.Kind.UnionWith(seen.Kind);
             p.Asms.AddRange(seen.Asms);
