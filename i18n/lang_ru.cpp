@@ -183,6 +183,7 @@ const I18n::Pair kPairs[] = {
     {"Shaders is out of beta", "Шейдеры вышли из беты"},
     {"Apex Launcher 2.5.2: mod priority you can switch back and forth", "Apex Launcher 2.5.2: приоритет модов можно менять туда и обратно"},
     {"Apex Launcher: Health checks your mods again in a moment after a change, with a progress bar", "Apex Launcher: Состояние после изменения быстро перепроверяет моды, с индикатором прогресса"},
+    {"Crash reports say more about each crash, and the last ten are kept", "Отчёты о сбоях рассказывают больше о каждом сбое, и сохраняются десять последних"},
     {"Apex Launcher: Give priority moves the mod you chose, not the other one", "Apex Launcher: Дать приоритет перемещает выбранный мод, а не другой"},
     {"Apex Launcher: switching priority quickly no longer leaves two mods in one folder", "Apex Launcher: быстрая смена приоритета больше не оставляет два мода в одной папке"},
     {"Apex Launcher 2.5.1: a report that fills itself while you play", "Apex Launcher 2.5.1: отчёт, который заполняется сам, пока вы играете"},

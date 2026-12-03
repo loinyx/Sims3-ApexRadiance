@@ -183,6 +183,7 @@ const I18n::Pair kPairs[] = {
     {"Shaders is out of beta", "着色器已结束测试版"},
     {"Apex Launcher 2.5.2: mod priority you can switch back and forth", "Apex Launcher 2.5.2：可以来回切换的模组优先级"},
     {"Apex Launcher: Health checks your mods again in a moment after a change, with a progress bar", "Apex Launcher：更改后，健康会很快重新检查你的模组，并显示进度条"},
+    {"Crash reports say more about each crash, and the last ten are kept", "崩溃报告会记录每次崩溃的更多信息，并保留最近十次"},
     {"Apex Launcher: Give priority moves the mod you chose, not the other one", "Apex Launcher：设为优先会移动你选择的模组，而不是另一个"},
     {"Apex Launcher: switching priority quickly no longer leaves two mods in one folder", "Apex Launcher：快速切换优先级不会再让两个模组留在同一文件夹"},
     {"Apex Launcher 2.5.1: a report that fills itself while you play", "Apex Launcher 2.5.1：边玩边自动填写的报告"},

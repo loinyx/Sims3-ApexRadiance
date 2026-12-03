@@ -21,6 +21,7 @@ constexpr const char* k407Improved[] = {
 
 constexpr const char* k432Improved[] = {
     "Apex Launcher: Health checks your mods again in a moment after a change, with a progress bar",
+    "Crash reports say more about each crash, and the last ten are kept",
     nullptr};
 
 constexpr const char* k432Fixed[] = {

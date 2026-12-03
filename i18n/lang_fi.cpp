@@ -183,6 +183,7 @@ const I18n::Pair kPairs[] = {
     {"Shaders is out of beta", "Shaderit eivät ole enää beta"},
     {"Apex Launcher 2.5.2: mod priority you can switch back and forth", "Apex Launcher 2.5.2: modien etusija, jota voit vaihtaa edestakaisin"},
     {"Apex Launcher: Health checks your mods again in a moment after a change, with a progress bar", "Apex Launcher: Kunto tarkistaa modisi uudelleen hetkessä muutoksen jälkeen, edistymispalkin kanssa"},
+    {"Crash reports say more about each crash, and the last ten are kept", "Kaatumisraportit kertovat enemmän jokaisesta kaatumisesta, ja kymmenen viimeisintä säilytetään"},
     {"Apex Launcher: Give priority moves the mod you chose, not the other one", "Apex Launcher: Anna etusija siirtää valitsemasi modin, ei toista"},
     {"Apex Launcher: switching priority quickly no longer leaves two mods in one folder", "Apex Launcher: etusijan nopea vaihtaminen ei enää jätä kahta modia samaan kansioon"},
     {"Apex Launcher 2.5.1: a report that fills itself while you play", "Apex Launcher 2.5.1: raportti, joka täyttyy itsestään pelatessasi"},

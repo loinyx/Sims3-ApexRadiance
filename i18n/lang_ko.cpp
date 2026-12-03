@@ -183,6 +183,7 @@ const I18n::Pair kPairs[] = {
     {"Shaders is out of beta", "셰이더가 베타를 벗어났습니다"},
     {"Apex Launcher 2.5.2: mod priority you can switch back and forth", "Apex Launcher 2.5.2: 몇 번이고 바꿀 수 있는 모드 우선순위"},
     {"Apex Launcher: Health checks your mods again in a moment after a change, with a progress bar", "Apex Launcher: 변경 후 상태가 진행 막대와 함께 모드를 금방 다시 확인합니다"},
+    {"Crash reports say more about each crash, and the last ten are kept", "충돌 보고서가 각 충돌에 대해 더 많은 내용을 담고, 최근 10개를 보관합니다"},
     {"Apex Launcher: Give priority moves the mod you chose, not the other one", "Apex Launcher: 우선 적용이 다른 모드가 아닌 선택한 모드를 옮깁니다"},
     {"Apex Launcher: switching priority quickly no longer leaves two mods in one folder", "Apex Launcher: 우선순위를 빠르게 바꿔도 두 모드가 같은 폴더에 남지 않습니다"},
     {"Apex Launcher 2.5.1: a report that fills itself while you play", "Apex Launcher 2.5.1: 플레이하는 동안 저절로 채워지는 보고서"},

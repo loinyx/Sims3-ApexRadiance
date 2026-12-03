@@ -183,6 +183,7 @@ const I18n::Pair kPairs[] = {
     {"Shaders is out of beta", "Shadery už nejsou v betě"},
     {"Apex Launcher 2.5.2: mod priority you can switch back and forth", "Apex Launcher 2.5.2: přednost modů, kterou můžete měnit tam a zpět"},
     {"Apex Launcher: Health checks your mods again in a moment after a change, with a progress bar", "Apex Launcher: Stav hry po změně znovu zkontroluje vaše mody během chvilky, s ukazatelem průběhu"},
+    {"Crash reports say more about each crash, and the last ten are kept", "Hlášení o pádu říkají o každém pádu víc a ukládá se posledních deset"},
     {"Apex Launcher: Give priority moves the mod you chose, not the other one", "Apex Launcher: Dát přednost přesune mod, který jste vybrali, ne ten druhý"},
     {"Apex Launcher: switching priority quickly no longer leaves two mods in one folder", "Apex Launcher: rychlé přepínání přednosti už nenechá dva mody v jedné složce"},
     {"Apex Launcher 2.5.1: a report that fills itself while you play", "Apex Launcher 2.5.1: hlášení, které se samo vyplní, zatímco hrajete"},
