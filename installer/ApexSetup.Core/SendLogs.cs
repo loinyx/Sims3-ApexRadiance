@@ -14,7 +14,7 @@ public static class SendLogs
     public sealed record Item(string Path, string Name, long Size, DateTime Written);
 
     // only log and ini files by name; saves, packages and the Mods folder are never matched
-    public static List<Item> Collect(string bin, string docs, string launcherLog)
+    public static List<Item> Collect(string bin, string docs, string launcherLog, string? windowsEvents = null)
     {
         var found = new List<Item>();
         void Add(string path, string label)
@@ -40,7 +40,7 @@ public static class SendLogs
         Glob(Scan.ApexDir(docs), "apex", "*.txt", "*.log", "*.toml");
         // the last sessions' logs and crash reports, each named after its session (apex_log.cpp, crash_report.cpp)
         Newest(Path.Combine(Scan.ApexDir(docs), "Logs"), "apex/Logs", 3);
-        Newest(Path.Combine(Scan.ApexDir(docs), "Crashes"), "apex/Crashes", 3);
+        Newest(Path.Combine(Scan.ApexDir(docs), "Crashes"), "apex/Crashes", 5);
         Add(Scan.SetterFile(docs), "s3ss");
         // Sims 3 Modernization, Apex Radiance, S3SS and the bridge (Game\Bin)
         Glob(bin, "modernization", "ts3native*.log", "ts3native*.ini", "ts3fixes*.log");
@@ -57,7 +57,27 @@ public static class SendLogs
         Glob(Path.Combine(docs, "S3SS"), "s3ss", "*.txt", "*.toml");
         Add(launcherLog, "launcher");
         Add(Path.ChangeExtension(launcherLog, ".1.log"), "launcher");
+        if (windowsEvents is not null) Add(windowsEvents, "windows");
         return found.GroupBy(i => i.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).OrderByDescending(i => i.Written).ToList();
+    }
+
+    // Windows' own record of the game's crashes and freezes and of the graphics driver's faults (CrashEvidence.Windows), as a
+    // text file in dir: Apex Radiance writes its report only when it is loaded and its filter gets the crash, Windows records
+    // each one, with the module and the offset it stopped at. Null when there is none or the file cannot be written.
+    public static string? WriteWindowsEvents(string dir, IReadOnlyList<CrashEvidence.WinEvent> events)
+    {
+        if (events.Count == 0) return null;
+        var text = new StringBuilder("Windows event log, the last 30 days: the game's crashes and freezes, and the graphics driver's faults\r\n");
+        foreach (var e in events.OrderByDescending(e => e.When))
+            text.Append($"{e.When:yyyy-MM-dd HH:mm:ss}  {e.Kind,-5}  {e.Detail}{(e.Module.Length > 0 ? "  module " + e.Module : "")}{(e.Offset.Length > 0 ? "  offset " + e.Offset : "")}\r\n");
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, "windows-events.txt");
+            File.WriteAllText(path, text.ToString());
+            return path;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); return null; }
     }
 
     // newest first until the cap; the rest is named in the manifest

@@ -437,7 +437,9 @@ public sealed partial class MainWindow
     {
         if (_game is not { } g) return;
         var (docs, bin) = (Docs, g.Bin);
-        var (items, captures) = await Task.Run(() => (SendLogs.Collect(bin, docs, App.LogPath), GameCaptures.List(docs)));
+        // (with Windows' record of the game's crashes of the last 30 days: the ones Apex Radiance wrote no report for are there too)
+        var (items, captures) = await Task.Run(() => (SendLogs.Collect(bin, docs, App.LogPath, SendLogs.WriteWindowsEvents(Paths.Data, CrashEvidence.Windows(DateTime.Now.AddDays(-30)))),
+            GameCaptures.List(docs)));
         var crash = SendLogs.RecentCrash(items, DateTime.Now);
         var session = RelaySessionStore.Load();
         // (the newest captures of the last 3 days, up to 3 and 16 MB, start ticked)

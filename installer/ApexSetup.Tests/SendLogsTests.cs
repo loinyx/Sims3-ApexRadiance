@@ -21,6 +21,26 @@ static class SendLogsTests
         ContractTests(check);
         ReportsTests(check);
         SessionTests(check);
+        WindowsEventsTests(check);
+    }
+
+    // Windows' record of the game's crashes goes into the report as a text file, newest first, with module and offset
+    static void WindowsEventsTests(Action<bool, string> check)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "SendLogsTest-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            var t = new DateTime(2026, 12, 2, 23, 59, 26);
+            var path = SendLogs.WriteWindowsEvents(dir, [new(t.AddHours(-8), "crash", "c0000005", "unknown", "0xa5357401"), new(t, "crash", "c0000095", "unknown", "0x95ce3992"),
+                new(t.AddMinutes(-20), "gpu", "nvlddmkm 153")]);
+            var lines = path is null ? [] : File.ReadAllLines(path);
+            check(lines.Length == 4 && lines[1] == "2026-12-02 23:59:26  crash  c0000095  module unknown  offset 0x95ce3992" && lines[2].Contains("gpu    nvlddmkm 153")
+                  && lines[3].EndsWith("offset 0xa5357401"), "send logs: Windows' crash records, newest first, with module and offset: " + string.Join(" | ", lines));
+            check(SendLogs.WriteWindowsEvents(dir, []) is null, "send logs: no crash recorded, no file");
+            var items = SendLogs.Collect(Path.Combine(dir, "Bin"), Path.Combine(dir, "Docs"), Path.Combine(dir, "launcher.log"), path);
+            check(items.Any(i => i.Name == "windows/windows-events.txt"), "send logs: the record goes into the report under windows/");
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
 
     // the session's name: passed to the game, and the logs and crash reports found by it
