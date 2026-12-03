@@ -4,6 +4,7 @@
 #include "hook_guard.h"
 #include "hook_chain.h"
 #include "apex_log.h"
+#include "crash_report.h"
 #include "game_version.h"
 #include <intrin.h>
 #include <algorithm>
@@ -229,6 +230,9 @@ HRESULT __stdcall HookedSetScissorRect(IDirect3DDevice9* dev, const RECT* r) {
 HRESULT __stdcall HookedSetVertexDeclaration(IDirect3DDevice9* dev, IDirect3DVertexDeclaration9* decl) {
     // The game sets the declaration of its vertex format object (TS3W.exe 1.67.2 +0x20EFB0, field +0x14); a freed object there
     // passed 0x200, and the RTX Remix bridge read through it and crashed. No pointer below 64 KB is valid: refused like a bad call.
+    // Any other pointer that is not a live object (freed memory filled with other data, 2026-12-02) is logged for the crash
+    // report, with the game's calls, and goes on as before.
+    if (decl && !CrashReport::PlausibleObject(decl)) CrashReport::NoteBadObject("vertex declaration", decl, 0, _ReturnAddress());
     if (decl && reinterpret_cast<uintptr_t>(decl) < 0x10000) return D3DERR_INVALIDCALL;
     g_fvfLast.store(false, std::memory_order_relaxed);
     if (const auto* tr = D3D9Hooks::CurrentTrace(); tr && tr->setDecl) D3D9Hooks::g_traceCaller = _ReturnAddress(), tr->setDecl(dev, decl);

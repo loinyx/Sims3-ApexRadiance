@@ -58,6 +58,16 @@ public static partial class ModConflicts
         public bool ModFolders { get; init; }               // every first-level folder is one mod (its files are versions of it)
         public List<KnownAsi> KnownAsi { get; init; } = new();
         public HookTable? Hooks { get; init; }              // applied to the edition of the exe in Bin (or Game)
+        public ScriptCache? Scripts { get; init; }          // script assemblies already read, by content: a mod moved is not read again
+    }
+
+    // what each script assembly showed, by its bytes; kept between scans with the same rules and game. Reading the
+    // assemblies is most of a scan, and a new load order or a moved mod changes none of them.
+    public sealed class ScriptCache
+    {
+        internal readonly Dictionary<string, Party> Seen = new();
+        internal readonly HashSet<string> Used = new();
+        internal object? For; // (the rules and game assemblies it was read with)
     }
 
     // ---------- rule table ----------
@@ -658,7 +668,7 @@ public static partial class ModConflicts
     }
 
     // ---------- scan ----------
-    sealed class Party(string name, string file, string mod)
+    internal sealed class Party(string name, string file, string mod)
     {
         public string Name = name, File = file, Mod = mod;
         public readonly HashSet<string> Kind = new();
@@ -841,7 +851,45 @@ public static partial class ModConflicts
             report.Info.Add(new("hook table", $"dated {table.Date}, {table.Source}; " + (edition is null ? "game build not identified, so it is not applied" : $"game build {edition}")));
         static bool OneMod(IEnumerable<Party> ps) => ps.Select(p => p.Mod).Distinct().Count() == 1;
 
+        // (the game's assemblies decide what an event or a core mod is: another game build reads every script again)
+        var readWith = string.Join(",", gameMvid.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => x.Key + "=" + x.Value)) + "|" + eventNames.Count;
+        object? readFor = null; // (the cache's key this scan reads and writes with; another scan may change it meanwhile)
+        if (o.Scripts is { } sc)
+            lock (sc)
+            {
+                if (sc.For is not (Rules r, string g) || !ReferenceEquals(r, R) || g != readWith) { sc.Seen.Clear(); sc.For = (R, readWith); }
+                readFor = sc.For;
+            }
+
+        // an assembly read before is not read again: what it showed is added to this party ("\0" stands for where it is)
         void DoAsm(Party p, byte[] img, string where)
+        {
+            if (o.Scripts is not { } cache) { ReadAsm(p, img, where); return; }
+            var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(img));
+            Party? seen;
+            lock (cache)
+            {
+                seen = null;
+                if (ReferenceEquals(cache.For, readFor)) { cache.Seen.TryGetValue(key, out seen); cache.Used.Add(key); }
+            }
+            if (seen is null)
+            {
+                ReadAsm(seen = new Party("", "", ""), img, "\0");
+                lock (cache) if (ReferenceEquals(cache.For, readFor)) cache.Seen[key] = seen; // (not into a cache another game build reset)
+            }
+            p.Kind.UnionWith(seen.Kind);
+            p.Asms.AddRange(seen.Asms);
+            p.Replaces.AddRange(seen.Replaces);
+            foreach (var (field, mvids) in seen.Singletons) (p.Singletons.TryGetValue(field, out var mv) ? mv : p.Singletons[field] = new()).UnionWith(mvids);
+            foreach (var (area, calls) in seen.Writes)
+            {
+                if (!p.Writes.TryGetValue(area, out var w)) p.Writes[area] = w = new();
+                foreach (var (call, n) in calls) w[call] = w.GetValueOrDefault(call) + n;
+            }
+            p.Unknown.AddRange(seen.Unknown.Select(u => u.StartsWith('\0') ? where + u[1..] : u));
+        }
+
+        void ReadAsm(Party p, byte[] img, string where)
         {
             Md m;
             try { m = ReadMd(img); }
@@ -1162,6 +1210,9 @@ public static partial class ModConflicts
         s["files"] = parties.Count; s["packages"] = recs.Count; s["assemblies"] = parties.Sum(p => p.Asms.Count); s["asi"] = parties.Count(p => p.Kind.Contains("asi"));
         s["gameAssemblies"] = game.Count; s["eventNames"] = eventNames.Count;
         s["conflicts"] = report.Conflicts.Count; s["warnings"] = report.Warnings.Count; s["info"] = report.Info.Count; s["unknown"] = report.Unknown.Count;
+        // (only what this scan read stays: a removed mod's scripts are not kept)
+        if (o.Scripts is { } kept)
+            lock (kept) { foreach (var k in kept.Seen.Keys.Where(k => !kept.Used.Contains(k)).ToList()) kept.Seen.Remove(k); kept.Used.Clear(); }
         return report;
     }
 

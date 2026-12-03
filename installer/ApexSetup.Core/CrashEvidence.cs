@@ -20,8 +20,8 @@ namespace ApexSetup;
 public static class CrashEvidence
 {
     public sealed record Clue(string Source, string Text, string[] Args);
-    // Kind: "crash" (Detail: the exception code), "hang", "gpu" (Detail: provider and event id)
-    public sealed record WinEvent(DateTime When, string Kind, string Detail, string Module = "");
+    // Kind: "crash" (Detail: the exception code; Offset: where in Module), "hang", "gpu" (Detail: provider and event id)
+    public sealed record WinEvent(DateTime When, string Kind, string Detail, string Module = "", string Offset = "");
 
     // ---------- Windows' event log ----------
 
@@ -37,7 +37,7 @@ public static class CrashEvidence
             var provider = (string?)x.Descendants().FirstOrDefault(e => e.Name.LocalName == "Provider")?.Attribute("Name") ?? "";
             list.Add(provider == "Application Hang"
                 ? new(TimeOf(x), "hang", "")
-                : new(TimeOf(x), "crash", data.GetValueOrDefault("ExceptionCode") ?? "", data.GetValueOrDefault("ModuleName") ?? ""));
+                : new(TimeOf(x), "crash", data.GetValueOrDefault("ExceptionCode") ?? "", data.GetValueOrDefault("ModuleName") ?? "", data.GetValueOrDefault("FaultingOffset") ?? ""));
         }
         foreach (var x in Query("System", $"*[System[(Provider[@Name='nvlddmkm'] or Provider[@Name='amdkmdag'] or Provider[@Name='amdwddmg'] or (Provider[@Name='Display'] and EventID=4101)) and TimeCreated[timediff(@SystemTime) <= {ms}]]]"))
         {

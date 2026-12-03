@@ -5,6 +5,7 @@ One page per published version of Apex Radiance (`ApexRadiance.asi`, repository
 GitHub release text in a common layout. Unreleased work is described in the feature pages with the status
 "In development"; it gets a page here only when it is published.
 
+- [4.3.2](4.3.2.md): Apex Launcher 2.5.2: Give priority moves the mod you chose, waits for the check after each change and rechecks in a fraction of a second.
 - [4.3.1](4.3.1.md): Apex Launcher 2.5.1, a Report a problem page with one report that fills itself, an optional video, and a Looks flicker fix.
 - [4.3.0](4.3.0.md): Apex Launcher 2.5.0 sends Report a problem from the launcher, signed in once with Discord or GitHub, and follows each report in Health.
 - [4.2.3](4.2.3.md): Apex Launcher 2.4.2, a merge's details with Add mods in the footer and a list of mods that scrolls.

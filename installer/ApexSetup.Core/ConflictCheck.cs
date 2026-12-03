@@ -74,6 +74,9 @@ public sealed class ConflictCheck : IModCheck
     }
 
     static (string Fp, Task<ConflictResult> Scan)? Running;
+    // (one rules table and the scripts read so far, for every scan in this run: a new priority rescans in a fraction)
+    static readonly ModConflicts.Rules Rules_ = ModConflicts.Rules.Load();
+    static readonly ModConflicts.ScriptCache Scripts = new();
 
     Task<ConflictResult> Start(string fp, Game game, string docs)
     {
@@ -81,7 +84,7 @@ public sealed class ConflictCheck : IModCheck
         var o = new ModConflicts.Options
         {
             Roots = Directory.Exists(Path.Combine(docs, "Mods")) ? [Path.Combine(docs, "Mods")] : [], LoadedOnly = true,
-            Bin = game.Bin, Game = game.Root,
+            Bin = game.Bin, Game = game.Root, Rules = Rules_, Scripts = Scripts,
             Hooks = ModConflicts.HookTable.Load(Offline, Path.Combine(Paths.Data, "hook-table.csv")),
         };
         var scan = Task.Run(() =>
