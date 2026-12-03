@@ -137,6 +137,8 @@ HRESULT __stdcall HookedGetRenderTargetData(IDirect3DDevice9* dev, IDirect3DSurf
 
 HRESULT __stdcall HookedColorFill(IDirect3DDevice9* dev, IDirect3DSurface9* surface, const RECT* rect, D3DCOLOR color) {
     BeforeAccess(dev, surface, nullptr);
+    for (auto& l : g_stretchListeners) // (a fill writes the surface as a copy into it does)
+        if (auto fn = l.load()) fn(dev, nullptr, nullptr, surface, rect, D3DTEXF_NONE);
     if (const auto* tr = D3D9Hooks::CurrentTrace(); tr && tr->copy) tr->copy(dev, "ColorFill", surface, rect);
     return oColorFill(dev, surface, rect, color);
 }
@@ -316,6 +318,7 @@ void AddStretchRectListener(BeforeStretchRect fn) {
 }
 HRESULT RawStretchRect(IDirect3DDevice9* dev, IDirect3DSurface9* src, const RECT* srcRect, IDirect3DSurface9* dst,
                        const RECT* dstRect, D3DTEXTUREFILTERTYPE filter) {
+    BeforeAccess(dev, src, nullptr); // a copy of the back buffer finds the High-precision scene in it
     return oStretchRect ? oStretchRect(dev, src, srcRect, dst, dstRect, filter) : dev->StretchRect(src, srcRect, dst, dstRect, filter);
 }
 void SetDrawUPObserver(DrawUPObserver fn) { g_drawUpObs.store(fn); }

@@ -460,8 +460,9 @@ the copy gets a numbered name, which the look then does not use); names with a f
   game draws them. With it off every frame is shaded, as in ReShade: Looks keeps a copy of the picture under the look
   (one render target the size of the screen) and puts it back before the game draws over the shaded picture without a
   Clear (Edit Town's load and its "Processing" spinner under the RTX Remix bridge), so the look is never shaded over
-  itself; a frame that draws a second scene on the screen is shaded again. If that copy cannot be made (logged once),
-  such a frame is left as the game drew it.
+  itself. The copy goes back only once the frame that shaded it was presented, so Picture's grade, the menu and Apex's
+  grabs at Present keep the look. With a multisampled back buffer, or if the copy cannot be made or put back (logged
+  once), a frame with no scene drawn over the last picture is left as the game drew it.
 
 ## Technical reference
 

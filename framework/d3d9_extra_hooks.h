@@ -32,9 +32,11 @@ void SetStretchRectObserver(StretchRectObserver fn);
 using BeforeStretchRect = void (*)(IDirect3DDevice9* device, IDirect3DSurface9* src, const RECT* srcRect,
                                   IDirect3DSurface9* dst, const RECT* dstRect, D3DTEXTUREFILTERTYPE filter);
 void SetBeforeStretchRect(BeforeStretchRect fn);
-// More listeners before every StretchRect (up to 4, kept for the process; Looks: the back buffer is read or written)
+// More listeners before every StretchRect and ColorFill (src null), up to 4, kept for the process (Looks: the back buffer
+// is read or written)
 void AddStretchRectListener(BeforeStretchRect fn);
-// The real StretchRect, past every listener and substitution (Looks: its copy of the picture under the look)
+// StretchRect past the listeners and observers; reading the back buffer still resolves the High-precision scene into it
+// first (Looks: its copy of the picture under the look)
 HRESULT RawStretchRect(IDirect3DDevice9* device, IDirect3DSurface9* src, const RECT* srcRect, IDirect3DSurface9* dst,
                        const RECT* dstRect, D3DTEXTUREFILTERTYPE filter);
 void SetDrawUPObserver(DrawUPObserver fn);
