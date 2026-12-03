@@ -97,3 +97,24 @@ than Bin found no `dxvk.conf`. Which folder that start used is unverified. Patch
 next to the client. The package's `dxvk.conf` keeps the profile's ids but no longer sets its name: the game finds device
 `0x1080` in `GraphicsCards.sgr` and takes the tier from that entry, so the name only reaches the logs (verified in the
 1.67 script files; in game unverified).
+
+### 2026-12-02: a crash in the bridge that came from a floor's freed draw data
+
+A game under the bridge closed while a lot loaded (4.3.1-dev.15, ts3native 0.36.307 in Bin). The dump showed the bridge
+client's `SetVertexDeclaration` (`d3d9.dll+0x3C960`) reading a usage counter through NULL: the declaration it was
+handed, `0x555495EF`, was not one. The game's level floor object (vtable `0x01062680`) draws a piece with slot 6
+(`0x00A851F0`): its draw owner is `this+0x2E0[index]`, and the callback `0x00A84D00` binds the owner's vertex layout
+(`+0x6C`, through `0x0060EFB0`, which passes `layout+0x14`), vertex buffer (`+0x70`) and index buffer (`+0x78`).
+The owner held float values where its buffer belongs (`+0x70` = `0x3FC00000`), and its layout at `0x06317F00` held
+DXT blocks: both were freed memory used again. Apex Radiance's hook only forwarded the call; a d3d9 runtime given the
+same pointer reads it too.
+
+Draw owners are shared and counted (`[entry+8]` in a map, `0x00A89150` to `0x00A891CA`); the last release destroys
+the owner (`0x00A85DF0`) and marks only the releasing level for a rebuild (`+0x260`, rebuilt by `0x00A8A820`).
+ts3native's `VbOwnerDelay` frees those owners 2000 ms after their destructor and clears `+0x70`, and redirects the one
+call of the alias copy `0x00A89030` (`0x00A89696`). Which level kept the pointer, and for how long, is not
+established: a level not drawn for more than the delay and drawn again would match the dump, but this is unproven.
+Apex's floor hooks (`FloorSetThunk`, `FloorRemoveThunk`) only note the level, and Lot Visibility does not touch floors.
+No fix was made: skipping a bad declaration would leave the same owner's buffer and draw to fail next. Windows logged
+16 game crashes in 14 days on that machine, most jumping to addresses that are not code; whether they share this cause
+is unknown, as only the last one left a dump.
