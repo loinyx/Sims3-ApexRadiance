@@ -34,7 +34,9 @@ conflicts* opens the mod's *Conflicts* tab. Without `Resource.cfg` the page says
 ### Conflicts
 
 `ConflictCheck` scans the packages that are on and the ASI plugins and caches the result in `conflicts.json`, keyed by
-each file's size and time and the rules' version; a scan longer than 60 s finishes in the background. A conflict is:
+each file's size and time and the rules' version; a scan longer than 60 s finishes in the background. What each script
+assembly shows is kept in memory by its bytes (`ModConflicts.ScriptCache`) while the launcher runs, so a scan after a
+mod moves reads none of them again; another game build or rules table reads them all. A conflict is:
 
 - the same resource key in two or more mods with a different meaning;
 - two core mods replacing one game assembly, or one assembly name in different builds;
@@ -54,9 +56,12 @@ marked as likely doing nothing. Conflict ids stay the same across mod versions, 
 ### Give priority
 
 On a mod's *Conflicts* tab, *Give priority* (`ModPriority.Moves`) moves files between folders that `Resource.cfg`
-already reads (for example `Overrides` and `Packages`), with the fewest moves that make the mod win. `Resource.cfg`
-itself is never edited. The moves happen all together or not at all, with Undo. Locked mods, mods that are off and
-packages no line reads cannot be given priority.
+already reads (for example `Overrides` and `Packages`). Of the ways that make the mod win, it takes the one that moves
+the fewest other mods, then the fewest moves, then the lowest folder that is enough: the chosen mod goes up rather than
+the other going down. `Resource.cfg` itself is never edited. The moves happen all together or not at all, with Undo. A
+file that moved since the list was read stops the change. Locked mods, mods that are off and packages no line reads
+cannot be given priority. Health's conflict cards offer the same button; after a change their buttons wait, beside a
+progress bar, until the next check is done.
 
 ## Settings
 

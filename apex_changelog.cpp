@@ -19,6 +19,15 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
+constexpr const char* k432Improved[] = {
+    "Apex Launcher: Health checks your mods again in a moment after a change, with a progress bar",
+    nullptr};
+
+constexpr const char* k432Fixed[] = {
+    "Apex Launcher: Give priority moves the mod you chose, not the other one",
+    "Apex Launcher: switching priority quickly no longer leaves two mods in one folder",
+    nullptr};
+
 constexpr const char* k431Added[] = {
     "Report a problem: each game starts a report that your captures fill on their own",
     "Report a problem: Record a video too adds a video to a recording",
@@ -988,6 +997,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"4.3.2", "2026-12-02", nullptr, k432Improved, k432Fixed, "Apex Launcher 2.5.2: mod priority you can switch back and forth"},
     {"4.3.1", "2026-12-02", k431Added, k431Improved, k431Fixed, "Apex Launcher 2.5.1: a report that fills itself while you play"},
     {"4.3.0", "2026-12-02", k430Added, k430Improved, k430Fixed, "Apex Launcher 2.5.0: report a problem without leaving the launcher"},
     {"4.2.3", "2026-12-01", nullptr, k423Improved, k423Fixed, "Apex Launcher 2.4.2: Add mods in a merge's details, and a list that scrolls to the end"},
