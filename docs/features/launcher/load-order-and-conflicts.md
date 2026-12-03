@@ -56,9 +56,10 @@ marked as likely doing nothing. Conflict ids stay the same across mod versions, 
 ### Give priority
 
 On a mod's *Conflicts* tab, *Give priority* (`ModPriority.Moves`) moves files between folders that `Resource.cfg`
-already reads (for example `Overrides` and `Packages`). Of the ways that make the mod win, it takes the one that moves
-the fewest other mods, then the fewest moves, then the lowest folder that is enough: the chosen mod goes up rather than
-the other going down. `Resource.cfg` itself is never edited. The moves happen all together or not at all, with Undo. A
+already reads (for example `Overrides` and `Packages`), first only among the folders the conflict's mods are in, so
+switching back and forth swaps them there and never walks a mod into a folder another mod has to itself or one kept
+for tests; the other folders only when those cannot do it. Of the ways that make the mod win, it takes the one that
+moves the fewest other mods, then the fewest moves, then the lowest folder that is enough. `Resource.cfg` itself is never edited. The moves happen all together or not at all, with Undo. A
 file that moved since the list was read stops the change. Locked mods, mods that are off and packages no line reads
 cannot be given priority. Health's conflict cards offer the same button; after a change their buttons wait, beside a
 progress bar, until the next check is done.

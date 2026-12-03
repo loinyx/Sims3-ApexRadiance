@@ -861,21 +861,31 @@ static class ModMergeTests
                 check(ok && refused && untouched && Same(wasAll, Snap(docs)),
                     "priority: 40 switches each leave the chosen mod first with both files whole; a stale move changes nothing; every undo restores the start");
             }
-            // a folder above Overrides and one just under Packages (a player's own): the chosen mod goes up, the other is not
-            // pushed down into the lower one
+            // a folder above Overrides (another mod's) and one just under Packages (kept for tests): switching back and forth
+            // swaps the two mods between their own folders, and never walks either into those (2026-12-03, a player's
+            // StoreFixes_All in TinyUIFix)
             {
                 var cfgPath = Path.Combine(mods, "Resource.cfg");
                 var cfgWas = File.ReadAllText(cfgPath);
                 File.WriteAllText(cfgPath, "Priority 1100\nPackedFile Top/*/*.package\nPriority 1000\nPackedFile Overrides/*/*.package\nPriority 500\nPackedFile Packages/*/*.package\nPriority 499\nPackedFile Test/*/*.package\n");
                 Pkg(Path.Combine(mods, @"Overrides\Store\fix.package"), Raw(40, 40, "fix"));
                 Pkg(Path.Combine(mods, @"Packages\River\items.package"), Raw(40, 40, "items"));
-                var up = ModPriority.Moves(docs, M(@"Packages\River\items.package"), [M(@"Overrides\Store\fix.package")]);
-                var back = ModPriority.Moves(docs, M(@"Overrides\Store\fix.package"), [M(@"Packages\River\items.package")]);
-                File.Delete(Path.Combine(mods, @"Overrides\Store\fix.package"));
-                File.Delete(Path.Combine(mods, @"Packages\River\items.package"));
+                var cur = new Dictionary<string, ModFile> { ["fix"] = M(@"Overrides\Store\fix.package"), ["items"] = M(@"Packages\River\items.package") };
+                var first = ModPriority.Moves(docs, cur["items"], [cur["fix"]]);
+                var swapped = first is { Count: 2 } && first.Any(x => x.Mod.Name == "items.package" && x.Folder == @"Overrides\River")
+                              && first.Any(x => x.Mod.Name == "fix.package" && x.Folder == @"Packages\Store");
+                var stays = true;
+                for (var i = 0; i < 20 && stays; i++)
+                {
+                    var (w, o) = i % 2 == 0 ? ("items", "fix") : ("fix", "items");
+                    if (ModPriority.Moves(docs, cur[w], [cur[o]]) is not { } mv) { stays = false; break; }
+                    foreach (var (m, _) in ModPriority.Apply(docs, mv)) cur[Path.GetFileNameWithoutExtension(m.Name)] = m;
+                    stays = cur.Values.All(m => m.Rel.StartsWith(@"Mods\Overrides\", StringComparison.Ordinal) || m.Rel.StartsWith(@"Mods\Packages\", StringComparison.Ordinal))
+                            && ModPriority.Moves(docs, cur[w], [cur[o]]) is { Count: 0 };
+                }
+                foreach (var m in cur.Values) File.Delete(m.Path);
                 File.WriteAllText(cfgPath, cfgWas);
-                check(up is [var only] && only.Mod.Name == "items.package" && only.Folder == @"Top\River" && back is { Count: 0 },
-                    "priority: the chosen mod moves up to a folder that loads first; the other one stays where it is");
+                check(swapped && stays, "priority: with a folder above and one below, the two mods swap between their own folders, 20 switches never leave them");
             }
             // the packages' name lists become one with every name
             static byte[] Names(params (ulong Id, string N)[] l)
