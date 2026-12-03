@@ -368,7 +368,23 @@ public sealed partial class MainWindow
         var strip = new Design.Segmented([.. tabs.Select(t => ((string?)null, $"{t.Name}  {t.Count.ToString(LangCulture())}"))], _conflictTab,
             at => { (_conflictTab, _conflictOpen, _healthNote) = (at, "", null); DispatcherQueue.TryEnqueue(BuildHealth); }); // (later: the build removes it)
         strip.Margin = new Thickness(0, 0, 0, 4);
-        page.Children.Add(strip);
+        // (after a change the last result stays in view until the new one is in: a bar beside the tabs says so, nothing
+        // under it moves, and the cards' buttons wait)
+        var head = new Grid { ColumnSpacing = Design.Space.X4 };
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        head.ColumnDefinitions.Add(new ColumnDefinition());
+        head.Children.Add(strip);
+        if (_healthChecking && _conflicts?.Found.Count > 0)
+        {
+            var busy = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X3, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = strip.Margin };
+            busy.Children.Add(Muted(T("Checking your mods…")));
+            var bar = new ProgressBar { IsIndeterminate = true, Width = 160, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(bar, T("Checking your mods…"));
+            busy.Children.Add(bar);
+            Grid.SetColumn(busy, 1);
+            head.Children.Add(busy);
+        }
+        page.Children.Add(head);
         body.Children.Add(page);
         if (_conflicts?.Last is null && _conflicts?.Found.Count is null or 0 && _healthChecking)
         {
@@ -481,7 +497,7 @@ public sealed partial class MainWindow
             if (c.CanOrder && file is not null && others.Count == files.Count - 1 && ModPriority.Moves(Docs, file, others) is { Count: > 0 } moves)
             {
                 var up = Button(T("Give priority"), async () => await GivePriority(c, party, moves));
-                (up.Background, up.BorderThickness, up.VerticalAlignment, up.IsEnabled) = (Res("ApexClearBrush"), new Thickness(0), VerticalAlignment.Center, !_running && !_busy);
+                (up.Background, up.BorderThickness, up.VerticalAlignment, up.IsEnabled) = (Res("ApexClearBrush"), new Thickness(0), VerticalAlignment.Center, CanMoveMods);
                 AutomationProperties.SetName(up, T("Give priority") + ", " + party);
                 ToolTipService.SetToolTip(up, string.Join("\n", moves.Select(x => T("Moves {0} to {1}", Path.GetFileNameWithoutExtension(x.Mod.Name), "Mods\\" + x.Folder))));
                 Grid.SetColumn(up, 1);
@@ -490,7 +506,7 @@ public sealed partial class MainWindow
             if (file is { Locked: false, FileType: "package" } m)
             {
                 var off = Button(T("Turn off"), async () => await TurnOffMod(m));
-                (off.Background, off.BorderThickness, off.VerticalAlignment, off.IsEnabled) = (Res("ApexClearBrush"), new Thickness(0), VerticalAlignment.Center, !_running && !_busy);
+                (off.Background, off.BorderThickness, off.VerticalAlignment, off.IsEnabled) = (Res("ApexClearBrush"), new Thickness(0), VerticalAlignment.Center, CanMoveMods);
                 AutomationProperties.SetName(off, T("Turn off {0}", party));
                 Grid.SetColumn(off, 2);
                 g.Children.Add(off);
@@ -519,8 +535,12 @@ public sealed partial class MainWindow
 
     // one mod of a conflict first: its file (or the others') moves to the folder that comes first (or after). The next
     // check no longer finds a conflict there.
+    // (the conflicts on screen are from before the last change until the check after it ends: their files may have moved)
+    bool CanMoveMods => !_running && !_busy && !_healthChecking;
+
     async Task GivePriority(ModConflict c, string party, List<(ModFile Mod, string Folder)> moves)
     {
+        if (!CanMoveMods) return; // (a second click before the page is built again)
         var docs = Docs;
         void Again() { _conflictOpen = ""; _modsLoaded = false; RefreshGame(); BuildHealth(); }
         try
@@ -539,6 +559,7 @@ public sealed partial class MainWindow
 
     async Task TurnOffMod(ModFile m)
     {
+        if (!CanMoveMods) return;
         var docs = Docs;
         try
         {
