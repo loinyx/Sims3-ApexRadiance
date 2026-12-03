@@ -457,8 +457,11 @@ the copy gets a numbered name, which the look then does not use); names with a f
   size and time: a pack's changed `.fxh` alone shows in "<x> of <y> run here" after *Check again*.
 - *Reset all settings* resets the switch, Strength, Interface without shaders and Order; the chosen look and its edits stay.
 - With *Interface without shaders* on, the look starts with the world: the main menu and the load screens stay as the
-  game draws them. With it off, a frame with no scene drawn over the last picture without a Clear (Edit Town's load,
-  some menus under the RTX Remix bridge) is not shaded again, so those can show without the look.
+  game draws them. With it off every frame is shaded, as in ReShade: Looks keeps a copy of the picture under the look
+  (one render target the size of the screen) and puts it back before the game draws over the shaded picture without a
+  Clear (Edit Town's load and its "Processing" spinner under the RTX Remix bridge), so the look is never shaded over
+  itself; a frame that draws a second scene on the screen is shaded again. If that copy cannot be made (logged once),
+  such a frame is left as the game drew it.
 
 ## Technical reference
 

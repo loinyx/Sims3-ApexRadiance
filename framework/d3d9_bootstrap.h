@@ -28,5 +28,6 @@ void RequestEffectsRestart();
 bool EffectsRestartPending();
 bool PresentSeen();                // the first Present went through Apex's hooks
 unsigned long long FirstPresentTick(); // GetTickCount64 at that first Present (0 before)
+bool InEndScene();                 // inside Apex's EndScene hook: Apex's own end-of-frame passes (this thread)
 
 } // namespace ApexD3D
