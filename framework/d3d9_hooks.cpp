@@ -7,6 +7,7 @@
 #include "hook_guard.h"
 #include "perf_toggles.h"
 #include "apex_memory.h"
+#include "crash_report.h"
 #include <detours/detours.h>
 #include <intrin.h>
 #include <algorithm>
@@ -683,6 +684,7 @@ HRESULT STDMETHODCALLTYPE H_SetVertexShader(IDirect3DDevice9* d, IDirect3DVertex
 }
 HRESULT STDMETHODCALLTYPE H_SetTexture(IDirect3DDevice9* d, DWORD st, IDirect3DBaseTexture9* t) {
     CountCall(kCallSetTexture);
+    if (t && !CrashReport::PlausibleObject(t)) CrashReport::NoteBadObject("texture", t, st, _ReturnAddress()); // (logged, then as before)
     HRESULT hr = S_OK;
     if (!Run(g_stex, d, hr, st, t)) return hr; // (a callback that skipped it and set one itself did so through CallOriginal*: followed there)
     hr = o_stex(d, st, t);

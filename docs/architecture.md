@@ -706,7 +706,14 @@ are documented in [ui.md](ui.md). Menu changes follow the [apex-menu](../.agents
 points into a module's code, the enabled Apex features) and a small minidump `ApexRadiance_Crash.dmp` (referenced memory, thread info and the
 process's memory region list, so an address-space exhaustion shows who holds the space), then passes the
 exception on (to the game's filter, else Windows Error Reporting). Both files are overwritten by the next crash. The
-filter uses no heap, only stack buffers and Win32 calls. The pump thread takes the filter back once a second if another
+filter uses no heap, only stack buffers and Win32 calls. A stack value preceded by a call instruction (`E8` or `FF /2`)
+is marked `ret`, with the call's target when it is direct and the four words after it, that call's arguments; the first
+32 bytes that the registers and the nearest eight calls' arguments point to follow (data outside the loaded images:
+an object's first fields, or freed memory filled with other data). `CrashReport::PlausibleObject` checks a COM object
+the game hands the device (aligned and readable, its vtable in an image with code as its first entry; vtables that
+passed are remembered); `SetVertexDeclaration` and `SetTexture` log one that fails (`[CrashTrace]`, the first twelve
+then one in a thousand, with its first words and the game's calls) and the report repeats the last one. Neither changes
+the call. Offline check: `tools/crash_trace_test/run.ps1`. The pump thread takes the filter back once a second if another
 module replaced it (that one then runs after the report).
 
 **Session trace** ([framework/gpu_trace.h](../framework/gpu_trace.h)): a GPU hang (a driver fault; under the RTX Remix

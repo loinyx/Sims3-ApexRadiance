@@ -37,7 +37,8 @@ wchar_t g_keepDump[MAX_PATH] = {};
 char g_sessionId[48] = {};
 ULONGLONG g_sessionStartTick = 0;
 char g_recentLines[64 * 242] = {}; // the log's last lines, copied at the crash (static: no allocation then)
-constexpr size_t kKeepCrashes = 5;
+char g_lastBadObject[1200] = {};   // the last object the game passed to the device that was not one (NoteBadObject)
+constexpr size_t kKeepCrashes = 10;
 std::atomic<bool> g_installed{false};
 std::atomic<LONG> g_written{0};
 thread_local int t_depth = 0;
@@ -98,6 +99,40 @@ bool Readable(uintptr_t addr, size_t n) {
 }
 
 bool InSelf(uintptr_t addr) { return g_selfBase && addr >= g_selfBase && addr < g_selfEnd; }
+
+// A stack value that is a return address: the bytes before it are a call (E8 rel32, or FF /2 through a register or
+// memory). target: the rel32 call's destination, else 0. Read only when readable: the caller checked v is code.
+bool ReturnAddress(uintptr_t v, uintptr_t* target) {
+    *target = 0;
+    if (v < 0x10007 || !Readable(v - 7, 7)) return false;
+    const auto* b = reinterpret_cast<const BYTE*>(v);
+    if (b[-5] == 0xE8) {
+        *target = v + static_cast<uintptr_t>(*reinterpret_cast<const int32_t*>(b - 4));
+        return true;
+    }
+    const auto ff2 = [](BYTE op, BYTE modrm) { return op == 0xFF && (modrm & 0x38) == 0x10; };
+    if (ff2(b[-2], b[-1]) && (b[-1] & 0xC0) == 0xC0) return true;                                   // call reg
+    if (ff2(b[-2], b[-1]) && (b[-1] & 0xC0) == 0x00 && (b[-1] & 7) != 4 && (b[-1] & 7) != 5) return true; // call [reg]
+    if (ff2(b[-3], b[-2]) && (b[-2] & 0xC7) == 0x04) return true;                                   // call [reg+reg*s]
+    if (ff2(b[-3], b[-2]) && (b[-2] & 0xC0) == 0x40 && (b[-2] & 7) != 4) return true;               // call [reg+d8]
+    if (ff2(b[-4], b[-3]) && (b[-3] & 0xC0) == 0x40 && (b[-3] & 7) == 4) return true;               // call [reg+reg*s+d8]
+    if (ff2(b[-6], b[-5]) && ((b[-5] & 0xC0) == 0x80 || (b[-5] & 0xC7) == 0x05) && (b[-5] & 7) != 4) return true; // [reg+d32], [abs]
+    if (ff2(b[-7], b[-6]) && (b[-6] & 0xC0) == 0x80 && (b[-6] & 7) == 4) return true;               // call [reg+reg*s+d32]
+    return false;
+}
+
+// "  1A2B3C40: 00000000 ... (32 bytes)" for a pointer to readable data outside the loaded images (an object, a buffer)
+bool WriteBytesAt(Out& o, uintptr_t p) {
+    if (p < 0x10000 || !Readable(p, 32)) return false;
+    MEMORY_BASIC_INFORMATION mbi = {};
+    if (!VirtualQuery(reinterpret_cast<LPCVOID>(p), &mbi, sizeof mbi) || mbi.Type == MEM_IMAGE) return false;
+    const DWORD* w = reinterpret_cast<const DWORD*>(p);
+    static char line[160];
+    std::snprintf(line, sizeof line, "  %08X: %08lX %08lX %08lX %08lX %08lX %08lX %08lX %08lX\r\n", static_cast<unsigned>(p), w[0], w[1], w[2], w[3], w[4], w[5],
+                  w[6], w[7]);
+    o.Write(line);
+    return true;
+}
 
 // MSVC x86 throw metadata (the pointers are absolute on x86): ThrowInfo -> CatchableTypeArray -> CatchableType ->
 // TypeDescriptor, whose name is the decorated type (".?AVbad_alloc@std@@").
@@ -269,17 +304,34 @@ bool WriteText(EXCEPTION_POINTERS* ep) {
     const int cur = g_featuresCurrent.load(std::memory_order_acquire);
     std::snprintf(line, sizeof line, "Apex features on: %s\r\n", g_features[cur][0] ? g_features[cur] : "(not recorded yet)");
     o.Write(line);
-    // The stack: every value that points into a module's code (return addresses, mostly), with its position
-    o.Write("Stack values pointing into code (ESP+offset: address module+offset):\r\n");
+    // The stack: every value that points into a module's code, with its position. A return address (a call before it) is
+    // marked "ret", with the call's target when it is direct and the four words after it: the arguments of that call
+    // (2026-12-02: the game's late floor draw passed a freed declaration, read only by decoding these by hand). Values
+    // left by earlier calls are on the stack too: the frames nearest ESP are the crash's.
+    o.Write("Stack values pointing into code (ESP+offset: address module+offset; ret = after a call, with its arguments):\r\n");
     const uintptr_t sp = c->Esp;
-    int shown = 0;
+    int shown = 0, rets = 0;
+    static uintptr_t argPtrs[32]; // (static: a stack overflow leaves the filter about a page; one writer, g_written)
+    int argN = 0;
     for (uintptr_t off = 0; off < 0x4000 && shown < 96; off += 4) {
         const uintptr_t p = sp + off;
         if ((off == 0 || (p & 0xFFF) == 0) && !Readable(p, 4)) break;
         const uintptr_t v = *reinterpret_cast<const uintptr_t*>(p);
         bool exec = false;
         if (v < 0x10000 || !Describe(v, b, sizeof b, &exec) || !exec) continue;
-        std::snprintf(line, sizeof line, "  +%04X: %s\r\n", static_cast<unsigned>(off), b);
+        uintptr_t target = 0;
+        if (ReturnAddress(v, &target) && Readable(p + 4, 16)) {
+            const DWORD* args = reinterpret_cast<const DWORD*>(p + 4);
+            static char to[400];
+            to[0] = 0;
+            if (target && Describe(target, a, sizeof a)) std::snprintf(to, sizeof to, ", called %s", a);
+            std::snprintf(line, sizeof line, "  +%04X: %s ret%s; args %08lX %08lX %08lX %08lX\r\n", static_cast<unsigned>(off), b, to, args[0], args[1], args[2],
+                          args[3]);
+            if (rets++ < 8)
+                for (int i = 0; i < 4 && argN < 32; i++) argPtrs[argN++] = args[i];
+        } else {
+            std::snprintf(line, sizeof line, "  +%04X: %s\r\n", static_cast<unsigned>(off), b);
+        }
         o.Write(line);
         shown++;
     }
@@ -291,6 +343,26 @@ bool WriteText(EXCEPTION_POINTERS* ep) {
         std::snprintf(line, sizeof line, "  +%02X: %08lX %08lX %08lX %08lX %08lX %08lX %08lX %08lX\r\n", static_cast<unsigned>(off), w[0], w[1], w[2], w[3], w[4], w[5], w[6],
                       w[7]);
         o.Write(line);
+    }
+    // What the registers and the nearest calls' arguments point to (an object's first fields: a vtable, a freed block
+    // filled with other data); images left out
+    o.Write("Data at the registers and the nearest calls' arguments (first 32 bytes):\r\n");
+    {
+        static uintptr_t seen[48];
+        int n = 0, written = 0;
+        const auto Show = [&](uintptr_t p) {
+            for (int i = 0; i < n; i++)
+                if (seen[i] == p) return;
+            if (n < 48) seen[n++] = p;
+            if (written < 24 && WriteBytesAt(o, p)) written++;
+        };
+        for (DWORD r : regs) Show(r);
+        for (int i = 0; i < argN; i++) Show(argPtrs[i]);
+    }
+    if (g_lastBadObject[0]) {
+        o.Write("Last object the game passed to the device that was not one:\r\n  ");
+        o.Write(g_lastBadObject);
+        o.Write("\r\n");
     }
     // What Apex logged just before (the log file may not have them yet: Info lines are written every half second)
     if (ApexLog::CopyRecent(g_recentLines, sizeof g_recentLines, 50)) {
@@ -400,7 +472,82 @@ LONG WINAPI Filter(EXCEPTION_POINTERS* ep) {
     return g_previous ? g_previous(ep) : EXCEPTION_CONTINUE_SEARCH;
 }
 
+// ---- Objects the game hands the device (NoteBadObject) ----
+// vtables already seen on an object that passed: a few dozen at most (the runtime's texture, declaration ... classes)
+std::atomic<uintptr_t> g_goodVt[64] = {};
+std::atomic<uintptr_t> g_badVt[16] = {}; // (and ones that failed: a wrongly flagged object costs no system call per use)
+std::atomic<unsigned> g_badNoted{0};
+
+bool ReadWord(uintptr_t p, uintptr_t* out) {
+    __try {
+        *out = *reinterpret_cast<const uintptr_t*>(p);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool InImage(uintptr_t p, bool code) {
+    MEMORY_BASIC_INFORMATION mbi = {};
+    if (!VirtualQuery(reinterpret_cast<LPCVOID>(p), &mbi, sizeof mbi) || mbi.State != MEM_COMMIT || mbi.Type != MEM_IMAGE) return false;
+    return !code || (mbi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0;
+}
+
 } // namespace
+
+bool PlausibleObject(const void* object) {
+    const uintptr_t p = reinterpret_cast<uintptr_t>(object);
+    if (!p) return true;
+    uintptr_t vt = 0;
+    if (p < 0x10000 || (p & 3) || !ReadWord(p, &vt)) return false;
+    for (auto& g : g_goodVt) {
+        const uintptr_t v = g.load(std::memory_order_relaxed);
+        if (v == vt) return true;
+        if (!v) break;
+    }
+    if (vt < 0x10000 || (vt & 3)) return false;
+    for (auto& g : g_badVt)
+        if (g.load(std::memory_order_relaxed) == vt) return false;
+    // first sight of this vtable: it lies in a module's image and its first entry is code
+    uintptr_t first = 0;
+    if (!InImage(vt, false) || !ReadWord(vt, &first) || !InImage(first, true)) {
+        for (auto& g : g_badVt) {
+            uintptr_t empty = 0;
+            if (g.compare_exchange_strong(empty, vt, std::memory_order_relaxed) || empty == vt) break;
+        }
+        return false;
+    }
+    for (auto& g : g_goodVt) {
+        uintptr_t empty = 0;
+        if (g.compare_exchange_strong(empty, vt, std::memory_order_relaxed) || empty == vt) break;
+    }
+    return true;
+}
+
+void NoteBadObject(const char* kind, const void* object, unsigned slot, const void* caller) {
+    const unsigned n = g_badNoted.fetch_add(1, std::memory_order_relaxed);
+    if (n >= 12 && n % 1000 != 0) return; // (the first ones, then one in a thousand: a loop of them stays readable)
+    char where[400] = "?", text[1200], frames[700] = "", bytes[120] = "(not readable)";
+    if (!Describe(reinterpret_cast<uintptr_t>(caller), where, sizeof where)) std::snprintf(where, sizeof where, "%p", caller);
+    void* stack[14] = {};
+    const USHORT got = RtlCaptureStackBackTrace(1, 14, stack, nullptr);
+    size_t len = 0;
+    for (USHORT i = 0; i < got && len + 80 < sizeof frames; i++) {
+        char d[400];
+        if (!Describe(reinterpret_cast<uintptr_t>(stack[i]), d, sizeof d)) continue;
+        const char* m = std::strchr(d, ' '); // (the module+offset part only)
+        len += std::snprintf(frames + len, sizeof frames - len, "%s%s", len ? " < " : "", m ? m + 1 : d);
+    }
+    const uintptr_t p = reinterpret_cast<uintptr_t>(object);
+    if (p >= 0x10000 && Readable(p, 16)) {
+        const DWORD* w = reinterpret_cast<const DWORD*>(p);
+        std::snprintf(bytes, sizeof bytes, "%08lX %08lX %08lX %08lX", w[0], w[1], w[2], w[3]);
+    }
+    std::snprintf(text, sizeof text, "%s %08X (slot %u) from %s; its first words %s; stack %s; seen %u time(s)", kind, static_cast<unsigned>(p), slot, where, bytes,
+                  frames[0] ? frames : "-", n + 1);
+    strncpy_s(g_lastBadObject, text, _TRUNCATE);
+    LOG_WARNING(std::string("[CrashTrace] The game passed a ") + text + " that is not a live object");
+}
 
 void Install() {
     if (g_installed.load()) return;
