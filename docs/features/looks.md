@@ -462,7 +462,12 @@ the copy gets a numbered name, which the look then does not use); names with a f
   Clear (Edit Town's load and its "Processing" spinner under the RTX Remix bridge), so the look is never shaded over
   itself. The copy goes back only once the frame that shaded it was presented, so Picture's grade, the menu and Apex's
   grabs at Present keep the look. With a multisampled back buffer, or if the copy cannot be made or put back (logged
-  once), a frame with no scene drawn over the last picture is left as the game drew it.
+  once; a copy that fails to go back is not tried again in that frame), a frame with no scene drawn over the last picture
+  is left as the game drew it. The picture is put back and copied before REST's leftover shaders run at the end of the
+  frame. The copy is made on every frame with the interface shaded, also when no shader then draws, and its memory is
+  not counted in the shaders' GPU budget. Not covered: a swap chain that alternates two back buffers (only the last
+  shaded one gets its picture back), and the game's own copies of the back buffer made after the look in the same frame
+  (StretchRect after the end of the frame, GetRenderTargetData), which would carry the look.
 
 ## Technical reference
 

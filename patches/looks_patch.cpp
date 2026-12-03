@@ -582,10 +582,14 @@ IDirect3DSurface9* g_raw = nullptr;
 IDirect3DSurface9* g_shadedOn = nullptr; // identity only: the back buffer that holds the look over g_raw, or null
 unsigned g_shadedIn = 0;                 // the g_presents of the frame that shaded it
 bool g_rawFailed = false;                // a copy failed (logged once)
+// The look was left on a back buffer without its picture going back (the copy back failed, or the copy was released):
+// the next end of frame keeps no copy of it and takes the rule for a frame without one (AtEndScene)
+bool g_lookLeftOn = false;
 void UnshadeBackBuffer(IDirect3DDevice9* dev)
 {
     if (g_shadedIn == g_presents || !g_shadedOn || !dev) return; // (the frame that shaded it: its Present not done yet)
-    if (g_raw && SUCCEEDED(ExtraHooks::RawStretchRect(dev, g_raw, nullptr, g_shadedOn, nullptr, D3DTEXF_NONE))) g_shadedOn = nullptr;
+    if (!g_raw || FAILED(ExtraHooks::RawStretchRect(dev, g_raw, nullptr, g_shadedOn, nullptr, D3DTEXF_NONE))) g_lookLeftOn = true; // (no retry every draw)
+    g_shadedOn = nullptr;
 }
 UINT g_rawFailW = 0, g_rawFailH = 0; // the back buffer size a copy could not be made for (no new try every frame)
 bool KeepRaw(IDirect3DDevice9* dev, IDirect3DSurface9* bb)
@@ -797,6 +801,16 @@ void AtEndScene(IDirect3DDevice9* dev)
     g_ranThisFrame = true;
     g_traceDepth = PostScene::DepthWritesThisFrame();
     g_traceEnd = "nothing at the end";
+    // "World and menus": the game's picture back where nothing drew on the last frame's look, and copied, before anything of
+    // this frame's look (REST's leftovers below) is drawn on it
+    bool kept = false;
+    if (g.onUi)
+    {
+        if (g_shadedOn == bb) UnshadeBackBuffer(dev); // nothing drew on it since it was shaded: shade the game's picture, not the look
+        // still marked: the swap chain hands out another back buffer each frame; or the look could not be taken off: the rule below
+        const bool leftOn = std::exchange(g_shadedOn, nullptr) != nullptr;
+        kept = !std::exchange(g_lookLeftOn, false) && !leftOn && KeepRaw(dev, bb);
+    }
     if (g_rest.on)
     {
         RestFlush(dev, false, nullptr, nullptr);
@@ -812,14 +826,12 @@ void AtEndScene(IDirect3DDevice9* dev)
     {
         if (g_raw) g_raw->Release(), g_raw = nullptr;
         g_shadedOn = nullptr;
+        g_lookLeftOn = false;
         g_traceEnd = "interface left clean";
         bb->Release();
         return;
     }
     g_traceBbDraws = g_bbDraws;
-    if (g_shadedOn == bb) UnshadeBackBuffer(dev); // nothing drew on it since it was shaded: shade the game's picture, not the look
-    // still marked: the copy could not go back, or the swap chain hands out another back buffer each frame; the rule below
-    const bool kept = !std::exchange(g_shadedOn, nullptr) && KeepRaw(dev, bb);
     if (!kept)
     {
         // No copy to put back: a frame with no scene whose back buffer was not cleared starts from last frame's picture,
@@ -1102,7 +1114,7 @@ void ReleaseGpu()
     Looks::Fx::ReleaseGpu();
     if (g_sb) g_sb->Release(), g_sb = nullptr;
     if (g_raw) g_raw->Release(), g_raw = nullptr;
-    g_shadedOn = nullptr;
+    if (std::exchange(g_shadedOn, nullptr)) g_lookLeftOn = true; // (Reload or a restart between frames: the look stays on it)
     g_rawFailW = g_rawFailH = 0;
 }
 
