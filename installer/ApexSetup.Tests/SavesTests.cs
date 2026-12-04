@@ -822,13 +822,23 @@ static class SavesTests
             foreach (var f in Directory.GetFiles(b.Dir)) z.CreateEntryFromFile(f, "My saves/From a friend.sims3/" + Path.GetFileName(f));
         }
         var friend = SaveBackups.Import(docs, deep);
+        var flat = Path.Combine(beside, "Flat.zip");
+        using (var z = ZipFile.Open(flat, ZipArchiveMode.Create))
+        {
+            foreach (var f in Directory.GetFiles(b.Dir)) z.CreateEntryFromFile(f, Path.GetFileName(f));
+            using (var w = new StreamWriter(z.CreateEntry(SaveCompanions.Top + "SomeMod/data.txt").Open())) w.Write("a mod's data");
+        }
+        var flatSave = SaveBackups.Import(docs, flat);
+        var flatOk = flatSave.Name == "Flat" && Snap(flatSave.Dir).Count == Snap(b.Dir).Count && !Directory.Exists(Path.Combine(flatSave.Dir, SaveCompanions.Top.TrimEnd('/')));
+        File.Delete(flat);
+        SaveCopies.Delete(flatSave);
         File.WriteAllText(deep, "no zip");
         var bad = Throws<SetupException>(() => SaveBackups.Import(docs, deep));
         File.Delete(deep);
         using (var z = ZipFile.Open(deep, ZipArchiveMode.Create)) z.CreateEntry("a.txt").Open().Dispose();
         bad &= Throws<SetupException>(() => SaveBackups.Import(docs, deep));
-        check(came.Name == "B (2)" && friend.Name == "From a friend" && Snap(friend.Dir).Count == Snap(b.Dir).Count && bad && !Directory.Exists(Path.Combine(docs, "Saves", ".apex-work")),
-            "backups: one goes out and comes in as a save of its own, a save inside folders too; a file with no save in it is refused");
+        check(flatOk && came.Name == "B (2)" && friend.Name == "From a friend" && Snap(friend.Dir).Count == Snap(b.Dir).Count && bad && !Directory.Exists(Path.Combine(docs, "Saves", ".apex-work")),
+            "backups: one goes out and comes in as a save of its own, a save inside folders or at the top of the zip too (mods' data not in it); a file with no save in it is refused");
 
         // a damaged one is found, and not restored
         var hurt = Zips("B")[^1];

@@ -435,7 +435,8 @@ public static class SaveBackups
         }
         catch (InvalidDataException e) { Engine.Log(e); throw new SetupException("This file can't be opened. Choose a .zip file."); }
         foreach (var end in new[] { ".backup", ".sims3" }) if (name.EndsWith(end, StringComparison.OrdinalIgnoreCase)) name = name[..^end.Length];
-        var made = SaveCopies.Bring(docs, name, to => SaveCopies.Unzip(zip, to, ct, top));
+        // (a save's files at the zip's top: all of it but mods' data, which FromZip puts in their place)
+        var made = SaveCopies.Bring(docs, name, to => SaveCopies.Unzip(zip, to, ct, top.Length > 0 ? top : null));
         SaveCopies.Companions(() => SaveCompanions.FromZip(docs, zip, made.Name, false, ct));
         return made;
     }
