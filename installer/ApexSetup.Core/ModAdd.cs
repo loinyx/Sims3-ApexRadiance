@@ -478,8 +478,10 @@ public sealed class ModAdd : IDisposable
         ModMerge.Fresh(); // (a merge being planned reads it again)
         if (!i.Ok || i.Place == AddPlace.Worlds || i.SameAs is not null) throw new InvalidOperationException(i.Name);
         var replace = i.Replace && i.CanReplace && File.Exists(i.Other);
-        // (kept beside a version it shares resources with, it goes in turned off: the two would override each other)
-        var off = !replace && i.Shares && i.OtherMod?.Enabled == true;
+        // (kept beside a version it shares resources with, installed or another file of this list that went in on, it goes
+        // in turned off: the two would override each other)
+        var off = !replace && (i.Shares && i.OtherMod?.Enabled == true || i.Place == AddPlace.Mods && i.OtherInList && Items.Any(o => o != i && o.Place == i.Place && Same(o.Name, i.Name)
+            && o.Added is { } a && !a.StartsWith(Mods.Disabled(_docs) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)));
         var dir = replace ? Path.GetDirectoryName(i.Other!)! : off ? Path.Combine(Mods.Disabled(_docs), FolderOf(i)) : Dir(i);
         Directory.CreateDirectory(dir);
         if (i.Place == AddPlace.Mods) Engine.EnsureResourceCfg(_docs); // (without it the game loads no mod at all)

@@ -431,7 +431,7 @@ static class ModAddTests
     }
 
     // a Sims3Pack as the game exports one: "TS3Pack", its XML list, then the files one after another
-    static byte[] Sims3PackOf(string title, params (string Name, string Type, byte[] Data)[] files)
+    internal static byte[] Sims3PackOf(string title, params (string Name, string Type, byte[] Data)[] files)
     {
         var xml = new StringBuilder($"<?xml version=\"1.0\" encoding=\"utf-8\"?><Sims3Package Type=\"lot\"><DisplayName>{title}</DisplayName>");
         long at = 0;
@@ -445,7 +445,7 @@ static class ModAddTests
     }
 
     // a small DBPF 2.0 package, as the game writes it (header, data, index with no constant fields)
-    static byte[] Pkg(params (uint Type, ulong Instance, string Data)[] resources)
+    internal static byte[] Pkg(params (uint Type, ulong Instance, string Data)[] resources)
     {
         using var ms = new MemoryStream();
         var w = new BinaryWriter(ms);

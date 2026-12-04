@@ -302,8 +302,8 @@ public static class ModProfiles
         return Switch(turnOn, turnOff, docs, new ProfileSwitch { Profile = profile, TurnOn = turnOn.Select(m => m.Rel).ToList(), TurnOff = turnOff.Select(m => m.Rel).ToList() });
     }
 
-    // journal: written before the first move (null: the one there stays until this ends); removed once every mod is
-    // switched or back, kept when some could not be put back
+    // journal: written before the first move (null: the one there stays, and goes only once every mod is switched); removed
+    // once every mod is switched or back, kept when some could not be put back
     static List<ModFile> Switch(IReadOnlyList<ModFile> turnOn, IReadOnlyList<ModFile> turnOff, string docs, ProfileSwitch? journal)
     {
         if (journal is not null && turnOn.Count + turnOff.Count > 0)
@@ -336,7 +336,8 @@ public static class ModProfiles
                 try { Set(done[i], !done[i].Enabled); }
                 catch (Exception e) { Engine.Log(e); stuck.Add(done[i].Name); }
             if (stuck.Count > 0) throw new SetupException("Not every mod could be put back. Check these: {0}", string.Join(", ", stuck));
-            Done();
+            // (a stopped switch that could not be finished or undone is still half done: its record stays)
+            if (journal is not null) Done();
             throw;
         }
         Done();

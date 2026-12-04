@@ -1829,6 +1829,7 @@ ModToolsTests.Run(Check);
 ModLoadOrderTests.Run(Check);
 ModProfilesTests.Run(Check);
 ModAddTests.Run(Check);
+ModAddBreakTests.Run(Check);
 GalleryTests.Run(Check);
 DefaultReplacementsTests.Run(Check);
 ModInspectTests.Run(Check);

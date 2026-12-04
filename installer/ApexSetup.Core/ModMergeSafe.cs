@@ -291,9 +291,11 @@ public static partial class ModMerge
     }
 
     // A loaded package that is this mod: the same bytes (Same), or another version of it (the same name once versions are
-    // left out, with some resource in common). Null when the game loads no copy of it.
+    // left out, with some resource in common). Null when the game loads no copy of it, and for an empty file, which holds
+    // nothing to load twice.
     internal static (string Path, bool Same)? LoadedCopy(IEnumerable<string> loaded, string file, string name)
     {
+        if (new FileInfo(file) is { Exists: true, Length: 0 }) return null;
         var key = NameKeyOf(name);
         HashSet<(uint, uint, ulong)>? mine = null;
         (string, bool)? named = null;
