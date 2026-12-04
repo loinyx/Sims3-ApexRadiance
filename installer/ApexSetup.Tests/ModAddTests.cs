@@ -372,6 +372,42 @@ static class ModAddTests
             using (var add = Open(Zip("big-mod.zip", ("Big.package", Pkg((Xml, 1, Encoding.ASCII.GetString(new byte[150_000])))))))
                 check(add.Items is [{ Name: "big-mod.zip", Problem: { } p2 }] && p2.Contains("too big"), "add: an archive of mods past the limit is still refused");
             ModAdd.MaxBytes = oldMax;
+
+            // an archive packed for a folder Resource.cfg reads at its own Priority keeps that place; the rest go where chosen
+            var tiers = Path.Combine(root, "Tiers");
+            var tierMods = Path.Combine(tiers, "Mods");
+            Directory.CreateDirectory(Path.Combine(tierMods, "Packages", "Picked"));
+            File.WriteAllText(Path.Combine(tierMods, "Resource.cfg"), "Priority 500\nPackedFile Packages/*.package\nPackedFile Packages/*/*.package\nPriority 1000\nPackedFile Overrides/*.package\nPackedFile Overrides/*/*.package\nPriority 2000\nPackedFile Custom/*/*.package\n");
+            var tierZip = Zip("tiers.zip", ("Mods/Overrides/Fix.package", Pkg((Xml, 601, "fix"))), ("Overrides/A/B/Deep.package", Pkg((Xml, 602, "deep"))),
+                ("Mods/Packages/Plain.package", Pkg((Xml, 603, "plain"))), ("Custom/Sub/Mine.package", Pkg((Xml, 604, "mine"))), ("Custom/Top.package", Pkg((Xml, 605, "top"))),
+                ("Overrides/Disabled (Apex Launcher)/Odd.package", Pkg((Xml, 606, "odd"))), ("overrides/inner.zip", Nest(("Inner.package", Pkg((Xml, 607, "inner"))))), ("Loose.package", Pkg((Xml, 608, "loose"))));
+            using (var add = ModAdd.Open(game, tiers, Path.Combine("Packages", "Picked"), [tierZip, Put("Given.package", Pkg((Xml, 609, "given")))], Mods.List(game, tiers, kinds: false)))
+            {
+                foreach (var i in add.Items.Where(i => i.Ok && i.Add)) add.Add(i);
+                string? At(string name) => add.Items.Single(i => i.Name == name).Added is { } a ? Path.GetRelativePath(tierMods, a) : null;
+                static string P(params string[] p) => Path.Combine(p);
+                check(At("Fix.package") == P("Overrides", "Fix.package") && add.FolderOf(add.Items.Single(i => i.Name == "Fix.package")) == "Overrides",
+                    "add tiers: a mod an archive packed in Overrides goes to Overrides, and its row says so | " + At("Fix.package"));
+                check(At("Deep.package") == P("Overrides", "A", "Deep.package"), "add tiers: under a tier only as deep as Resource.cfg reads | " + At("Deep.package"));
+                check(At("Plain.package") == P("Packages", "Picked", "Plain.package") && At("Loose.package") == P("Packages", "Picked", "Loose.package") && At("Given.package") == P("Packages", "Picked", "Given.package"),
+                    "add tiers: a mod packed for the chosen folder's own tier, loose in the archive, or given alone goes to the folder chosen");
+                check(At("Mine.package") == P("Custom", "Sub", "Mine.package") && At("Top.package") == P("Packages", "Picked", "Top.package"),
+                    "add tiers: a player's own tier is kept where Resource.cfg reads it, never at a place it does not | " + At("Top.package"));
+                check(At("Odd.package") == P("Overrides", "Odd.package"), "add tiers: a launcher folder name in the archive is not made under a tier | " + At("Odd.package"));
+                check(At("Inner.package") == P("Overrides", "Inner.package"), "add tiers: a mod of an archive inside the archive keeps the tier the outer path names | " + At("Inner.package"));
+                check(add.Items.Where(i => i.Added is not null).All(i => ModLibrary.LoadedBy(tiers)!(Path.GetRelativePath(tierMods, i.Added!))), "add tiers: every mod added is where the game loads it");
+            }
+            Put(@"tier7z\Overrides\Seven.package", Pkg((Xml, 611, "seven tier")));
+            var tierSeven = Path.Combine(drop, "tier.7z");
+            if (File.Exists(tar) && Tar(tar, "--format", "7zip", "-cf", tierSeven, "-C", Path.Combine(drop, "tier7z"), "Overrides/Seven.package"))
+                using (var add = ModAdd.Open(game, tiers, "Packages", [tierSeven], Mods.List(game, tiers, kinds: false)))
+                {
+                    foreach (var i in add.Items.Where(i => i.Ok && i.Add)) add.Add(i);
+                    check(add.Items is [{ Added: { } a7 }] && a7 == Path.Combine(tierMods, "Overrides", "Seven.package"), "add tiers: a .7z keeps its tier too");
+                }
+            else Console.WriteLine("skip add tiers .7z: this tar.exe cannot write 7z");
+            using (var add = ModAdd.Open(game, bare, "Packages", [Zip("bare-tier.zip", ("Overrides/NoCfg.package", Pkg((Xml, 610, "nocfg"))))], Mods.List(game, bare, kinds: false)))
+                check(add.Items is [{ Tier: null } one] && add.FolderOf(one) == "Packages", "add tiers: a folder Resource.cfg does not name is no tier");
         }
         catch (Exception e) { check(false, "add threw: " + e); }
         finally

@@ -201,7 +201,7 @@ public sealed partial class MainWindow
         if (narrow) { g.RowSpacing = Design.Space.X2; g.RowDefinitions.Add(new RowDefinition()); g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); }
 
         var check = new CheckBox { MinWidth = 0, Padding = new Thickness(0), IsChecked = i.Add, IsEnabled = !fixedOff, VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(check, $"{i.Name}. {info}. {AddPlaceText(i.Place, add.Folder)}");
+        AutomationProperties.SetName(check, $"{i.Name}. {info}. {AddPlaceText(i.Place, add.FolderOf(i))}");
         check.Click += (_, _) => { i.Add = check.IsChecked == true; changed(); };
         check.Tapped += (_, e) => e.Handled = true;
         g.Children.Add(check);
@@ -234,9 +234,9 @@ public sealed partial class MainWindow
         }
         else
         {
-            var place = Muted(AddPlaceText(i.Place, add.Folder));
+            var place = Muted(AddPlaceText(i.Place, add.FolderOf(i)));
             (place.TextTrimming, place.TextWrapping, place.MaxWidth, place.TextAlignment) = (TextTrimming.CharacterEllipsis, TextWrapping.NoWrap, Design.Size.Tile * 4, narrow ? TextAlignment.Left : TextAlignment.Right);
-            ToolTipService.SetToolTip(place, AddPlaceText(i.Place, add.Folder));
+            ToolTipService.SetToolTip(place, AddPlaceText(i.Place, add.FolderOf(i)));
             to = place;
         }
         to.VerticalAlignment = VerticalAlignment.Center;
@@ -287,7 +287,7 @@ public sealed partial class MainWindow
         var body = new StackPanel { Spacing = Design.Space.X4, Width = width };
         if (ok.Count > 0)
             body.Children.Add(Design.Dialogs.Words((ok.All(i => i.Archive is not null) && paths.Count == 1 ? T("From {0}.", Path.GetFileName(paths[0])) + " " : "") + T("Each file goes to the right folder.")));
-        if (ok.Any(i => i.Place == AddPlace.Mods && !i.CanReplace) && !FolderLoaded(add.Folder)) body.Children.Add(Warn(T("The game does not load this folder"), null));
+        if (ok.Any(i => i.Place == AddPlace.Mods && !i.CanReplace && i.Tier is null) && !FolderLoaded(add.Folder)) body.Children.Add(Warn(T("The game does not load this folder"), null));
         if (ok.Any(i => i.Place == AddPlace.Mods) && !File.Exists(Path.Combine(Docs, "Mods", "Resource.cfg")))
             body.Children.Add(Muted(T("The game isn't set up to load mods yet. The launcher adds the Resource.cfg file it needs.")));
         // (six rows, then it scrolls)

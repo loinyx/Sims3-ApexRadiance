@@ -37,6 +37,7 @@ public sealed class AddItem
     public string? Added { get; set; }              // where it went
     public string? Replaced { get; set; }           // the file that went to the Recycle Bin for it
     public string? Set { get; set; }                // a world of a world set: the set's *.worldset.json (ModAdd.AddWorlds)
+    public string? Tier { get; set; }               // a mod's folder under Mods when its archive packed it for one Resource.cfg loads at its own Priority
 
     public bool Ok => Problem is null;
 }
@@ -77,6 +78,8 @@ public sealed class ModAdd : IDisposable
     int _filesLeft;
     string? _set; // the *.worldset.json of the archive being opened
     readonly Dictionary<string, string> _setNames = new(); // each set's file (taken out) and its name
+    List<ModConflicts.Directive>? _cfg; // Mods\Resource.cfg, read once (null: none)
+    List<ModLoadOrder.Section> _tiers = [];
 
     public List<AddItem> Items { get; } = [];
     public string Folder => _folder; // (relative to Mods)
@@ -88,6 +91,8 @@ public sealed class ModAdd : IDisposable
         ModLibrary.Under(docs, folder);
         Sweep();
         var a = new ModAdd(g, docs, folder) { _progress = progress, _ct = ct };
+        try { var text = File.ReadAllText(ModLoadOrder.CfgPath(docs)); (a._cfg, a._tiers) = (ModConflicts.ParseResourceCfg(text), ModLoadOrder.Sections(text).Where(t => t.Folder.Length > 0).ToList()); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // (no tiers: every mod goes to the folder chosen)
         try
         {
             foreach (var p in paths.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -281,8 +286,35 @@ public sealed class ModAdd : IDisposable
                 }
             }
             try { File.SetLastWriteTime(to, e.LastWriteTime.DateTime); } catch (ArgumentOutOfRangeException) { }
+            var before = Items.Count;
             Take(to, name, archive, depth + 1, given: false);
+            TierOf(before, e.FullName);
         }
+    }
+
+    // The mods taken from one archive entry whose path holds a folder Resource.cfg reads at another Priority than the folder
+    // chosen (Overrides, ApexLoadOrder's sections, a player's own) go there, so a mod packed to override others still does:
+    // under the subfolders the archive has, as deep as Resource.cfg reads them, else at the folder's top. A file of an archive
+    // inside the archive keeps the inner path's folder when it names one.
+    void TierOf(int from, string entry)
+    {
+        if (_cfg is null) return;
+        var parts = entry.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).SkipLast(1).ToArray();
+        int? Priority(IEnumerable<string> folder, string name) => ModConflicts.LoadKey(_cfg, string.Join('/', folder.Append(name)))?.Item1 is { } k ? -k : null;
+        static bool Plain(string p) => ModLibrary.SafeFileName(p) && !p.Equals(Mods.DisabledName, StringComparison.OrdinalIgnoreCase) && !p.Equals(ModMerge.FolderName, StringComparison.OrdinalIgnoreCase);
+        foreach (var i in Items.Skip(from).Where(i => i.Place == AddPlace.Mods && i.Tier is null))
+            foreach (var t in _tiers)
+            {
+                var f = t.Folder.Split('/');
+                var at = Enumerable.Range(0, Math.Max(0, parts.Length - f.Length + 1)).Where(k => parts.Skip(k).Take(f.Length).SequenceEqual(f, StringComparer.OrdinalIgnoreCase)).DefaultIfEmpty(-1).First();
+                if (at < 0 || !f.All(Plain)) continue;
+                if (Priority(_folder.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries), i.Name) == t.Priority) break; // (the folder chosen is of that tier)
+                var rest = parts[(at + f.Length)..];
+                if (!rest.All(Plain)) rest = [];
+                for (var n = rest.Length; n >= 0 && i.Tier is null; n--)
+                    if (Priority(f.Concat(rest[..n]), i.Name) == t.Priority) i.Tier = Path.Combine([.. f, .. rest[..n]]);
+                break;
+            }
     }
 
     // an entry's file name alone; null for a folder and for what macOS packs beside each file
@@ -318,7 +350,7 @@ public sealed class ModAdd : IDisposable
         foreach (var f in files)
             if (EntryName(f) is not { } name) continue;
             else if (depth == 0 && name.EndsWith(SetExtension, StringComparison.OrdinalIgnoreCase)) { using var s = File.OpenRead(Path.Combine(here, f)); TakeSet(s, name); }
-            else Take(Path.Combine(here, f), name, archive, depth + 1, given: false);
+            else { var before = Items.Count; Take(Path.Combine(here, f), name, archive, depth + 1, given: false); TierOf(before, f); }
         return null;
     }
 
@@ -364,7 +396,7 @@ public sealed class ModAdd : IDisposable
         List<string> Others(AddItem i)
         {
             var named = there[i.Place].Where(f => Same(Path.GetFileName(f.Path), i.Name) && !claimed.Contains(f.Path))
-                .OrderBy(f => Same(Path.GetDirectoryName(f.Path)!, Dir(i.Place)) ? 0 : 1).Select(f => f.Path).ToList();
+                .OrderBy(f => Same(Path.GetDirectoryName(f.Path)!, Dir(i)) ? 0 : 1).Select(f => f.Path).ToList();
             if (named.Count > 0 || i.Place != AddPlace.Mods || ModMerge.NameKeyOf(i.Name) is not { Length: >= 3 } key) return named;
             return mods.Where(m => m.Enabled && !claimed.Contains(m.Path) && ModMerge.NameKeyOf(m.Name) == key && SharesResources(i.File, m.Path)).Select(m => m.Path).ToList();
         }
@@ -397,7 +429,7 @@ public sealed class ModAdd : IDisposable
             }
             // (one loose beside the merge would load twice: added only when ticked, then the merge is updated from it)
             else if (i.Place == AddPlace.Mods && (i.OtherMerge = inMerges.FirstOrDefault(x => Same(Path.GetFileName(x.Original.Rel), i.Name)).Merge) is not null) i.Add = false;
-            if (i.Place == AddPlace.Mods && !i.CanReplace && TooLong(Path.Combine(Dir(AddPlace.Mods), i.Name))) (i.Problem, i.Add) = (LongText, false);
+            if (i.Place == AddPlace.Mods && !i.CanReplace && TooLong(Path.Combine(Dir(i), i.Name))) (i.Problem, i.Add) = (LongText, false);
         }
         // (files of one name with other bytes, such as an archive's "Option A" and "Option B": the versions of one mod, which
         // override each other, so only the first is ticked and the player picks)
@@ -435,6 +467,9 @@ public sealed class ModAdd : IDisposable
         AddPlace.Worlds => WorldsDir(_docs),
         _ => ModLibrary.Under(_docs, _folder),
     };
+    // where one file goes: a mod to its tier (TierOf), else to the folder chosen
+    public string FolderOf(AddItem i) => i.Place == AddPlace.Mods && i.Tier is { } t ? t : _folder;
+    public string Dir(AddItem i) => i.Place == AddPlace.Mods ? ModLibrary.Under(_docs, FolderOf(i)) : Dir(i.Place);
 
     // one file, not a world, into its place (Added); an error leaves everything as it was
     public void Add(AddItem i)
@@ -445,7 +480,7 @@ public sealed class ModAdd : IDisposable
         var replace = i.Replace && i.CanReplace && File.Exists(i.Other);
         // (kept beside a version it shares resources with, it goes in turned off: the two would override each other)
         var off = !replace && i.Shares && i.OtherMod?.Enabled == true;
-        var dir = replace ? Path.GetDirectoryName(i.Other!)! : off ? Path.Combine(Mods.Disabled(_docs), _folder) : Dir(i.Place);
+        var dir = replace ? Path.GetDirectoryName(i.Other!)! : off ? Path.Combine(Mods.Disabled(_docs), FolderOf(i)) : Dir(i);
         Directory.CreateDirectory(dir);
         if (i.Place == AddPlace.Mods) Engine.EnsureResourceCfg(_docs); // (without it the game loads no mod at all)
         var part = Copy(i.File, dir, i.Sha);
@@ -466,7 +501,7 @@ public sealed class ModAdd : IDisposable
                 i.Added = i.Other;
                 return;
             }
-            var to = Mods.Free(Path.Combine(dir, i.Name), i.Place == AddPlace.Mods ? off ? Dir(AddPlace.Mods) : Path.Combine(Mods.Disabled(_docs), _folder) : null);
+            var to = Mods.Free(Path.Combine(dir, i.Name), i.Place == AddPlace.Mods ? off ? Dir(i) : Path.Combine(Mods.Disabled(_docs), FolderOf(i)) : null);
             if (i.Place == AddPlace.Mods && TooLong(to)) throw new SetupException(LongText);
             Fs.Retry(() => File.Move(part, to));
             i.Added = to;
