@@ -40,6 +40,9 @@ The feature is described in [features/looks.md](../features/looks.md). It must:
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2026-12-04 | 8ba3e58d (public build) | In-game runner, ReShade 6.8.0 (its d3d9.dll, Looks off) against Looks (ReShade's preset empty) on a paused night view of ApexTest-Town, interface shaded: faeriesims_afterglow (meu) with 3 minutes for ReShade to compile its 514 effects, and each of its techniques alone | the look the same tone (median 50 against 49, 5th percentile 23 against 21; the camera had moved, so no pixel difference); each technique alone 3.8 to 4.7 levels apart, as ReShade against itself. With 1 minute ReShade was still compiling and showed the picture without most of the look | ReShade d3d9 and Apex, RTX Remix bridge build, 3840x2160 |
+| 2026-12-04 | 85a11937 (public build) | The same runner on heartthrob, Loinyx Preset and Vanilla Enhancer, two ReShade runs of heartthrob for the noise | mean 4.6, 3.8 and 4.5 levels apart (13.8%, 10.4% and 12.5% of pixels over 8), against 5.0 (15.7%) between two ReShade runs; faeriesims_afterglow could not be compared: ReShade's run crashed the game twice while compiling (in ReShade's d3d9.dll, then the NVIDIA driver; Looks off) | ReShade d3d9 and Apex, RTX Remix bridge build, 3840x2160 |
+| 2026-12-04 | 8ba3e58d | `looks_fx_check --render`: a technique annotated `enabled = true` listed after the one it follows, and not listed; the float, `.cube` and `framecount` cases against the saved ReShade pictures; the afterglow look in one runner call against its techniques one by one, at 1280x720 and 3840x2160 on a game picture | listed: run in the look's order (0.25 from the expected, 31.9 the other way); not listed: before the file's first technique; the saved cases the same to the level; one call and one by one the same | Direct3D 9 HAL |
 | 2026-12-04 | 34ced4db (public build) | In-game runner `looks-edit-modes` (heartthrob, interface shaded, ApexTest-Town: Edit Town, Build Mode from Edit Town, a rotation, back to live) and `smoke` (5 minutes on ApexTest-Town) | both pass; the look drew its 8 shaders throughout, no errors in the log | RTX Remix bridge, 3840x2160 |
 | 2026-12-04 | 9e38661a | `tools/reshade_compare/run_presets.py`: 60 more random presets (seed 11) | 56 the same, 2 within ReShade's own variation; DisplayDepth's live preview differs only through the empty-depth value (the same with *Reversed* flipped); one preset 3 levels apart on 1 pixel of 921,600 | ReShade 6.8.0 vs Looks, 1280x720 |
 | 2026-12-04 | 078ac696 | `run_presets.py`: the player's 6 looks (Loinyx Preset, Vanilla Enhancer, faeriesims_afterglow and its copy, heartthrob) and 60 random presets of 3 to 5 techniques from several packs, every parameter at a random value in its range | all 6 looks the same (heartthrob within ReShade's own variation); 57 random the same, 6 within ReShade's variation; CRT-Royale with interlacing on 16.7 levels apart: `framecount` started at 1 (fixed in 9e38661a, then the same); DisplayDepth's live preview through the empty depth | ReShade 6.8.0 vs Looks, 1280x720 |
@@ -158,6 +161,9 @@ manual check below.
 
 ## Open checks
 
+- faeriesims_afterglow (meu) without its ADOF: one in-game Looks run came out lighter and with a violet cast (median
+  57, where the same look on a game picture offline gives 50 and the full look in game 49); the repeat recorded no
+  frames (the display had gone to sleep). Each technique alone and the full look matched ReShade.
 - Every step of the in-game test plan.
 - *Interface without shaders* (step 2): where each mode draws and the HUD taking the look with the switch off are
   checked by the runner (Latest results); switching it while the game runs is checked only by the maintainer's eye.

@@ -1054,6 +1054,16 @@ static int RenderPreset(IDirect3DDevice9* dev, UINT W, UINT H, const std::wstrin
         dev->BeginScene();
         RunFrame f; f.dev = dev; f.target = pic; f.width = W; f.height = H; f.frame = (uint32_t)i + 2; f.timerMs = 1000.0f + 16.0f * (float)i; f.frametimeMs = 16;
         f.listed = &listed;
+        if (getenv("LOOKS_RENDER_ONE_RUN")) // every step in one Runner::Run, as the game runs a look
+        {
+            std::vector<Looks::Step> one;
+            for (const Step& s : steps) if (s.shader >= 0) one.push_back({ s.shader, s.values.data() });
+            Looks::Frame lf; lf.dev = dev; lf.target = pic; lf.width = W; lf.height = H; lf.frame = f.frame;
+            if (const char* c = getenv("LOOKS_RENDER_CURVE")) lf.gameCurve = (float)atof(c);
+            runner.Run(lf, one);
+            dev->EndScene();
+            continue;
+        }
         for (const Step& s : steps)
         {
             if (s.shader < 0) continue;

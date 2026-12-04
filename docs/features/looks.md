@@ -32,7 +32,10 @@ The shaders a look uses are ported once to ps_3_0 with their maths unchanged (`t
 [Shader sources and licences](#shader-sources-and-licences)); a generated header embeds them in the ASI and they are compiled by Apex's shader cache the first time the feature is
 turned on. At run time Apex reads the chosen preset, runs its enabled techniques in ReShade's order (the place of
 `Name@File`, else of the bare name, in `TechniqueSorting`; techniques it does not list last, by upper-cased name, those of
-one file in their order) with its values, and blends the result over the picture by *Strength*.
+one file in their order) with its values, and blends the result over the picture by *Strength*. A player's .fx
+technique annotated `enabled = true` runs in a look that uses its file: at its own place when the look lists it, else
+once a frame before the file's first listed technique (ReShade runs an unlisted one last; SuperDepth3D's helper must run
+first here). Its `timeout` starts again when the look changes or the effect comes back after a pause.
 
 1. The look is a reference to a source and a relative path: `looks:<file>` (Apex Radiance\Looks\) or `gshade:<file>`
    (GShade's folder, recursive). Apex never stores an absolute path and never writes in GShade's folder. Earlier builds
