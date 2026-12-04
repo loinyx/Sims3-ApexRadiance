@@ -4,8 +4,8 @@ public enum CacheGroup { CreateASim, Scripts, Worlds, Thumbnails, Online, ErrorL
 public sealed record CacheFile(string Path, string Rel, long Size, CacheGroup Group, DateTime When = default);
 
 // The cache files The Sims 3 rebuilds by itself in Documents. Clearing them is the community's first answer to CAS or
-// thumbnail glitches and slow loads after mods change. Clean moves them to the launcher's data (never deletes): the copy is
-// kept until the next game start that ends normally (SessionHistory.Add), and Restore puts it back.
+// thumbnail glitches and slow loads after mods change. Clean moves them to the game's Backups folder (never deletes): the copy
+// is kept until that game's next start that ends normally (SessionHistory.Add), and Restore puts it back.
 public static class GameCaches
 {
     // Each was seen in a real Documents folder; the list is the one Mod The Sims' and NRaas' "delete your caches" guides give.
@@ -39,7 +39,10 @@ public static class GameCaches
     static readonly CacheGroup[] OneClick = [CacheGroup.CreateASim, CacheGroup.Scripts, CacheGroup.Worlds, CacheGroup.Thumbnails, CacheGroup.Online,
         CacheGroup.Downloads, CacheGroup.Leftovers];
 
-    public static string BackupRoot => Path.Combine(ApexSetup.Backups.Root, ApexSetup.Backups.GameCaches);
+    // (one per Documents folder: a normal game of one install never drops, or puts back, another one's copy)
+    public static string BackupRoot(string docs) => ApexSetup.Backups.Of(docs, ApexSetup.Backups.GameCaches);
+    // the error a clean stopped half way throws when a cache it moved could not go back
+    public const string LeftInCopy = "Some caches could not go back and stay in the copy. Put the caches back returns them.";
 
     // groups: what to list (null: what one click clears)
     public static List<CacheFile> List(string docs, IReadOnlyCollection<CacheGroup>? groups = null)
@@ -60,12 +63,12 @@ public static class GameCaches
 
     // the newest backup, null when none is kept
     // (a backup marked dropped is gone for the player even when Windows still holds a file in it; it is deleted later)
-    public static string? Backup => Backups().LastOrDefault();
-    static string DroppedMark => Path.Combine(BackupRoot, "dropped");
+    public static string? Backup(string docs) => Backups(docs).LastOrDefault();
+    static string DroppedMark(string docs) => Path.Combine(BackupRoot(docs), "dropped");
 
     // the backups kept, oldest first
-    static List<string> Backups() => Directory.Exists(BackupRoot) && !File.Exists(DroppedMark)
-        ? Directory.EnumerateDirectories(BackupRoot).Where(d => !File.Exists(Path.Combine(d, "dropped"))).Order().ToList() : [];
+    static List<string> Backups(string docs) => Directory.Exists(BackupRoot(docs)) && !File.Exists(DroppedMark(docs))
+        ? Directory.EnumerateDirectories(BackupRoot(docs)).Where(d => !File.Exists(Path.Combine(d, "dropped"))).Order().ToList() : [];
 
     // moves the caches of those groups into a new dated backup folder; returns the bytes moved. Refuses while the game runs.
     // A move that fails puts back the ones already moved.
@@ -87,17 +90,18 @@ public static class GameCaches
     {
         if (files.Count == 0) return 0;
         // (a dropped backup Windows kept hold of: marked itself, so a new backup beside it does not bring it back)
-        if (File.Exists(DroppedMark))
+        var root = BackupRoot(docs);
+        if (File.Exists(DroppedMark(docs)))
         {
-            Forget();
-            if (Directory.Exists(BackupRoot))
+            Forget(docs);
+            if (Directory.Exists(root))
             {
-                foreach (var d in Directory.EnumerateDirectories(BackupRoot)) File.WriteAllText(Path.Combine(d, "dropped"), "");
-                Fs.Retry(() => File.Delete(DroppedMark));
+                foreach (var d in Directory.EnumerateDirectories(root)) File.WriteAllText(Path.Combine(d, "dropped"), "");
+                Fs.Retry(() => File.Delete(DroppedMark(docs)));
             }
         }
-        var older = Backups();
-        var to = Path.Combine(BackupRoot, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture));
+        var older = Backups(docs);
+        var to = Path.Combine(root, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture));
         Directory.CreateDirectory(to);
         File.WriteAllText(Path.Combine(to, "docs.txt"), docs); // (first: a clean cut off half way can still be restored)
         var moved = new List<(string From, string To)>();
@@ -111,20 +115,22 @@ public static class GameCaches
                 moved.Add((f.Path, dest));
             }
         }
-        catch
+        catch (Exception first)
         {
+            var stays = false;
             foreach (var (from, dest) in Enumerable.Reverse(moved))
                 try { Fs.Retry(() => File.Move(dest, from)); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); } // (it stays in the backup, which Restore puts back)
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); stays = true; } // (it stays in the backup, which Restore puts back)
             try { if (!Kept(to).Any()) Fs.DeleteClear(to); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
-            throw;
+            if (!stays) throw;
+            Engine.Log(first);
+            throw new SetupException(LeftInCopy);
         }
         // an older backup (its game start never ended well) keeps what this clean did not touch; its copy of the rest is stale
         foreach (var d in older)
             try
             {
-                if (DocsOf(d)?.Equals(docs, StringComparison.OrdinalIgnoreCase) != true) continue;
                 foreach (var f in files)
                     if (Path.Combine(d, f.Rel) is var stale && File.Exists(stale)) File.Delete(stale);
                 if (!Kept(d).Any()) Fs.DeleteClear(d);
@@ -133,20 +139,20 @@ public static class GameCaches
         return files.Sum(f => f.Size);
     }
 
-    static string? DocsOf(string backup) => Path.Combine(backup, "docs.txt") is var f && File.Exists(f) ? File.ReadAllText(f).Trim() : null;
+    // (a stray .tmp is what an antivirus adds for a moment; the only cache ending so is the unfinished *.dbc.tmp)
     static IEnumerable<string> Kept(string backup) => Directory.EnumerateFiles(backup, "*", SearchOption.AllDirectories)
-        .Where(f => Path.GetRelativePath(backup, f) != "docs.txt" && !f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)); // (what an antivirus adds for a moment; no cache ends so)
+        .Where(f => Path.GetRelativePath(backup, f) is not ("docs.txt" or "dropped")
+            && (!f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".dbc.tmp", StringComparison.OrdinalIgnoreCase)));
 
     // puts every backup back over whatever the game rebuilt since, the newest one last (last: only that one, to undo the last
     // Clean); false when there is none
-    public static bool Restore(bool last = false)
+    public static bool Restore(string docs, bool last = false)
     {
         Engine.CheckWritable();
-        var all = Backups().Where(d => DocsOf(d) is { Length: > 0 }).ToList();
+        var all = Backups(docs);
         if (last) all = all.TakeLast(1).ToList();
         foreach (var from in all)
         {
-            var docs = DocsOf(from)!;
             foreach (var f in Kept(from).ToList())
             {
                 var dest = Path.Combine(docs, Path.GetRelativePath(from, f));
@@ -154,29 +160,36 @@ public static class GameCaches
                 Fs.Retry(() => File.Move(f, dest, true));
             }
         }
-        // (an emptied backup an antivirus still holds is dropped like an old one: hidden now, deleted by the next Clean or Forget)
+        // (an emptied backup an antivirus still holds is marked dropped on its own: hidden now, deleted by the next Forget; the
+        // older ones Undo did not put back stay)
         foreach (var from in all)
             try { Fs.DeleteClear(from); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); Forget(); break; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Engine.Log(e);
+                try { File.WriteAllText(Path.Combine(from, "dropped"), ""); } catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) { Engine.Log(e2); }
+            }
         return all.Count > 0;
     }
 
-    // drops the backups (the game started and closed normally since the clean)
-    public static void Forget()
+    // drops that game's backups (it started and closed normally since the clean)
+    public static void Forget(string docs)
     {
-        // what an earlier Forget renamed but could not delete
-        foreach (var old in Directory.Exists(Paths.Data) ? Directory.EnumerateDirectories(Paths.Data, "cache-backup.old-*") : [])
-            try { Fs.DeleteClear(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
-        if (!Directory.Exists(BackupRoot)) return;
+        var root = BackupRoot(docs);
+        // what an earlier Forget renamed but could not delete (older versions renamed theirs in the launcher's data)
+        foreach (var (dir, pattern) in new[] { (Path.GetDirectoryName(root)!, ApexSetup.Backups.GameCaches + ".old-*"), (Paths.Data, "cache-backup.old-*") })
+            foreach (var old in Directory.Exists(dir) ? Directory.EnumerateDirectories(dir, pattern) : [])
+                try { Fs.DeleteClear(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+        if (!Directory.Exists(root)) return;
         // renamed first, so the backup is gone at once even while Windows finishes deleting files an antivirus or indexer
         // still holds (deleting in place could leave the folder half there, or vanishing under the dropped mark)
-        var gone = BackupRoot + ".old-" + DateTime.Now.Ticks;
-        try { Fs.Retry(() => Directory.Move(BackupRoot, gone)); }
+        var gone = root + ".old-" + DateTime.Now.Ticks;
+        try { Fs.Retry(() => Directory.Move(root, gone)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // the folder itself held: marked dropped now, deleted by the next Clean or Forget
             Engine.Log(e);
-            try { Directory.CreateDirectory(BackupRoot); File.WriteAllText(DroppedMark, ""); } catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) { Engine.Log(e2); }
+            try { Directory.CreateDirectory(root); File.WriteAllText(DroppedMark(docs), ""); } catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) { Engine.Log(e2); }
             return;
         }
         try { Fs.DeleteClear(gone); }

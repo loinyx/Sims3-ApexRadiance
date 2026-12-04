@@ -59,25 +59,38 @@ static class HealthTests
         var refused = false;
         try { GameCaches.Clean(docs); } catch (SetupException) { refused = true; }
         Games.IsRunning = () => false;
-        check(refused && GameCaches.List(docs).Count == 5 && GameCaches.Backup is null, "caches: Clean refuses while the game runs and moves nothing");
+        check(refused && GameCaches.List(docs).Count == 5 && GameCaches.Backup(docs) is null, "caches: Clean refuses while the game runs and moves nothing");
 
         var moved = GameCaches.Clean(docs);
-        check(moved > 0 && GameCaches.List(docs).Count == 0 && GameCaches.Backup is not null && File.Exists(Path.Combine(docs, @"DCCache\dcdb0.dbc")),
+        check(moved > 0 && GameCaches.List(docs).Count == 0 && GameCaches.Backup(docs) is not null && File.Exists(Path.Combine(docs, @"DCCache\dcdb0.dbc")),
             "caches: Clean moves them to the launcher's backup and leaves DCCache");
         Write(Path.Combine(docs, "CASPartCache.package"), "rebuilt");
-        check(GameCaches.Restore() && File.ReadAllText(Path.Combine(docs, "CASPartCache.package")) == "cache CASPartCache.package"
-              && File.Exists(Path.Combine(docs, @"WorldCaches\Riverview_objects.package")) && GameCaches.Backup is null,
+        check(GameCaches.Restore(docs) && File.ReadAllText(Path.Combine(docs, "CASPartCache.package")) == "cache CASPartCache.package"
+              && File.Exists(Path.Combine(docs, @"WorldCaches\Riverview_objects.package")) && GameCaches.Backup(docs) is null,
             "caches: Restore puts the originals back over the rebuilt ones");
+
+        string? Offer()
+        {
+            var log = Engine.Log;
+            Engine.Log = _ => { };
+            try { return Health.Gather(null!, null!, docs, null).FirstOrDefault(i => i.Finding.Suggest == "Clear the game caches")?.Finding.Text; }
+            finally { Engine.Log = log; }
+        }
+        SessionHistory.Add(new(DateTime.Now, TimeSpan.FromMinutes(5), 3_900L << 20, SessionEnd.LowMemory, -1));
+        var afterLow = Offer();
+        SessionHistory.Add(new(DateTime.Now.AddSeconds(1), TimeSpan.FromMinutes(5), 1L << 30, SessionEnd.Crash, -1));
+        check(afterLow is null && Offer() is not null, $"health: clearing caches is offered after a crash, not after running out of memory ({afterLow})");
+        File.Delete(Path.Combine(Paths.Data, "sessions.json"));
 
         var logged = new List<string>();
         var oldLog = Engine.Log;
         Engine.Log = e => logged.Add(e.GetType().Name + ": " + e.Message);
         GameCaches.Clean(docs);
         SessionHistory.Add(new(DateTime.Now, TimeSpan.FromMinutes(5), 1L << 30, SessionEnd.Crash, -1));
-        var keptAfterCrash = GameCaches.Backup is not null;
-        SessionHistory.Add(new(DateTime.Now, TimeSpan.FromMinutes(5), 1L << 30, SessionEnd.Normal, 0));
+        var keptAfterCrash = GameCaches.Backup(docs) is not null;
+        SessionHistory.Add(new(DateTime.Now, TimeSpan.FromMinutes(5), 1L << 30, SessionEnd.Normal, 0), docs);
         Engine.Log = oldLog;
-        check(keptAfterCrash && GameCaches.Backup is null, $"caches: the backup is kept after a crash and dropped after a normal game {(keptAfterCrash ? "" : "(not kept)")} {GameCaches.Backup} {string.Join(" | ", logged)}");
+        check(keptAfterCrash && GameCaches.Backup(docs) is null, $"caches: the backup is kept after a crash and dropped after a normal game {(keptAfterCrash ? "" : "(not kept)")} {GameCaches.Backup(docs)} {string.Join(" | ", logged)}");
         File.Delete(Path.Combine(Paths.Data, "sessions.json"));
     }
 

@@ -167,8 +167,18 @@ public static class Backups
             left.AddRange(MoveTree(from, to, skip));
         }
         left.AddRange(MoveWhole(Path.Combine(docs, SaveCopies.StoredName), SaveCopies.StoredDir(docs)));
-        var caches = Path.Combine(Paths.Data, "cache-backup");
-        if (Directory.Exists(caches)) left.AddRange(MoveTree(caches, Path.Combine(Root, GameCaches), skip));
+        // the cache copies older versions kept for every game in one folder: each goes to the game its docs.txt names (one
+        // dropped, or of another game, stays)
+        foreach (var caches in new[] { Path.Combine(Paths.Data, "cache-backup"), Path.Combine(Root, GameCaches) })
+            if (Directory.Exists(caches) && !File.Exists(Path.Combine(caches, "dropped")))
+                foreach (var d in Directory.GetDirectories(caches))
+                    try
+                    {
+                        if (File.Exists(Path.Combine(d, "dropped")) || !File.Exists(Path.Combine(d, "docs.txt"))
+                            || !SamePath(File.ReadAllText(Path.Combine(d, "docs.txt")).Trim(), docs)) continue;
+                        left.AddRange(MoveTree(d, Path.Combine(Of(docs, GameCaches), Path.GetFileName(d)), skip));
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { Engine.Log(e); }
         return left;
     }
 

@@ -70,13 +70,14 @@ public static class Health
     static IEnumerable<Finding> CacheFindings(string docs)
     {
         var bytes = GameCaches.List(docs).Sum(c => c.Size);
-        var crashed = SessionHistory.List().FirstOrDefault() is { End: not SessionEnd.Normal };
+        // (a crash only: after running out of memory, caches rebuilt at the next start only add to the load)
+        var crashed = SessionHistory.List().FirstOrDefault() is { End: SessionEnd.Crash };
         if (bytes > 0 && (bytes >= CacheSuggestBytes || crashed))
             yield return new(Severity.Info, crashed ? "The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."
                     : "The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally.",
                 [(bytes >> 20).ToString()], () => GameCaches.Clean(docs), Suggest: "Clear the game caches");
-        if (GameCaches.Backup is not null)
-            yield return new(Severity.Info, "A copy of the cleared game caches is kept until the game starts and closes normally.", [], () => GameCaches.Restore(), Suggest: "Put the caches back");
+        if (GameCaches.Backup(docs) is not null)
+            yield return new(Severity.Info, "A copy of the cleared game caches is kept until the game starts and closes normally.", [], () => GameCaches.Restore(docs), Suggest: "Put the caches back");
     }
 
     public static HealthState StateOf(IEnumerable<Item> items)

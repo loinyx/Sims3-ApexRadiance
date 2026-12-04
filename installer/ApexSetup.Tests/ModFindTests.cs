@@ -291,14 +291,14 @@ static class ModFindTests
         check(moved > 0 && !File.Exists(Path.Combine(docs, "scriptCache.package")) && !File.Exists(old) && !File.Exists(before) && File.Exists(last) && File.Exists(crash) && File.Exists(Path.Combine(docs, "CASPartCache.package")),
             "caches: only the chosen ones are cleared");
         check(Memory() == memory && memory.Length > 0, "caches: Health remembers the same script errors after their old logs are cleared");
-        check(GameCaches.Restore() && File.Exists(old) && File.Exists(before) && File.Exists(Path.Combine(docs, "scriptCache.package")) && GameCaches.Backup is null, "caches: what was cleared goes back");
+        check(GameCaches.Restore(docs) && File.Exists(old) && File.Exists(before) && File.Exists(Path.Combine(docs, "scriptCache.package")) && GameCaches.Backup(docs) is null, "caches: what was cleared goes back");
 
         // a second clear keeps the first one's copy of what it does not touch
         GameCaches.Clean(docs, [CacheGroup.Scripts, CacheGroup.ErrorLogs]);
         Write(Path.Combine(docs, "scriptCache.package"), "newer");
         Thread.Sleep(5);
         GameCaches.Clean(docs, [CacheGroup.Scripts, CacheGroup.Worlds]);
-        check(GameCaches.Restore() && File.Exists(old) && File.ReadAllText(Path.Combine(docs, "scriptCache.package")) == "newer" && File.Exists(Path.Combine(docs, @"WorldCaches\Riverview_objects.package")) && GameCaches.Backup is null,
+        check(GameCaches.Restore(docs) && File.Exists(old) && File.ReadAllText(Path.Combine(docs, "scriptCache.package")) == "newer" && File.Exists(Path.Combine(docs, @"WorldCaches\Riverview_objects.package")) && GameCaches.Backup(docs) is null,
             "caches: a second clear loses nothing of the first, and the newest copy goes back");
 
         // file by file: only the files chosen go, and a file that is not a cache (or never cleared) is never moved
@@ -312,9 +312,9 @@ static class ModFindTests
         Games.IsRunning = () => false;
         check(refused && File.Exists(world.Path), "caches: clearing chosen files is refused while the game runs");
         var one = GameCaches.Clean(docs, [world, store, merged]);
-        check(one == world.Size && !File.Exists(world.Path) && File.Exists(thumbs.Path) && File.Exists(store.Path) && File.Exists(merged.Path) && GameCaches.Backup is not null,
+        check(one == world.Size && !File.Exists(world.Path) && File.Exists(thumbs.Path) && File.Exists(store.Path) && File.Exists(merged.Path) && GameCaches.Backup(docs) is not null,
             "caches: file by file, only the chosen caches go; the store content and the merged content stay even when asked");
-        check(GameCaches.Restore() && File.Exists(world.Path) && GameCaches.Backup is null && GameCaches.Clean(docs, Array.Empty<CacheFile>()) == 0 && GameCaches.Backup is null,
+        check(GameCaches.Restore(docs) && File.Exists(world.Path) && GameCaches.Backup(docs) is null && GameCaches.Clean(docs, Array.Empty<CacheFile>()) == 0 && GameCaches.Backup(docs) is null,
             "caches: a file cleared alone goes back; nothing chosen moves nothing");
         var wait = Fs.RetryDelay;
         Fs.RetryDelay = TimeSpan.Zero;
@@ -322,7 +322,7 @@ static class ModFindTests
         using (new FileStream(thumbs.Path, FileMode.Open, FileAccess.Read, FileShare.None))
             try { GameCaches.Clean(docs, [world, thumbs]); } catch (IOException) { held = true; }
         Fs.RetryDelay = wait;
-        check(held && File.Exists(world.Path) && File.Exists(thumbs.Path) && GameCaches.Backup is null, "caches: file by file, one in use leaves every chosen file where it was");
+        check(held && File.Exists(world.Path) && File.Exists(thumbs.Path) && GameCaches.Backup(docs) is null, "caches: file by file, one in use leaves every chosen file where it was");
 
         // a move that fails undoes the ones before it
         var delay = Fs.RetryDelay;
@@ -331,10 +331,63 @@ static class ModFindTests
         using (new FileStream(Path.Combine(docs, "compositorCache.package"), FileMode.Open, FileAccess.Read, FileShare.None))
             try { GameCaches.Clean(docs); } catch (IOException) { failed = true; }
         Fs.RetryDelay = delay;
-        check(failed && GameCaches.List(docs).Count == 8 && GameCaches.Backup is null, "caches: a cache in use leaves every cache where it was");
+        check(failed && GameCaches.List(docs).Count == 8 && GameCaches.Backup(docs) is null, "caches: a cache in use leaves every cache where it was");
+        // the unfinished content files go back with Undo like every other cache
+        var unfinished = Path.Combine(docs, @"DCCache\dcdb0.dbc.tmp");
+        GameCaches.Clean(docs, [CacheGroup.Leftovers]);
+        check(!File.Exists(unfinished) && GameCaches.Restore(docs, last: true) && File.Exists(unfinished) && GameCaches.Backup(docs) is null, "caches: Undo puts the unfinished content files back");
+
+        // an Undo whose emptied copy is held drops that copy only: the older one stays to be put back
+        GameCaches.Clean(docs, [CacheGroup.Scripts]);
+        Thread.Sleep(5);
+        GameCaches.Clean(docs, [CacheGroup.Worlds]);
+        var newest = GameCaches.Backup(docs)!;
+        var quiet = Engine.Log;
+        Engine.Log = _ => { };
+        using (new FileStream(Path.Combine(newest, "docs.txt"), FileMode.Open, FileAccess.Read, FileShare.None))
+            GameCaches.Restore(docs, last: true);
+        Engine.Log = quiet;
+        check(File.Exists(world.Path) && GameCaches.Backup(docs) is { } olderCopy && olderCopy != newest && GameCaches.Restore(docs) && File.Exists(Path.Combine(docs, "scriptCache.package")) && GameCaches.Backup(docs) is null,
+            "caches: a copy held after Undo keeps the older copies it did not put back");
+
+        // a clean stopped half way whose moved cache cannot go back says so, and Put back returns it
+        var cas = Path.Combine(docs, "CASPartCache.package");
+        var casWas = File.ReadAllText(cas);
+        var retry = Fs.RetryDelay;
+        Fs.RetryDelay = TimeSpan.FromMilliseconds(50);
+        var rebuilt = Task.Run(() => { while (File.Exists(cas)) Thread.Sleep(5); File.WriteAllText(cas, "rebuilt"); });
+        Exception? partly = null;
+        Engine.Log = _ => { };
+        using (new FileStream(thumbs.Path, FileMode.Open, FileAccess.Read, FileShare.None))
+            try { GameCaches.Clean(docs, [GameCaches.List(docs, all).Single(c => c.Path == cas), thumbs]); } catch (Exception e) { partly = e; }
+        Engine.Log = quiet;
+        rebuilt.Wait();
+        Fs.RetryDelay = retry;
+        check(partly is SetupException { Key: GameCaches.LeftInCopy } && GameCaches.Restore(docs) && File.ReadAllText(cas) == casWas,
+            $"caches: a cache that cannot go back after a failed clean is reported, and Put back returns it ({partly?.GetType().Name}: {partly?.Message})");
+
+        // each Documents folder has its own copy: a normal game of one drops only its own, and what an earlier drop left
+        var docs2 = Path.Combine(Path.GetDirectoryName(docs)!, "docs2");
+        Write(Path.Combine(docs2, "CASPartCache.package"), "other game");
+        GameCaches.Clean(docs2);
         GameCaches.Clean(docs, all);
-        SessionHistory.Add(new(DateTime.Now, TimeSpan.FromMinutes(5), 1L << 30, SessionEnd.Normal, 0));
-        check(GameCaches.Backup is null, "caches: the copy is dropped after a game that closed normally");
+        var stuck = GameCaches.BackupRoot(docs) + ".old-1";
+        Write(Path.Combine(stuck, "held.package"), "x");
+        SessionHistory.Add(new(DateTime.Now, TimeSpan.FromMinutes(5), 1L << 30, SessionEnd.Normal, 0), docs);
+        check(GameCaches.Backup(docs) is null && !Directory.Exists(stuck), "caches: the copy is dropped after a game that closed normally, with what an earlier drop left");
+        check(GameCaches.Backup(docs2) is not null && !GameCaches.Restore(docs) && !File.Exists(Path.Combine(docs2, "CASPartCache.package"))
+              && GameCaches.Restore(docs2) && File.ReadAllText(Path.Combine(docs2, "CASPartCache.package")) == "other game",
+            "caches: another Documents folder's copy stays after this game's normal end, and goes back only to its own folder");
+
+        // a copy older versions kept for every game in one folder goes to its own game's folder only
+        var legacy = Path.Combine(Backups.Root, Backups.GameCaches, "20200101-000000-000");
+        Write(Path.Combine(legacy, "docs.txt"), docs2);
+        Write(Path.Combine(legacy, "scriptCache.package"), "legacy");
+        Backups.Move(docs);
+        var stayed = Directory.Exists(legacy);
+        Backups.Move(docs2);
+        check(stayed && !Directory.Exists(legacy) && GameCaches.Restore(docs2) && File.ReadAllText(Path.Combine(docs2, "scriptCache.package")) == "legacy",
+            "caches: a copy older versions kept for every game goes to its own game's folder only");
         File.Delete(Path.Combine(Paths.Data, "sessions.json"));
     }
 

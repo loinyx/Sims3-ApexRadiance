@@ -99,7 +99,7 @@ public sealed partial class MainWindow
         try { free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dir))!).AvailableFreeSpace; } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
         List<CacheFile> caches = [];
         try { caches = GameCaches.List(docs, Enum.GetValues<CacheGroup>()); } catch (Exception e) { App.Log(e); } // (the saves show all the same)
-        return new(docs, here, entries, gone, free, caches, GameCaches.Backup is not null);
+        return new(docs, here, entries, gone, free, caches, GameCaches.Backup(docs) is not null);
     }
 
     // the same screen drawn again, for a choice made on it

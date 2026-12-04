@@ -162,7 +162,7 @@ public sealed partial class MainWindow
     async Task ClearCachesAfterMerge()
     {
         try { await ModWork(() => GameCaches.Clean(Docs)); ModsResult(T("Caches cleared. The game rebuilds them when it starts."), null); }
-        catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, T("Nothing was changed"), ErrorText(e)); }
+        catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, CacheCleanFailed(e), ErrorText(e)); }
     }
 
     // mods a merge that is gone still keeps: said on the Mods screen, with the way back

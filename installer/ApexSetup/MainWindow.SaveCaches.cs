@@ -22,7 +22,8 @@ public sealed partial class MainWindow
         (CacheGroup.Online, "When something looks wrong", "Online", "When store pictures or online features don't load", "cloud", false),
         (CacheGroup.Leftovers, "Disk space", "Unfinished content files", "Left half written when the game closed; the game never reads them", "file-down", true),
         (CacheGroup.ContentBackups, "Disk space", "Backups of installed content", "Copies the content installer keeps; the game plays without them", "copy", false),
-        (CacheGroup.ErrorLogs, "Disk space", "Old error logs", "Script errors Health has already read, and the game's own logs", "list", true),
+        // (off unless chosen: once the copy is dropped they are gone, and Send logs no longer has them)
+        (CacheGroup.ErrorLogs, "Disk space", "Old error logs", "Script errors from before the last game start, and the game's own logs", "list", false),
     ];
 
     readonly Dictionary<CacheGroup, bool> _cacheOn = new();                                // a group turned on or off here
@@ -192,18 +193,22 @@ public sealed partial class MainWindow
         {
             var bytes = await ModWork(() => GameCaches.Clean(docs, chosen));
             SavesSay(InfoBarSeverity.Success, chosen.All(f => f.Group == CacheGroup.ErrorLogs) ? T("Old error logs cleared") : T("Caches cleared. The game rebuilds them when it starts."),
-                T("{0} freed", SaveSize(bytes)), T("Undo"), () => Safe(PutCachesBackAsync(last: true)), stays: true);
+                T("{0} moved aside until the game closes normally", SaveSize(bytes)), T("Undo"), () => Safe(PutCachesBackAsync(last: true)), stays: true);
         }
-        catch (Exception e) { App.Log(e); SavesSay(InfoBarSeverity.Error, T("Nothing was changed"), ErrorText(e)); }
+        catch (Exception e) { App.Log(e); SavesSay(InfoBarSeverity.Error, CacheCleanFailed(e), ErrorText(e)); }
         FillSaves();
     }
+
+    // a clean stopped half way can leave caches in the copy only: not "nothing was changed" then
+    string CacheCleanFailed(Exception e) => e is SetupException { Key: GameCaches.LeftInCopy } ? T("Not every cache was cleared") : T("Nothing was changed");
 
     // last: what the last clear moved, else every copy still kept
     async Task PutCachesBackAsync(bool last)
     {
         try
         {
-            var back = await ModWork(() => GameCaches.Restore(last));
+            var docs = Docs;
+            var back = await ModWork(() => GameCaches.Restore(docs, last));
             SavesSay(back ? InfoBarSeverity.Success : InfoBarSeverity.Informational, back ? T("Caches put back") : T("There is no copy to put back"));
         }
         catch (Exception e) { App.Log(e); SavesSay(InfoBarSeverity.Error, T("Some caches were not put back"), ErrorText(e)); }
