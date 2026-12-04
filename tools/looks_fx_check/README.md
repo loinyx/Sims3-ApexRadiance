@@ -53,6 +53,10 @@ reasons. The compile time and texture memory of each file go to stderr.
   `PreprocessorDefinitions=` (global and in the effect's section) is parsed, the effect compiles with it (the value
   applied, the `.fx` default kept, another compile-cache key, `MacrosMatch`), and the definitions are written back the
   same. Nothing is written.
+- `--render <preset.ini> <in.bgra> <out.bgra> [frames]` (with `WxH`): the preset runs as the game runs it (Looks' preset
+  parser, its definitions, the catalog's compile, its values, a built-in port through the runner) on a raw BGRA picture
+  for `frames` frames (30), and the last one is written. The Shaders folder's parent is the Apex Radiance folder the
+  catalog reads. Used by [tools/reshade_compare](../reshade_compare/README.md).
 - `--hashes` (with `--compare` or `--run`): one line per picture with a hash of its pixels. Built against the sources
   before a change (`/DLOOKS_FX_CHECK_BASELINE`, which leaves out the checks of newer parts), the two builds' hash lines
   are the same when the pictures are the same to the level.

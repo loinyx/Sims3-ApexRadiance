@@ -835,9 +835,23 @@ static int ParamChecks(const std::vector<std::wstring>& dirs, UINT W, UINT H)
     for (const Macro& x : again.macros) if (x.name == m.name) m2 = &x;
     const bool ok = m2 && m2->value == flipped && m2->def == m.value && again.cacheKey != sample->cacheKey && MacrosMatch(again, g.defines) &&
                     !MacrosMatch(*sample, g.defines) && MacrosMatch(*sample, {}) && Looks::ParseDefines(Looks::FormatDefines(g.defines)) == g.defines &&
-                    Looks::FormatDefines(g.defines) == "UNUSED_NAME=7," + m.name + "=" + flipped;
+                    Looks::FormatDefines(g.defines) == m.name + "=" + flipped + ",UNUSED_NAME=7"; // (the effect's own first, as ReShade adds them)
+    // ReShade's ini list: ',,' is a comma inside a value, and the first of a name wins
+    const LooksDefines esc = Looks::ParseDefines("COLOR=float3(1,,0,,0),COLOR=2,B=1");
+    Check(esc.size() == 2 && esc[0].first == "COLOR" && esc[0].second == "float3(1,0,0)" && esc[1].first == "B", "definitions: ',,' escape and the first duplicate wins");
+    Check(Looks::ParseDefines(Looks::FormatDefines(esc)) == esc, "definitions: a value with commas is written back with ',,'");
+    // a preset line with fewer values than the parameter's components: the rest are 0, as ReShade's ini reads them
+    if (const int tm = Looks::FindShader("Tonemap", "Tonemap.fx"); tm >= 0)
+    {
+        Looks::Preset pv;
+        Looks::ParsePreset("Techniques=Tonemap@Tonemap.fx\n[Tonemap.fx]\nFogColor=0.5,0.25\n", pv);
+        const LooksShader& d = Looks::Shader(tm);
+        const std::vector<float> v = Looks::PresetValues(pv, d);
+        for (int i = 0; i < d.paramCount; ++i)
+            if (!strcmp(d.params[i].key, "FogColor")) Check(v[i * 4] == 0.5f && v[i * 4 + 1] == 0.25f && v[i * 4 + 2] == 0.0f, "preset values: a missing component is 0 (ReShade)");
+    }
     printf("params: definitions round trip on %s, %s %s -> %s: %s\n", sample->file.c_str(), m.name.c_str(), m.value.c_str(), flipped.c_str(), ok ? "ok" : "PROBLEM");
-    return problems + !ok;
+    return problems + !ok + g_failures;
 }
 #endif
 
@@ -875,6 +889,134 @@ static std::string Category(const std::string& r)
     return r.size() > 70 ? r.substr(0, 70) : r;
 }
 
+// --render <preset.ini> <in.bgra> <out.bgra> [frames]: the look's techniques run on a picture as the game runs them (the
+// preset parsed by Looks::ParsePreset, PresetDefines per file, the catalog's compile, PresetValues, a built-in port
+// through the runner), `frames` frames on the same picture (textures an effect keeps settle), and the last one written
+// as raw BGRA. For tools/reshade_compare (the same picture through ReShade itself). The catalog reads the Shaders
+// folder's parent as the Apex Radiance folder.
+static int RenderPreset(IDirect3DDevice9* dev, UINT W, UINT H, const std::wstring& iniPath, const std::wstring& inPath, const std::wstring& outPath, int frames)
+{
+    auto readAll = [](const std::wstring& path, std::string& s) {
+        FILE* fh = nullptr;
+        if (_wfopen_s(&fh, path.c_str(), L"rb") || !fh) return false;
+        char buf[65536];
+        size_t n;
+        while ((n = fread(buf, 1, sizeof buf, fh)) > 0) s.append(buf, n);
+        fclose(fh);
+        return true;
+    };
+    std::string ini, raw;
+    if (!readAll(iniPath, ini) || !readAll(inPath, raw) || raw.size() != (size_t)W * H * 4) { printf("render: cannot read the preset or a %ux%u picture\n", W, H); return 1; }
+    if (ini.size() >= 3 && (unsigned char)ini[0] == 0xEF) ini.erase(0, 3);
+    Looks::Preset p;
+    if (!Looks::ParsePreset(ini, p) || p.order.empty()) { printf("render: the preset does not parse: %s\n", p.error.c_str()); return 1; }
+    std::map<std::string, LooksDefines> defs;
+    std::vector<std::string> files;
+    for (const auto& e : p.order)
+    {
+        std::string low = e.file;
+        for (char& c : low) c = (char)tolower((unsigned char)c);
+        if (LooksDefines d = Looks::PresetDefines(p, e.file); !d.empty()) defs[low] = std::move(d);
+        files.push_back(e.file);
+    }
+    RequestScan();
+    const DWORD t0 = GetTickCount();
+    while ((Scanning() || !Scanned()) && GetTickCount() - t0 < 300000) { Poll(W, H); Sleep(20); }
+    Poll(W, H);
+    SetDefines(defs);
+    WantFiles(files);
+
+    IDirect3DTexture9* tex = nullptr; IDirect3DSurface9* pic = nullptr; IDirect3DSurface9* sys = nullptr;
+    dev->CreateTexture(W, H, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &tex, nullptr);
+    if (tex) tex->GetSurfaceLevel(0, &pic);
+    dev->CreateOffscreenPlainSurface(W, H, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &sys, nullptr);
+    if (!pic || !sys) { printf("render: no picture\n"); return 1; }
+    auto put = [&] {
+        D3DLOCKED_RECT lr;
+        if (FAILED(sys->LockRect(&lr, nullptr, 0))) return;
+        for (UINT y = 0; y < H; ++y) memcpy((char*)lr.pBits + (size_t)y * lr.Pitch, raw.data() + (size_t)y * W * 4, W * 4);
+        sys->UnlockRect();
+        dev->UpdateSurface(sys, nullptr, pic, nullptr);
+    };
+    Looks::Runner runner;
+    runner.SetFactory([](IDirect3DDevice9* d, int shader, int entry) -> IDirect3DPixelShader9* {
+        const std::string src = Looks::FullSource(shader);
+        const char* name = shader < 0 ? "gs_copy" : Looks::Shader(shader).entries[entry];
+        ID3DBlob* blob = nullptr;
+        IDirect3DPixelShader9* ps = nullptr;
+        if (SUCCEEDED(D3DCompile(src.data(), src.size(), nullptr, nullptr, nullptr, name, "ps_3_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &blob, nullptr)))
+            d->CreatePixelShader((const DWORD*)blob->GetBufferPointer(), &ps);
+        if (blob) blob->Release();
+        return ps;
+    });
+
+    // the steps, looked up again until every player file has compiled with its definitions ("compiling" until then)
+    struct Step { std::string technique, file; int shader = -1; std::vector<float> values; };
+    std::vector<Step> steps;
+    std::string why;
+    for (const DWORD t1 = GetTickCount();; Sleep(50))
+    {
+        Poll(W, H);
+        steps.clear();
+        bool waiting = false;
+        for (const auto& e : p.order)
+        {
+            Step s{ e.technique, e.file, Looks::FindShader(e.technique, e.file), {} };
+            if (s.shader < 0) waiting |= Pending(e.file);
+            else s.values = Looks::PresetValues(p, Looks::Shader(s.shader));
+            steps.push_back(std::move(s));
+        }
+        if (!waiting)
+        {
+            put();
+            dev->BeginScene();
+            RunFrame f; f.dev = dev; f.target = pic; f.width = W; f.height = H; f.frame = 1; f.timerMs = 1000; f.frametimeMs = 16;
+            for (const Step& s : steps)
+                if (Looks::IsUserShader(s.shader) && !Run(f, s.shader - Looks::kUserShaderBase, s.values.data(), &why) && why.find("compiling") == 0) waiting = true;
+            dev->EndScene();
+        }
+        if (!waiting || GetTickCount() - t1 > 300000) break;
+    }
+    for (const Step& s : steps)
+        printf("render: %s@%s -> %s\n", s.technique.c_str(), s.file.c_str(),
+               s.shader < 0 ? ("not run: " + Reason(s.technique, s.file)).c_str() : Looks::IsUserShader(s.shader) ? "player's file" : "built-in port");
+    for (int i = 0; i < frames; ++i)
+    {
+        Poll(W, H); // (a new frame, as the game's Present: the per-frame pass budget starts over)
+        put(); // (the game's picture each frame; textures an effect keeps carry over)
+        dev->BeginScene();
+        RunFrame f; f.dev = dev; f.target = pic; f.width = W; f.height = H; f.frame = (uint32_t)i + 2; f.timerMs = 1000.0f + 16.0f * (float)i; f.frametimeMs = 16;
+        for (const Step& s : steps)
+        {
+            if (s.shader < 0) continue;
+            if (Looks::IsUserShader(s.shader))
+            {
+                if (!Run(f, s.shader - Looks::kUserShaderBase, s.values.data(), &why) && i == frames - 1) printf("render: %s did not run: %s\n", s.technique.c_str(), why.c_str());
+            }
+            else
+            {
+                Looks::Frame lf; lf.dev = dev; lf.target = pic; lf.width = W; lf.height = H; lf.frame = f.frame;
+                runner.Run(lf, { { s.shader, s.values.data() } });
+            }
+        }
+        dev->EndScene();
+    }
+    D3DLOCKED_RECT lr;
+    std::string out((size_t)W * H * 4, '\0');
+    if (FAILED(dev->GetRenderTargetData(pic, sys)) || FAILED(sys->LockRect(&lr, nullptr, D3DLOCK_READONLY))) { printf("render: read back failed\n"); return 1; }
+    for (UINT y = 0; y < H; ++y) memcpy(out.data() + (size_t)y * W * 4, (char*)lr.pBits + (size_t)y * lr.Pitch, W * 4);
+    sys->UnlockRect();
+    FILE* fo = nullptr;
+    if (_wfopen_s(&fo, outPath.c_str(), L"wb") || !fo) return 1;
+    fwrite(out.data(), 1, out.size(), fo);
+    fclose(fo);
+    ReleaseGpu();
+    runner.Release();
+    sys->Release(); pic->Release(); tex->Release();
+    printf("render: ok\n");
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2) { printf("usage: looks_fx_check <Shaders folder> [--run] [WxH] [--catalog <Apex Radiance folder>] [--compare [--image <file>]...] [--hashes] [--state] [--cache] [--packs <Apex Radiance folder>] [--params <folder>...]\n"); return 2; }
@@ -883,7 +1025,8 @@ int main(int argc, char** argv)
     std::wstring root = full;
     if (root.back() != L'\\') root += L'\\';
     bool run = false, compare = false, state = false, cache = false;
-    std::vector<std::wstring> images;
+    std::vector<std::wstring> images, render;
+    int renderFrames = 30;
     UINT W = 1920, H = 1080;
     for (int i = 2; i < argc; ++i)
     {
@@ -929,6 +1072,13 @@ int main(int argc, char** argv)
         }
 #endif
         else if (!strcmp(argv[i], "--image") && i + 1 < argc) { ++i; images.push_back(std::wstring(argv[i], argv[i] + strlen(argv[i]))); }
+        else if (!strcmp(argv[i], "--render") && i + 3 < argc)
+        {
+            for (int k = 1; k <= 3; ++k) render.push_back(std::wstring(argv[i + k], argv[i + k] + strlen(argv[i + k])));
+            i += 3;
+            if (i + 1 < argc && isdigit((unsigned char)argv[i + 1][0]) && !strchr(argv[i + 1], 'x')) renderFrames = atoi(argv[++i]);
+            run = true;
+        }
         else if (!strcmp(argv[i], "--catalog") && i + 1 < argc)
         {
             wchar_t dir[MAX_PATH];
@@ -965,6 +1115,17 @@ int main(int argc, char** argv)
             picTex->GetSurfaceLevel(0, &pic);
             dev->CreateOffscreenPlainSurface(W, H, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &sys, nullptr);
         }
+    }
+    if (!render.empty())
+    {
+        if (g_apexDir.empty()) g_apexDir = root.substr(0, root.find_last_of(L'\\', root.size() - 2) + 1); // (the Shaders folder's parent)
+        const int r = dev ? RenderPreset(dev, W, H, render[0], render[1], render[2], renderFrames) : 1;
+        if (pic) pic->Release();
+        if (picTex) picTex->Release();
+        if (sys) sys->Release();
+        if (dev) dev->Release();
+        if (d3d) d3d->Release();
+        return r;
     }
 #ifndef LOOKS_FX_CHECK_BASELINE
     if (state || cache)
