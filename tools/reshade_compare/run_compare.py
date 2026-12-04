@@ -13,6 +13,7 @@ import numpy as np
 W, H = 1280, 720
 TECH_RE = re.compile(r'^\s*technique\s+([A-Za-z_]\w*)', re.M)
 UNIFORM_RE = re.compile(r'uniform\s+(bool|int|uint|float)([234])?\s+(\w+)\s*<(.*?)>\s*(?:=\s*([^;]*))?;', re.S)
+RS = 'rs'  # the folder with rs_harness.exe, d3d9.dll and ReShade.ini (--rs)
 TIME_SOURCES = ('timer', 'frametime', 'framecount', 'random', 'pingpong', 'date')
 
 
@@ -57,12 +58,11 @@ _rs_lock = threading.Lock()
 
 def run_reshade(work, slot, pack, case_dir, preset, seconds=7):
     rs = os.path.join(work, 'rs_slots', str(slot))
-    if not os.path.exists(rs):
-        os.makedirs(rs)
-        for f in ('rs_harness.exe', 'd3d9.dll'):
-            shutil.copy(os.path.join(work, 'rs', f), rs)
+    os.makedirs(rs, exist_ok=True)
+    for f in ('rs_harness.exe', 'd3d9.dll'):  # (again when a copy went missing)
+        if not os.path.exists(os.path.join(rs, f)): shutil.copy(os.path.join(work, RS, f), rs)
     root = pack_root(work, pack)
-    ini = open(os.path.join(work, 'rs', 'ReShade.ini'), encoding='ascii').read()
+    ini = open(os.path.join(work, RS, 'ReShade.ini'), encoding='ascii').read()
     eff = 'EffectSearchPaths=%s\\**,%s' % (os.path.join(root, 'Shaders', 'Packs', pack), os.path.join(root, 'Shaders', 'Shaders'))
     tex = 'TextureSearchPaths=%s\\**' % os.path.join(root, 'Shaders', 'Packs', pack)
     ini = re.sub(r'EffectSearchPaths=.*', lambda m: eff, ini)
@@ -121,8 +121,10 @@ def verdict(r):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('work'); ap.add_argument('--pack', action='append'); ap.add_argument('--jobs', type=int, default=4)
+    ap.add_argument('work'); ap.add_argument('--pack', action='append'); ap.add_argument('--jobs', type=int, default=4); ap.add_argument('--rs', default='rs')
     a = ap.parse_args()
+    global RS
+    RS = a.rs
     work = os.path.abspath(a.work)
     packs = a.pack or sorted(os.listdir(os.path.join(work, 'apexroot', 'Shaders', 'Packs')))
     cases = []

@@ -962,8 +962,8 @@ static int RenderPreset(IDirect3DDevice9* dev, UINT W, UINT H, const std::wstrin
         for (const auto& e : p.order)
         {
             Step s{ e.technique, e.file, Looks::FindShader(e.technique, e.file), {} };
-            if (s.shader < 0) waiting |= Pending(e.file);
-            else s.values = Looks::PresetValues(p, Looks::Shader(s.shader));
+            if (s.shader < 0 || HasFile(e.file)) waiting |= Pending(e.file); // (a port's namesake file too: FindShader compares them)
+            if (s.shader >= 0) s.values = Looks::PresetValues(p, Looks::Shader(s.shader));
             steps.push_back(std::move(s));
         }
         if (!waiting)
