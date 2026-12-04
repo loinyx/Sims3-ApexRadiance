@@ -473,7 +473,8 @@ public sealed partial class MainWindow
         var keep = KeepBox(c.Keep);
         AutomationProperties.SetName(keep, T("Backups of each save"));
         keep.SelectionChanged += (_, _) => ChangeBackups(x => x.Keep = (int)((ComboBoxItem)keep.SelectedItem).Tag);
-        page.Children.Add(Row("layers", T("Backups of each save"), T("Older automatic backups go to the Recycle Bin"), keep));
+        // (a drive with no Recycle Bin, a USB or network one, loses them for good)
+        page.Children.Add(Row("layers", T("Backups of each save"), SaveBackups.HasBin(Saves.BackupDir(docs)) ? T("Older automatic backups go to the Recycle Bin") : T("Older automatic backups are deleted for good"), keep));
         var limit = Numbers(c.LimitGb, [2, 5, 10, 20, 50, 0], n => n == 0 ? T("No limit") : n + " GB");
         AutomationProperties.SetName(limit, T("Space limit"));
         limit.SelectionChanged += (_, _) => ChangeBackups(x => x.LimitGb = (int)((ComboBoxItem)limit.SelectedItem).Tag);

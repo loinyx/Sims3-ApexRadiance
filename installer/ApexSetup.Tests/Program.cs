@@ -1487,6 +1487,16 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
                           && !Directory.Exists(Path.Combine(xp, "elsewhere")),
                         "backups: a file in use puts everything back, the folder stays where it was and the one made for it is gone");
                     File.Delete(held);
+                    // a folder that already holds files of its own: a move stopped by one of them takes back only what it moved
+                    var pre = Path.Combine(xp, "pre", Path.GetFileName(Backups.Of(Ea("aside"))));
+                    Directory.CreateDirectory(pre);
+                    File.WriteAllText(Path.Combine(pre, "kept.txt"), "theirs");
+                    File.WriteAllText(Path.Combine(pre, "theirs.txt"), "x");
+                    var stopped = false;
+                    try { Backups.MoveRoot(Path.Combine(xp, "pre"), []); } catch (SetupException e) { stopped = e.Key.Contains("nothing was moved"); }
+                    Check(stopped && Backups.Root == usual && File.Exists(Path.Combine(pre, "theirs.txt")) && File.ReadAllText(Path.Combine(pre, "kept.txt")) == "theirs"
+                          && !File.Exists(Path.Combine(Backups.Of(Ea("aside")), "theirs.txt")) && File.Exists(Path.Combine(Backups.Of(Ea("aside")), "kept.txt")),
+                        "backups: a move stopped by a file already in the new folder takes back only what it moved");
                     Check(away.Count == 0 && there == Path.Combine(picked, Path.GetFileName(ours)) && keptThere
                           && home.Count == 0 && Backups.Root == usual && !Backups.Chosen && File.Exists(Path.Combine(Backups.Of(Ea("aside")), "kept.txt"))
                           && Backups.Target(crowded) == Path.Combine(crowded, "Apex Launcher backups"),

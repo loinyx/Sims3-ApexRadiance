@@ -208,6 +208,8 @@ public static class Backups
         var left = new List<string>();
         var moved = new List<string>();
         var made = !Directory.Exists(there);
+        // (what was there before is not the launcher's to take back)
+        var before = made ? [] : Directory.EnumerateFiles(there, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 }).ToHashSet(StringComparer.OrdinalIgnoreCase);
         Directory.CreateDirectory(there);
         if (Directory.Exists(from))
             foreach (var d in Directory.GetDirectories(from))
@@ -218,8 +220,11 @@ public static class Backups
         // (a file in use: everything goes back and the folder stays as it was, nothing left behind out of sight)
         if (left.Count > 0)
         {
-            foreach (var n in moved) MoveTree(Path.Combine(there, n), Path.Combine(from, n));
+            var stuck = new List<string>();
+            foreach (var n in moved) stuck.AddRange(MoveTree(Path.Combine(there, n), Path.Combine(from, n), keep: before.Contains));
             try { if (made && !Directory.EnumerateFileSystemEntries(there).Any()) Directory.Delete(there); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+            // (the setting stays on the old folder: the files that could not go back are told, never left out of sight)
+            if (stuck.Count > 0) throw new SetupException("{0} files could not be put back after the move stopped. They are in {1}.", stuck.Count.ToString(), there);
             throw left.Count == 1 ? new SetupException("A file is in use, so nothing was moved. Close what uses it and try again.")
                 : new SetupException("{0} files are in use, so nothing was moved. Close what uses them and try again.", left.Count.ToString());
         }

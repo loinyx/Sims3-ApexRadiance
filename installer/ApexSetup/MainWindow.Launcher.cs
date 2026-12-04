@@ -807,7 +807,8 @@ public sealed partial class MainWindow
         var games = _games.Select(x => Scan.DocumentsFor(x.Game)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         try
         {
-            var left = await Task.Run(() => Backups.MoveRoot(Backups.Target(f.Path), games));
+            // (held like mod work: closing the window or a newer copy must not cut the move in half)
+            var left = await ModWork(() => Backups.MoveRoot(Backups.Target(f.Path), games));
             _settings.BackupsDir = LauncherSettings.Load().BackupsDir; // (Settings saves its own copy later)
             ModMerge.ForgetAll(); // (the merges' records and the mods list name the old folder)
             _modsLoaded = false;
