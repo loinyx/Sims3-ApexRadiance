@@ -180,7 +180,7 @@ public static class SaveCopies
                     {
                         using var z = ZipFile.OpenRead(zip);
                         var (note, label, pinned, left) = SaveBackups.Said(z.Comment);
-                        var saved = z.Entries.Where(e => !SaveBackups.IsMods(e) && !SaveCompanions.IsCompanion(e.FullName)).Select(e => e.LastWriteTime.DateTime).DefaultIfEmpty().Max();
+                        var saved = z.Entries.Where(e => !e.FullName.EndsWith('/') && !SaveBackups.IsMods(e) && !SaveCompanions.IsCompanion(e.FullName)).Select(e => e.LastWriteTime.DateTime).DefaultIfEmpty().Max();
                         zips.Add((name, new(CopyKind.Launcher, zip, when, z.Entries.Where(e => !SaveBackups.IsMods(e)).Sum(e => e.Length), note, label, pinned, size, left, made, saved)));
                     }
                     catch (InvalidDataException) { } // (a zip that does not open is not a copy to offer)
@@ -333,8 +333,9 @@ public static class SaveCopies
             {
                 Drop(tmp);
                 if (mods is not null) Drop(mods);
-                // (nothing changed: the copy made for this restore is not a point anyone asked for)
-                if (kept is not null && Directory.Exists(s.Dir)) try { File.Delete(kept); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                // (nothing changed: the copy made for this restore is not a point anyone asked for. While the save is still
+                // aside, something else in its place, that copy is what holds it)
+                if (kept is not null && Directory.Exists(s.Dir) && !Directory.Exists(old)) try { File.Delete(kept); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 Tidy(Path.GetDirectoryName(s.Dir)!);
                 throw;
             }

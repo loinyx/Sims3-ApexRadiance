@@ -238,7 +238,8 @@ public static class SaveBackups
         var due = Saves.List(docs).Where(Chosen).ToList();
         if (due.Count == 0) return due;
         // (only zips that open count: a damaged newest one protects nothing; by when each was written, in UTC)
-        var newest = SaveCopies.Zips(docs, _ => true).GroupBy(z => z.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Max(z => z.Point.Made), StringComparer.OrdinalIgnoreCase);
+        // (nor one written while the clock was ahead of now: it would stop every backup until the clock caught up)
+        var newest = SaveCopies.Zips(docs, _ => true).Where(z => !Ahead(z.Point)).GroupBy(z => z.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Max(z => z.Point.Made), StringComparer.OrdinalIgnoreCase);
         return due.Where(s => !newest.TryGetValue(s.Name, out var last) ? moment != BackupMoment.Close || s.LastPlayed > DateTime.Now.AddDays(-1)
                               : last < s.LastPlayed.ToUniversalTime() && (moment != BackupMoment.Day || last.ToLocalTime().Date < DateTime.Today)).ToList();
     }
@@ -286,7 +287,8 @@ public static class SaveBackups
     public static List<SavePoint> Extra(string docs, Save s, int keepOwn, long? limit = null)
     {
         var c = BackupChoices.Sure();
-        var all = SaveCopies.Zips(docs, _ => true).OrderByDescending(z => z.Point.Made).ToList();
+        // (one written while the clock was ahead of now comes after the rest: the zip just made is never the oldest)
+        var all = SaveCopies.Zips(docs, _ => true).OrderBy(z => Ahead(z.Point)).ThenByDescending(z => z.Point.Made).ToList();
         static bool Free(SavePoint p) => IsOwn(p);
         var newest = all.GroupBy(z => z.Name, StringComparer.OrdinalIgnoreCase).SelectMany(g => new[] { g.First().Point.Path, g.MaxBy(z => z.Point.Saved).Point.Path }).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var mine = all.Where(z => z.Name.Equals(s.Name, StringComparison.OrdinalIgnoreCase)).Select(z => z.Point).ToList();
@@ -303,6 +305,9 @@ public static class SaveBackups
         }
         return go;
     }
+
+    // written later than now by the clock: it went back since
+    static bool Ahead(SavePoint p) => p.Made > DateTime.UtcNow.AddMinutes(5);
 
     // (a USB drive has no Recycle Bin)
     static void Remove(SavePoint p) { if (HasBin(p.Path)) SaveCopies.Recycle(p.Path); else if (Directory.Exists(p.Path)) Directory.Delete(p.Path, true); else File.Delete(p.Path); }

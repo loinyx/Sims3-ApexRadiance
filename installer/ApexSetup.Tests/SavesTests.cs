@@ -8,7 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using ApexSetup;
 
-static class SavesTests
+static partial class SavesTests
 {
     const uint Img = 0x00B2D882, Mem = SaveContents.MemoryGroup, Family = 0x6B6D837E, FamilySmall = 0x6B6D837D, Face = 0x0580A2CE, Lot = 0xD84E7FC6, Game = 0x0A000001, MetaType = 0x628A788F;
 
@@ -163,6 +163,7 @@ static class SavesTests
             Backups(check, Path.Combine(root, "Docs3"), recycled);
             Companions(check, Path.Combine(root, "Docs4"), recycled);
             Uninstalled(check, Path.Combine(root, "Docs5"), Path.Combine(root, "Game5"));
+            Lose(check, Path.Combine(root, "Docs7"), recycled);
             if (Environment.GetEnvironmentVariable("APEX_SAVES_REAL") is { Length: > 0 } real) Real(check, real, Path.Combine(root, "Real"), recycled);
         }
         catch (Exception e) { check(false, "saves: exception " + e); }
