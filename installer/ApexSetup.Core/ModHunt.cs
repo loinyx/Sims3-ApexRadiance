@@ -61,6 +61,15 @@ public static class ModHunt
     public static State? Answer(bool stillThere, IReadOnlyList<ModFile> mods, string docs)
     {
         var st = Current() ?? throw new SetupException("No search is running.");
+        // (a launcher closed in the middle of a round, or mods switched by hand: the answer would be read against a split that
+        // did not happen, so the round is set up again and played again)
+        var wrong = mods.GroupBy(m => m.Rel, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1 && st.Before.ContainsKey(g.Key))
+            .Any(g => g.First().Enabled != (st.Before[g.Key] && !st.Off.Contains(g.Key, StringComparer.OrdinalIgnoreCase)));
+        if (wrong)
+        {
+            Apply(st, mods, docs, st);
+            throw new SetupException("Some mods were not switched as this round needs. They are now: play this round again, then answer.");
+        }
         var suspects = stillThere ? st.Suspects.Except(st.Off, StringComparer.OrdinalIgnoreCase).ToList() : st.Off.ToList();
         var next = st with { Round = st.Round + 1, Suspects = suspects, Off = [] };
         return suspects.Count <= 1 ? Finish(next, mods, docs) : Apply(next, mods, docs, st);
@@ -81,10 +90,11 @@ public static class ModHunt
         File.Delete(FilePath);
     }
 
+    // (the record of the last round stays until every mod is back, so a failed put-back can be answered or stopped again)
     static State? Finish(State st, IReadOnlyList<ModFile> mods, string docs)
     {
-        Save(st);
         Restore(st, mods, docs);
+        Save(st);
         return st;
     }
 
@@ -122,7 +132,11 @@ public static class ModHunt
 
     static void Restore(State st, IReadOnlyList<ModFile> mods, string docs)
     {
+        Engine.CheckWritable();
         foreach (var m in mods.Where(m => st.Before.ContainsKey(m.Rel)))
-            if (m.Enabled != st.Before[m.Rel]) Mods.SetEnabled(m, st.Before[m.Rel], docs);
+            if (m.Enabled != st.Before[m.Rel])
+                try { Mods.SetEnabled(m, st.Before[m.Rel], docs); }
+                // another version put at its place since stays on and this copy stays off, so the hunt can still end
+                catch (SetupException e) { Engine.Log(e); }
     }
 }

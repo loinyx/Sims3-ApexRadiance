@@ -20,7 +20,7 @@ public static class ModLoadOrder
 
     // what puts a change back: the moved files (where each is now, where it was, relative to Mods with '/'), Resource.cfg's
     // bytes before (null: not changed) and the folders the change made
-    public sealed record Undo(string Cfg, byte[]? Before, List<(ModFile Now, string Was)> Moves, List<string> Made);
+    public sealed record Undo(string Cfg, byte[]? Before, List<(ModFile Now, string Was)> Moves, List<string> Made, byte[]? After = null);
 
     public static string CfgPath(string docs) => Path.Combine(docs, "Mods", "Resource.cfg");
 
@@ -104,11 +104,20 @@ public static class ModLoadOrder
         var moves = to.Where(x => !x.Value.Equals(Under(x.Key), StringComparison.Ordinal)).Select(x => (x.Key, x.Value)).ToList();
         if (moves.Count == 0 && inserts.Count == 0) return null;
         var made = Missing(docs, moves.Select(x => Path.GetDirectoryName(x.Value)!));
-        var done = Shuffle(docs, moves);
-        if (inserts.Count > 0)
-            try { cfg.Write(); }
-            catch { Shuffle(docs, done.Select(d => (d.Now, d.Was)).ToList()); Remove(made); throw; }
-        return new(cfg.Path, inserts.Count > 0 ? cfg.Before : null, done, made);
+        // the new line before any file moves: a line that reads a folder still empty is harmless, mods moved where no line
+        // reads yet would not load if the launcher stopped in between
+        if (inserts.Count > 0) cfg.Write();
+        List<(ModFile Now, string Was)> done;
+        try { done = Shuffle(docs, moves); }
+        catch
+        {
+            if (inserts.Count > 0)
+                try { Fs.WriteAtomic(cfg.Path, cfg.Before); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+            Remove(made);
+            throw;
+        }
+        return new(cfg.Path, inserts.Count > 0 ? cfg.Before : null, done, made, cfg.After);
     }
 
     static bool InLauncher(ModFile m) => Under(m).StartsWith(FolderName + "/", StringComparison.OrdinalIgnoreCase);
@@ -178,7 +187,7 @@ public static class ModLoadOrder
         if (line >= 0) cfg.Lines[line] = new Regex(@"(?i)(priority\s+)[^\s#]+").Replace(cfg.Lines[line], "${1}" + priority, 1);
         else cfg.Insert(0, "Priority " + priority);
         cfg.Write();
-        return new(cfg.Path, cfg.Before, [], []);
+        return new(cfg.Path, cfg.Before, [], [], cfg.After);
     }
 
     // a folder of Mods read at a priority of its own, and its subfolders one level down (as the usual Resource.cfg's
@@ -189,13 +198,17 @@ public static class ModLoadOrder
         name = ModLibrary.CleanName(name).Replace(' ', '_').Replace('#', '_').Replace(';', '_'); // (Resource.cfg splits a line at spaces and ends it at a comment)
         if (name.Equals(FolderName, StringComparison.OrdinalIgnoreCase)) throw new SetupException("That name is taken by the launcher's own folder.");
         var cfg = Cfg.Read(docs);
+        // (a second set of lines over a folder already read would give its mods two priorities)
+        var dirs = ModConflicts.ParseResourceCfg(cfg.Text);
+        if (ModConflicts.LoadKey(dirs, name + "/x.package") is not null || ModConflicts.LoadKey(dirs, name + "/x/x.package") is not null)
+            throw new SetupException("Resource.cfg already reads this folder. Change its priority instead.");
         var lower = Enumerable.Range(0, cfg.Lines.Count).FirstOrDefault(i => cfg.IsPriority(i) && cfg.PriorityOf(i) < priority, -1);
         cfg.Insert(lower >= 0 ? lower : cfg.Lines.Count, "Priority " + priority, $"PackedFile {name}/*.package", $"PackedFile {name}/*/*.package");
         var made = Missing(docs, [name]);
         Directory.CreateDirectory(Path.Combine(docs, "Mods", name));
         try { cfg.Write(); }
         catch { Remove(made); throw; }
-        return new(cfg.Path, cfg.Before, [], made);
+        return new(cfg.Path, cfg.Before, [], made, cfg.After);
     }
 
     // a package no line reads: a line for its folder, at the priority of the nearest folder above it the game reads (right
@@ -220,7 +233,7 @@ public static class ModLoadOrder
         else cfg.Insert(cfg.Lines.Count, "Priority 500", line);
         if (ModConflicts.LoadKey(ModConflicts.ParseResourceCfg(cfg.Text), rel) is null) throw new SetupException("Resource.cfg reads these folders in a way the launcher can't change.");
         cfg.Write();
-        return new(cfg.Path, cfg.Before, [], []);
+        return new(cfg.Path, cfg.Before, [], [], cfg.After);
     }
 
     // ---------- putting back ----------
@@ -228,6 +241,9 @@ public static class ModLoadOrder
     public static void Back(string docs, Undo u)
     {
         Engine.CheckWritable();
+        // (Resource.cfg edited since: its old bytes would drop the player's own lines)
+        if (u.Before is not null && (u.After is null || !File.Exists(u.Cfg) || !File.ReadAllBytes(u.Cfg).AsSpan().SequenceEqual(u.After)))
+            throw new SetupException("Resource.cfg was changed since. Nothing was undone.");
         var done = Shuffle(docs, u.Moves.Select(x => (x.Now, x.Was)).ToList());
         if (u.Before is not null)
             try { Fs.WriteAtomic(u.Cfg, u.Before); }
@@ -241,6 +257,7 @@ public static class ModLoadOrder
     {
         public string Path = "";
         public byte[] Before = [];
+        public byte[] After = []; // (what Write put there)
         public List<string> Lines = [];
         public List<int> DirLine = [];
         Encoding _view = Encoding.Latin1;
@@ -292,6 +309,6 @@ public static class ModLoadOrder
         }
         string Bom(string line) => _view == Encoding.Latin1 ? (line.StartsWith("ï»¿") ? "ï»¿" : "") : line.StartsWith('﻿') ? "﻿" : "";
 
-        public void Write() => Fs.WriteAtomic(Path, _view.GetBytes(string.Join('\n', Lines)));
+        public void Write() => Fs.WriteAtomic(Path, After = _view.GetBytes(string.Join('\n', Lines)));
     }
 }

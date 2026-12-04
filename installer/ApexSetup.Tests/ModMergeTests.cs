@@ -825,6 +825,13 @@ static class ModMergeTests
                 && ModPriority.Moves(docs, M(P("k1")), [M(B)]) is [var up1, var dn] && up1.Folder == "Overrides" && dn.Folder == "Packages" && dn.Mod.Name == "b.package"
                 && ModPriority.Moves(docs, M(P("k1")) with { Locked = true }, [M(P("k2"))]) is null,
                 "priority: the mod goes to the folder Resource.cfg puts first, or the other one down when it is there already");
+            var sameName = Path.Combine(Mods.Disabled(docs), "Overrides", "k2.package");
+            Directory.CreateDirectory(Path.GetDirectoryName(sameName)!);
+            File.WriteAllText(sameName, "another k2");
+            var blocked = ModPriority.Moves(docs, M(P("k2")), [M(P("k1"))]);
+            File.Delete(sameName);
+            check(blocked is null || !blocked.Any(x => x.Mod.Name == "k2.package" && x.Folder == "Overrides"),
+                "priority: a mod never moves to a folder that holds a file of its name, on or off");
             var wasAll = Snap(docs);
             var put = ModPriority.Apply(docs, upM!);
             var there = File.Exists(Path.Combine(mods, @"Overrides\k2.package")) && !File.Exists(Path.Combine(mods, P("k2")));

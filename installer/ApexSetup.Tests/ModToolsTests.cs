@@ -81,6 +81,16 @@ static class ModToolsTests
             check(heldStart && afterStart && heldAnswer && kept is { Round: 1 } && kept.Off.SequenceEqual(off1) && list().All(m => round1[m.Name] == m.Enabled),
                 "hunt: a mod held open by another program undoes that round's switches, at the start and at an answer");
             ModHunt.Stop(list(), docs);
+            // the last answer with the mod to put back held: the last round stays, so the answer can be given again
+            ModHunt.Start(list(), docs);
+            while (ModHunt.Current()!.Suspects.Count > 2) ModHunt.Answer(stillThere: false, list(), docs);
+            var lastRound = ModHunt.Current()!;
+            var heldFinish = Held(list().Single(m => m.Rel.Equals(lastRound.Off.Single(), StringComparison.OrdinalIgnoreCase)).Path, () => ModHunt.Answer(stillThere: false, list(), docs));
+            var stays = ModHunt.Current() is { Suspects.Count: 2 } lastAgain && lastAgain.Round == lastRound.Round;
+            var ended = ModHunt.Answer(stillThere: false, list(), docs);
+            check(heldFinish && stays && ended is { Suspects.Count: 1 } && ModHunt.Current() is { Suspects.Count: 1 } && list().All(m => before[m.Name] == m.Enabled),
+                "hunt: a mod held at the last answer keeps the last round; answered again, it ends with every mod back");
+            ModHunt.Forget();
             Fs.RetryDelay = oldDelay;
             check(list().All(m => before[m.Name] == m.Enabled) && ModHunt.Current() is null, "hunt: Stop after a held mod puts every mod back");
 
@@ -90,6 +100,26 @@ static class ModToolsTests
             while (end is { Suspects.Count: > 1 }) end = ModHunt.Answer(stillThere: false, list(), docs);
             check(end is not null && list().All(m => before[m.Name] == m.Enabled), "hunt: always gone ends on one of the first halves, mods back");
             ModHunt.Forget();
+
+            // a mod switched by hand during a round: the round is set up again and the answer is not taken
+            var r1 = ModHunt.Start(list(), docs);
+            Mods.SetEnabled(list().Single(m => m.Rel.Equals(r1.Off[0], StringComparison.OrdinalIgnoreCase)), true, docs);
+            static bool Replay(Action a) { try { a(); return false; } catch (SetupException e) { return e.Key.StartsWith("Some mods were not switched"); } }
+            var replay = Replay(() => ModHunt.Answer(stillThere: true, list(), docs));
+            check(replay && ModHunt.Current() is { Round: 1 } r1Again && r1Again.Off.SequenceEqual(r1.Off) && !On(Path.GetFileName(r1.Off[0])),
+                "hunt: an answer on a round whose mods were switched by hand sets the round up again and is not taken");
+            ModHunt.Stop(list(), docs);
+
+            // another version put at an off mod's place during the hunt: Stop still ends it, that one stays on, the old copy off
+            var r2 = ModHunt.Start(list(), docs);
+            var offName = Path.GetFileName(r2.Off[0]);
+            Write(Path.Combine(docs, r2.Off[0]), "new version");
+            ModHunt.Stop(list(), docs);
+            var copies = list().Where(m => m.Name == offName).ToList();
+            check(ModHunt.Current() is null && copies.Count == 2 && copies.Single(m => m.Enabled) is { } newOn && File.ReadAllText(newOn.Path) == "new version",
+                "hunt: Stop ends even when another version is on at a mod's place; it stays on, the old copy stays off");
+            File.Delete(copies.Single(m => m.Enabled).Path);
+            Mods.SetEnabled(copies.Single(m => !m.Enabled), true, docs);
 
             // an on and an off mod never get one place (one Rel, so one set of notes): a move or an add onto a name the other
             // side has gets " (2)", a rename onto it is refused; a pair copied there by hand is left alone by the hunt

@@ -21,12 +21,14 @@ public static class ModPriority
         if (mine > top) return [];
         // the folders Resource.cfg names
         var roots = dirs.Select(d => d.Text.Replace('\\', '/').Split('/')[0]).Where(r => r.Length > 0 && !r.Contains('*') && !r.Contains('.')).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        // where a mod would go in one: under the same subfolders, else at its top
+        // where a mod would go in one: under the same subfolders, else at its top; never where a file of its name is, on or
+        // off (it would land there as "name (2)" beside another copy)
         string? In(ModFile m, string root, Func<int, bool> ok)
         {
             var parts = Under(m).Split(Path.DirectorySeparatorChar);
             var sub = Path.Combine([root, .. parts.Skip(1).SkipLast(1)]);
-            return new[] { sub, root }.FirstOrDefault(f => At(Path.Combine(f, m.Name)) is { } p && ok(p));
+            return new[] { sub, root }.FirstOrDefault(f => At(Path.Combine(f, m.Name)) is { } p && ok(p)
+                && !File.Exists(Path.Combine(docs, "Mods", f, m.Name)) && !File.Exists(Path.Combine(Mods.Disabled(docs), f, m.Name)));
         }
         // where it could be (its own folder, then each other), with the others that are not below it there going down, never
         // under the game's own files: the fewest other mods moved (the one chosen moves, not the others, when it can), then

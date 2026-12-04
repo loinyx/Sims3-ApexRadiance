@@ -101,6 +101,15 @@ static class ModLoadOrderTests
                 "load order: a new priority folder is made and read at its priority, before the lower ones");
             ModLoadOrder.Back(docs, u7);
             check(File.ReadAllBytes(cfgPath).SequenceEqual(original) && !Directory.Exists(Path.Combine(mods, "Mine")), "load order: Undo of a new folder takes it away");
+            static bool Refused(Action a) { try { a(); return false; } catch (SetupException) { return true; } }
+            check(Refused(() => ModLoadOrder.NewFolder(docs, "Packages", 1000)) && File.ReadAllBytes(cfgPath).SequenceEqual(original),
+                "load order: a new priority folder Resource.cfg already reads is refused");
+            var u10 = ModLoadOrder.SetPriority(docs, 2, 700);
+            var edited = File.ReadAllBytes(cfgPath).Concat(Encoding.UTF8.GetBytes("PackedFile Packages/*/*/*.package\r\n")).ToArray();
+            File.WriteAllBytes(cfgPath, edited);
+            check(Refused(() => ModLoadOrder.Back(docs, u10)) && File.ReadAllBytes(cfgPath).SequenceEqual(edited),
+                "load order: Undo after Resource.cfg was edited since is refused and keeps the edit");
+            File.WriteAllBytes(cfgPath, original);
 
             var x = List().Single(m => m.Name == "x.package");
             var y = List().Single(m => m.Name == "y.package");
