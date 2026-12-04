@@ -387,6 +387,8 @@ enum class Id : uint16_t {
     StblClear,          // FUN_0059af00 thiscall(service): releases every table and node of the list
     StblAdd,            // FUN_0059b190 thiscall(service; ResourceKey*), ret 4: loads one table into its node (adds the node first)
     StblRebuild,        // FUN_0059bde0 thiscall(service): the list from every database's STBL keys (start, locale change)
+    // ---- Crash report (framework/crash_report.cpp) ----
+    MonoInterpTls,      // dword 0x011F4160: TLS index of the Mono interpreter's ThreadContext (set by TlsAlloc at 0x00E5A6AC)
     Count
 };
 

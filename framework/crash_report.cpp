@@ -6,6 +6,7 @@
 #include "apex_session.h"
 #include "apex_version.h"
 #include "build_flavor.h"
+#include "game_addresses.h"
 #include <windows.h>
 #include <dbghelp.h>
 #include <intrin.h>
@@ -245,6 +246,70 @@ void WriteCppException(Out& o, ULONG_PTR throwInfo, const char* what, const char
     o.Write(line);
 }
 
+// "Namespace.Class.Method" of a MonoMethod* (klass +8, name +0x18; MonoClass name +0x34, namespace +0x38), printable
+// ASCII only; false when it cannot be read
+bool ScriptMethodName(uintptr_t method, char* out, size_t size) {
+    size_t n = 0;
+    __try {
+        const auto* m = reinterpret_cast<const BYTE*>(method);
+        const BYTE* klass = m ? *reinterpret_cast<const BYTE* const*>(m + 8) : nullptr;
+        const char* parts[3] = {klass ? *reinterpret_cast<const char* const*>(klass + 0x38) : nullptr,
+                                klass ? *reinterpret_cast<const char* const*>(klass + 0x34) : nullptr,
+                                m ? *reinterpret_cast<const char* const*>(m + 0x18) : nullptr};
+        for (const char* part : parts) {
+            if (!part || !part[0]) continue;
+            if (n && n + 1 < size) out[n++] = '.';
+            for (int i = 0; i < 120 && part[i] >= 0x20 && part[i] < 0x7F && n + 1 < size; i++) out[n++] = part[i];
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        n = 0;
+    }
+    out[n] = 0;
+    return n > 0;
+}
+
+// The script (Mono interpreter) frames of the crashing thread, innermost first: which game or mod script was running,
+// e.g. the method whose native call was empty (a mod's DllImport or internal call with nothing registered behind it:
+// players' reports named no script). TEB TLS slot of the interpreter's ThreadContext, +8 the current frame; a frame: [0] parent,
+// [1] its RuntimeMethod, whose +8 is the MonoMethod (the walk Sims 3 Modernization logs managed callers with). Under SEH.
+void WriteScriptStack(Out& o) {
+    const uintptr_t tlsIndexAt = GameAddr::Get(GameAddr::Id::MonoInterpTls);
+    if (!tlsIndexAt) return;
+    static uintptr_t methods[24];
+    int got = 0;
+    bool more = false;
+    __try {
+        const DWORD idx = *reinterpret_cast<const DWORD*>(tlsIndexAt);
+        const BYTE* ctx = nullptr;
+        if (idx < 64) ctx = reinterpret_cast<const BYTE*>(__readfsdword(0xE10 + idx * 4));
+        else if (idx < 1088) {
+            const auto* ext = reinterpret_cast<const DWORD*>(__readfsdword(0xF94));
+            ctx = ext ? reinterpret_cast<const BYTE*>(ext[idx - 64]) : nullptr;
+        }
+        const auto* f = ctx ? *reinterpret_cast<const uintptr_t* const*>(ctx + 8) : nullptr;
+        for (; f && got < 24; f = reinterpret_cast<const uintptr_t*>(f[0])) {
+            const auto* info = reinterpret_cast<const BYTE*>(f[1]);
+            methods[got++] = info ? *reinterpret_cast<const uintptr_t*>(info + 8) : 0;
+        }
+        more = f != nullptr;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        o.Write("Script frames on this thread: not readable\r\n");
+        return;
+    }
+    if (!got) {
+        o.Write("Script frames on this thread: none (no game or mod script was running on it)\r\n");
+        return;
+    }
+    o.Write("Script frames on this thread (innermost first: the game's or a mod's script that was running):\r\n");
+    static char name[400], line[460];
+    for (int i = 0; i < got; i++) {
+        if (!ScriptMethodName(methods[i], name, sizeof name)) std::snprintf(name, sizeof name, "(not readable, method %08X)", static_cast<unsigned>(methods[i]));
+        std::snprintf(line, sizeof line, "  %s\r\n", name);
+        o.Write(line);
+    }
+    if (more) o.Write("  ...\r\n");
+}
+
 bool WriteText(EXCEPTION_POINTERS* ep) {
     HANDLE f = CreateFileW(g_textPath, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (f == INVALID_HANDLE_VALUE) return false;
@@ -304,6 +369,7 @@ bool WriteText(EXCEPTION_POINTERS* ep) {
     const int cur = g_featuresCurrent.load(std::memory_order_acquire);
     std::snprintf(line, sizeof line, "Apex features on: %s\r\n", g_features[cur][0] ? g_features[cur] : "(not recorded yet)");
     o.Write(line);
+    WriteScriptStack(o);
     // The stack: every value that points into a module's code, with its position. A return address (a call before it) is
     // marked "ret", with the call's target when it is direct and the four words after it: the arguments of that call
     // (2026-12-02: the game's late floor draw passed a freed declaration, read only by decoding these by hand). Values
