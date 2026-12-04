@@ -23,6 +23,7 @@ public sealed class ModProfilesFile
 public sealed class ProfileSwitch
 {
     public string? Profile { get; set; }
+    public bool Activate { get; set; }                  // finished, Profile is made the one in use (null: none)
     public List<string> TurnOn { get; set; } = [];
     public List<string> TurnOff { get; set; } = [];
 }
@@ -287,19 +288,20 @@ public static class ModProfiles
         var mine = Mine(mods).Mods;
         static bool In(List<string> rels, ModFile m) => rels.Contains(m.Rel, StringComparer.OrdinalIgnoreCase);
         var done = Switch(mine.Where(m => !m.Enabled && In(on, m)).ToList(), mine.Where(m => m.Enabled && In(off, m)).ToList(), docs, null);
-        if (finish && j.Profile is not null)
-            try { SetActive(j.Profile); }
+        // (a profile deleted or renamed meanwhile is not named as in use)
+        if (finish && (j.Activate || j.Profile is not null))
+            try { SetActive(j.Profile is { } p && Exists(p) ? p : null); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
         return done;
     }
 
     // Every mod switched, or none: one that can't be (held open by another program) puts the ones already switched back.
     // The mods as they are now, to switch back with. profile: the one switched to, made the one in use when a stopped
-    // switch is finished.
-    public static List<ModFile> Apply(IReadOnlyList<ModFile> turnOn, IReadOnlyList<ModFile> turnOff, string docs, string? profile = null)
+    // switch is finished; activate: so is a null profile (an undo back to none in use).
+    public static List<ModFile> Apply(IReadOnlyList<ModFile> turnOn, IReadOnlyList<ModFile> turnOff, string docs, string? profile = null, bool activate = false)
     {
         CheckCanSwitch();
-        return Switch(turnOn, turnOff, docs, new ProfileSwitch { Profile = profile, TurnOn = turnOn.Select(m => m.Rel).ToList(), TurnOff = turnOff.Select(m => m.Rel).ToList() });
+        return Switch(turnOn, turnOff, docs, new ProfileSwitch { Profile = profile, Activate = activate || profile is not null, TurnOn = turnOn.Select(m => m.Rel).ToList(), TurnOff = turnOff.Select(m => m.Rel).ToList() });
     }
 
     // journal: written before the first move (null: the one there stays, and goes only once every mod is switched); removed
@@ -320,7 +322,9 @@ public static class ModProfiles
             FailPoint(m.Rel);
             var path = Mods.SetEnabled(m, on, docs, loaded);
             Mods.Said(on ? "on" : "off", docs, m.Path, path);
-            return m with { Path = path, Rel = Path.Combine(m.Folder, Path.GetFileName(path)), Enabled = on };
+            var rel = Path.Combine(m.Folder, Path.GetFileName(path));
+            if (!rel.Equals(m.Rel, StringComparison.OrdinalIgnoreCase)) Renamed(m.Rel, rel);
+            return m with { Path = path, Rel = rel, Enabled = on };
         }
         try
         {
@@ -342,6 +346,17 @@ public static class ModProfiles
         }
         Done();
         return done;
+    }
+
+    // a mod moved under a free name (a file had its place): the record of a stopped switch finds it by the new one
+    static void Renamed(string from, string to)
+    {
+        if (Pending() is not { } j) return;
+        foreach (var l in new[] { j.TurnOn, j.TurnOff })
+            for (var i = 0; i < l.Count; i++)
+                if (l[i].Equals(from, StringComparison.OrdinalIgnoreCase)) l[i] = to;
+        try { Fs.WriteAtomic(JournalPath, JsonSerializer.Serialize(j, SetupJson.Default.ProfileSwitch)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
     }
 
     static void Done()

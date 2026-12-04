@@ -819,7 +819,7 @@ public sealed partial class MainWindow
             var list = new List<(ModRow Row, string? Path, Exception? Error)>();
             var loaded = on ? ModMerge.LoadedPackages(docs) : null; // (never a second copy of a mod the game loads from another folder)
             foreach (var r in todo)
-                try { list.Add((r, Mods.SetEnabled(r.File, on, docs, loaded), null)); }
+                try { var to = Mods.SetEnabled(r.File, on, docs, loaded); Mods.Said(on ? "on" : "off", docs, r.File.Path, to); list.Add((r, to, null)); } // (logged here: a line per mod is a file write)
                 catch (Exception e) { list.Add((r, null, e)); if (e is SetupException { Key: Engine.CloseGameText } or InvalidOperationException and not SetupException) break; } // (game running, dry run: so would every other; another copy on stops only that mod)
             return list;
         });
@@ -830,7 +830,6 @@ public sealed partial class MainWindow
         foreach (var (r, path, e) in done)
         {
             if (path is null) { App.Log(e!); error ??= e; continue; }
-            Mods.Said(on ? "on" : "off", docs, r.File.Path, path);
             var moved = r.File with { Path = path, Enabled = on };
             if (at.TryGetValue(r.File.Path, out var i)) _mods[i] = moved;
             if (_modFindings.Remove(r.File.Path, out var f)) _modFindings[moved.Path] = f;

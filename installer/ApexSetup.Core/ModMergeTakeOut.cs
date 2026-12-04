@@ -341,6 +341,16 @@ public static partial class ModMerge
         string Full(string rel) => PendingFull(docs, rel);
         bool Ours(string p) => Places(docs).Append(Path.Combine(docs, "Mods")).Append(Mods.Disabled(docs)).Any(d => p.StartsWith(Path.GetFullPath(d) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
         var pending = rec.Pending!;
+        // (a split stopped once its merged file went to the Recycle Bin is made: its mods stay in Mods, never back in the
+        // store with nothing loading them)
+        if (pending.Split && !Present(docs, rec))
+        {
+            log?.WriteLine("the split was made");
+            rec.Pending = null;
+            if (Kept(rec.Dir).Count > 0) Save(rec); // (copies of mods already in place: the put-back offer takes them)
+            else { Fs.Retry(() => File.Delete(Path.Combine(rec.Dir, "merge.json"))); DeleteStore(rec.Dir); }
+            return;
+        }
         var stuck = 0;
         for (var i = pending.Moves.Count - 1; i >= 0; i--)
         {

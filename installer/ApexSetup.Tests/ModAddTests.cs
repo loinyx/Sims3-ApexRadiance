@@ -242,6 +242,8 @@ static class ModAddTests
             }
             using (var add = Open(Put("loose.package", Pkg((Xml, 99, "other")))))
                 check(add.Items.Single() is { InStore: true, Add: false }, "add: a loose package whose resources DCCache already holds is left off too");
+            using (var add = Open(Put("store fix.package", Pkg((Xml, 99, "other, fixed")))))
+                check(add.Items.Single() is { InStore: false, Add: true, SameAs: null }, "add: a fix of a store item (its keys, other bytes) can be added");
             Directory.Delete(dcc, true);
             using (var add = Open(pack))
                 check(add.Items.Where(i => i.Ok).All(i => !i.InStore), "add: with DCCache gone nothing is taken for installed by the game's launcher");
@@ -408,6 +410,10 @@ static class ModAddTests
             else Console.WriteLine("skip add tiers .7z: this tar.exe cannot write 7z");
             using (var add = ModAdd.Open(game, bare, "Packages", [Zip("bare-tier.zip", ("Overrides/NoCfg.package", Pkg((Xml, 610, "nocfg"))))], Mods.List(game, bare, kinds: false)))
                 check(add.Items is [{ Tier: null } one] && add.FolderOf(one) == "Packages", "add tiers: a folder Resource.cfg does not name is no tier");
+            // a folder chosen that loads over the archive's tier keeps the mod; a higher tier still lifts it
+            using (var add = ModAdd.Open(game, tiers, "Overrides", [Zip("lower-tier.zip", ("Mods/Packages/Low.package", Pkg((Xml, 612, "low"))), ("Custom/Sub/High.package", Pkg((Xml, 613, "high"))))], Mods.List(game, tiers, kinds: false)))
+                check(add.FolderOf(add.Items.Single(i => i.Name == "Low.package")) == "Overrides" && add.FolderOf(add.Items.Single(i => i.Name == "High.package")) == Path.Combine("Custom", "Sub"),
+                    "add tiers: a mod packed for a lower tier goes to the higher folder chosen, one packed for a higher tier goes there");
         }
         catch (Exception e) { check(false, "add threw: " + e); }
         finally

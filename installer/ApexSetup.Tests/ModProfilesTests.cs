@@ -114,6 +114,46 @@ static class ModProfilesTests
             check(ModProfiles.Pending() is null && Switch("Everything").Count == 3 && On() == "a,b,c,d" && !File.Exists(journal), "profiles: a damaged record of a switch does not block the next one");
             ModProfiles.SetActive(activeBefore);
 
+            // stopped at its second mod as above, by the game "starting"
+            void StoppedAt2(Action apply)
+            {
+                var calls = 0;
+                ModProfiles.FailPoint = _ => { if (++calls == 2) { Games.IsRunning = () => true; throw new IOException("stopped"); } };
+                try { apply(); } catch (SetupException) { }
+                finally { ModProfiles.FailPoint = _ => { }; Games.IsRunning = () => false; }
+            }
+            // an undo of a switch (back to no profile in use) stopped and finished: no profile is in use, as before the switch
+            ModProfiles.SetActive("Only c");
+            StoppedAt2(() => ModProfiles.Apply([], [M("a"), M("b")], docs, null, activate: true));
+            ModProfiles.Resume(true, List(), docs);
+            var undoneActive = ModProfiles.Active();
+            Switch("Everything");
+            // a switch whose profile is deleted while it waits, finished: that name is not left in use for a profile made later
+            ModProfiles.Create("Gone soon", [M("a") with { Enabled = false }, M("b"), M("c"), M("d")], activate: false);
+            StoppedAt2(() => { var p = Plan("Gone soon"); ModProfiles.Apply(p.TurnOn, [.. p.TurnOff, M("b")], docs, "Gone soon"); });
+            ModProfiles.Delete("Gone soon");
+            ModProfiles.Resume(true, List(), docs);
+            ModProfiles.Create("Gone soon", List(), activate: false);
+            check(undoneActive is null && ModProfiles.Active() is null, "profiles: a stopped undo finished leaves the profile in use before the switch; a deleted one is not named in use");
+            ModProfiles.Delete("Gone soon");
+            Switch("Everything");
+            // a mod turned off under a free name (a file had its place) is still found when the stopped switch is put back
+            var cOff = Path.Combine(Mods.Disabled(docs), "Packages", "c.package");
+            var (twoOff, cOnly) = (new List<ModFile> { M("c"), M("d") }, "Only c");
+            StoppedAt2(() =>
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(cOff)!);
+                File.WriteAllText(cOff, "left over");
+                ModProfiles.Apply([], twoOff, docs, cOnly);
+            });
+            File.Delete(cOff);
+            var renamedRel = Path.Combine("Mods", "Packages", "c (2).package");
+            var recorded = ModProfiles.Pending()?.TurnOff.Contains(renamedRel) == true;
+            ModProfiles.Resume(false, List(), docs);
+            check(recorded && On() == "a,b,c (2),d" && ModProfiles.Pending() is null, $"profiles: a mod renamed as it went off is put back by a stopped switch's record ({On()})");
+            File.Move(At("c (2)"), At("c"));
+            ModProfiles.SetActive(activeBefore);
+
             // a mod gone is told, one added since is left as it is; an on and an off copy at one place are left alone
             File.Move(At("d"), Path.Combine(root, "d.package"));
             Add("new");

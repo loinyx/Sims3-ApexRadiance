@@ -278,7 +278,7 @@ public sealed partial class MainWindow
         {
             await ModWork(() =>
             {
-                ModProfiles.Apply(done.Where(m => !m.Enabled).ToList(), done.Where(m => m.Enabled).ToList(), docs);
+                ModProfiles.Apply(done.Where(m => !m.Enabled).ToList(), done.Where(m => m.Enabled).ToList(), docs, was, activate: true);
                 try { ModProfiles.SetActive(was); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
                 return 0;

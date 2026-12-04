@@ -308,7 +308,8 @@ public sealed class ModAdd : IDisposable
                 var f = t.Folder.Split('/');
                 var at = Enumerable.Range(0, Math.Max(0, parts.Length - f.Length + 1)).Where(k => parts.Skip(k).Take(f.Length).SequenceEqual(f, StringComparer.OrdinalIgnoreCase)).DefaultIfEmpty(-1).First();
                 if (at < 0 || !f.All(Plain)) continue;
-                if (Priority(_folder.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries), i.Name) == t.Priority) break; // (the folder chosen is of that tier)
+                // (the folder chosen is of that tier or loads over it: the player's choice stands, a tier only lifts a mod)
+                if (Priority(_folder.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries), i.Name) is { } chosen && chosen >= t.Priority) break;
                 var rest = parts[(at + f.Length)..];
                 if (!rest.All(Plain)) rest = [];
                 for (var n = rest.Length; n >= 0 && i.Tier is null; n--)
@@ -383,11 +384,14 @@ public sealed class ModAdd : IDisposable
             [AddPlace.Library] = FilesIn(Dir(AddPlace.Library), "*.package"),
             [AddPlace.Worlds] = [.. FilesIn(Dir(AddPlace.Worlds), "*.world"), .. FilesIn(GameWorldsDir(_game), "*.world")],
         };
-        HashSet<(uint, ulong)>? store = null;
+        Dictionary<(uint, uint, ulong), (string Dbc, Dbpf.Entry Entry)>? store = null;
+        // (the same bytes under the same keys: a fix or a default replacement of a store item uses its keys with other data)
         bool InStore(string p)
         {
-            var keys = Dbpf.Index(p).Where(e => e.Type is not (ModKinds.Nmap or ModKinds.Manifest)).Select(e => (e.Type, e.Instance)).ToList();
-            return keys.Count > 0 && (store ??= ModFind.StoreKeys(_docs)).Count > 0 && keys.All(store.Contains);
+            var keys = Dbpf.Index(p).Where(e => e.Type is not (ModKinds.Nmap or ModKinds.Manifest)).ToList();
+            if (keys.Count == 0 || (store ??= ModFind.StoreKeys(_docs)).Count == 0) return false;
+            if (!keys.All(e => store.ContainsKey((e.Type, e.Group, e.Instance)))) return false;
+            return keys.All(e => Dbpf.Read(p, e) is { } mine && store[(e.Type, e.Group, e.Instance)] is var s && Dbpf.Read(s.Dbc, s.Entry) is { } there && mine.AsSpan().SequenceEqual(there));
         }
         var seen = new Dictionary<(AddPlace, string), string>();
         var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

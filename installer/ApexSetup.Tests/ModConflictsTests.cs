@@ -273,6 +273,11 @@ static class ModConflictsTests
             try { r2 = ModConflicts.Scan(new() { Roots = { mods }, LoadedOnly = true }); } catch (Exception e) { Console.WriteLine("unreadable scan: " + e.Message); }
             check(r2 is not null && r2.Unknown.Any(u => u.Party == "denied" && u.Text.Contains("not a readable package")) && r2.Info.Any(i => i.Text.StartsWith("duplicate copy", StringComparison.Ordinal)),
                 "mod conflicts: a package or folder Windows won't read is noted and the others are still checked");
+            // (a file Windows always refuses gives a result that can be kept; one held a moment by another program does not)
+            ModConflicts.Report r2Held;
+            using (new FileStream(Path.Combine(packages, "other.package"), FileMode.Open, FileAccess.Read, FileShare.None))
+                r2Held = ModConflicts.Scan(new() { Roots = { mods }, LoadedOnly = true });
+            check(r2 is { Unread: false } && r2Held.Unread, "mod conflicts: only a package held by another program marks the scan as not final, not one Windows always refuses");
 
             // the same damaged resource (packed data that won't unpack) in two copies is one copy, not two versions
             var dmods = Path.Combine(tmp, "Damaged", "Mods");
@@ -302,8 +307,9 @@ static class ModConflictsTests
                   && dupes.SetEquals(Enumerable.Range(0, 40).Where(i => i % 4 != 0).Select(i => $"mod{i} + mod{i}"))
                   && scans.All(s => ModConflicts.Render(s) == ModConflicts.Render(scans[0])),
                 $"mod conflicts: many shared keys give the same conflicts and copies in the same order on every scan ({scans[0].Conflicts.Count}, {dupes.Count})");
-            try { foreach (var f in Directory.EnumerateFiles(many, "*.package", SearchOption.AllDirectories).ToList()) File.Delete(f); } catch (IOException) { }
-            check(!Directory.EnumerateFiles(many, "*.package", SearchOption.AllDirectories).Any(), "mod conflicts: the scan lets go of every package it read");
+            // (opened with no sharing: a handle the scan still held, even one shared for delete, makes this open fail)
+            var free = Directory.EnumerateFiles(many, "*.package", SearchOption.AllDirectories).Count(f => { try { using var _ = new FileStream(f, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return true; } catch (IOException) { return false; } });
+            check(free == 80, $"mod conflicts: the scan lets go of every package it read ({free} of 80 free)");
         }
         finally
         {

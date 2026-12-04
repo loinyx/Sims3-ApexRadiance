@@ -1005,7 +1005,8 @@ public static partial class ModConflicts
             catch (Exception e) when (e is InvalidDataException or IOException or ArgumentException or UnauthorizedAccessException)
             {
                 p.Unknown.Add($"{label}: not a readable package ({e.Message})");
-                if (e is IOException or UnauthorizedAccessException) report.Unread = true;
+                // (only a file held by another program is read again next time: a refused or damaged one stays so until it changes)
+                if (e is IOException { HResult: var hr } && (hr & 0xFFFF) is 32 or 33) report.Unread = true;
                 return;
             }
             p.Kind.Add(pkg.Entries.Any(e => e.Type == TypeS3sa) ? "script" : "package");
@@ -1127,7 +1128,8 @@ public static partial class ModConflicts
         // (reading the copies is most of a scan: every key's on its own thread, the rest in order as before)
         var many = byKey.Where(x => x.Value.Count > 1).ToList();
         var sides = new int[many.Count][];
-        Parallel.For(0, many.Count, i => sides[i] = Sides(many[i].Value));
+        // (a few threads: each holds every copy of its key in memory at once)
+        Parallel.For(0, many.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(4, Environment.ProcessorCount) }, i => sides[i] = Sides(many[i].Value));
         for (var at = 0; at < many.Count; at++)
         {
             var (k, l) = many[at];

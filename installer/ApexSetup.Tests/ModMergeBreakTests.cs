@@ -161,6 +161,26 @@ static class ModMergeBreakTests
                 Merge(docs, "Pack", "alpha", "bravo", "charlie");
                 Stops(check, "merge split", root, docs, w => ModMerge.Split(w, M(w, P("Pack"))),
                     w => Twice(w) ?? (Same(pre, Snap(w)) ? null : "not as before the merge: " + Diff(pre, Snap(w))));
+                // a launcher that ends just after the merged file went to the Recycle Bin, and a record another program holds
+                // as the split ends: the next start keeps the split, every mod loaded and nothing of the merge left
+                {
+                    var bin = ModMerge.Recycle;
+                    var (work, crash, held) = (Path.Combine(root, "split recycled"), Path.Combine(root, "split recycled ended"), Path.Combine(root, "split held"));
+                    Shot(docs, work);
+                    Shot(docs, held);
+                    ModMerge.Recycle = p => { bin(p); Shot(work, crash); };
+                    try { ModMerge.Split(work, M(work, P("Pack"))); }
+                    finally { ModMerge.Recycle = bin; }
+                    Restart(crash);
+                    FileStream? record = null;
+                    ModMerge.FailPoint = x => record ??= new FileStream(Path.Combine(ModMerge.Folder(held), "Pack", "merge.json"), FileMode.Open, FileAccess.Read, FileShare.Read);
+                    try { ModMerge.Split(held, M(held, P("Pack"))); }
+                    finally { ModMerge.FailPoint = _ => { }; record?.Dispose(); }
+                    var keptRecord = File.Exists(Path.Combine(ModMerge.Folder(held), "Pack", "merge.json"));
+                    Restart(held);
+                    check(Same(pre, Snap(crash)) && keptRecord && Same(pre, Snap(held)),
+                        $"merge split: ended after the Recycle Bin or its record held, the split stays made | {Diff(pre, Snap(crash))} | {keptRecord} {Diff(pre, Snap(held))}");
+                }
                 var a = Sha(Path.Combine(ModMerge.Folder(docs), "Pack", "alpha.package"));
                 Stops(check, "merge take out", root, docs, w => ModMerge.TakeOut(w, M(w, P("Pack")), [Path.Combine("Mods", P("alpha"))]),
                     w => Twice(w) ?? Lost(w, pre.Values) ?? (File.Exists(Path.Combine(w, "Mods", P("alpha"))) && Sha(Path.Combine(w, "Mods", P("alpha"))) == a && ModMerge.Info(w, M(w, P("Pack"))) is { Originals.Count: 2, Pending: null } ? null : "a is not back on beside a merge of b and c"));

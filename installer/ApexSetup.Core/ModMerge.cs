@@ -94,6 +94,7 @@ public sealed class MergePending
 {
     public List<MergeMove> Moves { get; set; } = new();
     public string? Tmp { get; set; }                    // the new merged file while it is not in place
+    public bool Split { get; set; }                     // a split: once the merged file is gone, it is made
 }
 
 // Merge packages into one: the plan says what goes in (mods that change the same game data in different ways stay out, see
@@ -984,7 +985,7 @@ public static partial class ModMerge
         {
             // (written down before the first move: a launcher that ends halfway has the next start put the merge back as it
             // was, never its mods beside it)
-            rec.Pending = new MergePending { Moves = todo.Where(t => !t.Same).Select(t => new MergeMove(PendingRel(docs, t.From), PendingRel(docs, t.To))).ToList() };
+            rec.Pending = new MergePending { Split = true, Moves = todo.Where(t => !t.Same).Select(t => new MergeMove(PendingRel(docs, t.From), PendingRel(docs, t.To))).ToList() };
             Save(rec);
             foreach (var t in todo.Where(t => !t.Same))
             {
@@ -1013,7 +1014,10 @@ public static partial class ModMerge
             Forget(docs);
             throw;
         }
-        Fs.Retry(() => File.Delete(Path.Combine(rec.Dir, "merge.json"))); // (the split is made: nothing left to undo)
+        // (the split is made: nothing left to undo. A record that stays, held by another program, is not undone at the next
+        // start either: its merged file is gone)
+        try { Fs.Retry(() => File.Delete(Path.Combine(rec.Dir, "merge.json"))); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log.WriteLine("record not removed: " + e.Message); Engine.Log(e); }
         foreach (var t in todo.Where(t => t.Same))
         {
             Fs.Delete(t.From); // (an identical copy is already in place; read-only or not)

@@ -281,7 +281,7 @@ static class ModAddBreakTests
             // the record written in other case still finds its mods
             Stop("Swap", 2);
             var journal = Path.Combine(Paths.Data, "profile-switch.json");
-            File.WriteAllText(journal, File.ReadAllText(journal).ToUpperInvariant().Replace("\"PROFILE\"", "\"Profile\"").Replace("\"TURNON\"", "\"TurnOn\"").Replace("\"TURNOFF\"", "\"TurnOff\"").Replace("\"SWAP\"", "\"Swap\""));
+            File.WriteAllText(journal, File.ReadAllText(journal).ToUpperInvariant().Replace("\"PROFILE\"", "\"Profile\"").Replace("\"TURNON\"", "\"TurnOn\"").Replace("\"TURNOFF\"", "\"TurnOff\"").Replace("\"SWAP\"", "\"Swap\"").Replace("\"ACTIVATE\"", "\"Activate\"").Replace("TRUE", "true"));
             ModProfiles.Resume(false, List(), docs);
             check(On() == "alpha,bravo,charlie,delta" && ModProfiles.Pending() is null, "profile break: a record whose places differ in case still puts every mod back | " + On());
 
