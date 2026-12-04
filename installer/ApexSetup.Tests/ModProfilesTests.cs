@@ -91,6 +91,15 @@ static class ModProfilesTests
             File.Move(Path.Combine(root, "d.package"), At("d"));
             File.Delete(At("new"));
 
+            // a mod got again into another folder while its old copy was off: the old copy stays off
+            Switch("Light");
+            File.WriteAllBytes(At(Path.Combine("Sub", "c")), ModToolsTests.Dbpf20(n++));
+            var again = Plan("Everything");
+            check(again.TurnOn.Select(m => m.Name).SequenceEqual(["d.package"]) && again.Left.Any(m => m.Rel == Rel("c") && !m.Enabled) && again.On == 3,
+                "profiles: a mod of the same name on in another folder keeps its other copy off");
+            File.Delete(At(Path.Combine("Sub", "c")));
+            Switch("Everything");
+
             // a mod renamed, moved, or in a folder renamed in the launcher stays in every profile
             var moved = ModLibrary.Move(M("d"), docs, Path.Combine("Packages", "Sub"));
             moved = ModLibrary.Rename(moved, "dd");

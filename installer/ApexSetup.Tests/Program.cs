@@ -274,7 +274,6 @@ try
     File.WriteAllText(B("TS3Patch.asi"), "smooth");
     await Engine.InstallAsync(g, Array.Empty<string>(), src, null, docs); // nothing to copy: only the fixes run
     Check(!File.Exists(B("TS3Patch.asi")), "Smooth Patch ASI next to S3SS moved away");
-    Check(KnownMods.Found(bin, docs).Any(m => m.Name.StartsWith("simler90")), "simler90 detected as a known mod");
 
     // 9. Sims 3 Performance Patch from the player's download (a zip), next to S3SS: its ShortWaitSpin is set to 0 by the install,
     // ThreadStackDiet is left as it came

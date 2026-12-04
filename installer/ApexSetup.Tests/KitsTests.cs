@@ -146,6 +146,40 @@ static class KitsTests
             check(File.ReadAllText(Path.Combine(bin, "ApexRadiance.asi")) == "release asi" && File.ReadAllText(pkgDest) == "player's own" && Kits.Active() is null && Kits.LoadRecord(bin) is null,
                 "kits: a stopped install puts every file back");
 
+            // a mod the player has in another folder is replaced there, and the kit's file is the launcher's
+            void Fresh()
+            {
+                Directory.CreateDirectory(dir);
+                using (var z = ZipFile.Open(Path.Combine(dir, "kit.zip"), ZipArchiveMode.Create))
+                {
+                    using (var e = z.CreateEntry("ApexRadiance.asi").Open()) e.Write(asi);
+                    using (var e = z.CreateEntry("ts3fixes.package").Open()) e.Write(pkg);
+                }
+                Write(Manifest("2026-12-31T00:00:00Z"));
+            }
+            File.Delete(pkgDest);
+            var fixes = Path.Combine(Scan.Packages(docs), "Fixes", "ts3fixes.package");
+            Directory.CreateDirectory(Path.GetDirectoryName(fixes)!);
+            File.WriteAllText(fixes, "player's own");
+            Fresh();
+            Kits.Install(dir, g, s, docs, now, [key]);
+            check(!File.Exists(pkgDest) && File.ReadAllText(fixes) == "kit package" && Mods.List(g, docs, kinds: false).Single(x => x.Name == "ts3fixes.package").Locked,
+                "kits: a mod the player has in another folder is replaced where it is, never loaded twice, and can't be moved or turned off");
+            // the player puts another version there meanwhile: it stays, and the original goes to Backups
+            File.WriteAllText(fixes, "newer");
+            Kits.Remove(bin, docs);
+            var leftovers = Backups.Of(docs, "Kit leftovers");
+            check(File.ReadAllText(fixes) == "newer" && File.ReadAllText(Path.Combine(leftovers, "ts3fixes.package")) == "player's own" && Kits.LoadRecord(bin) is null,
+                "kits: removal leaves a file the player changed since, and keeps the original in Backups");
+            // the folder renamed meanwhile: the original is kept in Backups, not deleted with the record
+            File.WriteAllText(fixes, "player's own");
+            Fresh();
+            Kits.Install(dir, g, s, docs, now, [key]);
+            Directory.Move(Path.GetDirectoryName(fixes)!, Path.Combine(Scan.Packages(docs), "Fixes2"));
+            Kits.Remove(bin, docs);
+            check(File.ReadAllText(Path.Combine(leftovers, "ts3fixes (2).package")) == "player's own" && Kits.LoadRecord(bin) is null,
+                "kits: removal keeps the original in Backups when its folder is gone");
+
             Games.IsRunning = () => true;
             Directory.CreateDirectory(dir);
             check(Refused(() => Kits.Install(dir, g, s, docs, now, [key])) == "Close the game first", "kits: nothing is installed while the game runs");

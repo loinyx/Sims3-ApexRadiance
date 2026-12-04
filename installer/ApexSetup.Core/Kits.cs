@@ -280,9 +280,15 @@ public static partial class Kits
     }
 
     // where each of the kit's files goes in this game, refused when one would leave its folder
-    static List<string> Dests(KitManifest m, Game g, string docs) =>
-        [.. m.Files.Select(f => TargetDir(f.Target, g, docs) is { } root && Inside(root, f.Path) is { } d && !(f.Target == "mods" && Elevation.IsElevated && Linked(docs, d))
-            ? d : throw new KitException("This test fix holds a file in a place it may not change."))];
+    // (a mod the player already has elsewhere in Packages is replaced where it is, and backed up: never loaded twice)
+    static List<string> Dests(KitManifest m, Game g, string docs)
+    {
+        var have = Mods.Files(Scan.Packages(docs), "*.package").Where(p => !ModMerge.Keeps(docs, p)).Order(StringComparer.OrdinalIgnoreCase)
+            .GroupBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
+        string At(KitFile f, string d) => f.Target == "mods" && !File.Exists(d) && have.TryGetValue(Path.GetFileName(d), out var at) ? at : d;
+        return [.. m.Files.Select(f => TargetDir(f.Target, g, docs) is { } root && Inside(root, f.Path) is { } d && At(f, d) is var to
+            && !(f.Target == "mods" && Elevation.IsElevated && Linked(docs, to)) ? to : throw new KitException("This test fix holds a file in a place it may not change."))];
+    }
 
     // Checks the kit again, stages its files in the game's backup folder and checks those copies (what goes in is what was
     // checked), backs up every file it replaces and writes the record before the first copy; a failure puts everything back.
@@ -344,6 +350,7 @@ public static partial class Kits
         }
         record.Phase = st.Phase = "installed";
         StoreRecord(g.Bin, record);
+        Engine.Log(new InvalidOperationException($"kit {m.KitId} installed: {string.Join("; ", record.Files.Select(b => (b.Kept ? "replaced " : "added ") + b.Dest))}"));
         Store(st);
         return st;
     }
@@ -359,21 +366,33 @@ public static partial class Kits
             var packages = Scan.Packages(docs);
             bool In(string root, string d) => Inside(root, Path.GetRelativePath(root, d)) is { } x && x.Equals(Path.GetFullPath(d), StringComparison.OrdinalIgnoreCase);
             bool Ours(string d) => In(bin, d) || In(packages, d) && !(Elevation.IsElevated && Linked(docs, d));
+            var cut = record.Phase == "installing"; // (an install cut short: a copy at a place may be half written, and is the kit's)
             record.Phase = "removing";
             StoreRecord(bin, record);
             var failed = false;
+            var said = new List<string>();
             for (var i = 0; i < record.Files.Count; i++)
             {
                 var b = record.Files[i];
-                if (!Ours(b.Dest) || !Directory.Exists(Path.GetDirectoryName(b.Dest))) continue;
+                var (keep, staged) = (Path.Combine(rec, "backup", i.ToString()), Path.Combine(rec, "files", i.ToString()));
                 try
                 {
-                    var keep = Path.Combine(rec, "backup", i.ToString());
-                    if (b.Kept && File.Exists(keep)) File.Copy(keep, b.Dest, true);
-                    else if (!b.Kept && File.Exists(b.Dest)) File.Delete(b.Dest);
+                    // a place gone (a folder renamed, another Documents) or holding another version the player put there since
+                    // is left as it is, and the player's original before the kit goes to Backups instead of being lost
+                    var gone = !Ours(b.Dest) || !Directory.Exists(Path.GetDirectoryName(b.Dest));
+                    var changed = !gone && !cut && File.Exists(b.Dest) && File.Exists(staged) && !Mods.Same(staged, b.Dest) && !(b.Kept && File.Exists(keep) && Mods.Same(keep, b.Dest));
+                    if (gone || changed)
+                    {
+                        var aside = b.Kept && File.Exists(keep) ? Mods.Free(Path.Combine(Backups.Of(docs, "Kit leftovers"), Path.GetFileName(b.Dest))) : null;
+                        if (aside is not null) { Directory.CreateDirectory(Path.GetDirectoryName(aside)!); File.Copy(keep, aside); }
+                        said.Add($"left {b.Dest} ({(gone ? "its place is gone" : "changed since")}){(aside is null ? "" : ", original kept in " + aside)}");
+                    }
+                    else if (b.Kept && File.Exists(keep)) { File.Copy(keep, b.Dest, true); said.Add("restored " + b.Dest); }
+                    else if (!b.Kept && File.Exists(b.Dest)) { File.Delete(b.Dest); said.Add("deleted " + b.Dest); }
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); failed = true; }
             }
+            Engine.Log(new InvalidOperationException($"kit {record.KitId} taken out: {string.Join("; ", said)}"));
             // (the record stays: the next start, or the next try, finishes it)
             if (failed) throw new KitException("The test fix could not be taken out completely. Close the game and try again.");
             Directory.Delete(rec, true);

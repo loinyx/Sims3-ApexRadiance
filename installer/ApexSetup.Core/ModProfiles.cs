@@ -229,6 +229,11 @@ public static class ModProfiles
             if (to) on++;
             if (to != m.Enabled) (to ? plan.TurnOn : plan.TurnOff).Add(m);
         }
+        // a mod of the same name that is on and stays on (a copy got again into another folder since) keeps this one off:
+        // both would load
+        var onAfter = mods.Where(m => m.FileType == "package" && m.Enabled && !plan.TurnOff.Contains(m)).Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in plan.TurnOn.ToList())
+            if (!onAfter.Add(m.Name)) { plan.TurnOn.Remove(m); plan.Left.Add(m); on--; }
         plan.Gone.AddRange(p.Mods.Where(x => x.Value && !here.Contains(x.Key)).Select(x => x.Key).Order(StringComparer.OrdinalIgnoreCase));
         return plan with { On = on };
     }
@@ -248,6 +253,8 @@ public static class ModProfiles
     public static List<ModFile> Apply(IReadOnlyList<ModFile> turnOn, IReadOnlyList<ModFile> turnOff, string docs)
     {
         CheckCanSwitch();
+        // (written first: a launcher stopped halfway leaves in the log what it was doing)
+        Engine.Log(new InvalidOperationException($"mods switching: on {string.Join(", ", turnOn.Select(m => m.Rel))}; off {string.Join(", ", turnOff.Select(m => m.Rel))}"));
         var done = new List<ModFile>();
         ModFile Set(ModFile m, bool on)
         {

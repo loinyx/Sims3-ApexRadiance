@@ -37,6 +37,8 @@ public static class Mods
         var (off, oldOff) = (Disabled(docs), OldDisabled(docs));
         var managed = Manifest.Load(g.Bin).Files.Select(f => Path.IsPathRooted(f.Path) ? f.Path : Path.Combine(g.Bin, f.Path))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // a test kit's files too: one moved, turned off or merged would stay after the kit comes out
+        managed.UnionWith(Kits.LoadRecord(g.Bin)?.Files.Select(f => f.Dest) ?? []);
         if (Directory.Exists(mods))
             foreach (var p in Files(mods, "*.package").Where(p => !ModMerge.Keeps(docs, p)))
             {
