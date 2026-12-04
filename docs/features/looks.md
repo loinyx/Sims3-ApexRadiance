@@ -203,7 +203,9 @@ refused; the same file is reused and a different file of that name gets a number
   compiled shaders are kept in `Shaders\.cache\` (one file per effect and picture size), so the next session reads
   them instead of compiling (see [Performance and memory](#performance-and-memory)).
 - A preset that names a technique of those files runs it in its place in the run list, with the .ini's values, beside the
-  built-in ports. A built-in port of the same technique and file wins.
+  built-in ports. A built-in port of the same technique and file wins when it is the same effect: every parameter of the
+  port is among the file's (a pack's file of that name compiles too to tell; RSRetroArch's Technicolor.fx is another
+  effect and runs from its file).
 - What runs: vertex and pixel shader passes with their render targets (up to 4 per pass), blending, stencil, sRGB
   reads and writes, mipmaps, clears, texture files, ReShade's uniform sources (timer, frame time, frame count, random,
   ping-pong, date, depth ready, keys, mouse buttons, position, movement and wheel, overlay open; a source Looks does not
@@ -222,7 +224,11 @@ refused; the same file is reused and a different file of that name gets a number
   into one keeps only its red (and green) channel, and they get no sRGB reads or writes.
 - What does not run: compute shaders, more than 4 render targets in one pass, 3D render targets, integer bitwise
   operators, other texture semantics; the log and the developer build's *Live counters* give the reason. A missing
-  texture file leaves that texture black and the effect runs, as in ReShade (a note says which file).
+  texture file, or one that cannot be decoded, leaves that texture black and the effect runs, as in ReShade (a note says
+  which file). Images are decoded by WIC, and uncompressed DDS (8 to 32 bits per pixel) as stb_image does for ReShade. A
+  pass that samples its own render target reads a copy of it from before the draw (ReShade reads the target, which D3D9
+  leaves undefined). An `#include` may go up a folder (`../lib/x.fxh`) while the resolved file stays inside the Shaders
+  folder.
 - As ReShade 6.8.0 runs them on Direct3D 9: compiled at optimisation level 1 first (`__RESHADE_PERFORMANCE_MODE__` 0),
   the other D3DCompile flag sets only when that fails; `BUFFER_COLOR_FORMAT` 87 and `BUFFER_COLOR_SPACE` 0 (D3D9 reports
   no colour space); float literals read as 6.8.0 reads them (correctly rounded); a definition `FOO=` is 1; includes found in
@@ -238,7 +244,7 @@ refused; the same file is reused and a different file of that name gets a number
   A texture (no semantic) that another running effect already made under the same name is that one, with its size and
   contents; `mousewheel` (step, min, max) and `overlay_open` (the Apex menu); `__VENDOR__` / `__DEVICE__` of the game's
   graphics card. Not taken: `pooled` textures (each effect keeps its own: more memory, the same pictures).
-- Limits: 2 MB per .fx or included file, 64 includes, 16 MB of preprocessed code, 64 MB per texture file, 64 textures and
+- Limits: 2 MB per .fx or included file, 64 different included files, 16 MB of preprocessed code, 64 MB per texture file, 64 textures and
   256 MB of textures per effect, 384 MB for every user effect running (none under the RTX Remix bridge: see GPU memory),
   64 passes per technique, 256 user passes per frame,
   two minutes of compile time per file. Includes and textures must stay inside the Shaders folder (`..` and absolute
