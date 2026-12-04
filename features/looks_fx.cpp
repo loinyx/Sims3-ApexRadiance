@@ -1059,7 +1059,11 @@ void UpdateSources(const Effect& fx, std::vector<float>& regs, SourceState& st)
         float v[4] = { 0, 0, 0, 0 };
         if (n == "timer") v[0] = st.timerMs;
         else if (n == "frametime") v[0] = st.frametimeMs;
-        else if (n == "framecount") v[0] = u.base == kBool ? (st.frame % 2 == 0 ? 1.0f : 0.0f) : (float)st.frame; // a bool: even frames (ReShade)
+        else if (n == "framecount") // ReShade's first frame is 0 (Apex counts from 1); a bool: even frames
+        {
+            const uint32_t fc = st.frame ? st.frame - 1 : 0;
+            v[0] = u.base == kBool ? (fc % 2 == 0 ? 1.0f : 0.0f) : (float)fc;
+        }
         else if (n == "random")
         {
             const Ann* mn = FindAnn(u.ann, "min"); const Ann* mx = FindAnn(u.ann, "max");

@@ -267,7 +267,7 @@ void Runner::SetParams(IDirect3DDevice9* dev, int shader, const float* values)
         float v[4] = {};
         if (!strcmp(p.items, "timer")) v[0] = (float)(now - startMs_);
         else if (!strcmp(p.items, "frametime")) v[0] = frameTimeMs_;
-        else if (!strcmp(p.items, "framecount")) v[0] = (float)frameCount_;
+        else if (!strcmp(p.items, "framecount")) v[0] = (float)(frameCount_ ? frameCount_ - 1 : 0); // ReShade's first frame is 0
         else if (!strcmp(p.items, "random"))
         {
             rng_ = rng_ * 1664525u + 1013904223u;

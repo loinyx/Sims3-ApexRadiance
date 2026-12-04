@@ -236,8 +236,8 @@ refused; the same file is reused and a different file of that name gets a number
 - As ReShade 6.8.0 runs them on Direct3D 9: compiled at optimisation level 1 first (`__RESHADE_PERFORMANCE_MODE__` 0),
   the other D3DCompile flag sets only when that fails; `BUFFER_COLOR_FORMAT` 87 and `BUFFER_COLOR_SPACE` 0 (D3D9 reports
   no colour space); float literals read as 6.8.0 reads them (correctly rounded); a definition `FOO=` is 1; includes found in
-  every subfolder of the Shaders folder and of each pack's (`Shaders\**`); timer and frametime from a fine clock; a bool
-  `framecount` true on even frames; `pingpong` with ReShade's step range, smoothing and 0.05 minimum, from 0, a scalar
+  every subfolder of the Shaders folder and of each pack's (`Shaders\**`); timer and frametime from a fine clock;
+  `framecount` 0 on the first frame, a bool one true on even frames; `pingpong` with ReShade's step range, smoothing and 0.05 minimum, from 0, a scalar
   one rising to max and staying there; `random` as min + n % (|max - min| + 1); the special values of one effect
   updated once a frame, the same for all its techniques; `StencilRef` 0 in every pass (ReShade 6.8 never sets it); each pass sets
   two-sided stencil off, solid fill, no dither and the last pixel on; anisotropic samplers at 16; sRGB reads and writes on
