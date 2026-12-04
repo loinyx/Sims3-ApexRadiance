@@ -135,6 +135,7 @@ public static class ModHunt
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
             throw;
         }
+        Mods.Trail($"mods: hunt round {next.Round}, {switched.Count(s => s.Mod.Enabled)} off");
         return next;
     }
 

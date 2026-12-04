@@ -356,6 +356,7 @@ public static partial class ModLibrary
                 Directory.Move(offFrom, offTo);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Directory.Move(target, from); throw; }
+        Mods.Said("moved", docs, from, target);
         ModNotes.Move(Path.Combine("Mods", rel), Path.Combine("Mods", to), folder: true);
         ModMerge.Moved(docs, Path.Combine("Mods", rel), Path.Combine("Mods", to), folder: true);
     }
@@ -399,6 +400,7 @@ public static partial class ModLibrary
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         Fs.Retry(() => File.Move(m.Path, target)); // (a file just added: the antivirus may still hold it)
         var moved = m with { Path = target, Rel = Path.Combine("Mods", folderRel, Path.GetFileName(target)) };
+        Mods.Said("moved", docs, m.Path, target);
         NotesFollow(m.Rel, moved.Rel);
         ModMerge.Moved(docs, m.Rel, moved.Rel);
         return moved;
@@ -420,6 +422,7 @@ public static partial class ModLibrary
         if ((File.Exists(target) || other is not null && File.Exists(other)) && !name.Equals(m.Name, StringComparison.OrdinalIgnoreCase))
             throw new SetupException("A file with that name already exists here.");
         Fs.Retry(() => File.Move(m.Path, target));
+        Mods.Said("moved", docs, m.Path, target);
         var moved = m with { Path = target, Rel = rel };
         NotesFollow(m.Rel, moved.Rel);
         if (docs is not null) ModMerge.Moved(docs, m.Rel, moved.Rel);
@@ -431,6 +434,7 @@ public static partial class ModLibrary
     {
         Mine(m);
         Recycle(m.Path);
+        Mods.Said("recycled", ModMerge.DocsOf(m), m.Path, "Recycle Bin");
         ModNotes.Forget(m.Rel);
     }
 

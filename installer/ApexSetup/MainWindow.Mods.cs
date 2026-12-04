@@ -830,13 +830,13 @@ public sealed partial class MainWindow
         foreach (var (r, path, e) in done)
         {
             if (path is null) { App.Log(e!); error ??= e; continue; }
+            Mods.Said(on ? "on" : "off", docs, r.File.Path, path);
             var moved = r.File with { Path = path, Enabled = on };
             if (at.TryGetValue(r.File.Path, out var i)) _mods[i] = moved;
             if (_modFindings.Remove(r.File.Path, out var f)) _modFindings[moved.Path] = f;
             r.Update(moved);
             changed.Add(r);
         }
-        if (changed.Count > 0) App.Event("Mods", $"turned {(on ? "on" : "off")}: {string.Join(", ", changed.Select(r => r.File.Rel))}");
         _folderSig = "";
         if (undo) Safe(ModsAgain()); else FillMods(); // (an undo's rows may be old ones: the list may have been read again since)
         // (some moved, some not: the ones that moved can still be undone)

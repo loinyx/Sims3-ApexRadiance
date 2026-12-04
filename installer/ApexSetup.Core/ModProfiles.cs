@@ -319,6 +319,7 @@ public static class ModProfiles
         {
             FailPoint(m.Rel);
             var path = Mods.SetEnabled(m, on, docs, loaded);
+            Mods.Said(on ? "on" : "off", docs, m.Path, path);
             return m with { Path = path, Rel = Path.Combine(m.Folder, Path.GetFileName(path)), Enabled = on };
         }
         try

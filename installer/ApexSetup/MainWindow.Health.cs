@@ -568,10 +568,11 @@ public sealed partial class MainWindow
         try
         {
             var path = await ModWork(() => Mods.SetEnabled(m, false, docs));
+            Mods.Said("off", docs, m.Path, path);
             var off = m with { Path = path, Enabled = false };
             _healthNote = (T("{0} is off. Nothing was deleted.", Path.GetFileNameWithoutExtension(m.Name)), T("Undo"), async () =>
             {
-                try { await ModWork(() => Mods.SetEnabled(off, true, docs)); _healthNote = null; }
+                try { Mods.Said("on", docs, path, await ModWork(() => Mods.SetEnabled(off, true, docs))); _healthNote = null; }
                 catch (Exception e) { App.Log(e); await Message(T("The mod was not moved"), ErrorText(e)); }
                 _modsLoaded = false;
                 RefreshGame();

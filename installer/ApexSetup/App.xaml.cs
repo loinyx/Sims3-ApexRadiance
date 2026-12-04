@@ -23,6 +23,7 @@ public partial class App : Application
         if (!Elevation.IsUacElevated) Paths.MigrateOldData();
         InitializeComponent();
         Engine.Log = Log;
+        Mods.Trail = line => Append($"{DateTime.Now:s} {line}\r\n");
         // logged and kept running: a UI error must not end Setup in the middle of an install. A WinUI error reaches here without
         // its stack (a stowed exception): the last COM errors are kept with the stack where they were thrown and logged with it.
         AppDomain.CurrentDomain.FirstChanceException += (_, e) =>

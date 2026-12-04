@@ -114,6 +114,16 @@ public static class Mods
         return target;
     }
 
+    // the launcher log's trail of what the player's own actions move: one line per file (a mod hunt logs one per round), the
+    // paths under docs relative to it
+    public static Action<string> Trail = _ => { };
+    public static void Said(string verb, string? docs, string from, string to)
+    {
+        if (from.Equals(to, StringComparison.Ordinal)) return;
+        string R(string p) => docs is not null && Path.IsPathRooted(p) ? Path.GetRelativePath(docs, p) : p;
+        Trail($"mods: {verb} {R(from)} -> {R(to)}");
+    }
+
     // A turned-off mod back at its place, never renamed past a file the player put there since (both would load): the
     // same bytes there and this copy goes; another version there and it stays off (null).
     internal static string? TurnOn(string from, string to)

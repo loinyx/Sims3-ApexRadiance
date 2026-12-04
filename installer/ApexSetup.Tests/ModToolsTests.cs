@@ -33,6 +33,17 @@ static class ModToolsTests
             string[] Names() => list().Where(m => m.FileType == "package").Select(m => m.Name).Order().ToArray();
             var before = list().ToDictionary(m => m.Name, m => m.Enabled);
 
+            // the log trail: one line per file the player's own actions move, one per hunt round
+            var trail = new List<string>();
+            var oldTrail = Mods.Trail;
+            Mods.Trail = trail.Add;
+            Mods.Said("off", docs, Path.Combine(mods, "a.package"), Path.Combine(docs, "Off", "a.package"));
+            Mods.Said("on", docs, Path.Combine(mods, "b.package"), Path.Combine(mods, "b.package"));
+            Mods.Said("recycled", docs, Path.Combine(mods, "c.package"), "Recycle Bin");
+            check(trail.SequenceEqual([$"mods: off {Path.Combine("Mods", "a.package")} -> {Path.Combine("Off", "a.package")}", $"mods: recycled {Path.Combine("Mods", "c.package")} -> Recycle Bin"]),
+                "trail: a move is one line of paths under Documents; a file that did not move logs nothing");
+            trail.Clear();
+
             // the hunt: the culprit is mod5; answers follow whether mod5 is on
             var st = ModHunt.Start(list(), docs);
             var rounds = 0;
@@ -42,6 +53,19 @@ static class ModToolsTests
                 && list().All(m => before[m.Name] == m.Enabled) && !On("already-off.package"),
                 "hunt: 8 mods found in 3 rounds, every mod back as it was, the one already off stays off");
             ModHunt.Forget();
+            check(trail.Count == rounds && trail[0] == "mods: hunt round 1, 4 off" && trail.All(l => l.StartsWith("mods: hunt round ", StringComparison.Ordinal)),
+                "trail: a hunt logs one line per round, never one per mod it switches");
+            trail.Clear();
+            var mod0 = Path.Combine("Mods", "Packages", "mod0.package");
+            var moved0 = ModLibrary.Move(list().Single(m => m.Name == "mod0.package"), docs, "Packages\\Moved");
+            var off0 = ModProfiles.Apply([], [moved0], docs).Single();
+            ModProfiles.Apply([off0], [], docs);
+            ModLibrary.Move(list().Single(m => m.Name == "mod0.package"), docs, "Packages");
+            var offRel = Path.GetRelativePath(docs, Path.Combine(Mods.Disabled(docs), "Packages", "Moved", "mod0.package"));
+            var movedRel = Path.Combine("Mods", "Packages", "Moved", "mod0.package");
+            check(trail.SequenceEqual([$"mods: moved {mod0} -> {movedRel}", $"mods: off {movedRel} -> {offRel}", $"mods: on {offRel} -> {movedRel}", $"mods: moved {movedRel} -> {mod0}"])
+                && On("mod0.package"), "trail: a move to a folder and a profile's off and on each log the file's from and to");
+            Mods.Trail = oldTrail;
 
             // a hunt stopped half way, and one left by a launcher that closed in the middle
             ModHunt.Start(list(), docs);
