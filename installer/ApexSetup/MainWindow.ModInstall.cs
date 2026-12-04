@@ -166,6 +166,7 @@ public sealed partial class MainWindow
     string AddInfo(AddItem i)
     {
         if (!i.Ok) return T(i.Problem!);
+        if (i.InStore) return T("Installed with the game's launcher");
         if (i.SameAs is { } same) return i.SameInList ? T("The same file as {0}", same) : i.SameInMerge ? T("Already inside the merge {0}", same) : T("Already installed as {0}", same) + (i.OtherMod?.Enabled == false ? " (" + T("Turned off") + ")" : "");
         if (i is { Doubt: true, Warning: { } doubt })
             return T(doubt) + " " + T("Tick it to add it anyway.") + (i.Also is { } also ? " " + T(also) : "") + (i.OtherMod is { } there ? " " + T("Another version is installed: {0}", ModRow.Place(there)) : "");

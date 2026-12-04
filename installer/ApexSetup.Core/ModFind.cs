@@ -321,6 +321,17 @@ public static class ModFind
         }
     }
 
+    // every resource the game's launcher installed into DCCache, where the game loads its .dbc content databases from.
+    // shortcut: matched by resource keys, not by the Sims3Pack's PackageId (dcc.ent's entitlement format is not known);
+    // a .dbc that is not a plain DBPF reads as empty, so nothing is taken for installed
+    public static HashSet<(uint Type, ulong Instance)> StoreKeys(string docs)
+    {
+        var keys = new HashSet<(uint, ulong)>();
+        foreach (var f in InstalledContent(docs).Where(f => f.EndsWith(".dbc", StringComparison.OrdinalIgnoreCase)))
+            if (PackOf(f) is { } p) keys.UnionWith(p.Keys);
+        return keys;
+    }
+
     // a package's keys and, once a list of names asks for them, its items' names; read again when the file changes
     sealed class Pack
     {

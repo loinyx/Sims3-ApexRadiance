@@ -223,6 +223,29 @@ static class ModAddTests
                     "add: a Sims3Pack's custom content comes out as named packages, a protected one readable, its lot is told | " + string.Join(" | ", add.Items.Select(i => i.Name + "=" + (i.Problem ?? "ok"))));
             }
 
+            // the same Sims3Pack the game's launcher already installed: its .dbc in DCCache holds every resource of the hair
+            // (the manifest aside), so that row is told and left off; the chair is there only in part, and a half-written
+            // .dbc.tmp the game never reads does not count
+            var dcc = Path.Combine(docs, "DCCache");
+            Directory.CreateDirectory(dcc);
+            File.WriteAllBytes(Path.Combine(dcc, "dcdb0.dbc"), Pkg((Xml, 71, "hair"), (Xml, 73, "store chair"), (Xml, 99, "other")));
+            File.WriteAllBytes(Path.Combine(dcc, "dcdb1.dbc.tmp"), Pkg((Xml, 74, "store chair 2")));
+            using (var add = Open(pack))
+            {
+                var hairRow = add.Items.Single(i => i.Name == "Long Wavy Hair.package");
+                var chairRow = add.Items.Single(i => i.Name == "My Set.package" && i.Ok);
+                var refused = false;
+                try { add.Add(hairRow); } catch (InvalidOperationException) { refused = true; }
+                check(hairRow is { InStore: true, Add: false, SameAs: "DCCache" } && refused && !File.Exists(Path.Combine(mods, "Packages", "Long Wavy Hair.package"))
+                      && chairRow is { InStore: false, Add: true, SameAs: null },
+                    "add: a Sims3Pack item the game's launcher installed into DCCache is told and left off; one installed only in part is not");
+            }
+            using (var add = Open(Put("loose.package", Pkg((Xml, 99, "other")))))
+                check(add.Items.Single() is { InStore: true, Add: false }, "add: a loose package whose resources DCCache already holds is left off too");
+            Directory.Delete(dcc, true);
+            using (var add = Open(pack))
+                check(add.Items.Where(i => i.Ok).All(i => !i.InStore), "add: with DCCache gone nothing is taken for installed by the game's launcher");
+
             // a crafted list: an offset that would wrap past the file's end is refused as a damaged Sims3Pack, alone; a title
             // that is one of Windows' own names gets a mark
             var wrap = Encoding.ASCII.GetBytes("<?xml version=\"1.0\"?><Sims3Package><DisplayName>x</DisplayName><PackagedFile><Name>a.package</Name><Length>8</Length><Offset>9223372036854775800</Offset><ContentType>object</ContentType></PackagedFile></Sims3Package>");

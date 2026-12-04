@@ -22,6 +22,7 @@ public sealed class AddItem
     public bool Doubt { get; set; }                 // Warning says it looks damaged: added only when the player ticks it
     public string? SameAs { get; set; }             // the same bytes are already there: that file's name, or the merge's (SameInMerge)
     public bool FromPack { get; set; }              // taken out of a Sims3Pack (Archive)
+    public bool InStore { get; set; }               // the game's launcher installed every resource of it into DCCache (SameAs)
     public bool SameInMerge { get; set; }
     public bool SameInList { get; set; }            // ... or another file of this list
     public string? Other { get; set; }              // another version: a file of the same name with other bytes
@@ -350,6 +351,12 @@ public sealed class ModAdd : IDisposable
             [AddPlace.Library] = FilesIn(Dir(AddPlace.Library), "*.package"),
             [AddPlace.Worlds] = [.. FilesIn(Dir(AddPlace.Worlds), "*.world"), .. FilesIn(GameWorldsDir(_game), "*.world")],
         };
+        HashSet<(uint, ulong)>? store = null;
+        bool InStore(string p)
+        {
+            var keys = Dbpf.Index(p).Where(e => e.Type is not (ModKinds.Nmap or ModKinds.Manifest)).Select(e => (e.Type, e.Instance)).ToList();
+            return keys.Count > 0 && (store ??= ModFind.StoreKeys(_docs)).Count > 0 && keys.All(store.Contains);
+        }
         var seen = new Dictionary<(AddPlace, string), string>();
         var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // the installed files taken for another version of i: of its name (the one where it goes first), else for a mod one
@@ -366,6 +373,8 @@ public sealed class ModAdd : IDisposable
             _ct.ThrowIfCancellationRequested();
             if (there[i.Place].FirstOrDefault(f => f.Size == i.Size && Same(HashOf(f.Path), i.Sha)).Path is { } same) (i.SameAs, i.OtherMod) = (Path.GetFileName(same), mods.FirstOrDefault(m => Same(m.Path, same)));
             else if (i.Place == AddPlace.Mods && inMerges.FirstOrDefault(x => x.Original.Size == i.Size && Same(x.Original.Sha256, i.Sha)).Merge is { } merge) (i.SameAs, i.SameInMerge) = (merge, true);
+            // (the game already loads it from DCCache: a copy in Mods would load it twice)
+            else if (i.Place == AddPlace.Mods && InStore(i.File)) (i.SameAs, i.InStore) = ("DCCache", true);
             else if (!seen.TryAdd((i.Place, i.Sha), i.Name)) (i.SameAs, i.SameInList) = (seen[(i.Place, i.Sha)], true);
             if (i.SameAs is not null) i.Add = false;
             else if (Others(i) is [var other, .. var copies])
