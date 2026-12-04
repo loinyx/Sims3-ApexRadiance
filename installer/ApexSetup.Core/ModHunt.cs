@@ -47,6 +47,7 @@ public static class ModHunt
     {
         Engine.CheckWritable();
         if (Current() is not null) throw new SetupException("A search is already running.");
+        ModProfiles.NoPending(); // (the hunt keeps mods by their places: a switch left halfway is ended first)
         // (an on and an off mod at the same place share one Rel: the hunt can't tell them apart and leaves both alone)
         var mine = mods.Where(m => m.FileType == "package" && !m.Locked).GroupBy(m => m.Rel, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1).Select(g => g.First()).ToList();
         var suspects = mine.Where(m => m.Enabled).Select(m => m.Rel).ToList();
@@ -134,6 +135,7 @@ public static class ModHunt
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
             throw;
         }
+        Mods.Trail($"mods: hunt round {next.Round}, {switched.Count(s => s.Mod.Enabled)} off");
         return next;
     }
 

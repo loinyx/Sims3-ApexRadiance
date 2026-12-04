@@ -2457,5 +2457,14 @@ public static partial class Strings
         ["The save's experience could not be saved"] = "セーブの体験を保存できませんでした",
         ["{0} can be moved aside"] = "{0} を移動して保管できます",
         ["Move {0} aside"] = "{0} を移動して保管",
+        ["Finish or undo the profile switch that was stopped first."] = "中断されたプロファイルの切り替えを先に完了するか元に戻してください。",
+        ["No profile switch is waiting."] = "待機中のプロファイル切り替えはありません。",
+        ["A profile switch did not finish"] = "プロファイルの切り替えが完了しませんでした",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "Mod の移動中にランチャーが閉じられました。切り替わった Mod とそうでない Mod があります。",
+        ["Finish the profile switch?"] = "プロファイルの切り替えを完了しますか？",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "完了してすべての Mod をプロファイルどおりにするか、すべての Mod を以前の状態に戻してください。",
+        ["Finish the switch"] = "切り替えを完了",
+        ["Put mods back"] = "Mod を元に戻す",
+        ["The profile switch is finished"] = "プロファイルの切り替えが完了しました",
     };
 }

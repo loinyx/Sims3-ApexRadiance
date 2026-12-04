@@ -103,7 +103,7 @@ public sealed class ConflictCheck : IModCheck
                         .Select(i => new ConflictEntry("duplicate", i.Text, i.Labels.Select(l => Path.GetFileNameWithoutExtension(l)).ToArray(), null) { Labels = i.Labels })).ToList(),
                 r.Warnings.Select(w => new OverlapEntry(w.Label, w.Risk, w.Parties.Select(p => p.Name).ToArray())).ToList(),
                 r.NeedsSevenZip);
-            Save(result);
+            if (!r.Unread) Save(result); // (a mod held a moment by an antivirus is read at the next check, not left out until a mod changes)
             return result;
         });
         return scan;

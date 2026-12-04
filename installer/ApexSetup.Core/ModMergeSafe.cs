@@ -291,9 +291,11 @@ public static partial class ModMerge
     }
 
     // A loaded package that is this mod: the same bytes (Same), or another version of it (the same name once versions are
-    // left out, with some resource in common). Null when the game loads no copy of it.
+    // left out, with some resource in common). Null when the game loads no copy of it, and for an empty file, which holds
+    // nothing to load twice.
     internal static (string Path, bool Same)? LoadedCopy(IEnumerable<string> loaded, string file, string name)
     {
+        if (new FileInfo(file) is { Exists: true, Length: 0 }) return null;
         var key = NameKeyOf(name);
         HashSet<(uint, uint, ulong)>? mine = null;
         (string, bool)? named = null;
@@ -331,7 +333,7 @@ public static partial class ModMerge
                 // (a copy into the store that stopped halfway, while the mod stayed whole at its place)
                 if (orig is not null && new FileInfo(from).Length != orig.Size && File.Exists(to) && Sha(to) == orig.Sha256)
                 {
-                    Fs.Retry(() => File.Delete(from));
+                    Fs.Delete(from);
                     log.WriteLine($"{rel} is whole at its place: the cut-off kept copy goes");
                     n++;
                     continue;
@@ -339,7 +341,7 @@ public static partial class ModMerge
                 var other = LoadedCopy(loaded.Where(p => !p.Equals(to, StringComparison.OrdinalIgnoreCase)), from, rel);
                 if (other is { Same: true })
                 {
-                    Fs.Retry(() => File.Delete(from));
+                    Fs.Delete(from);
                     log.WriteLine($"{rel} is loaded already as {Path.GetRelativePath(docs, other.Value.Path)}: the kept copy goes");
                     n++;
                     continue;

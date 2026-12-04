@@ -2467,5 +2467,14 @@ public static partial class Strings
         ["The save's experience could not be saved"] = "A mentés élményét nem sikerült elmenteni",
         ["{0} can be moved aside"] = "{0} félretehető",
         ["Move {0} aside"] = "{0} félretétele",
+        ["Finish or undo the profile switch that was stopped first."] = "Előbb fejezd be vagy vond vissza a megszakadt profilváltást.",
+        ["No profile switch is waiting."] = "Nincs függő profilváltás.",
+        ["A profile switch did not finish"] = "Egy profilváltás nem fejeződött be",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "A launcher bezárult, miközben a modjaidat mozgatta. Némelyik át van váltva, némelyik nem.",
+        ["Finish the profile switch?"] = "Befejezed a profilváltást?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Fejezd be, hogy minden mod olyan legyen, mint a profilban, vagy állíts vissza minden modot úgy, ahogy előtte volt.",
+        ["Finish the switch"] = "Váltás befejezése",
+        ["Put mods back"] = "Modok visszaállítása",
+        ["The profile switch is finished"] = "A profilváltás befejeződött",
     };
 }

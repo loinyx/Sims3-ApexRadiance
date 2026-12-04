@@ -2452,5 +2452,14 @@ public static partial class Strings
         ["The save's experience could not be saved"] = "无法保存存档的体验",
         ["{0} can be moved aside"] = "可移到一旁 {0}",
         ["Move {0} aside"] = "将 {0} 移到一旁",
+        ["Finish or undo the profile switch that was stopped first."] = "请先完成或撤销被中断的配置文件切换。",
+        ["No profile switch is waiting."] = "没有等待中的配置文件切换。",
+        ["A profile switch did not finish"] = "配置文件切换没有完成",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "启动器在移动你的模组时被关闭。有些已切换，有些没有。",
+        ["Finish the profile switch?"] = "完成配置文件切换？",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "完成它，让每个模组都和配置文件一致；或者把每个模组恢复到之前的样子。",
+        ["Finish the switch"] = "完成切换",
+        ["Put mods back"] = "恢复模组",
+        ["The profile switch is finished"] = "配置文件切换已完成",
     };
 }

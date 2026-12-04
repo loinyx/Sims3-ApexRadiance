@@ -2455,5 +2455,14 @@ public static partial class Strings
         ["The save's experience could not be saved"] = "Tallennuksen kokemusta ei voitu tallentaa",
         ["{0} can be moved aside"] = "{0} voidaan siirtää syrjään",
         ["Move {0} aside"] = "Siirrä {0} syrjään",
+        ["Finish or undo the profile switch that was stopped first."] = "Viimeistele tai peru ensin keskeytynyt profiilin vaihto.",
+        ["No profile switch is waiting."] = "Profiilin vaihtoa ei ole kesken.",
+        ["A profile switch did not finish"] = "Profiilin vaihto jäi kesken",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "Käynnistin suljettiin, kun se siirsi modejasi. Osa on vaihdettu ja osa ei.",
+        ["Finish the profile switch?"] = "Viimeistelläänkö profiilin vaihto?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Viimeistele se, jotta jokainen modi on kuten profiilissa, tai palauta jokainen modi ennalleen.",
+        ["Finish the switch"] = "Viimeistele vaihto",
+        ["Put mods back"] = "Palauta modit",
+        ["The profile switch is finished"] = "Profiilin vaihto on valmis",
     };
 }

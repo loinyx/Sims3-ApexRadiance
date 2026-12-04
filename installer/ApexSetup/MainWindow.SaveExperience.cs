@@ -260,7 +260,7 @@ public sealed partial class MainWindow
                 var plan = ModProfiles.PlanFor(profile, await ModsNow(), docs);
                 var was = ModProfiles.Active();
                 // (the window and Quit wait while mods move)
-                var done = plan.Same ? [] : await ModWork(() => ModProfiles.Apply(plan.TurnOn, plan.TurnOff, docs));
+                var done = plan.Same ? [] : await ModWork(() => ModProfiles.Apply(plan.TurnOn, plan.TurnOff, docs, name));
                 ModProfiles.SetActive(name);
                 _xpMods = (done, was, docs);
             }

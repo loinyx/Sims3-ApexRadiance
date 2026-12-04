@@ -12,6 +12,7 @@ namespace ApexSetup;
 [JsonSerializable(typeof(BackupChoices))]
 [JsonSerializable(typeof(ModNotesFile))]
 [JsonSerializable(typeof(ModProfilesFile))]
+[JsonSerializable(typeof(ProfileSwitch))]
 [JsonSerializable(typeof(MergeRecord))]
 [JsonSerializable(typeof(List<SessionInfo>))]
 [JsonSerializable(typeof(Dictionary<string, List<SizePoint>>))]

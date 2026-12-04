@@ -223,6 +223,31 @@ static class ModAddTests
                     "add: a Sims3Pack's custom content comes out as named packages, a protected one readable, its lot is told | " + string.Join(" | ", add.Items.Select(i => i.Name + "=" + (i.Problem ?? "ok"))));
             }
 
+            // the same Sims3Pack the game's launcher already installed: its .dbc in DCCache holds every resource of the hair
+            // (the manifest aside), so that row is told and left off; the chair is there only in part, and a half-written
+            // .dbc.tmp the game never reads does not count
+            var dcc = Path.Combine(docs, "DCCache");
+            Directory.CreateDirectory(dcc);
+            File.WriteAllBytes(Path.Combine(dcc, "dcdb0.dbc"), Pkg((Xml, 71, "hair"), (Xml, 73, "store chair"), (Xml, 99, "other")));
+            File.WriteAllBytes(Path.Combine(dcc, "dcdb1.dbc.tmp"), Pkg((Xml, 74, "store chair 2")));
+            using (var add = Open(pack))
+            {
+                var hairRow = add.Items.Single(i => i.Name == "Long Wavy Hair.package");
+                var chairRow = add.Items.Single(i => i.Name == "My Set.package" && i.Ok);
+                var refused = false;
+                try { add.Add(hairRow); } catch (InvalidOperationException) { refused = true; }
+                check(hairRow is { InStore: true, Add: false, SameAs: "DCCache" } && refused && !File.Exists(Path.Combine(mods, "Packages", "Long Wavy Hair.package"))
+                      && chairRow is { InStore: false, Add: true, SameAs: null },
+                    "add: a Sims3Pack item the game's launcher installed into DCCache is told and left off; one installed only in part is not");
+            }
+            using (var add = Open(Put("loose.package", Pkg((Xml, 99, "other")))))
+                check(add.Items.Single() is { InStore: true, Add: false }, "add: a loose package whose resources DCCache already holds is left off too");
+            using (var add = Open(Put("store fix.package", Pkg((Xml, 99, "other, fixed")))))
+                check(add.Items.Single() is { InStore: false, Add: true, SameAs: null }, "add: a fix of a store item (its keys, other bytes) can be added");
+            Directory.Delete(dcc, true);
+            using (var add = Open(pack))
+                check(add.Items.Where(i => i.Ok).All(i => !i.InStore), "add: with DCCache gone nothing is taken for installed by the game's launcher");
+
             // a crafted list: an offset that would wrap past the file's end is refused as a damaged Sims3Pack, alone; a title
             // that is one of Windows' own names gets a mark
             var wrap = Encoding.ASCII.GetBytes("<?xml version=\"1.0\"?><Sims3Package><DisplayName>x</DisplayName><PackagedFile><Name>a.package</Name><Length>8</Length><Offset>9223372036854775800</Offset><ContentType>object</ContentType></PackagedFile></Sims3Package>");
@@ -349,6 +374,46 @@ static class ModAddTests
             using (var add = Open(Zip("big-mod.zip", ("Big.package", Pkg((Xml, 1, Encoding.ASCII.GetString(new byte[150_000])))))))
                 check(add.Items is [{ Name: "big-mod.zip", Problem: { } p2 }] && p2.Contains("too big"), "add: an archive of mods past the limit is still refused");
             ModAdd.MaxBytes = oldMax;
+
+            // an archive packed for a folder Resource.cfg reads at its own Priority keeps that place; the rest go where chosen
+            var tiers = Path.Combine(root, "Tiers");
+            var tierMods = Path.Combine(tiers, "Mods");
+            Directory.CreateDirectory(Path.Combine(tierMods, "Packages", "Picked"));
+            File.WriteAllText(Path.Combine(tierMods, "Resource.cfg"), "Priority 500\nPackedFile Packages/*.package\nPackedFile Packages/*/*.package\nPriority 1000\nPackedFile Overrides/*.package\nPackedFile Overrides/*/*.package\nPriority 2000\nPackedFile Custom/*/*.package\n");
+            var tierZip = Zip("tiers.zip", ("Mods/Overrides/Fix.package", Pkg((Xml, 601, "fix"))), ("Overrides/A/B/Deep.package", Pkg((Xml, 602, "deep"))),
+                ("Mods/Packages/Plain.package", Pkg((Xml, 603, "plain"))), ("Custom/Sub/Mine.package", Pkg((Xml, 604, "mine"))), ("Custom/Top.package", Pkg((Xml, 605, "top"))),
+                ("Overrides/Disabled (Apex Launcher)/Odd.package", Pkg((Xml, 606, "odd"))), ("overrides/inner.zip", Nest(("Inner.package", Pkg((Xml, 607, "inner"))))), ("Loose.package", Pkg((Xml, 608, "loose"))));
+            using (var add = ModAdd.Open(game, tiers, Path.Combine("Packages", "Picked"), [tierZip, Put("Given.package", Pkg((Xml, 609, "given")))], Mods.List(game, tiers, kinds: false)))
+            {
+                foreach (var i in add.Items.Where(i => i.Ok && i.Add)) add.Add(i);
+                string? At(string name) => add.Items.Single(i => i.Name == name).Added is { } a ? Path.GetRelativePath(tierMods, a) : null;
+                static string P(params string[] p) => Path.Combine(p);
+                check(At("Fix.package") == P("Overrides", "Fix.package") && add.FolderOf(add.Items.Single(i => i.Name == "Fix.package")) == "Overrides",
+                    "add tiers: a mod an archive packed in Overrides goes to Overrides, and its row says so | " + At("Fix.package"));
+                check(At("Deep.package") == P("Overrides", "A", "Deep.package"), "add tiers: under a tier only as deep as Resource.cfg reads | " + At("Deep.package"));
+                check(At("Plain.package") == P("Packages", "Picked", "Plain.package") && At("Loose.package") == P("Packages", "Picked", "Loose.package") && At("Given.package") == P("Packages", "Picked", "Given.package"),
+                    "add tiers: a mod packed for the chosen folder's own tier, loose in the archive, or given alone goes to the folder chosen");
+                check(At("Mine.package") == P("Custom", "Sub", "Mine.package") && At("Top.package") == P("Packages", "Picked", "Top.package"),
+                    "add tiers: a player's own tier is kept where Resource.cfg reads it, never at a place it does not | " + At("Top.package"));
+                check(At("Odd.package") == P("Overrides", "Odd.package"), "add tiers: a launcher folder name in the archive is not made under a tier | " + At("Odd.package"));
+                check(At("Inner.package") == P("Overrides", "Inner.package"), "add tiers: a mod of an archive inside the archive keeps the tier the outer path names | " + At("Inner.package"));
+                check(add.Items.Where(i => i.Added is not null).All(i => ModLibrary.LoadedBy(tiers)!(Path.GetRelativePath(tierMods, i.Added!))), "add tiers: every mod added is where the game loads it");
+            }
+            Put(@"tier7z\Overrides\Seven.package", Pkg((Xml, 611, "seven tier")));
+            var tierSeven = Path.Combine(drop, "tier.7z");
+            if (File.Exists(tar) && Tar(tar, "--format", "7zip", "-cf", tierSeven, "-C", Path.Combine(drop, "tier7z"), "Overrides/Seven.package"))
+                using (var add = ModAdd.Open(game, tiers, "Packages", [tierSeven], Mods.List(game, tiers, kinds: false)))
+                {
+                    foreach (var i in add.Items.Where(i => i.Ok && i.Add)) add.Add(i);
+                    check(add.Items is [{ Added: { } a7 }] && a7 == Path.Combine(tierMods, "Overrides", "Seven.package"), "add tiers: a .7z keeps its tier too");
+                }
+            else Console.WriteLine("skip add tiers .7z: this tar.exe cannot write 7z");
+            using (var add = ModAdd.Open(game, bare, "Packages", [Zip("bare-tier.zip", ("Overrides/NoCfg.package", Pkg((Xml, 610, "nocfg"))))], Mods.List(game, bare, kinds: false)))
+                check(add.Items is [{ Tier: null } one] && add.FolderOf(one) == "Packages", "add tiers: a folder Resource.cfg does not name is no tier");
+            // a folder chosen that loads over the archive's tier keeps the mod; a higher tier still lifts it
+            using (var add = ModAdd.Open(game, tiers, "Overrides", [Zip("lower-tier.zip", ("Mods/Packages/Low.package", Pkg((Xml, 612, "low"))), ("Custom/Sub/High.package", Pkg((Xml, 613, "high"))))], Mods.List(game, tiers, kinds: false)))
+                check(add.FolderOf(add.Items.Single(i => i.Name == "Low.package")) == "Overrides" && add.FolderOf(add.Items.Single(i => i.Name == "High.package")) == Path.Combine("Custom", "Sub"),
+                    "add tiers: a mod packed for a lower tier goes to the higher folder chosen, one packed for a higher tier goes there");
         }
         catch (Exception e) { check(false, "add threw: " + e); }
         finally
@@ -372,7 +437,7 @@ static class ModAddTests
     }
 
     // a Sims3Pack as the game exports one: "TS3Pack", its XML list, then the files one after another
-    static byte[] Sims3PackOf(string title, params (string Name, string Type, byte[] Data)[] files)
+    internal static byte[] Sims3PackOf(string title, params (string Name, string Type, byte[] Data)[] files)
     {
         var xml = new StringBuilder($"<?xml version=\"1.0\" encoding=\"utf-8\"?><Sims3Package Type=\"lot\"><DisplayName>{title}</DisplayName>");
         long at = 0;
@@ -386,7 +451,7 @@ static class ModAddTests
     }
 
     // a small DBPF 2.0 package, as the game writes it (header, data, index with no constant fields)
-    static byte[] Pkg(params (uint Type, ulong Instance, string Data)[] resources)
+    internal static byte[] Pkg(params (uint Type, ulong Instance, string Data)[] resources)
     {
         using var ms = new MemoryStream();
         var w = new BinaryWriter(ms);

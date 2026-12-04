@@ -2461,5 +2461,14 @@ public static partial class Strings
         ["The save's experience could not be saved"] = "Kunne ikke lagre lagringens opplevelse",
         ["{0} can be moved aside"] = "{0} kan flyttes til side",
         ["Move {0} aside"] = "Flytt {0} til side",
+        ["Finish or undo the profile switch that was stopped first."] = "Fullfør eller angre først profilbyttet som ble avbrutt.",
+        ["No profile switch is waiting."] = "Ingen profilbytte venter.",
+        ["A profile switch did not finish"] = "Et profilbytte ble ikke fullført",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "Launcheren ble lukket mens den flyttet modsene dine. Noen er byttet og noen ikke.",
+        ["Finish the profile switch?"] = "Fullføre profilbyttet?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Fullfør det slik at hver mod er som i profilen, eller sett hver mod tilbake slik den var før.",
+        ["Finish the switch"] = "Fullfør byttet",
+        ["Put mods back"] = "Sett modsene tilbake",
+        ["The profile switch is finished"] = "Profilbyttet er fullført",
     };
 }

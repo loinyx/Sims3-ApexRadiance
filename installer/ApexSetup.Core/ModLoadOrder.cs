@@ -67,8 +67,9 @@ public static class ModLoadOrder
             var s = secs[g.Key];
             var list = g.Select(w => w.Mod).ToList();
             if (s.Launcher) { Bucket(s.Folder).AddRange(list); continue; }
-            // where each would be with no order of the player's: where it is, or beside a mod of this section
-            var plain = list.Select((m, k) => Reads(Under(m)) == s.Index && !InLauncher(m) ? Under(m) : Join(Beside(list, k), Plain(m))).ToList();
+            // where each would be with no order of the player's: where it is, or beside a mod of this section under a name no
+            // file there has, on or off
+            var plain = list.Select((m, k) => Reads(Under(m)) == s.Index && !InLauncher(m) ? Under(m) : Free(Join(Beside(list, k), Plain(m)))).ToList();
             if (plain.Zip(plain.Skip(1)).All(p => string.CompareOrdinal(ModConflicts.NameKey(p.First), ModConflicts.NameKey(p.Second)) < 0))
             {
                 for (var k = 0; k < list.Count; k++) to[list[k]] = plain[k];
@@ -77,6 +78,9 @@ public static class ModLoadOrder
             var folder = FolderName + "/" + LauncherName(s);
             if (!secs.Any(x => x.Launcher && x.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase))) inserts.Add((s.Index, folder));
             Bucket(folder).AddRange(list);
+
+            string Free(string rel) => Path.GetRelativePath(Path.Combine(docs, "Mods"),
+                Mods.Free(Path.Combine(docs, "Mods", rel), Path.GetDirectoryName(Path.Combine(Mods.Disabled(docs), rel)))).Replace('\\', '/');
 
             // a mod that comes from another section goes next to the nearest one already read here
             string Beside(List<ModFile> l, int k)
@@ -89,7 +93,9 @@ public static class ModLoadOrder
         foreach (var (folder, mods) in buckets)
         {
             var width = Math.Max(3, mods.Count.ToString().Length);
-            for (var k = 0; k < mods.Count; k++) to[mods[k]] = folder + "/" + (k + 1).ToString("D" + width) + " " + Plain(mods[k]);
+            // (never a name a turned-off mod has in that folder: the two would share one place)
+            for (var k = 0; k < mods.Count; k++)
+                to[mods[k]] = folder + "/" + Path.GetFileName(Mods.Free(Path.Combine(Mods.Disabled(docs), folder, (k + 1).ToString("D" + width) + " " + Plain(mods[k]))));
         }
 
         foreach (var (s, folder) in inserts.OrderByDescending(i => i.Section)) cfg.Insert(cfg.DirLine[s], "PackedFile " + folder + "/*.package");

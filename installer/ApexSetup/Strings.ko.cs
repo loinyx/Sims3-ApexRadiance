@@ -2455,5 +2455,14 @@ public static partial class Strings
         ["The save's experience could not be saved"] = "저장 파일의 경험을 저장할 수 없습니다",
         ["{0} can be moved aside"] = "{0}를 옮겨 둘 수 있어요",
         ["Move {0} aside"] = "{0} 옮겨 두기",
+        ["Finish or undo the profile switch that was stopped first."] = "중단된 프로필 전환을 먼저 완료하거나 되돌리세요.",
+        ["No profile switch is waiting."] = "대기 중인 프로필 전환이 없습니다.",
+        ["A profile switch did not finish"] = "프로필 전환이 완료되지 않았습니다",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "모드를 옮기는 중에 런처가 닫혔습니다. 일부는 전환되었고 일부는 전환되지 않았습니다.",
+        ["Finish the profile switch?"] = "프로필 전환을 완료할까요?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "완료해서 모든 모드를 프로필대로 만들거나, 모든 모드를 이전 상태로 되돌리세요.",
+        ["Finish the switch"] = "전환 완료",
+        ["Put mods back"] = "모드 되돌리기",
+        ["The profile switch is finished"] = "프로필 전환이 완료되었습니다",
     };
 }

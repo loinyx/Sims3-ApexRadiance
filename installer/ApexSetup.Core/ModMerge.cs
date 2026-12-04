@@ -94,6 +94,7 @@ public sealed class MergePending
 {
     public List<MergeMove> Moves { get; set; } = new();
     public string? Tmp { get; set; }                    // the new merged file while it is not in place
+    public bool Split { get; set; }                     // a split: once the merged file is gone, it is made
 }
 
 // Merge packages into one: the plan says what goes in (mods that change the same game data in different ways stay out, see
@@ -256,6 +257,7 @@ public static partial class ModMerge
             .SelectMany(r => r.Originals.Select(o => (O: o, Merge: Path.GetFileNameWithoutExtension(r.Merged)))).ToList();
         // (two builds of one script assembly in one package both load: the first input with it goes in)
         var assemblies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var m in mods)
         {
             MergeReason? why = null;
@@ -282,6 +284,7 @@ public static partial class ModMerge
                 else foreach (var x in asms) assemblies[x] = Path.GetFileNameWithoutExtension(m.Name);
             }
             if (why is not null) { skipped.Add(new(m, why)); continue; }
+            if (!seen.Add(Path.GetFullPath(m.Path))) continue; // (one file listed twice, or under a name in other case, goes in once)
             var fi = new FileInfo(m.Path);
             ok.Add((new MergeSource(m, fi.Length, fi.LastWriteTimeUtc, entries!), key!.Value));
         }
@@ -926,7 +929,14 @@ public static partial class ModMerge
     {
         if (merged.Locked) throw new SetupException("The launcher can't move, rename or remove this file.");
         ModProfiles.CheckCanSwitch(); // (a hunt keeps mods by their places: one moved meanwhile would stay off when it ends)
-        lock (Gate) return SplitNow(docs, merged, Info(docs, merged) ?? throw new SetupException("This file is not a merge made by the launcher."));
+        lock (Gate)
+        {
+            // (a change or a split that did not finish is undone first: its record holds the moves to undo)
+            Forget(docs);
+            var rec = Info(docs, merged) ?? throw new SetupException("This file is not a merge made by the launcher.");
+            if (rec.Pending is not null) Undo(docs, rec, null);
+            return SplitNow(docs, merged, rec);
+        }
     }
 
     static List<ModFile> SplitNow(string docs, ModFile merged, MergeRecord rec)
@@ -973,6 +983,10 @@ public static partial class ModMerge
         var moved = new List<(string From, string To)>();
         try
         {
+            // (written down before the first move: a launcher that ends halfway has the next start put the merge back as it
+            // was, never its mods beside it)
+            rec.Pending = new MergePending { Split = true, Moves = todo.Where(t => !t.Same).Select(t => new MergeMove(PendingRel(docs, t.From), PendingRel(docs, t.To))).ToList() };
+            Save(rec);
             foreach (var t in todo.Where(t => !t.Same))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(t.To)!);
@@ -989,17 +1003,26 @@ public static partial class ModMerge
         catch (Exception e)
         {
             log.WriteLine($"failed: {e.Message}");
+            var stuck = false;
             for (var i = moved.Count - 1; i >= 0; i--)
                 try { var m = moved[i]; Fs.Retry(() => File.Move(m.To, m.From)); }
-                catch (Exception x) when (x is IOException or UnauthorizedAccessException) { log.WriteLine($"NOT put back {moved[i].To}: {x.Message}"); }
+                catch (Exception x) when (x is IOException or UnauthorizedAccessException) { stuck = true; log.WriteLine($"NOT put back {moved[i].To}: {x.Message}"); }
+            // (one not put back stays written down: the next start tries again)
+            if (!stuck)
+                try { rec.Pending = null; Save(rec); }
+                catch (Exception x) when (x is IOException or UnauthorizedAccessException) { log.WriteLine("record not cleared: " + x.Message); }
+            Forget(docs);
             throw;
         }
+        // (the split is made: nothing left to undo. A record that stays, held by another program, is not undone at the next
+        // start either: its merged file is gone)
+        try { Fs.Retry(() => File.Delete(Path.Combine(rec.Dir, "merge.json"))); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log.WriteLine("record not removed: " + e.Message); Engine.Log(e); }
         foreach (var t in todo.Where(t => t.Same))
         {
-            if (File.Exists(t.From)) Fs.Retry(() => File.Delete(t.From)); // (an identical copy is already in place)
+            Fs.Delete(t.From); // (an identical copy is already in place; read-only or not)
             log.WriteLine("already in place " + t.O.Rel);
         }
-        Fs.Retry(() => File.Delete(Path.Combine(rec.Dir, "merge.json")));
         DeleteStore(rec.Dir);
         Forget(docs);
         ModNotes.Forget(merged.Rel);

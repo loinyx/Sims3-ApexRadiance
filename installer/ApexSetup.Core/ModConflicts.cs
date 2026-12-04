@@ -44,6 +44,7 @@ public static partial class ModConflicts
         public List<Note> Unknown { get; } = new();
         public Dictionary<string, int> Summary { get; } = new();
         public bool NeedsSevenZip { get; set; }             // an archive Windows' tar.exe could not read, and 7-Zip is not installed
+        public bool Unread { get; set; }                    // a package that could not be opened (held by another program, no access): not final
     }
 
     // an ASI whose patched TS3W.exe addresses are known (Match is tested on its file name)
@@ -200,18 +201,27 @@ public static partial class ModConflicts
 
         public static Package Open(string file)
         {
-            using var fs = File.OpenRead(file);
-            var head = ReadAt(fs, 0, 96);
-            if (head.Length < 96 || Encoding.Latin1.GetString(head, 0, 4) != "DBPF") throw new InvalidDataException("not DBPF");
-            return new(ReadIndex(head, ReadAt(fs, U32(head, 64), (int)U32(head, 44))), e => { using var f = File.OpenRead(file); return ReadAt(f, e.Offset, e.FileSize); });
+            using var h = File.OpenHandle(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return Index(h, e => { using var f = File.OpenHandle(file, FileMode.Open, FileAccess.Read, FileShare.Read); return ReadAt(f, e.Offset, e.FileSize); });
         }
 
-        static byte[] ReadAt(FileStream fs, long pos, int len)
+        // Every entry through one handle the caller keeps open and closes (the scan reads thousands of entries: one open per
+        // read was most of its time). Safe to read from several threads at once.
+        internal static Package Open(Microsoft.Win32.SafeHandles.SafeFileHandle h) => Index(h, e => ReadAt(h, e.Offset, e.FileSize));
+
+        static Package Index(Microsoft.Win32.SafeHandles.SafeFileHandle h, Func<Entry, byte[]> raw)
         {
-            if (len < 0 || len > fs.Length - pos) throw new InvalidDataException("data past the end of the file");
+            var head = ReadAt(h, 0, 96);
+            if (head.Length < 96 || Encoding.Latin1.GetString(head, 0, 4) != "DBPF") throw new InvalidDataException("not DBPF");
+            return new(ReadIndex(head, ReadAt(h, U32(head, 64), (int)U32(head, 44))), raw);
+        }
+
+        static byte[] ReadAt(Microsoft.Win32.SafeHandles.SafeFileHandle h, long pos, int len)
+        {
+            if (len < 0 || len > RandomAccess.GetLength(h) - pos) throw new InvalidDataException("data past the end of the file");
             var b = new byte[len];
-            fs.Position = pos;
-            fs.ReadAtLeast(b, len, throwOnEndOfStream: false);
+            for (int n = 0, r; n < b.Length; n += r)
+                if ((r = RandomAccess.Read(h, b.AsSpan(n), pos + n)) == 0) break;
             return b;
         }
     }
@@ -844,11 +854,12 @@ public static partial class ModConflicts
     public static Report Scan(Options o)
     {
         var temps = new List<string>(); // extracted archives: kept until the key comparison has read them
-        try { return Scan(o, temps); }
-        finally { foreach (var d in temps) Remove(d); }
+        var open = new List<Microsoft.Win32.SafeHandles.SafeFileHandle>(); // the packages read, each opened once
+        try { return Scan(o, temps, open); }
+        finally { foreach (var h in open) h.Dispose(); foreach (var d in temps) Remove(d); }
     }
 
-    static Report Scan(Options o, List<string> temps)
+    static Report Scan(Options o, List<string> temps, List<Microsoft.Win32.SafeHandles.SafeFileHandle> open)
     {
         var R = o.Rules;
         var parties = new List<Party>();
@@ -979,11 +990,25 @@ public static partial class ModConflicts
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { p.Unknown.Add($"ASI not readable ({e.Message})"); return null; }
         }
 
-        void DoPackage(Party p, Func<Package> open, string label, string rel, List<Directive> dirs)
+        // (shared for delete: a mod moved or turned off while the scan runs is not held)
+        Package Kept(string f)
+        {
+            var h = File.OpenHandle(f, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            lock (open) open.Add(h);
+            return Package.Open(h);
+        }
+
+        void DoPackage(Party p, Func<Package> load, string label, string rel, List<Directive> dirs)
         {
             Package pkg;
-            try { pkg = open(); }
-            catch (Exception e) when (e is InvalidDataException or IOException or ArgumentException or UnauthorizedAccessException) { p.Unknown.Add($"{label}: not a readable package ({e.Message})"); return; }
+            try { pkg = load(); }
+            catch (Exception e) when (e is InvalidDataException or IOException or ArgumentException or UnauthorizedAccessException)
+            {
+                p.Unknown.Add($"{label}: not a readable package ({e.Message})");
+                // (only a file held by another program is read again next time: a refused or damaged one stays so until it changes)
+                if (e is IOException { HResult: var hr } && (hr & 0xFFFF) is 32 or 33) report.Unread = true;
+                return;
+            }
             p.Kind.Add(pkg.Entries.Any(e => e.Type == TypeS3sa) ? "script" : "package");
             recs.Add(new(p, label, LoadKey(dirs, rel), pkg));
             foreach (var e in pkg.Entries.Where(e => e.Type == TypeS3sa))
@@ -1023,7 +1048,7 @@ public static partial class ModConflicts
                 parties.Add(p);
                 if (ext == ".dbc") { p.Unknown.Add("DCCache .dbc (the game's installed store content): not scanned"); continue; }
                 if (ext == ".asi") { if (Bytes(p, f) is { } asi) DoAsi(p, asi, f, f); continue; }
-                if (ext == ".package") { DoPackage(p, () => Package.Open(f), p.File, rel, dirs); continue; }
+                if (ext == ".package") { DoPackage(p, () => Kept(f), p.File, rel, dirs); continue; }
                 // as if unpacked into a folder named after the archive (unverified: players unpack that way or flatten)
                 OpenArchive(p, f, null, ext, p.File, rel[..^ext.Length], dirs, 0);
             }
@@ -1034,7 +1059,7 @@ public static partial class ModConflicts
         {
             var e = Path.GetExtension(name).ToLowerInvariant();
             byte[] Buf() => data ?? File.ReadAllBytes(path!);
-            if (e == ".package") DoPackage(p, () => path is not null ? Package.Open(path) : Package.Open(data!), $"{lab}!{name}", $"{rel}/{name}", dirs);
+            if (e == ".package") DoPackage(p, () => path is not null ? Kept(path) : Package.Open(data!), $"{lab}!{name}", $"{rel}/{name}", dirs);
             else if (e == ".asi") DoAsi(p, Buf(), name, path);
             else if (e is ".zip" or ".rar" or ".7z")
             {
@@ -1100,11 +1125,16 @@ public static partial class ModConflicts
             }
         var pairs = new Dictionary<string, Shared>();
         var hidden = new Dictionary<(PkgRec Rec, PkgRec By), int>(); // how many of a package's resources another one is used for
-        foreach (var (k, l) in byKey)
+        // (reading the copies is most of a scan: every key's on its own thread, the rest in order as before)
+        var many = byKey.Where(x => x.Value.Count > 1).ToList();
+        var sides = new int[many.Count][];
+        // (a few threads: each holds every copy of its key in memory at once)
+        Parallel.For(0, many.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(4, Environment.ProcessorCount) }, i => sides[i] = Sides(many[i].Value));
+        for (var at = 0; at < many.Count; at++)
         {
-            if (l.Count < 2) continue;
+            var (k, l) = many[at];
             var sorted = l.Where(x => x.Rec.Key is not null).OrderBy(x => x.Rec.Key!.Value, Comparer<(int, int, string)>.Create(CompareKey)).ToList();
-            var side = Sides(l);
+            var side = sides[at];
             if (Adapted(l, sorted)) Array.Clear(side);
             var ps = l.Select(x => x.Rec.Party).Distinct().ToList();
             var id = string.Join(" | ", l.Select(x => x.Rec.Label).OrderBy(x => x, StringComparer.Ordinal));

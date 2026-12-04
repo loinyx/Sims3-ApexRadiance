@@ -2454,5 +2454,14 @@ public static partial class Strings
         ["The save's experience could not be saved"] = "De ervaring van het spel kon niet worden opgeslagen",
         ["{0} can be moved aside"] = "{0} kan opzij worden gezet",
         ["Move {0} aside"] = "{0} opzij zetten",
+        ["Finish or undo the profile switch that was stopped first."] = "Maak eerst de onderbroken profielwissel af of draai hem terug.",
+        ["No profile switch is waiting."] = "Er wacht geen profielwissel.",
+        ["A profile switch did not finish"] = "Een profielwissel is niet afgemaakt",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "De launcher werd gesloten terwijl hij je mods verplaatste. Sommige zijn gewisseld en andere niet.",
+        ["Finish the profile switch?"] = "Profielwissel afmaken?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Maak hem af zodat elke mod is zoals in het profiel, of zet elke mod terug zoals hij was.",
+        ["Finish the switch"] = "Wissel afmaken",
+        ["Put mods back"] = "Mods terugzetten",
+        ["The profile switch is finished"] = "De profielwissel is afgemaakt",
     };
 }

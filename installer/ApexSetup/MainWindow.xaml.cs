@@ -44,6 +44,8 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // (an error closed while a stopped profile switch waits brings back the way to finish it: it blocks every other change)
+        ModsInfo.Closed += (bar, e) => { if (e.Reason == InfoBarCloseReason.CloseButton && bar.Severity == InfoBarSeverity.Error) OfferResume(ModProfiles.Pending()); };
         // a short window: the mod details' head (picture, name, tabs) scrolls with the rest, so the part that scrolls is not a
         // sliver; the footer with the actions stays
         ModDetailsPane.SizeChanged += (_, e) =>

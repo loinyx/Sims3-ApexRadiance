@@ -165,6 +165,35 @@ public sealed partial class MainWindow
         catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, CacheCleanFailed(e), ErrorText(e)); }
     }
 
+    // a profile switch the launcher was stopped in: finished or undone from here (nothing else moves mods until then)
+    void OfferResume(ProfileSwitch? stopped)
+    {
+        if (stopped is null || ModsInfo.IsOpen) return;
+        SetInfo(ModsInfo, InfoBarSeverity.Warning, T("A profile switch did not finish"), T("The launcher was closed while it moved your mods. Some are switched and some are not."), T("Choose"), ChooseResume);
+    }
+
+    async void ChooseResume()
+    {
+        if (ModsBusy()) return;
+        var r = await ShowDialog(new ContentDialog
+        {
+            Tag = "layers", Title = T("Finish the profile switch?"), Content = Design.Dialogs.Words(T("Finish it so every mod is as the profile has it, or put every mod back as it was before.")),
+            PrimaryButtonText = T("Finish the switch"), SecondaryButtonText = T("Put mods back"), CloseButtonText = T("Cancel"),
+            DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot,
+        });
+        if (r == ContentDialogResult.None) return;
+        var finish = r == ContentDialogResult.Primary;
+        try
+        {
+            var mods = await ModsNow();
+            await ModWork(() => ModProfiles.Resume(finish, mods, Docs));
+            ModsResult(finish ? T("The profile switch is finished") : T("Every mod is as it was before"), null);
+        }
+        // (the way to choose again stays on the bar: every other change of mods waits for this one)
+        catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, T("Nothing was changed"), ErrorText(e), T("Choose"), ChooseResume); }
+        await ModsAgain();
+    }
+
     // mods a merge that is gone still keeps: said on the Mods screen, with the way back
     void OfferPutBack(List<ModMerge.Orphan> gone)
     {

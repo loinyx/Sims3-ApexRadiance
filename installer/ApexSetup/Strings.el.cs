@@ -2466,5 +2466,14 @@ public static partial class Strings
         ["The save's experience could not be saved"] = "Δεν ήταν δυνατή η αποθήκευση της εμπειρίας της αποθήκευσης",
         ["{0} can be moved aside"] = "{0} μπορούν να μετακινηθούν στην άκρη",
         ["Move {0} aside"] = "Μετακίνηση {0} στην άκρη",
+        ["Finish or undo the profile switch that was stopped first."] = "Ολοκληρώστε ή αναιρέστε πρώτα την αλλαγή προφίλ που διακόπηκε.",
+        ["No profile switch is waiting."] = "Καμία αλλαγή προφίλ δεν εκκρεμεί.",
+        ["A profile switch did not finish"] = "Μια αλλαγή προφίλ δεν ολοκληρώθηκε",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "Ο launcher έκλεισε ενώ μετακινούσε τα mods σας. Κάποια άλλαξαν και κάποια όχι.",
+        ["Finish the profile switch?"] = "Ολοκλήρωση της αλλαγής προφίλ;",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Ολοκληρώστε την ώστε κάθε mod να είναι όπως στο προφίλ, ή επαναφέρετε κάθε mod όπως ήταν πριν.",
+        ["Finish the switch"] = "Ολοκλήρωση αλλαγής",
+        ["Put mods back"] = "Επαναφορά των mods",
+        ["The profile switch is finished"] = "Η αλλαγή προφίλ ολοκληρώθηκε",
     };
 }

@@ -2453,5 +2453,14 @@ public static partial class Strings
         ["The save's experience could not be saved"] = "Не удалось сохранить настройки сохранения",
         ["{0} can be moved aside"] = "{0} можно отложить в сторону",
         ["Move {0} aside"] = "Отложить {0}",
+        ["Finish or undo the profile switch that was stopped first."] = "Сначала завершите или отмените прерванное переключение профиля.",
+        ["No profile switch is waiting."] = "Нет ожидающего переключения профиля.",
+        ["A profile switch did not finish"] = "Переключение профиля не завершилось",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "Лаунчер был закрыт, пока перемещал ваши моды. Одни переключены, другие нет.",
+        ["Finish the profile switch?"] = "Завершить переключение профиля?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Завершите его, чтобы каждый мод был как в профиле, или верните каждый мод как было раньше.",
+        ["Finish the switch"] = "Завершить переключение",
+        ["Put mods back"] = "Вернуть моды",
+        ["The profile switch is finished"] = "Переключение профиля завершено",
     };
 }

@@ -341,6 +341,16 @@ public static partial class ModMerge
         string Full(string rel) => PendingFull(docs, rel);
         bool Ours(string p) => Places(docs).Append(Path.Combine(docs, "Mods")).Append(Mods.Disabled(docs)).Any(d => p.StartsWith(Path.GetFullPath(d) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
         var pending = rec.Pending!;
+        // (a split stopped once its merged file went to the Recycle Bin is made: its mods stay in Mods, never back in the
+        // store with nothing loading them)
+        if (pending.Split && !Present(docs, rec))
+        {
+            log?.WriteLine("the split was made");
+            rec.Pending = null;
+            if (Kept(rec.Dir).Count > 0) Save(rec); // (copies of mods already in place: the put-back offer takes them)
+            else { Fs.Retry(() => File.Delete(Path.Combine(rec.Dir, "merge.json"))); DeleteStore(rec.Dir); }
+            return;
+        }
         var stuck = 0;
         for (var i = pending.Moves.Count - 1; i >= 0; i--)
         {
@@ -350,7 +360,7 @@ public static partial class ModMerge
                 if (!Ours(to) || !File.Exists(to)) continue;
                 // (a file an earlier move was to take from this place and did not, or that is already back: not this move's)
                 if (pending.Moves.Take(i).Any(m => Full(m.From).Equals(to, StringComparison.OrdinalIgnoreCase) && !File.Exists(Full(m.To)))) continue;
-                if (pending.Moves[i].Copy) { if (Keeps(docs, to)) Fs.Retry(() => File.Delete(to)); }
+                if (pending.Moves[i].Copy) { if (Keeps(docs, to)) Fs.Delete(to); }
                 else if (Ours(from) && !File.Exists(from))
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(from)!);

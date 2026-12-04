@@ -2455,5 +2455,14 @@ public static partial class Strings
         ["The save's experience could not be saved"] = "Spillets oplevelse kunne ikke gemmes",
         ["{0} can be moved aside"] = "{0} kan flyttes til side",
         ["Move {0} aside"] = "Flyt {0} til side",
+        ["Finish or undo the profile switch that was stopped first."] = "Gør først det afbrudte profilskift færdigt, eller fortryd det.",
+        ["No profile switch is waiting."] = "Intet profilskift venter.",
+        ["A profile switch did not finish"] = "Et profilskift blev ikke færdigt",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "Launcheren blev lukket, mens den flyttede dine mods. Nogle er skiftet og andre ikke.",
+        ["Finish the profile switch?"] = "Gør profilskiftet færdigt?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Gør det færdigt, så hver mod er som i profilen, eller sæt hver mod tilbage som før.",
+        ["Finish the switch"] = "Gør skiftet færdigt",
+        ["Put mods back"] = "Sæt mods tilbage",
+        ["The profile switch is finished"] = "Profilskiftet er færdigt",
     };
 }

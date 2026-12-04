@@ -2463,5 +2463,14 @@ public static partial class Strings
         ["The save's experience could not be saved"] = "Sparfilens upplevelse kunde inte sparas",
         ["{0} can be moved aside"] = "{0} kan flyttas undan",
         ["Move {0} aside"] = "Flytta undan {0}",
+        ["Finish or undo the profile switch that was stopped first."] = "Slutför eller ångra först profilbytet som avbröts.",
+        ["No profile switch is waiting."] = "Inget profilbyte väntar.",
+        ["A profile switch did not finish"] = "Ett profilbyte blev inte klart",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "Startprogrammet stängdes medan det flyttade dina moddar. Vissa är bytta och andra inte.",
+        ["Finish the profile switch?"] = "Slutföra profilbytet?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Slutför det så att varje modd är som i profilen, eller sätt tillbaka varje modd som den var innan.",
+        ["Finish the switch"] = "Slutför bytet",
+        ["Put mods back"] = "Sätt tillbaka moddarna",
+        ["The profile switch is finished"] = "Profilbytet är klart",
     };
 }

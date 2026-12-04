@@ -2465,5 +2465,14 @@ public static partial class Strings
         ["The save's experience could not be saved"] = "Impossible d'enregistrer l'expérience de la partie",
         ["{0} can be moved aside"] = "{0} peuvent être mis de côté",
         ["Move {0} aside"] = "Mettre {0} de côté",
+        ["Finish or undo the profile switch that was stopped first."] = "Terminez ou annulez d'abord le changement de profil interrompu.",
+        ["No profile switch is waiting."] = "Aucun changement de profil en attente.",
+        ["A profile switch did not finish"] = "Un changement de profil n'a pas abouti",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "Le launcher a été fermé pendant qu'il déplaçait vos mods. Certains sont changés, d'autres non.",
+        ["Finish the profile switch?"] = "Terminer le changement de profil ?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Terminez-le pour que chaque mod soit comme dans le profil, ou remettez chaque mod comme avant.",
+        ["Finish the switch"] = "Terminer le changement",
+        ["Put mods back"] = "Remettre les mods",
+        ["The profile switch is finished"] = "Le changement de profil est terminé",
     };
 }
