@@ -591,7 +591,7 @@ public static partial class Strings
         ["A copy of the cleared game caches is kept until the game starts and closes normally."] = "En kopi av de tømte hurtigbufferne beholdes til spillet starter og lukkes normalt.",
         ["Clear the game caches"] = "Tøm spillets hurtigbuffere",
         ["Put the caches back"] = "Legg hurtigbufferne tilbake",
-        ["The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally."] = "Spillets hurtigbuffere tar {0} MB. Å tømme dem frigjør den plassen. Spillet bygger dem opp igjen, og en kopi beholdes til det starter normalt.",
+        ["The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally."] = "Spillets hurtigbuffere tar {0} MB. Spillet bygger dem opp igjen. Å tømme dem flytter dem til en kopi, som beholdes til spillet starter og lukkes normalt.",
         ["The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."] = "Spillets hurtigbuffere tar {0} MB, og spillet ble ikke lukket normalt sist. Å tømme dem hjelper ofte. Spillet bygger dem opp igjen, og en kopi beholdes til det starter normalt.",
         ["A search is already running."] = "En leting pågår allerede.",
         ["The search needs at least two mods."] = "En leting trenger minst to modder.",
@@ -2457,5 +2457,9 @@ public static partial class Strings
         ["Experience copied from {0}"] = "Opplevelse kopiert fra {0}",
         ["Apex Launcher is still open"] = "Apex Launcher er fortsatt åpen",
         ["Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."] = "Et annet Apex Launcher-vindu lukket seg ikke. La det gjøre ferdig det det holder på med, eller lukk det, og avinstaller så på nytt.",
+        ["The launcher can't read {0} right now. Close the program that uses it, then try again."] = "Starteren kan ikke lese {0} akkurat nå. Lukk programmet som bruker den, og prøv igjen.",
+        ["The save's experience could not be saved"] = "Kunne ikke lagre lagringens opplevelse",
+        ["{0} can be moved aside"] = "{0} kan flyttes til side",
+        ["Move {0} aside"] = "Flytt {0} til side",
     };
 }

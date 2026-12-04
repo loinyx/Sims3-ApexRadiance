@@ -596,7 +596,7 @@ public static partial class Strings
         ["A copy of the cleared game caches is kept until the game starts and closes normally."] = "Ένα αντίγραφο της cache του παιχνιδιού που καθαρίστηκε κρατιέται μέχρι το παιχνίδι να ξεκινήσει και να κλείσει κανονικά.",
         ["Clear the game caches"] = "Καθαρισμός της cache του παιχνιδιού",
         ["Put the caches back"] = "Επαναφορά της cache",
-        ["The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally."] = "Η cache του παιχνιδιού πιάνει {0} MB. Ο καθαρισμός της ελευθερώνει αυτόν τον χώρο. Το παιχνίδι την ξαναφτιάχνει και ένα αντίγραφο κρατιέται μέχρι να ξεκινήσει κανονικά.",
+        ["The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally."] = "Η cache του παιχνιδιού πιάνει {0} MB. Το παιχνίδι την ξαναφτιάχνει. Ο καθαρισμός τη μετακινεί σε ένα αντίγραφο, που κρατιέται μέχρι το παιχνίδι να ξεκινήσει και να κλείσει κανονικά.",
         ["The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."] = "Η cache του παιχνιδιού πιάνει {0} MB και το παιχνίδι δεν έκλεισε κανονικά την τελευταία φορά. Ο καθαρισμός της συχνά βοηθά. Το παιχνίδι την ξαναφτιάχνει και ένα αντίγραφο κρατιέται μέχρι να ξεκινήσει κανονικά.",
         ["A search is already running."] = "Μια αναζήτηση είναι ήδη σε εξέλιξη.",
         ["The search needs at least two mods."] = "Μια αναζήτηση χρειάζεται τουλάχιστον δύο mods.",
@@ -2462,5 +2462,9 @@ public static partial class Strings
         ["Experience copied from {0}"] = "Η εμπειρία αντιγράφηκε από {0}",
         ["Apex Launcher is still open"] = "Το Apex Launcher είναι ακόμη ανοιχτό",
         ["Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."] = "Ένα άλλο παράθυρο του Apex Launcher δεν έκλεισε. Άφησέ το να τελειώσει αυτό που κάνει ή κλείσ' το και μετά κάνε ξανά απεγκατάσταση.",
+        ["The launcher can't read {0} right now. Close the program that uses it, then try again."] = "Ο launcher δεν μπορεί να διαβάσει το {0} αυτή τη στιγμή. Κλείστε το πρόγραμμα που το χρησιμοποιεί και δοκιμάστε ξανά.",
+        ["The save's experience could not be saved"] = "Δεν ήταν δυνατή η αποθήκευση της εμπειρίας της αποθήκευσης",
+        ["{0} can be moved aside"] = "{0} μπορούν να μετακινηθούν στην άκρη",
+        ["Move {0} aside"] = "Μετακίνηση {0} στην άκρη",
     };
 }

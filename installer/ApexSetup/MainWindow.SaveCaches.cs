@@ -123,8 +123,8 @@ public sealed partial class MainWindow
             foreach (var s in says) s();
             var chosen = Chosen();
             var (gain, total) = (chosen.Sum(f => f.Size), files.Sum(f => f.Size));
-            setMeter(chosen.Count > 0 ? T("{0} can be freed", SaveSize(gain)) : T("Nothing to free with these choices"), T("{0} in caches", SaveSize(total)), gain, total);
-            free.Content = chosen.Count > 0 ? T("Free up {0}", SaveSize(gain)) : T("Nothing to clean");
+            setMeter(chosen.Count > 0 ? T("{0} can be moved aside", SaveSize(gain)) : T("Nothing to free with these choices"), T("{0} in caches", SaveSize(total)), gain, total);
+            free.Content = chosen.Count > 0 ? T("Move {0} aside", SaveSize(gain)) : T("Nothing to clean");
             free.IsEnabled = chosen.Count > 0 && SavesBlocked() is null;
         }
     }

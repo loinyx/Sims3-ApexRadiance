@@ -563,7 +563,7 @@ public static partial class Strings
         ["A copy of the cleared game caches is kept until the game starts and closes normally."] = "Kopia wyczyszczonej pamięci podręcznej gry jest przechowywana, dopóki gra nie uruchomi się i nie zamknie normalnie.",
         ["Clear the game caches"] = "Wyczyść pamięć podręczną gry",
         ["Put the caches back"] = "Przywróć pamięć podręczną",
-        ["The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally."] = "Pamięć podręczna gry zajmuje {0} MB. Wyczyszczenie zwolni to miejsce. Gra odbuduje ją, a kopia zostanie zachowana, dopóki gra nie uruchomi się normalnie.",
+        ["The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally."] = "Pamięć podręczna gry zajmuje {0} MB. Gra ją odbudowuje. Wyczyszczenie przenosi ją do kopii, zachowanej, dopóki gra nie uruchomi się i nie zamknie normalnie.",
         ["The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."] = "Pamięć podręczna gry zajmuje {0} MB, a ostatnio gra nie zamknęła się normalnie. Wyczyszczenie często pomaga. Gra odbuduje ją, a kopia zostanie zachowana, dopóki gra nie uruchomi się normalnie.",
         ["A search is already running."] = "Szukanie już trwa.",
         ["The search needs at least two mods."] = "Szukanie wymaga co najmniej dwóch modów.",
@@ -2429,5 +2429,9 @@ public static partial class Strings
         ["Experience copied from {0}"] = "Ustawienia skopiowane z {0}",
         ["Apex Launcher is still open"] = "Apex Launcher jest nadal otwarty",
         ["Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."] = "Inne okno Apex Launchera się nie zamknęło. Pozwól mu dokończyć pracę lub je zamknij, a potem odinstaluj ponownie.",
+        ["The launcher can't read {0} right now. Close the program that uses it, then try again."] = "Launcher nie może teraz odczytać {0}. Zamknij program, który go używa, i spróbuj ponownie.",
+        ["The save's experience could not be saved"] = "Nie udało się zapisać ustawień zapisu",
+        ["{0} can be moved aside"] = "{0} można odłożyć na bok",
+        ["Move {0} aside"] = "Odłóż {0} na bok",
     };
 }

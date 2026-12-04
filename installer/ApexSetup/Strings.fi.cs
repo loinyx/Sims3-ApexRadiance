@@ -585,7 +585,7 @@ public static partial class Strings
         ["A copy of the cleared game caches is kept until the game starts and closes normally."] = "Tyhjennettyjen pelin välimuistien kopio säilytetään, kunnes peli käynnistyy ja sulkeutuu normaalisti.",
         ["Clear the game caches"] = "Tyhjennä pelin välimuistit",
         ["Put the caches back"] = "Palauta välimuistit",
-        ["The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally."] = "Pelin välimuistit vievät {0} Mt. Niiden tyhjentäminen vapauttaa tämän tilan. Peli rakentaa ne uudelleen, ja kopio säilytetään, kunnes peli käynnistyy normaalisti.",
+        ["The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally."] = "Pelin välimuistit vievät {0} Mt. Peli rakentaa ne uudelleen. Tyhjentäminen siirtää ne kopioon, joka säilytetään, kunnes peli käynnistyy ja sulkeutuu normaalisti.",
         ["The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."] = "Pelin välimuistit vievät {0} Mt, eikä peli sulkeutunut normaalisti viime kerralla. Niiden tyhjentäminen auttaa usein. Peli rakentaa ne uudelleen, ja kopio säilytetään, kunnes peli käynnistyy normaalisti.",
         ["A search is already running."] = "Etsintä on jo käynnissä.",
         ["The search needs at least two mods."] = "Etsintä tarvitsee vähintään kaksi modia.",
@@ -2451,5 +2451,9 @@ public static partial class Strings
         ["Experience copied from {0}"] = "Kokemus kopioitu kohteesta {0}",
         ["Apex Launcher is still open"] = "Apex Launcher on yhä auki",
         ["Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."] = "Toinen Apex Launcher -ikkuna ei sulkeutunut. Anna sen tehdä työnsä loppuun tai sulje se, ja poista asennus sitten uudelleen.",
+        ["The launcher can't read {0} right now. Close the program that uses it, then try again."] = "Käynnistin ei voi lukea tiedostoa {0} juuri nyt. Sulje sitä käyttävä ohjelma ja yritä uudelleen.",
+        ["The save's experience could not be saved"] = "Tallennuksen kokemusta ei voitu tallentaa",
+        ["{0} can be moved aside"] = "{0} voidaan siirtää syrjään",
+        ["Move {0} aside"] = "Siirrä {0} syrjään",
     };
 }

@@ -563,7 +563,7 @@ public static partial class Strings
         ["A copy of the cleared game caches is kept until the game starts and closes normally."] = "สำเนาของแคชเกมที่ล้างไปจะถูกเก็บไว้จนกว่าเกมจะเริ่มและปิดตามปกติ",
         ["Clear the game caches"] = "ล้างแคชของเกม",
         ["Put the caches back"] = "คืนแคช",
-        ["The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally."] = "แคชของเกมใช้พื้นที่ {0} MB การล้างจะคืนพื้นที่นั้น เกมจะสร้างแคชใหม่ และจะเก็บสำเนาไว้จนกว่าเกมจะเริ่มได้ปกติ",
+        ["The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally."] = "แคชของเกมใช้พื้นที่ {0} MB เกมจะสร้างแคชใหม่ การล้างจะย้ายแคชไปเป็นสำเนา ซึ่งจะเก็บไว้จนกว่าเกมจะเริ่มและปิดตามปกติ",
         ["The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."] = "แคชของเกมใช้พื้นที่ {0} MB และครั้งล่าสุดเกมไม่ได้ปิดตามปกติ การล้างแคชมักช่วยได้ เกมจะสร้างแคชใหม่ และจะเก็บสำเนาไว้จนกว่าเกมจะเริ่มได้ปกติ",
         ["A search is already running."] = "มีการค้นหากำลังดำเนินอยู่แล้ว",
         ["The search needs at least two mods."] = "การค้นหาต้องมีม็อดอย่างน้อยสองตัว",
@@ -2429,5 +2429,9 @@ public static partial class Strings
         ["Experience copied from {0}"] = "คัดลอกประสบการณ์จาก {0} แล้ว",
         ["Apex Launcher is still open"] = "Apex Launcher ยังเปิดอยู่",
         ["Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."] = "หน้าต่าง Apex Launcher อีกหน้าต่างไม่ปิด ปล่อยให้ทำงานให้เสร็จหรือปิดหน้าต่างนั้น แล้วถอนการติดตั้งอีกครั้ง",
+        ["The launcher can't read {0} right now. Close the program that uses it, then try again."] = "ตัวเปิดเกมอ่าน {0} ไม่ได้ในขณะนี้ ปิดโปรแกรมที่ใช้ไฟล์นั้นแล้วลองอีกครั้ง",
+        ["The save's experience could not be saved"] = "บันทึกประสบการณ์ของเซฟไม่ได้",
+        ["{0} can be moved aside"] = "ย้าย {0} ไปเก็บไว้ได้",
+        ["Move {0} aside"] = "ย้าย {0} ไปเก็บไว้",
     };
 }

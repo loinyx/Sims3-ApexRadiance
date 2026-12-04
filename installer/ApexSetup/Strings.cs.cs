@@ -588,7 +588,7 @@ public static partial class Strings
         ["A copy of the cleared game caches is kept until the game starts and closes normally."] = "Kopie vymazaných mezipamětí hry se uchová, dokud se hra normálně nespustí a nezavře.",
         ["Clear the game caches"] = "Vymazat mezipaměti hry",
         ["Put the caches back"] = "Vrátit mezipaměti",
-        ["The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally."] = "Mezipaměti hry zabírají {0} MB. Vymazáním toto místo uvolníte. Hra si je znovu vytvoří a kopie se uchová, dokud se hra normálně nespustí.",
+        ["The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally."] = "Mezipaměti hry zabírají {0} MB. Hra si je znovu vytvoří. Vymazáním se přesunou do kopie, která se uchová, dokud se hra normálně nespustí a neukončí.",
         ["The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."] = "Mezipaměti hry zabírají {0} MB a hra se minule neukončila normálně. Vymazání často pomůže. Hra si je znovu vytvoří a kopie se uchová, dokud se hra normálně nespustí.",
         ["A search is already running."] = "Hledání už probíhá.",
         ["The search needs at least two mods."] = "Hledání potřebuje alespoň dva mody.",
@@ -2454,5 +2454,9 @@ public static partial class Strings
         ["Experience copied from {0}"] = "Nastavení zkopírováno z {0}",
         ["Apex Launcher is still open"] = "Apex Launcher je stále otevřený",
         ["Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."] = "Jiné okno Apex Launcheru se nezavřelo. Nechte ho dokončit, co dělá, nebo ho zavřete, a pak odinstalujte znovu.",
+        ["The launcher can't read {0} right now. Close the program that uses it, then try again."] = "Spouštěč teď nemůže přečíst {0}. Zavřete program, který ho používá, a zkuste to znovu.",
+        ["The save's experience could not be saved"] = "Nastavení uložené hry se nepodařilo uložit",
+        ["{0} can be moved aside"] = "{0} lze odložit stranou",
+        ["Move {0} aside"] = "Odložit {0} stranou",
     };
 }

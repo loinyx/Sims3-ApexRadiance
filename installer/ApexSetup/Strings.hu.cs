@@ -597,7 +597,7 @@ public static partial class Strings
         ["A copy of the cleared game caches is kept until the game starts and closes normally."] = "A törölt játék-gyorsítótárakról másolat marad, amíg a játék rendben el nem indul és be nem zárul.",
         ["Clear the game caches"] = "Játék-gyorsítótárak törlése",
         ["Put the caches back"] = "Gyorsítótárak visszaállítása",
-        ["The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally."] = "A játék gyorsítótárai {0} MB-ot foglalnak. A törlésük felszabadítja ezt a helyet. A játék újraépíti őket, és másolat marad, amíg rendben el nem indul.",
+        ["The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally."] = "A játék gyorsítótárai {0} MB-ot foglalnak. A játék újraépíti őket. A törlés egy másolatba helyezi őket, amely addig marad, amíg a játék rendben el nem indul és be nem zárul.",
         ["The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."] = "A játék gyorsítótárai {0} MB-ot foglalnak, és a játék legutóbb nem rendesen zárult be. A törlésük gyakran segít. A játék újraépíti őket, és másolat marad, amíg rendben el nem indul.",
         ["A search is already running."] = "Már fut egy keresés.",
         ["The search needs at least two mods."] = "A kereséshez legalább két mod kell.",
@@ -2463,5 +2463,9 @@ public static partial class Strings
         ["Experience copied from {0}"] = "Élmény átmásolva innen: {0}",
         ["Apex Launcher is still open"] = "Az Apex Launcher még nyitva van",
         ["Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."] = "Egy másik Apex Launcher-ablak nem zárult be. Hagyd befejezni, amit csinál, vagy zárd be, majd távolítsd el újra.",
+        ["The launcher can't read {0} right now. Close the program that uses it, then try again."] = "Az indító most nem tudja olvasni ezt: {0}. Zárd be a programot, amely használja, majd próbáld újra.",
+        ["The save's experience could not be saved"] = "A mentés élményét nem sikerült elmenteni",
+        ["{0} can be moved aside"] = "{0} félretehető",
+        ["Move {0} aside"] = "{0} félretétele",
     };
 }

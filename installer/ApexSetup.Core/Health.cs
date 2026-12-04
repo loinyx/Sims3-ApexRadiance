@@ -74,7 +74,7 @@ public static class Health
         var crashed = SessionHistory.List().FirstOrDefault() is { End: SessionEnd.Crash };
         if (bytes > 0 && (bytes >= CacheSuggestBytes || crashed))
             yield return new(Severity.Info, crashed ? "The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."
-                    : "The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally.",
+                    : "The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally.",
                 [(bytes >> 20).ToString()], () => GameCaches.Clean(docs), Suggest: "Clear the game caches");
         if (GameCaches.Backup(docs) is not null)
             yield return new(Severity.Info, "A copy of the cleared game caches is kept until the game starts and closes normally.", [], () => GameCaches.Restore(docs), Suggest: "Put the caches back");

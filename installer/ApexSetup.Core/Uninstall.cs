@@ -132,10 +132,11 @@ public static class Uninstall
         if (BackupChoices.Load().Folders.Count > 0) keep.Add("backups.json");
         return [.. keep];
     }
-    // (a Backups folder inside the launcher's data, chosen there or a sandbox's, holds save backups and saves kept out: it stays)
+    // (a Backups folder or a save-backup folder inside the launcher's data, chosen there or a sandbox's, holds save backups and
+    // saves kept out: it stays)
     static string[] DataBut(string[] keep)
     {
-        if (Engine.Within(Backups.Root, Paths.Data)) keep = [.. keep, Path.GetRelativePath(Paths.Data, Backups.Root).Split(Path.DirectorySeparatorChar)[0]];
+        keep = [.. keep, .. Backups.Places().Where(p => Engine.Within(p, Paths.Data)).Select(p => Path.GetRelativePath(Paths.Data, p).Split(Path.DirectorySeparatorChar)[0])];
         return keep.Length == 0 || !Directory.Exists(Paths.Data) ? [Paths.Data]
             : [.. Directory.EnumerateFileSystemEntries(Paths.Data).Where(e => !keep.Contains(Path.GetFileName(e), StringComparer.OrdinalIgnoreCase))];
     }

@@ -46,6 +46,36 @@ static partial class SavesTests
             SaveCopies.Recover(docs);
             check(Directory.Exists(s.Dir) && Hashes(s.Dir).All(f => played.GetValueOrDefault(f.Key) == f.Value) && Hashes(s.Dir).Count == played.Count && File.Exists(kept[0].Path),
                 "lose: at start the save set aside goes home, and its zip stays");
+            // the same, but the folder that took its name stays: the original goes to the Recycle Bin only while the zip made
+            // of it holds it; without that zip it comes back beside it under a free name
+            foreach (var zipped in new[] { false, true })
+            {
+                // (played since every zip of it)
+                File.AppendAllText(Path.Combine(s.Dir, "TravelDB.package"), "played again");
+                played = Hashes(s.Dir);
+                SaveCopies.FailPoint = p =>
+                {
+                    if (p != "swap") return;
+                    Directory.CreateDirectory(s.Dir);
+                    File.WriteAllText(Path.Combine(s.Dir, "other.txt"), "not the save");
+                    throw new IOException("stop at swap");
+                };
+                Throws<SetupException>(() => SaveCopies.Restore(docs, Saves.List(docs).First(x => x.Name == "Swap"), older));
+                SaveCopies.FailPoint = _ => { };
+                var zip = Points("Swap").Last(p => p.Note == SaveCopies.BeforeRestore).Path;
+                if (!zipped) File.Delete(zip);
+                var inBin = Directory.GetDirectories(recycled);
+                SaveCopies.Recover(docs);
+                var went = Directory.GetDirectories(recycled).Except(inBin).ToList();
+                var free = Path.Combine(docs, "Saves", "Swap (2).sims3");
+                var ok = File.Exists(Path.Combine(s.Dir, "other.txt")) && (!Directory.Exists(Path.Combine(docs, "Saves", ".apex-work")) || !Directory.EnumerateDirectories(Path.Combine(docs, "Saves", ".apex-work"), "Swap.sims3.old-*").Any())
+                    && (zipped ? went.Count == 1 && Hashes(went[0]).Count == played.Count && Holds(zip, played) && !Directory.Exists(free)
+                               : went.Count == 0 && Directory.Exists(free) && Hashes(free).Count == played.Count && Hashes(free).All(f => played.GetValueOrDefault(f.Key) == f.Value));
+                check(ok, zipped ? "lose: a set-aside save whose name was taken goes to the Recycle Bin only while its zip holds it"
+                                 : "lose: a set-aside save whose name was taken and has no zip comes back under a free name");
+                Directory.Delete(s.Dir, true);
+                Directory.Move(zipped ? went[0] : free, s.Dir); // (the save as played, for what follows)
+            }
 
             // the clock went back (a year ahead before, right now): the zip made before going back, the only copy of the latest
             // play, is not pruned by older zips that look newer; and the save is still backed up when the game closes

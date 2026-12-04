@@ -584,7 +584,7 @@ public static partial class Strings
         ["A copy of the cleared game caches is kept until the game starts and closes normally."] = "Een kopie van de gewiste spelcaches blijft bewaard tot het spel normaal start en sluit.",
         ["Clear the game caches"] = "Spelcaches wissen",
         ["Put the caches back"] = "Caches terugzetten",
-        ["The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally."] = "De caches van het spel nemen {0} MB in beslag. Wissen maakt die ruimte vrij. Het spel bouwt ze opnieuw op, en er blijft een kopie tot het normaal start.",
+        ["The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally."] = "De caches van het spel nemen {0} MB in beslag. Het spel bouwt ze opnieuw op. Wissen verplaatst ze naar een kopie, die blijft tot het spel normaal start en afsluit.",
         ["The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."] = "De caches van het spel nemen {0} MB in beslag, en het spel sloot de vorige keer niet normaal af. Wissen helpt vaak. Het spel bouwt ze opnieuw op, en er blijft een kopie tot het normaal start.",
         ["A search is already running."] = "Er loopt al een zoektocht.",
         ["The search needs at least two mods."] = "Een zoektocht heeft minstens twee mods nodig.",
@@ -2450,5 +2450,9 @@ public static partial class Strings
         ["Experience copied from {0}"] = "Ervaring gekopieerd van {0}",
         ["Apex Launcher is still open"] = "Apex Launcher is nog open",
         ["Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."] = "Een ander Apex Launcher-venster is niet gesloten. Laat het afmaken waar het mee bezig is of sluit het, en verwijder daarna opnieuw.",
+        ["The launcher can't read {0} right now. Close the program that uses it, then try again."] = "De launcher kan {0} nu niet lezen. Sluit het programma dat het gebruikt en probeer het opnieuw.",
+        ["The save's experience could not be saved"] = "De ervaring van het spel kon niet worden opgeslagen",
+        ["{0} can be moved aside"] = "{0} kan opzij worden gezet",
+        ["Move {0} aside"] = "{0} opzij zetten",
     };
 }

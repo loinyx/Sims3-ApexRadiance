@@ -563,7 +563,7 @@ public static partial class Strings
         ["A copy of the cleared game caches is kept until the game starts and closes normally."] = "已清除的遊戲快取會保留一份副本，直到遊戲正常啟動並關閉。",
         ["Clear the game caches"] = "清除遊戲快取",
         ["Put the caches back"] = "還原快取",
-        ["The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally."] = "遊戲快取佔用 {0} MB。清除後可釋放這些空間。遊戲會重建快取，並保留一份副本直到遊戲正常啟動。",
+        ["The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally."] = "遊戲快取佔用 {0} MB。遊戲會重建快取。清除會把快取移到一份副本中，保留到遊戲正常啟動並關閉為止。",
         ["The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."] = "遊戲快取佔用 {0} MB，且上次遊戲沒有正常關閉。清除快取通常會有幫助。遊戲會重建快取，並保留一份副本直到遊戲正常啟動。",
         ["A search is already running."] = "已有排查正在進行。",
         ["The search needs at least two mods."] = "排查至少需要兩個模組。",
@@ -2429,5 +2429,9 @@ public static partial class Strings
         ["Experience copied from {0}"] = "已從 {0} 複製體驗",
         ["Apex Launcher is still open"] = "Apex Launcher 仍在執行",
         ["Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."] = "另一個 Apex Launcher 視窗沒有關閉。請讓它完成正在進行的作業或將其關閉，然後再次解除安裝。",
+        ["The launcher can't read {0} right now. Close the program that uses it, then try again."] = "啟動器現在無法讀取 {0}。請關閉使用它的程式後再試一次。",
+        ["The save's experience could not be saved"] = "無法儲存存檔的體驗",
+        ["{0} can be moved aside"] = "可移到一旁 {0}",
+        ["Move {0} aside"] = "將 {0} 移到一旁",
     };
 }

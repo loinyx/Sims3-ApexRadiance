@@ -97,6 +97,8 @@ public enum BackupMoment { Close, Play, Day }
 public static class SaveBackups
 {
     public const string AutoClose = "auto-close", AutoPlay = "auto-play", AutoDay = "auto-day"; // a zip's Note
+    // a save Run does not back up because it looks cut short: told as its health, not as a backup that failed
+    public const string Incomplete = "The save {0} looks incomplete ({1}). If the game can't open it, restore a backup.";
     public const string ModsName = "apex-mods.txt"; // beside the save's files in the zip; no restore writes it out
 
     public static bool IsAuto(string? note) => note is AutoClose or AutoPlay or AutoDay;
@@ -265,7 +267,7 @@ public static class SaveBackups
                         // (one the game left cut short would only push a good one out; the player is told, backups of it stop)
                         if (SaveHealth.Incomplete(SaveInfo.FilesOf(due[i].Dir)) is { } why)
                         {
-                            error = new SetupException("The save {0} looks incomplete ({1}). If the game can't open it, restore a backup.", due[i].Name, why);
+                            error ??= new SetupException(Incomplete, due[i].Name, why); // (a backup that failed is the one to tell)
                             continue;
                         }
                         Saves.Backup(due[i], docs, moment switch { BackupMoment.Close => AutoClose, BackupMoment.Play => AutoPlay, _ => AutoDay }, ct);

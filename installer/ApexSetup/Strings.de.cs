@@ -594,7 +594,7 @@ public static partial class Strings
         ["A copy of the cleared game caches is kept until the game starts and closes normally."] = "Eine Kopie der geleerten Spiel-Caches bleibt, bis das Spiel normal startet und schließt.",
         ["Clear the game caches"] = "Spiel-Caches leeren",
         ["Put the caches back"] = "Caches zurücklegen",
-        ["The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally."] = "Die Caches des Spiels belegen {0} MB. Leeren gibt diesen Platz frei. Das Spiel baut sie neu auf, und eine Kopie bleibt, bis es normal startet.",
+        ["The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally."] = "Die Caches des Spiels belegen {0} MB. Das Spiel baut sie neu auf. Leeren verschiebt sie in eine Kopie, die bleibt, bis das Spiel normal startet und beendet wird.",
         ["The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."] = "Die Caches des Spiels belegen {0} MB, und das Spiel wurde letztes Mal nicht normal beendet. Leeren hilft oft. Das Spiel baut sie neu auf, und eine Kopie bleibt, bis es normal startet.",
         ["A search is already running."] = "Eine Suche läuft bereits.",
         ["The search needs at least two mods."] = "Eine Suche braucht mindestens zwei Mods.",
@@ -2460,5 +2460,9 @@ public static partial class Strings
         ["Experience copied from {0}"] = "Erfahrung von {0} kopiert",
         ["Apex Launcher is still open"] = "Apex Launcher ist noch geöffnet",
         ["Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."] = "Ein anderes Apex Launcher-Fenster wurde nicht geschlossen. Lass es seine Arbeit beenden oder schließe es, dann deinstalliere erneut.",
+        ["The launcher can't read {0} right now. Close the program that uses it, then try again."] = "Der Launcher kann {0} gerade nicht lesen. Schließe das Programm, das die Datei verwendet, und versuche es erneut.",
+        ["The save's experience could not be saved"] = "Die Erfahrung des Spielstands konnte nicht gespeichert werden",
+        ["{0} can be moved aside"] = "{0} können beiseitegelegt werden",
+        ["Move {0} aside"] = "{0} beiseitelegen",
     };
 }

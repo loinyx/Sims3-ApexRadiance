@@ -585,7 +585,7 @@ public static partial class Strings
         ["A copy of the cleared game caches is kept until the game starts and closes normally."] = "En kopi af den ryddede spilcache gemmes, indtil spillet starter og lukker normalt.",
         ["Clear the game caches"] = "Ryd spillets cache",
         ["Put the caches back"] = "Læg cachen tilbage",
-        ["The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally."] = "Spillets cache fylder {0} MB. Hvis du rydder den, frigøres pladsen. Spillet genopbygger den, og en kopi gemmes, indtil det starter normalt.",
+        ["The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally."] = "Spillets cache fylder {0} MB. Spillet genopbygger den. Hvis du rydder den, flyttes den til en kopi, som gemmes, indtil spillet starter og lukker normalt.",
         ["The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."] = "Spillets cache fylder {0} MB, og spillet lukkede ikke normalt sidste gang. Det hjælper ofte at rydde den. Spillet genopbygger den, og en kopi gemmes, indtil det starter normalt.",
         ["A search is already running."] = "En søgning er allerede i gang.",
         ["The search needs at least two mods."] = "En søgning kræver mindst to mods.",
@@ -2451,5 +2451,9 @@ public static partial class Strings
         ["Experience copied from {0}"] = "Oplevelse kopieret fra {0}",
         ["Apex Launcher is still open"] = "Apex Launcher er stadig åben",
         ["Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."] = "Et andet Apex Launcher-vindue lukkede ikke. Lad det gøre sit arbejde færdigt, eller luk det, og afinstaller så igen.",
+        ["The launcher can't read {0} right now. Close the program that uses it, then try again."] = "Launcheren kan ikke læse {0} lige nu. Luk det program, der bruger den, og prøv igen.",
+        ["The save's experience could not be saved"] = "Spillets oplevelse kunne ikke gemmes",
+        ["{0} can be moved aside"] = "{0} kan flyttes til side",
+        ["Move {0} aside"] = "Flyt {0} til side",
     };
 }

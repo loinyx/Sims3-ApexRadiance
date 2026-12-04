@@ -235,18 +235,21 @@ static class InstallTests
             var pinned = Backups.Pinned;
             try
             {
-                foreach (var (inside, where) in new[] { (Path.Combine(Paths.Data, "Apex Launcher backups"), "data"), (Path.Combine(Paths.DefaultInstallDir, "Apex Launcher backups"), "install folder") })
+                // (and a game's save-backup folder chosen there, the Backups folder elsewhere)
+                foreach (var (inside, where, own) in new[] { (Path.Combine(Paths.Data, "Apex Launcher backups"), "data", false), (Path.Combine(Paths.DefaultInstallDir, "Apex Launcher backups"), "install folder", false),
+                             (Path.Combine(Paths.Data, "My save zips"), "data", true), (Path.Combine(Paths.DefaultInstallDir, "My save zips"), "install folder", true) })
                 {
-                    LauncherInstall.Install(NewExe(Path.Combine(root, "Again " + where)), null, Start);
+                    LauncherInstall.Install(NewExe(Path.Combine(root, "Again " + where + own)), null, Start);
                     Data();
-                    Backups.Pinned = inside;
-                    var zip = Path.Combine(inside, "The Sims 3", Backups.SaveBackups, "Town 2026-12-04 10-00-00.zip");
-                    var kept = Path.Combine(inside, "The Sims 3", Backups.SavesKept, "Farm.sims3", "Meta.data");
+                    Backups.Pinned = own ? Path.Combine(root, "Backups elsewhere") : inside;
+                    if (own) BackupChoices.Change(c => c.SetFolder(Path.Combine(root, "Docs"), inside));
+                    var zip = own ? Path.Combine(inside, "Town 2026-12-04 10-00-00.zip") : Path.Combine(inside, "The Sims 3", Backups.SaveBackups, "Town 2026-12-04 10-00-00.zip");
+                    var kept = own ? zip : Path.Combine(inside, "The Sims 3", Backups.SavesKept, "Farm.sims3", "Meta.data");
                     foreach (var f in new[] { zip, kept }) { Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, "the only copy"); }
                     Uninstall.Launcher(Paths.InstalledExe);
                     // (the install folder's own rd waits for the folder the backups keep, so the data goes later there)
                     check(Gone(Paths.InstalledExe, where == "data" ? Path.Combine(Paths.Data, "mod-notes.json") : Paths.InstalledExe) && File.ReadAllText(zip) == "the only copy" && File.ReadAllText(kept) == "the only copy" && DocsIntact(),
-                        $"uninstall: a Backups folder inside the launcher's {where} stays, with every save zip and kept-out save");
+                        $"uninstall: a {(own ? "save-backup" : "Backups")} folder inside the launcher's {where} stays, with every save zip and kept-out save");
                 }
             }
             finally { Backups.Pinned = pinned; }

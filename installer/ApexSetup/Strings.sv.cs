@@ -593,7 +593,7 @@ public static partial class Strings
         ["A copy of the cleared game caches is kept until the game starts and closes normally."] = "En kopia av de rensade cacheminnena sparas tills spelet har startat och stängts normalt.",
         ["Clear the game caches"] = "Rensa spelets cacheminnen",
         ["Put the caches back"] = "Lägg tillbaka cacheminnena",
-        ["The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally."] = "Spelets cacheminnen tar {0} MB. Att rensa dem frigör det utrymmet. Spelet bygger upp dem igen, och en kopia sparas tills det startar normalt.",
+        ["The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally."] = "Spelets cacheminnen tar {0} MB. Spelet bygger upp dem igen. Att rensa dem flyttar dem till en kopia, som sparas tills spelet startar och stängs normalt.",
         ["The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."] = "Spelets cacheminnen tar {0} MB, och spelet stängdes inte normalt förra gången. Att rensa dem hjälper ofta. Spelet bygger upp dem igen, och en kopia sparas tills det startar normalt.",
         ["A search is already running."] = "En sökning pågår redan.",
         ["The search needs at least two mods."] = "En sökning behöver minst två moddar.",
@@ -2459,5 +2459,9 @@ public static partial class Strings
         ["Experience copied from {0}"] = "Upplevelse kopierad från {0}",
         ["Apex Launcher is still open"] = "Apex Launcher är fortfarande öppen",
         ["Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."] = "Ett annat Apex Launcher-fönster stängdes inte. Låt det göra klart det det håller på med eller stäng det, och avinstallera sedan igen.",
+        ["The launcher can't read {0} right now. Close the program that uses it, then try again."] = "Startprogrammet kan inte läsa {0} just nu. Stäng programmet som använder den och försök igen.",
+        ["The save's experience could not be saved"] = "Sparfilens upplevelse kunde inte sparas",
+        ["{0} can be moved aside"] = "{0} kan flyttas undan",
+        ["Move {0} aside"] = "Flytta undan {0}",
     };
 }

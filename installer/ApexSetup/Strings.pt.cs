@@ -770,7 +770,7 @@ public static partial class Strings
         ["A copy of the cleared game caches is kept until the game starts and closes normally."] = "Uma cópia dos caches limpos fica guardada até o jogo abrir e fechar normalmente.",
         ["Clear the game caches"] = "Limpar os caches do jogo",
         ["Put the caches back"] = "Colocar os caches de volta",
-        ["The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally."] = "Os caches do jogo ocupam {0} MB. Limpar libera esse espaço. O jogo recria tudo, e uma cópia fica guardada até ele abrir normalmente.",
+        ["The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally."] = "Os caches do jogo ocupam {0} MB. O jogo recria tudo. Limpar move os caches para uma cópia, guardada até o jogo abrir e fechar normalmente.",
         ["The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."] = "Os caches do jogo ocupam {0} MB. O jogo não fechou normalmente da última vez, e limpar os caches costuma ajudar. O jogo recria tudo, e uma cópia fica guardada até ele abrir normalmente.",
         ["A search is already running."] = "Uma busca já está em andamento.",
         ["The search needs at least two mods."] = "A busca precisa de pelo menos dois mods.",
@@ -2474,5 +2474,9 @@ public static partial class Strings
         ["Experience copied from {0}"] = "Experiência copiada de {0}",
         ["Apex Launcher is still open"] = "O Apex Launcher ainda está aberto",
         ["Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."] = "Outra janela do Apex Launcher não fechou. Deixe-a terminar o que está fazendo ou feche-a, e depois desinstale de novo.",
+        ["The launcher can't read {0} right now. Close the program that uses it, then try again."] = "O launcher não consegue ler {0} agora. Feche o programa que o usa e tente de novo.",
+        ["The save's experience could not be saved"] = "Não deu para salvar a experiência do save",
+        ["{0} can be moved aside"] = "{0} podem ser postos de lado",
+        ["Move {0} aside"] = "Pôr {0} de lado",
     };
 }

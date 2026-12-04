@@ -592,6 +592,20 @@ static partial class SavesTests
         Directory.CreateDirectory(Path.Combine(saves, "Gone.sims3"));
         File.WriteAllText(Path.Combine(saves, "Gone.sims3", "Meta.data.tmp"), "a scan");
         var emptyFound = SaveCopies.Lost(docs).Any(x => x.Name == "Gone") && Saves.List(docs).All(x => x.Name != "Gone");
+        // (one that can't be read for a moment is not taken for empty: not listed as lost, and Rescue leaves it as it is)
+        var goneDir = new DirectoryInfo(Path.Combine(saves, "Gone.sims3"));
+        var goneMeta = Path.Combine(goneDir.FullName, "Meta.data");
+        File.WriteAllText(goneMeta, "the save of now");
+        var deny = new System.Security.AccessControl.FileSystemAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+            System.Security.AccessControl.FileSystemRights.ListDirectory, System.Security.AccessControl.AccessControlType.Deny);
+        var acl = goneDir.GetAccessControl();
+        acl.AddAccessRule(deny);
+        goneDir.SetAccessControl(acl);
+        bool unreadable;
+        try { unreadable = SaveCopies.Lost(docs).All(x => x.Name != "Gone") && Throws<SetupException>(() => SaveCopies.Rescue(docs, lost[0])); }
+        finally { acl.RemoveAccessRule(deny); goneDir.SetAccessControl(acl); }
+        check(unreadable && File.ReadAllText(goneMeta) == "the save of now", "lost: a save folder that can't be read for a moment is not offered for rescue, and Rescue leaves it");
+        File.Delete(goneMeta);
         var binned = Directory.GetDirectories(recycled).Length;
         var rescued = SaveCopies.Rescue(docs, lost[0]);
         check(failed && emptyFound && Directory.GetDirectories(recycled).Length == binned + 1 && rescued.Name == "Gone" && Same(game, Snap(rescued.Dir)) && Same(game, Snap(lost[0].Dir))
@@ -698,7 +712,7 @@ static partial class SavesTests
         var work = Path.Combine(saves, ".apex-work");
         Directory.CreateDirectory(Path.Combine(work, "Twin.sims3.new-1"));
         Directory.Move(named.Dir, Path.Combine(work, "Twin.sims3.old-2"));        // a save moved aside, nothing in its place
-        Directory.CreateDirectory(Path.Combine(work, "Town.sims3.old-3"));        // one whose place was taken
+        Directory.CreateDirectory(Path.Combine(work, "Town.sims3.old-3"));        // one whose place was taken, and no zip holds
         File.WriteAllText(Path.Combine(work, "Town.sims3.old-3", "x"), "old");
         // (a save left aside whose name looks free, because only the game's copy of it shows)
         var aside = SaveCopies.Lost(docs).First(x => x.Name == "VILA (2)");
@@ -709,8 +723,11 @@ static partial class SavesTests
         var waited = !SaveCopies.Recover(docs) && File.Exists(nhd + ".apex-old") && Directory.Exists(work);
         Games.IsRunning = () => false;
         var first = Throws<SetupException>(() => SaveCopies.Rescue(docs, aside)) && File.ReadAllText(Path.Combine(saves, "VILA (2).sims3", "newer.nhd")) == "the save as last played";
-        check(waited && SaveCopies.Recover(docs) && Same(files, Snap(s.Dir)) && Same(files, Snap(named.Dir)) && !Directory.Exists(work) && Directory.GetFileSystemEntries(recycled).Length == bin + 2,
-            "recover: a file or a save left aside goes back when its place is empty and to the Recycle Bin when it is taken; half-made copies go (not while the game runs, and it says it did not run)");
+        var recovered = waited && SaveCopies.Recover(docs) && Same(files, Snap(s.Dir)) && Same(files, Snap(named.Dir)) && !Directory.Exists(work) && Directory.GetFileSystemEntries(recycled).Length == bin + 1;
+        var beside = Directory.GetDirectories(saves, "Town (*).sims3").Where(d => File.Exists(Path.Combine(d, "x")) && File.ReadAllText(Path.Combine(d, "x")) == "old").ToList();
+        check(recovered && beside.Count == 1,
+            "recover: a file or a save left aside goes back when its place is empty, a file to the Recycle Bin and a save beside it under a free name when it is taken; half-made copies go (not while the game runs, and it says it did not run)");
+        beside.ForEach(d => Directory.Delete(d, true));
         check(first, "recover: bringing a lost save back puts a save left aside home first, so the game's older copy never takes its place");
     }
 
@@ -752,7 +769,7 @@ static partial class SavesTests
         File.Delete(Path.Combine(cut.Dir, "Meta.data"));
         File.SetLastWriteTime(Path.Combine(cut.Dir, "TravelDB.package"), DateTime.Now);
         BackupChoices.Change(c => c.Saves["Cut"] = new() { OnClose = true });
-        var skipped = SaveBackups.Due(docs, BackupMoment.Close).Count == 1 && SaveBackups.Run(docs, BackupMoment.Close) is { Made.Count: 0, Error: SetupException };
+        var skipped = SaveBackups.Due(docs, BackupMoment.Close).Count == 1 && SaveBackups.Run(docs, BackupMoment.Close) is { Made.Count: 0, Error: SetupException { Key: SaveBackups.Incomplete } };
         // (and one whose world file stops before its index)
         Meta(Path.Combine(cut.Dir, "Meta.data"), "Town", "Davis", "", 0);
         using (var h = File.OpenWrite(Path.Combine(cut.Dir, "Town_0x00000000.nhd"))) h.SetLength(h.Length - 40);
@@ -1226,6 +1243,11 @@ static partial class SavesTests
             SaveCopies.Delete(SaveCopies.Lost(docs).First(l => l.Name == "Gone"));
             check(lostKeeps && !Directory.Exists(Pages("Gone.sims3")) && SaveExperiences.Of("Gone").Empty,
                 "companions: a deleted save's .backup keeps its mods' data and experience for a rescue; deleting that too lets both go");
+            var zipped = Make(docs, "Zipped");
+            Saves.Backup(zipped, docs);
+            SaveExperiences.Set("Zipped", new SaveExperience { ModProfile = "Mine" });
+            SaveCopies.Delete(zipped);
+            check(SaveExperiences.Of("Zipped").ModProfile == "Mine", "companions: a deleted save whose zips are kept keeps its experience for when it comes back");
 
             // a key rule that turns a save's name into Saves or Mods gives that save no place: nothing of the game's is touched
             File.WriteAllText(Path.Combine(decl, "upper.json"), """{ "paths": ["{key}"], "key": { "allowed": "A-Z", "replace": "" } }""");

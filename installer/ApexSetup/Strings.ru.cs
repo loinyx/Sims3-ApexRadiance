@@ -583,7 +583,7 @@ public static partial class Strings
         ["A copy of the cleared game caches is kept until the game starts and closes normally."] = "Копия очищенных кэшей игры хранится, пока игра не запустится и не закроется нормально.",
         ["Clear the game caches"] = "Очистить кэши игры",
         ["Put the caches back"] = "Вернуть кэши",
-        ["The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally."] = "Кэши игры занимают {0} МБ. Очистка освободит это место. Игра создаст их заново, а копия хранится, пока игра нормально не запустится.",
+        ["The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally."] = "Кэши игры занимают {0} МБ. Игра создаёт их заново. Очистка перемещает их в копию, которая хранится, пока игра нормально не запустится и не закроется.",
         ["The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."] = "Кэши игры занимают {0} МБ, и в прошлый раз игра закрылась некорректно. Очистка часто помогает. Игра создаст их заново, а копия хранится, пока игра нормально не запустится.",
         ["A search is already running."] = "Поиск уже идёт.",
         ["The search needs at least two mods."] = "Для поиска нужно хотя бы два мода.",
@@ -2449,5 +2449,9 @@ public static partial class Strings
         ["Experience copied from {0}"] = "Настройки скопированы из {0}",
         ["Apex Launcher is still open"] = "Apex Launcher всё ещё открыт",
         ["Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."] = "Другое окно Apex Launcher не закрылось. Дайте ему закончить работу или закройте его, затем удалите снова.",
+        ["The launcher can't read {0} right now. Close the program that uses it, then try again."] = "Лаунчер сейчас не может прочитать {0}. Закройте программу, которая его использует, и попробуйте ещё раз.",
+        ["The save's experience could not be saved"] = "Не удалось сохранить настройки сохранения",
+        ["{0} can be moved aside"] = "{0} можно отложить в сторону",
+        ["Move {0} aside"] = "Отложить {0}",
     };
 }

@@ -27,6 +27,7 @@ public sealed partial class MainWindow
     // (all memories and the Sims' own pictures are chosen for one save only, and never for Clean several)
     const CleanParts OneSaveOnly = CleanParts.Memories | CleanParts.Generated;
     string? _oneSaveParts;                                // the save they were turned on for
+    CleanParts _oneSaveAlso;                              // what went on only along with them (repeated memories with all)
     string? _savePick;                                    // the save on the right, by its Key
     Border? _saveDetail;                                  // the right side, and the two ways of choosing what is on it
     ListView? _saveList;
@@ -521,7 +522,7 @@ public sealed partial class MainWindow
 
     void CleanPart(StackPanel host, SavesNow now, SaveLook l)
     {
-        if (!l.Save.Dir.Equals(_oneSaveParts, StringComparison.OrdinalIgnoreCase)) _saveParts &= ~OneSaveOnly;
+        if (!l.Save.Dir.Equals(_oneSaveParts, StringComparison.OrdinalIgnoreCase)) { _saveParts &= ~(OneSaveOnly | _oneSaveAlso); _oneSaveAlso = CleanParts.None; }
         var clean = Id(Button("", () => CleanSaves([l], _saveParts)), "SaveClean");
         host.Children.Add(Section(T("Clean"), Dims(clean)));
         var note = PageSub("");
@@ -549,6 +550,8 @@ public sealed partial class MainWindow
             {
                 if (drawing) return;
                 var was = _saveParts;
+                if (parts == CleanParts.RepeatedMemories) _oneSaveAlso = CleanParts.None; // (the player's own choice from now on)
+                else if (sw.IsOn && parts == CleanParts.Memories && (was & CleanParts.RepeatedMemories) == 0) _oneSaveAlso = CleanParts.RepeatedMemories;
                 if (sw.IsOn) _saveParts |= parts == CleanParts.Memories ? CleanParts.Memories | CleanParts.RepeatedMemories : parts;
                 // (the last picture of each can't go while its copies stay)
                 else _saveParts &= parts == CleanParts.RepeatedMemories ? ~(CleanParts.RepeatedMemories | CleanParts.Memories) : ~parts;
@@ -745,7 +748,7 @@ public sealed partial class MainWindow
         var docs = Docs;
         var made = await SaveWork(T("Duplicate save"), (say, ct) => { say(T("Copying the save and checking the copy"), -1, true); return SaveCopies.Duplicate(docs, l.Save, null, ct); });
         FillSaves();
-        if (made is not null) { SaveExperiences.Renamed(l.Save.Name, made.Name, copy: true); FillSaves(); SavesSay(InfoBarSeverity.Success, T("The new save is called {0}", made.Name)); }
+        if (made is not null && KeepExperience(() => SaveExperiences.Renamed(l.Save.Name, made.Name, copy: true))) { FillSaves(); SavesSay(InfoBarSeverity.Success, T("The new save is called {0}", made.Name)); }
     }
 
     async Task RenameSave(SaveLook l)
@@ -757,10 +760,11 @@ public sealed partial class MainWindow
     {
         var docs = Docs;
         var now = await SaveWork(T("Rename save"), (say, _) => { say(T("Renaming the save and its backups"), -1, false); return SaveCopies.Rename(docs, s, name); });
-        if (now is not null && now.Name != s.Name) { SavesGalleryAgain(s.Name, now.Name); SaveExperiences.Renamed(s.Name, now.Name); }
+        var kept = true;
+        if (now is not null && now.Name != s.Name) { SavesGalleryAgain(s.Name, now.Name); kept = KeepExperience(() => SaveExperiences.Renamed(s.Name, now.Name)); }
         if (now is not null && s.Dir.Equals(_savePick, StringComparison.OrdinalIgnoreCase)) _saveWant = now.Dir;
         FillSaves();
-        if (now is not null && now.Name != s.Name) SavesSay(InfoBarSeverity.Success, T("Renamed to {0}", now.Name), "", undo ? T("Undo") : null, () => _ = RenameTo(now, s.Name, undo: false));
+        if (now is not null && now.Name != s.Name && kept) SavesSay(InfoBarSeverity.Success, T("Renamed to {0}", now.Name), "", undo ? T("Undo") : null, () => _ = RenameTo(now, s.Name, undo: false));
     }
 
     async Task StoreSave(SaveLook l)
@@ -768,18 +772,18 @@ public sealed partial class MainWindow
         var docs = Docs;
         var now = await SaveWork(T("Keep out of the game"), (say, _) => { say(T("Moving the save"), -1, false); return SaveCopies.Store(docs, l.Save); });
         // (a new name only when another save has its own: that one keeps the Gallery's household, this one gets a copy of the experience)
-        if (now is not null && now.Name != l.Save.Name) SaveExperiences.Renamed(l.Save.Name, now.Name, copy: true);
+        var kept = now is null || now.Name == l.Save.Name || KeepExperience(() => SaveExperiences.Renamed(l.Save.Name, now.Name, copy: true));
         FillSaves();
-        if (now is not null) SavesSay(InfoBarSeverity.Success, T("{0} is out of the game", FamilyName(l.Save, l.Info)), T("You can find it at the end of the list."), T("Undo"), () => _ = PutBack(now));
+        if (now is not null && kept) SavesSay(InfoBarSeverity.Success, T("{0} is out of the game", FamilyName(l.Save, l.Info)), T("You can find it at the end of the list."), T("Undo"), () => _ = PutBack(now));
     }
 
     async Task PutBack(Save s)
     {
         var docs = Docs;
         var now = await SaveWork(T("Put back in the game"), (say, _) => { say(T("Moving the save"), -1, false); return SaveCopies.Unstore(docs, s); });
-        if (now is not null && now.Name != s.Name) SaveExperiences.Renamed(s.Name, now.Name, copy: true); // (as in StoreSave)
+        var kept = now is null || now.Name == s.Name || KeepExperience(() => SaveExperiences.Renamed(s.Name, now.Name, copy: true)); // (as in StoreSave)
         FillSaves();
-        if (now is not null) SavesSay(InfoBarSeverity.Success, T("The save is back in the game"));
+        if (now is not null && kept) SavesSay(InfoBarSeverity.Success, T("The save is back in the game"));
     }
 
     async Task DeleteSave(SaveLook l)

@@ -585,7 +585,7 @@ public static partial class Strings
         ["A copy of the cleared game caches is kept until the game starts and closes normally."] = "지운 게임 캐시의 사본은 게임이 정상적으로 시작하고 종료될 때까지 보관돼요.",
         ["Clear the game caches"] = "게임 캐시 지우기",
         ["Put the caches back"] = "캐시 되돌리기",
-        ["The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally."] = "게임 캐시가 {0}MB를 차지해요. 지우면 그만큼 공간이 생겨요. 게임이 다시 만들고, 정상적으로 시작될 때까지 사본이 보관돼요.",
+        ["The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally."] = "게임 캐시가 {0}MB를 차지해요. 게임이 다시 만들어요. 지우면 사본으로 옮겨지고, 게임이 정상적으로 시작되고 종료될 때까지 보관돼요.",
         ["The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."] = "게임 캐시가 {0}MB를 차지하고, 지난번에 게임이 정상적으로 종료되지 않았어요. 지우면 도움이 되는 경우가 많아요. 게임이 다시 만들고, 정상적으로 시작될 때까지 사본이 보관돼요.",
         ["A search is already running."] = "이미 찾기가 진행 중이에요.",
         ["The search needs at least two mods."] = "찾기에는 모드가 두 개 이상 필요해요.",
@@ -2451,5 +2451,9 @@ public static partial class Strings
         ["Experience copied from {0}"] = "{0}에서 경험을 복사했어요",
         ["Apex Launcher is still open"] = "Apex Launcher가 아직 열려 있어요",
         ["Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."] = "다른 Apex Launcher 창이 닫히지 않았어요. 하던 작업을 끝내게 하거나 창을 닫은 다음 다시 제거하세요.",
+        ["The launcher can't read {0} right now. Close the program that uses it, then try again."] = "런처가 지금 {0}을(를) 읽을 수 없어요. 사용 중인 프로그램을 닫고 다시 시도하세요.",
+        ["The save's experience could not be saved"] = "저장 파일의 경험을 저장할 수 없습니다",
+        ["{0} can be moved aside"] = "{0}를 옮겨 둘 수 있어요",
+        ["Move {0} aside"] = "{0} 옮겨 두기",
     };
 }

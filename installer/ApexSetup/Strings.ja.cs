@@ -587,7 +587,7 @@ public static partial class Strings
         ["A copy of the cleared game caches is kept until the game starts and closes normally."] = "クリアしたゲーム キャッシュのコピーは、ゲームが正常に起動して終了するまで保管されます。",
         ["Clear the game caches"] = "ゲームのキャッシュをクリア",
         ["Put the caches back"] = "キャッシュを元に戻す",
-        ["The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally."] = "ゲームのキャッシュが {0} MB を使用しています。クリアするとその分の空き容量が増えます。ゲームが再作成し、正常に起動するまでコピーが保管されます。",
+        ["The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally."] = "ゲームのキャッシュが {0} MB を使用しています。ゲームが再作成します。クリアするとコピーへ移動され、ゲームが正常に起動して終了するまで保管されます。",
         ["The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."] = "ゲームのキャッシュが {0} MB を使用しており、前回のゲームは正常に終了しませんでした。クリアすると改善することがよくあります。ゲームが再作成し、正常に起動するまでコピーが保管されます。",
         ["A search is already running."] = "既に検索が進行中です。",
         ["The search needs at least two mods."] = "検索には少なくとも 2 個の Mod が必要です。",
@@ -2453,5 +2453,9 @@ public static partial class Strings
         ["Experience copied from {0}"] = "{0} から体験をコピーしました",
         ["Apex Launcher is still open"] = "Apex Launcher がまだ開いています",
         ["Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."] = "別の Apex Launcher ウィンドウが閉じませんでした。処理が終わるのを待つか閉じてから、もう一度アンインストールしてください。",
+        ["The launcher can't read {0} right now. Close the program that uses it, then try again."] = "ランチャーは今 {0} を読み取れません。使用しているプログラムを閉じてから、もう一度お試しください。",
+        ["The save's experience could not be saved"] = "セーブの体験を保存できませんでした",
+        ["{0} can be moved aside"] = "{0} を移動して保管できます",
+        ["Move {0} aside"] = "{0} を移動して保管",
     };
 }

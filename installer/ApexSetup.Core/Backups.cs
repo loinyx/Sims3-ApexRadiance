@@ -22,6 +22,8 @@ public static class Backups
         : (_root = (Paths.LocalAppData, LauncherSettings.Load().BackupsDir is { Length: > 0 } d ? d : DefaultRoot)).Value.Root);
     public static bool Chosen => LauncherSettings.Load().BackupsDir is { Length: > 0 };
     public static void Reload() { _root = null; lock (Known) Claimed.Clear(); }
+    // every folder save backups may be in: the Backups folder and each game's chosen one
+    internal static IEnumerable<string> Places() => [Root, .. BackupChoices.Load().Folders.Values.Where(v => v is { Length: > 0 })];
 
     // The game's folder in it, found by the Documents folder's own identity: a small "Apex Launcher.id" in it, the same id
     // in the folder it owns. A Documents folder renamed, or swapped with another one by name (a player who keeps one per
@@ -72,7 +74,16 @@ public static class Backups
             id = lines is [var first, ..] && first.Trim().Length > 0 ? first.Trim() : null;
         }
         // (an id held by another program: a new one written over it would part the folder from its backups for good)
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); sure = false; return Path.Combine(root, name); }
+        // Only the folder that names this one as its owner is sure to be its own: the plain name may be another's.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Engine.Log(e);
+            sure = false;
+            if (Directory.Exists(root))
+                foreach (var d in Directory.EnumerateDirectories(root))
+                    if (IdLines(d) is [_, var o, ..] && o.Length > 0 && SamePath(o, full)) return d;
+            throw new SetupException("The launcher can't read {0} right now. Close the program that uses it, then try again.", Path.Combine(full, IdFile));
+        }
         if (id is { Length: > 0 } && Directory.Exists(root))
             foreach (var d in Directory.EnumerateDirectories(root))
             {

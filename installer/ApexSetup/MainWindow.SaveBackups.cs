@@ -390,7 +390,7 @@ public sealed partial class MainWindow
 
     async Task CleanSeveral(SavesNow now)
     {
-        var parts = _saveParts & ~OneSaveOnly;
+        var parts = _saveParts & ~(OneSaveOnly | _oneSaveAlso);
         var boxes = new List<(CheckBox Box, SaveLook Look)>();
         var rows = new StackPanel();
         var d = new ContentDialog { Tag = "sparkles", Title = T("Clean several saves"), CloseButtonText = T("Cancel"), DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot };
@@ -724,7 +724,7 @@ public sealed partial class MainWindow
                 if (stop.IsCancellationRequested) return;
                 var (made, error) = await Task.Run(() => SaveBackups.Run(docs, BackupMoment.Play, (s, i, n) => DispatcherQueue.TryEnqueue(() => { text.Text = s.Name; (bar.IsIndeterminate, bar.Maximum, bar.Value) = (n == 1, n, i); }), stop.Token));
                 if (made.Count > 0 || error is not null) _autoError = error is null ? null : ErrorText(error);
-                failed = error;
+                failed = error is SetupException { Key: SaveBackups.Incomplete } ? null : error; // (Health and the backup row tell that one)
             }
             catch (Exception e) { App.Log(e); failed = e; }
         }

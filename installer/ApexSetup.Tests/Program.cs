@@ -1504,7 +1504,20 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
                 Fs.RetryDelay = TimeSpan.Zero;
                 Backups.Reload();
                 using (new FileStream(Path.Combine(Ea("aside"), Backups.IdFile), FileMode.Open, FileAccess.Read, FileShare.None)) Backups.Of(Ea("aside"));
+                // the second of two same-name folders, its id held: its own folder, never the first one's plain name; one no
+                // folder names as its owner stops instead of borrowing another's
+                Backups.Reload();
+                string? heldOwn;
+                using (new FileStream(Path.Combine(Ea("one"), Backups.IdFile), FileMode.Open, FileAccess.Read, FileShare.None)) heldOwn = Backups.Of(Ea("one"));
+                Directory.CreateDirectory(Ea("three"));
+                var folders = Directory.GetDirectories(Backups.Root).Length;
+                File.WriteAllText(Path.Combine(Ea("three"), Backups.IdFile), Guid.NewGuid().ToString("N"));
+                var heldStops = false;
+                using (new FileStream(Path.Combine(Ea("three"), Backups.IdFile), FileMode.Open, FileAccess.Read, FileShare.None))
+                    try { Backups.Of(Ea("three")); } catch (SetupException) { heldStops = true; }
                 Fs.RetryDelay = wait;
+                Check(heldOwn == second && heldStops && Directory.GetDirectories(Backups.Root).Length == folders,
+                    "backups: a Documents folder whose id can't be read gets only the folder that names it as owner, or stops; never another's");
                 Check(refound && File.ReadAllText(Path.Combine(Ea("aside"), Backups.IdFile)) == idAside && Backups.Of(Ea("aside")) == first,
                     "backups: a Documents folder that lost its id file finds its folder again; one whose id can't be read now is not given a new one");
                 // the Backups folder moved to one the player picks, then back to the usual one, each game's folder following

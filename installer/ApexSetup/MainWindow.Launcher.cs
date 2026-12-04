@@ -1034,9 +1034,14 @@ public sealed partial class MainWindow
     {
         try { if (EventWaitHandle.TryOpenExisting(@"Local\ApexLauncher.Replace", out var close)) using (close) close.Set(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
-        foreach (var p in System.Diagnostics.Process.GetProcessesByName("ApexLauncher").Where(p => p.Id != Environment.ProcessId))
+        // (only this Windows session's: the event reaches no other, and another user's copy runs from that user's own install)
+        var session = System.Diagnostics.Process.GetCurrentProcess().SessionId;
+        List<System.Diagnostics.Process> Others() => [.. System.Diagnostics.Process.GetProcessesByName("ApexLauncher").Where(p => p.Id != Environment.ProcessId && p.SessionId == session)];
+        foreach (var p in Others())
             try { using (p) p.WaitForExit(10000); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-        return System.Diagnostics.Process.GetProcessesByName("ApexLauncher").All(p => { using (p) return p.Id == Environment.ProcessId; });
+        var left = Others();
+        foreach (var p in left) p.Dispose();
+        return left.Count == 0;
     }
 
     // What Play puts in first, each with its versions and the first line of its notes: update and play, play as it is, or
