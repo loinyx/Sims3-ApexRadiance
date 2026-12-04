@@ -1044,12 +1044,16 @@ static int RenderPreset(IDirect3DDevice9* dev, UINT W, UINT H, const std::wstrin
     for (const Step& s : steps)
         printf("render: %s@%s -> %s\n", s.technique.c_str(), s.file.c_str(),
                s.shader < 0 ? ("not run: " + Reason(s.technique, s.file)).c_str() : Looks::IsUserShader(s.shader) ? "player's file" : "built-in port");
+    std::vector<int> listed; // the look's own .fx techniques, as the game's runner gives them
+    for (const Step& s : steps)
+        if (s.shader >= 0 && Looks::IsUserShader(s.shader)) listed.push_back(s.shader - Looks::kUserShaderBase);
     for (int i = 0; i < frames; ++i)
     {
         Poll(W, H); // (a new frame, as the game's Present: the per-frame pass budget starts over)
         put(); // (the game's picture each frame; textures an effect keeps carry over)
         dev->BeginScene();
         RunFrame f; f.dev = dev; f.target = pic; f.width = W; f.height = H; f.frame = (uint32_t)i + 2; f.timerMs = 1000.0f + 16.0f * (float)i; f.frametimeMs = 16;
+        f.listed = &listed;
         for (const Step& s : steps)
         {
             if (s.shader < 0) continue;

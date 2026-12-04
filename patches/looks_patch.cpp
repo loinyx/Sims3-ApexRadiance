@@ -276,7 +276,7 @@ void RebuildOrder()
         else missing.push_back(g.order[i].alt.empty() ? g.order[i].file : g.order[i].alt);
         // a built-in port named like a file of the folder: that file compiles too, so FindShader can tell whether it is
         // the same effect (the port) or another one of that name (the file)
-        if (g.order[i].shader >= 0 && !Looks::IsUserShader(g.order[i].shader) && Looks::Fx::HasFile(g.order[i].file) && Looks::Fx::Pending(g.order[i].file))
+        if (g.order[i].shader >= 0 && !Looks::IsUserShader(g.order[i].shader) && Looks::Fx::HasFile(g.order[i].file))
             missing.push_back(g.order[i].file);
     }
     if (!missing.empty()) Looks::Fx::WantFiles(missing);

@@ -399,6 +399,9 @@ bool Runner::Run(const Frame& f, const std::vector<Step>& steps)
     }
     bool wroteTarget = false;
 
+    std::vector<int> listed; // the look's own .fx techniques, in its order
+    for (const Step& s : steps)
+        if (ValidShader(s.shader) && s.values && IsUserShader(s.shader)) listed.push_back(s.shader - kUserShaderBase);
     bool drew = false;
     const bool hairMask = f.depth && (f.simOpaque || f.simTransparent);
     for (const Step& s : steps)
@@ -416,7 +419,7 @@ bool Runner::Run(const Frame& f, const std::vector<Step>& steps)
             Fx::RunFrame uf;
             uf.dev = dev; uf.target = ping_.surf; uf.depth = f.depth; uf.width = f.width; uf.height = f.height;
             uf.timerMs = (float)(lastMs_ - startMs_); uf.frametimeMs = frameTimeMs_; uf.frame = frameCount_;
-            uf.wheel = f.wheel; uf.overlayOpen = f.overlayOpen;
+            uf.wheel = f.wheel; uf.overlayOpen = f.overlayOpen; uf.listed = &listed;
             std::string why;
             const bool ran = Fx::Run(uf, s.shader - kUserShaderBase, s.values, &why);
             FixedState(dev); // the effect changed render states, samplers, shaders and the render target

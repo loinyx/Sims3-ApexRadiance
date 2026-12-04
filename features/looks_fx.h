@@ -21,6 +21,7 @@ namespace Looks::Fx {
 
 inline constexpr size_t kMaxFxBytes = 2u << 20;             // one .fx or included file
 inline constexpr size_t kMaxTextureFileBytes = 64u << 20;   // one texture file
+inline constexpr int kMaxIncludeDirectives = 1024;          // #include lines an effect runs, a guarded header too
 inline constexpr size_t kMaxIncludes = 64;                  // different files an effect includes (a header included again is not counted)
 inline constexpr size_t kMaxPreprocessedBytes = 16u << 20;  // preprocessor output
 inline constexpr uint64_t kMaxEffectGpuBytes = 256ull << 20; // textures and render targets of one effect
@@ -278,6 +279,7 @@ struct RunFrame
     uint32_t frame = 0;
     float wheel = 0;          // the frame's mouse wheel notches
     bool overlayOpen = false; // the Apex menu is open
+    const std::vector<int>* listed = nullptr; // the indices (as for Run) of the frame's techniques: the look's order
 };
 bool Run(const RunFrame& f, int index, const float* values, std::string* why);
 void ReleaseGpu();

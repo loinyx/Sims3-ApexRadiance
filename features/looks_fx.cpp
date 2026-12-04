@@ -129,11 +129,13 @@ struct IncludeContext
 {
     std::wstring root;
     std::set<std::wstring> files; // the different files included (a guarded header included again is not counted again)
+    int directives = 0; // every #include: a header including itself as "./a.fxh" makes a new path each level
 };
 
 bool IncludeFilter(void* context, const std::filesystem::path& path)
 {
     IncludeContext& c = *static_cast<IncludeContext*>(context);
+    if (++c.directives > kMaxIncludeDirectives) return false;
     // the resolved path must stay inside the folder: "../lib/x.fxh" from a pack's subfolder is fine, as in ReShade
     // (CRT-Royale includes its headers so); FullPath resolves the "..", InsideRoot refuses any left
     const std::wstring full = FullPath(path.wstring());
@@ -1234,7 +1236,8 @@ bool IsFloatImage(D3DFORMAT f) { return FloatChannels(f) != 0; }
 // pow(v / 255, 2.2) in red, green and blue and v / 255 in alpha. Then its channels collapsed to the format's and resized
 // to the texture with stb_image_resize2 (float). A 3D LUT (LUT_3D_SIZE) or a DDS file (ReShade gets neither into a 2D
 // float texture) fails: the texture stays zero, as in ReShade.
-bool DecodeFloatImage(const std::wstring& path, UINT w, UINT h, int channels, std::vector<float>& out)
+// an allocation that fails (a huge image in the 32-bit game) leaves the texture black, as a file that cannot be read
+bool DecodeFloatImage(const std::wstring& path, UINT w, UINT h, int channels, std::vector<float>& out) try
 {
     std::string bytes;
     if (!ReadCapped(path, kMaxTextureFileBytes, bytes)) return false;
@@ -1297,6 +1300,7 @@ bool DecodeFloatImage(const std::wstring& path, UINT w, UINT h, int channels, st
         if (bytes.size() >= 4 && !memcmp(bytes.data(), "DDS ", 4)) return false;
         std::vector<uint8_t> bgra;
         if (!DecodeImageAt(path, iw, ih, bgra, true)) return false;
+        if ((uint64_t)iw * ih > 4096ull * 4096ull) return false; // 16 bytes a pixel as floats
         px.resize((size_t)iw * ih * 4);
         float lut[256];
         for (int v = 0; v < 256; ++v) lut[v] = (float)std::pow(v / 255.0f, 2.2f);
@@ -1316,6 +1320,7 @@ bool DecodeFloatImage(const std::wstring& path, UINT w, UINT h, int channels, st
     const stbir_pixel_layout layout = channels == 1 ? STBIR_1CHANNEL : channels == 2 ? STBIR_2CHANNEL : STBIR_RGBA;
     return stbir_resize(px.data(), (int)iw, (int)ih, 0, out.data(), (int)w, (int)h, 0, layout, STBIR_TYPE_FLOAT, STBIR_EDGE_CLAMP, STBIR_FILTER_DEFAULT) != nullptr;
 }
+catch (const std::exception&) { return false; }
 
 namespace {
 bool DecodeImageAt(const std::wstring& path, UINT& w, UINT& h, std::vector<uint8_t>& bgra, bool native)
@@ -1344,6 +1349,8 @@ bool DecodeImageAt(const std::wstring& path, UINT& w, UINT& h, std::vector<uint8
         && SUCCEEDED(conv->Initialize(fr, GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))
         && SUCCEEDED(conv->GetSize(&iw, &ih)) && iw && ih && iw <= 16384 && ih <= 16384;
     if (ok && native) w = iw, h = ih;
+    try // a 16384x16384 image is 1 GB here: a failed allocation leaves the texture black
+    {
     if (ok && (iw != w || ih != h))
     {
         // ReShade resizes an image to its texture's size with stb_image_resize2 (runtime.cpp: STBIR_EDGE_CLAMP,
@@ -1358,6 +1365,8 @@ bool DecodeImageAt(const std::wstring& path, UINT& w, UINT& h, std::vector<uint8
         }
     }
     else if (ok) { bgra.resize((size_t)w * h * 4); ok = SUCCEEDED(conv->CopyPixels(nullptr, w * 4, (UINT)bgra.size(), bgra.data())); }
+    }
+    catch (const std::exception&) { ok = false; }
     for (IUnknown* u : std::initializer_list<IUnknown*>{ conv, fr, dec, st, f }) if (u) u->Release();
     if (SUCCEEDED(com)) CoUninitialize();
     return ok;
