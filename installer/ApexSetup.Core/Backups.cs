@@ -36,7 +36,8 @@ public static class Backups
         lock (Known)
         {
             if (Claimed.TryGetValue(full + "|" + root, out var had)) return had;
-            var dir = Claim(full, root);
+            var dir = Claim(full, root, out var sure);
+            if (!sure) return dir;
             Claimed[full + "|" + root] = dir;
             Known[dir] = full;
             return dir;
@@ -55,11 +56,22 @@ public static class Backups
     // a Documents folder the launcher has claimed a Backups folder for (read only)
     public static bool Has(string docs) => IdIn(docs) is not null;
 
-    static string Claim(string full, string root)
+    // (sure: false when the Documents folder's id can't be read now; nothing is written then, and the next call tries again)
+    static string Claim(string full, string root, out bool sure)
     {
         var parent = Path.GetFileName(Path.GetDirectoryName(full)) ?? "";
         var name = Path.GetFileName(full) + (parent.Equals("Electronic Arts", StringComparison.OrdinalIgnoreCase) || parent.Length == 0 ? "" : $" ({parent})");
-        var id = IdIn(full);
+        sure = true;
+        string? id;
+        try
+        {
+            string[] lines = [];
+            var file = Path.Combine(full, IdFile);
+            if (File.Exists(file)) Fs.Retry(() => lines = File.ReadAllLines(file));
+            id = lines is [var first, ..] && first.Trim().Length > 0 ? first.Trim() : null;
+        }
+        // (an id held by another program: a new one written over it would part the folder from its backups for good)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); sure = false; return Path.Combine(root, name); }
         if (id is { Length: > 0 } && Directory.Exists(root))
             foreach (var d in Directory.EnumerateDirectories(root))
             {
@@ -77,8 +89,17 @@ public static class Backups
         for (var n = 1; ; n++)
         {
             var dir = Path.Combine(root, n == 1 ? name : $"{name} ({n})");
-            var owner = IdIn(dir);
-            if (owner is { Length: > 0 }) continue; // (another Documents folder's)
+            var lines = IdLines(dir);
+            if (lines is [{ Length: > 0 }, ..] || lines is null && File.Exists(Path.Combine(dir, IdFile)))
+            {
+                // (a Documents folder whose id file was lost finds its folder again by the owner written there)
+                if (id is null && lines is [var had, var owner, ..] && SamePath(owner, full))
+                {
+                    try { File.WriteAllText(Path.Combine(full, IdFile), had); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+                    return dir;
+                }
+                continue; // (another Documents folder's, or one whose id can't be read now)
+            }
             try
             {
                 id ??= Guid.NewGuid().ToString("N");

@@ -1463,6 +1463,17 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
                 Backups.Reload();
                 Check(first != second && Path.GetFileName(second).StartsWith("The Sims 3 (") && Backups.Of(Ea("one")) == second && Backups.Of(Ea("aside")) == first,
                     "backups: a Documents folder swapped with another by name keeps its own folder in Backups");
+                // its id file lost: found again by the owner written in its folder; one held by another program: no new id
+                File.Delete(Path.Combine(Ea("one"), Backups.IdFile));
+                Backups.Reload();
+                var refound = Backups.Of(Ea("one")) == second && Backups.Has(Ea("one"));
+                var (wait, idAside) = (Fs.RetryDelay, File.ReadAllText(Path.Combine(Ea("aside"), Backups.IdFile)));
+                Fs.RetryDelay = TimeSpan.Zero;
+                Backups.Reload();
+                using (new FileStream(Path.Combine(Ea("aside"), Backups.IdFile), FileMode.Open, FileAccess.Read, FileShare.None)) Backups.Of(Ea("aside"));
+                Fs.RetryDelay = wait;
+                Check(refound && File.ReadAllText(Path.Combine(Ea("aside"), Backups.IdFile)) == idAside && Backups.Of(Ea("aside")) == first,
+                    "backups: a Documents folder that lost its id file finds its folder again; one whose id can't be read now is not given a new one");
                 // the Backups folder moved to one the player picks, then back to the usual one, each game's folder following
                 var pinned = Backups.Pinned;
                 Backups.Pinned = null; Backups.Reload();
