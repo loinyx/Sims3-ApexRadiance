@@ -1144,8 +1144,12 @@ public static partial class ModConflicts
         foreach (var grp in parties.SelectMany(p => p.Asms.Where(a => !GameModules.IsMatch(a.Name)).Select(a => (a, p))).GroupBy(x => x.a.Name))
         {
             var ps = grp.Select(x => x.p).Distinct().ToList();
-            if (ps.Count < 2) continue;
             var mv = grp.Select(x => x.a.Mvid).Distinct().ToList();
+            // (two builds inside one package, such as a merge of an old and a new copy: both load)
+            if (ps.Count == 1 && mv.Count > 1 && ps[0].File.EndsWith(".package", StringComparison.OrdinalIgnoreCase))
+                report.Conflicts.Add(new("assembly", $"script assembly {grp.Key} twice in one package with {mv.Count} different builds: old or duplicate copies, keep one",
+                    [ps[0].Name], mv.Select(x => $"MVID {x}").ToArray()) { Labels = [ps[0].File] });
+            if (ps.Count < 2) continue;
             if (mv.Count > 1) Add(new("assembly", $"script assembly {grp.Key} in {ps.Count} mods with {mv.Count} different builds: old or duplicate copies, keep one",
                 ps.Select(p => p.Name).ToArray(), mv.Select(x => $"MVID {x}").ToArray()), ps);
             else report.Info.Add(new(string.Join(" + ", ps.Select(p => p.Name)), $"duplicate copy: script assembly {grp.Key} (same build) in {ps.Count} mods"));

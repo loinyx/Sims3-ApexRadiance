@@ -176,7 +176,7 @@ public static partial class ModMerge
             common.Add(R("That folder is outside Mods."));
             folderFull = modsDir;
         }
-        try { Engine.CheckWritable(); }
+        try { ModProfiles.CheckCanSwitch(); } // (and no hunt: it keeps mods by their places)
         catch (SetupException e) { common.Add(new(e.Key, e.Args)); }
         catch (InvalidOperationException e) { common.Add(R(e.Message)); } // (dry run)
         var cfg = Path.Combine(modsDir, "Resource.cfg");
@@ -775,7 +775,7 @@ public static partial class ModMerge
     static string[] Places(string docs) => [Folder(docs), DocsFolder(docs), OldFolder(docs)];
 
     // the merges an older launcher kept go to Backups, each whole (one with a change still waiting stays until it is undone);
-    // one that can't (a file in use, another drive) stays and is still read from there
+    // one that can't (a file in use) stays and is still read from there
     static void MoveOut(string docs)
     {
         foreach (var old in new[] { DocsFolder(docs), OldFolder(docs) }.Where(Directory.Exists))
@@ -788,13 +788,34 @@ public static partial class ModMerge
                         var to = Path.Combine(Folder(docs), Path.GetFileName(d));
                         var json = Path.Combine(d, "merge.json");
                         if (Directory.Exists(to) || File.Exists(json) && File.ReadAllText(json).Contains("\"Moves\"")) continue;
-                        Directory.Move(d, to); // (no waiting: across drives it never works, and the next start tries again)
+                        if (Path.GetPathRoot(Path.GetFullPath(d))!.Equals(Path.GetPathRoot(Path.GetFullPath(to)), StringComparison.OrdinalIgnoreCase)) Directory.Move(d, to); // (no waiting: the next start tries again)
+                        else CopyAcross(d, to, CopyTmp(docs));
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
                 if (!Directory.EnumerateFileSystemEntries(old).Any()) Fs.Retry(() => Directory.Delete(old));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
         Forget(docs);
+    }
+
+    static string CopyTmp(string docs) => Folder(docs) + ".copying";
+
+    // A folder to another drive: copied beside the place (outside the folder of merges, so a part of it is never read as
+    // one), each file checked, renamed into place, and only then deleted where it was.
+    public static void CopyAcross(string from, string to, string tmp)
+    {
+        if (Directory.Exists(tmp)) Directory.Delete(tmp, true); // (a copy that stopped halfway: the folder is still whole where it was)
+        foreach (var f in Directory.EnumerateFiles(from, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
+        {
+            var there = Path.Combine(tmp, Path.GetRelativePath(from, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(there)!);
+            File.Copy(f, there);
+            if (!Mods.Same(f, there)) throw new IOException($"the copy of {f} does not match it");
+        }
+        Directory.CreateDirectory(tmp);
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        Directory.Move(tmp, to);
+        Fs.Retry(() => Directory.Delete(from, true));
     }
 
     // the merge folder once its originals are gone: merge.json and empty folders only
@@ -886,11 +907,12 @@ public static partial class ModMerge
 
     // ---------- split ----------
     // The originals back where they were (switched off when the merged file is), checked by hash; the merged file to the
-    // Recycle Bin; the notes back. The restored mods.
+    // Recycle Bin; the notes back. One the game already loads from elsewhere in Mods never loads twice: the same bytes and the
+    // kept copy goes, another version and it goes back off. The restored mods.
     public static List<ModFile> Split(string docs, ModFile merged)
     {
         if (merged.Locked) throw new SetupException("The launcher can't move, rename or remove this file.");
-        Engine.CheckWritable();
+        ModProfiles.CheckCanSwitch(); // (a hunt keeps mods by their places: one moved meanwhile would stay off when it ends)
         lock (Gate) return SplitNow(docs, merged, Info(docs, merged) ?? throw new SetupException("This file is not a merge made by the launcher."));
     }
 
@@ -900,18 +922,27 @@ public static partial class ModMerge
         log.WriteLine($"split \"{rec.Name}\" {merged.Rel}: {rec.Originals.Count} originals");
         if (Sha(merged.Path) != rec.Sha256) log.WriteLine("the merged file changed since the merge (it goes to the Recycle Bin)");
         var home = merged.Enabled ? Path.Combine(docs, "Mods") : Mods.Disabled(docs);
-        var todo = new List<(MergeOriginal O, string From, string To, bool Same)>();
+        var todo = new List<(MergeOriginal O, string From, string To, bool Same, bool On)>();
         var taken = new List<string>();
+        var loaded = merged.Enabled ? LoadedPackages(docs).Where(p => !p.Equals(merged.Path, StringComparison.OrdinalIgnoreCase)).ToList() : [];
         foreach (var o in rec.Originals)
         {
             var from = StorePath(rec, o);
             var to = Path.Combine(home, UnderMods(o.Rel));
             var same = File.Exists(to) && Sha(to) == o.Sha256;
+            var on = merged.Enabled;
             // (gone from the store but back in its place, by hash: a split that stopped halfway put it back)
             if (!(same && !File.Exists(from)) && (!File.Exists(from) || new FileInfo(from).Length != o.Size || Sha(from) != o.Sha256))
                 throw new SetupException("An original of this merge is missing or changed: {0}", o.Rel);
             if (File.Exists(to) && !same) taken.Add(o.Rel);
-            todo.Add((o, from, to, same));
+            // (the game loads it already from elsewhere in Mods: the same bytes stay there alone, another version keeps this one off)
+            else if (on && !same && LoadedCopy(loaded, from, o.Rel) is { } other)
+            {
+                if (other.Same) (to, same) = (other.Path, true);
+                else (to, on) = (Mods.Free(Path.Combine(Mods.Disabled(docs), UnderMods(o.Rel))), false);
+                log.WriteLine($"{o.Rel} is loaded already as {Path.GetRelativePath(docs, other.Path)}" + (other.Same ? "" : ": it goes back off"));
+            }
+            todo.Add((o, from, to, same, on));
         }
         if (taken.Count > 0) throw new SetupException("A different file is now where an original should be: {0}", string.Join(", ", taken));
 
@@ -950,6 +981,6 @@ public static partial class ModMerge
         ModNotes.Forget(merged.Rel);
         ModProfiles.Split(merged.Rel, rec.Originals.Select(o => o.Rel));
         foreach (var o in rec.Originals.Where(o => o.Note is not null && ModNotes.Get(o.Rel) is null)) ModNotes.Put(o.Rel, o.Note!);
-        return todo.Select(t => new ModFile(t.To, t.O.Rel, t.O.Size, Mods.KindOf(t.To), merged.Enabled, false)).ToList();
+        return todo.Select(t => new ModFile(t.To, Path.Combine("Mods", Path.GetRelativePath(t.On ? Path.Combine(docs, "Mods") : Mods.Disabled(docs), t.To)), t.O.Size, Mods.KindOf(t.To), t.On, false)).ToList();
     }
 }

@@ -276,26 +276,75 @@ public static partial class ModMerge
         return list;
     }
 
-    // The originals of a merge that is gone, back at their places (beside a different file there, under a free name) with
-    // their notes. How many went back. The merge is looked at again: its file may be back since it was found gone.
+    // The packages the game loads from Mods: not a merge's kept originals, not the old folder of turned-off mods, and only
+    // where Resource.cfg reads (all of Mods when there is none to judge by).
+    internal static List<string> LoadedPackages(string docs)
+    {
+        var mods = Path.Combine(docs, "Mods");
+        if (!Directory.Exists(mods)) return [];
+        var loaded = ModLibrary.LoadedBy(docs);
+        var oldOff = Path.Combine(mods, Mods.DisabledName) + Path.DirectorySeparatorChar;
+        return Mods.Files(mods, "*.package").Where(p => !Keeps(docs, p) && !p.StartsWith(oldOff, StringComparison.OrdinalIgnoreCase)
+            && loaded?.Invoke(Path.GetRelativePath(mods, p)) != false).ToList();
+    }
+
+    // A loaded package that is this mod: the same bytes (Same), or another version of it (the same name once versions are
+    // left out, with some resource in common). Null when the game loads no copy of it.
+    internal static (string Path, bool Same)? LoadedCopy(IEnumerable<string> loaded, string file, string name)
+    {
+        var key = NameKeyOf(name);
+        HashSet<(uint, uint, ulong)>? mine = null;
+        (string, bool)? named = null;
+        foreach (var p in loaded.Where(p => !p.Equals(file, StringComparison.OrdinalIgnoreCase) && File.Exists(p)))
+            try
+            {
+                if (Mods.Same(p, file)) return (p, true);
+                if (named is not null || key.Length < 3 || NameKeyOf(p) != key) continue;
+                mine ??= Dbpf.Index(file).Select(e => (e.Type, e.Group, e.Instance)).Where(Content).ToHashSet();
+                if (Dbpf.Index(p).Any(e => mine.Contains((e.Type, e.Group, e.Instance)))) named = (p, false);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { Engine.Log(e); }
+        return named;
+    }
+
+    // The originals of a merge that is gone, back at their places with their notes. One the game already loads from
+    // elsewhere in Mods never loads twice: the same bytes and the kept copy goes, another version and it goes back off.
+    // How many went back. The merge is looked at again: its file may be back since it was found gone.
     public static int PutBack(string docs, Orphan found)
     {
-        Engine.CheckWritable();
+        ModProfiles.CheckCanSwitch(); // (a hunt keeps mods by their places)
         lock (Gate)
         {
             var o = Orphans(docs).FirstOrDefault(x => x.Dir.Equals(found.Dir, StringComparison.OrdinalIgnoreCase)) ?? throw new SetupException("That merge is back in Mods. Split it there.");
             using var log = OpenLog("putback", out _);
             var rec = Records(docs).FirstOrDefault(r => Path.GetFullPath(r.Dir).Equals(Path.GetFullPath(o.Dir), StringComparison.OrdinalIgnoreCase));
             var n = 0;
+            var loaded = LoadedPackages(docs);
             foreach (var from in o.Files.Where(File.Exists))
             {
                 // (its place from the record; without one, where it lies in the folder, and one kept flat to Packages, which the game loads)
                 var orig = rec?.Originals.FirstOrDefault(x => Path.GetFullPath(KeptPath(rec, x)).Equals(Path.GetFullPath(from), StringComparison.OrdinalIgnoreCase));
                 var rel = orig is not null ? UnderMods(orig.Rel) : Path.GetRelativePath(o.Dir, from) is var r && Path.GetDirectoryName(r) is "" ? Path.Combine("Packages", r) : r;
                 var to = Path.Combine(docs, "Mods", rel);
+                // (a copy into the store that stopped halfway, while the mod stayed whole at its place)
+                if (orig is not null && new FileInfo(from).Length != orig.Size && File.Exists(to) && Sha(to) == orig.Sha256)
+                {
+                    Fs.Retry(() => File.Delete(from));
+                    log.WriteLine($"{rel} is whole at its place: the cut-off kept copy goes");
+                    n++;
+                    continue;
+                }
+                var other = LoadedCopy(loaded.Where(p => !p.Equals(to, StringComparison.OrdinalIgnoreCase)), from, rel);
+                if (other is { Same: true })
+                {
+                    Fs.Retry(() => File.Delete(from));
+                    log.WriteLine($"{rel} is loaded already as {Path.GetRelativePath(docs, other.Value.Path)}: the kept copy goes");
+                    n++;
+                    continue;
+                }
                 Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-                // (the same bytes already in place: this copy goes; another version there: this one goes back turned off, never beside it)
-                if (Mods.TurnOn(from, to) is null)
+                // (the same bytes already in place: this copy goes; another version there or elsewhere: this one goes back turned off, never beside it)
+                if (other is not null || Mods.TurnOn(from, to) is null)
                 {
                     to = Mods.Free(Path.Combine(Mods.Disabled(docs), rel), Path.GetDirectoryName(to));
                     Directory.CreateDirectory(Path.GetDirectoryName(to)!);
@@ -315,7 +364,7 @@ public static partial class ModMerge
     public static void RemoveAll(string docs, ModFile merged)
     {
         if (merged.Locked) throw new SetupException("The launcher can't move, rename or remove this file.");
-        Engine.CheckWritable();
+        ModProfiles.CheckCanSwitch();
         lock (Gate)
         {
             var rec = Info(docs, merged) ?? throw new SetupException("This file is not a merge made by the launcher.");

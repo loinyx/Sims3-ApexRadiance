@@ -135,6 +135,9 @@ static class ModConflictsTests
         var beside = In("AdaptedBeside", ("Packages/fix.package", Script(build, 8)), ("Packages/mod.package", Script(build, 0)));
         check(!adapted.Any(c => c.Kind is "decided" or "resource key") && other.Any(c => c.Kind == "decided") && beside.Any(c => c.Kind == "resource key"),
             $"mod conflicts: a script's adapted copy of the same build in a folder that loads first is no conflict, another build is ({string.Join(" / ", adapted.Concat(other).Concat(beside).Select(c => c.Kind))})");
+        // two builds of one script inside one package (a merge of an old and a new copy): both load, a conflict
+        var twoBuilds = In("TwoBuilds", ("Packages/merged.package", Pkg((ModConflicts.TypeS3sa, 0, 9, ModConflicts.S3saWrap(Asm("Fixture", Guid.NewGuid(), []))), (ModConflicts.TypeS3sa, 0, 10, ModConflicts.S3saWrap(Asm("Fixture", Guid.NewGuid(), []))))));
+        check(twoBuilds.Any(c => c.Kind == "assembly" && c.Parties.SequenceEqual(["merged"])), $"mod conflicts: two builds of one script assembly inside one package are a conflict ({string.Join(" / ", twoBuilds.Select(c => c.Kind))})");
         // a window layout resized for a folder that loads first is the other mod's own window; one with other objects is a conflict
         byte[] Layout(string area, string extra = "") => Pkg((ModConflicts.TypeLayout, 0, 4, U($"<graph><object id=\"0x1\"><prop name=\"Area\" value=\"{area}\" />{extra}<prop name=\"Fill\" value=\"0x00ff\" /></object></graph>")));
         var resized = In("Resized", ("Overrides/ui.package", Layout("0.0,0.0,1331.0,998.0")), ("Packages/mod.package", Layout("0,0,1024,768")));

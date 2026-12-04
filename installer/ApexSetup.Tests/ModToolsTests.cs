@@ -55,6 +55,11 @@ static class ModToolsTests
             static bool Refused(Action a) { try { a(); return false; } catch (SetupException) { return true; } }
             ModHunt.Start(list(), docs);
             check(Refused(() => ModHunt.Start(list(), docs)), "hunt: a second hunt is refused while one is going");
+            var pkgs = list().Where(m => m.FileType == "package").ToList();
+            static bool Hunting(Action a) { try { a(); return false; } catch (SetupException e) { return e.Key == "Finish finding the problem mod first."; } }
+            check(Hunting(() => ModMerge.Split(docs, pkgs[0])) && Hunting(() => ModMerge.RemoveAll(docs, pkgs[0])) && Hunting(() => ModMerge.PutBack(docs, new("x", root, [])))
+                && ModMerge.Plan(docs, pkgs, "x", "Packages", false).Refusals.Any(r => r.Key == "Finish finding the problem mod first."),
+                "hunt: merge, split, put back and remove of a merge wait until it ends (it keeps mods by their places)");
             ModHunt.Stop(list(), docs);
 
             // a mod held open by another program during a switch: the mods already switched go back and the round is not
