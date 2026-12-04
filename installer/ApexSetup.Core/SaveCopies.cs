@@ -8,7 +8,9 @@ public enum CopyKind { Launcher, Game, Now }
 
 // A moment a save can go back to: a zip the launcher made (Note says why, when it made it by itself; Label and Pinned are the player's; Stored is what it takes on disk), the previous version
 // the game keeps (<name>.sims3.backup), or the save as it is. When: the day the save was like that; Bytes: its size then.
-public sealed record SavePoint(CopyKind Kind, string Path, DateTime When, long Bytes, string? Note, string? Label = null, bool Pinned = false, long Stored = 0, string? Left = null);
+// Of a zip also Made, when it was written (UTC, so a clock change does not reorder them), and Saved, the newest file in it.
+public sealed record SavePoint(CopyKind Kind, string Path, DateTime When, long Bytes, string? Note, string? Label = null, bool Pinned = false, long Stored = 0, string? Left = null,
+    DateTime Made = default, DateTime Saved = default);
 
 // Copies of a save and what is done with whole save folders: the list of them, going back to one, bringing back a save
 // that is gone or that the game only has a previous version of, keeping a save out of the game's sight, duplicate, rename, delete.
@@ -172,16 +174,18 @@ public static class SaveCopies
             foreach (var (name, zip, when) in ZipFiles(docs).Where(f => wanted(f.Name)))
                 try
                 {
-                    var size = new FileInfo(zip).Length;
+                    var info = new FileInfo(zip);
+                    var (size, made) = (info.Length, info.LastWriteTimeUtc);
                     try
                     {
                         using var z = ZipFile.OpenRead(zip);
                         var (note, label, pinned, left) = SaveBackups.Said(z.Comment);
-                        zips.Add((name, new(CopyKind.Launcher, zip, when, z.Entries.Where(e => !SaveBackups.IsMods(e)).Sum(e => e.Length), note, label, pinned, size, left)));
+                        var saved = z.Entries.Where(e => !SaveBackups.IsMods(e) && !SaveCompanions.IsCompanion(e.FullName)).Select(e => e.LastWriteTime.DateTime).DefaultIfEmpty().Max();
+                        zips.Add((name, new(CopyKind.Launcher, zip, when, z.Entries.Where(e => !SaveBackups.IsMods(e)).Sum(e => e.Length), note, label, pinned, size, left, made, saved)));
                     }
                     catch (InvalidDataException) { } // (a zip that does not open is not a copy to offer)
                     // (one another program holds for a moment is there; what it says is not known, so it counts as the player's own)
-                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { zips.Add((name, new(CopyKind.Launcher, zip, when, size, null, Stored: size))); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { zips.Add((name, new(CopyKind.Launcher, zip, when, size, null, Stored: size, Made: made))); }
                 }
                 catch (FileNotFoundException) { }
         }

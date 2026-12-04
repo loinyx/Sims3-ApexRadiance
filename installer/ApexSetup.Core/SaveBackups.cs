@@ -221,10 +221,10 @@ public static class SaveBackups
         bool Chosen(Save s) { var of = c.Of(s.Name); return moment switch { BackupMoment.Close => of.OnClose, BackupMoment.Play => of.BeforePlay, _ => of.Daily }; }
         var due = Saves.List(docs).Where(Chosen).ToList();
         if (due.Count == 0) return due;
-        var newest = SaveCopies.ZipFiles(docs).GroupBy(z => z.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Max(z => z.When), StringComparer.OrdinalIgnoreCase);
-        // (a zip's day is in its name, without the fraction of a second)
+        // (only zips that open count: a damaged newest one protects nothing; by when each was written, in UTC)
+        var newest = SaveCopies.Zips(docs, _ => true).GroupBy(z => z.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Max(z => z.Point.Made), StringComparer.OrdinalIgnoreCase);
         return due.Where(s => !newest.TryGetValue(s.Name, out var last) ? moment != BackupMoment.Close || s.LastPlayed > DateTime.Now.AddDays(-1)
-                              : last < s.LastPlayed.AddTicks(-(s.LastPlayed.Ticks % TimeSpan.TicksPerSecond)) && (moment != BackupMoment.Day || last.Date < DateTime.Today)).ToList();
+                              : last < s.LastPlayed.ToUniversalTime() && (moment != BackupMoment.Day || last.ToLocalTime().Date < DateTime.Today)).ToList();
     }
 
     // One after the other, never while the game runs (it would be writing them). The saves that got one; a save that could
@@ -244,8 +244,13 @@ public static class SaveBackups
                 {
                     lock (SaveCopies.Gate)
                     {
-                        // (one the game left cut short would only push a good one out)
-                        if (!Directory.Exists(due[i].Dir) || SaveHealth.Incomplete(SaveInfo.FilesOf(due[i].Dir)) is not null) continue;
+                        if (!Directory.Exists(due[i].Dir)) continue;
+                        // (one the game left cut short would only push a good one out; the player is told, backups of it stop)
+                        if (SaveHealth.Incomplete(SaveInfo.FilesOf(due[i].Dir)) is { } why)
+                        {
+                            error = new SetupException("The save {0} looks incomplete ({1}). If the game can't open it, restore a backup.", due[i].Name, why);
+                            continue;
+                        }
                         Saves.Backup(due[i], docs, moment switch { BackupMoment.Close => AutoClose, BackupMoment.Play => AutoPlay, _ => AutoDay }, ct);
                     }
                     made.Add(due[i]);
@@ -260,17 +265,19 @@ public static class SaveBackups
     }
 
     // What goes so the choices hold: of a save, the launcher's own past the newest ones; then, while the launcher's own pass
-    // the limit together, the oldest of them. Never one the player made, named or pinned, nor a save's newest.
+    // the limit together, the oldest of them. Never one the player made, named or pinned, nor a save's newest, nor the one
+    // holding its newest play (made before going back to an older point, it is older than the zips made after it).
     public static List<SavePoint> Extra(string docs, Save s, int keepOwn, long? limit = null)
     {
         var c = BackupChoices.Sure();
-        var all = SaveCopies.Zips(docs, _ => true).OrderByDescending(z => z.Point.When).ToList();
+        var all = SaveCopies.Zips(docs, _ => true).OrderByDescending(z => z.Point.Made).ToList();
         static bool Free(SavePoint p) => IsOwn(p);
+        var newest = all.GroupBy(z => z.Name, StringComparer.OrdinalIgnoreCase).SelectMany(g => new[] { g.First().Point.Path, g.MaxBy(z => z.Point.Saved).Point.Path }).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var mine = all.Where(z => z.Name.Equals(s.Name, StringComparison.OrdinalIgnoreCase)).Select(z => z.Point).ToList();
-        var go = mine.Where(p => Free(p) && !IsAuto(p.Note)).Skip(keepOwn).Concat(mine.Where(p => Free(p) && IsAuto(p.Note)).Skip(c.Of(s.Name).Keep)).ToList();
+        var go = mine.Where(p => Free(p) && !IsAuto(p.Note)).Skip(keepOwn).Concat(mine.Where(p => Free(p) && IsAuto(p.Note)).Skip(c.Of(s.Name).Keep))
+            .Where(p => !newest.Contains(p.Path)).ToList();
         limit ??= c.LimitGb == 0 ? long.MaxValue : (long)c.LimitGb << 30;
         var used = all.Where(z => Free(z.Point)).Sum(z => z.Point.Stored) - go.Sum(p => p.Stored);
-        var newest = all.GroupBy(z => z.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.First().Point.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var (_, p) in Enumerable.Reverse(all))
         {
             if (used <= limit) break;

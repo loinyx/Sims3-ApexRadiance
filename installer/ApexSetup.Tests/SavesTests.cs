@@ -675,12 +675,28 @@ static class SavesTests
         File.Delete(Path.Combine(cut.Dir, "Meta.data"));
         File.SetLastWriteTime(Path.Combine(cut.Dir, "TravelDB.package"), DateTime.Now);
         BackupChoices.Change(c => c.Saves["Cut"] = new() { OnClose = true });
-        var skipped = SaveBackups.Due(docs, BackupMoment.Close).Count == 1 && SaveBackups.Run(docs, BackupMoment.Close).Made.Count == 0;
+        var skipped = SaveBackups.Due(docs, BackupMoment.Close).Count == 1 && SaveBackups.Run(docs, BackupMoment.Close) is { Made.Count: 0, Error: SetupException };
         Directory.Delete(cut.Dir, true);
         // read while another program writes it: the writer is not stopped, and a torn read is no backup
         var held = Path.Combine(a.Dir, "TravelDB.package");
         using (var w = new FileStream(held, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)) skipped &= File.Exists(Saves.Backup(a, docs));
-        check(skipped, "backups: a save cut short is left out; a save another program has open for writing is still read");
+        check(skipped, "backups: a save cut short is left out and the player is told; a save another program has open for writing is still read");
+        // the order is the order they were written in, whatever the clock says in their names; a newest one that no longer
+        // opens protects nothing
+        var dmg = Make(docs, "Dmg");
+        File.SetLastWriteTime(Path.Combine(dmg.Dir, "TravelDB.package"), DateTime.Now.AddMinutes(-1));
+        BackupChoices.Change(c => c.Saves["Dmg"] = new() { OnClose = true, Keep = 1 });
+        var (z1, z2) = (Saves.Backup(dmg, docs, SaveBackups.AutoClose), Saves.Backup(dmg, docs, SaveBackups.AutoClose));
+        var clockBack = Path.Combine(Path.GetDirectoryName(z2)!, "Dmg " + Saves.Stamp(DateTime.Now.AddHours(-1)) + ".zip");
+        File.Move(z2, clockBack);
+        var order = SaveBackups.Extra(docs, dmg, 3).Select(x => x.Path).SequenceEqual([z1]) && !SaveBackups.Due(docs, BackupMoment.Close).Any(x => x.Name == "Dmg");
+        File.Delete(z1);
+        File.WriteAllText(clockBack, "not a zip any more");
+        order &= SaveBackups.Due(docs, BackupMoment.Close).Any(x => x.Name == "Dmg");
+        File.Delete(clockBack);
+        Directory.Delete(dmg.Dir, true);
+        BackupChoices.Change(c => c.Saves.Remove("Dmg"));
+        check(order, "backups: the newest is the one written last even when the clock went back; a newest one that no longer opens does not count, so the save is backed up again");
         SaveBackups.Delete(Zips("A")[^1..]);
 
         // a name and a pin go in the zip; the zip stays whole and keeps its day
@@ -870,13 +886,17 @@ static class SavesTests
         SaveCopies.Delete(r3);
         check(gone && again.Name == "R" && !Directory.Exists(kept), "delete: a save kept out of the game goes with the game's copy of it, so its name is free again there; the empty folder goes too");
 
-        // the launcher's own copies: the newest three of a save stay, the ones the player made all stay
+        // the launcher's own copies: the newest three of a save stay, and the one holding its newest play; the ones the
+        // player made all stay
         var asked = SaveCopies.Timeline(docs, live).First(p => p.Kind == CopyKind.Launcher);
+        File.SetLastWriteTime(Path.Combine(live.Dir, "TravelDB.package"), DateTime.Now.AddMinutes(1));
         var bin = Directory.GetFiles(recycled).Length;
-        for (var i = 0; i < 5; i++) live = SaveCopies.Restore(docs, live, asked);
+        live = SaveCopies.Restore(docs, live, asked);
+        var head = SaveCopies.Timeline(docs, live).Single(p => p.Note == SaveCopies.BeforeRestore).Path;
+        for (var i = 0; i < 4; i++) live = SaveCopies.Restore(docs, live, asked);
         var line = SaveCopies.Timeline(docs, live);
-        check(line.Count(p => p.Note == SaveCopies.BeforeRestore) == 3 && line.Count(p => p.Kind == CopyKind.Launcher && p.Note is null) == 2 && Zips("Smith") == 5 && Directory.GetFiles(recycled).Length == bin + 2,
-            "copies: of the ones the launcher makes by itself the newest three of a save stay and older ones go to the Recycle Bin; a copy the player made is never removed");
+        check(line.Count(p => p.Note == SaveCopies.BeforeRestore) == 4 && File.Exists(head) && line.Count(p => p.Kind == CopyKind.Launcher && p.Note is null) == 2 && Zips("Smith") == 6 && Directory.GetFiles(recycled).Length == bin + 1,
+            "copies: of the ones the launcher makes by itself the newest three of a save stay, and the one made before going back holds the newest play and stays; older ones go to the Recycle Bin; a copy the player made is never removed");
     }
 
     // a failure at every step of every change to a save leaves it, its copies and the folders around it as they were
