@@ -1820,6 +1820,7 @@ DesignTests.Run(Check);
 SendLogsTests.Run(Check);
 KitsTests.Run(Check);
 ModMergeTests.Run(Check);
+ModMergeBreakTests.Run(Check);
 MergeDraftTests.Run(Check);
 ModKindsTests.Run(Check);
 GameSettingsTests.Run(Check);

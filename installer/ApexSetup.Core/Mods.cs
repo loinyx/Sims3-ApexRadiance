@@ -131,7 +131,7 @@ public static class Mods
         if (File.Exists(to))
         {
             if (!Same(from, to)) return null;
-            Fs.Retry(() => File.Delete(from));
+            Fs.Delete(from); // (read-only or not)
             return to;
         }
         Directory.CreateDirectory(Path.GetDirectoryName(to)!);

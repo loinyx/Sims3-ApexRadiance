@@ -350,7 +350,7 @@ public static partial class ModMerge
                 if (!Ours(to) || !File.Exists(to)) continue;
                 // (a file an earlier move was to take from this place and did not, or that is already back: not this move's)
                 if (pending.Moves.Take(i).Any(m => Full(m.From).Equals(to, StringComparison.OrdinalIgnoreCase) && !File.Exists(Full(m.To)))) continue;
-                if (pending.Moves[i].Copy) { if (Keeps(docs, to)) Fs.Retry(() => File.Delete(to)); }
+                if (pending.Moves[i].Copy) { if (Keeps(docs, to)) Fs.Delete(to); }
                 else if (Ours(from) && !File.Exists(from))
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(from)!);

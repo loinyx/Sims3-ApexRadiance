@@ -331,7 +331,7 @@ public static partial class ModMerge
                 // (a copy into the store that stopped halfway, while the mod stayed whole at its place)
                 if (orig is not null && new FileInfo(from).Length != orig.Size && File.Exists(to) && Sha(to) == orig.Sha256)
                 {
-                    Fs.Retry(() => File.Delete(from));
+                    Fs.Delete(from);
                     log.WriteLine($"{rel} is whole at its place: the cut-off kept copy goes");
                     n++;
                     continue;
@@ -339,7 +339,7 @@ public static partial class ModMerge
                 var other = LoadedCopy(loaded.Where(p => !p.Equals(to, StringComparison.OrdinalIgnoreCase)), from, rel);
                 if (other is { Same: true })
                 {
-                    Fs.Retry(() => File.Delete(from));
+                    Fs.Delete(from);
                     log.WriteLine($"{rel} is loaded already as {Path.GetRelativePath(docs, other.Value.Path)}: the kept copy goes");
                     n++;
                     continue;
