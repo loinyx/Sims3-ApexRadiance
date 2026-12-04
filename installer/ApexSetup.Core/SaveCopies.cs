@@ -368,8 +368,8 @@ public static class SaveCopies
             var root = SavesDir(docs);
             Directory.CreateDirectory(root);
             name = ModLibrary.CleanName(name);
-            // (nor the name of a save that is gone: its backups are not this one's)
-            var kept = ZipFiles(docs).Select(z => z.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // (nor the name of a save that is gone or kept out of the game: its backups, stars and mods' data are not this one's)
+            var kept = Kept(docs, root);
             if (Taken(root, name) || kept.Contains(name)) name = FreeName(root, name, kept);
             var to = Path.Combine(root, CleanIn(root, name) + ".sims3");
             var tmp = Work(to, "new");
