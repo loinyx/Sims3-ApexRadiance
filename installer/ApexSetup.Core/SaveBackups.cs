@@ -62,11 +62,27 @@ public sealed class BackupChoices
         }
     }
 
+    // By the Documents folder's path, and by its id (Backups.IdFile), which moves with it: Windows moving Documents to
+    // OneDrive or another drive keeps the choice. Never the choice of another Documents folder still there, a copy
+    // carrying the same id.
     static string Key(string docs) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(docs));
-    public string? FolderOf(string docs) => Folders.Count == 0 || docs.Length == 0 ? null : Folders.GetValueOrDefault(Key(docs));
-    public void SetFolder(string docs, string? folder) { if (folder is null) Folders.Remove(Key(docs)); else Folders[Key(docs)] = folder; }
+    static bool IsId(string key) => key.StartsWith("id:", StringComparison.Ordinal);
+    public string? FolderOf(string docs)
+    {
+        if (Folders.Count == 0 || docs.Length == 0) return null;
+        if (Folders.GetValueOrDefault(Key(docs)) is { } f) return f;
+        return Backups.IdOf(docs) is { } id && Folders.GetValueOrDefault("id:" + id) is { } g
+            && !Folders.Any(o => !IsId(o.Key) && o.Value.Equals(g, StringComparison.OrdinalIgnoreCase) && Directory.Exists(o.Key)) ? g : null;
+    }
+    public void SetFolder(string docs, string? folder)
+    {
+        // (the choice under a path Documents has moved away from goes with it)
+        if (FolderOf(docs) is { } was) foreach (var k in Folders.Where(o => !IsId(o.Key) && o.Value.Equals(was, StringComparison.OrdinalIgnoreCase) && !Directory.Exists(o.Key)).Select(o => o.Key).ToList()) Folders.Remove(k);
+        foreach (var k in new[] { Key(docs), Backups.IdOf(docs) is { } id ? "id:" + id : null }.OfType<string>())
+            if (folder is null) Folders.Remove(k); else Folders[k] = folder;
+    }
 
-    internal IEnumerable<string> Others(string docs) => Folders.Where(f => !f.Key.Equals(Key(docs), StringComparison.OrdinalIgnoreCase)).Select(f => Path.TrimEndingDirectorySeparator(Path.GetFullPath(f.Value)));
+    internal IEnumerable<string> Others(string docs) => Folders.Where(f => !IsId(f.Key) && !f.Key.Equals(Key(docs), StringComparison.OrdinalIgnoreCase)).Select(f => Path.TrimEndingDirectorySeparator(Path.GetFullPath(f.Value)));
 
     // what holds for one save
     public (bool OnClose, bool BeforePlay, bool Daily, int Keep) Of(string save) => Saves.GetValueOrDefault(save) is not { } s ? (OnClose, BeforePlay, Daily, Keep)

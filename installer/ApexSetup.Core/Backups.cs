@@ -55,6 +55,7 @@ public static class Backups
 
     // a Documents folder the launcher has claimed a Backups folder for (read only)
     public static bool Has(string docs) => IdIn(docs) is not null;
+    internal static string? IdOf(string docs) => IdIn(docs);
 
     // (sure: false when the Documents folder's id can't be read now; nothing is written then, and the next call tries again)
     static string Claim(string full, string root, out bool sure)

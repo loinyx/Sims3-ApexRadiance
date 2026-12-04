@@ -792,6 +792,24 @@ static class SavesTests
         legacyKept &= File.Exists(Path.Combine(dir, Path.GetFileName(oldZip))) && !Directory.Exists(legacy);
         File.Delete(Path.Combine(dir, Path.GetFileName(oldZip)));
         check(legacyKept && Same(here, Snap(dir)), "backups: choosing the folder older versions used keeps the zips already in it, listed once");
+        // the chosen folder follows a Documents folder moved elsewhere (its id goes with it), never a copy of one still there
+        var docsA = Path.Combine(beside, "DocsA", "The Sims 3");
+        Directory.CreateDirectory(docsA);
+        ApexSetup.Backups.Of(docsA);
+        var chosenMine = Path.Combine(beside, "Mine");
+        BackupChoices.Change(c => c.SetFolder(docsA, chosenMine));
+        var docsCopy = Path.Combine(beside, "DocsC", "The Sims 3");
+        Directory.CreateDirectory(docsCopy);
+        File.Copy(Path.Combine(docsA, ApexSetup.Backups.IdFile), Path.Combine(docsCopy, ApexSetup.Backups.IdFile));
+        var follows = BackupChoices.Load().FolderOf(docsCopy) is null;
+        Directory.Delete(Path.Combine(beside, "DocsC"), true);
+        var docsB = Path.Combine(beside, "DocsB", "The Sims 3");
+        Directory.CreateDirectory(Path.GetDirectoryName(docsB)!);
+        Directory.Move(docsA, docsB);
+        follows &= BackupChoices.Load().FolderOf(docsB) == chosenMine;
+        BackupChoices.Change(c => c.SetFolder(docsB, null));
+        follows &= !BackupChoices.Load().Folders.Values.Contains(chosenMine, StringComparer.OrdinalIgnoreCase);
+        check(follows, "backups: the chosen folder follows a Documents folder moved elsewhere, never a copy of one still there");
 
         // out and in
         var outside = Path.Combine(beside, "out.zip");
