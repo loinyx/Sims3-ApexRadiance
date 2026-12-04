@@ -2282,7 +2282,7 @@ public static partial class Strings
         ["Not sure"] = "Δεν ξέρω σίγουρα",
         ["One quick check before sending"] = "Ένας γρήγορος έλεγχος πριν την αποστολή",
         ["Open GitHub issue"] = "Άνοιγμα issue στο GitHub",
-        ["Optional. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "Προαιρετικό. Για παράδειγμα: η κουζίνα σκοτεινιάζει όταν ανάβω το φωτιστικό οροφής",
+        ["Describe what happened. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "Περιγράψτε τι συνέβη. Για παράδειγμα: η κουζίνα σκοτεινιάζει όταν ανάβω το φωτιστικό οροφής",
         ["Packing the logs and captures"] = "Πακετάρισμα αρχείων καταγραφής και λήψεων",
         ["Opening the report on GitHub"] = "Δημιουργία της αναφοράς στο GitHub",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "{0} αντίγραφα έμειναν στον παλιό φάκελο επειδή ήταν σε χρήση. Μπορείς να τα διαγράψεις.",

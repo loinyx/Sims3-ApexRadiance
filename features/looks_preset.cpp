@@ -141,12 +141,26 @@ bool ParsePreset(const std::string& raw, Preset& out)
     }
 
     const std::vector<std::string> enabled = SplitList(TopValue(out, "Techniques"));
-    const std::vector<std::string> sorting = PresetSorting(out);
-    const std::set<std::string> enabledSet(enabled.begin(), enabled.end());
-    // ReShade runs the enabled techniques in TechniqueSorting order; enabled ones missing from the sorting run last.
+    std::vector<std::string> sorting = PresetSorting(out);
+    if (sorting.empty()) sorting = enabled; // (ReShade: TechniqueSorting, else the Techniques list)
+    // ReShade's order (runtime.cpp, the technique sort): by the place of "Name@File" in TechniqueSorting, else of the bare
+    // name; techniques of one file not listed keep their order there, others are sorted by upper-cased name (ReShade takes
+    // the ui_label when there is one: not known here)
     std::vector<std::string> order;
-    for (auto& t : sorting) if (enabledSet.count(t) && std::find(order.begin(), order.end(), t) == order.end()) order.push_back(t);
     for (auto& t : enabled) if (std::find(order.begin(), order.end(), t) == order.end()) order.push_back(t);
+    auto place = [&](const std::string& t) {
+        auto it = std::find(sorting.begin(), sorting.end(), t);
+        if (it == sorting.end()) it = std::find(sorting.begin(), sorting.end(), t.substr(0, t.find('@')));
+        return (size_t)(it - sorting.begin());
+    };
+    auto fileOf = [](const std::string& t) { const size_t at = t.find('@'); return at == std::string::npos ? std::string() : t.substr(at + 1); };
+    auto upperName = [](const std::string& t) { std::string n = t.substr(0, t.find('@')); for (char& c : n) c = (char)toupper((unsigned char)c); return n; };
+    std::stable_sort(order.begin(), order.end(), [&](const std::string& a, const std::string& b) {
+        const size_t pa = place(a), pb = place(b);
+        if (pa != pb) return pa < pb;
+        if (fileOf(a) == fileOf(b)) return false;
+        return upperName(a) < upperName(b);
+    });
     for (auto& t : order)
     {
         PresetEntry e;
@@ -160,10 +174,26 @@ bool ParsePreset(const std::string& raw, Preset& out)
 
 std::vector<std::string> PresetSorting(const Preset& preset) { return SplitList(TopValue(preset, "TechniqueSorting")); }
 
+// ReShade's ini list (ini_file.cpp): a single ',' separates, ',,' is a comma inside an item
+static std::vector<std::string> SplitDefineList(const std::string& s)
+{
+    std::vector<std::string> out;
+    std::string cur;
+    for (size_t i = 0; i < s.size(); ++i)
+    {
+        if (s[i] != ',') { cur += s[i]; continue; }
+        if (i + 1 < s.size() && s[i + 1] == ',') { cur += ','; ++i; continue; }
+        if (std::string t = Trim(cur); !t.empty()) out.push_back(std::move(t));
+        cur.clear();
+    }
+    if (std::string t = Trim(cur); !t.empty()) out.push_back(std::move(t));
+    return out;
+}
+
 LooksDefines ParseDefines(const std::string& value)
 {
     LooksDefines out;
-    for (const std::string& item : SplitList(value))
+    for (const std::string& item : SplitDefineList(value))
     {
         const size_t eq = item.find('=');
         std::string name = Trim(item.substr(0, eq)), v = eq == std::string::npos ? "1" : Trim(item.substr(eq + 1));
@@ -171,9 +201,8 @@ LooksDefines ParseDefines(const std::string& value)
         for (char c : name) ok &= isalnum((unsigned char)c) || c == '_';
         for (char c : v) ok &= (unsigned char)c >= 32;
         if (!ok) continue;
-        auto it = std::find_if(out.begin(), out.end(), [&](const auto& d) { return d.first == name; });
-        if (it != out.end()) it->second = v;
-        else if (out.size() < 128) out.push_back({ std::move(name), std::move(v) });
+        // the first of a name wins, as ReShade's add_macro_definition keeps the first
+        if (std::none_of(out.begin(), out.end(), [&](const auto& d) { return d.first == name; }) && out.size() < 128) out.push_back({ std::move(name), std::move(v) });
     }
     return out;
 }
@@ -181,16 +210,24 @@ LooksDefines ParseDefines(const std::string& value)
 std::string FormatDefines(const LooksDefines& defines)
 {
     std::string s;
-    for (const auto& [name, value] : defines) s += (s.empty() ? "" : ",") + name + "=" + value;
+    for (const auto& [name, value] : defines)
+    {
+        std::string v = value;
+        for (size_t at = 0; (at = v.find(',', at)) != std::string::npos; at += 2) v.insert(at, ","); // (',,': a comma in the value)
+        s += (s.empty() ? "" : ",") + name + "=" + v;
+    }
     return s;
 }
 
 LooksDefines PresetDefines(const Preset& preset, const std::string& file)
 {
-    std::string all = TopValue(preset, "PreprocessorDefinitions");
+    // the effect's own section first, then the top: the first of a name wins, as ReShade adds the effect's first
+    LooksDefines out;
     if (const auto* sec = FindSection(preset, file))
-        if (auto it = sec->find("PreprocessorDefinitions"); it != sec->end()) all += "," + it->second;
-    return ParseDefines(all);
+        if (auto it = sec->find("PreprocessorDefinitions"); it != sec->end()) out = ParseDefines(it->second);
+    for (auto& d : ParseDefines(TopValue(preset, "PreprocessorDefinitions")))
+        if (std::none_of(out.begin(), out.end(), [&](const auto& x) { return x.first == d.first; }) && out.size() < 128) out.push_back(std::move(d));
+    return out;
 }
 
 std::vector<float> PresetValues(const Preset& preset, const LooksShader& d, const char* section)
@@ -211,9 +248,10 @@ std::vector<float> PresetValues(const Preset& preset, const LooksShader& d, cons
         }
         if (it == sec->end()) continue;
         const std::vector<std::string> parts = SplitList(it->second);
-        for (int c = 0; c < p.comps && c < (int)parts.size(); ++c)
+        for (int c = 0; c < p.comps; ++c)
         {
-            const float x = !_stricmp(parts[c].c_str(), "true") ? 1.0f : !_stricmp(parts[c].c_str(), "false") ? 0.0f : (float)atof(parts[c].c_str());
+            // a component the line does not give is 0, as ReShade's ini reads it (a float3 saved as "1,0.8" gets z = 0)
+            const float x = c >= (int)parts.size() ? 0.0f : !_stricmp(parts[c].c_str(), "true") ? 1.0f : !_stricmp(parts[c].c_str(), "false") ? 0.0f : (float)atof(parts[c].c_str());
             if (std::isfinite(x)) v[i * 4 + c] = x;
         }
     }

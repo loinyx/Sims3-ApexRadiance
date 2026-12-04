@@ -50,9 +50,23 @@ int FindShader(const std::string& technique, const std::string& file)
 {
     // GShade renamed SweetFX's HDR technique of FakeHDR.fx to FakeHDR; its presets still name it so
     const std::string& t = technique == "FakeHDR" && IEquals(file, "FakeHDR.fx") ? std::string("HDR") : technique;
-    for (int i = 0; i < ShaderCount(); ++i)
-        if (t == Shader(i).technique && IEquals(file, Shader(i).file)) return i;
     const int user = Fx::FindUser(technique, file);
+    for (int i = 0; i < ShaderCount(); ++i)
+        if (t == Shader(i).technique && IEquals(file, Shader(i).file))
+        {
+            // the port, unless the player's or a pack's file of that name is another effect: every parameter of the
+            // port must be among the file's (RSRetroArch's Technicolor.fx is a CMYK film look, not SweetFX's Technicolor)
+            if (user < 0) return i;
+            const LooksShader& port = Shader(i);
+            const LooksShader& mine = Shader(kUserShaderBase + user);
+            for (int k = 0; k < port.paramCount; ++k)
+            {
+                bool found = false;
+                for (int m = 0; m < mine.paramCount && !found; ++m) found = !strcmp(port.params[k].key, mine.params[m].key);
+                if (!found) return kUserShaderBase + user;
+            }
+            return i;
+        }
     return user < 0 ? -1 : kUserShaderBase + user;
 }
 
@@ -253,7 +267,7 @@ void Runner::SetParams(IDirect3DDevice9* dev, int shader, const float* values)
         float v[4] = {};
         if (!strcmp(p.items, "timer")) v[0] = (float)(now - startMs_);
         else if (!strcmp(p.items, "frametime")) v[0] = frameTimeMs_;
-        else if (!strcmp(p.items, "framecount")) v[0] = (float)frameCount_;
+        else if (!strcmp(p.items, "framecount")) v[0] = (float)(frameCount_ ? frameCount_ - 1 : 0); // ReShade's first frame is 0
         else if (!strcmp(p.items, "random"))
         {
             rng_ = rng_ * 1664525u + 1013904223u;
@@ -385,6 +399,9 @@ bool Runner::Run(const Frame& f, const std::vector<Step>& steps)
     }
     bool wroteTarget = false;
 
+    std::vector<int> listed; // the look's own .fx techniques, in its order
+    for (const Step& s : steps)
+        if (ValidShader(s.shader) && s.values && IsUserShader(s.shader)) listed.push_back(s.shader - kUserShaderBase);
     bool drew = false;
     const bool hairMask = f.depth && (f.simOpaque || f.simTransparent);
     for (const Step& s : steps)
@@ -402,7 +419,7 @@ bool Runner::Run(const Frame& f, const std::vector<Step>& steps)
             Fx::RunFrame uf;
             uf.dev = dev; uf.target = ping_.surf; uf.depth = f.depth; uf.width = f.width; uf.height = f.height;
             uf.timerMs = (float)(lastMs_ - startMs_); uf.frametimeMs = frameTimeMs_; uf.frame = frameCount_;
-            uf.wheel = f.wheel; uf.overlayOpen = f.overlayOpen;
+            uf.wheel = f.wheel; uf.overlayOpen = f.overlayOpen; uf.listed = &listed;
             std::string why;
             const bool ran = Fx::Run(uf, s.shader - kUserShaderBase, s.values, &why);
             FixedState(dev); // the effect changed render states, samplers, shaders and the render target

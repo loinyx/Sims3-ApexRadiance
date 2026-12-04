@@ -1,4 +1,4 @@
-// Looks: compile and run the player's own ReShade FX effects (see looks_fx.h). The GPU side mirrors ReShade 6.7.3's
+﻿// Looks: compile and run the player's own ReShade FX effects (see looks_fx.h). The GPU side mirrors ReShade 6.7.3's
 // Direct3D 9 runtime for one technique: COLOR is copied from the picture at the technique's start and after any pass that
 // wrote the picture; render targets are cleared to zero when created; stencil only for full-size passes, cleared at first
 // use; auto-generated mips; vertex ids in a float TEXCOORD0 stream; __TEXEL_SIZE__ at VS c255; uniforms in PS and VS
@@ -128,15 +128,19 @@ std::wstring FindTextureFile(const Folders& f, const std::string& name)
 struct IncludeContext
 {
     std::wstring root;
-    size_t count = 0;
+    std::set<std::wstring> files; // the different files included (a guarded header included again is not counted again)
+    int directives = 0; // every #include: a header including itself as "./a.fxh" makes a new path each level
 };
 
 bool IncludeFilter(void* context, const std::filesystem::path& path)
 {
     IncludeContext& c = *static_cast<IncludeContext*>(context);
-    if (++c.count > kMaxIncludes) return false;
+    if (++c.directives > kMaxIncludeDirectives) return false;
+    // the resolved path must stay inside the folder: "../lib/x.fxh" from a pack's subfolder is fine, as in ReShade
+    // (CRT-Royale includes its headers so); FullPath resolves the "..", InsideRoot refuses any left
     const std::wstring full = FullPath(path.wstring());
-    if (path.wstring().find(L"..") != std::wstring::npos || !InsideRoot(c.root, full)) return false;
+    if (!InsideRoot(c.root, full)) return false;
+    if (c.files.insert(Lower(full)).second && c.files.size() > kMaxIncludes) return false;
     uint64_t size = 0;
     return !FileSize(full, size) || size <= kMaxFxBytes; // a missing file is the preprocessor's own error
 }
@@ -320,11 +324,11 @@ D3DFORMAT Format(reshadefx::texture_format f, const char** lowered)
     switch (f)
     {
     case tf::unknown: case tf::rgba8: return D3DFMT_A8R8G8B8;
-    case tf::r8: return D3DFMT_L8;
+    case tf::r8: return D3DFMT_X8R8G8B8; // (ReShade on D3D9: R8 and RG8 are XRGB8, so G/B read 0 and alpha 1)
     case tf::r16: return D3DFMT_L16;
     case tf::r16f: return D3DFMT_R16F;
     case tf::r32f: return D3DFMT_R32F;
-    case tf::rg8: *lowered = "RG8 as RGBA8"; return D3DFMT_A8R8G8B8; // no two-channel 8-bit render target format
+    case tf::rg8: return D3DFMT_X8R8G8B8;
     case tf::rg16: return D3DFMT_G16R16;
     case tf::rg16f: return D3DFMT_G16R16F;
     case tf::rg32f: return D3DFMT_G32R32F;
@@ -420,6 +424,29 @@ std::string ReadsAtLevelZero(const std::string& hlsl)
     return out + hlsl.substr(from);
 }
 
+constexpr int kSkipped = -3;          // not compiled: only techniques another shader's error ends use it
+constexpr DWORD kProbeAfterMs = 2000;
+// Errors of the code itself, which no optimisation flag changes: the same with optimisation skipped (measured on the
+// 45 packs of ReShade's list: none of these ever compiled with another flag set). Only a hint: each is confirmed by the
+// real compile before its techniques end.
+bool ProbeFails(const std::string& hlsl, const std::string& entry, bool vs, std::string& errors)
+{
+    ID3DBlob* blob = nullptr; ID3DBlob* err = nullptr;
+    const HRESULT hr = D3DCompile(hlsl.data(), hlsl.size(), nullptr, nullptr, nullptr, entry.c_str(), vs ? "vs_3_0" : "ps_3_0", D3DCOMPILE_SKIP_OPTIMIZATION, 0, &blob, &err);
+    if (blob) blob->Release();
+    if (err) { errors.assign((const char*)err->GetBufferPointer(), err->GetBufferSize()); err->Release(); }
+    if (SUCCEEDED(hr) || errors.empty()) return false;
+    static const char* const kCodeErrors[] = { "X3507", "X3508", "X3528", "X3531", "X3535", "X4530", "X4579" };
+    bool any = false;
+    for (size_t at = 0; (at = errors.find("error X", at)) != std::string::npos; at += 7)
+    {
+        const std::string code = errors.substr(at + 6, 5);
+        if (std::none_of(std::begin(kCodeErrors), std::end(kCodeErrors), [&](const char* c) { return code == c; })) return false;
+        any = true;
+    }
+    return any;
+}
+
 bool CompileSm3(const std::string& hlsl, const std::string& entry, bool vs, std::vector<uint8_t>& code, std::string& errors, int* tried)
 {
     *tried = -1;
@@ -447,7 +474,7 @@ bool CompileSm3(const std::string& hlsl, const std::string& entry, bool vs, std:
 // ---- the compile cache (Folders::cacheDir): D3DCompile's results for one effect, keyed by every entry point's generated
 // HLSL (the preprocessed source with its includes and macros, BUFFER_WIDTH / BUFFER_HEIGHT among them), its target and
 // D3DCompiler's version, so a changed .fx, .fxh or picture size is compiled again. One file per effect and picture size.
-constexpr char kCacheMagic[8] = { 'A', 'P', 'X', 'F', 'X', 'C', '2', 0 }; // 2: level 1 first (ReShade's flags), the 4.0.4 macros
+constexpr char kCacheMagic[8] = { 'A', 'P', 'X', 'F', 'X', 'C', '3', 0 }; // 3: ReShade 6.8's colour space and float literals
 
 uint64_t Fnv(uint64_t h, const void* data, size_t n)
 {
@@ -604,7 +631,7 @@ bool CompileImpl(const std::wstring& fxPath, const Folders& folders, UINT W, UIN
     pp.add_macro_definition("BUFFER_HEIGHT", std::to_string(H));
     pp.add_macro_definition("BUFFER_RCP_WIDTH", "(1.0 / BUFFER_WIDTH)");
     pp.add_macro_definition("BUFFER_RCP_HEIGHT", "(1.0 / BUFFER_HEIGHT)");
-    pp.add_macro_definition("BUFFER_COLOR_SPACE", "1");   // sRGB
+    pp.add_macro_definition("BUFFER_COLOR_SPACE", "0");   // unknown: ReShade on Direct3D 9 (its swap chain reports no colour space)
     pp.add_macro_definition("BUFFER_COLOR_FORMAT", "87"); // B8G8R8A8: ReShade runs an X8 back buffer's effects on an A8 copy
     pp.add_macro_definition("BUFFER_COLOR_BIT_DEPTH", "8");
     for (const auto& [name, value] : folders.defines) // the look's PreprocessorDefinitions: before the file, as ReShade adds them
@@ -673,6 +700,7 @@ bool CompileImpl(const std::wstring& fxPath, const Folders& folders, UINT W, UIN
         {
             const char* lowered = "";
             x.format = Format(t.format, &lowered);
+            x.channels = t.format == reshadefx::texture_format::r8 ? 1 : t.format == reshadefx::texture_format::rg8 ? 2 : 4;
             if (*lowered) out.notes.push_back(std::string("texture ") + t.name + ": " + lowered);
             if (t.type == reshadefx::texture_type::texture_3d) x.error = "uses a 3D texture, which Direct3D 9 cannot draw to";
             else if (t.type == reshadefx::texture_type::texture_1d) { x.h = 1; out.notes.push_back("texture " + t.name + ": 1D as 2D (height 1)"); }
@@ -680,7 +708,16 @@ bool CompileImpl(const std::wstring& fxPath, const Folders& folders, UINT W, UIN
             for (const auto& a : t.annotations)
                 if (a.name == "source" && a.type.base == reshadefx::type::t_string)
                 {
-                    x.format = D3DFMT_A8R8G8B8; // images are uploaded as 8-bit BGRA
+                    // ReShade loads an image into R8, RG8, RGBA8 (8-bit) and R32F, RG32F, RGBA32F (as floats: stbi_loadf, or
+                    // a .cube LUT) only; any other format stays zero there (runtime.cpp: "Texture upload is not supported")
+                    using tf = reshadefx::texture_format;
+                    x.floatImage = t.format == tf::r32f || t.format == tf::rg32f || t.format == tf::rgba32f;
+                    if (!x.floatImage && t.format != tf::r8 && t.format != tf::rg8 && t.format != tf::rgba8 && t.format != tf::unknown)
+                    {
+                        out.notes.push_back("texture " + t.name + ": ReShade loads no image into its format (left black, as in ReShade)");
+                        continue;
+                    }
+                    if (!x.floatImage) x.format = x.channels < 4 ? D3DFMT_X8R8G8B8 : D3DFMT_A8R8G8B8;
                     x.image = FindTextureFile(folders, a.value.string_data);
                     uint64_t isz = 0;
                     // a missing file: the texture stays cleared to zero and the effect runs, as ReShade does (it logs the file)
@@ -737,6 +774,8 @@ bool CompileImpl(const std::wstring& fxPath, const Folders& folders, UINT W, UIN
         x.name = t.name;
         x.ann = Anns(t.annotations);
         if (const Ann* h = FindAnn(x.ann, "hidden")) x.hidden = !h->isString && h->f[0] != 0.0f;
+        if (const Ann* e = FindAnn(x.ann, "enabled")) x.enabledAlways = !e->isString && e->f[0] != 0.0f;
+        if (const Ann* t = FindAnn(x.ann, "timeout")) x.timeoutMs = t->isString ? 0.0f : t->f[0];
         auto refuse = [&](std::string why) { if (x.reason.empty()) x.reason = std::move(why); };
         if (t.passes.size() > kMaxPasses) refuse("has more than 64 passes");
         for (const reshadefx::pass& p : t.passes)
@@ -759,7 +798,7 @@ bool CompileImpl(const std::wstring& fxPath, const Folders& folders, UINT W, UIN
             y.srcA = Blend(p.source_alpha_blend_factor[0]); y.dstA = Blend(p.dest_alpha_blend_factor[0]); y.opA = (uint32_t)p.alpha_blend_op[0];
             for (int r = 0; r < 4; ++r) y.mask[r] = p.render_target_write_mask[r];
             y.stencil = p.stencil_enable;
-            y.sRef = p.stencil_reference_value; y.sRead = p.stencil_read_mask; y.sWrite = p.stencil_write_mask;
+            y.sRef = 0; y.sRead = p.stencil_read_mask; y.sWrite = p.stencil_write_mask; // (ReShade 6.8 never passes StencilRef: always 0)
             y.sFunc = (uint32_t)p.stencil_comparison_func + 1; // never..always -> D3DCMP_NEVER..ALWAYS
             y.sPass = StencilOp(p.stencil_pass_op); y.sFail = StencilOp(p.stencil_fail_op); y.sZFail = StencilOp(p.stencil_depth_fail_op);
             y.prim = (uint32_t)p.topology; // same values as D3DPRIMITIVETYPE
@@ -820,19 +859,60 @@ bool CompileImpl(const std::wstring& fxPath, const Folders& folders, UINT W, UIN
     const std::wstring cacheFile = folders.cacheDir.empty() || todo.empty() ? std::wstring() : CacheFile(folders.cacheDir, fxPath, W, H, folders.defines);
     std::vector<CachedShader> results;
     const bool cached = !cacheFile.empty() && ReadCache(cacheFile, key, todo.size(), results);
+    const bool oneLevel = OneLevelTextures(out);
     if (!cached)
     {
+        // A technique with a shader that cannot compile does not run: the shaders only such techniques use are not
+        // compiled (kSkipped). Once the effect has taken kProbeAfterMs, the shaders left are first compiled without
+        // optimisation (a hundredth of the time), and one failing with an error no flag set fixes ends its techniques
+        // at once (ZenWork: 2.5 minutes of shaders for techniques a 0 ms error ends).
         results.assign(todo.size(), {});
+        std::vector<bool> dead(out.techniques.size(), false), skip(todo.size(), false);
+        auto fail = [&](size_t k) {
+            if (LoopErrors(results[k].errors) && oneLevel) return; // the level-0 rewrite below may still compile it
+            for (size_t ti = 0; ti < out.techniques.size(); ++ti)
+                for (const Pass& p : out.techniques[ti].passes)
+                    if (p.vs == (int)todo[k] || p.ps == (int)todo[k]) dead[ti] = true;
+            for (size_t j = 0; j < todo.size(); ++j)
+            {
+                bool live = false;
+                for (size_t ti = 0; ti < out.techniques.size() && !live; ++ti)
+                    if (out.techniques[ti].reason.empty() && !dead[ti])
+                        for (const Pass& p : out.techniques[ti].passes) live |= p.vs == (int)todo[j] || p.ps == (int)todo[j];
+                skip[j] = !live;
+            }
+        };
+        const DWORD start = GetTickCount();
+        bool probed = false;
+        std::vector<bool> done(todo.size(), false); // compiled by the probe's confirmation
         for (size_t k = 0; k < todo.size(); ++k)
         {
+            if (done[k] || !results[k].errors.empty()) continue; // the probe's confirmed result
+            if (skip[k]) { results[k].tried = kSkipped; continue; }
             const Shader& s = out.shaders[todo[k]];
-            if (!CompileSm3(hlsl[k], s.entry, s.vs != 0, results[k].code, results[k].errors, &results[k].tried)) results[k].code.clear();
+            if (!CompileSm3(hlsl[k], s.entry, s.vs != 0, results[k].code, results[k].errors, &results[k].tried)) { results[k].code.clear(); fail(k); }
+            if (!probed && GetTickCount() - start > kProbeAfterMs)
+            {
+                probed = true;
+                for (size_t j = k + 1; j < todo.size(); ++j)
+                {
+                    if (skip[j]) continue;
+                    std::string errors;
+                    if (!ProbeFails(hlsl[j], out.shaders[todo[j]].entry, out.shaders[todo[j]].vs != 0, errors)) continue;
+                    // confirmed by the real compile (an error that can depend on unrolling must not end a technique
+                    // ReShade runs); a shader that fails fails at once, and one that compiles is not compiled again below
+                    const Shader& sj = out.shaders[todo[j]];
+                    if (CompileSm3(hlsl[j], sj.entry, sj.vs != 0, results[j].code, results[j].errors, &results[j].tried)) { done[j] = true; continue; }
+                    results[j].code.clear();
+                    if (results[j].errors.empty()) results[j].errors = std::move(errors);
+                    fail(j);
+                }
+            }
         }
     }
     // The level-0 last resort, for a fresh failure and for one a cache from before it kept (tried -1); -2 = tried, failed.
     // The cache key is the generated code, which has no mip levels or filters: a cached result is checked against them
     bool rewritten = !cached;
-    const bool oneLevel = OneLevelTextures(out);
     for (size_t k = 0; k < todo.size(); ++k)
     {
         CachedShader& r = results[k];
@@ -845,6 +925,32 @@ bool CompileImpl(const std::wstring& fxPath, const Folders& folders, UINT W, UIN
         else { r.code.clear(); r.tried = -2; }
         rewritten = true;
     }
+    // A skipped shader a technique needs after all (a cached result whose other shader the level-0 rewrite now compiles,
+    // the effect's mip levels or filters having changed): compiled now
+    for (size_t k = 0; k < todo.size(); ++k)
+    {
+        if (results[k].tried != kSkipped) continue;
+        bool needed = false;
+        for (const Technique& t : out.techniques)
+        {
+            if (!t.reason.empty()) continue;
+            bool uses = false, alive = true;
+            for (const Pass& p : t.passes)
+                for (int si : { p.vs, p.ps })
+                {
+                    if (si < 0) continue;
+                    uses |= si == (int)todo[k];
+                    if (!out.shaders[si].error.empty()) alive = false;
+                    for (size_t j = 0; j < todo.size(); ++j)
+                        if ((int)todo[j] == si && (results[j].tried == -1 || results[j].tried == -2)) alive = false;
+                }
+            needed |= uses && alive;
+        }
+        if (!needed) continue;
+        const Shader& s = out.shaders[todo[k]];
+        if (!CompileSm3(hlsl[k], s.entry, s.vs != 0, results[k].code, results[k].errors, &results[k].tried)) results[k].code.clear();
+        rewritten = true;
+    }
     if (rewritten && !cacheFile.empty()) WriteCache(folders.cacheDir, cacheFile, key, results);
     if (!cacheFile.empty()) ++(cached ? g_cacheHits : g_cacheMisses);
     for (size_t k = 0; k < todo.size(); ++k)
@@ -852,6 +958,7 @@ bool CompileImpl(const std::wstring& fxPath, const Folders& folders, UINT W, UIN
         Shader& s = out.shaders[todo[k]];
         CachedShader& r = results[k];
         const int flags = r.tried % kLevelZero;
+        if (r.tried == kSkipped) continue; // its techniques end on another shader's error
         if (r.tried >= 0 && flags < (int)std::size(kTries) && r.code.size() >= 8)
         {
             s.code = std::move(r.code);
@@ -952,6 +1059,14 @@ void UpdateSources(const Effect& fx, std::vector<float>& regs, SourceState& st)
     if (st.pingpong.size() != fx.uniforms.size() * 2) st.pingpong.assign(fx.uniforms.size() * 2, 0.0f);
     if (st.keys.size() != fx.uniforms.size() * 2) st.keys.assign(fx.uniforms.size() * 2, 0);
     if (st.wheelValue.size() != fx.uniforms.size()) st.wheelValue.assign(fx.uniforms.size(), NAN);
+    if (st.cache.size() != fx.uniforms.size() * 4) st.cache.assign(fx.uniforms.size() * 4, 0.0f), st.cacheSet.assign(fx.uniforms.size(), 0), st.cachedFrame = 0;
+    if (st.frame != 0 && st.frame == st.cachedFrame) // another technique of the effect in the same frame: the same values
+    {
+        for (size_t i = 0; i < fx.uniforms.size(); ++i)
+            if (st.cacheSet[i]) SetUniform(fx, i, &st.cache[i * 4], std::min<size_t>(4, fx.uniforms[i].Comps()), regs);
+        return;
+    }
+    st.cachedFrame = st.frame;
     // input as ReShade reads it: only while the game's window has the focus (this process's foreground window)
     HWND fg = GetForegroundWindow();
     DWORD pid = 0;
@@ -987,25 +1102,29 @@ void UpdateSources(const Effect& fx, std::vector<float>& regs, SourceState& st)
         float v[4] = { 0, 0, 0, 0 };
         if (n == "timer") v[0] = st.timerMs;
         else if (n == "frametime") v[0] = st.frametimeMs;
-        else if (n == "framecount") v[0] = u.base == kBool ? (st.frame % 2 == 0 ? 1.0f : 0.0f) : (float)st.frame; // a bool: even frames (ReShade)
+        else if (n == "framecount") // ReShade's first frame is 0 (Apex counts from 1); a bool: even frames
+        {
+            const uint32_t fc = st.frame ? st.frame - 1 : 0;
+            v[0] = u.base == kBool ? (fc % 2 == 0 ? 1.0f : 0.0f) : (float)fc;
+        }
         else if (n == "random")
         {
             const Ann* mn = FindAnn(u.ann, "min"); const Ann* mx = FindAnn(u.ann, "max");
             const int lo = mn ? (int)mn->f[0] : 0, hi = mx ? (int)mx->f[0] : 32767;
             st.rng = st.rng * 1664525u + 1013904223u;
-            v[0] = (float)(lo + (hi > lo ? (int)((st.rng >> 8) % (uint32_t)(hi - lo + 1)) : 0));
+            v[0] = (float)(lo + (int)((st.rng >> 8) % ((uint32_t)std::abs(hi - lo) + 1u))); // (ReShade: min + rand() % (|max - min| + 1))
         }
         else if (n == "pingpong")
         {
             // as ReShade's runtime: a step between step[0] and step[1] (step[1] 0: step[0]), slowed by smoothing near the end it
-            // moves to, at least 0.05 a second; from the uniform's own value (x, then its direction in y: 0 counts as rising)
+            // moves to, at least 0.05 a second; from 0 (ReShade zeroes a source's uniform), its direction in y (0 counts as
+            // rising). A scalar keeps no y in ReShade, so it rises to max and stays there
             const Ann* mn = FindAnn(u.ann, "min"); const Ann* mx = FindAnn(u.ann, "max"); const Ann* sp = FindAnn(u.ann, "step");
             const Ann* sm = FindAnn(u.ann, "smoothing");
             const float lo = mn && !mn->isString ? mn->f[0] : 0.0f, hi = mx && !mx->isString ? mx->f[0] : 1.0f; // (max 1 when absent, as ReShade)
             const float s0 = sp && !sp->isString ? sp->f[0] : 0.0f, s1 = sp && !sp->isString ? sp->f[1] : 0.0f;
             const float smoothing = sm && !sm->isString ? sm->f[0] : 0.0f;
             float& val = st.pingpong[i * 2]; float& dir = st.pingpong[i * 2 + 1];
-            if (dir == 0) { val = u.init.size() > 0 ? u.init[0] : 0.0f; dir = u.init.size() > 1 && u.init[1] < 0.0f ? -1.0f : 1.0f; }
             float inc = s0;
             if (s1 != 0.0f)
             {
@@ -1013,7 +1132,7 @@ void UpdateSources(const Effect& fx, std::vector<float>& regs, SourceState& st)
                 inc = s0 + std::fmod((float)((st.rng >> 16) & 0x7FFF), s1 - s0 + 1.0f);
             }
             const float dt = st.frametimeMs * 0.001f;
-            if (dir > 0)
+            if (dir >= 0)
             {
                 inc = std::max(inc - std::max(0.0f, smoothing - (hi - val)), 0.05f) * dt;
                 if ((val += inc) >= hi) { val = hi; dir = -1; }
@@ -1024,6 +1143,7 @@ void UpdateSources(const Effect& fx, std::vector<float>& regs, SourceState& st)
                 if ((val -= inc) <= lo) { val = lo; dir = 1; }
             }
             v[0] = val; v[1] = dir;
+            if (u.Comps() < 2) dir = 0;
         }
         else if (n == "date")
         {
@@ -1052,7 +1172,7 @@ void UpdateSources(const Effect& fx, std::vector<float>& regs, SourceState& st)
             const float lo = mn && !mn->isString ? mn->f[0] : 0.0f, hi = mx && !mx->isString ? mx->f[0] : 0.0f;
             const float step = sp && !sp->isString && sp->f[0] != 0.0f ? sp->f[0] : 1.0f;
             float& val = st.wheelValue[i];
-            if (std::isnan(val)) val = u.init.empty() ? 0.0f : u.init[0];
+            if (std::isnan(val)) val = 0.0f; // (ReShade zeroes a source's uniform)
             const float notches = focused ? st.wheel : 0.0f;
             val += notches * step;
             if (lo != hi) val = std::min(std::max(val, lo), hi);
@@ -1060,6 +1180,8 @@ void UpdateSources(const Effect& fx, std::vector<float>& regs, SourceState& st)
         }
         else if (n == "overlay_open" || n == "ui_open") v[0] = st.overlayOpen ? 1.0f : 0.0f;
         else continue; // a source this runner doesn't know: the .fx's own value, not 0
+        std::copy(v, v + 4, st.cache.begin() + (ptrdiff_t)(i * 4));
+        st.cacheSet[i] = 1;
         SetUniform(fx, i, v, std::min<size_t>(4, u.Comps()), regs);
     }
 }
@@ -1075,10 +1197,147 @@ void BindDS(IDirect3DDevice9* dev, IDirect3DSurface9* s) { if (g_setDS) g_setDS(
 } // namespace
 
 // An image file -> BGRA at w x h (WIC; COM is initialised here when the thread has not done it)
-bool DecodeImage(const std::wstring& path, UINT w, UINT h, std::vector<uint8_t>& bgra)
+// An uncompressed DDS (RGB, luminance or YUV pixel format, no FourCC), read as stb_image_dds reads it for ReShade:
+// n = bits per pixel / 8 bytes per pixel right after the 128-byte header, the first mip only; 1 byte: (v, v, v, 255),
+// 2: (v, v, v, a), 3 and 4: the file's B G R (A) bytes. WIC has no decoder for these (The Anagrama Collection's
+// blue_noise.dds, 8 bits per pixel). Into BGRA.
+static bool DecodeRawDds(const std::string& b, std::vector<uint8_t>& bgra, UINT& w, UINT& h)
+{
+    auto u32 = [&](size_t at) { uint32_t v = 0; memcpy(&v, b.data() + at, 4); return v; };
+    if (b.size() < 128 || memcmp(b.data(), "DDS ", 4) != 0 || u32(4) != 124 || u32(76) != 32) return false;
+    const uint32_t flags = u32(8), pf = u32(80), bits = u32(88), caps = u32(108);
+    if ((flags & 0x1007u) != 0x1007u || !(caps & 0x1000u) || (pf & 0x4u) || !(pf & (0x40u | 0x20000u | 0x200u))) return false;
+    h = u32(12), w = u32(16);
+    const uint32_t n = bits ? bits / 8 : ((pf & 0x1u) ? 4u : 3u);
+    if (!w || !h || w > 16384 || h > 16384 || n < 1 || n > 4 || b.size() - 128 < (size_t)w * h * n) return false;
+    bgra.resize((size_t)w * h * 4);
+    const uint8_t* src = (const uint8_t*)b.data() + 128;
+    for (size_t i = 0; i < (size_t)w * h; ++i, src += n)
+    {
+        uint8_t* d = &bgra[i * 4];
+        if (n <= 2) d[0] = d[1] = d[2] = src[0], d[3] = n == 2 ? src[1] : 255;
+        else d[0] = src[0], d[1] = src[1], d[2] = src[2], d[3] = n == 4 ? src[3] : 255;
+    }
+    return true;
+}
+
+namespace {
+// w, h: the size wanted; native: the image's own size instead, returned in w, h
+bool DecodeImageAt(const std::wstring& path, UINT& w, UINT& h, std::vector<uint8_t>& bgra, bool native);
+}
+
+bool DecodeImage(const std::wstring& path, UINT w, UINT h, std::vector<uint8_t>& bgra) { return DecodeImageAt(path, w, h, bgra, false); }
+
+int FloatChannels(D3DFORMAT f) { return f == D3DFMT_R32F ? 1 : f == D3DFMT_G32R32F ? 2 : f == D3DFMT_A32B32G32R32F ? 4 : 0; }
+bool IsFloatImage(D3DFORMAT f) { return FloatChannels(f) != 0; }
+
+// ReShade's load_textures for a float texture (runtime.cpp): a .cube LUT read as it reads one (DOMAIN_MIN / DOMAIN_MAX,
+// LUT_1D_SIZE; the first other line starts the table; alpha 1), else the image through stbi_loadf: an 8-bit image as
+// pow(v / 255, 2.2) in red, green and blue and v / 255 in alpha. Then its channels collapsed to the format's and resized
+// to the texture with stb_image_resize2 (float). A 3D LUT (LUT_3D_SIZE) or a DDS file (ReShade gets neither into a 2D
+// float texture) fails: the texture stays zero, as in ReShade.
+// an allocation that fails (a huge image in the 32-bit game) leaves the texture black, as a file that cannot be read
+bool DecodeFloatImage(const std::wstring& path, UINT w, UINT h, int channels, std::vector<float>& out) try
 {
     std::string bytes;
     if (!ReadCapped(path, kMaxTextureFileBytes, bytes)) return false;
+    std::vector<float> px;
+    UINT iw = 0, ih = 1;
+    if (path.size() > 5 && _wcsicmp(path.c_str() + path.size() - 5, L".cube") == 0)
+    {
+        float dmin[3] = { 0, 0, 0 }, dmax[3] = { 1, 1, 1 };
+        bool sized = false;
+        size_t pos = 0;
+        auto nextLine = [&](std::string& line) {
+            if (pos >= bytes.size()) return false;
+            size_t e = bytes.find('\n', pos);
+            e = e == std::string::npos ? bytes.size() : e + 1;
+            line.assign(bytes, pos, e - pos);
+            pos = e;
+            while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
+            while (!line.empty() && (line.front() == '\n' || line.front() == '\r')) line.erase(0, 1);
+            return true;
+        };
+        std::string line;
+        for (size_t at = pos; (at = pos, nextLine(line));)
+        {
+            if (line.empty() || line[0] == '#' || line.rfind("TITLE", 0) == 0) continue;
+            char* p = line.data();
+            if (line.rfind("DOMAIN_MIN", 0) == 0 || line.rfind("DOMAIN_MAX", 0) == 0)
+            {
+                float* d = line[8] == 'I' ? dmin : dmax;
+                p += 10;
+                for (int k = 0; k < 3; ++k) d[k] = (float)std::strtod(p, &p);
+                continue;
+            }
+            const bool one = line.rfind("LUT_1D_SIZE", 0) == 0, three = line.rfind("LUT_3D_SIZE", 0) == 0;
+            if (one || three)
+            {
+                if (sized) break;
+                if (three) return false; // ReShade cannot put a 3D table in a 2D texture either
+                const long n = std::strtol(p + 11, nullptr, 10);
+                if (n <= 0 || n > 65536) return false;
+                iw = (UINT)n;
+                px.assign((size_t)iw * 4, 0.0f);
+                sized = true;
+                continue;
+            }
+            pos = at; // the table starts on this line
+            break;
+        }
+        if (!sized) return false;
+        size_t index = 0;
+        while (index + 4 <= px.size() && nextLine(line))
+        {
+            if (line.empty() || line[0] == '#') continue;
+            char* p = line.data();
+            for (int k = 0; k < 3; ++k) px[index++] = (float)std::strtod(p, &p) * (dmax[k] - dmin[k]) + dmin[k];
+            px[index++] = 1.0f;
+        }
+    }
+    else
+    {
+        if (bytes.size() >= 4 && !memcmp(bytes.data(), "DDS ", 4)) return false;
+        std::vector<uint8_t> bgra;
+        if (!DecodeImageAt(path, iw, ih, bgra, true)) return false;
+        if ((uint64_t)iw * ih > 4096ull * 4096ull) return false; // 16 bytes a pixel as floats
+        px.resize((size_t)iw * ih * 4);
+        float lut[256];
+        for (int v = 0; v < 256; ++v) lut[v] = (float)std::pow(v / 255.0f, 2.2f);
+        for (size_t i = 0; i < (size_t)iw * ih; ++i)
+        {
+            px[i * 4 + 0] = lut[bgra[i * 4 + 2]];
+            px[i * 4 + 1] = lut[bgra[i * 4 + 1]];
+            px[i * 4 + 2] = lut[bgra[i * 4 + 0]];
+            px[i * 4 + 3] = bgra[i * 4 + 3] / 255.0f;
+        }
+    }
+    for (size_t i = 0, n = (size_t)iw * ih; i < n; ++i) // the format's channels, packed (ReShade's collapse)
+        for (int c = 0; c < channels; ++c) px[i * channels + c] = px[i * 4 + c];
+    px.resize((size_t)iw * ih * channels);
+    if (iw == w && ih == h) { out = std::move(px); return true; }
+    out.resize((size_t)w * h * channels);
+    const stbir_pixel_layout layout = channels == 1 ? STBIR_1CHANNEL : channels == 2 ? STBIR_2CHANNEL : STBIR_RGBA;
+    return stbir_resize(px.data(), (int)iw, (int)ih, 0, out.data(), (int)w, (int)h, 0, layout, STBIR_TYPE_FLOAT, STBIR_EDGE_CLAMP, STBIR_FILTER_DEFAULT) != nullptr;
+}
+catch (const std::exception&) { return false; }
+
+namespace {
+bool DecodeImageAt(const std::wstring& path, UINT& w, UINT& h, std::vector<uint8_t>& bgra, bool native)
+{
+    std::string bytes;
+    if (!ReadCapped(path, kMaxTextureFileBytes, bytes)) return false;
+    {
+        std::vector<uint8_t> dds;
+        UINT dw = 0, dh = 0;
+        if (DecodeRawDds(bytes, dds, dw, dh))
+        {
+            if (native) w = dw, h = dh;
+            if (dw == w && dh == h) { bgra = std::move(dds); return true; }
+            bgra.resize((size_t)w * h * 4);
+            return stbir_resize(dds.data(), (int)dw, (int)dh, 0, bgra.data(), (int)w, (int)h, 0, STBIR_RGBA, STBIR_TYPE_UINT8, STBIR_EDGE_CLAMP, STBIR_FILTER_DEFAULT) != nullptr;
+        }
+    }
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     IWICImagingFactory* f = nullptr; IWICStream* st = nullptr; IWICBitmapDecoder* dec = nullptr;
     IWICBitmapFrameDecode* fr = nullptr; IWICFormatConverter* conv = nullptr;
@@ -1089,6 +1348,9 @@ bool DecodeImage(const std::wstring& path, UINT w, UINT h, std::vector<uint8_t>&
         && SUCCEEDED(dec->GetFrame(0, &fr)) && SUCCEEDED(f->CreateFormatConverter(&conv))
         && SUCCEEDED(conv->Initialize(fr, GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))
         && SUCCEEDED(conv->GetSize(&iw, &ih)) && iw && ih && iw <= 16384 && ih <= 16384;
+    if (ok && native) w = iw, h = ih;
+    try // a 16384x16384 image is 1 GB here: a failed allocation leaves the texture black
+    {
     if (ok && (iw != w || ih != h))
     {
         // ReShade resizes an image to its texture's size with stb_image_resize2 (runtime.cpp: STBIR_EDGE_CLAMP,
@@ -1103,10 +1365,13 @@ bool DecodeImage(const std::wstring& path, UINT w, UINT h, std::vector<uint8_t>&
         }
     }
     else if (ok) { bgra.resize((size_t)w * h * 4); ok = SUCCEEDED(conv->CopyPixels(nullptr, w * 4, (UINT)bgra.size(), bgra.data())); }
+    }
+    catch (const std::exception&) { ok = false; }
     for (IUnknown* u : std::initializer_list<IUnknown*>{ conv, fr, dec, st, f }) if (u) u->Release();
     if (SUCCEEDED(com)) CoUninitialize();
     return ok;
 }
+} // namespace
 
 void SetBindFunctions(SetRenderTargetFn rt, SetDepthStencilFn ds) { g_setRT = rt; g_setDS = ds; }
 void SetAdapter(uint32_t vendor, uint32_t device) { g_vendor = vendor; g_device = device; }
@@ -1135,6 +1400,8 @@ void Instance::Release()
     if (decl_) decl_->Release(), decl_ = nullptr;
     if (vb_) vb_->Release(), vb_ = nullptr;
     if (farDepth_) farDepth_->Release(), farDepth_ = nullptr;
+    for (IDirect3DTexture9* t : feedback_) if (t) t->Release();
+    feedback_.clear();
     fx_.reset();
     gpuBytes_ = 0;
 }
@@ -1160,7 +1427,9 @@ bool Instance::Create(IDirect3DDevice9* dev, std::shared_ptr<const Effect> fxp, 
     {
         const Texture& t = fx.textures[i];
         if (t.semantic == "COLOR") { tex_[i] = colorTex_; continue; }
-        if (t.semantic == "DEPTH" && !farDepth_ // 0 would linearize to near everywhere (not reversed); optional, not fatal
+        // 1.0: far once linearized, as ReShade's empty depth (raw 0) is with ReShade.fxh's default RESHADE_DEPTH_INPUT_IS_REVERSED=1;
+        // Apex compiles with 0 (this game's depth), so 0 here would read near everywhere. Optional, not fatal
+        if (t.semantic == "DEPTH" && !farDepth_
             && SUCCEEDED(dev->CreateTexture(1, 1, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &farDepth_, nullptr)))
         {
             IDirect3DSurface9* s = nullptr;
@@ -1186,15 +1455,43 @@ bool Instance::Create(IDirect3DDevice9* dev, std::shared_ptr<const Effect> fxp, 
         if (t.levels > 1 && t.image.empty()) { tex_[i]->SetAutoGenFilterType(D3DTEXF_LINEAR); tex_[i]->GenerateMipSubLevels(); } // its mips too (ReShade)
         if (!t.image.empty())
         {
+            if (t.floatImage)
+            {
+                std::vector<float> img;
+                IDirect3DSurface9* sys = nullptr;
+                const int ch = FloatChannels(t.format);
+                // a file that cannot be read leaves the texture zero, as in ReShade
+                if (DecodeFloatImage(t.image, t.w, t.h, ch, img) && SUCCEEDED(dev->CreateOffscreenPlainSurface(t.w, t.h, t.format, D3DPOOL_SYSTEMMEM, &sys, nullptr)))
+                {
+                    D3DLOCKED_RECT lr;
+                    if (SUCCEEDED(sys->LockRect(&lr, nullptr, 0)))
+                    {
+                        for (UINT y = 0; y < t.h; ++y) memcpy((char*)lr.pBits + (size_t)y * lr.Pitch, &img[(size_t)y * t.w * ch], (size_t)t.w * ch * sizeof(float));
+                        sys->UnlockRect();
+                        dev->UpdateSurface(sys, nullptr, s0, nullptr);
+                    }
+                }
+                if (sys) sys->Release();
+                if (t.levels > 1) { tex_[i]->SetAutoGenFilterType(D3DTEXF_LINEAR); tex_[i]->GenerateMipSubLevels(); }
+                s0->Release();
+                continue;
+            }
             std::vector<uint8_t> img;
-            if (!DecodeImage(t.image, t.w, t.h, img)) { s0->Release(); if (d3d) d3d->Release(); return fail("the texture file of " + t.name + " can't be read"); }
+            // a file that cannot be decoded leaves the texture cleared to zero and the effect runs, as in ReShade
+            // (runtime.cpp: it logs the file and goes on)
+            const bool decoded = DecodeImage(t.image, t.w, t.h, img);
             IDirect3DSurface9* sys = nullptr;
-            if (SUCCEEDED(dev->CreateOffscreenPlainSurface(t.w, t.h, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &sys, nullptr)))
+            // (the texture's own format: UpdateSurface needs both the same, and XRGB8 (R8, RG8) has the same bytes as ARGB8)
+            if (decoded && SUCCEEDED(dev->CreateOffscreenPlainSurface(t.w, t.h, t.format == D3DFMT_X8R8G8B8 ? D3DFMT_X8R8G8B8 : D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &sys, nullptr)))
             {
                 D3DLOCKED_RECT lr;
                 if (SUCCEEDED(sys->LockRect(&lr, nullptr, 0)))
                 {
                     for (UINT y = 0; y < t.h; ++y) memcpy((char*)lr.pBits + (size_t)y * lr.Pitch, &img[(size_t)y * t.w * 4], (size_t)t.w * 4);
+                    if (t.channels < 4) // R8 / RG8: the channels it has, the others 0 and alpha 255 (ReShade's upload)
+                        for (UINT y = 0; y < t.h; ++y)
+                            for (uint32_t* px = (uint32_t*)((char*)lr.pBits + (size_t)y * lr.Pitch), *end = px + t.w; px < end; ++px)
+                                *px = 0xFF000000u | (*px & (t.channels == 1 ? 0x00FF0000u : 0x00FFFF00u)); // (BGRA: red, then green)
                     sys->UnlockRect();
                     dev->UpdateSurface(sys, nullptr, s0, nullptr);
                 }
@@ -1261,7 +1558,7 @@ bool Instance::Run(IDirect3DDevice9* dev, size_t technique, IDirect3DSurface9* t
     auto Srgb8 = [&](int i) {
         if (i < 0 || (size_t)i >= fx.textures.size()) return false;
         const Texture& t = fx.textures[i];
-        return t.semantic == "COLOR" || (t.semantic.empty() && (t.format == D3DFMT_A8R8G8B8 || t.format == D3DFMT_X8R8G8B8));
+        return t.semantic == "COLOR" || (t.semantic.empty() && t.format == D3DFMT_A8R8G8B8 && t.channels == 4);
     };
     auto texSize = [&](size_t i, UINT& w, UINT& h) {
         D3DSURFACE_DESC d{};
@@ -1369,7 +1666,25 @@ bool Instance::Run(IDirect3DDevice9* dev, size_t technique, IDirect3DSurface9* t
         {
             const Sampler& s = fx.samplers[bd.sampler];
             IDirect3DTexture9* t = texOf(s.texture);
-            for (auto* rt : rtTex) if (rt && rt == t) t = nullptr; // a render target is never sampled in the same pass
+            // a render target of this pass sampled by it: its contents before the draw, from a copy (ReShade reads the
+            // target itself, which D3D9 leaves undefined; mdapt.fx reads its own pixel back)
+            for (int r = 0; r < 4; ++r)
+                if (t && rtTex[r] == t)
+                {
+                    if (feedback_.size() < fx.textures.size()) feedback_.resize(fx.textures.size(), nullptr);
+                    IDirect3DTexture9*& copy = feedback_[s.texture];
+                    D3DSURFACE_DESC d{};
+                    rts[r]->GetDesc(&d);
+                    if (!copy && SUCCEEDED(dev->CreateTexture(d.Width, d.Height, 1, D3DUSAGE_RENDERTARGET, d.Format, D3DPOOL_DEFAULT, &copy, nullptr)))
+                        gpuBytes_ += fx.textures[s.texture].bytes;
+                    IDirect3DSurface9* cs = nullptr;
+                    if (copy && SUCCEEDED(copy->GetSurfaceLevel(0, &cs)))
+                    {
+                        t = SUCCEEDED(dev->StretchRect(rts[r], nullptr, cs, nullptr, D3DTEXF_NONE)) ? copy : nullptr;
+                        cs->Release();
+                    }
+                    else t = nullptr;
+                }
             want[bd.reg] = t;
             SS(bd.reg, D3DSAMP_MINFILTER, s.minF);
             SS(bd.reg, D3DSAMP_MAGFILTER, s.magF);

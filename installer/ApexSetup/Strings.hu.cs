@@ -2283,7 +2283,7 @@ public static partial class Strings
         ["Not sure"] = "Nem tudom biztosan",
         ["One quick check before sending"] = "Egy gyors ellenőrzés küldés előtt",
         ["Open GitHub issue"] = "GitHub-issue megnyitása",
-        ["Optional. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "Nem kötelező. Például: a konyha elsötétül, amikor felkapcsolom a mennyezeti lámpát",
+        ["Describe what happened. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "Írd le, mi történt. Például: a konyha elsötétül, amikor felkapcsolom a mennyezeti lámpát",
         ["Packing the logs and captures"] = "Naplók és felvételek csomagolása",
         ["Opening the report on GitHub"] = "A jelentés megnyitása a GitHubon",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "{0} másolat a régi mappában maradt, mert használatban volt. Törölheted őket.",

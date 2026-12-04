@@ -466,8 +466,9 @@ public sealed partial class MainWindow
         var clear = Res("ApexClearBrush");
 
         var what = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = Design.Space.X16 * 2, BorderThickness = new Thickness(0), Background = clear,
-            Padding = new Thickness(Design.Space.X4, Design.Space.X3, Design.Space.X4, Design.Space.X3), PlaceholderText = T("Optional. For example: the kitchen goes dark when I turn on the ceiling lamp") };
+            Padding = new Thickness(Design.Space.X4, Design.Space.X3, Design.Space.X4, Design.Space.X3), PlaceholderText = T("Describe what happened. For example: the kitchen goes dark when I turn on the ceiling lamp") };
         if (text is not null) what.Text = text;
+        AutomationProperties.SetIsRequiredForForm(what, true); // (Send report waits for it: canSend)
         foreach (var k in new[] { "TextControlBackgroundFocused", "TextControlBackgroundPointerOver", "TextControlBorderBrushFocused", "TextControlBorderBrushPointerOver" }) what.Resources[k] = clear;
         what.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
         AutomationProperties.SetName(what, T("What happened?"));
@@ -754,7 +755,10 @@ public sealed partial class MainWindow
         d.Opened += (_, _) => what.Focus(FocusState.Programmatic);
         CancellationTokenSource? cts = null;
         var stage = 0; // 0 form, 1 sending, 2 sent, 3 failed, 4 the sign-in notice, 5 choosing captures
-        canSend = ok => d.IsPrimaryButtonEnabled = ok || stage == 5;
+        // (a report says what happened: Send report waits for the field, besides the 24 MB limit)
+        var sizeOk = true;
+        canSend = ok => { sizeOk = ok; d.IsPrimaryButtonEnabled = (ok && SendLogs.Described(what.Text)) || stage == 5; };
+        what.TextChanged += (_, _) => { if (stage == 0) canSend(sizeOk); };
         Fit();
         // the captures' own view: Done keeps the ticks, Cancel and Esc put back the ones there were
         HashSet<GameCapture> before = [];

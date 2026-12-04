@@ -102,24 +102,38 @@ int main()
               "controls per value kind");
     }
 
-    // PreprocessorDefinitions: ReShade's list, bounded; the global line, then the effect's section, the later winning
+    // PreprocessorDefinitions: ReShade's list (',,' a comma in a value), bounded; the first of a name wins, and the effect's section comes before the global line
     {
         const LooksDefines d = Looks::ParseDefines("MXAO_ENABLE_IL=1, QUALITY = 2 ,SCALE=1.0,FLAG,1BAD=3,BAD-NAME=1,TEXT=a b,QUALITY=3");
-        const LooksDefines want = { { "MXAO_ENABLE_IL", "1" }, { "QUALITY", "3" }, { "SCALE", "1.0" }, { "FLAG", "1" }, { "TEXT", "a b" } };
-        Check(d == want, "PreprocessorDefinitions parsed (names checked, a name alone is 1, the last value wins)");
+        const LooksDefines want = { { "MXAO_ENABLE_IL", "1" }, { "QUALITY", "2" }, { "SCALE", "1.0" }, { "FLAG", "1" }, { "TEXT", "a b" } };
+        Check(d == want, "PreprocessorDefinitions parsed (names checked, a name alone is 1, the first value wins)");
         Check(Looks::ParseDefines(Looks::FormatDefines(d)) == d, "PreprocessorDefinitions round trip");
-        Check(Looks::FormatDefines(d) == "MXAO_ENABLE_IL=1,QUALITY=3,SCALE=1.0,FLAG=1,TEXT=a b", "PreprocessorDefinitions written as ReShade writes them");
+        Check(Looks::FormatDefines(d) == "MXAO_ENABLE_IL=1,QUALITY=2,SCALE=1.0,FLAG=1,TEXT=a b", "PreprocessorDefinitions written as ReShade writes them");
         std::string many;
         for (int i = 0; i < 300; ++i) many += "D" + std::to_string(i) + "=1,";
         Check(Looks::ParseDefines(many).size() == 128, "at most 128 definitions");
         Check(Looks::ParseDefines("LONG=" + std::string(300, 'x')).empty(), "a value over 256 characters is dropped");
         Looks::Preset pr;
         Looks::ParsePreset("PreprocessorDefinitions=A=1,B=2\nTechniques=T@T.fx\n[T.fx]\nPreprocessorDefinitions=B=5,C=0\n[U.fx]\nx=1\n", pr);
-        Check(Looks::PresetDefines(pr, "t.fx") == LooksDefines{ { "A", "1" }, { "B", "5" }, { "C", "0" } }, "the section's definitions after the global ones");
+        Check(Looks::PresetDefines(pr, "t.fx") == LooksDefines{ { "B", "5" }, { "C", "0" }, { "A", "1" } }, "the section's definitions first, the global ones after (the first of a name wins)");
         Check(Looks::PresetDefines(pr, "U.fx") == LooksDefines{ { "A", "1" }, { "B", "2" } }, "an effect without its own definitions gets the global ones");
         Looks::Preset none;
         Looks::ParsePreset("Techniques=T@T.fx\n", none);
         Check(Looks::PresetDefines(none, "T.fx").empty(), "no definitions");
+    }
+
+    // run order as ReShade sorts: TechniqueSorting by "Name@File", else by bare name; unlisted ones last, by upper-cased name
+    {
+        auto orderOf = [](const char* ini) {
+            Looks::Preset p;
+            Looks::ParsePreset(ini, p);
+            std::string s;
+            for (const auto& e : p.order) s += e.technique + " ";
+            return s;
+        };
+        Check(orderOf("Techniques=B@b.fx,a@a.fx,C@c.fx\nTechniqueSorting=C@c.fx\n") == "C a B ", "unlisted techniques run last, by name");
+        Check(orderOf("Techniques=A@a.fx,B@b.fx\nTechniqueSorting=B,A\n") == "B A ", "a bare name in TechniqueSorting places its technique");
+        Check(orderOf("Techniques=Z@x.fx,Y@x.fx\nTechniqueSorting=\n") == "Z Y ", "no TechniqueSorting: the Techniques order");
     }
 
     std::ifstream f("third_party/reshade_shaders/LICENSES.md", std::ios::binary);

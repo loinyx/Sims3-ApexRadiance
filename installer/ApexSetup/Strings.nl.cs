@@ -2270,7 +2270,7 @@ public static partial class Strings
         ["Not sure"] = "Weet ik niet",
         ["One quick check before sending"] = "Nog één snelle controle voor het verzenden",
         ["Open GitHub issue"] = "GitHub-issue openen",
-        ["Optional. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "Optioneel. Bijvoorbeeld: de keuken wordt donker als ik de plafondlamp aanzet",
+        ["Describe what happened. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "Beschrijf wat er gebeurde. Bijvoorbeeld: de keuken wordt donker als ik de plafondlamp aanzet",
         ["Packing the logs and captures"] = "Logboeken en opnames inpakken",
         ["Opening the report on GitHub"] = "Het rapport wordt op GitHub geopend",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "{0} kopieën zijn in de oude map gebleven omdat ze in gebruik waren. Je kunt ze verwijderen.",

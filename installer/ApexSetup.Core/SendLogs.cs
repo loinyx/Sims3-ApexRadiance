@@ -109,6 +109,9 @@ public static class SendLogs
     public static string Scrub(string text) => Scrub(text, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.UserName, Environment.MachineName,
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
 
+    // A report goes only with what happened in the player's words: some text that is not blank
+    public static bool Described(string? what) => !string.IsNullOrWhiteSpace(what);
+
     static string Read(Item i)
     {
         using var fs = new FileStream(i.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

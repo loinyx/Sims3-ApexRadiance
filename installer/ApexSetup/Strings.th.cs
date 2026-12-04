@@ -2249,7 +2249,7 @@ public static partial class Strings
         ["Not sure"] = "ไม่แน่ใจ",
         ["One quick check before sending"] = "ตรวจสอบสั้น ๆ ก่อนส่ง",
         ["Open GitHub issue"] = "เปิด issue บน GitHub",
-        ["Optional. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "ไม่บังคับ ตัวอย่าง: ห้องครัวมืดลงเมื่อเปิดโคมไฟเพดาน",
+        ["Describe what happened. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "อธิบายสิ่งที่เกิดขึ้น ตัวอย่าง: ห้องครัวมืดลงเมื่อเปิดโคมไฟเพดาน",
         ["Packing the logs and captures"] = "กำลังรวมล็อกและแคปเจอร์",
         ["Opening the report on GitHub"] = "กำลังเปิดรายงานบน GitHub",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "สำเนา {0} รายการยังอยู่ในโฟลเดอร์เดิมเพราะกำลังถูกใช้งาน คุณลบได้",

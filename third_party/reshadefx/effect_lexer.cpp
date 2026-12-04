@@ -5,6 +5,7 @@
 
 #include "effect_lexer.hpp"
 #include <cassert>
+#include <charconv> // Apex Radiance: std::from_chars for float literals, as ReShade 6.8.0
 #include <string_view>
 #include <unordered_map> // Used for static lookup tables
 
@@ -1211,7 +1212,11 @@ void reshadefx::lexer::parse_numeric_literal(token &tok) const
 				e *= *d;
 
 		if (tok.id == tokenid::float_literal)
-			tok.literal_as_float = exponent_negative ? fraction / static_cast<float>(e) : fraction * static_cast<float>(e);
+		{
+			// Apex Radiance: correctly rounded, as ReShade 6.8.0 (std::from_chars); out of range leaves 0, as there
+			tok.literal_as_float = 0.0f;
+			std::from_chars(begin, end, tok.literal_as_float);
+		}
 		else
 			tok.literal_as_double = exponent_negative ? fraction / e : fraction * e;
 	}

@@ -2249,7 +2249,7 @@ public static partial class Strings
         ["Not sure"] = "不確定",
         ["One quick check before sending"] = "傳送前快速確認一下",
         ["Open GitHub issue"] = "開啟 GitHub Issue",
-        ["Optional. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "選填。例如：打開吊燈時廚房變暗",
+        ["Describe what happened. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "請描述發生了什麼。例如：打開吊燈時廚房變暗",
         ["Packing the logs and captures"] = "正在打包記錄檔和擷取",
         ["Opening the report on GitHub"] = "正在 GitHub 上建立報告",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "有 {0} 個副本因正在使用而留在舊資料夾中。你可以刪除它們。",

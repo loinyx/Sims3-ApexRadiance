@@ -21,7 +21,8 @@ namespace Looks::Fx {
 
 inline constexpr size_t kMaxFxBytes = 2u << 20;             // one .fx or included file
 inline constexpr size_t kMaxTextureFileBytes = 64u << 20;   // one texture file
-inline constexpr size_t kMaxIncludes = 64;                  // #include directives followed per effect (bounds the depth)
+inline constexpr int kMaxIncludeDirectives = 1024;          // #include lines an effect runs, a guarded header too
+inline constexpr size_t kMaxIncludes = 64;                  // different files an effect includes (a header included again is not counted)
 inline constexpr size_t kMaxPreprocessedBytes = 16u << 20;  // preprocessor output
 inline constexpr uint64_t kMaxEffectGpuBytes = 256ull << 20; // textures and render targets of one effect
 inline constexpr size_t kMaxTextures = 64;                  // textures of one effect
@@ -56,6 +57,8 @@ struct Texture
     std::string error;       // why this texture cannot be made here ("" = it can)
     uint32_t w = 1, h = 1, levels = 1;
     D3DFORMAT format = D3DFMT_A8R8G8B8;
+    bool floatImage = false; // its image goes in as floats (R32F, RG32F, RGBA32F)
+    uint8_t channels = 4;    // R8: 1, RG8: 2 (made as XRGB8, as ReShade on D3D9: the others read 0, alpha 1)
     int32_t semReg = -1;     // register of <SEMANTIC>_PIXEL_SIZE
     uint64_t bytes = 0;      // GPU memory
 };
@@ -81,6 +84,10 @@ struct Technique
     std::string reason;      // why it cannot run here ("" = it can)
     bool needsDepth = false; // samples the DEPTH texture
     bool hidden = false;     // annotation hidden = true
+    // annotation enabled = true: ReShade runs it whatever the preset lists (a helper another technique of the file reads,
+    // or a note shown for a while); timeout = for that many ms after it starts (0: always)
+    bool enabledAlways = false;
+    float timeoutMs = 0;
 };
 // A preprocessor definition the effect tests (#ifdef / #ifndef), as ReShade lists them for its "Preprocessor
 // definitions": value = as compiled, def = the .fx's own (#define after #ifndef), lo..hi = the integers its #if / #elif
@@ -130,6 +137,10 @@ void CacheCounts(int* hits, int* misses);
 bool InsideRoot(const std::wstring& root, const std::wstring& path);
 // An image file (at most kMaxTextureFileBytes) decoded with WIC to BGRA, resized to w x h
 bool DecodeImage(const std::wstring& path, UINT w, UINT h, std::vector<uint8_t>& bgra);
+// R32F / RG32F / RGBA32F: an image (or .cube LUT) goes in as floats, the format's channels packed (DecodeFloatImage)
+int FloatChannels(D3DFORMAT f);
+bool IsFloatImage(D3DFORMAT f);
+bool DecodeFloatImage(const std::wstring& path, UINT w, UINT h, int channels, std::vector<float>& out);
 // The graphics card, for __VENDOR__ / __DEVICE__ (compiles after this call see it; 0 before)
 void SetAdapter(uint32_t vendor, uint32_t device);
 
@@ -153,6 +164,11 @@ struct SourceState
     float wheel = 0;             // the frame's wheel notches
     bool overlayOpen = false;
     std::vector<float> wheelValue; // per uniform: mousewheel's value (NaN: not started)
+    // this frame's values, given again to the effect's other techniques of the same frame (ReShade updates the sources once
+    // a frame per effect, before its techniques): 4 per uniform, and which uniforms have one
+    uint32_t cachedFrame = 0;
+    std::vector<float> cache;
+    std::vector<uint8_t> cacheSet;
 };
 void UpdateSources(const Effect& fx, std::vector<float>& regs, SourceState& st);
 
@@ -187,6 +203,9 @@ private:
     IDirect3DSurface9* stencil_ = nullptr;
     IDirect3DVertexDeclaration9* decl_ = nullptr;
     IDirect3DVertexBuffer9* vb_ = nullptr; // vertex ids 0..max-1 as float TEXCOORD0
+    // per texture: a copy of a render target the same pass also samples (its contents before the pass's draw, as ReShade
+    // reads it on Direct3D 9; binding the target itself is undefined there)
+    std::vector<IDirect3DTexture9*> feedback_;
     IDirect3DTexture9* farDepth_ = nullptr; // 1x1 at 1.0 (far), DEPTH when the game gives none, as ReShade's empty depth
     UINT maxPrims_ = 1;
     uint64_t gpuBytes_ = 0;
@@ -260,6 +279,7 @@ struct RunFrame
     uint32_t frame = 0;
     float wheel = 0;          // the frame's mouse wheel notches
     bool overlayOpen = false; // the Apex menu is open
+    const std::vector<int>* listed = nullptr; // the indices (as for Run) of the frame's techniques: the look's order
 };
 bool Run(const RunFrame& f, int index, const float* values, std::string* why);
 void ReleaseGpu();
