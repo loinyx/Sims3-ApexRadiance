@@ -481,7 +481,7 @@ public static partial class ModLibrary
         {
             foreach (var line in File.ReadAllLines(cfg))
             {
-                var t = line.Trim();
+                var t = Regex.Replace(line, "#.*$", "").Trim(); // (a comment after the folder, as the game reads it)
                 if (!t.StartsWith("PackedFile", StringComparison.OrdinalIgnoreCase)) continue;
                 var glob = t["PackedFile".Length..].Trim().Replace('\\', '/');
                 if (glob.Length == 0) continue;

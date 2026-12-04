@@ -12,7 +12,7 @@ static class ModAddBreakTests
     const string Cfg = "Priority 500\nPackedFile Packages/*.package\nPackedFile Packages/*/*.package\nPriority 1000\nPackedFile Overrides/*.package\nPackedFile Overrides/*/*.package\n";
 
     // the packages the game loads that hold one resource twice (the list of names and the store receipt are not content)
-    static string Twice(string docs)
+    internal static string Twice(string docs)
     {
         var seen = new Dictionary<(uint, uint, ulong), string>();
         var bad = new List<string>();

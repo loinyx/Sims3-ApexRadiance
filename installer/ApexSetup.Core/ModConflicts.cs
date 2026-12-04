@@ -44,6 +44,7 @@ public static partial class ModConflicts
         public List<Note> Unknown { get; } = new();
         public Dictionary<string, int> Summary { get; } = new();
         public bool NeedsSevenZip { get; set; }             // an archive Windows' tar.exe could not read, and 7-Zip is not installed
+        public bool Unread { get; set; }                    // a package that could not be opened (held by another program, no access): not final
     }
 
     // an ASI whose patched TS3W.exe addresses are known (Match is tested on its file name)
@@ -1001,7 +1002,12 @@ public static partial class ModConflicts
         {
             Package pkg;
             try { pkg = load(); }
-            catch (Exception e) when (e is InvalidDataException or IOException or ArgumentException or UnauthorizedAccessException) { p.Unknown.Add($"{label}: not a readable package ({e.Message})"); return; }
+            catch (Exception e) when (e is InvalidDataException or IOException or ArgumentException or UnauthorizedAccessException)
+            {
+                p.Unknown.Add($"{label}: not a readable package ({e.Message})");
+                if (e is IOException or UnauthorizedAccessException) report.Unread = true;
+                return;
+            }
             p.Kind.Add(pkg.Entries.Any(e => e.Type == TypeS3sa) ? "script" : "package");
             recs.Add(new(p, label, LoadKey(dirs, rel), pkg));
             foreach (var e in pkg.Entries.Where(e => e.Type == TypeS3sa))

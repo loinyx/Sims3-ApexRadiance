@@ -143,21 +143,26 @@ public static class Mods
 
     // every switched-off mod back in its place (the uninstall leaves no mod hidden in the launcher's folder); one whose place
     // holds another version since, or that the game loads from another folder, stays in Backups, so the uninstall never
-    // brings an old build back beside the new one
+    // brings an old build back beside the new one. One held by another program stays off and its error is thrown once every
+    // other one is back.
     public static int EnableAll(Game g, string docs)
     {
         var n = 0;
         var loaded = ModMerge.LoadedPackages(docs);
+        Exception? held = null;
         foreach (var m in List(g, docs, kinds: false).Where(m => !m.Enabled))
-        {
-            var to = Path.Combine(docs, m.Rel);
-            if (m.FileType == "package" && ModMerge.LoadedCopy(loaded.Where(p => !p.Equals(to, StringComparison.OrdinalIgnoreCase)), m.Path, m.Rel) is { } other)
-                Engine.Log(new InvalidOperationException($"{m.Rel} stays off: {Path.GetRelativePath(docs, other.Path)} is on."));
-            else if (TurnOn(m.Path, to) is { } on) { n++; loaded.Add(on); }
-            else Engine.Log(new SetupException("{0} stays off: another version is on at its place.", m.Rel));
-        }
+            try
+            {
+                var to = Path.Combine(docs, m.Rel);
+                if (m.FileType == "package" && ModMerge.LoadedCopy(loaded.Where(p => !p.Equals(to, StringComparison.OrdinalIgnoreCase)), m.Path, m.Rel) is { } other)
+                    Engine.Log(new InvalidOperationException($"{m.Rel} stays off: {Path.GetRelativePath(docs, other.Path)} is on."));
+                else if (TurnOn(m.Path, to) is { } on) { n++; loaded.Add(on); }
+                else Engine.Log(new SetupException("{0} stays off: another version is on at its place.", m.Rel));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); held ??= e; }
         try { Fs.DeleteClear(Disabled(docs), () => !Directory.EnumerateFiles(Disabled(docs), "*", SearchOption.AllDirectories).Any()); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        if (held is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(held);
         return n;
     }
 
