@@ -437,7 +437,8 @@ public static class SaveCopies
     }
 
     // ---------- whole saves ----------
-    // saves the game no longer lists but still keeps the previous version of (<name>.sims3.backup with no <name>.sims3);
+    // saves the game no longer lists but still keeps the previous version of (<name>.sims3.backup with no <name>.sims3, or
+    // one a crash left empty);
     // SaveInfo.Read and SaveInfo.Photo work on their Dir
     public static List<Save> Lost(string docs)
     {
@@ -446,7 +447,7 @@ public static class SaveCopies
         {
             if (Directory.Exists(SavesDir(docs)))
                 foreach (var d in Directory.EnumerateDirectories(SavesDir(docs), "*.sims3.backup"))
-                    if (!Directory.Exists(d[..^7]) && SaveInfo.Read(d) is { Bytes: > 0 } i) list.Add(new(d, Path.GetFileName(d)[..^13], i.LastPlayed));
+                    if (Saves.LastWrite(d[..^7]) == DateTime.MinValue && SaveInfo.Read(d) is { Bytes: > 0 } i) list.Add(new(d, Path.GetFileName(d)[..^13], i.LastPlayed));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return list.OrderByDescending(s => s.LastPlayed).ToList();
@@ -460,7 +461,11 @@ public static class SaveCopies
         lock (Gate)
         {
             var to = Path.Combine(SavesDir(docs), lost.Name + ".sims3");
-            if (Directory.Exists(to)) throw new SetupException("A save named {0} already exists.", lost.Name);
+            if (Directory.Exists(to))
+            {
+                if (Saves.LastWrite(to) > DateTime.MinValue) throw new SetupException("A save named {0} already exists.", lost.Name);
+                Recycle(to); // (a folder a crash left with nothing of the save in it)
+            }
             return CopyAs(lost.Dir, to, ct);
         }
     }

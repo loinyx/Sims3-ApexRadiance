@@ -161,6 +161,7 @@ static class SavesTests
             Namesakes(check, Path.Combine(root, "Docs2"), recycled);
             Backups(check, Path.Combine(root, "Docs3"), recycled);
             Companions(check, Path.Combine(root, "Docs4"), recycled);
+            Uninstalled(check, Path.Combine(root, "Docs5"), Path.Combine(root, "Game5"));
             if (Environment.GetEnvironmentVariable("APEX_SAVES_REAL") is { Length: > 0 } real) Real(check, real, Path.Combine(root, "Real"), recycled);
         }
         catch (Exception e) { check(false, "saves: exception " + e); }
@@ -174,6 +175,18 @@ static class SavesTests
             Paths.LocalAppData = oldLocal;
             try { Directory.Delete(root, true); } catch (Exception) { }
         }
+    }
+
+    // the uninstall puts saves kept out of the game back in it (no launcher is left to show them), under a free name when
+    // another save has theirs
+    static void Uninstalled(Action<bool, string> check, string docs, string game)
+    {
+        SaveCopies.Store(docs, Make(docs, "Old"));
+        SaveCopies.Store(docs, Make(docs, "Twin"));
+        Make(docs, "Twin");
+        var left = Uninstall.FromDocuments(new Game(game, Path.Combine(game, "Game", "Bin"), "TS3W.exe", Edition.Steam, "1.67.2"), docs, keepSettings: true);
+        check(left.Count == 0 && SaveCopies.Stored(docs).Count == 0 && Saves.List(docs).Select(x => x.Name).Order().SequenceEqual(["Old", "Twin", "Twin (2)"]),
+            "uninstall: saves kept out of the game go back in it, none lost or overwritten");
     }
 
     static void Pictures(Action<bool, string> check)
@@ -517,9 +530,15 @@ static class SavesTests
         SaveCopies.FailPoint = p => { if (p == "copy") throw new IOException("stop"); };
         var failed = Throws<IOException>(() => SaveCopies.Rescue(docs, lost[0])) && !Directory.Exists(Path.Combine(saves, "Gone.sims3")) && !Directory.Exists(Path.Combine(saves, ".apex-work"));
         SaveCopies.FailPoint = _ => { };
+        // (a crash left its folder with nothing of the save in it: still found, and that folder goes to the Recycle Bin)
+        Directory.CreateDirectory(Path.Combine(saves, "Gone.sims3"));
+        File.WriteAllText(Path.Combine(saves, "Gone.sims3", "Meta.data.tmp"), "a scan");
+        var emptyFound = SaveCopies.Lost(docs).Any(x => x.Name == "Gone") && Saves.List(docs).All(x => x.Name != "Gone");
+        var binned = Directory.GetDirectories(recycled).Length;
         var rescued = SaveCopies.Rescue(docs, lost[0]);
-        check(failed && rescued.Name == "Gone" && Same(game, Snap(rescued.Dir)) && Same(game, Snap(lost[0].Dir)) && SaveCopies.Lost(docs).Count == 0 && Throws<SetupException>(() => SaveCopies.Rescue(docs, lost[0])),
-            "lost: it comes back under its own name as a checked copy; the game's copy stays");
+        check(failed && emptyFound && Directory.GetDirectories(recycled).Length == binned + 1 && rescued.Name == "Gone" && Same(game, Snap(rescued.Dir)) && Same(game, Snap(lost[0].Dir))
+              && SaveCopies.Lost(docs).Count == 0 && Throws<SetupException>(() => SaveCopies.Rescue(docs, lost[0])),
+            "lost: it comes back under its own name as a checked copy, also over a folder a crash left empty; the game's copy stays");
 
         // a save only the launcher's zip still has
         var only = Saves.Backup(rescued, docs);
@@ -676,6 +695,11 @@ static class SavesTests
         File.SetLastWriteTime(Path.Combine(cut.Dir, "TravelDB.package"), DateTime.Now);
         BackupChoices.Change(c => c.Saves["Cut"] = new() { OnClose = true });
         var skipped = SaveBackups.Due(docs, BackupMoment.Close).Count == 1 && SaveBackups.Run(docs, BackupMoment.Close) is { Made.Count: 0, Error: SetupException };
+        // (and one whose world file stops before its index)
+        Meta(Path.Combine(cut.Dir, "Meta.data"), "Town", "Davis", "", 0);
+        using (var h = File.OpenWrite(Path.Combine(cut.Dir, "Town_0x00000000.nhd"))) h.SetLength(h.Length - 40);
+        File.SetLastWriteTime(Path.Combine(cut.Dir, "TravelDB.package"), DateTime.Now);
+        skipped &= SaveBackups.Run(docs, BackupMoment.Close) is { Made.Count: 0, Error: SetupException } && !Directory.GetFiles(Saves.BackupDir(docs), "Cut *.zip").Any();
         Directory.Delete(cut.Dir, true);
         // read while another program writes it: the writer is not stopped, and a torn read is no backup
         var held = Path.Combine(a.Dir, "TravelDB.package");

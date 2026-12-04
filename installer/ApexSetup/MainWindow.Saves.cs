@@ -745,7 +745,8 @@ public sealed partial class MainWindow
     {
         var docs = Docs;
         var now = await SaveWork(T("Keep out of the game"), (say, _) => { say(T("Moving the save"), -1, false); return SaveCopies.Store(docs, l.Save); });
-        if (now is not null && now.Name != l.Save.Name) { SavesGalleryAgain(l.Save.Name, now.Name); SaveExperiences.Renamed(l.Save.Name, now.Name); }
+        // (a new name only when another save has its own: that one keeps the Gallery's household, this one gets a copy of the experience)
+        if (now is not null && now.Name != l.Save.Name) SaveExperiences.Renamed(l.Save.Name, now.Name, copy: true);
         FillSaves();
         if (now is not null) SavesSay(InfoBarSeverity.Success, T("{0} is out of the game", FamilyName(l.Save, l.Info)), T("You can find it at the end of the list."), T("Undo"), () => _ = PutBack(now));
     }
@@ -754,15 +755,19 @@ public sealed partial class MainWindow
     {
         var docs = Docs;
         var now = await SaveWork(T("Put back in the game"), (say, _) => { say(T("Moving the save"), -1, false); return SaveCopies.Unstore(docs, s); });
-        if (now is not null && now.Name != s.Name) { SavesGalleryAgain(s.Name, now.Name); SaveExperiences.Renamed(s.Name, now.Name); }
+        if (now is not null && now.Name != s.Name) SaveExperiences.Renamed(s.Name, now.Name, copy: true); // (as in StoreSave)
         FillSaves();
         if (now is not null) SavesSay(InfoBarSeverity.Success, T("The save is back in the game"));
     }
 
     async Task DeleteSave(SaveLook l)
     {
-        if (!await Confirm(T("Move this save to the Recycle Bin?"), T("{0} leaves the game. You can restore it from the Recycle Bin, and its backups stay where they are.", FamilyName(l.Save, l.Info)), T("Move to the Recycle Bin"), danger: true)) return;
-        await SaveWork(T("Move to the Recycle Bin"), (say, _) => { say(T("Moving the save"), -1, false); SaveCopies.Delete(l.Save); return l.Save; });
+        var bin = SaveBackups.HasBin(l.Save.Dir);
+        var name = FamilyName(l.Save, l.Info);
+        if (!await Confirm(bin ? T("Move this save to the Recycle Bin?") : T("Delete {0}?", name),
+                bin ? T("{0} leaves the game. You can restore it from the Recycle Bin, and its backups stay where they are.", name) : T("This drive has no Recycle Bin, so you can't bring it back."),
+                bin ? T("Move to the Recycle Bin") : T("Delete"), danger: true)) return;
+        await SaveWork(bin ? T("Move to the Recycle Bin") : T("Delete"), (say, _) => { say(T("Moving the save"), -1, false); SaveCopies.Delete(l.Save); return l.Save; });
         FillSaves();
     }
 

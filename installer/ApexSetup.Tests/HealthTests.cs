@@ -36,6 +36,16 @@ static class HealthTests
         File.WriteAllText(path, text);
     }
 
+    // an empty DBPF 2 package of this many bytes: its index (4 bytes) at the end, where the header says
+    static void Package(string path, int bytes)
+    {
+        var b = new byte[bytes];
+        BitConverter.GetBytes(0x46504244u).CopyTo(b, 0); BitConverter.GetBytes(2u).CopyTo(b, 4);
+        BitConverter.GetBytes(4u).CopyTo(b, 44); BitConverter.GetBytes((uint)bytes - 4).CopyTo(b, 64);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, b);
+    }
+
     static void Caches(Action<bool, string> check, string docs)
     {
         foreach (var n in new[] { "CASPartCache.package", "scriptCache.package", @"WorldCaches\Riverview_objects.package", @"Thumbnails\CASThumbnails.package", @"FeaturedItems\thumb_1.png" })
@@ -213,26 +223,39 @@ static class HealthTests
     {
         var good = Path.Combine(docs, @"Saves\Good.sims3");
         Write(Path.Combine(good, "Meta.data"), "meta");
-        Write(Path.Combine(good, "Riverview_0x00000000.nhd"), new string('w', 4000));
-        Write(Path.Combine(good, "TravelDB.package"), "travel");
+        Package(Path.Combine(good, "Riverview_0x00000000.nhd"), 4000);
+        Package(Path.Combine(good, "TravelDB.package"), 100);
         var bad = Path.Combine(docs, @"Saves\Broken.sims3");
         Write(Path.Combine(bad, "Meta.data"), "meta");
         Write(Path.Combine(bad, "TravelDB.package"), "travel");
         var empty = Path.Combine(docs, @"Saves\Empty.sims3");
         Write(Path.Combine(empty, "Meta.data"), "meta");
         Write(Path.Combine(empty, "Riverview_0x00000000.nhd"), "");
+        // a world file the game stopped writing halfway: its header is there, its index is not
+        var cut = Path.Combine(docs, @"Saves\Cut.sims3");
+        Write(Path.Combine(cut, "Meta.data"), "meta");
+        Package(Path.Combine(cut, "Riverview_0x00000000.nhd"), 4000);
+        using (var h = File.OpenWrite(Path.Combine(cut, "Riverview_0x00000000.nhd"))) h.SetLength(3000);
 
         var r = SaveHealth.Check(docs);
         var g = r.First(x => x.Save.Name == "Good");
-        check(r.Count == 3 && g.Incomplete is null && g.Bytes == 4010 && r.First(x => x.Save.Name == "Broken").Incomplete == "no .nhd world file"
-              && r.First(x => x.Save.Name == "Empty").Incomplete!.Contains("empty"), "saves: complete, missing .nhd and zero-size parts are told apart");
+        check(r.Count == 4 && g.Incomplete is null && g.Bytes == 4104 && r.First(x => x.Save.Name == "Broken").Incomplete == "no .nhd world file"
+              && r.First(x => x.Save.Name == "Empty").Incomplete!.Contains("empty") && r.First(x => x.Save.Name == "Cut").Incomplete!.Contains("cut short"),
+            "saves: complete, missing .nhd, zero-size and cut-short parts are told apart");
 
+        Games.IsRunning = () => true;
+        var playing = SaveHealth.Findings(r, docs).Count(x => x.Text.Contains("incomplete"));
+        Games.IsRunning = () => false;
         var f = SaveHealth.Findings(r, docs);
-        check(f.Count(x => x.Text.Contains("incomplete")) == 2 && f.Any(x => x.Text.Contains("no backup") && x.Args[0] == "Good" && x.CanApply), "saves: findings, with a backup offered");
+        check(playing == 0 && f.Count(x => x.Text.Contains("incomplete")) == 3 && f.Any(x => x.Text.Contains("no backup") && x.Args[0] == "Good" && x.CanApply),
+            "saves: findings, with a backup offered; none says incomplete while the game runs (it may be saving)");
         f.First(x => x.Text.Contains("no backup") && x.Args[0] == "Good").Fix!();
-        Write(Path.Combine(good, "Riverview_0x00000000.nhd"), new string('w', 40 << 20));
+        Package(Path.Combine(good, "Riverview_0x00000000.nhd"), 40 << 20);
         var again = SaveHealth.Check(docs).First(x => x.Save.Name == "Good");
-        check(again.LastBackup is not null && again.History.Count == 2 && File.Exists(Path.Combine(Paths.Data, "save-sizes.json")),
+        // (a zip whose name differs only in case, as a case-only rename leaves them, is still this save's)
+        var zip = Directory.GetFiles(Saves.BackupDir(docs), "Good *.zip").Single();
+        File.Move(zip, Path.Combine(Path.GetDirectoryName(zip)!, "good" + Path.GetFileName(zip)[4..]));
+        check(SaveHealth.LastBackup(again.Save, docs) is not null && again.LastBackup is not null && again.History.Count == 2 && File.Exists(Path.Combine(Paths.Data, "save-sizes.json")),
             "saves: the size history is kept and the launcher's backup is found");
         check(SaveHealth.Findings([again], docs).Any(x => x.Text.Contains("grew")), "saves: fast growth is reported");
     }

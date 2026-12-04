@@ -257,7 +257,7 @@ public sealed partial class MainWindow
     // a save that is gone, with everything that is left of it; or one kept out of the game
     async Task DeleteGone(SaveEntry e)
     {
-        var bin = e.Kind == SaveKindOf.Stored || e.Points.All(p => SaveBackups.HasBin(p.Path));
+        var bin = e.Kind == SaveKindOf.Stored ? SaveBackups.HasBin(e.Look!.Save.Dir) : e.Points.All(p => SaveBackups.HasBin(p.Path));
         var text = e.Kind == SaveKindOf.Stored ? T("The save goes to the Recycle Bin, and its backups stay where they are.")
             : e.Points.Count == 1 ? T("Its last backup goes to the Recycle Bin.") : T("Its {0} backups go to the Recycle Bin.", e.Points.Count);
         text = bin ? text + " " + T("You can restore from there until you empty the Recycle Bin.") : T("This drive has no Recycle Bin, so you can't bring it back.");
