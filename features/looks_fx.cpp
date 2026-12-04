@@ -425,7 +425,8 @@ std::string ReadsAtLevelZero(const std::string& hlsl)
 constexpr int kSkipped = -3;          // not compiled: only techniques another shader's error ends use it
 constexpr DWORD kProbeAfterMs = 2000;
 // Errors of the code itself, which no optimisation flag changes: the same with optimisation skipped (measured on the
-// 45 packs of ReShade's list: none of these ever compiled with another flag set)
+// 45 packs of ReShade's list: none of these ever compiled with another flag set). Only a hint: each is confirmed by the
+// real compile before its techniques end.
 bool ProbeFails(const std::string& hlsl, const std::string& entry, bool vs, std::string& errors)
 {
     ID3DBlob* blob = nullptr; ID3DBlob* err = nullptr;
@@ -705,8 +706,16 @@ bool CompileImpl(const std::wstring& fxPath, const Folders& folders, UINT W, UIN
             for (const auto& a : t.annotations)
                 if (a.name == "source" && a.type.base == reshadefx::type::t_string)
                 {
-                    // images are uploaded as 8-bit BGRA, but into R32F / RG32F / RGBA32F as floats (ReShade: stbi_loadf, or a .cube LUT)
-                    if (!IsFloatImage(x.format)) x.format = x.channels < 4 ? D3DFMT_X8R8G8B8 : D3DFMT_A8R8G8B8;
+                    // ReShade loads an image into R8, RG8, RGBA8 (8-bit) and R32F, RG32F, RGBA32F (as floats: stbi_loadf, or
+                    // a .cube LUT) only; any other format stays zero there (runtime.cpp: "Texture upload is not supported")
+                    using tf = reshadefx::texture_format;
+                    x.floatImage = t.format == tf::r32f || t.format == tf::rg32f || t.format == tf::rgba32f;
+                    if (!x.floatImage && t.format != tf::r8 && t.format != tf::rg8 && t.format != tf::rgba8 && t.format != tf::unknown)
+                    {
+                        out.notes.push_back("texture " + t.name + ": ReShade loads no image into its format (left black, as in ReShade)");
+                        continue;
+                    }
+                    if (!x.floatImage) x.format = x.channels < 4 ? D3DFMT_X8R8G8B8 : D3DFMT_A8R8G8B8;
                     x.image = FindTextureFile(folders, a.value.string_data);
                     uint64_t isz = 0;
                     // a missing file: the texture stays cleared to zero and the effect runs, as ReShade does (it logs the file)
@@ -873,9 +882,10 @@ bool CompileImpl(const std::wstring& fxPath, const Folders& folders, UINT W, UIN
         };
         const DWORD start = GetTickCount();
         bool probed = false;
+        std::vector<bool> done(todo.size(), false); // compiled by the probe's confirmation
         for (size_t k = 0; k < todo.size(); ++k)
         {
-            if (!results[k].errors.empty()) continue; // the probe's error
+            if (done[k] || !results[k].errors.empty()) continue; // the probe's confirmed result
             if (skip[k]) { results[k].tried = kSkipped; continue; }
             const Shader& s = out.shaders[todo[k]];
             if (!CompileSm3(hlsl[k], s.entry, s.vs != 0, results[k].code, results[k].errors, &results[k].tried)) { results[k].code.clear(); fail(k); }
@@ -887,7 +897,12 @@ bool CompileImpl(const std::wstring& fxPath, const Folders& folders, UINT W, UIN
                     if (skip[j]) continue;
                     std::string errors;
                     if (!ProbeFails(hlsl[j], out.shaders[todo[j]].entry, out.shaders[todo[j]].vs != 0, errors)) continue;
-                    results[j].tried = -1; results[j].errors = std::move(errors);
+                    // confirmed by the real compile (an error that can depend on unrolling must not end a technique
+                    // ReShade runs); a shader that fails fails at once, and one that compiles is not compiled again below
+                    const Shader& sj = out.shaders[todo[j]];
+                    if (CompileSm3(hlsl[j], sj.entry, sj.vs != 0, results[j].code, results[j].errors, &results[j].tried)) { done[j] = true; continue; }
+                    results[j].code.clear();
+                    if (results[j].errors.empty()) results[j].errors = std::move(errors);
                     fail(j);
                 }
             }
@@ -906,6 +921,32 @@ bool CompileImpl(const std::wstring& fxPath, const Folders& folders, UINT W, UIN
         std::string unused;
         if (lod0 != hlsl[k] && CompileSm3(lod0, s.entry, s.vs != 0, r.code, unused, &r.tried)) r.tried += kLevelZero;
         else { r.code.clear(); r.tried = -2; }
+        rewritten = true;
+    }
+    // A skipped shader a technique needs after all (a cached result whose other shader the level-0 rewrite now compiles,
+    // the effect's mip levels or filters having changed): compiled now
+    for (size_t k = 0; k < todo.size(); ++k)
+    {
+        if (results[k].tried != kSkipped) continue;
+        bool needed = false;
+        for (const Technique& t : out.techniques)
+        {
+            if (!t.reason.empty()) continue;
+            bool uses = false, alive = true;
+            for (const Pass& p : t.passes)
+                for (int si : { p.vs, p.ps })
+                {
+                    if (si < 0) continue;
+                    uses |= si == (int)todo[k];
+                    if (!out.shaders[si].error.empty()) alive = false;
+                    for (size_t j = 0; j < todo.size(); ++j)
+                        if ((int)todo[j] == si && (results[j].tried == -1 || results[j].tried == -2)) alive = false;
+                }
+            needed |= uses && alive;
+        }
+        if (!needed) continue;
+        const Shader& s = out.shaders[todo[k]];
+        if (!CompileSm3(hlsl[k], s.entry, s.vs != 0, results[k].code, results[k].errors, &results[k].tried)) results[k].code.clear();
         rewritten = true;
     }
     if (rewritten && !cacheFile.empty()) WriteCache(folders.cacheDir, cacheFile, key, results);
@@ -1405,7 +1446,7 @@ bool Instance::Create(IDirect3DDevice9* dev, std::shared_ptr<const Effect> fxp, 
         if (t.levels > 1 && t.image.empty()) { tex_[i]->SetAutoGenFilterType(D3DTEXF_LINEAR); tex_[i]->GenerateMipSubLevels(); } // its mips too (ReShade)
         if (!t.image.empty())
         {
-            if (IsFloatImage(t.format))
+            if (t.floatImage)
             {
                 std::vector<float> img;
                 IDirect3DSurface9* sys = nullptr;

@@ -56,6 +56,7 @@ struct Texture
     std::string error;       // why this texture cannot be made here ("" = it can)
     uint32_t w = 1, h = 1, levels = 1;
     D3DFORMAT format = D3DFMT_A8R8G8B8;
+    bool floatImage = false; // its image goes in as floats (R32F, RG32F, RGBA32F)
     uint8_t channels = 4;    // R8: 1, RG8: 2 (made as XRGB8, as ReShade on D3D9: the others read 0, alpha 1)
     int32_t semReg = -1;     // register of <SEMANTIC>_PIXEL_SIZE
     uint64_t bytes = 0;      // GPU memory

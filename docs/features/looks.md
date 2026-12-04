@@ -229,7 +229,9 @@ refused; the same file is reused and a different file of that name gets a number
   which file). Images are decoded by WIC, and uncompressed DDS (8 to 32 bits per pixel) as stb_image does for ReShade. An
   R32F, RG32F or RGBA32F texture gets its image as floats, as ReShade's `stbi_loadf` gives them (red, green and blue
   as (v / 255)^2.2, alpha as v / 255), or a 1D `.cube` LUT read as ReShade reads one (`DOMAIN_MIN` / `DOMAIN_MAX`, alpha
-  1): BX-Shade's CubeLUT1D runs with the player's `.cube`. A `.cube` in an 8-bit texture, or a 3D one, leaves it black. A
+  1): BX-Shade's CubeLUT1D runs with the player's `.cube`. A `.cube` in an 8-bit texture, or a 3D one, leaves it black,
+  and so does an image in any format other than R8, RG8, RGBA8 and those three, as in ReShade. Radiance `.hdr` images
+  are not read (black; ReShade reads them as floats). A
   pass that samples its own render target reads a copy of it from before the draw (ReShade reads the target, which D3D9
   leaves undefined). An `#include` may go up a folder (`../lib/x.fxh`) while the resolved file stays inside the Shaders
   folder.
@@ -544,8 +546,8 @@ the copy gets a numbered name, which the look then does not use); names with a f
   back to quality settings used before reads them instead of compiling. A shader that only techniques already ended by
   another shader's error use is not compiled; once an effect has taken 2 seconds, its shaders left are first compiled
   without optimisation (about a hundredth of the time), and one failing on an error of its own code, which no flag set
-  changes (`X3507`, `X3508`, `X3528`, `X3531`, `X3535`, `X4530`, `X4579`), ends its techniques then (BFBFX's ZenWork:
-  38 seconds instead of 2.5 minutes before it is refused).
+  changes (`X3507`, `X3508`, `X3528`, `X3531`, `X3535`, `X4530`, `X4579`), is compiled for real at once and, when that
+  fails too, ends its techniques (the BFBFX pack: 56 seconds instead of 2.8 minutes).
 - **Browsing packs:** *Add shaders* and *Get more packs* compile nothing and keep no pack effect in memory (the check
   cache above); the background check of unknown files lets each effect go.
 - **Address space:** D3DCompile's own heap takes up to about 420 MB while a few large pack shaders compile; the
