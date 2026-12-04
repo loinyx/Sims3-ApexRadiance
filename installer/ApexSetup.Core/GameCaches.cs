@@ -100,8 +100,9 @@ public static class GameCaches
                 Fs.Retry(() => File.Delete(DroppedMark(docs)));
             }
         }
-        var older = Backups(docs);
         var to = Path.Combine(root, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture));
+        // (a clock set back, or the hour a change to winter time repeats, can name this copy as an older one: never stale to itself)
+        var older = Backups(docs).Where(d => !d.Equals(to, StringComparison.OrdinalIgnoreCase)).ToList();
         Directory.CreateDirectory(to);
         File.WriteAllText(Path.Combine(to, "docs.txt"), docs); // (first: a clean cut off half way can still be restored)
         var moved = new List<(string From, string To)>();

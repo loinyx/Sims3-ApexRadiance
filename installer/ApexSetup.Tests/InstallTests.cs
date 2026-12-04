@@ -230,6 +230,26 @@ static class InstallTests
                 "uninstall: where the backups are stays known when the rest of the launcher's data goes, so a later install finds them");
             using (var k = Registry.CurrentUser.OpenSubKey(LauncherInstall.RegistryBase + @"\Uninstall\ApexLauncher"))
                 check(k is null, "uninstall: no Installed apps key left");
+            // a Backups folder chosen inside the launcher's data or its install folder: the uninstall leaves it, with the save
+            // zips and the saves kept out of the game in it
+            var pinned = Backups.Pinned;
+            try
+            {
+                foreach (var (inside, where) in new[] { (Path.Combine(Paths.Data, "Apex Launcher backups"), "data"), (Path.Combine(Paths.DefaultInstallDir, "Apex Launcher backups"), "install folder") })
+                {
+                    LauncherInstall.Install(NewExe(Path.Combine(root, "Again " + where)), null, Start);
+                    Data();
+                    Backups.Pinned = inside;
+                    var zip = Path.Combine(inside, "The Sims 3", Backups.SaveBackups, "Town 2026-12-04 10-00-00.zip");
+                    var kept = Path.Combine(inside, "The Sims 3", Backups.SavesKept, "Farm.sims3", "Meta.data");
+                    foreach (var f in new[] { zip, kept }) { Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, "the only copy"); }
+                    Uninstall.Launcher(Paths.InstalledExe);
+                    // (the install folder's own rd waits for the folder the backups keep, so the data goes later there)
+                    check(Gone(Paths.InstalledExe, where == "data" ? Path.Combine(Paths.Data, "mod-notes.json") : Paths.InstalledExe) && File.ReadAllText(zip) == "the only copy" && File.ReadAllText(kept) == "the only copy" && DocsIntact(),
+                        $"uninstall: a Backups folder inside the launcher's {where} stays, with every save zip and kept-out save");
+                }
+            }
+            finally { Backups.Pinned = pinned; }
         }
         finally
         {

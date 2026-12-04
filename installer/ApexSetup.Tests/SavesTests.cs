@@ -165,6 +165,7 @@ static partial class SavesTests
             Uninstalled(check, Path.Combine(root, "Docs5"), Path.Combine(root, "Game5"));
             Lose(check, Path.Combine(root, "Docs7"), recycled);
             LoseMore(check, Path.Combine(root, "Docs8"));
+            LoseCaches(check, Path.Combine(root, "Docs9"), Path.Combine(root, "Docs10"), Path.Combine(root, "Docs11"), Path.Combine(root, "Game11"));
             if (Environment.GetEnvironmentVariable("APEX_SAVES_REAL") is { Length: > 0 } real) Real(check, real, Path.Combine(root, "Real"), recycled);
         }
         catch (Exception e) { check(false, "saves: exception " + e); }
