@@ -45,14 +45,20 @@ public sealed partial class MainWindow
         return files;
     }
 
-    // a task started from a click or a menu: awaited here, so a failure is logged and said on the Mods bar (or the caller's)
+    // a task started from a click or a menu: awaited here, so a failure is logged and said on the Mods bar (or the caller's,
+    // or Saves' own); on Saves the list is read again, as the work may have changed a save before it failed
     async void Safe(Task t, InfoBar? bar = null)
     {
         try { await t; }
         catch (Exception e)
         {
             App.Log(e);
-            try { SetInfo(bar ?? ModsInfo, InfoBarSeverity.Error, T("The launcher could not finish"), ErrorText(e)); } catch (Exception e2) { App.Log(e2); }
+            try
+            {
+                SetInfo(bar ?? (_step == SavesScreen ? SavesNote : ModsInfo), InfoBarSeverity.Error, T("The launcher could not finish"), ErrorText(e));
+                if (bar is null && _step == SavesScreen) FillSaves();
+            }
+            catch (Exception e2) { App.Log(e2); }
         }
     }
 

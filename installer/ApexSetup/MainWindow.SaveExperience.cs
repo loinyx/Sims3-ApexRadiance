@@ -40,7 +40,17 @@ public sealed partial class MainWindow
         use.Toggled += (_, _) => { if (use.IsOn != e.Off) return; e.Off = !use.IsOn; SaveExperiences.Set(save, e); FillSaves(); };
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
         var from = new MenuFlyoutSubItem { Text = T("Copy from another save"), Icon = MenuIcon("copy"), IsEnabled = others.Count > 0 };
-        foreach (var o in others) from.Items.Add(MenuItem(_savesNow?.Entries.FirstOrDefault(x => x.Look?.Save.Name == o) is { } en ? en.Name + " · " + o : o, () => { SaveExperiences.Renamed(o, save, copy: true); FillSaves(); }, "save"));
+        foreach (var o in others)
+        {
+            var text = _savesNow?.Entries.FirstOrDefault(x => x.Look?.Save.Name == o) is { } en ? en.Name + " · " + o : o;
+            from.Items.Add(MenuItem(text, () =>
+            {
+                var was = SaveExperiences.Of(save);
+                SaveExperiences.Renamed(o, save, copy: true);
+                FillSaves();
+                SavesSay(InfoBarSeverity.Success, T("Experience copied from {0}", text), "", T("Undo"), () => { SaveExperiences.Set(save, was); FillSaves(); });
+            }, "save"));
+        }
         menu.Items.Add(from);
         menu.Items.Add(new MenuFlyoutSeparator());
         var reset = MenuItem(T("Go back to the game's options"), () =>

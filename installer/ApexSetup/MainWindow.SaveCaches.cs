@@ -189,13 +189,18 @@ public sealed partial class MainWindow
     async Task ClearCaches(string docs, List<CacheFile> chosen)
     {
         if (chosen.Count == 0) return;
-        try
+        // (held with a window like the other Saves work: moving gigabytes to a backup folder on another drive takes a while)
+        Exception? failed = null;
+        var done = await SaveWork(T("Clear the game caches"), (say, _) =>
         {
-            var bytes = await ModWork(() => GameCaches.Clean(docs, chosen));
+            say(T("Moving the caches"), -1, false);
+            try { return Tuple.Create(GameCaches.Clean(docs, chosen)); }
+            catch (Exception e) { failed = e; return null; }
+        });
+        if (failed is not null) { App.Log(failed); SavesSay(InfoBarSeverity.Error, CacheCleanFailed(failed), ErrorText(failed)); }
+        else if (done is not null)
             SavesSay(InfoBarSeverity.Success, chosen.All(f => f.Group == CacheGroup.ErrorLogs) ? T("Old error logs cleared") : T("Caches cleared. The game rebuilds them when it starts."),
-                T("{0} moved aside until the game closes normally", SaveSize(bytes)), T("Undo"), () => Safe(PutCachesBackAsync(last: true)), stays: true);
-        }
-        catch (Exception e) { App.Log(e); SavesSay(InfoBarSeverity.Error, CacheCleanFailed(e), ErrorText(e)); }
+                T("{0} moved aside until the game closes normally", SaveSize(done.Item1)), T("Undo"), () => Safe(PutCachesBackAsync(last: true)), stays: true);
         FillSaves();
     }
 

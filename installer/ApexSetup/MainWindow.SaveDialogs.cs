@@ -19,6 +19,8 @@ public sealed partial class MainWindow
         var docs = Docs;
         var done = await SaveWork(T("Restoring the save"), (say, ct) =>
         {
+            // (an Undo left open while the restored save was played would throw that play away)
+            if (!undo && SaveInfo.Of(s).LastPlayed != s.LastPlayed) throw new SetupException("This save was played since it was restored, so it stays.");
             say(T("Copying the save and checking the copy"), -1, true);
             var now = SaveCopies.Restore(docs, s, to, ct);
             return Tuple.Create(now, SaveCopies.Timeline(docs, now).LastOrDefault(x => x.Note == SaveCopies.BeforeRestore));
@@ -199,7 +201,7 @@ public sealed partial class MainWindow
                     made += SaveContents.Export(name, [item], f.Path, ct).Count;
                 }
                 return new[] { made };
-            }) is not [var n]) return;
+            }, keepsDone: items.Count > 1) is not [var n]) return;
             SavesSay(InfoBarSeverity.Success, n == 1 ? T("1 picture saved") : T("{0} pictures saved", n), "", T("Open folder"), () => OpenFolder(f.Path));
         }
         catch (Exception e) { App.Log(e); SavesSay(InfoBarSeverity.Error, T("Nothing was changed"), ErrorText(e)); }

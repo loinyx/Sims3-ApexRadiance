@@ -24,6 +24,9 @@ public sealed partial class MainWindow
     SavesNow? _savesNow;
     // (on by default only what the game is known to make again; the rest takes something the player may miss)
     CleanParts _saveParts = CleanParts.Thumbnails;
+    // (all memories and the Sims' own pictures are chosen for one save only, and never for Clean several)
+    const CleanParts OneSaveOnly = CleanParts.Memories | CleanParts.Generated;
+    string? _oneSaveParts;                                // the save they were turned on for
     string? _savePick;                                    // the save on the right, by its Key
     Border? _saveDetail;                                  // the right side, and the two ways of choosing what is on it
     ListView? _saveList;
@@ -46,7 +49,8 @@ public sealed partial class MainWindow
     sealed record SaveRead(SaveContents Contents, CleanPlan Plan);
 
     // what was known shows at once; the folders are read off the window's thread and only a change is drawn
-    void FillSaves()
+    // retry: what could not be read is read again (when the screen is built, not at every refresh)
+    void FillSaves(bool retry = false)
     {
         if (_game is null)
         {
@@ -57,7 +61,7 @@ public sealed partial class MainWindow
             return;
         }
         // (what could not be read is tried again: a file held for a moment, the kept pictures' list)
-        foreach (var key in _saveReads.Where(r => r.Value.IsCompleted && (r.Value is Task<SaveRead?> { IsCompletedSuccessfully: true } t ? t.Result is null or { Plan.Gains.Count: 0 } : r.Value.IsFaulted)).Select(r => r.Key).ToList()) { _saveReads.Remove(key); _savesSig = ""; }
+        if (retry) foreach (var key in _saveReads.Where(r => r.Value.IsCompleted && (r.Value is Task<SaveRead?> { IsCompletedSuccessfully: true } t ? t.Result is null or { Plan.Gains.Count: 0 } : r.Value.IsFaulted)).Select(r => r.Key).ToList()) { _saveReads.Remove(key); _savesSig = ""; }
         var docs = Docs;
         if (_savesNow is { } last && last.Docs == docs) DrawSaves(last);
         else if (_savesNow is not null) { _savesNow = null; _savePick = null; _savesSig = ""; SavesHost.Children.Clear(); }
@@ -168,8 +172,15 @@ public sealed partial class MainWindow
 
     // read once for a save as it is; a save played or cleaned since is read again
     static string ReadKey(SaveLook l, string what) => $"{what}|{l.Save.Dir}|{l.Info.LastPlayed.Ticks}|{l.Info.Bytes}";
-    Task<R> OfSave<R>(SaveLook l, string what, Func<Task<R>> read) =>
-        _saveReads.TryGetValue(ReadKey(l, what), out var t) ? (Task<R>)t : (Task<R>)(_saveReads[ReadKey(l, what)] = read());
+    Task<R> OfSave<R>(SaveLook l, string what, Func<Task<R>> read)
+    {
+        var key = ReadKey(l, what);
+        if (_saveReads.TryGetValue(key, out var t)) return (Task<R>)t;
+        // (what was read of the save as it was before goes: a launcher open for weeks would keep every version)
+        var same = $"{what}|{l.Save.Dir}|";
+        foreach (var old in _saveReads.Keys.Where(k => k.StartsWith(same, StringComparison.OrdinalIgnoreCase)).ToList()) _saveReads.Remove(old);
+        return (Task<R>)(_saveReads[key] = read());
+    }
 
     // off the window's thread, two saves at a time; null when it can't be read
     async Task<R?> OffThread<R>(Func<R?> read)
@@ -383,6 +394,8 @@ public sealed partial class MainWindow
         {
             SaveKindOf.Here => SavePlace(e.Look!.Save, e.Look.Info),
             SaveKindOf.Stored => T("The game doesn't see this save until you put it back."),
+            // (only the game's .backup is left, as a crash while saving leaves it)
+            _ when e.Look is not null => T("Only the copy the game keeps of this save is left. Bring it back to play it again."),
             _ => T("This save left the game, but its backups are still here."),
         });
         sub.TextWrapping = TextWrapping.Wrap;
@@ -403,6 +416,12 @@ public sealed partial class MainWindow
         else if (e.Kind == SaveKindOf.Stored)
         {
             var back = MainButton(T("Put back in the game"), () => Safe(PutBack(e.Look!.Save)));
+            (back.Padding, back.Height, back.IsEnabled) = (new Thickness(16, 0, 16, 0), 44, SavesBlocked() is null);
+            acts.Children.Add(back);
+        }
+        else if (e.Look is not null)
+        {
+            var back = MainButton(T("Bring back"), () => Safe(BringBack(e.Name, (d, ct) => SaveCopies.Rescue(d, e.Look.Save, ct))));
             (back.Padding, back.Height, back.IsEnabled) = (new Thickness(16, 0, 16, 0), 44, SavesBlocked() is null);
             acts.Children.Add(back);
         }
@@ -502,7 +521,8 @@ public sealed partial class MainWindow
 
     void CleanPart(StackPanel host, SavesNow now, SaveLook l)
     {
-        var clean = Id(Button("", () => CleanSaves([l])), "SaveClean");
+        if (!l.Save.Dir.Equals(_oneSaveParts, StringComparison.OrdinalIgnoreCase)) _saveParts &= ~OneSaveOnly;
+        var clean = Id(Button("", () => CleanSaves([l], _saveParts)), "SaveClean");
         host.Children.Add(Section(T("Clean"), Dims(clean)));
         var note = PageSub("");
         (note.Margin, note.Visibility) = (new Thickness(0, Design.Space.X2, 0, 0), Visibility.Collapsed);
@@ -532,6 +552,7 @@ public sealed partial class MainWindow
                 if (sw.IsOn) _saveParts |= parts == CleanParts.Memories ? CleanParts.Memories | CleanParts.RepeatedMemories : parts;
                 // (the last picture of each can't go while its copies stay)
                 else _saveParts &= parts == CleanParts.RepeatedMemories ? ~(CleanParts.RepeatedMemories | CleanParts.Memories) : ~parts;
+                if (sw.IsOn && (parts & OneSaveOnly) != 0) _oneSaveParts = l.Save.Dir;
                 if (was != _saveParts) Say();
             };
             // (the pictures that stay are chosen where all of them would go)
@@ -637,9 +658,9 @@ public sealed partial class MainWindow
     sealed class CleanSay(Action<CleanProgress> say) : IProgress<CleanProgress> { public void Report(CleanProgress value) => say(value); }
 
     // one save after the other, each planned again from its files as they are now; one that fails leaves those before it clean
-    async Task CleanSaves(List<SaveLook> picked)
+    async Task CleanSaves(List<SaveLook> picked, CleanParts parts)
     {
-        var (docs, parts) = (Docs, _saveParts);
+        var docs = Docs;
         var todo = picked.Where(l => Known(l) is { } r && Gain(r, parts) > 0).ToList();
         if (todo.Count == 0) return;
         Exception? error = null;
@@ -714,7 +735,7 @@ public sealed partial class MainWindow
                 Saves.Backup(saves[i], docs);
             }
             return saves;
-        }) is null) return;
+        }, keepsDone: saves.Count > 1) is null) { FillSaves(); return; }
         FillSaves();
         SavesSay(InfoBarSeverity.Success, saves.Count == 1 ? T("Backup made") : T("{0} saves backed up", saves.Count), "", T("Open folder"), () => OpenFolder(Saves.BackupDir(docs)));
     }
@@ -783,8 +804,9 @@ public sealed partial class MainWindow
     }
 
     // Work off the window's thread behind a dialog that says how far it is (say: the words, its share or -1, and whether it
-    // can still be stopped). Null when it was stopped or failed: then Saves says so.
-    async Task<TR?> SaveWork<TR>(string title, Func<Action<string, double, bool>, CancellationToken, TR> work) where TR : class
+    // can still be stopped). Null when it was stopped or failed: then Saves says so. keepsDone: work done one item after the
+    // other, whose finished items stay when it is stopped.
+    async Task<TR?> SaveWork<TR>(string title, Func<Action<string, double, bool>, CancellationToken, TR> work, bool keepsDone = false) where TR : class
     {
         if (_busy || _savesBusy) { SavesSay(InfoBarSeverity.Informational, T("The launcher is applying changes")); return null; }
         var bar = new ProgressBar { IsIndeterminate = true, Maximum = 1 };
@@ -820,7 +842,7 @@ public sealed partial class MainWindow
         await Task.WhenAny(opened.Task, shown);
         d.Hide();
         await shown;
-        if (error is OperationCanceledException) SavesSay(InfoBarSeverity.Informational, T("Stopped"), T("Nothing was changed."));
+        if (error is OperationCanceledException) SavesSay(InfoBarSeverity.Informational, T("Stopped"), keepsDone ? T("What was done before you stopped stays.") : T("Nothing was changed."));
         else if (error is not null) { App.Log(error); SavesSay(InfoBarSeverity.Error, T("Something went wrong"), ErrorText(error)); }
         return result;
     }

@@ -248,7 +248,13 @@ public sealed partial class MainWindow
     async Task DeleteBackups(List<SavePoint> points)
     {
         var bin = points.All(p => SaveBackups.HasBin(p.Path));
-        if (!bin && !await Confirm(points.Count == 1 ? T("Delete this backup?") : T("Delete {0} backups?", points.Count), T("This drive has no Recycle Bin, so you can't bring them back."), T("Delete"), danger: true)) return;
+        // (several at once, a pinned or named one, or the game's copy of a save that left are asked about even with a bin)
+        var also = (points.Any(p => p.Kind == CopyKind.Game) ? " " + T("This includes the game's own copy of a save that is no longer in the game.") : "")
+            + (points.Any(p => p.Pinned || p.Label is not null) ? " " + T("This includes pinned or named backups.") : "");
+        if ((!bin || points.Count > 1 || also.Length > 0) && !await Confirm(
+                bin ? T("Move {0} to the Recycle Bin?", BackupCount(points.Count)) : points.Count == 1 ? T("Delete this backup?") : T("Delete {0} backups?", points.Count),
+                (bin ? T("You can restore from there until you empty the Recycle Bin.") : T("This drive has no Recycle Bin, so you can't bring them back.")) + also,
+                bin ? T("Move to the Recycle Bin") : T("Delete"), danger: true)) return;
         if (await SaveWork(T("Deleting backups"), (say, _) => { say(BackupCount(points.Count), -1, false); SaveBackups.Delete(points); return points; }) is not null)
             SavesSay(InfoBarSeverity.Success, bin ? points.Count == 1 ? T("Backup moved to the Recycle Bin") : T("{0} backups moved to the Recycle Bin", points.Count) : points.Count == 1 ? T("Backup deleted") : T("{0} backups deleted", points.Count));
         FillSaves();
@@ -303,7 +309,7 @@ public sealed partial class MainWindow
                 SaveBackups.Export(what[i].Point, to);
             }
             return what;
-        });
+        }, keepsDone: what.Count > 1);
         if (done is not null) SavesSay(InfoBarSeverity.Success, what.Count == 1 ? T("Backup exported") : T("{0} backups exported", what.Count), "", T("Open folder"), () => OpenFolder(folder));
     }
 
@@ -384,6 +390,7 @@ public sealed partial class MainWindow
 
     async Task CleanSeveral(SavesNow now)
     {
+        var parts = _saveParts & ~OneSaveOnly;
         var boxes = new List<(CheckBox Box, SaveLook Look)>();
         var rows = new StackPanel();
         var d = new ContentDialog { Tag = "sparkles", Title = T("Clean several saves"), CloseButtonText = T("Cancel"), DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot };
@@ -413,7 +420,7 @@ public sealed partial class MainWindow
             async Task Read()
             {
                 try { await CleanRead(l); } catch (Exception x) { App.Log(x); }
-                var gain = Known(l) is { } r ? Gain(r, _saveParts) : 0;
+                var gain = Known(l) is { } r ? Gain(r, parts) : 0;
                 size.Text = gain > 0 ? SaveSize(gain) : T("nothing to clean");
                 size.Foreground = Res(gain > 0 ? "ApexSuccessBrush" : "ApexMutedBrush");
                 (box.IsEnabled, box.IsChecked) = (gain > 0, gain > 0);
@@ -423,11 +430,11 @@ public sealed partial class MainWindow
         List<SaveLook> Picked() => boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Look).ToList();
         void Sum()
         {
-            var gain = Picked().Sum(l => Known(l) is { } r ? Gain(r, _saveParts) : 0);
+            var gain = Picked().Sum(l => Known(l) is { } r ? Gain(r, parts) : 0);
             d.PrimaryButtonText = gain > 0 ? T("Free up {0}", SaveSize(gain)) : T("Nothing to clean");
             d.IsPrimaryButtonEnabled = gain > 0 && SavesBlocked() is null;
         }
-        var what = CleanOptions.Where(o => (_saveParts & o.Parts) == o.Parts).Select(o => T(o.Name)).ToList();
+        var what = CleanOptions.Where(o => (parts & o.Parts) == o.Parts).Select(o => T(o.Name)).ToList();
         d.Content = new StackPanel
         {
             Width = Design.Dialogs.Small, Spacing = 16, Children =
@@ -438,7 +445,7 @@ public sealed partial class MainWindow
             },
         };
         Sum();
-        if (await ShowDialog(d) == ContentDialogResult.Primary) await CleanSaves(Picked());
+        if (await ShowDialog(d) == ContentDialogResult.Primary) await CleanSaves(Picked(), parts);
     }
 
     // ---------- the page of the automatic ones ----------
@@ -480,7 +487,7 @@ public sealed partial class MainWindow
         limit.SelectionChanged += (_, _) => ChangeBackups(x => x.LimitGb = (int)((ComboBoxItem)limit.SelectedItem).Tag);
         var all = Id(Button(T("See all"), () => SavesGo("all")), "SavesAll");
         var used = now.Points.Values.SelectMany(p => p).Where(SaveBackups.IsOwn).Sum(p => p.Stored);
-        page.Children.Add(Row("hard-drive", T("Space limit"), T("{0} used", SaveSize(used)), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { limit, all } }));
+        page.Children.Add(Row("hard-drive", T("Space limit"), T("{0} used. Past the limit, the oldest backups the launcher made by itself go first.", SaveSize(used)), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { limit, all } }));
 
         page.Children.Add(Section(T("Where and how")));
         var change = new Button { Content = T("Change"), MinHeight = 36, Padding = new Thickness(14, 0, 14, 0), IsEnabled = !DryRun };
@@ -677,13 +684,15 @@ public sealed partial class MainWindow
     }
 
     // Before the game starts, with what waits said: the backup being made, then the ones due. The player may go on without.
-    async Task BackupsBeforePlay()
+    // One that fails is said before the game starts (false: the player stays); one the player skipped is not.
+    async Task<bool> BackupsBeforePlay()
     {
-        if (DryRun) return;
+        if (DryRun) return true;
         var docs = Docs;
         var busy = _autoBackup is { IsCompleted: false };
-        try { if (!busy && (await Task.Run(() => SaveBackups.Due(docs, BackupMoment.Play))).Count == 0) return; }
-        catch (Exception e) { App.Log(e); return; }
+        Exception? failed = null;
+        try { if (!busy && (await Task.Run(() => SaveBackups.Due(docs, BackupMoment.Play))).Count == 0) return true; }
+        catch (Exception e) { App.Log(e); return await PlayWithout(e); }
         var bar = new ProgressBar { IsIndeterminate = true };
         var text = Body(T("Backing up…"));
         var d = new ContentDialog { Tag = "copy", Title = T("Backing up your saves"), Content = new StackPanel { Spacing = 16, Width = Design.Dialogs.Small, Children = { text, bar } }, CloseButtonText = T("Play without waiting"), XamlRoot = Content.XamlRoot };
@@ -697,20 +706,27 @@ public sealed partial class MainWindow
         // (Play without waiting: the copy ends at its next piece, and what is left is only tidying)
         var skip = new TaskCompletionSource();
         stop.Token.Register(() => skip.TrySetResult());
-        try { await Task.WhenAny(Work(), Skipped()); }
-        catch (Exception e) { App.Log(e); } // (the game starts either way)
+        await Task.WhenAny(Work(), Skipped());
         running = false;
         await Task.WhenAny(opened.Task, shown);
         d.Hide();
         try { await shown; } catch (Exception e) { App.Log(e); }
+        return failed is null || stop.IsCancellationRequested || await PlayWithout(failed);
+
+        Task<bool> PlayWithout(Exception e) => Confirm(T("The backup before playing failed"), ErrorText(e), T("Play anyway"), icon: "!triangle-alert");
 
         async Task Skipped() { await skip.Task; await Task.Delay(1500); }
         async Task Work()
         {
-            if (_autoBackup is { } t) await t;
-            if (stop.IsCancellationRequested) return;
-            var (made, error) = await Task.Run(() => SaveBackups.Run(docs, BackupMoment.Play, (s, i, n) => DispatcherQueue.TryEnqueue(() => { text.Text = s.Name; (bar.IsIndeterminate, bar.Maximum, bar.Value) = (n == 1, n, i); }), stop.Token));
-            if (made.Count > 0 || error is not null) _autoError = error is null ? null : ErrorText(error);
+            try
+            {
+                if (_autoBackup is { } t) await t;
+                if (stop.IsCancellationRequested) return;
+                var (made, error) = await Task.Run(() => SaveBackups.Run(docs, BackupMoment.Play, (s, i, n) => DispatcherQueue.TryEnqueue(() => { text.Text = s.Name; (bar.IsIndeterminate, bar.Maximum, bar.Value) = (n == 1, n, i); }), stop.Token));
+                if (made.Count > 0 || error is not null) _autoError = error is null ? null : ErrorText(error);
+                failed = error;
+            }
+            catch (Exception e) { App.Log(e); failed = e; }
         }
     }
 }
