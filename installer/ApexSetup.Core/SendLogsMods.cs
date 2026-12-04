@@ -52,13 +52,11 @@ public static class SendLogsMods
         return parts.Length > 1 && parts[0].Equals("Packages", StringComparison.OrdinalIgnoreCase) ? parts.Length - 1 : -1;
     }
 
-    public static string Text(IReadOnlyList<Package> packages, string bin, string disabledDir)
+    public static string Text(IReadOnlyList<Package> packages)
     {
         var sb = new StringBuilder("Mods (names, folders and sizes only; no mod file is included)\r\n");
-        bool Off(Package p) => p.Path.StartsWith(disabledDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-        var on = packages.Where(p => !Off(p)).ToList();
-        var loaded = on.Where(p => PackagesDepth(p.Rel) is >= 1 and <= MaxDepth).ToList();
-        sb.AppendLine(FormattableString.Invariant($"{on.Count} packages under Mods ({on.Sum(p => p.Size) >> 20} MB), {on.Count(p => p.Assembly is not null)} with scripts; {packages.Count - on.Count} switched off by Apex Launcher"));
+        var loaded = packages.Where(p => PackagesDepth(p.Rel) is >= 1 and <= MaxDepth).ToList();
+        sb.AppendLine(FormattableString.Invariant($"{packages.Count} packages under Mods ({packages.Sum(p => p.Size) >> 20} MB), {packages.Count(p => p.Assembly is not null)} with scripts; {loaded.Count} in Packages where Resource.cfg loads them"));
         sb.AppendLine();
 
         var issues = 0;
@@ -75,12 +73,11 @@ public static class SendLogsMods
             }
             sb.AppendLine();
         }
-        // (switched-off copies are left out: the game does not read them)
         Section("SAME SCRIPT MOD TWICE (one script assembly in two packages: the game loads both, or an old copy wins):",
             loaded.Where(p => p.Assembly is not null && !ModKinds.GameAssemblies.Contains(p.Assembly)).GroupBy(p => p.Assembly!, StringComparer.OrdinalIgnoreCase));
         Section("SAME FILE TWICE (byte-identical copies):", IdenticalGroups(loaded));
         Section("SAME FILE NAME IN TWO FOLDERS:", loaded.GroupBy(p => Path.GetFileName(p.Rel), StringComparer.OrdinalIgnoreCase));
-        var deep = on.Where(p => PackagesDepth(p.Rel) > MaxDepth).ToList();
+        var deep = packages.Where(p => PackagesDepth(p.Rel) > MaxDepth).ToList();
         if (deep.Count > 0)
         {
             issues++;
@@ -90,12 +87,9 @@ public static class SendLogsMods
         }
         if (issues == 0) sb.AppendLine("No duplicate packages found.\r\n");
 
-        sb.AppendLine("Game\\Bin add-ons:");
-        foreach (var f in BinAddOns(bin)) sb.AppendLine("  " + f);
-        sb.AppendLine();
         sb.AppendLine("All packages (folder under Mods, size, script assembly):");
         foreach (var p in packages)
-            sb.AppendLine(FormattableString.Invariant($"  {p.Rel} ({p.Size / 1024} KB)") + (p.Assembly is { } a ? ", script " + a : "") + (Off(p) ? ", switched off" : ""));
+            sb.AppendLine(FormattableString.Invariant($"  {p.Rel} ({p.Size / 1024} KB)") + (p.Assembly is { } a ? ", script " + a : ""));
         return sb.ToString();
     }
 
@@ -111,35 +105,14 @@ public static class SendLogsMods
         return packages.Where(p => pairs.ContainsKey(p.Path)).GroupBy(p => rel[First(p.Path)], StringComparer.OrdinalIgnoreCase);
     }
 
-    // the .asi and .dll files next to the game, with their size and file version
-    static IEnumerable<string> BinAddOns(string bin)
-    {
-        if (!Directory.Exists(bin)) yield break;
-        List<string> files;
-        try { files = Directory.EnumerateFiles(bin).Where(f => f.EndsWith(".asi", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { yield break; }
-        foreach (var f in files)
-        {
-            string line;
-            try
-            {
-                var info = new FileInfo(f);
-                var v = FileVersionInfo.GetVersionInfo(f).FileVersion;
-                line = FormattableString.Invariant($"{info.Name} ({info.Length / 1024} KB, {info.LastWriteTime:yyyy-MM-dd}{(string.IsNullOrWhiteSpace(v) ? "" : ", version " + v.Trim())})");
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
-            yield return line;
-        }
-    }
-
     // the list as a text file in dir, for Send logs to pick up like the other logs; null when it cannot be written
-    public static string? Write(string dir, string docs, string bin)
+    public static string? Write(string dir, string docs)
     {
         try
         {
             Directory.CreateDirectory(dir);
             var path = Path.Combine(dir, "mods-inventory.txt");
-            File.WriteAllText(path, Text(List(docs), bin, Mods.Disabled(docs)));
+            File.WriteAllText(path, Text(List(docs)));
             return path;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); return null; }

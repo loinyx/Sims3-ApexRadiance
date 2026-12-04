@@ -42,7 +42,7 @@ static class SendLogsTests
             Put(Path.Combine("1", "2", "3", "4", "5", "Deep.package"), "deep");
             var list = SendLogsMods.List(docs);
             check(list.Count == 4 && list.All(p => p.Assembly is null), "mods inventory: every package under Mods, no script in plain bytes: " + list.Count);
-            var text = SendLogsMods.Text(list, Path.Combine(dir, "Bin"), Path.Combine(dir, "Off"));
+            var text = SendLogsMods.Text(list);
             var twice = text.IndexOf("SAME FILE TWICE", StringComparison.Ordinal);
             var a = Path.Combine("Packages", "A", "ld_MonoPatcher.package");
             var b = Path.Combine("Packages", "B", "C", "ld_MonoPatcher.package");
@@ -58,12 +58,12 @@ static class SendLogsTests
                 P(Path.Combine("Packages", "z", "c.package"), "Sims3GameplaySystems"),
                 P(Path.Combine("Packages", "z", "d.package"), "Sims3GameplaySystems"),
             };
-            var st = SendLogsMods.Text(scripts, Path.Combine(dir, "Bin"), Path.Combine(dir, "Off"));
+            var st = SendLogsMods.Text(scripts);
             check(st.Contains("SAME SCRIPT MOD TWICE") && st.Contains("  MonoPatcher" + Environment.NewLine) && !st.Contains("  Sims3GameplaySystems" + Environment.NewLine),
                 "mods inventory: one script assembly in two packages is flagged (the game's own assemblies, which core mods replace, are not): " + st);
-            check(SendLogsMods.Text([scripts[0]], Path.Combine(dir, "Bin"), Path.Combine(dir, "Off")).Contains("No duplicate packages found."),
+            check(SendLogsMods.Text([scripts[0]]).Contains("No duplicate packages found."),
                 "mods inventory: nothing to report says so");
-            var path = SendLogsMods.Write(Path.Combine(dir, "Data"), docs, Path.Combine(dir, "Bin"));
+            var path = SendLogsMods.Write(Path.Combine(dir, "Data"), docs);
             var items = SendLogs.Collect(Path.Combine(dir, "Bin"), docs, Path.Combine(dir, "launcher.log"), null, path);
             check(items.Any(i => i.Name == "mods/mods-inventory.txt"), "mods inventory: the list goes into the report under mods/");
         }
