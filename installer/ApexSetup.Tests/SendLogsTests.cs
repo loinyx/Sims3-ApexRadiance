@@ -64,8 +64,13 @@ static class SendLogsTests
             check(SendLogsMods.Text([scripts[0]]).Contains("No duplicate packages found."),
                 "mods inventory: nothing to report says so");
             var path = SendLogsMods.Write(Path.Combine(dir, "Data"), docs);
+            Directory.CreateDirectory(Path.Combine(dir, "logs"));
+            File.WriteAllText(Path.Combine(dir, "logs", "merge-20261204-120000-000.log"), "moved");
+            File.WriteAllText(Path.Combine(docs, "Mods", "Resource.cfg"), "Priority 500");
             var items = SendLogs.Collect(Path.Combine(dir, "Bin"), docs, Path.Combine(dir, "launcher.log"), null, path);
             check(items.Any(i => i.Name == "mods/mods-inventory.txt"), "mods inventory: the list goes into the report under mods/");
+            check(items.Any(i => i.Name == "launcher/logs/merge-20261204-120000-000.log") && items.Any(i => i.Name == "mods/Resource.cfg"),
+                "send logs: the launcher's merge logs and Resource.cfg go into the report: " + string.Join(", ", items.Select(i => i.Name)));
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }

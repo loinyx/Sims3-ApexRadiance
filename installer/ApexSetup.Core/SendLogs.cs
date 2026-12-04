@@ -22,10 +22,10 @@ public static class SendLogs
             try { var f = new FileInfo(path); if (f.Exists) found.Add(new Item(f.FullName, label + "/" + f.Name, f.Length, f.LastWriteTime)); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
-        void Newest(string dir, string label, int count)
+        void Newest(string dir, string label, int count, string pattern = "*.txt")
         {
             if (!Directory.Exists(dir)) return;
-            try { foreach (var f in new DirectoryInfo(dir).EnumerateFiles("*.txt").OrderByDescending(f => f.LastWriteTime).Take(count)) Add(f.FullName, label); }
+            try { foreach (var f in new DirectoryInfo(dir).EnumerateFiles(pattern).OrderByDescending(f => f.LastWriteTime).Take(count)) Add(f.FullName, label); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         void Glob(string dir, string label, params string[] patterns)
@@ -57,6 +57,12 @@ public static class SendLogs
         Glob(Path.Combine(docs, "S3SS"), "s3ss", "*.txt", "*.toml");
         Add(launcherLog, "launcher");
         Add(Path.ChangeExtension(launcherLog, ".1.log"), "launcher");
+        Add(Path.ChangeExtension(launcherLog, ".2.log"), "launcher");
+        // what the launcher moved: merge, split, take-out and put-back logs, the mod hunt, and the folders the game reads
+        var data = Path.GetDirectoryName(launcherLog) ?? "";
+        Newest(Path.Combine(data, "logs"), "launcher/logs", 10, "*.log");
+        Add(Path.Combine(data, "hunt.txt"), "launcher");
+        Add(Path.Combine(docs, "Mods", "Resource.cfg"), "mods");
         if (windowsEvents is not null) Add(windowsEvents, "windows");
         if (modsInventory is not null) Add(modsInventory, "mods");
         return found.GroupBy(i => i.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).OrderByDescending(i => i.Written).ToList();
