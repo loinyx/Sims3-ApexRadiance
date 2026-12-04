@@ -56,6 +56,7 @@ struct Texture
     std::string error;       // why this texture cannot be made here ("" = it can)
     uint32_t w = 1, h = 1, levels = 1;
     D3DFORMAT format = D3DFMT_A8R8G8B8;
+    uint8_t channels = 4;    // R8: 1, RG8: 2 (made as XRGB8, as ReShade on D3D9: the others read 0, alpha 1)
     int32_t semReg = -1;     // register of <SEMANTIC>_PIXEL_SIZE
     uint64_t bytes = 0;      // GPU memory
 };
@@ -81,6 +82,10 @@ struct Technique
     std::string reason;      // why it cannot run here ("" = it can)
     bool needsDepth = false; // samples the DEPTH texture
     bool hidden = false;     // annotation hidden = true
+    // annotation enabled = true: ReShade runs it whatever the preset lists (a helper another technique of the file reads,
+    // or a note shown for a while); timeout = for that many ms after it starts (0: always)
+    bool enabledAlways = false;
+    float timeoutMs = 0;
 };
 // A preprocessor definition the effect tests (#ifdef / #ifndef), as ReShade lists them for its "Preprocessor
 // definitions": value = as compiled, def = the .fx's own (#define after #ifndef), lo..hi = the integers its #if / #elif
@@ -153,6 +158,11 @@ struct SourceState
     float wheel = 0;             // the frame's wheel notches
     bool overlayOpen = false;
     std::vector<float> wheelValue; // per uniform: mousewheel's value (NaN: not started)
+    // this frame's values, given again to the effect's other techniques of the same frame (ReShade updates the sources once
+    // a frame per effect, before its techniques): 4 per uniform, and which uniforms have one
+    uint32_t cachedFrame = 0;
+    std::vector<float> cache;
+    std::vector<uint8_t> cacheSet;
 };
 void UpdateSources(const Effect& fx, std::vector<float>& regs, SourceState& st);
 
