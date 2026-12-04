@@ -1580,6 +1580,7 @@ public static partial class Strings
         ["Update with the mods that are on now"] = "用目前已開啟的模組更新",
         ["Save the mods that are on as a profile"] = "將已開啟的模組儲存為設定檔",
         ["Finish finding the problem mod first."] = "請先完成尋找問題模組。",
+        ["Another version of {0} is already on in {1}. Turn that one off first."] = "{0} 的另一個版本已在 {1} 中開啟。請先關閉那個。",
         ["Switching a profile only turns mods on and off. No file is deleted."] = "切換設定檔只會開啟和關閉模組，不會刪除任何檔案。",
         ["Mods added after a profile was saved stay as they are."] = "設定檔儲存之後加入的模組保持原樣。",
         ["Profile name"] = "設定檔名稱",

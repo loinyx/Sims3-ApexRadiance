@@ -1610,6 +1610,7 @@ public static partial class Strings
         ["Update with the mods that are on now"] = "Actualizar con los mods activados ahora",
         ["Save the mods that are on as a profile"] = "Guardar los mods activados como perfil",
         ["Finish finding the problem mod first."] = "Primero termina de encontrar el mod problemático.",
+        ["Another version of {0} is already on in {1}. Turn that one off first."] = "Otra versión de {0} ya está activada en {1}. Desactiva esa primero.",
         ["Switching a profile only turns mods on and off. No file is deleted."] = "Cambiar de perfil solo activa y desactiva mods. No se elimina ningún archivo.",
         ["Mods added after a profile was saved stay as they are."] = "Los mods añadidos después de guardar un perfil se quedan como están.",
         ["Profile name"] = "Nombre del perfil",

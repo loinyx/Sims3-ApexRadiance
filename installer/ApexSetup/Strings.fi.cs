@@ -1602,6 +1602,7 @@ public static partial class Strings
         ["Update with the mods that are on now"] = "Päivitä nyt päällä olevilla modeilla",
         ["Save the mods that are on as a profile"] = "Tallenna päällä olevat modit profiiliksi",
         ["Finish finding the problem mod first."] = "Etsi ensin ongelmamodi loppuun.",
+        ["Another version of {0} is already on in {1}. Turn that one off first."] = "Toinen versio modista {0} on jo päällä kansiossa {1}. Kytke se ensin pois.",
         ["Switching a profile only turns mods on and off. No file is deleted."] = "Profiilin vaihtaminen vain laittaa modeja päälle ja pois. Mitään tiedostoa ei poisteta.",
         ["Mods added after a profile was saved stay as they are."] = "Profiilin tallennuksen jälkeen lisätyt modit pysyvät ennallaan.",
         ["Profile name"] = "Profiilin nimi",

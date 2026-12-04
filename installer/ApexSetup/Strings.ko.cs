@@ -1602,6 +1602,7 @@ public static partial class Strings
         ["Update with the mods that are on now"] = "지금 켜진 모드로 업데이트",
         ["Save the mods that are on as a profile"] = "켜진 모드를 프로필로 저장",
         ["Finish finding the problem mod first."] = "먼저 문제 모드 찾기를 끝내세요.",
+        ["Another version of {0} is already on in {1}. Turn that one off first."] = "{0}의 다른 버전이 이미 {1}에서 켜져 있습니다. 먼저 그것을 끄세요.",
         ["Switching a profile only turns mods on and off. No file is deleted."] = "프로필을 바꾸면 모드만 켜고 꺼요. 삭제되는 파일은 없어요.",
         ["Mods added after a profile was saved stay as they are."] = "프로필을 저장한 뒤에 추가한 모드는 그대로 둬요.",
         ["Profile name"] = "프로필 이름",

@@ -1614,6 +1614,7 @@ public static partial class Strings
         ["Update with the mods that are on now"] = "Frissítés a most bekapcsolt modokkal",
         ["Save the mods that are on as a profile"] = "A bekapcsolt modok mentése profilként",
         ["Finish finding the problem mod first."] = "Előbb fejezd be a problémás mod keresését.",
+        ["Another version of {0} is already on in {1}. Turn that one off first."] = "A(z) {0} egy másik verziója már be van kapcsolva itt: {1}. Előbb azt kapcsold ki.",
         ["Switching a profile only turns mods on and off. No file is deleted."] = "A profilváltás csak be- és kikapcsol modokat. Egyetlen fájl sem törlődik.",
         ["Mods added after a profile was saved stay as they are."] = "A profil mentése után hozzáadott modok változatlanok maradnak.",
         ["Profile name"] = "Profil neve",

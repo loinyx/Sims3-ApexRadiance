@@ -100,23 +100,39 @@ public static class Mods
         Engine.CheckWritable(); // (dry run, or the game running: the game holds its packages open)
         if (m.Enabled == on) return m.Path;
         var under = Path.GetRelativePath("Mods", m.Rel);
-        var target = Free(Path.Combine(on ? Path.Combine(docs, "Mods") : Disabled(docs), under));
+        if (on && TurnOn(m.Path, Path.Combine(docs, "Mods", under)) is { } to) return to;
+        if (on) throw new SetupException("Another version of {0} is already on in {1}. Turn that one off first.", m.Name, Path.GetDirectoryName(m.Rel) ?? "Mods");
+        var target = Free(Path.Combine(Disabled(docs), under));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         Fs.Retry(() => File.Move(m.Path, target)); // (an antivirus or OneDrive scan holds a file a moment)
         return target;
     }
 
-    // every switched-off mod back in its place (the uninstall leaves no mod hidden in the launcher's folder)
+    // A turned-off mod back at its place, never renamed past a file the player put there since (both would load): the
+    // same bytes there and this copy goes; another version there and it stays off (null).
+    internal static string? TurnOn(string from, string to)
+    {
+        if (File.Exists(to))
+        {
+            if (!Same(from, to)) return null;
+            Fs.Retry(() => File.Delete(from));
+            return to;
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        Fs.Retry(() => File.Move(from, to));
+        return to;
+    }
+
+    internal static bool Same(string a, string b) => new FileInfo(a).Length == new FileInfo(b).Length && SaveCopies.Sha(a) == SaveCopies.Sha(b);
+
+    // every switched-off mod back in its place (the uninstall leaves no mod hidden in the launcher's folder); one whose place
+    // holds another version since stays in Backups, so the uninstall never brings an old build back beside the new one
     public static int EnableAll(Game g, string docs)
     {
         var n = 0;
         foreach (var m in List(g, docs, kinds: false).Where(m => !m.Enabled))
-        {
-            var target = Free(Path.Combine(docs, m.Rel));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            Fs.Retry(() => File.Move(m.Path, target));
-            n++;
-        }
+            if (TurnOn(m.Path, Path.Combine(docs, m.Rel)) is not null) n++;
+            else Engine.Log(new SetupException("{0} stays off: another version is on at its place.", m.Rel));
         try { Fs.DeleteClear(Disabled(docs), () => !Directory.EnumerateFiles(Disabled(docs), "*", SearchOption.AllDirectories).Any()); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return n;

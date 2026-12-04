@@ -1543,8 +1543,13 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
         Check(refused == 2 && File.Exists(hair), "a locked mod, or any mod while the game runs, is not moved");
         Mods.SetEnabled(Mods.List(lg, ldocs).Single(m => m.Name == "script.package"), false, ldocs);
         File.WriteAllText(script, "a copy the player put back"); // (the same name back by hand)
-        Check(Mods.EnableAll(lg, ldocs) == 1 && File.Exists(Path.Combine(Path.GetDirectoryName(script)!, "script (2).package"))
-            && !Directory.Exists(Mods.Disabled(ldocs)), "every switched-off mod goes back; a name taken meanwhile gets (2)");
+        var offScript = Mods.List(lg, ldocs).Single(m => m.Name == "script.package" && !m.Enabled);
+        var onRefused = false;
+        try { Mods.SetEnabled(offScript, true, ldocs); } catch (SetupException) { onRefused = true; }
+        Check(onRefused && Mods.EnableAll(lg, ldocs) == 0 && File.ReadAllText(script) == "a copy the player put back" && File.Exists(offScript.Path)
+            && !File.Exists(Path.Combine(Path.GetDirectoryName(script)!, "script (2).package")), "a switched-off mod whose place holds another version stays off: never beside it as (2)");
+        File.Copy(offScript.Path, script, true); // (the same bytes back by hand: the switched-off copy just goes)
+        Check(Mods.EnableAll(lg, ldocs) == 1 && File.Exists(script) && !File.Exists(offScript.Path) && !Directory.Exists(Mods.Disabled(ldocs)), "every switched-off mod goes back; an identical copy in its place is not loaded twice");
 
         // the mod checks' place: a finding marks its files, a check that throws does not stop the others
         ModChecks.All.Add(new FakeModCheck(false));

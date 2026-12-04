@@ -923,8 +923,9 @@ static class ModMergeTests
             File.WriteAllText(Path.Combine(mods, P("k3")), "newer");
             var told2 = ModMerge.Orphans(docs).Single();
             check(told2.Files.Count == 2 && ModMerge.PutBack(docs, told2) == 2 && File.ReadAllText(Path.Combine(mods, P("k3"))) == "newer" && File.Exists(Path.Combine(mods, P("k4")))
-                && Files(Path.Combine(mods, "Packages"), "k3*.package").Any(f => File.ReadAllBytes(f).AsSpan().SequenceEqual(own)) && ModMerge.Orphans(docs).Count == 0 && NoStore(),
-                "merge: the mods of a merge that is gone go back, beside a newer file of the same name");
+                && Files(Path.Combine(mods, "Packages"), "k3*.package").Length == 1 && Files(Path.Combine(Mods.Disabled(docs), "Packages"), "k3*.package").Any(f => File.ReadAllBytes(f).AsSpan().SequenceEqual(own))
+                && ModMerge.Orphans(docs).Count == 0 && NoStore(),
+                "merge: the mods of a merge that is gone go back; one whose place holds a newer file goes back turned off, never beside it");
             // a merge of an older launcher that kept one copy of what two mods hold differently: told, with the mod that lost it
             var older1 = ModMerge.Run(ModMerge.Plan(docs, [M(P("k5")), M(P("k4"))], "Lossy", "Packages", false), null, default).Merged;
             var store1 = Path.Combine(ModMerge.Folder(docs), "Lossy");

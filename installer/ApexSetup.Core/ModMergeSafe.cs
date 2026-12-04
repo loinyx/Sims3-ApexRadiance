@@ -294,8 +294,13 @@ public static partial class ModMerge
                 var rel = orig is not null ? UnderMods(orig.Rel) : Path.GetRelativePath(o.Dir, from) is var r && Path.GetDirectoryName(r) is "" ? Path.Combine("Packages", r) : r;
                 var to = Path.Combine(docs, "Mods", rel);
                 Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-                if (File.Exists(to) && Sha(to) == Sha(from)) Fs.Retry(() => File.Delete(from)); // (an identical copy is already in place)
-                else { to = Mods.Free(to, Path.Combine(Mods.Disabled(docs), Path.GetDirectoryName(rel) ?? "")); Fs.Retry(() => File.Move(from, to)); }
+                // (the same bytes already in place: this copy goes; another version there: this one goes back turned off, never beside it)
+                if (Mods.TurnOn(from, to) is null)
+                {
+                    to = Mods.Free(Path.Combine(Mods.Disabled(docs), rel), Path.GetDirectoryName(to));
+                    Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                    Fs.Retry(() => File.Move(from, to));
+                }
                 log.WriteLine($"put back {rel} as {Path.GetRelativePath(docs, to)}");
                 n++;
                 if (orig?.Note is { } note && ModNotes.Get(Path.Combine("Mods", rel)) is null) ModNotes.Put(Path.Combine("Mods", rel), note);

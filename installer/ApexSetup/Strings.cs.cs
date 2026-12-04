@@ -1605,6 +1605,7 @@ public static partial class Strings
         ["Update with the mods that are on now"] = "Aktualizovat podle právě zapnutých modů",
         ["Save the mods that are on as a profile"] = "Uložit zapnuté mody jako profil",
         ["Finish finding the problem mod first."] = "Nejdřív dokončete hledání problémového modu.",
+        ["Another version of {0} is already on in {1}. Turn that one off first."] = "Jiná verze {0} je už zapnutá v {1}. Nejdřív vypněte tu.",
         ["Switching a profile only turns mods on and off. No file is deleted."] = "Přepnutí profilu jen zapne a vypne mody. Žádný soubor se neodstraní.",
         ["Mods added after a profile was saved stay as they are."] = "Mody přidané po uložení profilu zůstanou beze změny.",
         ["Profile name"] = "Název profilu",

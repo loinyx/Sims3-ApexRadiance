@@ -1600,6 +1600,7 @@ public static partial class Strings
         ["Update with the mods that are on now"] = "Обновить по включённым сейчас модам",
         ["Save the mods that are on as a profile"] = "Сохранить включённые моды как профиль",
         ["Finish finding the problem mod first."] = "Сначала завершите поиск проблемного мода.",
+        ["Another version of {0} is already on in {1}. Turn that one off first."] = "Другая версия {0} уже включена в {1}. Сначала выключите её.",
         ["Switching a profile only turns mods on and off. No file is deleted."] = "Переключение профиля только включает и выключает моды. Файлы не удаляются.",
         ["Mods added after a profile was saved stay as they are."] = "Моды, добавленные после сохранения профиля, остаются как есть.",
         ["Profile name"] = "Название профиля",

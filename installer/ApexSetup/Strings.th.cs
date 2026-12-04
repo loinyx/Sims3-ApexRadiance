@@ -1580,6 +1580,7 @@ public static partial class Strings
         ["Update with the mods that are on now"] = "อัปเดตด้วยม็อดที่เปิดอยู่ตอนนี้",
         ["Save the mods that are on as a profile"] = "บันทึกม็อดที่เปิดอยู่เป็นโปรไฟล์",
         ["Finish finding the problem mod first."] = "หาม็อดที่มีปัญหาให้เสร็จก่อน",
+        ["Another version of {0} is already on in {1}. Turn that one off first."] = "มี {0} เวอร์ชันอื่นเปิดอยู่แล้วใน {1} ปิดอันนั้นก่อน",
         ["Switching a profile only turns mods on and off. No file is deleted."] = "การสลับโปรไฟล์แค่เปิดและปิดม็อด ไม่มีไฟล์ถูกลบ",
         ["Mods added after a profile was saved stay as they are."] = "ม็อดที่เพิ่มหลังบันทึกโปรไฟล์จะคงไว้ตามเดิม",
         ["Profile name"] = "ชื่อโปรไฟล์",

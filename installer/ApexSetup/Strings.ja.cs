@@ -1604,6 +1604,7 @@ public static partial class Strings
         ["Update with the mods that are on now"] = "現在オンの Mod で更新",
         ["Save the mods that are on as a profile"] = "オンの Mod をプロファイルとして保存",
         ["Finish finding the problem mod first."] = "先に問題のある Mod の検索を終えてください。",
+        ["Another version of {0} is already on in {1}. Turn that one off first."] = "{0} の別のバージョンが {1} ですでにオンです。先にそちらをオフにしてください。",
         ["Switching a profile only turns mods on and off. No file is deleted."] = "プロファイルの切り替えでは Mod のオン・オフが変わるだけです。ファイルは削除されません。",
         ["Mods added after a profile was saved stay as they are."] = "プロファイルの保存後に追加された Mod は、そのままです。",
         ["Profile name"] = "プロファイル名",

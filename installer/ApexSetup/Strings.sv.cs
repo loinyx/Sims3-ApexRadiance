@@ -1610,6 +1610,7 @@ public static partial class Strings
         ["Update with the mods that are on now"] = "Uppdatera med moddarna som är på nu",
         ["Save the mods that are on as a profile"] = "Spara moddarna som är på som en profil",
         ["Finish finding the problem mod first."] = "Slutför först sökningen efter problemmodden.",
+        ["Another version of {0} is already on in {1}. Turn that one off first."] = "En annan version av {0} är redan på i {1}. Stäng av den först.",
         ["Switching a profile only turns mods on and off. No file is deleted."] = "Att byta profil slår bara moddar på och av. Ingen fil tas bort.",
         ["Mods added after a profile was saved stay as they are."] = "Moddar som lagts till efter att en profil sparades förblir som de är.",
         ["Profile name"] = "Profilnamn",

@@ -1613,6 +1613,7 @@ public static partial class Strings
         ["Update with the mods that are on now"] = "Ενημέρωση με τα mods που είναι ενεργά τώρα",
         ["Save the mods that are on as a profile"] = "Αποθήκευση των ενεργών mods ως προφίλ",
         ["Finish finding the problem mod first."] = "Πρώτα ολοκλήρωσε την εύρεση του προβληματικού mod.",
+        ["Another version of {0} is already on in {1}. Turn that one off first."] = "Μια άλλη έκδοση του {0} είναι ήδη ενεργή στο {1}. Απενεργοποίησέ την πρώτα.",
         ["Switching a profile only turns mods on and off. No file is deleted."] = "Η αλλαγή προφίλ μόνο ενεργοποιεί και απενεργοποιεί mods. Κανένα αρχείο δεν διαγράφεται.",
         ["Mods added after a profile was saved stay as they are."] = "Τα mods που προστέθηκαν αφού αποθηκεύτηκε ένα προφίλ μένουν όπως είναι.",
         ["Profile name"] = "Όνομα προφίλ",
