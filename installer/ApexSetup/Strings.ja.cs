@@ -2273,7 +2273,7 @@ public static partial class Strings
         ["Not sure"] = "わからない",
         ["One quick check before sending"] = "送信前にひとつ確認",
         ["Open GitHub issue"] = "GitHub の Issue を開く",
-        ["Optional. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "任意。例：天井のランプをつけるとキッチンが暗くなる",
+        ["Describe what happened. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "何が起きたかを書いてください。例：天井のランプをつけるとキッチンが暗くなる",
         ["Packing the logs and captures"] = "ログとキャプチャをまとめています",
         ["Opening the report on GitHub"] = "GitHub にレポートを作成しています",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "{0} 個のコピーは使用中だったため、元のフォルダーに残りました。削除してかまいません。",

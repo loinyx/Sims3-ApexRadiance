@@ -2271,7 +2271,7 @@ public static partial class Strings
         ["Not sure"] = "잘 모르겠음",
         ["One quick check before sending"] = "보내기 전에 간단히 확인해요",
         ["Open GitHub issue"] = "GitHub 이슈 열기",
-        ["Optional. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "선택 사항. 예: 천장 램프를 켜면 부엌이 어두워져요",
+        ["Describe what happened. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "무슨 일이 있었는지 적어 주세요. 예: 천장 램프를 켜면 부엌이 어두워져요",
         ["Packing the logs and captures"] = "로그와 캡처를 묶는 중",
         ["Opening the report on GitHub"] = "GitHub에 보고서를 여는 중",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "사용 중이던 복사본 {0}개가 이전 폴더에 남았습니다. 삭제해도 됩니다.",

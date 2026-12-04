@@ -2271,7 +2271,7 @@ public static partial class Strings
         ["Not sure"] = "En ole varma",
         ["One quick check before sending"] = "Yksi nopea tarkistus ennen lähettämistä",
         ["Open GitHub issue"] = "Avaa GitHub-issue",
-        ["Optional. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "Valinnainen. Esimerkiksi: keittiö pimenee, kun sytytän kattovalaisimen",
+        ["Describe what happened. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "Kerro, mitä tapahtui. Esimerkiksi: keittiö pimenee, kun sytytän kattovalaisimen",
         ["Packing the logs and captures"] = "Pakataan lokeja ja tallenteita",
         ["Opening the report on GitHub"] = "Luodaan raporttia GitHubiin",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "{0} kopiota jäi vanhaan kansioon, koska ne olivat käytössä. Voit poistaa ne.",

@@ -2279,7 +2279,7 @@ public static partial class Strings
         ["Not sure"] = "Osäker",
         ["One quick check before sending"] = "En snabb kontroll innan du skickar",
         ["Open GitHub issue"] = "Öppna GitHub-ärende",
-        ["Optional. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "Valfritt. Till exempel: köket blir mörkt när jag tänder taklampan",
+        ["Describe what happened. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "Beskriv vad som hände. Till exempel: köket blir mörkt när jag tänder taklampan",
         ["Packing the logs and captures"] = "Packar loggar och inspelningar",
         ["Opening the report on GitHub"] = "Skapar rapporten på GitHub",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "{0} kopior blev kvar i den gamla mappen eftersom de användes. Du kan ta bort dem.",

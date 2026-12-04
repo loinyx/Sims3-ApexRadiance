@@ -2274,7 +2274,7 @@ public static partial class Strings
         ["Not sure"] = "Nevím",
         ["One quick check before sending"] = "Ještě jedna rychlá kontrola před odesláním",
         ["Open GitHub issue"] = "Otevřít issue na GitHubu",
-        ["Optional. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "Nepovinné. Například: kuchyně ztmavne, když zapnu stropní lampu",
+        ["Describe what happened. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "Popište, co se stalo. Například: kuchyně ztmavne, když zapnu stropní lampu",
         ["Packing the logs and captures"] = "Balení logů a záznamů",
         ["Opening the report on GitHub"] = "Otevírání hlášení na GitHubu",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "Kopie ({0}) zůstaly ve staré složce, protože se používaly. Můžete je smazat.",

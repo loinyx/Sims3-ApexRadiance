@@ -2296,7 +2296,7 @@ public static partial class Strings
         ["Not sure"] = "Não tenho certeza",
         ["One quick check before sending"] = "Uma verificação rápida antes de enviar",
         ["Open GitHub issue"] = "Abrir issue no GitHub",
-        ["Optional. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "Opcional. Por exemplo: a cozinha fica escura quando ligo a luminária de teto",
+        ["Describe what happened. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "Descreva o que aconteceu. Por exemplo: a cozinha fica escura quando ligo a luminária de teto",
         ["Packing the logs and captures"] = "Empacotando os logs e as capturas",
         ["Opening the report on GitHub"] = "Abrindo o relatório no GitHub",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "{0} cópias ficaram na pasta antiga porque estavam em uso. Você pode apagá-las.",

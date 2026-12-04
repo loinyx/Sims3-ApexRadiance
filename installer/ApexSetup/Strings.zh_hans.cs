@@ -2268,7 +2268,7 @@ public static partial class Strings
         ["Not sure"] = "不确定",
         ["One quick check before sending"] = "发送前快速确认一下",
         ["Open GitHub issue"] = "打开 GitHub Issue",
-        ["Optional. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "可选。例如：打开吊灯时厨房变暗",
+        ["Describe what happened. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "请描述发生了什么。例如：打开吊灯时厨房变暗",
         ["Packing the logs and captures"] = "正在打包日志和捕获",
         ["Opening the report on GitHub"] = "正在 GitHub 上创建报告",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "有 {0} 个副本因正在使用而留在旧文件夹中。你可以删除它们。",

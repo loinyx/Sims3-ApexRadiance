@@ -2269,7 +2269,7 @@ public static partial class Strings
         ["Not sure"] = "Не знаю",
         ["One quick check before sending"] = "Ещё одна быстрая проверка перед отправкой",
         ["Open GitHub issue"] = "Открыть issue на GitHub",
-        ["Optional. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "Необязательно. Например: на кухне становится темно, когда я включаю потолочную лампу",
+        ["Describe what happened. For example: the kitchen goes dark when I turn on the ceiling lamp"] = "Опишите, что произошло. Например: на кухне становится темно, когда я включаю потолочную лампу",
         ["Packing the logs and captures"] = "Упаковка журналов и захватов",
         ["Opening the report on GitHub"] = "Создание отчёта на GitHub",
         ["{0} copies stayed in the old folder because they were in use. You can delete them."] = "Копии ({0}) остались в старой папке, потому что были заняты. Их можно удалить.",
