@@ -1328,6 +1328,8 @@ public static partial class Strings
         ["{0} is off. Nothing was deleted."] = "{0} on pois päältä. Mitään ei poistettu.",
         ["Nothing yet"] = "Ei vielä mitään",
         ["Changes made by the launcher appear here."] = "Käynnistimen tekemät muutokset näkyvät täällä.",
+        ["The same mod installed twice"] = "Sama modi asennettu kahdesti",
+        ["Both copies load. Keep one and turn off the other."] = "Molemmat kopiot latautuvat. Pidä yksi ja poista toinen käytöstä.",
         ["Two versions of the same mod"] = "Saman modin kaksi versiota",
         ["The game loads only one, and you can't choose which. Keep the newest."] = "Peli lataa vain yhden, etkä voi valita, kumman. Pidä uusin.",
         ["Mods that replace the same part of the game"] = "Modit, jotka korvaavat saman osan pelistä",

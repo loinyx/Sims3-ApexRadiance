@@ -1337,6 +1337,8 @@ public static partial class Strings
         ["{0} is off. Nothing was deleted."] = "{0} ist aus. Nichts wurde gelöscht.",
         ["Nothing yet"] = "Noch nichts",
         ["Changes made by the launcher appear here."] = "Änderungen des Launchers erscheinen hier.",
+        ["The same mod installed twice"] = "Dieselbe Mod doppelt installiert",
+        ["Both copies load. Keep one and turn off the other."] = "Beide Kopien werden geladen. Behalte eine und schalte die andere aus.",
         ["Two versions of the same mod"] = "Zwei Versionen derselben Mod",
         ["The game loads only one, and you can't choose which. Keep the newest."] = "Das Spiel lädt nur eine, und du kannst nicht wählen, welche. Behalte die neueste.",
         ["Mods that replace the same part of the game"] = "Mods, die denselben Teil des Spiels ersetzen",

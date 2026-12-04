@@ -1330,6 +1330,8 @@ public static partial class Strings
         ["{0} is off. Nothing was deleted."] = "{0} をオフにしました。何も削除されていません。",
         ["Nothing yet"] = "まだありません",
         ["Changes made by the launcher appear here."] = "ランチャーが行った変更がここに表示されます。",
+        ["The same mod installed twice"] = "同じ Mod が 2 回インストールされています",
+        ["Both copies load. Keep one and turn off the other."] = "両方のコピーが読み込まれます。1 つを残し、もう 1 つをオフにしてください。",
         ["Two versions of the same mod"] = "同じ Mod の 2 つのバージョン",
         ["The game loads only one, and you can't choose which. Keep the newest."] = "ゲームが読み込むのは 1 つだけで、選ぶことはできません。新しいほうを残してください。",
         ["Mods that replace the same part of the game"] = "ゲームの同じ部分を置き換える Mod",

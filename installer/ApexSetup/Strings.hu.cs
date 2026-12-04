@@ -1340,6 +1340,8 @@ public static partial class Strings
         ["{0} is off. Nothing was deleted."] = "A(z) {0} ki van kapcsolva. Semmi sem lett törölve.",
         ["Nothing yet"] = "Még semmi",
         ["Changes made by the launcher appear here."] = "A launcher által végzett módosítások itt jelennek meg.",
+        ["The same mod installed twice"] = "Ugyanaz a mod kétszer telepítve",
+        ["Both copies load. Keep one and turn off the other."] = "Mindkét példány betöltődik. Tartsd meg az egyiket, a másikat kapcsold ki.",
         ["Two versions of the same mod"] = "Ugyanannak a modnak két verziója",
         ["The game loads only one, and you can't choose which. Keep the newest."] = "A játék csak az egyiket tölti be, és nem te döntöd el, melyiket. Tartsd meg a legújabbat.",
         ["Mods that replace the same part of the game"] = "Modok, amelyek a játék ugyanazt a részét cserélik le",

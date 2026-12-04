@@ -1325,6 +1325,8 @@ public static partial class Strings
         ["{0} is off. Nothing was deleted."] = "{0} 已关闭。没有删除任何内容。",
         ["Nothing yet"] = "暂无内容",
         ["Changes made by the launcher appear here."] = "启动器所做的更改会显示在这里。",
+        ["The same mod installed twice"] = "同一个模组安装了两次",
+        ["Both copies load. Keep one and turn off the other."] = "两个副本都会加载。保留一个，关闭另一个。",
         ["Two versions of the same mod"] = "同一模组的两个版本",
         ["The game loads only one, and you can't choose which. Keep the newest."] = "游戏只会加载其中一个，你无法选择是哪一个。请保留最新的。",
         ["Mods that replace the same part of the game"] = "替换游戏同一部分的模组",

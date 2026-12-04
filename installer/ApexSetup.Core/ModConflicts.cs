@@ -32,7 +32,10 @@ public static partial class ModConflicts
     }
     public sealed record WarningParty(string Name, string[] Calls);
     public sealed record AreaWarning(string Area, string Label, string Risk, WarningParty[] Parties);
-    public sealed record Note(string Party, string Text);
+    public sealed record Note(string Party, string Text)
+    {
+        public string[] Labels { get; init; } = []; // each copy's file, for a duplicate copy
+    }
     public sealed class Report
     {
         public List<Conflict> Conflicts { get; } = new();
@@ -182,6 +185,7 @@ public static partial class ModConflicts
         readonly Func<Entry, byte[]> _raw;
         Package(List<Entry> entries, Func<Entry, byte[]> raw) { Entries = entries; _raw = raw; }
         public byte[] Read(Entry e) { var b = _raw(e); return e.Compressed == 0xffff ? RefPack(b) : b; }
+        public byte[] Raw(Entry e) => _raw(e); // as stored, packed or not
 
         public static Package Open(byte[] b)
         {
@@ -299,7 +303,8 @@ public static partial class ModConflicts
         if (!pe.HasMetadata) throw new InvalidDataException("no .NET metadata");
         var r = pe.GetMetadataReader();
         var mod = r.GetModuleDefinition();
-        var m = new Md { Pe = pe, R = r, Name = Regex.Replace(r.GetString(mod.Name), @"\.dll$", "", RegexOptions.IgnoreCase),
+        // (the assembly's own name, which the game resolves scripts by; a module without one goes by its file name)
+        var m = new Md { Pe = pe, R = r, Name = r.IsAssembly ? r.GetString(r.GetAssemblyDefinition().Name) : Regex.Replace(r.GetString(mod.Name), @"\.dll$", "", RegexOptions.IgnoreCase),
             Mvid = Convert.ToHexString(r.GetGuid(mod.Mvid).ToByteArray()).ToLowerInvariant() };
         string FullName(TypeDefinitionHandle h)
         {
@@ -696,7 +701,8 @@ public static partial class ModConflicts
     static IEnumerable<string> Walk(string dir)
     {
         if (!Directory.Exists(dir)) yield break;
-        foreach (var e in Directory.EnumerateFileSystemEntries(dir))
+        // (a folder Windows won't list is skipped, not the end of the scan)
+        foreach (var e in Directory.EnumerateFileSystemEntries(dir, "*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 }))
             if (Directory.Exists(e)) { foreach (var f in Walk(e)) yield return f; }
             else yield return e;
     }
@@ -775,6 +781,7 @@ public static partial class ModConflicts
     {
         var side = new int[l.Count];
         var digest = new UInt128?[l.Count];
+        var stored = new byte[]?[l.Count];
         byte[]? first = null;
         var firstAt = 0;
         for (var i = 0; i < l.Count; i++)
@@ -785,7 +792,14 @@ public static partial class ModConflicts
             if (e.MemSize > MeaningCap && l.Count(x => x.E.MemSize == e.MemSize) == 1) continue;
             byte[] b;
             try { b = l[i].Rec.Pkg.Read(e); }
-            catch (Exception x) when (x is InvalidDataException or IOException or IndexOutOfRangeException or ArgumentException) { continue; }
+            catch (Exception x) when (x is InvalidDataException or IOException or IndexOutOfRangeException or ArgumentException)
+            {
+                // (one that won't unpack: the same stored bytes as another such copy are the same damaged copy, not another version)
+                try { stored[i] = l[i].Rec.Pkg.Raw(e); } catch (Exception y) when (y is InvalidDataException or IOException or ArgumentException) { }
+                for (var j = 0; j < i && stored[i] is { } packed; j++)
+                    if (stored[j] is { } theirs && theirs.AsSpan().SequenceEqual(packed)) { side[i] = side[j]; break; }
+                continue;
+            }
             if (first is null) { (first, firstAt) = (b, i); continue; }
             if (b.AsSpan().SequenceEqual(first)) { side[i] = firstAt; continue; }
             var mine = Canon(e.Type, b);
@@ -954,11 +968,17 @@ public static partial class ModConflicts
             p.Unknown.Add($"ASI hook sites unknown: no hook table; {f.Addrs.Count} code-address immediates (candidates, not proven hooks)");
         }
 
+        byte[]? Bytes(Party p, string f)
+        {
+            try { return File.ReadAllBytes(f); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { p.Unknown.Add($"ASI not readable ({e.Message})"); return null; }
+        }
+
         void DoPackage(Party p, Func<Package> open, string label, string rel, List<Directive> dirs)
         {
             Package pkg;
             try { pkg = open(); }
-            catch (Exception e) when (e is InvalidDataException or IOException or ArgumentException) { p.Unknown.Add($"{label}: not a readable package ({e.Message})"); return; }
+            catch (Exception e) when (e is InvalidDataException or IOException or ArgumentException or UnauthorizedAccessException) { p.Unknown.Add($"{label}: not a readable package ({e.Message})"); return; }
             p.Kind.Add(pkg.Entries.Any(e => e.Type == TypeS3sa) ? "script" : "package");
             recs.Add(new(p, label, LoadKey(dirs, rel), pkg));
             foreach (var e in pkg.Entries.Where(e => e.Type == TypeS3sa))
@@ -997,7 +1017,7 @@ public static partial class ModConflicts
                 var p = new Party(Path.GetFileNameWithoutExtension(f), file, o.ModFolders && relRoot.Contains('/') ? $"{rootName}/{relRoot.Split('/')[0]}" : file);
                 parties.Add(p);
                 if (ext == ".dbc") { p.Unknown.Add("DCCache .dbc (the game's installed store content): not scanned"); continue; }
-                if (ext == ".asi") { DoAsi(p, File.ReadAllBytes(f), f, f); continue; }
+                if (ext == ".asi") { if (Bytes(p, f) is { } asi) DoAsi(p, asi, f, f); continue; }
                 if (ext == ".package") { DoPackage(p, () => Package.Open(f), p.File, rel, dirs); continue; }
                 // as if unpacked into a folder named after the archive (unverified: players unpack that way or flatten)
                 OpenArchive(p, f, null, ext, p.File, rel[..^ext.Length], dirs, 0);
@@ -1061,7 +1081,7 @@ public static partial class ModConflicts
                 var p = new Party(Path.GetFileNameWithoutExtension(f), $"Bin/{Slash(Path.GetRelativePath(o.Bin, f))}", "");
                 p.Mod = p.File;
                 parties.Add(p);
-                DoAsi(p, File.ReadAllBytes(f), f, f);
+                if (Bytes(p, f) is { } asi) DoAsi(p, asi, f, f);
             }
 
         // (1) resource keys: the likely winner by load order; the same meaning = duplicate; one archive or mod = alternatives
@@ -1114,7 +1134,10 @@ public static partial class ModConflicts
             var types = string.Join(", ", g.Types.Select(t => $"{t.Key} {t.Value}"));
             var nl = g.NotLoaded.Count > 0 ? $"; not loaded by Resource.cfg: {string.Join(", ", g.NotLoaded)}" : "";
             if (g.Alt) report.Info.Add(new(g.Parties[0].Name, $"{total} keys in several packages of one {(g.Parties.Count == 1 ? "archive" : "mod")} (versions or alternatives: install one): {id}{nl}"));
-            else if (differ == 0) report.Info.Add(new(string.Join(" + ", g.Parties.Select(p => p.Name)), $"duplicate copy: {total} identical resources ({string.Join(", ", g.All.Select(t => $"{t.Key} {t.Value}"))}) in {id}"));
+            // (a duplicate copy when one of them holds nothing else: two mods that only share a resource are no copy of each other)
+            else if (differ == 0) report.Info.Add(g.Recs.Any(r => r.Pkg.Entries.Count(e => e.Type is not (TypeKey or TypeManifest)) == total)
+                ? new(string.Join(" + ", g.Parties.Select(p => p.Name)), $"duplicate copy: {total} identical resources ({string.Join(", ", g.All.Select(t => $"{t.Key} {t.Value}"))}) in {id}") { Labels = g.Parties.Select(p => p.File).ToArray() }
+                : new(string.Join(" + ", g.Parties.Select(p => p.Name)), $"identical resources: {total} ({string.Join(", ", g.All.Select(t => $"{t.Key} {t.Value}"))}) in {id}"));
             else if (g.Real == 0) report.Info.Add(new(string.Join(" + ", g.Parties.Select(p => p.Name)), $"the same fix twice: {differ} keys replaced by small placeholders in each ({types}) in {id}"));
             else
             {
@@ -1152,7 +1175,7 @@ public static partial class ModConflicts
             if (ps.Count < 2) continue;
             if (mv.Count > 1) Add(new("assembly", $"script assembly {grp.Key} in {ps.Count} mods with {mv.Count} different builds: old or duplicate copies, keep one",
                 ps.Select(p => p.Name).ToArray(), mv.Select(x => $"MVID {x}").ToArray()), ps);
-            else report.Info.Add(new(string.Join(" + ", ps.Select(p => p.Name)), $"duplicate copy: script assembly {grp.Key} (same build) in {ps.Count} mods"));
+            else report.Info.Add(new(string.Join(" + ", ps.Select(p => p.Name)), $"duplicate copy: script assembly {grp.Key} (same build) in {ps.Count} mods") { Labels = ps.Select(p => p.File).ToArray() });
         }
         // the same assembly build stored twice (a duplicate copy, reported above) is no interaction conflict
         foreach (var grp in parties.SelectMany(p => p.Singletons.Select(s => (s.Key, s.Value, p))).GroupBy(x => x.Key))

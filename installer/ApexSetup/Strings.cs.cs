@@ -1331,6 +1331,8 @@ public static partial class Strings
         ["{0} is off. Nothing was deleted."] = "{0} je vypnuto. Nic nebylo odstraněno.",
         ["Nothing yet"] = "Zatím nic",
         ["Changes made by the launcher appear here."] = "Změny provedené spouštěčem se zobrazí tady.",
+        ["The same mod installed twice"] = "Stejný mod nainstalovaný dvakrát",
+        ["Both copies load. Keep one and turn off the other."] = "Načtou se obě kopie. Jednu si nechte a druhou vypněte.",
         ["Two versions of the same mod"] = "Dvě verze téhož modu",
         ["The game loads only one, and you can't choose which. Keep the newest."] = "Hra načte jen jednu a nelze vybrat, kterou. Ponechte nejnovější.",
         ["Mods that replace the same part of the game"] = "Mody, které nahrazují stejnou část hry",

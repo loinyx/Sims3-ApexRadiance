@@ -285,14 +285,19 @@ static class HealthTests
 
         var c = new ConflictCheck { Offline = true };
         var f = c.Check(Mods(), g, docs).ToList();
-        var conflict = f.FirstOrDefault(x => x.Finding.Severity == Severity.Warning);
+        var conflict = f.FirstOrDefault(x => x.Finding.Severity == Severity.Warning && x.Files.Any(p => p.EndsWith("alpha.package")));
         check(c.Scans == 1 && conflict is not null && conflict.Files.Count == 2 && conflict.Files.All(p => p.EndsWith("alpha.package") || p.EndsWith("beta.package"))
               && conflict.Finding.Args.Length == 2, "conflicts: two mods with one key and different bytes are a Warning tied to both files, with the likely winner");
-        check(c.Duplicates.Count == 1 && c.Duplicates[0].Parties.OrderBy(x => x).SequenceEqual(["copy1", "copy2"]) && f.All(x => x.Finding.Args.All(a => !a.Contains("copy1"))),
-            "conflicts: identical copies go to Duplicates, not to findings");
+        var dup = c.Found.SingleOrDefault(x => x.Title == "The same mod installed twice");
+        check(dup is { Level: ConflictLevel.Look, CanOrder: false, Finding.Severity: Severity.Warning } && dup.Files.Select(Path.GetFileName).Order().SequenceEqual(["copy1.package", "copy2.package"])
+              && f.Any(x => ReferenceEquals(x.Finding, dup.Finding) && x.Files.Count == 2),
+            "conflicts: identical copies are a Health warning tied to both files");
+        check(ModConflict.Of(new ConflictEntry("duplicate", "duplicate copy: script assembly X (same build) in 2 mods", ["X", "X"], null) { Labels = ["Mods/Packages/X.package", "Mods/Packages/Scripts/X.package"] }, ["a", "b"])
+              is { Level: ConflictLevel.Fix } same && same.Names.Distinct().Count() == 2 && same.Names[1].Contains("Scripts"),
+            "conflicts: one script build twice must be fixed, and two copies with one name show their folders");
 
-        var only = c.Found.Single();
-        check(only is { Level: ConflictLevel.Look, Files.Length: 2, SayArgs.Length: 2 } && !new ConflictCheck { Offline = true, Ignored = [only.Id] }.Check(Mods(), g, docs).Any(x => x.Finding.Severity == Severity.Warning),
+        var only = c.Found.Single(x => !ReferenceEquals(x, dup));
+        check(only is { Level: ConflictLevel.Look, Files.Length: 2, SayArgs.Length: 2 } && !new ConflictCheck { Offline = true, Ignored = [only.Id] }.Check(Mods(), g, docs).Any(x => x.Finding.Severity == Severity.Warning && x.Files.Any(p => p.EndsWith("alpha.package"))),
             "conflicts: a game data conflict is one to look at, and an ignored one warns no more");
         ModConflict Kind(string kind, string text, params string[] parties) => ModConflict.Of(new ConflictEntry(kind, text, parties, null), []);
         var debug = Kind("interaction", "2 mods replace Sims3.Gameplay.Abstracts.GameObject+DEBUG_Clone (store its Singleton): the last one to run wins", "icarusallsorts.Transmogrifier", "S3DecoratingTools_V.1.2");
@@ -312,10 +317,16 @@ static class HealthTests
 
         var again = new ConflictCheck { Offline = true };
         again.Check(Mods(), g, docs).ToList();
-        check(again.Scans == 0 && again.Duplicates.Count == 1, "conflicts: an unchanged Mods folder reuses the kept result");
+        check(again.Scans == 0 && again.Found.Count == 2, "conflicts: an unchanged Mods folder reuses the kept result");
         File.SetLastWriteTimeUtc(Path.Combine(packages, "beta.package"), DateTime.UtcNow.AddMinutes(1));
         again.Check(Mods(), g, docs).ToList();
         check(again.Scans == 1, "conflicts: a changed file scans again");
+        var gameScripts = Path.Combine(bin, "scripts.package");
+        File.WriteAllBytes(gameScripts, Res(7, "game"));
+        var patched = new ConflictCheck { Offline = true };
+        patched.Check(Mods(), g, docs).ToList();
+        File.Delete(gameScripts);
+        check(patched.Scans == 1, "conflicts: a changed game script package scans again, with no mod changed");
 
         // what Resource.cfg loads counts, also when no mod file changed
         var cfg = Path.Combine(docs, "Mods", "Resource.cfg");
@@ -329,7 +340,7 @@ static class HealthTests
         Directory.CreateDirectory(Path.GetDirectoryName(twin)!);
         File.WriteAllBytes(twin, Res(1, "alpha tuning, older"));
         again.Check(All(), g, docs).ToList();
-        check(again.Found is [{ Parties.Length: 3 } t] && t.Files.Order().SequenceEqual(new[] { twin, Path.Combine(packages, "alpha.package"), Path.Combine(packages, "beta.package") }.Order())
+        check(again.Found.Where(x => x.Title != "The same mod installed twice").ToList() is [{ Parties.Length: 3 } t] && t.Files.Order().SequenceEqual(new[] { twin, Path.Combine(packages, "alpha.package"), Path.Combine(packages, "beta.package") }.Order())
               && t.Labels.Select(Path.GetFileName).SequenceEqual(t.Files.Select(Path.GetFileName)), "conflicts: two mods of one name are two files");
         Directory.Delete(Path.GetDirectoryName(twin)!, true);
         // two versions of a mod, each against another on its own data: both show, under the one id an ignore keeps
@@ -359,7 +370,9 @@ static class HealthTests
         failing = true;
         File.AppendAllText(cfg, "# other\n");
         try { later.Check(Mods(), g, docs).ToList(); } catch (AggregateException) { }
-        check(first is not null && later.Last is null, "conflicts: a check that failed leaves no result of the one before");
+        var tried = later.Scans;
+        later.Check(Mods(), g, docs).ToList();
+        check(first is not null && later.Last is null && later.Scans == tried, "conflicts: a check that failed leaves no result of the one before, and is not run again for the same mods");
         File.Delete(cfg);
 
         var s = Scan.Run(g, docs);
@@ -422,9 +435,9 @@ static class HealthTests
         var c = new ConflictCheck { Offline = true, Timeout = TimeSpan.FromMinutes(5) };
         var t0 = DateTime.Now;
         var found = c.Check(mods!, g, docs).ToList();
-        Console.WriteLine($"REAL conflicts: {mods!.Count} mod files, {(DateTime.Now - t0).TotalSeconds:0.0} s, {found.Count(x => x.Finding.Severity == Severity.Warning)} conflicts, {found.Count(x => x.Finding.Severity == Severity.Info)} overlaps/info, {c.Duplicates.Count} duplicates, 7-Zip needed={c.Last?.NeedsSevenZip}");
+        Console.WriteLine($"REAL conflicts: {mods!.Count} mod files, {(DateTime.Now - t0).TotalSeconds:0.0} s, {found.Count(x => x.Finding.Severity == Severity.Warning)} conflicts, {found.Count(x => x.Finding.Severity == Severity.Info)} overlaps/info, {c.Found.Count(x => x.Title == "The same mod installed twice")} duplicates, 7-Zip needed={c.Last?.NeedsSevenZip}");
         foreach (var x in found.Take(12)) Console.WriteLine("  " + string.Format(x.Finding.Text, x.Finding.Args) + $" [{x.Files.Count} files]");
-        foreach (var d in c.Duplicates.Take(6)) Console.WriteLine("  duplicate: " + d.Text);
+        foreach (var d in c.Found.Where(x => x.Title == "The same mod installed twice").Take(6)) Console.WriteLine("  duplicate: " + d.Raw);
         var t1 = DateTime.Now;
         new ConflictCheck { Offline = true }.Check(mods, g, docs).ToList();
         Console.WriteLine($"REAL conflicts rerun (cache): {(DateTime.Now - t1).TotalSeconds:0.00} s");

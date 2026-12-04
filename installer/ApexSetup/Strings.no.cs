@@ -1334,6 +1334,8 @@ public static partial class Strings
         ["{0} is off. Nothing was deleted."] = "{0} er slått av. Ingenting ble slettet.",
         ["Nothing yet"] = "Ingenting ennå",
         ["Changes made by the launcher appear here."] = "Endringer gjort av launcheren vises her.",
+        ["The same mod installed twice"] = "Den samme moden installert to ganger",
+        ["Both copies load. Keep one and turn off the other."] = "Begge kopiene lastes inn. Behold den ene og slå av den andre.",
         ["Two versions of the same mod"] = "To versjoner av samme mod",
         ["The game loads only one, and you can't choose which. Keep the newest."] = "Spillet laster bare én, og du kan ikke velge hvilken. Behold den nyeste.",
         ["Mods that replace the same part of the game"] = "Modder som erstatter den samme delen av spillet",

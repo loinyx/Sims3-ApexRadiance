@@ -1328,6 +1328,8 @@ public static partial class Strings
         ["{0} is off. Nothing was deleted."] = "{0}을(를) 껐어요. 삭제된 것은 없어요.",
         ["Nothing yet"] = "아직 없어요",
         ["Changes made by the launcher appear here."] = "런처가 바꾼 내용이 여기에 표시돼요.",
+        ["The same mod installed twice"] = "같은 모드가 두 번 설치됨",
+        ["Both copies load. Keep one and turn off the other."] = "두 사본이 모두 로드됩니다. 하나만 남기고 다른 하나는 끄세요.",
         ["Two versions of the same mod"] = "같은 모드의 두 버전",
         ["The game loads only one, and you can't choose which. Keep the newest."] = "게임은 하나만 불러오며 어느 쪽인지 고를 수 없어요. 최신 버전을 남기세요.",
         ["Mods that replace the same part of the game"] = "게임의 같은 부분을 대체하는 모드",

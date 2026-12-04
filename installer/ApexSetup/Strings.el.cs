@@ -1339,6 +1339,8 @@ public static partial class Strings
         ["{0} is off. Nothing was deleted."] = "Το {0} είναι ανενεργό. Δεν διαγράφηκε τίποτα.",
         ["Nothing yet"] = "Τίποτα ακόμη",
         ["Changes made by the launcher appear here."] = "Οι αλλαγές που κάνει ο launcher εμφανίζονται εδώ.",
+        ["The same mod installed twice"] = "Το ίδιο mod εγκατεστημένο δύο φορές",
+        ["Both copies load. Keep one and turn off the other."] = "Φορτώνονται και τα δύο αντίγραφα. Κράτησε το ένα και απενεργοποίησε το άλλο.",
         ["Two versions of the same mod"] = "Δύο εκδόσεις του ίδιου mod",
         ["The game loads only one, and you can't choose which. Keep the newest."] = "Το παιχνίδι φορτώνει μόνο μία και δεν μπορείς να επιλέξεις ποια. Κράτα τη νεότερη.",
         ["Mods that replace the same part of the game"] = "Mods που αντικαθιστούν το ίδιο μέρος του παιχνιδιού",

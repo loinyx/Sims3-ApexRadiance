@@ -1306,6 +1306,8 @@ public static partial class Strings
         ["{0} is off. Nothing was deleted."] = "{0} ปิดอยู่ ไม่มีอะไรถูกลบ",
         ["Nothing yet"] = "ยังไม่มีอะไร",
         ["Changes made by the launcher appear here."] = "การเปลี่ยนแปลงที่ลอนเชอร์ทำจะแสดงที่นี่",
+        ["The same mod installed twice"] = "ม็อดเดียวกันติดตั้งไว้สองครั้ง",
+        ["Both copies load. Keep one and turn off the other."] = "ทั้งสองสำเนาถูกโหลด เก็บไว้หนึ่งชุดแล้วปิดอีกชุด",
         ["Two versions of the same mod"] = "ม็อดเดียวกันสองเวอร์ชัน",
         ["The game loads only one, and you can't choose which. Keep the newest."] = "เกมโหลดได้เพียงตัวเดียว และคุณเลือกไม่ได้ว่าตัวไหน เก็บตัวที่ใหม่ที่สุดไว้",
         ["Mods that replace the same part of the game"] = "ม็อดที่แทนที่ส่วนเดียวกันของเกม",
