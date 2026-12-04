@@ -324,7 +324,13 @@ public static class SaveBackups
             // (the same folder by another path, a link or a mapped drive: nothing to move, and nothing may be removed)
             var probe = Path.Combine(to, Guid.NewGuid().ToString("N") + ".apex");
             File.WriteAllText(probe, "");
-            try { if (File.Exists(Path.Combine(from, Path.GetFileName(probe)))) { BackupChoices.Change(c => c.SetFolder(docs, folder is null ? null : to)); return 0; } }
+            try
+            {
+                if (File.Exists(Path.Combine(from, Path.GetFileName(probe)))) { BackupChoices.Change(c => c.SetFolder(docs, folder is null ? null : to)); return 0; }
+                // (zips already in it, in the folder older versions used when that is the one chosen: they stay as they are,
+                // neither copied onto themselves nor removed)
+                zips = zips.Where(z => !File.Exists(Path.Combine(Path.GetDirectoryName(z)!, Path.GetFileName(probe)))).ToList();
+            }
             finally { File.Delete(probe); }
             var done = new List<string>();
             var held = new List<string>();

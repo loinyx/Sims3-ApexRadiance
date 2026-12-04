@@ -194,7 +194,7 @@ public static class SaveCopies
     {
         var list = new List<(string, string, DateTime)>();
         // (and the folder older versions used, while a move to Backups left a zip in it)
-        var dirs = new[] { Saves.BackupDir(docs), Path.Combine(docs, "Saves backups (Apex Launcher)") }.Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists).ToList();
+        var dirs = new[] { Saves.BackupDir(docs), Path.Combine(docs, "Saves backups (Apex Launcher)") }.Select(d => Path.TrimEndingDirectorySeparator(Path.GetFullPath(d))).Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists).ToList();
         foreach (var dir in dirs)
             foreach (var zip in Directory.EnumerateFiles(dir, "*.zip"))
                 if (Path.GetFileNameWithoutExtension(zip) is var n && n.Length >= 21 && n[^20] == ' ' && When(zip, n[^19..]) is { } when) list.Add((n[..^20], zip, when));

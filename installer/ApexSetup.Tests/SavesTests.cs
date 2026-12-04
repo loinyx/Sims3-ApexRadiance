@@ -764,6 +764,18 @@ static class SavesTests
         check(Same(kept, Snap(away)), "backups: choices that can't be read remove nothing");
         SaveBackups.MoveTo(docs, null);
         check(moved && refused && Saves.BackupDir(docs) == dir && Same(here, Snap(dir)), "backups: they move to the chosen folder and back, each the same; a folder that is not there is told");
+        // the folder older versions used, chosen while it still holds zips: those are already there and stay
+        SaveBackups.MoveTo(docs, away);
+        var legacy = Path.Combine(docs, "Saves backups (Apex Launcher)");
+        Directory.CreateDirectory(legacy);
+        var oldZip = Path.Combine(legacy, "Old 2020-01-01 10.00.00.zip");
+        File.Copy(Zips("A")[0].Path, oldZip);
+        SaveBackups.MoveTo(docs, legacy);
+        var legacyKept = File.Exists(oldZip) && Snap(legacy).Count == here.Count + 1 && SaveCopies.ZipFiles(docs).Count(z => z.Name == "Old") == 1;
+        SaveBackups.MoveTo(docs, null);
+        legacyKept &= File.Exists(Path.Combine(dir, Path.GetFileName(oldZip))) && !Directory.Exists(legacy);
+        File.Delete(Path.Combine(dir, Path.GetFileName(oldZip)));
+        check(legacyKept && Same(here, Snap(dir)), "backups: choosing the folder older versions used keeps the zips already in it, listed once");
 
         // out and in
         var outside = Path.Combine(beside, "out.zip");
