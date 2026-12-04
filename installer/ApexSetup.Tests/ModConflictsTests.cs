@@ -285,6 +285,25 @@ static class ModConflictsTests
             var r3 = ModConflicts.Scan(new() { Roots = { dmods }, LoadedOnly = true });
             check(r3.Conflicts.Count == 0 && r3.Info.Any(i => i.Text.StartsWith("duplicate copy", StringComparison.Ordinal)),
                 "mod conflicts: two copies of one damaged resource are a duplicate copy, not a conflict");
+
+            // many packages sharing keys (read on several threads): the same report every time, as read one by one
+            var many = Path.Combine(tmp, "Many", "Mods");
+            Directory.CreateDirectory(Path.Combine(many, "Packages", "Copies"));
+            File.WriteAllText(Path.Combine(many, "Resource.cfg"), "Priority 500\nPackedFile Packages/*.package\nPackedFile Packages/*/*.package\n");
+            for (var i = 0; i < 40; i++)
+            {
+                var keys = Enumerable.Range(0, 30).Select(k => Xml((ulong)(i * 100 + k), $"<m{i} k=\"{k}\"/>")).ToArray();
+                File.WriteAllBytes(Path.Combine(many, "Packages", $"mod{i}.package"), Pkg(keys));
+                File.WriteAllBytes(Path.Combine(many, "Packages", "Copies", $"mod{i}.package"), Pkg(i % 4 == 0 ? keys.Select(x => x with { Item4 = Encoding.UTF8.GetBytes($"<n{i}/>") }).ToArray() : keys));
+            }
+            var scans = Enumerable.Range(0, 3).Select(_ => ModConflicts.Scan(new() { Roots = { many }, LoadedOnly = true })).ToList();
+            var dupes = scans[0].Info.Where(i => i.Text.StartsWith("duplicate copy: 30 identical", StringComparison.Ordinal)).Select(i => i.Party).ToHashSet();
+            check(scans[0].Conflicts.Count == 10 && scans[0].Conflicts.All(c => c.Text.StartsWith("30 shared keys with different content", StringComparison.Ordinal))
+                  && dupes.SetEquals(Enumerable.Range(0, 40).Where(i => i % 4 != 0).Select(i => $"mod{i} + mod{i}"))
+                  && scans.All(s => ModConflicts.Render(s) == ModConflicts.Render(scans[0])),
+                $"mod conflicts: many shared keys give the same conflicts and copies in the same order on every scan ({scans[0].Conflicts.Count}, {dupes.Count})");
+            try { foreach (var f in Directory.EnumerateFiles(many, "*.package", SearchOption.AllDirectories).ToList()) File.Delete(f); } catch (IOException) { }
+            check(!Directory.EnumerateFiles(many, "*.package", SearchOption.AllDirectories).Any(), "mod conflicts: the scan lets go of every package it read");
         }
         finally
         {

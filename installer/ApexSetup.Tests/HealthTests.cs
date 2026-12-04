@@ -394,7 +394,7 @@ static class HealthTests
         check(failed > 0 && rest.Count > 0, $"health: a file or compatibility check that throws is logged and the others still run ({failed} failed, {rest.Count} items)");
         var slow = new ConflictCheck { Offline = true, Timeout = TimeSpan.FromMilliseconds(100), Scan = o => { Thread.Sleep(1500); return ModConflicts.Scan(o); } };
         var t0 = DateTime.Now;
-        check(!slow.Check(Mods(), g, docs).Any() && DateTime.Now - t0 < TimeSpan.FromSeconds(1.4), "conflicts: a scan over its time limit returns nothing at once");
+        check(!slow.Check(Mods(), g, docs).Any() && slow.Last is null && DateTime.Now - t0 < TimeSpan.FromSeconds(1.4), "conflicts: a scan over its time limit returns nothing at once, marked as not finished for the Health page");
         Thread.Sleep(2000);
         var warm = new ConflictCheck { Offline = true };
         warm.Check(Mods(), g, docs).ToList();
