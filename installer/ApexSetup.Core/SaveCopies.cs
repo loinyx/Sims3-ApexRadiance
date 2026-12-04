@@ -222,9 +222,10 @@ public static class SaveCopies
     // Each zip the launcher makes by itself is a whole save: past the newest of a save (three of those before a clean or
     // before going back, as many of the automatic ones as the player chose) and past the limit they go to the Recycle Bin.
     // Call after a change went through. One the player asked for, named or pinned is never touched (SaveBackups.Extra).
-    public static void Thin(string docs, Save s)
+    // limit: the space limit to hold (null: the player's).
+    public static void Thin(string docs, Save s, long? limit = null)
     {
-        try { lock (Gate) foreach (var p in SaveBackups.Extra(docs, s, KeepOwn)) SaveBackups.RemoveOwn(p); }
+        try { lock (Gate) foreach (var p in SaveBackups.Extra(docs, s, KeepOwn, limit)) SaveBackups.RemoveOwn(p); }
         catch (Exception e) when (e is SetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { Engine.Log(e); } // (choices that can't be read remove nothing)
     }
 
@@ -392,45 +393,56 @@ public static class SaveCopies
     {
         try { Engine.CheckWritable(); } catch (InvalidOperationException) { return false; } // (a test run, the game running: next time)
         if (!Monitor.TryEnter(Gate)) return false;
+        // (each item by itself: one that can't be put right never holds back another save's)
+        var done = true;
+        void Each(Action a)
+        {
+            try { a(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or SetupException) { Engine.Log(e); done = false; }
+        }
         try
         {
             foreach (var root in new[] { SavesDir(docs), StoredDir(docs) })
             {
                 if (Directory.Exists(WorkDir(root)))
                     foreach (var d in Directory.EnumerateDirectories(WorkDir(root)).ToList())
-                    {
-                        var n = Path.GetFileName(d);
-                        // (the mark Work gives, at the end: a save may have ".old-" in its own name)
-                        if (System.Text.RegularExpressions.Regex.Match(n, @"\.old-[0-9a-f]+$") is { Success: true } m && m.Index is var at and > 0)
+                        Each(() =>
                         {
-                            var home = Path.Combine(root, n[..at]);
-                            if (Directory.Exists(home)) Recycle(d); else Fs.Retry(() => Directory.Move(d, home));
-                        }
-                        else Drop(d);
-                    }
+                            var n = Path.GetFileName(d);
+                            // (the mark Work gives, at the end: a save may have ".old-" in its own name)
+                            if (System.Text.RegularExpressions.Regex.Match(n, @"\.old-[0-9a-f]+$") is { Success: true } m && m.Index is var at and > 0)
+                            {
+                                var home = Path.Combine(root, n[..at]);
+                                if (Directory.Exists(home)) Recycle(d); else Fs.Retry(() => Directory.Move(d, home));
+                            }
+                            else Drop(d);
+                        });
                 Tidy(root);
                 if (!Directory.Exists(root)) continue;
-                foreach (var dir in Directory.EnumerateDirectories(root, "*.sims3"))
+                foreach (var dir in Directory.EnumerateDirectories(root, "*.sims3").ToList())
                 {
-                    foreach (var f in Directory.EnumerateFiles(dir, "*" + SaveClean.NewSuffix).ToList()) Fs.Retry(() => File.Delete(f));
-                    foreach (var old in Directory.EnumerateFiles(dir, "*" + SaveClean.OldSuffix).ToList())
-                    {
-                        var file = old[..^SaveClean.OldSuffix.Length];
-                        if (File.Exists(file)) Recycle(old); else Fs.Retry(() => File.Move(old, file));
-                    }
+                    foreach (var f in Directory.EnumerateFiles(dir, "*" + SaveClean.NewSuffix).ToList()) Each(() => Fs.Retry(() => File.Delete(f)));
+                    // (a file with nothing in its place goes back first: the save works again before anything is recycled)
+                    foreach (var old in Directory.EnumerateFiles(dir, "*" + SaveClean.OldSuffix).OrderBy(o => File.Exists(o[..^SaveClean.OldSuffix.Length])).ToList())
+                        Each(() =>
+                        {
+                            var file = old[..^SaveClean.OldSuffix.Length];
+                            if (File.Exists(file)) Recycle(old); else Fs.Retry(() => File.Move(old, file));
+                        });
                     // (a copy of the save inside it a clean moved aside: back where it was, nothing lost; the next clean takes it)
                     foreach (var old in Directory.EnumerateDirectories(dir, "*" + SaveClean.OldSuffix).ToList())
-                    {
-                        var home = old[..^SaveClean.OldSuffix.Length];
-                        if (Directory.Exists(home)) Recycle(old); else Fs.Retry(() => Directory.Move(old, home));
-                    }
+                        Each(() =>
+                        {
+                            var home = old[..^SaveClean.OldSuffix.Length];
+                            if (Directory.Exists(home)) Recycle(old); else Fs.Retry(() => Directory.Move(old, home));
+                        });
                 }
             }
             SaveCompanions.Tidy(docs);
             // (a backup cut short; one being made is newer)
             if (Directory.Exists(Saves.BackupDir(docs)))
                 foreach (var f in Directory.EnumerateFiles(Saves.BackupDir(docs), "*.zip.part").Where(f => File.GetLastWriteTime(f) < DateTime.Now.AddDays(-1)).ToList()) File.Delete(f);
-            return true;
+            return done;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SetupException) { Engine.Log(e); return false; }
         finally { Monitor.Exit(Gate); }

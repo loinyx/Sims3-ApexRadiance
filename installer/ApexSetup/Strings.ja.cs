@@ -1791,8 +1791,8 @@ public static partial class Strings
         ["reading\u2026"] = "読み取り中…",
         ["nothing to clean"] = "クリーンアップするものなし",
         ["Choose the pictures that stay"] = "残す画像を選択",
-        ["The game makes them again as you play"] = "プレイ中にゲームが再作成します",
-        ["One of each picture stays"] = "同じ画像は 1 枚ずつ残ります",
+        ["Made again for Sims in town; others, like the family tree, may stay blank"] = "街にいるシムの分は作り直されます。家系図などのほかのシムは空白になることがあります",
+        ["One Sim keeps each picture; other Sims' copies of that memory show none"] = "各画像は1人のシムに残ります。ほかのシムのその思い出のコピーは画像なしになります",
         ["Only the pictures you choose to keep stay"] = "残すと選んだ画像だけが残ります",
         ["Nothing to clean"] = "クリーンアップするものなし",
         ["Cleaning the saves"] = "セーブをクリーンアップ中",
@@ -2175,7 +2175,7 @@ public static partial class Strings
         ["Selfies, cards and photo booth"] = "セルフィー、カード、フォトブース",
         ["Pictures your Sims took; the ones you choose stay"] = "シムが撮った画像。選んだものは残ります",
         ["Copies of the save inside it"] = "セーブ内にあるセーブのコピー",
-        ["Repeated folders the game doesn't read"] = "ゲームが読まない重複フォルダー",
+        ["The save's own folder again inside it; it goes to the Recycle Bin"] = "セーブ自身のフォルダーがもう一度中にあるもの。ごみ箱に移動します",
         ["Unused space"] = "未使用の領域",
         ["Leftovers inside the save's files"] = "セーブのファイル内の残りもの",
         ["Always"] = "常に",
@@ -2438,5 +2438,8 @@ public static partial class Strings
         ["Fixed in your installed version"] = "インストール済みのバージョンで修正済み",
         ["A test fix is ready for your report"] = "あなたのレポートのテスト修正が用意できました",
         ["Test fix for report #{0}: updates wait until it is removed."] = "レポート #{0} のテスト修正: 削除されるまでアップデートは待機します。",
+        ["An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again."] = "{0} の以前のクリーンが途中で止まり、ファイルをまだ元に戻せていません。セーブを使っているプログラムを閉じてから、もう一度お試しください。",
+        ["Some files of {0} could not go into the backup, so the save is left as it is."] = "{0} の一部のファイルをバックアップに入れられなかったため、セーブはそのままにします。",
+        ["{0} smaller; a backup was made first"] = "{0} 小さくなりました（先にバックアップを作成）",
     };
 }

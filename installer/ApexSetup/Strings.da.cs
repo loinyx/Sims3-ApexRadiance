@@ -1789,8 +1789,8 @@ public static partial class Strings
         ["reading\u2026"] = "læser…",
         ["nothing to clean"] = "intet at rense",
         ["Choose the pictures that stay"] = "Vælg de billeder, der bliver",
-        ["The game makes them again as you play"] = "Spillet laver dem igen, mens du spiller",
-        ["One of each picture stays"] = "Ét af hvert billede bliver",
+        ["Made again for Sims in town; others, like the family tree, may stay blank"] = "Laves igen for simmere i byen; andre, som i stamtræet, kan forblive tomme",
+        ["One Sim keeps each picture; other Sims' copies of that memory show none"] = "Én sim beholder hvert billede; andre simmers kopier af minderne viser intet billede",
         ["Only the pictures you choose to keep stay"] = "Kun de billeder, du vælger at beholde, bliver",
         ["Nothing to clean"] = "Intet at rense",
         ["Cleaning the saves"] = "Renser de gemte spil",
@@ -2173,7 +2173,7 @@ public static partial class Strings
         ["Selfies, cards and photo booth"] = "Selfies, kort og fotoboks",
         ["Pictures your Sims took; the ones you choose stay"] = "Billeder, dine Sims har taget; dem, du vælger, bliver",
         ["Copies of the save inside it"] = "Kopier af det gemte spil inde i det",
-        ["Repeated folders the game doesn't read"] = "Gentagne mapper, spillet ikke læser",
+        ["The save's own folder again inside it; it goes to the Recycle Bin"] = "Gemningens egen mappe igen inde i den; den flyttes til Papirkurven",
         ["Unused space"] = "Ubrugt plads",
         ["Leftovers inside the save's files"] = "Rester i det gemte spils filer",
         ["Always"] = "Altid",
@@ -2436,5 +2436,8 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Rettet i din installerede version",
         ["A test fix is ready for your report"] = "En testrettelse er klar til din rapport",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Testrettelse til rapport #{0}: opdateringer venter, til den er fjernet.",
+        ["An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again."] = "En tidligere oprydning af {0} blev afbrudt, og dens filer kunne ikke lægges tilbage endnu. Luk programmer, der bruger gemningen, og prøv igen.",
+        ["Some files of {0} could not go into the backup, so the save is left as it is."] = "Nogle filer i {0} kunne ikke komme med i sikkerhedskopien, så gemningen forbliver uændret.",
+        ["{0} smaller; a backup was made first"] = "{0} mindre; der blev lavet en sikkerhedskopi først",
     };
 }

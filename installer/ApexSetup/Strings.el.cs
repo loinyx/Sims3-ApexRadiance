@@ -1800,8 +1800,8 @@ public static partial class Strings
         ["reading\u2026"] = "ανάγνωση…",
         ["nothing to clean"] = "τίποτα για καθαρισμό",
         ["Choose the pictures that stay"] = "Διάλεξε τις φωτογραφίες που μένουν",
-        ["The game makes them again as you play"] = "Το παιχνίδι τα ξαναφτιάχνει καθώς παίζεις",
-        ["One of each picture stays"] = "Μένει μία από κάθε φωτογραφία",
+        ["Made again for Sims in town; others, like the family tree, may stay blank"] = "Ξαναφτιάχνονται για τους Sims της πόλης· άλλα, όπως στο γενεαλογικό δέντρο, ίσως μείνουν κενά",
+        ["One Sim keeps each picture; other Sims' copies of that memory show none"] = "Ένας Sim κρατά κάθε εικόνα· τα αντίγραφα της ανάμνησης στους άλλους Sims δεν θα έχουν εικόνα",
         ["Only the pictures you choose to keep stay"] = "Μένουν μόνο οι φωτογραφίες που διαλέγεις να κρατήσεις",
         ["Nothing to clean"] = "Τίποτα για καθαρισμό",
         ["Cleaning the saves"] = "Καθαρισμός των αποθηκεύσεων",
@@ -2184,7 +2184,7 @@ public static partial class Strings
         ["Selfies, cards and photo booth"] = "Selfie, κάρτες και φωτογραφικός θάλαμος",
         ["Pictures your Sims took; the ones you choose stay"] = "Φωτογραφίες που τράβηξαν οι Sims σου· μένουν όσες διαλέγεις",
         ["Copies of the save inside it"] = "Αντίγραφα της αποθήκευσης μέσα σε αυτήν",
-        ["Repeated folders the game doesn't read"] = "Επαναλαμβανόμενοι φάκελοι που το παιχνίδι δεν διαβάζει",
+        ["The save's own folder again inside it; it goes to the Recycle Bin"] = "Ο ίδιος φάκελος της αποθήκευσης ξανά μέσα της· πηγαίνει στον Κάδο Ανακύκλωσης",
         ["Unused space"] = "Αχρησιμοποίητος χώρος",
         ["Leftovers inside the save's files"] = "Υπολείμματα μέσα στα αρχεία της αποθήκευσης",
         ["Always"] = "Πάντα",
@@ -2447,5 +2447,8 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Διορθώθηκε στην εγκατεστημένη έκδοσή σας",
         ["A test fix is ready for your report"] = "Μια δοκιμαστική διόρθωση είναι έτοιμη για την αναφορά σας",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Δοκιμαστική διόρθωση για την αναφορά #{0}: οι ενημερώσεις περιμένουν μέχρι να αφαιρεθεί.",
+        ["An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again."] = "Ένας προηγούμενος καθαρισμός του {0} διακόπηκε και τα αρχεία του δεν μπόρεσαν ακόμα να επιστρέψουν. Κλείστε όσα προγράμματα χρησιμοποιούν την αποθήκευση και δοκιμάστε ξανά.",
+        ["Some files of {0} could not go into the backup, so the save is left as it is."] = "Κάποια αρχεία του {0} δεν μπόρεσαν να μπουν στο αντίγραφο ασφαλείας, οπότε η αποθήκευση μένει ως έχει.",
+        ["{0} smaller; a backup was made first"] = "{0} μικρότερο· πρώτα δημιουργήθηκε αντίγραφο ασφαλείας",
     };
 }

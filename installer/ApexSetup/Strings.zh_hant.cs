@@ -1767,8 +1767,8 @@ public static partial class Strings
         ["reading\u2026"] = "讀取中…",
         ["nothing to clean"] = "沒有需要清理的內容",
         ["Choose the pictures that stay"] = "選擇要保留的相片",
-        ["The game makes them again as you play"] = "你遊玩時遊戲會重新產生它們",
-        ["One of each picture stays"] = "每張相片保留一份",
+        ["Made again for Sims in town; others, like the family tree, may stay blank"] = "鎮上的模擬市民會重新產生；其他的（如家譜中的）可能保持空白",
+        ["One Sim keeps each picture; other Sims' copies of that memory show none"] = "每張圖片只保留給一位模擬市民；其他模擬市民的該記憶副本將沒有圖片",
         ["Only the pictures you choose to keep stay"] = "只保留你選擇保留的相片",
         ["Nothing to clean"] = "沒有需要清理的內容",
         ["Cleaning the saves"] = "正在清理存檔",
@@ -2151,7 +2151,7 @@ public static partial class Strings
         ["Selfies, cards and photo booth"] = "自拍、卡片和拍貼機",
         ["Pictures your Sims took; the ones you choose stay"] = "模擬市民拍的相片；你選擇的會保留",
         ["Copies of the save inside it"] = "存檔內部的存檔副本",
-        ["Repeated folders the game doesn't read"] = "遊戲不讀取的重複資料夾",
+        ["The save's own folder again inside it; it goes to the Recycle Bin"] = "存檔內部再次出現的存檔自身資料夾；將移到資源回收筒",
         ["Unused space"] = "未使用的空間",
         ["Leftovers inside the save's files"] = "存檔檔案中的殘留",
         ["Always"] = "一律",
@@ -2414,5 +2414,8 @@ public static partial class Strings
         ["Fixed in your installed version"] = "已在你安裝的版本中修正",
         ["A test fix is ready for your report"] = "你的回報有一個測試修正已就緒",
         ["Test fix for report #{0}: updates wait until it is removed."] = "回報 #{0} 的測試修正：移除前更新會暫停。",
+        ["An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again."] = "先前對 {0} 的清理被中斷，其檔案尚未能放回。請關閉正在使用該存檔的程式，然後再試一次。",
+        ["Some files of {0} could not go into the backup, so the save is left as it is."] = "{0} 的部分檔案無法放入備份，因此存檔保持不變。",
+        ["{0} smaller; a backup was made first"] = "減少了 {0}；已先建立備份",
     };
 }

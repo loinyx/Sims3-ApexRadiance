@@ -1797,8 +1797,8 @@ public static partial class Strings
         ["reading\u2026"] = "leyendo…",
         ["nothing to clean"] = "nada que limpiar",
         ["Choose the pictures that stay"] = "Elegir las fotos que se quedan",
-        ["The game makes them again as you play"] = "El juego los rehace mientras juegas",
-        ["One of each picture stays"] = "Se queda una de cada foto",
+        ["Made again for Sims in town; others, like the family tree, may stay blank"] = "Se rehacen para los Sims del pueblo; otros, como los del árbol genealógico, pueden quedar en blanco",
+        ["One Sim keeps each picture; other Sims' copies of that memory show none"] = "Un Sim conserva cada imagen; las copias de ese recuerdo de otros Sims quedan sin imagen",
         ["Only the pictures you choose to keep stay"] = "Solo se quedan las fotos que elijas conservar",
         ["Nothing to clean"] = "Nada que limpiar",
         ["Cleaning the saves"] = "Limpiando las partidas",
@@ -2181,7 +2181,7 @@ public static partial class Strings
         ["Selfies, cards and photo booth"] = "Selfis, tarjetas y fotomatón",
         ["Pictures your Sims took; the ones you choose stay"] = "Fotos que hicieron tus Sims; se quedan las que elijas",
         ["Copies of the save inside it"] = "Copias de la partida dentro de ella",
-        ["Repeated folders the game doesn't read"] = "Carpetas repetidas que el juego no lee",
+        ["The save's own folder again inside it; it goes to the Recycle Bin"] = "La propia carpeta de la partida otra vez dentro de ella; va a la Papelera de reciclaje",
         ["Unused space"] = "Espacio sin usar",
         ["Leftovers inside the save's files"] = "Restos dentro de los archivos de la partida",
         ["Always"] = "Siempre",
@@ -2444,5 +2444,8 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Corregido en la versión que tienes",
         ["A test fix is ready for your report"] = "Hay una corrección de prueba lista para tu informe",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Corrección de prueba del informe #{0}: las actualizaciones esperan hasta que se quite.",
+        ["An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again."] = "Una limpieza anterior de {0} se interrumpió y sus archivos aún no se han podido devolver. Cierra los programas que usen la partida y vuelve a intentarlo.",
+        ["Some files of {0} could not go into the backup, so the save is left as it is."] = "Algunos archivos de {0} no pudieron entrar en la copia de seguridad, así que la partida se queda como está.",
+        ["{0} smaller; a backup was made first"] = "{0} menos; antes se hizo una copia de seguridad",
     };
 }

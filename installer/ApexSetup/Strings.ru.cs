@@ -1787,8 +1787,8 @@ public static partial class Strings
         ["reading\u2026"] = "чтение…",
         ["nothing to clean"] = "нечего очищать",
         ["Choose the pictures that stay"] = "Выберите изображения, которые останутся",
-        ["The game makes them again as you play"] = "Игра создаёт их заново по ходу игры",
-        ["One of each picture stays"] = "Останется по одному из каждого изображения",
+        ["Made again for Sims in town; others, like the family tree, may stay blank"] = "Создаются заново для симов в городе; другие, например в семейном древе, могут остаться пустыми",
+        ["One Sim keeps each picture; other Sims' copies of that memory show none"] = "Каждое изображение остаётся у одного сима; копии этого воспоминания у других симов будут без изображения",
         ["Only the pictures you choose to keep stay"] = "Останутся только выбранные вами изображения",
         ["Nothing to clean"] = "Нечего очищать",
         ["Cleaning the saves"] = "Очистка сохранений",
@@ -2171,7 +2171,7 @@ public static partial class Strings
         ["Selfies, cards and photo booth"] = "Селфи, открытки и фотобудка",
         ["Pictures your Sims took; the ones you choose stay"] = "Снимки, сделанные вашими симами; выбранные останутся",
         ["Copies of the save inside it"] = "Копии сохранения внутри него",
-        ["Repeated folders the game doesn't read"] = "Повторяющиеся папки, которые игра не читает",
+        ["The save's own folder again inside it; it goes to the Recycle Bin"] = "Собственная папка сохранения ещё раз внутри него; она отправится в Корзину",
         ["Unused space"] = "Неиспользуемое место",
         ["Leftovers inside the save's files"] = "Остатки в файлах сохранения",
         ["Always"] = "Всегда",
@@ -2434,5 +2434,8 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Исправлено в вашей установленной версии",
         ["A test fix is ready for your report"] = "Для вашего отчёта готово тестовое исправление",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Тестовое исправление для отчёта #{0}: обновления ждут, пока его не удалят.",
+        ["An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again."] = "Предыдущая очистка {0} была прервана, и её файлы пока не удалось вернуть. Закройте программы, использующие сохранение, и попробуйте снова.",
+        ["Some files of {0} could not go into the backup, so the save is left as it is."] = "Некоторые файлы {0} не удалось поместить в резервную копию, поэтому сохранение остаётся как есть.",
+        ["{0} smaller; a backup was made first"] = "На {0} меньше; сначала создана резервная копия",
     };
 }

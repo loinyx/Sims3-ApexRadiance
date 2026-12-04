@@ -1767,8 +1767,8 @@ public static partial class Strings
         ["reading\u2026"] = "odczytywanie…",
         ["nothing to clean"] = "nic do wyczyszczenia",
         ["Choose the pictures that stay"] = "Wybierz obrazy, które zostają",
-        ["The game makes them again as you play"] = "Gra tworzy je ponownie w trakcie grania",
-        ["One of each picture stays"] = "Zostaje po jednym z każdego obrazu",
+        ["Made again for Sims in town; others, like the family tree, may stay blank"] = "Tworzone ponownie dla simów w mieście; inne, np. z drzewa genealogicznego, mogą zostać puste",
+        ["One Sim keeps each picture; other Sims' copies of that memory show none"] = "Jeden sim zachowuje każdy obraz; kopie tego wspomnienia u innych simów będą bez obrazu",
         ["Only the pictures you choose to keep stay"] = "Zostają tylko obrazy, które wybierzesz",
         ["Nothing to clean"] = "Nic do wyczyszczenia",
         ["Cleaning the saves"] = "Czyszczenie zapisów",
@@ -2151,7 +2151,7 @@ public static partial class Strings
         ["Selfies, cards and photo booth"] = "Selfie, kartki i fotobudka",
         ["Pictures your Sims took; the ones you choose stay"] = "Zdjęcia zrobione przez twoich Simów; wybrane zostają",
         ["Copies of the save inside it"] = "Kopie zapisu wewnątrz niego",
-        ["Repeated folders the game doesn't read"] = "Powtórzone foldery, których gra nie czyta",
+        ["The save's own folder again inside it; it goes to the Recycle Bin"] = "Własny folder zapisu ponownie w jego środku; trafia do Kosza",
         ["Unused space"] = "Nieużywane miejsce",
         ["Leftovers inside the save's files"] = "Pozostałości w plikach zapisu",
         ["Always"] = "Zawsze",
@@ -2414,5 +2414,8 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Naprawione w zainstalowanej wersji",
         ["A test fix is ready for your report"] = "Poprawka testowa do twojego zgłoszenia jest gotowa",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Poprawka testowa do zgłoszenia #{0}: aktualizacje czekają, aż zostanie usunięta.",
+        ["An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again."] = "Wcześniejsze czyszczenie zapisu {0} zostało przerwane i jego plików nie udało się jeszcze przywrócić. Zamknij programy używające zapisu i spróbuj ponownie.",
+        ["Some files of {0} could not go into the backup, so the save is left as it is."] = "Niektóre pliki zapisu {0} nie zmieściły się w kopii zapasowej, więc zapis pozostaje bez zmian.",
+        ["{0} smaller; a backup was made first"] = "{0} mniej; najpierw utworzono kopię zapasową",
     };
 }

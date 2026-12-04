@@ -22,7 +22,8 @@ public sealed partial class MainWindow
     bool _savesBusy;
     int _savesRun, _savesNote;
     SavesNow? _savesNow;
-    CleanParts _saveParts = CleanParts.Portraits | CleanParts.Thumbnails | CleanParts.RepeatedMemories | CleanParts.NestedCopies;
+    // (on by default only what the game is known to make again; the rest takes something the player may miss)
+    CleanParts _saveParts = CleanParts.Thumbnails;
     string? _savePick;                                    // the save on the right, by its Key
     Border? _saveDetail;                                  // the right side, and the two ways of choosing what is on it
     ListView? _saveList;
@@ -491,12 +492,12 @@ public sealed partial class MainWindow
     // one row for each part, by group; the room nothing uses comes last, always given back
     static readonly (string Group, CleanParts Parts, string Name, string Info, string Icon)[] CleanOptions =
     [
-        ("Pictures", CleanParts.Portraits, "Sim portraits", "The game makes them again as you play", "users"),
+        ("Pictures", CleanParts.Portraits, "Sim portraits", "Made again for Sims in town; others, like the family tree, may stay blank", "users"),
         ("Pictures", CleanParts.Thumbnails, "Lot and household thumbnails", "Your household's picture stays", "house"),
-        ("Pictures", CleanParts.RepeatedMemories, "Repeated memories", "One of each picture stays", "layers"),
+        ("Pictures", CleanParts.RepeatedMemories, "Repeated memories", "One Sim keeps each picture; other Sims' copies of that memory show none", "layers"),
         ("Pictures", CleanParts.Memories, "All memories", "Only the pictures you choose to keep stay", "image"),
         ("Pictures", CleanParts.Generated, "Selfies, cards and photo booth", "Pictures your Sims took; the ones you choose stay", "camera"),
-        ("Worlds and leftovers", CleanParts.NestedCopies, "Copies of the save inside it", "Repeated folders the game doesn't read", "copy"),
+        ("Worlds and leftovers", CleanParts.NestedCopies, "Copies of the save inside it", "The save's own folder again inside it; it goes to the Recycle Bin", "copy"),
     ];
 
     void CleanPart(StackPanel host, SavesNow now, SaveLook l)
@@ -667,7 +668,7 @@ public sealed partial class MainWindow
         });
         FillSaves();
         if (done is null) return;
-        var freed = T("{0} freed", SaveSize(done.Sum(r => r.Before - r.After)));
+        var freed = T("{0} smaller; a backup was made first", SaveSize(done.Sum(r => r.Before - r.After)));
         if (error is null) SavesSay(InfoBarSeverity.Success, done.Count == 1 ? T("Save cleaned") : T("{0} saves cleaned", done.Count), freed, T("Undo"), () => _ = UndoClean(done), stays: true);
         else
         {

@@ -1789,8 +1789,8 @@ public static partial class Strings
         ["reading\u2026"] = "luetaan…",
         ["nothing to clean"] = "ei siivottavaa",
         ["Choose the pictures that stay"] = "Valitse säilytettävät kuvat",
-        ["The game makes them again as you play"] = "Peli tekee ne uudelleen pelatessasi",
-        ["One of each picture stays"] = "Jokaisesta kuvasta säilyy yksi",
+        ["Made again for Sims in town; others, like the family tree, may stay blank"] = "Tehdään uudelleen kaupungin simeille; muut, kuten sukupuun, voivat jäädä tyhjiksi",
+        ["One Sim keeps each picture; other Sims' copies of that memory show none"] = "Yksi simi säilyttää kunkin kuvan; muiden simien kopiot muistosta jäävät ilman kuvaa",
         ["Only the pictures you choose to keep stay"] = "Vain valitsemasi kuvat säilyvät",
         ["Nothing to clean"] = "Ei siivottavaa",
         ["Cleaning the saves"] = "Siivotaan tallennuksia",
@@ -2173,7 +2173,7 @@ public static partial class Strings
         ["Selfies, cards and photo booth"] = "Selfiet, kortit ja valokuvakoppi",
         ["Pictures your Sims took; the ones you choose stay"] = "Simiesi ottamat kuvat; valitsemasi säilyvät",
         ["Copies of the save inside it"] = "Tallennuksen kopiot sen sisällä",
-        ["Repeated folders the game doesn't read"] = "Toistuvat kansiot, joita peli ei lue",
+        ["The save's own folder again inside it; it goes to the Recycle Bin"] = "Tallennuksen oma kansio uudelleen sen sisällä; se siirretään Roskakoriin",
         ["Unused space"] = "Käyttämätön tila",
         ["Leftovers inside the save's files"] = "Jäänteet tallennuksen tiedostoissa",
         ["Always"] = "Aina",
@@ -2436,5 +2436,8 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Korjattu asentamassasi versiossa",
         ["A test fix is ready for your report"] = "Raportillesi on valmiina testikorjaus",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Raportin #{0} testikorjaus: päivitykset odottavat, kunnes se poistetaan.",
+        ["An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again."] = "Tallennuksen {0} aiempi siivous keskeytyi, eikä sen tiedostoja ole vielä saatu palautettua. Sulje tallennusta käyttävät ohjelmat ja yritä uudelleen.",
+        ["Some files of {0} could not go into the backup, so the save is left as it is."] = "Osa tallennuksen {0} tiedostoista ei mahtunut varmuuskopioon, joten tallennus jätetään ennalleen.",
+        ["{0} smaller; a backup was made first"] = "{0} pienempi; varmuuskopio tehtiin ensin",
     };
 }

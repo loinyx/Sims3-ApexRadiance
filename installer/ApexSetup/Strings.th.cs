@@ -1767,8 +1767,8 @@ public static partial class Strings
         ["reading\u2026"] = "กำลังอ่าน…",
         ["nothing to clean"] = "ไม่มีอะไรให้ล้าง",
         ["Choose the pictures that stay"] = "เลือกรูปภาพที่จะเก็บไว้",
-        ["The game makes them again as you play"] = "เกมสร้างใหม่ให้ขณะที่คุณเล่น",
-        ["One of each picture stays"] = "เก็บรูปภาพไว้อย่างละหนึ่ง",
+        ["Made again for Sims in town; others, like the family tree, may stay blank"] = "สร้างใหม่ให้ซิมในเมือง ส่วนซิมอื่น เช่น ในแผนผังครอบครัว อาจว่างเปล่า",
+        ["One Sim keeps each picture; other Sims' copies of that memory show none"] = "ซิมหนึ่งคนเก็บแต่ละรูปไว้ สำเนาความทรงจำนั้นของซิมอื่นจะไม่มีรูป",
         ["Only the pictures you choose to keep stay"] = "เก็บเฉพาะรูปภาพที่คุณเลือกเก็บไว้",
         ["Nothing to clean"] = "ไม่มีอะไรให้ล้าง",
         ["Cleaning the saves"] = "กำลังล้างเซฟ",
@@ -2151,7 +2151,7 @@ public static partial class Strings
         ["Selfies, cards and photo booth"] = "เซลฟี การ์ด และตู้ถ่ายรูป",
         ["Pictures your Sims took; the ones you choose stay"] = "รูปภาพที่ซิมของคุณถ่าย รูปที่คุณเลือกจะยังอยู่",
         ["Copies of the save inside it"] = "สำเนาของเซฟที่อยู่ข้างในเซฟเอง",
-        ["Repeated folders the game doesn't read"] = "โฟลเดอร์ซ้ำที่เกมไม่ได้อ่าน",
+        ["The save's own folder again inside it; it goes to the Recycle Bin"] = "โฟลเดอร์ของเซฟเองที่ซ้อนอยู่ข้างใน จะย้ายไปถังรีไซเคิล",
         ["Unused space"] = "พื้นที่ที่ไม่ได้ใช้",
         ["Leftovers inside the save's files"] = "ส่วนที่เหลือค้างในไฟล์ของเซฟ",
         ["Always"] = "เสมอ",
@@ -2414,5 +2414,8 @@ public static partial class Strings
         ["Fixed in your installed version"] = "แก้ไขแล้วในเวอร์ชันที่คุณติดตั้ง",
         ["A test fix is ready for your report"] = "การแก้ไขทดสอบสำหรับรายงานของคุณพร้อมแล้ว",
         ["Test fix for report #{0}: updates wait until it is removed."] = "การแก้ไขทดสอบของรายงาน #{0}: อัปเดตจะรอจนกว่าจะนำออก",
+        ["An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again."] = "การล้างครั้งก่อนของ {0} ถูกขัดจังหวะ และยังนำไฟล์กลับคืนไม่ได้ ปิดโปรแกรมที่ใช้เซฟนี้อยู่ แล้วลองอีกครั้ง",
+        ["Some files of {0} could not go into the backup, so the save is left as it is."] = "ไฟล์บางไฟล์ของ {0} ใส่ลงในข้อมูลสำรองไม่ได้ เซฟจึงคงไว้ตามเดิม",
+        ["{0} smaller; a backup was made first"] = "เล็กลง {0} โดยสร้างข้อมูลสำรองไว้ก่อน",
     };
 }

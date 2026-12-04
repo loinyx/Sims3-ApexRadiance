@@ -1788,8 +1788,8 @@ public static partial class Strings
         ["reading\u2026"] = "lezen…",
         ["nothing to clean"] = "niets op te schonen",
         ["Choose the pictures that stay"] = "Kies de foto's die blijven",
-        ["The game makes them again as you play"] = "Het spel maakt ze opnieuw terwijl je speelt",
-        ["One of each picture stays"] = "Van elke foto blijft er één",
+        ["Made again for Sims in town; others, like the family tree, may stay blank"] = "Opnieuw gemaakt voor Sims in de stad; andere, zoals in de stamboom, kunnen leeg blijven",
+        ["One Sim keeps each picture; other Sims' copies of that memory show none"] = "Eén Sim houdt elke afbeelding; de kopieën van die herinnering bij andere Sims tonen er geen",
         ["Only the pictures you choose to keep stay"] = "Alleen de foto's die je kiest te houden, blijven",
         ["Nothing to clean"] = "Niets op te schonen",
         ["Cleaning the saves"] = "De saves opschonen",
@@ -2172,7 +2172,7 @@ public static partial class Strings
         ["Selfies, cards and photo booth"] = "Selfies, kaarten en fotohokje",
         ["Pictures your Sims took; the ones you choose stay"] = "Foto's die je Sims maakten; de gekozen foto's blijven",
         ["Copies of the save inside it"] = "Kopieën van de save in zichzelf",
-        ["Repeated folders the game doesn't read"] = "Herhaalde mappen die het spel niet leest",
+        ["The save's own folder again inside it; it goes to the Recycle Bin"] = "De eigen map van de opslag nog eens erin; die gaat naar de Prullenbak",
         ["Unused space"] = "Ongebruikte ruimte",
         ["Leftovers inside the save's files"] = "Restjes in de bestanden van de save",
         ["Always"] = "Altijd",
@@ -2435,5 +2435,8 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Opgelost in je geïnstalleerde versie",
         ["A test fix is ready for your report"] = "Er is een testoplossing klaar voor je melding",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Testoplossing voor melding #{0}: updates wachten tot ze verwijderd is.",
+        ["An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again."] = "Een eerdere opschoning van {0} is afgebroken en de bestanden konden nog niet worden teruggezet. Sluit programma's die de opslag gebruiken en probeer het opnieuw.",
+        ["Some files of {0} could not go into the backup, so the save is left as it is."] = "Sommige bestanden van {0} konden niet in de back-up, dus de opslag blijft zoals hij is.",
+        ["{0} smaller; a backup was made first"] = "{0} kleiner; eerst is een back-up gemaakt",
     };
 }

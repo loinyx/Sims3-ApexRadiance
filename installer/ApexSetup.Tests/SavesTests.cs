@@ -156,6 +156,7 @@ static class SavesTests
             Contents(check, docs, s);
             Clean(check, docs, s);
             Nested(check, Path.Combine(root, "Docs4"));
+            Guards(check, Path.Combine(root, "Docs6"));
             Copies(check, docs, s);
             Whole(check, docs, recycled);
             Namesakes(check, Path.Combine(root, "Docs2"), recycled);
@@ -409,6 +410,9 @@ static class SavesTests
         Pkg(Path.Combine(copy, "Nest.sims3", "TravelDB.package"), 0, Raw(Game, 0, 2, Encoding.ASCII.GetBytes("and one more inside it")));
         Directory.CreateDirectory(Path.Combine(s.Dir, "Other"));
         File.WriteAllText(Path.Combine(s.Dir, "Other", "notes.txt"), "not a save");
+        // (a save folder of another name inside: the player's own backup, never taken)
+        var mine = Path.Combine(s.Dir, "Nest OLD 2023.sims3");
+        Pkg(Path.Combine(mine, "Nest_0x00000000.nhd"), 0, Raw(Game, 0, 3, Encoding.ASCII.GetBytes("the player's own backup")));
         var bytes = Directory.EnumerateFiles(copy, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
         var before = Snap(s.Dir);
 
@@ -429,7 +433,13 @@ static class SavesTests
         SaveClean.FailPoint = _ => { };
         check(asWas, "clean: a failure once the copy inside is moved aside puts it back as it was");
 
+        var binned = new List<string>();
+        var recycle = SaveCopies.Recycle;
+        SaveCopies.Recycle = p => { binned.Add(p); recycle(p); };
         var r = SaveClean.Run(plan);
+        SaveCopies.Recycle = recycle;
+        check(binned.Count == 1 && binned[0].EndsWith(Path.Combine("Nest.sims3", "Nest.sims3.apex-old")) && Directory.Exists(mine),
+            "clean: the copy inside the save goes to the Recycle Bin, and a save folder of another name inside it stays");
         using (var z = ZipFile.OpenRead(r.Copy))
             check(!Directory.Exists(copy) && File.ReadAllText(Path.Combine(s.Dir, "Other", "notes.txt")) == "not a save" && r.Before - r.After == bytes + none.DeadBytes
                   && !Directory.EnumerateFileSystemEntries(s.Dir).Any(f => f.Contains(".apex-")) && z.GetEntry("Nest.sims3/Nest.sims3/Nest.sims3/TravelDB.package") is not null,
@@ -442,6 +452,51 @@ static class SavesTests
         Directory.Move(Path.Combine(undone.Dir, "Nest.sims3"), Path.Combine(undone.Dir, "Nest.sims3.apex-old"));
         SaveCopies.Recover(docs);
         check(Directory.Exists(Path.Combine(undone.Dir, "Nest.sims3")) && !Directory.Exists(Path.Combine(undone.Dir, "Nest.sims3.apex-old")), "clean: a copy left aside goes back at the next start");
+    }
+
+    // what stops a clean before it changes anything: no room for the zip, a zip without a file the clean replaces, an
+    // earlier clean not put right yet; and a cut-short clean of one save put right even when another save's leftover is stuck
+    static void Guards(Action<bool, string> check, string docs)
+    {
+        var s = Make(docs, "Guard");
+        var before = Snap(s.Dir);
+        var zips = () => Directory.Exists(Saves.BackupDir(docs)) ? Directory.GetFiles(Saves.BackupDir(docs)).Length : 0;
+
+        var free = Engine.FreeBytes;
+        Engine.FreeBytes = _ => 1000;
+        var full = Throws<SetupException>(() => SaveClean.Run(SaveClean.Plan(docs, s, CleanParts.Portraits)));
+        Engine.FreeBytes = free;
+        check(full && zips() == 0 && Same(before, Snap(s.Dir)), "clean: a drive without room for the zip and the new file refuses before copying");
+
+        SaveClean.FailPoint = p =>
+        {
+            if (p != "copy") return;
+            using var z = ZipFile.Open(Directory.GetFiles(Saves.BackupDir(docs), "*.zip").Single(), ZipArchiveMode.Update);
+            z.GetEntry("Guard.sims3/Town_0x00000000.nhd")!.Delete();
+        };
+        string? key = null;
+        try { SaveClean.Run(SaveClean.Plan(docs, s, CleanParts.Portraits)); } catch (SetupException e) { key = e.Key; }
+        SaveClean.FailPoint = _ => { };
+        check(key == "Some files of {0} could not go into the backup, so the save is left as it is." && zips() == 0 && Same(before, Snap(s.Dir)),
+            "clean: a zip that lacks a file the clean would replace stops it with the save as it was");
+
+        // save A: a leftover whose place is taken and that the Recycle Bin refuses; save B: its world file left aside
+        var b = Make(docs, "Guard B");
+        var nhdA = Path.Combine(s.Dir, "Town_0x00000000.nhd");
+        var nhdB = Path.Combine(b.Dir, "Town_0x00000000.nhd");
+        File.Copy(nhdA, nhdA + ".apex-old");
+        File.Move(nhdB, nhdB + ".apex-old");
+        var plan = SaveClean.Plan(docs, s, CleanParts.Portraits);
+        var recycle = SaveCopies.Recycle;
+        SaveCopies.Recycle = _ => throw new SetupException("Windows couldn't move the file to the Recycle Bin.");
+        var ok = SaveCopies.Recover(docs);
+        key = null;
+        try { SaveClean.Run(plan); } catch (SetupException e) { key = e.Key; }
+        SaveCopies.Recycle = recycle;
+        check(!ok && File.Exists(nhdB) && !File.Exists(nhdB + ".apex-old"), "recover: a save's file left aside goes back even when another save's leftover can't be recycled");
+        check(key == "An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again." && File.Exists(nhdA + ".apex-old") && zips() == 0,
+            "clean: a leftover of an earlier clean that can't be put right says so instead of asking to try again");
+        check(SaveCopies.Recover(docs) && !File.Exists(nhdA + ".apex-old"), "recover: the stuck leftover goes once the Recycle Bin takes it");
     }
 
     sealed class Sync(Action<CleanProgress> a) : IProgress<CleanProgress> { public void Report(CleanProgress v) => a(v); }

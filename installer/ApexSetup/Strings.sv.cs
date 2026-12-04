@@ -1797,8 +1797,8 @@ public static partial class Strings
         ["reading\u2026"] = "läser\u2026",
         ["nothing to clean"] = "inget att rensa",
         ["Choose the pictures that stay"] = "Välj bilderna som blir kvar",
-        ["The game makes them again as you play"] = "Spelet gör dem igen medan du spelar",
-        ["One of each picture stays"] = "En av varje bild blir kvar",
+        ["Made again for Sims in town; others, like the family tree, may stay blank"] = "Görs om för simmar i stan; andra, som i släktträdet, kan förbli tomma",
+        ["One Sim keeps each picture; other Sims' copies of that memory show none"] = "En sim behåller varje bild; andra simmars kopior av minnet visar ingen bild",
         ["Only the pictures you choose to keep stay"] = "Bara bilderna du väljer att behålla blir kvar",
         ["Nothing to clean"] = "Inget att rensa",
         ["Cleaning the saves"] = "Rensar sparfilerna",
@@ -2181,7 +2181,7 @@ public static partial class Strings
         ["Selfies, cards and photo booth"] = "Selfies, kort och fotoautomat",
         ["Pictures your Sims took; the ones you choose stay"] = "Bilder dina simmar tog; de du väljer blir kvar",
         ["Copies of the save inside it"] = "Kopior av sparfilen inuti den",
-        ["Repeated folders the game doesn't read"] = "Upprepade mappar som spelet inte läser",
+        ["The save's own folder again inside it; it goes to the Recycle Bin"] = "Sparfilens egen mapp igen inuti den; den flyttas till Papperskorgen",
         ["Unused space"] = "Oanvänt utrymme",
         ["Leftovers inside the save's files"] = "Rester i sparfilens filer",
         ["Always"] = "Alltid",
@@ -2444,5 +2444,8 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Fixat i din installerade version",
         ["A test fix is ready for your report"] = "En testfix är klar för din rapport",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Testfix för rapport #{0}: uppdateringar väntar tills den tas bort.",
+        ["An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again."] = "En tidigare rensning av {0} avbröts och dess filer kunde inte läggas tillbaka än. Stäng program som använder sparfilen och försök igen.",
+        ["Some files of {0} could not go into the backup, so the save is left as it is."] = "Vissa filer i {0} kunde inte komma med i säkerhetskopian, så sparfilen lämnas som den är.",
+        ["{0} smaller; a backup was made first"] = "{0} mindre; en säkerhetskopia gjordes först",
     };
 }

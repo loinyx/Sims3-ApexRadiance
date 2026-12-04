@@ -1792,8 +1792,8 @@ public static partial class Strings
         ["reading\u2026"] = "čtení…",
         ["nothing to clean"] = "není co čistit",
         ["Choose the pictures that stay"] = "Vyberte obrázky, které zůstanou",
-        ["The game makes them again as you play"] = "Hra je při hraní vytvoří znovu",
-        ["One of each picture stays"] = "Zůstane jeden od každého obrázku",
+        ["Made again for Sims in town; others, like the family tree, may stay blank"] = "Pro simíky ve městě se vytvoří znovu; jiné, třeba v rodokmenu, mohou zůstat prázdné",
+        ["One Sim keeps each picture; other Sims' copies of that memory show none"] = "Obrázek si ponechá jeden simík; kopie té vzpomínky u ostatních simíků budou bez obrázku",
         ["Only the pictures you choose to keep stay"] = "Zůstanou jen obrázky, které vyberete",
         ["Nothing to clean"] = "Není co čistit",
         ["Cleaning the saves"] = "Čištění uložených her",
@@ -2176,7 +2176,7 @@ public static partial class Strings
         ["Selfies, cards and photo booth"] = "Selfie, přání a fotobudka",
         ["Pictures your Sims took; the ones you choose stay"] = "Obrázky, které pořídili vaši simíci; vybrané zůstanou",
         ["Copies of the save inside it"] = "Kopie uložené hry uvnitř ní",
-        ["Repeated folders the game doesn't read"] = "Opakované složky, které hra nečte",
+        ["The save's own folder again inside it; it goes to the Recycle Bin"] = "Vlastní složka pozice znovu uvnitř ní; přesune se do Koše",
         ["Unused space"] = "Nevyužité místo",
         ["Leftovers inside the save's files"] = "Zbytky v souborech uložené hry",
         ["Always"] = "Vždy",
@@ -2439,5 +2439,8 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Opraveno ve vaší nainstalované verzi",
         ["A test fix is ready for your report"] = "Pro vaše hlášení je připravena testovací oprava",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Testovací oprava pro hlášení #{0}: aktualizace počkají, dokud ji neodeberete.",
+        ["An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again."] = "Dřívější čištění pozice {0} bylo přerušeno a její soubory se zatím nepodařilo vrátit. Zavřete programy, které pozici používají, a zkuste to znovu.",
+        ["Some files of {0} could not go into the backup, so the save is left as it is."] = "Některé soubory pozice {0} nešly uložit do zálohy, takže pozice zůstává beze změny.",
+        ["{0} smaller; a backup was made first"] = "o {0} menší; nejdřív byla vytvořena záloha",
     };
 }

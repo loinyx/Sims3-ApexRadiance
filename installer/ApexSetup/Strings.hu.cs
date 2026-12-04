@@ -1801,8 +1801,8 @@ public static partial class Strings
         ["reading\u2026"] = "beolvasás…",
         ["nothing to clean"] = "nincs mit tisztítani",
         ["Choose the pictures that stay"] = "Válaszd ki a megmaradó képeket",
-        ["The game makes them again as you play"] = "A játék játék közben újra elkészíti őket",
-        ["One of each picture stays"] = "Minden képből egy marad",
+        ["Made again for Sims in town; others, like the family tree, may stay blank"] = "A városban élő simeknek újra elkészül; másoké, például a családfában, üres maradhat",
+        ["One Sim keeps each picture; other Sims' copies of that memory show none"] = "Minden képet egy sim tart meg; a többi sim emlékmásolatain nem lesz kép",
         ["Only the pictures you choose to keep stay"] = "Csak az általad megtartani választott képek maradnak",
         ["Nothing to clean"] = "Nincs mit tisztítani",
         ["Cleaning the saves"] = "A mentések tisztítása",
@@ -2185,7 +2185,7 @@ public static partial class Strings
         ["Selfies, cards and photo booth"] = "Szelfik, képeslapok és fotófülke",
         ["Pictures your Sims took; the ones you choose stay"] = "A Simjeid által készített képek; a kiválasztottak maradnak",
         ["Copies of the save inside it"] = "A mentés másolatai önmagán belül",
-        ["Repeated folders the game doesn't read"] = "Ismétlődő mappák, amelyeket a játék nem olvas",
+        ["The save's own folder again inside it; it goes to the Recycle Bin"] = "A mentés saját mappája még egyszer benne; a Lomtárba kerül",
         ["Unused space"] = "Kihasználatlan hely",
         ["Leftovers inside the save's files"] = "Maradékok a mentés fájljaiban",
         ["Always"] = "Mindig",
@@ -2448,5 +2448,8 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Javítva a telepített verziódban",
         ["A test fix is ready for your report"] = "Tesztjavítás készült a jelentésedhez",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Tesztjavítás a(z) #{0}. jelentéshez: a frissítések megvárják, amíg eltávolítod.",
+        ["An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again."] = "A(z) {0} egy korábbi tisztítása megszakadt, és a fájljait még nem sikerült visszatenni. Zárd be a mentést használó programokat, majd próbáld újra.",
+        ["Some files of {0} could not go into the backup, so the save is left as it is."] = "A(z) {0} néhány fájlja nem került be a biztonsági mentésbe, ezért a mentés változatlan marad.",
+        ["{0} smaller; a backup was made first"] = "{0}-tal kisebb; előbb biztonsági mentés készült",
     };
 }

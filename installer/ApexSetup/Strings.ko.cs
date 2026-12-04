@@ -1789,8 +1789,8 @@ public static partial class Strings
         ["reading\u2026"] = "읽는 중…",
         ["nothing to clean"] = "정리할 것 없음",
         ["Choose the pictures that stay"] = "남길 사진 선택",
-        ["The game makes them again as you play"] = "플레이하는 동안 게임이 다시 만들어요",
-        ["One of each picture stays"] = "사진마다 하나씩 남아요",
+        ["Made again for Sims in town; others, like the family tree, may stay blank"] = "마을에 있는 심은 다시 만들어집니다. 가계도 등 다른 심은 비어 있을 수 있습니다",
+        ["One Sim keeps each picture; other Sims' copies of that memory show none"] = "각 사진은 심 한 명에게만 남습니다. 다른 심의 같은 기억에는 사진이 없습니다",
         ["Only the pictures you choose to keep stay"] = "남기기로 고른 사진만 남아요",
         ["Nothing to clean"] = "정리할 것 없음",
         ["Cleaning the saves"] = "저장 파일을 정리하는 중",
@@ -2173,7 +2173,7 @@ public static partial class Strings
         ["Selfies, cards and photo booth"] = "셀카, 카드, 포토 부스",
         ["Pictures your Sims took; the ones you choose stay"] = "심이 찍은 사진. 고른 사진은 남아요",
         ["Copies of the save inside it"] = "저장 파일 안의 저장 파일 사본",
-        ["Repeated folders the game doesn't read"] = "게임이 읽지 않는 중복 폴더",
+        ["The save's own folder again inside it; it goes to the Recycle Bin"] = "세이브 안에 다시 들어 있는 세이브 자신의 폴더. 휴지통으로 이동합니다",
         ["Unused space"] = "사용하지 않는 공간",
         ["Leftovers inside the save's files"] = "저장 파일 안에 남은 데이터",
         ["Always"] = "항상",
@@ -2436,5 +2436,8 @@ public static partial class Strings
         ["Fixed in your installed version"] = "설치된 버전에서 수정됨",
         ["A test fix is ready for your report"] = "보고서에 대한 테스트 수정이 준비되었습니다",
         ["Test fix for report #{0}: updates wait until it is removed."] = "보고서 #{0}의 테스트 수정: 제거될 때까지 업데이트가 대기합니다.",
+        ["An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again."] = "{0}의 이전 정리가 중단되어 파일을 아직 되돌리지 못했습니다. 세이브를 사용하는 프로그램을 닫은 뒤 다시 시도하세요.",
+        ["Some files of {0} could not go into the backup, so the save is left as it is."] = "{0}의 일부 파일을 백업에 넣을 수 없어 세이브를 그대로 둡니다.",
+        ["{0} smaller; a backup was made first"] = "{0} 줄었습니다. 먼저 백업을 만들었습니다",
     };
 }
