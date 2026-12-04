@@ -135,6 +135,10 @@ void CacheCounts(int* hits, int* misses);
 bool InsideRoot(const std::wstring& root, const std::wstring& path);
 // An image file (at most kMaxTextureFileBytes) decoded with WIC to BGRA, resized to w x h
 bool DecodeImage(const std::wstring& path, UINT w, UINT h, std::vector<uint8_t>& bgra);
+// R32F / RG32F / RGBA32F: an image (or .cube LUT) goes in as floats, the format's channels packed (DecodeFloatImage)
+int FloatChannels(D3DFORMAT f);
+bool IsFloatImage(D3DFORMAT f);
+bool DecodeFloatImage(const std::wstring& path, UINT w, UINT h, int channels, std::vector<float>& out);
 // The graphics card, for __VENDOR__ / __DEVICE__ (compiles after this call see it; 0 before)
 void SetAdapter(uint32_t vendor, uint32_t device);
 

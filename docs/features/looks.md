@@ -222,10 +222,14 @@ refused; the same file is reused and a different file of that name gets a number
   to RGBA16F, integer textures to 32-bit float, 1D to 2D); other compile flags are tried when the first set fails. R8 and
   RG8 textures are XRGB8, as ReShade makes them on Direct3D 9: the channels they lack read 0 and alpha 1, an image loaded
   into one keeps only its red (and green) channel, and they get no sRGB reads or writes.
-- What does not run: compute shaders, more than 4 render targets in one pass, 3D render targets, integer bitwise
+- What does not run: compute shaders, more than 4 render targets in one pass, 3D textures (the one effect on
+  ReShade's list that samples one, BX-Shade's CubeLUT3D, does not compile in ReShade on Direct3D 9 either), integer bitwise
   operators, other texture semantics; the log and the developer build's *Live counters* give the reason. A missing
   texture file, or one that cannot be decoded, leaves that texture black and the effect runs, as in ReShade (a note says
-  which file). Images are decoded by WIC, and uncompressed DDS (8 to 32 bits per pixel) as stb_image does for ReShade. A
+  which file). Images are decoded by WIC, and uncompressed DDS (8 to 32 bits per pixel) as stb_image does for ReShade. An
+  R32F, RG32F or RGBA32F texture gets its image as floats, as ReShade's `stbi_loadf` gives them (red, green and blue
+  as (v / 255)^2.2, alpha as v / 255), or a 1D `.cube` LUT read as ReShade reads one (`DOMAIN_MIN` / `DOMAIN_MAX`, alpha
+  1): BX-Shade's CubeLUT1D runs with the player's `.cube`. A `.cube` in an 8-bit texture, or a 3D one, leaves it black. A
   pass that samples its own render target reads a copy of it from before the draw (ReShade reads the target, which D3D9
   leaves undefined). An `#include` may go up a folder (`../lib/x.fxh`) while the resolved file stays inside the Shaders
   folder.
@@ -537,7 +541,11 @@ the copy gets a numbered name, which the look then does not use); names with a f
   results are kept in `Shaders\.cache\` keyed by every entry point's generated HLSL (the preprocessed source with its
   includes and macros), the target, D3DCompiler's version and the look's definitions, so a changed `.fx`, `.fxh` or
   picture size compiles again and anything else is read back. Each set of definitions has its own cache file, so going
-  back to quality settings used before reads them instead of compiling.
+  back to quality settings used before reads them instead of compiling. A shader that only techniques already ended by
+  another shader's error use is not compiled; once an effect has taken 2 seconds, its shaders left are first compiled
+  without optimisation (about a hundredth of the time), and one failing on an error of its own code, which no flag set
+  changes (`X3507`, `X3508`, `X3528`, `X3531`, `X3535`, `X4530`, `X4579`), ends its techniques then (BFBFX's ZenWork:
+  38 seconds instead of 2.5 minutes before it is refused).
 - **Browsing packs:** *Add shaders* and *Get more packs* compile nothing and keep no pack effect in memory (the check
   cache above); the background check of unknown files lets each effect go.
 - **Address space:** D3DCompile's own heap takes up to about 420 MB while a few large pack shaders compile; the
