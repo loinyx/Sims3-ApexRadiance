@@ -202,7 +202,8 @@ public sealed partial class MainWindow
         }
         catch (Exception x) { App.Log(x); await Message(T("The save's experience can't be put in place"), ErrorText(x)); return false; }
         if (plan is { Same: true }) plan = null;
-        if (plan is null && changes.Count == 0) return true;
+        // (nothing to say, but Play still records the save's options, so one the player changes in game goes back too)
+        if (plan is null && changes.Count == 0) { _xpPlay = (save, null, e); return true; }
 
         var rows = new StackPanel();
         if (plan is not null)
@@ -244,7 +245,11 @@ public sealed partial class MainWindow
             if (!await Confirm(T("The save's experience can't be put in place"), ErrorText(e), T("Play anyway"))) return false;
         }
         try { SaveExperiences.Apply(x.Save, docs, x.Exp, _settings.ExperienceRestore); }
-        catch (Exception e) { App.Log(e); }
+        catch (Exception e)
+        {
+            App.Log(e);
+            if (!await Confirm(T("The save's experience can't be put in place"), ErrorText(e), T("Play anyway"))) return false;
+        }
         return true;
     }
 

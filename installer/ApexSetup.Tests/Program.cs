@@ -1433,6 +1433,39 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
                     "a save's experience keeps what was changed in the game and what was edited on its page meanwhile");
                 SaveExperiences.Set("Rugabaixa.sims3", new SaveExperience());
                 Check(!SaveExperiences.Load().Saves.ContainsKey("Rugabaixa.sims3"), "an emptied experience is removed");
+                // an option that already was the save's value goes back too when the player changes it in the game
+                File.WriteAllText(ini, "[options]\r\nenableaging = 1\r\n");
+                SaveExperiences.Set("Same.sims3", new SaveExperience { Game = { ["enableaging"] = "1" } });
+                var same = SaveExperiences.Apply("Same.sims3", xp, SaveExperiences.Of("Same.sims3"), remember: true);
+                var sameWrote = SaveExperiences.Load().Applied?.Wrote;
+                File.WriteAllText(ini, "[options]\r\nenableaging = 0\r\n");
+                if (sameWrote is not null) SaveExperiences.Capture("Same.sims3", xp, sameWrote);
+                SaveExperiences.Restore();
+                Check(same == 0 && sameWrote is not null && SaveExperiences.Now(xp)["enableaging"] == "1" && SaveExperiences.Of("Same.sims3").Game["enableaging"] == "0",
+                    "a save's experience: an option changed in the game that matched before Play goes back to the player's own when the game closes");
+                // a restore still due keeps the player's own options through a Play that is not to go back
+                File.WriteAllText(ini, "[options]\r\nenableaging = 1\r\n");
+                SaveExperiences.Apply("Same.sims3", xp, SaveExperiences.Of("Same.sims3"), remember: true);
+                SaveExperiences.Set("Other.sims3", new SaveExperience { Game = { ["enableaging"] = "1", ["enablevampires"] = "0" } });
+                SaveExperiences.Apply("Other.sims3", xp, SaveExperiences.Of("Other.sims3"), remember: false);
+                var due = SaveExperiences.Load().Applied;
+                SaveExperiences.Restore();
+                Check(due?.Save == "Other.sims3" && due.Before["enableaging"] == "1" && SaveExperiences.Now(xp)["enableaging"] == "1" && SaveExperiences.Now(xp)["enablevampires"] is null,
+                    "a save's experience: a restore still due is kept by a Play that is not to go back, and puts the player's options back");
+                // a file held a moment fails a change instead of storing over every save's experience; one that is not JSON is kept aside
+                var xfile = Path.Combine(Paths.Data, "save-experiences.json");
+                var xwas = File.ReadAllText(xfile);
+                var xwait = Fs.RetryDelay;
+                Fs.RetryDelay = TimeSpan.Zero;
+                var xthrew = false;
+                using (new FileStream(xfile, FileMode.Open, FileAccess.Read, FileShare.None))
+                    try { SaveExperiences.Set("Third.sims3", new SaveExperience { ModProfile = "x" }); } catch (IOException) { xthrew = true; }
+                Fs.RetryDelay = xwait;
+                File.WriteAllText(xfile, "{ not json");
+                SaveExperiences.Set("Third.sims3", new SaveExperience { ModProfile = "x" });
+                Check(xthrew && xwas.Contains("Same.sims3") && SaveExperiences.Of("Third.sims3").ModProfile == "x"
+                      && Directory.EnumerateFiles(Paths.Data, "save-experiences.json.corrupt-*").Any(f => File.ReadAllText(f) == "{ not json"),
+                    "a save's experience: a held file fails the change and stores nothing; a damaged one is kept aside before it starts anew");
                 // what older launchers kept next to the game's folders moves to Backups; a file already there is never replaced
                 var bdocs = Path.Combine(xp, "Electronic Arts", "The Sims 3");
                 void Put(string rel, string text) { var f = Path.Combine(bdocs, rel); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, text); }

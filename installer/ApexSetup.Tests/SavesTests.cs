@@ -1063,14 +1063,16 @@ static class SavesTests
         File.WriteAllText(Path.Combine(decl, "broken.json"), "{ paths");
         File.WriteAllText(Path.Combine(decl, "overlap.json"), """{ "paths": ["ModData/o/{key}", "ModData/o/{key}/x.dat"] }""");
         File.WriteAllText(Path.Combine(decl, "badkey.json"), """{ "paths": ["ModData/bk/{key}"], "key": { "allowed": "a](x+)+y[" } }""");
+        File.WriteAllText(Path.Combine(decl, "nullpath.json"), """{ "paths": [null] }""");
+        File.WriteAllText(Path.Combine(decl, "...json"), Good);
         var logged = new List<string>();
         var oldLog = Engine.Log;
         Engine.Log = e => logged.Add(e.Message);
         try
         {
             var of = SaveCompanions.Of(docs);
-            check(of.Count == 1 && of[0].Mod == "pages" && logged.Count(l => l.StartsWith("save companion")) == 6,
-                "companions: only a declaration with {key} in places outside Saves and Mods, none inside another, and a plain key.allowed is used; the rest are logged");
+            check(of.Count == 1 && of[0].Mod == "pages" && logged.Count(l => l.StartsWith("save companion")) == 8,
+                "companions: only a declaration with {key} in places outside Saves and Mods, none inside another, a plain key.allowed, text paths and a plain mod name is used; the rest are logged");
 
             string Pages(string key) => Path.Combine(docs, "ModData", "pages", key);
             string Far(string key) => Path.Combine(docs, "ModData", "far", key + ".far");
@@ -1185,6 +1187,56 @@ static class SavesTests
             check(evilSave.Name == "Evil" && !File.Exists(Path.Combine(Path.GetDirectoryName(docs)!, "escaped.txt")) && !File.Exists(Path.Combine(docs, "escaped.txt")) && !Directory.Exists(Pages("Evil.sims3"))
                   && !Directory.Exists(Path.Combine(docs, "ModData", "x")) && !Directory.Exists(Path.Combine(decl, ".apex-work")),
                 "companions: an imported zip whose names leave the place, or that holds an undeclared mod's data, writes none of it");
+
+            // a restore whose mods' data can't be laid out still brings the save's own files back, the mods' data left as it is
+            var bad = Saves.Backup(s, docs);
+            using (var z = ZipFile.Open(bad, ZipArchiveMode.Update))
+                using (var o = new StreamWriter(z.CreateEntry("apex-companions/pages/../../outside.txt").Open())) o.Write("x");
+            var dataNow = Data("Town.sims3");
+            File.WriteAllText(Path.Combine(s.Dir, "Meta.data"), "changed after the backup");
+            s = SaveCopies.Restore(docs, s, SaveCopies.Timeline(docs, s).First(p => p.Path == bad));
+            check(File.ReadAllText(Path.Combine(s.Dir, "Meta.data")) != "changed after the backup" && Same(dataNow, Data("Town.sims3")) && !Directory.Exists(Path.Combine(decl, ".apex-work")),
+                "companions: a restore whose mods' data is damaged still restores the save and leaves the mods' data as it is");
+
+            // a duplicate into a place a gone save left: the leftover goes to the Recycle Bin, the copy is whole and nothing half-made stays
+            Write(Path.Combine(Pages("Orphan.sims3"), "stale.page"), "a gone save's");
+            SaveCopies.Duplicate(docs, s, "Orphan");
+            check(Same(Data("Town.sims3"), Data("Orphan.sims3")) && !File.Exists(Path.Combine(Pages("Orphan.sims3"), "stale.page"))
+                  && !Directory.EnumerateFileSystemEntries(Path.Combine(docs, "ModData"), "*.apex-*", SearchOption.AllDirectories).Any(),
+                "companions: a duplicate replaces a gone save's leftover data with a whole copy of its own");
+
+            // a copy cut short is never taken for the data: at start it goes to the Recycle Bin and what was set aside comes back
+            var half = Pages("Half.sims3") + ".apex-new-" + new string('c', 32);
+            Write(Path.Combine(half, "a.page"), "part");
+            Write(Path.Combine(Pages("Half.sims3") + ".apex-old-" + new string('d', 32), "a.page"), "whole");
+            check(SaveCopies.Recover(docs) && !Directory.Exists(half) && File.ReadAllText(Path.Combine(Pages("Half.sims3"), "a.page")) == "whole",
+                "companions: at start, a copy cut short goes to the Recycle Bin and the data set aside comes back to its place");
+
+            // a save the game still keeps the previous version of keeps its data and experience; one gone for good loses both
+            var gone = Make(docs, "Gone");
+            Directory.CreateDirectory(gone.Dir + ".backup");
+            foreach (var f in Directory.EnumerateFiles(gone.Dir)) File.Copy(f, Path.Combine(gone.Dir + ".backup", Path.GetFileName(f)));
+            Write(Path.Combine(Pages("Gone.sims3"), "a.page"), "gone's");
+            SaveExperiences.Set("Gone", new SaveExperience { ModProfile = "Vanilla" });
+            SaveCopies.Delete(gone);
+            var lostKeeps = Directory.Exists(Pages("Gone.sims3")) && SaveExperiences.Of("Gone").ModProfile == "Vanilla";
+            SaveCopies.Delete(SaveCopies.Lost(docs).First(l => l.Name == "Gone"));
+            check(lostKeeps && !Directory.Exists(Pages("Gone.sims3")) && SaveExperiences.Of("Gone").Empty,
+                "companions: a deleted save's .backup keeps its mods' data and experience for a rescue; deleting that too lets both go");
+
+            // a key rule that turns a save's name into Saves or Mods gives that save no place: nothing of the game's is touched
+            File.WriteAllText(Path.Combine(decl, "upper.json"), """{ "paths": ["{key}"], "key": { "allowed": "A-Z", "replace": "" } }""");
+            Write(Path.Combine(docs, "Mods", "keep.package"), "a mod");
+            var caps = Make(docs, "SAVES");
+            var mods = Make(docs, "MODS");
+            var capsZip = Saves.Backup(caps, docs);
+            bool capsEmpty;
+            using (var z = ZipFile.OpenRead(capsZip)) capsEmpty = !z.Entries.Any(e => e.FullName.StartsWith("apex-companions/upper/"));
+            SaveCopies.Delete(caps);
+            SaveCopies.Delete(mods);
+            check(capsEmpty && Directory.Exists(s.Dir) && File.Exists(Path.Combine(docs, "Mods", "keep.package")),
+                "companions: a save whose key would name Saves or Mods has no place, so its backup and delete leave those folders alone");
+            File.Delete(Path.Combine(decl, "upper.json"));
         }
         finally { Engine.Log = oldLog; }
     }

@@ -76,13 +76,25 @@ public static class SaveExperiences
 
     static string FilePath => Path.Combine(Paths.Data, "save-experiences.json");
 
+    // to show: a file that can't be read now shows as none
     public static SaveExperiencesFile Load()
     {
-        try { return File.Exists(FilePath) ? JsonSerializer.Deserialize(File.ReadAllText(FilePath), SetupJson.Default.SaveExperiencesFile) ?? new() : new(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        try { return ForChange(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); return new(); }
+    }
+
+    // to change and store: a file held a moment (an antivirus scan) is tried again and then fails, so nothing is stored
+    // over the others' experiences; only one that is not JSON starts anew, its copy kept beside it (one per time it happens)
+    static SaveExperiencesFile ForChange()
+    {
+        if (!File.Exists(FilePath)) return new();
+        string text = "";
+        Fs.Retry(() => text = File.ReadAllText(FilePath));
+        try { return JsonSerializer.Deserialize(text, SetupJson.Default.SaveExperiencesFile) ?? new(); }
+        catch (JsonException e)
         {
             Engine.Log(e);
-            try { if (File.Exists(FilePath)) File.Copy(FilePath, FilePath + ".corrupt", true); } catch (IOException) { }
+            try { File.Copy(FilePath, $"{FilePath}.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}", false); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { Engine.Log(x); }
             return new();
         }
     }
@@ -98,7 +110,7 @@ public static class SaveExperiences
     // an empty experience is no experience: the save plays with the game's options
     public static void Set(string save, SaveExperience e)
     {
-        var f = Load();
+        var f = ForChange();
         if (e.Empty) f.Saves.Remove(save); else f.Saves[save] = e;
         Store(f);
     }
@@ -106,7 +118,7 @@ public static class SaveExperiences
     // a save renamed or duplicated by the launcher keeps (or copies) its experience
     public static void Renamed(string from, string to, bool copy = false)
     {
-        var f = Load();
+        var f = ForChange();
         if (!f.Saves.TryGetValue(from, out var e)) return;
         f.Saves[to] = e;
         if (!copy) f.Saves.Remove(from);
@@ -129,7 +141,7 @@ public static class SaveExperiences
     // as the save's own (only that: what was edited on the save's page meanwhile stays, and a key it no longer has is left)
     public static void Capture(string save, string docs, IReadOnlyDictionary<string, string> wrote)
     {
-        var f = Load();
+        var f = ForChange();
         if (!f.Saves.TryGetValue(save, out var e) || e.Game.Count + e.Graphics.Count == 0) return;
         var now = Now(docs);
         var changed = false;
@@ -150,26 +162,33 @@ public static class SaveExperiences
     {
         var path = Engine.OptionsIni(docs);
         if (!File.Exists(path)) return 0;
-        var changes = Changes(e, Now(docs));
+        var now = Now(docs);
+        var changes = Changes(e, now);
+        var wrote = e.Game.Concat(e.Graphics).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
+        if (wrote.Count == 0) return 0;
+        var f = ForChange();
+        // (a restore still due from a session that ended unseen keeps its older values, even when this Play is not to go
+        // back: they are the player's own)
+        var pending = f.Applied is { } old && old.Docs == docs;
+        if (!remember && !pending && changes.Count == 0) return 0;
+        var before = pending ? f.Applied!.Before : new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        // (every option the save has, also one that is the same now: one the player changes in game goes back too)
+        foreach (var key in wrote.Keys) before.TryAdd(key, now.GetValueOrDefault(key));
+        if (remember || pending) f.Applied = new SaveExperienceApplied { Save = save, Docs = docs, Before = before, Wrote = wrote };
+        // (the record first: Options.ini never holds the save's values with nothing to put the player's back)
+        Store(f);
         if (changes.Count == 0) return 0;
         var text = GameSettings.ReadText(path);
         foreach (var c in changes) text = GameSettings.WithIni(text, "options", c.Key, c.To);
         GameSettings.Keep(path, GameSettings.DocsCopies(docs));
-        var f = Load();
-        // (a restore still due from a session that ended unseen keeps its older values: they are the player's own)
-        var before = f.Applied is { } old && old.Docs == docs ? old.Before : new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var c in changes) before.TryAdd(c.Key, c.From);
-        var wrote = e.Game.Concat(e.Graphics).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
-        f.Applied = remember ? new SaveExperienceApplied { Save = save, Docs = docs, Before = before, Wrote = wrote } : null;
         GameSettings.WriteText(path, text);
-        Store(f);
         return changes.Count;
     }
 
     // the options Play replaced, put back (what the player changed in game was kept by Capture first)
     public static int Restore()
     {
-        var f = Load();
+        var f = ForChange();
         if (f.Applied is not { } a) return 0;
         var path = Engine.OptionsIni(a.Docs);
         var n = 0;

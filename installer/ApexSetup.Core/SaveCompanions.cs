@@ -30,9 +30,9 @@ public static class SaveCompanions
         {
             if (!Directory.Exists(DeclDir(docs))) return list;
             foreach (var f in Directory.EnumerateFiles(DeclDir(docs), "*.json").Order(StringComparer.OrdinalIgnoreCase))
+                // (whatever a mod's file holds, it can't stop a backup or the start-up recovery)
                 try { list.Add(Read(docs, f)); }
-                catch (Exception e) when (e is JsonException or InvalidDataException or InvalidOperationException or KeyNotFoundException or ArgumentException or FormatException or IOException or UnauthorizedAccessException)
-                { Engine.Log(new InvalidDataException($"save companion {Path.GetFileName(f)} left out: {e.Message}", e)); }
+                catch (Exception e) { Engine.Log(new InvalidDataException($"save companion {Path.GetFileName(f)} left out: {e.Message}", e)); }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
         return list;
@@ -41,14 +41,11 @@ public static class SaveCompanions
     static SaveCompanion Read(string docs, string file)
     {
         var mod = Path.GetFileNameWithoutExtension(file);
-        if (!Plain.IsMatch(mod)) throw new InvalidDataException("the file name is not a plain name");
+        if (!Plain.IsMatch(mod) || mod.EndsWith('.')) throw new InvalidDataException("the file name is not a plain name");
         using var j = JsonDocument.Parse(File.ReadAllText(file));
-        var paths = j.RootElement.GetProperty("paths").EnumerateArray().Select(p => p.GetString()!.Replace('\\', '/').Trim('/')).ToList();
+        var paths = j.RootElement.GetProperty("paths").EnumerateArray().Select(p => (p.GetString() ?? throw new InvalidDataException("a path that is not text")).Replace('\\', '/').Trim('/')).ToList();
         if (paths.Count == 0) throw new InvalidDataException("no paths");
         var root = Path.GetFullPath(docs) + Path.DirectorySeparatorChar;
-        // (the game's saves and mods, and the launcher's and Apex Radiance's own folders)
-        static bool Theirs(string top) => top.Equals("Saves", StringComparison.OrdinalIgnoreCase) || top.Equals("Mods", StringComparison.OrdinalIgnoreCase)
-            || top.Equals("Apex Radiance", StringComparison.OrdinalIgnoreCase) || top.EndsWith(" (Apex Launcher)", StringComparison.OrdinalIgnoreCase);
         foreach (var p in paths)
             if (!p.Contains("{key}") || Path.IsPathRooted(p) || p.Contains(':') || p.Split('/').Any(s => s is "" or "." or "..") || Theirs(p.Split('/')[0])
                 || !Path.GetFullPath(Path.Combine(docs, p.Replace("{key}", "k"))).StartsWith(root, StringComparison.OrdinalIgnoreCase))
@@ -75,15 +72,24 @@ public static class SaveCompanions
         return new(mod, paths, key);
     }
 
-    // the save's {key} for this mod, or null when the rule makes no usable file name of it
+    // the game's saves and mods, and the launcher's and Apex Radiance's own folders (Windows drops a name's trailing dots and spaces)
+    static bool Theirs(string top) => top.TrimEnd('.', ' ') is var t && (t.Equals("Saves", StringComparison.OrdinalIgnoreCase) || t.Equals("Mods", StringComparison.OrdinalIgnoreCase)
+        || t.Equals("Apex Radiance", StringComparison.OrdinalIgnoreCase) || t.EndsWith(" (Apex Launcher)", StringComparison.OrdinalIgnoreCase));
+    static readonly Regex Device = new(@"^(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])(\..*)?$", RegexOptions.IgnoreCase);
+
+    // the save's {key} for this mod, or null when the rule makes no usable file name of it, or one that would name Saves,
+    // Mods or another folder that is not the mod's (a save called "Saves" with a rule that drops ".sims3")
     static string? KeyOf(SaveCompanion c, string save) =>
-        c.Key(save + ".sims3") is { Length: > 0 } k && k is not ("." or "..") && k.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 ? k : null;
+        c.Key(save + ".sims3") is { Length: > 0 } k && !k.EndsWith('.') && !k.EndsWith(' ') && k.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && !Device.IsMatch(k)
+        && !c.Paths.Any(p => Theirs(p.Replace("{key}", k).Split('/')[0])) ? k : null;
     static string Full(string docs, string path, string key) => Path.Combine(docs, path.Replace("{key}", key));
     static bool Exists(string p) => File.Exists(p) || Directory.Exists(p);
 
-    // another save, in the game or kept out of it, whose data is in the same place (two names one key rule makes alike)
+    // another save, in the game, kept out of it or lost (only its .backup is left, which Rescue brings back), whose data
+    // is in the same place (two names one key rule makes alike; keys compare as Windows compares file names)
     static bool Shared(string docs, SaveCompanion c, string key, string? but) =>
-        new[] { Path.Combine(docs, "Saves"), SaveCopies.StoredDir(docs) }.SelectMany(Saves.In).Any(s => !s.Name.Equals(but, StringComparison.OrdinalIgnoreCase) && KeyOf(c, s.Name) == key);
+        new[] { Path.Combine(docs, "Saves"), SaveCopies.StoredDir(docs) }.SelectMany(Saves.In).Concat(SaveCopies.Lost(docs))
+            .Any(s => !s.Name.Equals(but, StringComparison.OrdinalIgnoreCase) && string.Equals(KeyOf(c, s.Name), key, StringComparison.OrdinalIgnoreCase));
 
     // each mod's place for this save and the one for another name (null when the rule gives none for either)
     static IEnumerable<(SaveCompanion C, string Path, string From, string? To)> Places(string docs, string save, string? other = null)
@@ -91,7 +97,7 @@ public static class SaveCompanions
         foreach (var c in Of(docs))
             if (KeyOf(c, save) is { } key)
                 foreach (var p in c.Paths)
-                    yield return (c, p, Full(docs, p, key), other is null ? null : KeyOf(c, other) is { } to && to != key ? Full(docs, p, to) : null);
+                    yield return (c, p, Full(docs, p, key), other is null ? null : KeyOf(c, other) is { } to && !to.Equals(key, StringComparison.OrdinalIgnoreCase) ? Full(docs, p, to) : null);
     }
 
     // the files that go into a backup of the save: (name in the zip, file); a place that is not there has none
@@ -133,9 +139,10 @@ public static class SaveCompanions
 
     internal static bool IsCompanion(string entry) => entry.Replace('\\', '/').StartsWith(Top, StringComparison.Ordinal);
 
-    // What Unpack laid out, put in the save's places. replace: what is there leaves for the Recycle Bin (a restore over the
-    // save, whose "before restoring" backup holds it), and so does a place the backup has nothing for when it has the mod's
-    // data (it was not there that day); otherwise a place that is taken keeps what it has. A backup without the mod's data
+    // What Unpack laid out, put in the save's places. What is there leaves for the Recycle Bin (on a restore over the save
+    // its "before restoring" backup holds it; otherwise no save uses it: a gone save's leftover), unless another save uses
+    // the place. replace: a place the backup has nothing for when it has the mod's data goes too (it was not there that
+    // day). A backup without the mod's data
     // (made before the mod declared it) leaves the mod's places as they are. Only the places declared now are written; the
     // work folder is removed.
     internal static void PutIn(string docs, string work, string save, bool replace)
@@ -146,13 +153,13 @@ public static class SaveCompanions
             {
                 var from = Path.Combine(work, c.Mod, p);
                 // (data another save's name maps to as well stays as it is)
-                var mine = replace && !Shared(docs, c, KeyOf(c, save)!, save);
+                var shared = Shared(docs, c, KeyOf(c, save)!, save);
                 if (!Exists(from))
                 {
-                    if (mine && Directory.Exists(Path.Combine(work, c.Mod)) && Exists(to)) SaveCopies.Recycle(to);
+                    if (replace && !shared && Directory.Exists(Path.Combine(work, c.Mod)) && Exists(to)) SaveCopies.Recycle(to);
                     continue;
                 }
-                if (Exists(to) && !mine) { Engine.Log(new IOException($"save companion {c.Mod}: {to} is taken, left as it is")); continue; }
+                if (Exists(to) && shared) { Engine.Log(new IOException($"save companion {c.Mod}: {to} is taken, left as it is")); continue; }
                 Place(from, to);
             }
         }
@@ -166,16 +173,23 @@ public static class SaveCompanions
 
     // ---------- with the save ----------
 
-    // a duplicate gets its own copy; a place the new name already has keeps what it has
+    // a duplicate gets its own copy, made whole beside the place before it goes in (a copy cut short is removed); a place
+    // another save uses keeps what it has, one no save uses (a gone save's leftover) goes to the Recycle Bin
     internal static void Copy(string docs, string from, string to, CancellationToken ct)
     {
         foreach (var (c, _, src, dst) in Places(docs, from, to))
             if (dst is not null && Exists(src))
             {
-                if (Exists(dst)) { Engine.Log(new IOException($"save companion {c.Mod}: {dst} is taken, not copied")); continue; }
+                if (Exists(dst) && Shared(docs, c, KeyOf(c, to)!, to)) { Engine.Log(new IOException($"save companion {c.Mod}: {dst} is taken, not copied")); continue; }
                 Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
-                if (File.Exists(src)) { File.Copy(src, dst); if (SaveCopies.Sha(src) != SaveCopies.Sha(dst)) throw new IOException("a copied file did not read back as written"); }
-                else SaveCopies.CopyDir(src, dst, ct);
+                var tmp = $"{dst}{NewMark}{Guid.NewGuid():N}";
+                try
+                {
+                    if (File.Exists(src)) { File.Copy(src, tmp); if (SaveCopies.Sha(src) != SaveCopies.Sha(tmp)) throw new IOException("a copied file did not read back as written"); }
+                    else SaveCopies.CopyDir(src, tmp, ct);
+                    Place(tmp, dst);
+                }
+                catch { Drop(tmp); throw; }
             }
     }
 
@@ -209,18 +223,16 @@ public static class SaveCompanions
         if (old is not null) try { SaveCopies.Recycle(old); } catch (Exception e) when (e is SetupException or IOException or UnauthorizedAccessException) { Engine.Log(e); }
     }
 
-    // (a folder can't move to another drive in one step: there it is copied, checked, and the original removed)
+    // (a folder can't move to another drive in one step: there it is copied beside the place, checked, renamed in, and the
+    // original removed; the place never holds part of a copy, so a crash can't pass a part off as the whole)
     static void MoveAny(string from, string to)
     {
         if (File.Exists(from)) { Fs.Retry(() => File.Move(from, to)); return; }
         if (SaveCopies.Drive(from).Equals(SaveCopies.Drive(Path.GetDirectoryName(to)!), StringComparison.OrdinalIgnoreCase)) { Fs.Retry(() => Directory.Move(from, to)); return; }
         // (a copy cut short is removed, the original is whole; once the copy is whole, an original that won't go is only logged)
-        try { SaveCopies.CopyDir(from, to, default); }
-        catch
-        {
-            try { if (Directory.Exists(to)) Directory.Delete(to, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
-            throw;
-        }
+        var tmp = $"{to}{NewMark}{Guid.NewGuid():N}";
+        try { SaveCopies.CopyDir(from, tmp, default); Fs.Retry(() => Directory.Move(tmp, to)); }
+        catch { Drop(tmp); throw; }
         try { Directory.Delete(from, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
     }
 
@@ -228,17 +240,19 @@ public static class SaveCompanions
     {
         try
         {
+            if (File.Exists(dir)) File.Delete(dir);
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
             if (Path.GetDirectoryName(dir) is { } up && Path.GetFileName(up) == ".apex-work" && !Directory.EnumerateFileSystemEntries(up).Any()) Directory.Delete(up);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
     }
 
-    const string OldMark = ".apex-old-";
-    static readonly Regex OldName = new(@"\.apex-old-[0-9a-f]{32}$");
+    const string OldMark = ".apex-old-", NewMark = ".apex-new-";
+    static readonly Regex Marked = new(@"\.apex-(old|new)-[0-9a-f]{32}$");
+    static bool Cut(string p) => Marked.Match(p).Groups[1].Value == "new";
 
-    // what a closed launcher left (call with the saves' gate held): work folders, and what Place set aside, which comes
-    // back when its place is empty and goes to the Recycle Bin when the new data is in it
+    // what a closed launcher left (call with the saves' gate held): work folders, what Place set aside, which comes back
+    // when its place is empty and goes to the Recycle Bin when the new data is in it, and a copy cut short (Recycle Bin)
     internal static void Tidy(string docs)
     {
         Drop(WorkRoot(docs));
@@ -256,11 +270,12 @@ public static class SaveCompanions
                     var dir = Path.Combine([docs, .. parts[..at]]);
                     if (!Directory.Exists(dir)) continue;
                     var deep = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = parts.Length - at - 1, AttributesToSkip = FileAttributes.ReparsePoint };
-                    foreach (var old in Directory.EnumerateFileSystemEntries(dir, "*" + OldMark + "*", deep).Where(o => OldName.IsMatch(o)).ToList())
-                        if (Exists(old))
+                    // (copies cut short first: the place they were for is then judged by what is really in it)
+                    foreach (var left in Directory.EnumerateFileSystemEntries(dir, "*.apex-*", deep).Where(o => Marked.IsMatch(o)).OrderBy(o => !Cut(o)).ToList())
+                        if (Exists(left))
                         {
-                            var place = OldName.Replace(old, "");
-                            if (Exists(place)) SaveCopies.Recycle(old); else MoveAny(old, place);
+                            var place = Marked.Replace(left, "");
+                            if (Cut(left) || Exists(place)) SaveCopies.Recycle(left); else MoveAny(left, place);
                         }
                 }
                 catch (Exception e) when (e is SetupException or IOException or UnauthorizedAccessException) { Engine.Log(e); }

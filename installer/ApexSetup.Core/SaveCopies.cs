@@ -313,7 +313,8 @@ public static class SaveCopies
             {
                 if (from.Kind == CopyKind.Launcher) Unzip(from.Path, tmp, ct); else CopyDir(from.Path, tmp, ct);
                 if (!Directory.EnumerateFiles(tmp, "*.nhd").Any()) throw new SetupException("This save can't be used: {0}", "no world file in it");
-                if (from.Kind == CopyKind.Launcher) mods = SaveCompanions.Unpack(docs, from.Path, ct);
+                // (mods' data that can't be laid out is logged and left as it is: the save's own files still come back)
+                if (from.Kind == CopyKind.Launcher) Companions(() => mods = SaveCompanions.Unpack(docs, from.Path, ct));
                 FailPoint("extract");
                 var here = Directory.Exists(s.Dir);
                 if (here) kept = Saves.Backup(s, docs, BeforeRestore);
@@ -633,12 +634,18 @@ public static class SaveCopies
         lock (Gate)
         {
             Recycle(s.Dir);
-            Companions(() => SaveCompanions.Delete(DocsOfSave(s.Dir), s.Name));
+            var docs = DocsOfSave(s.Dir);
+            Companions(() => SaveCompanions.Delete(docs, s.Name));
             // (out of the game nothing shows the game's previous version alone, and it would hold the name: it goes too)
             var kept = Path.GetDirectoryName(s.Dir)!;
-            if (Path.GetFileName(kept) is not (StoredName or Backups.SavesKept)) return;
-            if (Directory.Exists(s.Dir + ".backup")) Recycle(s.Dir + ".backup");
-            DropEmpty(kept);
+            if (Path.GetFileName(kept) is StoredName or Backups.SavesKept)
+            {
+                if (Directory.Exists(s.Dir + ".backup")) Recycle(s.Dir + ".backup");
+                DropEmpty(kept);
+            }
+            // (nothing of the save is left to bring back: its experience goes, or a new save of that name would play with it)
+            if (!Taken(SavesDir(docs), s.Name) && !Stored(docs).Any(x => x.Name.Equals(s.Name, StringComparison.OrdinalIgnoreCase)))
+                try { SaveExperiences.Set(s.Name, new SaveExperience()); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
         }
     }
 }
