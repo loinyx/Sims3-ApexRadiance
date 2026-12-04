@@ -141,13 +141,18 @@ public static partial class ModConflicts
         var p = 4;
         uint Next() { var v = U32(index, p); p += 4; return v; }
         uint cType = (flags & 1) != 0 ? Next() : 0, cGroup = (flags & 2) != 0 ? Next() : 0, cHi = (flags & 4) != 0 ? Next() : 0;
+        // (as Dbpf.Index: the compressed/committed tail is there when the size's top bit says so, or the index's own size does)
+        var shared = (flags & 1) + (flags >> 1 & 1) + (flags >> 2 & 1);
+        var whole = U32(head, 0x2C) == 4 + 4 * shared + (long)count * 4 * (8 - shared);
         var out_ = new List<Entry>();
         for (var i = 0; i < count; i++)
         {
             uint type = (flags & 1) != 0 ? cType : Next(), group = (flags & 2) != 0 ? cGroup : Next(), hi = (flags & 4) != 0 ? cHi : Next();
-            out_.Add(new(type, group, ((ulong)hi << 32) | U32(index, p), U32(index, p + 4), (int)(U32(index, p + 8) & 0x7fffffff), U32(index, p + 12),
-                BinaryPrimitives.ReadUInt16LittleEndian(index.AsSpan(p + 16))));
-            p += 20;
+            var size = U32(index, p + 8);
+            var tail = whole || (size & 0x80000000) != 0;
+            out_.Add(new(type, group, ((ulong)hi << 32) | U32(index, p), U32(index, p + 4), (int)(size & 0x7fffffff), U32(index, p + 12),
+                tail ? BinaryPrimitives.ReadUInt16LittleEndian(index.AsSpan(p + 16)) : (ushort)0));
+            p += tail ? 20 : 16;
         }
         return out_;
     }

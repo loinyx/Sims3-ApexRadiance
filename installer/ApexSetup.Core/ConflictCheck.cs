@@ -64,7 +64,8 @@ public sealed class ConflictCheck : IModCheck
     {
         var fp = Fingerprint(mods) + Order(docs) + Inputs(game);
         if (Load() is { } cached && cached.Fingerprint == fp) return cached;
-        // (a scan that failed fails the same way for the same mods: it runs again when one changes)
+        // (a scan that failed fails the same way for the same mods: it runs again when one changes; a file held a moment by
+        // an antivirus is tried again at the next check)
         if (fp == failed) return null;
         // one scan at a time per set of mods: a second check while it runs (Play checks twice) waits on that one
         Task<ConflictResult> scan;
@@ -74,7 +75,7 @@ public sealed class ConflictCheck : IModCheck
             else { scan = Start(fp, game, docs); Running = (fp, scan); }
         }
         try { if (!scan.Wait(Timeout)) { Engine.Log(new TimeoutException($"Mod conflict scan over {Timeout.TotalSeconds:0} s; kept for the next check when it ends")); return null; } }
-        catch (AggregateException) { failed = fp; throw; }
+        catch (AggregateException e) { if (e.InnerException is not (IOException or UnauthorizedAccessException)) failed = fp; throw; }
         return scan.Result;
     }
 

@@ -103,7 +103,8 @@ public static class Mods
         Engine.CheckWritable(); // (dry run, or the game running: the game holds its packages open)
         if (m.Enabled == on) return m.Path;
         var under = Path.GetRelativePath("Mods", m.Rel);
-        if (on && loaded is not null && ModMerge.LoadedCopy(loaded, m.Path, m.Rel) is { } other)
+        // (the same bytes at its own place are no other copy: TurnOn drops this one)
+        if (on && loaded is not null && ModMerge.LoadedCopy(loaded.Where(p => !p.Equals(Path.Combine(docs, "Mods", under), StringComparison.OrdinalIgnoreCase)), m.Path, m.Rel) is { } other)
             throw new SetupException("Another version of {0} is already on in {1}. Turn that one off first.", m.Name, Path.GetDirectoryName(Path.GetRelativePath(docs, other.Path)) ?? "Mods");
         if (on && TurnOn(m.Path, Path.Combine(docs, "Mods", under)) is { } to) { loaded?.Add(to); return to; }
         if (on) throw new SetupException("Another version of {0} is already on in {1}. Turn that one off first.", m.Name, Path.GetDirectoryName(m.Rel) ?? "Mods");
@@ -131,13 +132,20 @@ public static class Mods
     internal static bool Same(string a, string b) => new FileInfo(a).Length == new FileInfo(b).Length && SaveCopies.Sha(a) == SaveCopies.Sha(b);
 
     // every switched-off mod back in its place (the uninstall leaves no mod hidden in the launcher's folder); one whose place
-    // holds another version since stays in Backups, so the uninstall never brings an old build back beside the new one
+    // holds another version since, or that the game loads from another folder, stays in Backups, so the uninstall never
+    // brings an old build back beside the new one
     public static int EnableAll(Game g, string docs)
     {
         var n = 0;
+        var loaded = ModMerge.LoadedPackages(docs);
         foreach (var m in List(g, docs, kinds: false).Where(m => !m.Enabled))
-            if (TurnOn(m.Path, Path.Combine(docs, m.Rel)) is not null) n++;
+        {
+            var to = Path.Combine(docs, m.Rel);
+            if (m.FileType == "package" && ModMerge.LoadedCopy(loaded.Where(p => !p.Equals(to, StringComparison.OrdinalIgnoreCase)), m.Path, m.Rel) is { } other)
+                Engine.Log(new InvalidOperationException($"{m.Rel} stays off: {Path.GetRelativePath(docs, other.Path)} is on."));
+            else if (TurnOn(m.Path, to) is { } on) { n++; loaded.Add(on); }
             else Engine.Log(new SetupException("{0} stays off: another version is on at its place.", m.Rel));
+        }
         try { Fs.DeleteClear(Disabled(docs), () => !Directory.EnumerateFiles(Disabled(docs), "*", SearchOption.AllDirectories).Any()); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return n;

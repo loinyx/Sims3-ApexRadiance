@@ -382,7 +382,7 @@ public sealed class ModAdd : IDisposable
                 {
                     claimed.Add(other);
                     // (a mod installed twice: replacing one copy would leave two builds loaded)
-                    if (i.Shares) foreach (var c in copies.Where(c => mods.Any(m => Same(m.Path, c) && m.Enabled && !m.Locked && !merges.Any(r => Same(r.Merged, m.Rel))))) { i.Copies.Add(c); claimed.Add(c); }
+                    if (i.Shares) foreach (var c in copies.Where(c => mods.Any(m => Same(m.Path, c) && m.Enabled && !m.Locked && !merges.Any(r => Same(r.Merged, m.Rel))) && SharesResources(i.File, c))) { i.Copies.Add(c); claimed.Add(c); }
                 }
                 if (i.Place == AddPlace.Worlds || i.OtherMod?.Locked == true) i.Add = false;
             }

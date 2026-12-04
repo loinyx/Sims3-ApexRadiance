@@ -79,13 +79,14 @@ public sealed class MissingAssembly : IModCheck
 public sealed class DuplicateAssembly : IModCheck
 {
     public string Name => "duplicate assembly";
+    public const string Text = "{0} is in more than one mod: {1}. The game loads only one of them, which can break script mods or crash the game. Keep one and turn off the others.";
 
     public IEnumerable<ModFinding> Check(IReadOnlyList<ModFile> mods, Game game, string docs)
     {
         var loaded = ModLibrary.LoadedBy(docs);
         foreach (var asm in MissingAssembly.Assemblies(mods).Where(a => loaded is null || loaded(Path.GetRelativePath("Mods", a.Mod.Rel))).GroupBy(a => a.Name, StringComparer.OrdinalIgnoreCase))
             if (asm.Select(a => a.Mod).Distinct().ToList() is { Count: > 1 } twice)
-                yield return new(new(Severity.Warning, "{0} is in more than one mod: {1}. The game loads only one of them, which can break script mods or crash the game. Keep one and turn off the others.",
+                yield return new(new(Severity.Warning, Text,
                     [asm.Key, string.Join(", ", twice.Select(m => m.Name))]), twice.Select(m => m.Path).ToList());
     }
 }

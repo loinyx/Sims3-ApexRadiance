@@ -251,6 +251,11 @@ public static partial class ModMerge
 
         var ok = new List<(MergeSource Src, (int, int, string) Key)>();
         Warm(mods.Where(m => m.FileType == "package").Select(m => m.Path));
+        // (a copy of a mod another merge keeps, merged too, would load twice with nothing left loose to say so)
+        var keptElsewhere = Records(docs).Where(r => of is null || !r.Dir.Equals(of.Rec.Dir, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(r => r.Originals.Select(o => (O: o, Merge: Path.GetFileNameWithoutExtension(r.Merged)))).ToList();
+        // (two builds of one script assembly in one package both load: the first input with it goes in)
+        var assemblies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var m in mods)
         {
             MergeReason? why = null;
@@ -267,6 +272,14 @@ public static partial class ModMerge
             {
                 (entries, why) = Probe(m.Path);
                 if (entries is not null && !includeScripts && entries.Any(e => e.Type == ModConflicts.TypeS3sa)) why = R(ScriptReason);
+            }
+            if (why is null && !held && new FileInfo(m.Path).Length is var len && keptElsewhere.FirstOrDefault(k => k.O.Size == len && k.O.Sha256 == Sha(m.Path)).Merge is { } inside)
+                why = R("A copy is also inside {0}.", inside);
+            if (why is null && entries!.Any(e => e.Type == ModConflicts.TypeS3sa))
+            {
+                var asms = ScriptErrors.ReferencesIn(m.Path).Select(a => a.Name).ToList();
+                if (asms.FirstOrDefault(assemblies.ContainsKey) is { } a) why = R(ClashReason, assemblies[a]);
+                else foreach (var x in asms) assemblies[x] = Path.GetFileNameWithoutExtension(m.Name);
             }
             if (why is not null) { skipped.Add(new(m, why)); continue; }
             var fi = new FileInfo(m.Path);
@@ -931,6 +944,10 @@ public static partial class ModMerge
             var to = Path.Combine(home, UnderMods(o.Rel));
             var same = File.Exists(to) && Sha(to) == o.Sha256;
             var on = merged.Enabled;
+            // (gone from the store: a split that stopped halfway put it back off beside another version, or left the copy the
+            // game loads elsewhere)
+            if (!same && !File.Exists(from) && loaded.Concat(OffCopies(o.Rel)).FirstOrDefault(p => new FileInfo(p).Length == o.Size && Sha(p) == o.Sha256) is { } back)
+                (to, same, on) = (back, true, loaded.Contains(back));
             // (gone from the store but back in its place, by hash: a split that stopped halfway put it back)
             if (!(same && !File.Exists(from)) && (!File.Exists(from) || new FileInfo(from).Length != o.Size || Sha(from) != o.Sha256))
                 throw new SetupException("An original of this merge is missing or changed: {0}", o.Rel);
@@ -945,6 +962,13 @@ public static partial class ModMerge
             todo.Add((o, from, to, same, on));
         }
         if (taken.Count > 0) throw new SetupException("A different file is now where an original should be: {0}", string.Join(", ", taken));
+
+        // the turned-off copies of a mod, under its name or one Mods.Free gave it
+        IEnumerable<string> OffCopies(string rel)
+        {
+            var at = Path.Combine(Mods.Disabled(docs), UnderMods(rel));
+            return Directory.Exists(Path.GetDirectoryName(at)) ? Directory.EnumerateFiles(Path.GetDirectoryName(at)!, Path.GetFileNameWithoutExtension(at) + "*" + Path.GetExtension(at)) : [];
+        }
 
         var moved = new List<(string From, string To)>();
         try

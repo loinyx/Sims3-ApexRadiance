@@ -172,7 +172,8 @@ public static partial class ModMerge
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
 
-        return found.Where(f => f.U.Same).Select(f => f.U)
+        // (a copy beside a merge that is off loads once: only one the game loads with the merge comes back as Same)
+        return found.Where(f => f.U.Same && f.U.Merged.Enabled).Select(f => f.U)
             .Concat(found.Where(f => !f.U.Same).GroupBy(f => f.U.Original).Select(g => g.Aggregate((a, b) =>
                 (a.Version is not null && b.Version is not null && Compare(a.Version, b.Version) is var c and not 0 ? c > 0 : a.Written >= b.Written) ? a : b).U)).ToList();
     }

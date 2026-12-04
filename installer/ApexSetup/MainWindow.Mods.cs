@@ -819,7 +819,7 @@ public sealed partial class MainWindow
             var loaded = on ? ModMerge.LoadedPackages(docs) : null; // (never a second copy of a mod the game loads from another folder)
             foreach (var r in todo)
                 try { list.Add((r, Mods.SetEnabled(r.File, on, docs, loaded), null)); }
-                catch (Exception e) { list.Add((r, null, e)); if (e is SetupException or InvalidOperationException) break; } // (game running, dry run: so would every other)
+                catch (Exception e) { list.Add((r, null, e)); if (e is SetupException { Key: Engine.CloseGameText } or InvalidOperationException and not SetupException) break; } // (game running, dry run: so would every other; another copy on stops only that mod)
             return list;
         });
         if (_modsLoading) _modsAgain = true; // (a reading of the mods under way saw the files where they were)

@@ -93,10 +93,14 @@ static class ModProfilesTests
 
             // a mod got again into another folder while its old copy was off: the old copy stays off
             Switch("Light");
+            var offC = List().Single(m => m.Rel == Rel("c") && !m.Enabled);
             File.WriteAllBytes(At(Path.Combine("Sub", "c")), ModToolsTests.Dbpf20(n++));
+            var otherMod = Plan("Everything");
+            File.Copy(offC.Path, At(Path.Combine("Sub", "c")), true);
             var again = Plan("Everything");
-            check(again.TurnOn.Select(m => m.Name).SequenceEqual(["d.package"]) && again.Left.Any(m => m.Rel == Rel("c") && !m.Enabled) && again.On == 3,
-                "profiles: a mod of the same name on in another folder keeps its other copy off");
+            var refused = Refused(() => ModProfiles.Apply([offC], [], docs)) && File.Exists(offC.Path);
+            check(otherMod.TurnOn.Count == 2 && again.TurnOn.Select(m => m.Name).SequenceEqual(["d.package"]) && again.Left.Any(m => m.Rel == Rel("c") && !m.Enabled) && again.On == 3 && refused,
+                "profiles: a copy of a mod on in another folder keeps its other copy off (a switch refuses it); another creator's file of that name does not");
             File.Delete(At(Path.Combine("Sub", "c")));
             Switch("Everything");
 

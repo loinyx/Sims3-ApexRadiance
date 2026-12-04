@@ -121,6 +121,21 @@ static class ModToolsTests
             File.Delete(copies.Single(m => m.Enabled).Path);
             Mods.SetEnabled(copies.Single(m => !m.Enabled), true, docs);
 
+            // a copy of an off mod got again into another folder during the hunt: it never goes back on beside that copy
+            var r3 = ModHunt.Start(list(), docs);
+            var backRel = r3.Off[^1];
+            var copyAt = Path.Combine(mods, "Packages", "E", Path.GetFileName(backRel));
+            Directory.CreateDirectory(Path.GetDirectoryName(copyAt)!);
+            File.Copy(list().Single(m => m.Rel.Equals(backRel, StringComparison.OrdinalIgnoreCase)).Path, copyAt);
+            var r3Next = ModHunt.Answer(stillThere: false, list(), docs);
+            var keptOff = !list().Single(m => m.Rel.Equals(backRel, StringComparison.OrdinalIgnoreCase)).Enabled && r3Next is { } n3 && !n3.Suspects.Contains(backRel) && !n3.Before[backRel];
+            ModHunt.Stop(list(), docs);
+            check(keptOff && ModHunt.Current() is null && File.Exists(copyAt) && list().Single(m => m.Rel.Equals(backRel, StringComparison.OrdinalIgnoreCase)) is { Enabled: false },
+                "hunt: a mod whose copy got into another folder meanwhile stays off, out of the suspects, and the hunt goes on");
+            File.Delete(copyAt);
+            Directory.Delete(Path.GetDirectoryName(copyAt)!);
+            Mods.SetEnabled(list().Single(m => m.Rel.Equals(backRel, StringComparison.OrdinalIgnoreCase)), true, docs);
+
             // an on and an off mod never get one place (one Rel, so one set of notes): a move or an add onto a name the other
             // side has gets " (2)", a rename onto it is refused; a pair copied there by hand is left alone by the hunt
             var offRoot = Mods.Disabled(docs);

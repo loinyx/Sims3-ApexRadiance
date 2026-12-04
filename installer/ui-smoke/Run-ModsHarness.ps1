@@ -15,9 +15,11 @@ public struct R { public int L, T, Rt, B; } }
 $A = [System.Windows.Automation.AutomationElement]; $TS = [System.Windows.Automation.TreeScope]
 if (Get-Process TS3W, TS3 -ErrorAction SilentlyContinue) { throw "The Sims 3 is running: the harness does not start while the game is open." }
 
-# the sandbox (an -Out of anything else, a mistyped game folder, is never wiped: only an empty one or an earlier sandbox)
+# the sandbox (an -Out of anything else, a mistyped game folder, is never wiped: only an empty one or an earlier sandbox,
+# marked, or one from before the mark with its Docs\Mods\Resource.cfg and Data folder)
 $mark = Join-Path $Out '.apex-mods-harness'
-if ((Test-Path $Out) -and (Get-ChildItem $Out -Force | Select-Object -First 1) -and -not (Test-Path $mark)) { throw "$Out is not empty and is not a harness sandbox: pick a new -Out." }
+$older = (Test-Path (Join-Path $Out 'Docs\Mods\Resource.cfg')) -and (Test-Path (Join-Path $Out 'Data'))
+if ((Test-Path $Out) -and (Get-ChildItem $Out -Force | Select-Object -First 1) -and -not (Test-Path $mark) -and -not $older) { throw "$Out is not empty and is not a harness sandbox: pick a new -Out." }
 if (Test-Path $Out) { Remove-Item $Out -Recurse -Force }
 $docs = Join-Path $Out 'Docs'; $data = Join-Path $Out 'Data'; $shots = Join-Path $Out 'shots'
 $pk = Join-Path $docs 'Mods\Packages'

@@ -229,11 +229,13 @@ public static class ModProfiles
             if (to) on++;
             if (to != m.Enabled) (to ? plan.TurnOn : plan.TurnOff).Add(m);
         }
-        // a mod of the same name that is on and stays on (a copy got again into another folder since) keeps this one off:
-        // both would load
-        var onAfter = mods.Where(m => m.FileType == "package" && m.Enabled && !plan.TurnOff.Contains(m)).Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // a copy of the same name that is on and stays on (got again into another folder since) keeps this one off: both
+        // would load. Two creators' files that only share a name (no resource, other bytes) are two mods.
+        var onAfter = mods.Where(m => m.FileType == "package" && m.Enabled && !plan.TurnOff.Contains(m)).Select(m => m.Path).ToList();
         foreach (var m in plan.TurnOn.ToList())
-            if (!onAfter.Add(m.Name)) { plan.TurnOn.Remove(m); plan.Left.Add(m); on--; }
+            if (onAfter.Where(x => Path.GetFileName(x).Equals(m.Name, StringComparison.OrdinalIgnoreCase)).ToList() is { Count: > 0 } named
+                && ModMerge.LoadedCopy(named, m.Path, m.Name) is not null) { plan.TurnOn.Remove(m); plan.Left.Add(m); on--; }
+            else onAfter.Add(m.Path);
         plan.Gone.AddRange(p.Mods.Where(x => x.Value && !here.Contains(x.Key)).Select(x => x.Key).Order(StringComparer.OrdinalIgnoreCase));
         return plan with { On = on };
     }
@@ -256,18 +258,21 @@ public static class ModProfiles
         // (written first: a launcher stopped halfway leaves in the log what it was doing)
         Engine.Log(new InvalidOperationException($"mods switching: on {string.Join(", ", turnOn.Select(m => m.Rel))}; off {string.Join(", ", turnOff.Select(m => m.Rel))}"));
         var done = new List<ModFile>();
+        List<string>? loaded = null; // (read once the mods to go off are off: a copy of the game's loads never gets a second one)
         ModFile Set(ModFile m, bool on)
         {
-            var path = Mods.SetEnabled(m, on, docs);
+            var path = Mods.SetEnabled(m, on, docs, loaded);
             return m with { Path = path, Rel = Path.Combine(m.Folder, Path.GetFileName(path)), Enabled = on };
         }
         try
         {
             foreach (var m in turnOff) done.Add(Set(m, false));
+            loaded = ModMerge.LoadedPackages(docs);
             foreach (var m in turnOn) done.Add(Set(m, true));
         }
         catch
         {
+            loaded = null; // (putting back what was on before)
             var stuck = new List<string>();
             for (var i = done.Count - 1; i >= 0; i--)
                 try { Set(done[i], !done[i].Enabled); }

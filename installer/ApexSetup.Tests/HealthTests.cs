@@ -403,6 +403,38 @@ static class HealthTests
         var (one, two) = (new ConflictCheck { Offline = true, Scan = o => { Thread.Sleep(500); return ModConflicts.Scan(o); } }, new ConflictCheck { Offline = true });
         Parallel.Invoke(() => one.Check(Mods(), g, docs).ToList(), () => { Thread.Sleep(100); two.Check(Mods(), g, docs).ToList(); });
         check(one.Scans + two.Scans == 1 && two.Last is not null, $"conflicts: a second check while one scans waits on it, no second scan ({one.Scans} + {two.Scans})");
+
+        // a scan that failed on a file held a moment (an antivirus) runs again at the next check
+        File.WriteAllBytes(Path.Combine(packages, "flaky.package"), Res(7, "flaky"));
+        var flaky = new ConflictCheck { Offline = true, Scan = _ => throw new IOException("held") };
+        try { flaky.Check(Mods(), g, docs).ToList(); } catch (AggregateException) { }
+        var flakyScans = flaky.Scans;
+        try { flaky.Check(Mods(), g, docs).ToList(); } catch (AggregateException) { }
+        check(flaky.Scans == flakyScans + 1, "conflicts: a scan that failed on a held file runs again at the next check");
+        File.Delete(Path.Combine(packages, "flaky.package"));
+
+        // one script build in two mods: Health says it once, as the conflict scan's finding
+        var dupAsm = ModConflicts.S3saWrap(ModConflictsTests.Asm("DupAsm", Guid.NewGuid(), []));
+        File.WriteAllBytes(Path.Combine(packages, "dupA.package"), ModConflicts.WritePackage([(ModConflicts.TypeS3sa, 0u, 1ul, dupAsm)]));
+        File.WriteAllBytes(Path.Combine(packages, "dupB.package"), ModConflicts.WritePackage([(ModConflicts.TypeS3sa, 0u, 2ul, dupAsm)]));
+        var said = Health.Gather(g, Scan.Run(g, docs), docs, null, Mods(), new ConflictCheck { Offline = true }).Where(i => i.Files.Any(p => p.EndsWith("dupA.package"))).ToList();
+        check(said is [{ Conflict: true }], $"health: a script assembly in two mods is said once ({said.Count})");
+        File.Delete(Path.Combine(packages, "dupA.package"));
+        File.Delete(Path.Combine(packages, "dupB.package"));
+
+        // an index whose entries have no compressed/committed tail is read as Dbpf.Index reads it
+        var head = new byte[96];
+        "DBPF"u8.CopyTo(head);
+        BitConverter.TryWriteBytes(head.AsSpan(36), 2u);
+        BitConverter.TryWriteBytes(head.AsSpan(44), 4u + 2 * 28);
+        var idx = new byte[4 + 2 * 28];
+        for (var i = 0; i < 2; i++)
+            foreach (var (at, v) in new[] { (0, 0x0333406Cu), (4, 0u), (8, 0u), (12, (uint)(i + 5)), (16, 96u), (20, 3u), (24, 3u) }) BitConverter.TryWriteBytes(idx.AsSpan(4 + i * 28 + at), v);
+        BitConverter.TryWriteBytes(head.AsSpan(64), 96u + 3);
+        var noTail = Path.Combine(root, "notail.package");
+        File.WriteAllBytes(noTail, [.. head, .. "abc"u8.ToArray(), .. idx]);
+        check(ModConflicts.Package.Open(noTail).Entries is [{ Instance: 5, FileSize: 3 }, { Instance: 6, FileSize: 3, Compressed: 0 }], "conflicts: an index without the entries' tail is read entry by entry");
+        File.Delete(noTail);
     }
 
     // read-only on the player's folders: what each analyzer finds

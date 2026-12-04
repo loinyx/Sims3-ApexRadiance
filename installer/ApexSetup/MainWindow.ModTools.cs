@@ -224,6 +224,7 @@ public sealed partial class MainWindow
         if (ModsBusy()) return;
         var (g, docs) = (_game!, Docs);
         try { await ModWork(() => { ModHunt.Answer(still, Mods.List(g, docs, kinds: false), docs); return 0; }); }
+        catch (SetupException e) when (e.Key == ModHunt.RoundAgain) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Warning, T("Finding a problem mod: round {0}", ModHunt.Current()?.Round ?? 1), ErrorText(e)); }
         catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, T("Nothing was changed"), ErrorText(e)); }
         await ModsAgain(); // (Health too: the mods it judged moved)
     }

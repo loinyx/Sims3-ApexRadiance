@@ -168,6 +168,14 @@ static class ModAddTests
             var twice = AddAll(Put("twice.package", Pkg((Xml, 511, "new")))).Single();
             check(twice is { Replace: true, Copies.Count: 1 } && list().Where(m => m.Name == "twice.package").ToList() is [{ } left] && Text(left.Path).Contains("new"),
                 "add: a mod installed twice is replaced in both places, one copy left");
+            // another creator's file of the same name in another folder is not a copy: it stays
+            foreach (var d in new[] { "T1", "T2" }) Directory.CreateDirectory(Path.Combine(mods, "Packages", d));
+            File.WriteAllBytes(Path.Combine(mods, "Packages", "T1", "duo.package"), Pkg((Xml, 521, "duo old")));
+            File.WriteAllBytes(Path.Combine(mods, "Packages", "T2", "duo.package"), Pkg((Xml, 522, "someone else")));
+            var duo = AddAll(Put("duo.package", Pkg((Xml, 521, "duo new")))).Single();
+            check(duo is { Copies.Count: 0, Other: { } duoOther } && duoOther.Contains(@"T1\") && Text(Path.Combine(mods, "Packages", "T2", "duo.package")).Contains("someone else"),
+                "add: a file of the same name that shares nothing with the mod is never replaced as a copy of it");
+            foreach (var f in Directory.GetFiles(Path.Combine(mods, "Packages"), "duo*.package", SearchOption.AllDirectories)) File.Delete(f);
             // kept both beside a version it shares resources with: the new one goes in turned off
             using (var add = Open(Put("twice.package", Pkg((Xml, 511, "newer")))))
             {
