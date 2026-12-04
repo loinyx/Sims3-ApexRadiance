@@ -269,10 +269,16 @@ void RebuildOrder()
     g.iniValues.assign(g.order.size(), {});
     std::vector<std::string> missing; // a downloaded pack's file compiles only once a look asks for it
     for (size_t i = 0; i < g.order.size(); ++i)
+    {
         // a stand-in (another file with the technique) keeps its own defaults: the look's values were set for another version
         // of the shader (MXAO 4.0.2 EX's amount 4.25 and fade to 1.0 darkened qUINT's MXAO and the sky)
         if (g.order[i].shader >= 0) g.iniValues[i] = Looks::PresetValues(g.ini, Looks::Shader(g.order[i].shader), (g.order[i].alt.empty() ? g.order[i].file : g.order[i].alt).c_str());
         else missing.push_back(g.order[i].alt.empty() ? g.order[i].file : g.order[i].alt);
+        // a built-in port named like a file of the folder: that file compiles too, so FindShader can tell whether it is
+        // the same effect (the port) or another one of that name (the file)
+        if (g.order[i].shader >= 0 && !Looks::IsUserShader(g.order[i].shader) && Looks::Fx::HasFile(g.order[i].file) && Looks::Fx::Pending(g.order[i].file))
+            missing.push_back(g.order[i].file);
+    }
     if (!missing.empty()) Looks::Fx::WantFiles(missing);
     PushDefines();
     if (g.loaded)

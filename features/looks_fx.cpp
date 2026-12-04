@@ -128,15 +128,17 @@ std::wstring FindTextureFile(const Folders& f, const std::string& name)
 struct IncludeContext
 {
     std::wstring root;
-    size_t count = 0;
+    std::set<std::wstring> files; // the different files included (a guarded header included again is not counted again)
 };
 
 bool IncludeFilter(void* context, const std::filesystem::path& path)
 {
     IncludeContext& c = *static_cast<IncludeContext*>(context);
-    if (++c.count > kMaxIncludes) return false;
+    // the resolved path must stay inside the folder: "../lib/x.fxh" from a pack's subfolder is fine, as in ReShade
+    // (CRT-Royale includes its headers so); FullPath resolves the "..", InsideRoot refuses any left
     const std::wstring full = FullPath(path.wstring());
-    if (path.wstring().find(L"..") != std::wstring::npos || !InsideRoot(c.root, full)) return false;
+    if (!InsideRoot(c.root, full)) return false;
+    if (c.files.insert(Lower(full)).second && c.files.size() > kMaxIncludes) return false;
     uint64_t size = 0;
     return !FileSize(full, size) || size <= kMaxFxBytes; // a missing file is the preprocessor's own error
 }
@@ -1089,10 +1091,44 @@ void BindDS(IDirect3DDevice9* dev, IDirect3DSurface9* s) { if (g_setDS) g_setDS(
 } // namespace
 
 // An image file -> BGRA at w x h (WIC; COM is initialised here when the thread has not done it)
+// An uncompressed DDS (RGB, luminance or YUV pixel format, no FourCC), read as stb_image_dds reads it for ReShade:
+// n = bits per pixel / 8 bytes per pixel right after the 128-byte header, the first mip only; 1 byte: (v, v, v, 255),
+// 2: (v, v, v, a), 3 and 4: the file's B G R (A) bytes. WIC has no decoder for these (The Anagrama Collection's
+// blue_noise.dds, 8 bits per pixel). Into BGRA.
+static bool DecodeRawDds(const std::string& b, std::vector<uint8_t>& bgra, UINT& w, UINT& h)
+{
+    auto u32 = [&](size_t at) { uint32_t v = 0; memcpy(&v, b.data() + at, 4); return v; };
+    if (b.size() < 128 || memcmp(b.data(), "DDS ", 4) != 0 || u32(4) != 124 || u32(76) != 32) return false;
+    const uint32_t flags = u32(8), pf = u32(80), bits = u32(88), caps = u32(108);
+    if ((flags & 0x1007u) != 0x1007u || !(caps & 0x1000u) || (pf & 0x4u) || !(pf & (0x40u | 0x20000u | 0x200u))) return false;
+    h = u32(12), w = u32(16);
+    const uint32_t n = bits ? bits / 8 : ((pf & 0x1u) ? 4u : 3u);
+    if (!w || !h || w > 16384 || h > 16384 || n < 1 || n > 4 || b.size() - 128 < (size_t)w * h * n) return false;
+    bgra.resize((size_t)w * h * 4);
+    const uint8_t* src = (const uint8_t*)b.data() + 128;
+    for (size_t i = 0; i < (size_t)w * h; ++i, src += n)
+    {
+        uint8_t* d = &bgra[i * 4];
+        if (n <= 2) d[0] = d[1] = d[2] = src[0], d[3] = n == 2 ? src[1] : 255;
+        else d[0] = src[0], d[1] = src[1], d[2] = src[2], d[3] = n == 4 ? src[3] : 255;
+    }
+    return true;
+}
+
 bool DecodeImage(const std::wstring& path, UINT w, UINT h, std::vector<uint8_t>& bgra)
 {
     std::string bytes;
     if (!ReadCapped(path, kMaxTextureFileBytes, bytes)) return false;
+    {
+        std::vector<uint8_t> dds;
+        UINT dw = 0, dh = 0;
+        if (DecodeRawDds(bytes, dds, dw, dh))
+        {
+            if (dw == w && dh == h) { bgra = std::move(dds); return true; }
+            bgra.resize((size_t)w * h * 4);
+            return stbir_resize(dds.data(), (int)dw, (int)dh, 0, bgra.data(), (int)w, (int)h, 0, STBIR_RGBA, STBIR_TYPE_UINT8, STBIR_EDGE_CLAMP, STBIR_FILTER_DEFAULT) != nullptr;
+        }
+    }
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     IWICImagingFactory* f = nullptr; IWICStream* st = nullptr; IWICBitmapDecoder* dec = nullptr;
     IWICBitmapFrameDecode* fr = nullptr; IWICFormatConverter* conv = nullptr;
@@ -1149,6 +1185,8 @@ void Instance::Release()
     if (decl_) decl_->Release(), decl_ = nullptr;
     if (vb_) vb_->Release(), vb_ = nullptr;
     if (farDepth_) farDepth_->Release(), farDepth_ = nullptr;
+    for (IDirect3DTexture9* t : feedback_) if (t) t->Release();
+    feedback_.clear();
     fx_.reset();
     gpuBytes_ = 0;
 }
@@ -1203,10 +1241,12 @@ bool Instance::Create(IDirect3DDevice9* dev, std::shared_ptr<const Effect> fxp, 
         if (!t.image.empty())
         {
             std::vector<uint8_t> img;
-            if (!DecodeImage(t.image, t.w, t.h, img)) { s0->Release(); if (d3d) d3d->Release(); return fail("the texture file of " + t.name + " can't be read"); }
+            // a file that cannot be decoded leaves the texture cleared to zero and the effect runs, as in ReShade
+            // (runtime.cpp: it logs the file and goes on)
+            const bool decoded = DecodeImage(t.image, t.w, t.h, img);
             IDirect3DSurface9* sys = nullptr;
             // (the texture's own format: UpdateSurface needs both the same, and XRGB8 (R8, RG8) has the same bytes as ARGB8)
-            if (SUCCEEDED(dev->CreateOffscreenPlainSurface(t.w, t.h, t.format == D3DFMT_X8R8G8B8 ? D3DFMT_X8R8G8B8 : D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &sys, nullptr)))
+            if (decoded && SUCCEEDED(dev->CreateOffscreenPlainSurface(t.w, t.h, t.format == D3DFMT_X8R8G8B8 ? D3DFMT_X8R8G8B8 : D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &sys, nullptr)))
             {
                 D3DLOCKED_RECT lr;
                 if (SUCCEEDED(sys->LockRect(&lr, nullptr, 0)))
@@ -1390,7 +1430,25 @@ bool Instance::Run(IDirect3DDevice9* dev, size_t technique, IDirect3DSurface9* t
         {
             const Sampler& s = fx.samplers[bd.sampler];
             IDirect3DTexture9* t = texOf(s.texture);
-            for (auto* rt : rtTex) if (rt && rt == t) t = nullptr; // a render target is never sampled in the same pass
+            // a render target of this pass sampled by it: its contents before the draw, from a copy (ReShade reads the
+            // target itself, which D3D9 leaves undefined; mdapt.fx reads its own pixel back)
+            for (int r = 0; r < 4; ++r)
+                if (t && rtTex[r] == t)
+                {
+                    if (feedback_.size() < fx.textures.size()) feedback_.resize(fx.textures.size(), nullptr);
+                    IDirect3DTexture9*& copy = feedback_[s.texture];
+                    D3DSURFACE_DESC d{};
+                    rts[r]->GetDesc(&d);
+                    if (!copy && SUCCEEDED(dev->CreateTexture(d.Width, d.Height, 1, D3DUSAGE_RENDERTARGET, d.Format, D3DPOOL_DEFAULT, &copy, nullptr)))
+                        gpuBytes_ += fx.textures[s.texture].bytes;
+                    IDirect3DSurface9* cs = nullptr;
+                    if (copy && SUCCEEDED(copy->GetSurfaceLevel(0, &cs)))
+                    {
+                        t = SUCCEEDED(dev->StretchRect(rts[r], nullptr, cs, nullptr, D3DTEXF_NONE)) ? copy : nullptr;
+                        cs->Release();
+                    }
+                    else t = nullptr;
+                }
             want[bd.reg] = t;
             SS(bd.reg, D3DSAMP_MINFILTER, s.minF);
             SS(bd.reg, D3DSAMP_MAGFILTER, s.magF);

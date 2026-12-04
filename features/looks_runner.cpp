@@ -50,9 +50,23 @@ int FindShader(const std::string& technique, const std::string& file)
 {
     // GShade renamed SweetFX's HDR technique of FakeHDR.fx to FakeHDR; its presets still name it so
     const std::string& t = technique == "FakeHDR" && IEquals(file, "FakeHDR.fx") ? std::string("HDR") : technique;
-    for (int i = 0; i < ShaderCount(); ++i)
-        if (t == Shader(i).technique && IEquals(file, Shader(i).file)) return i;
     const int user = Fx::FindUser(technique, file);
+    for (int i = 0; i < ShaderCount(); ++i)
+        if (t == Shader(i).technique && IEquals(file, Shader(i).file))
+        {
+            // the port, unless the player's or a pack's file of that name is another effect: every parameter of the
+            // port must be among the file's (RSRetroArch's Technicolor.fx is a CMYK film look, not SweetFX's Technicolor)
+            if (user < 0) return i;
+            const LooksShader& port = Shader(i);
+            const LooksShader& mine = Shader(kUserShaderBase + user);
+            for (int k = 0; k < port.paramCount; ++k)
+            {
+                bool found = false;
+                for (int m = 0; m < mine.paramCount && !found; ++m) found = !strcmp(port.params[k].key, mine.params[m].key);
+                if (!found) return kUserShaderBase + user;
+            }
+            return i;
+        }
     return user < 0 ? -1 : kUserShaderBase + user;
 }
 

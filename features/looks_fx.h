@@ -21,7 +21,7 @@ namespace Looks::Fx {
 
 inline constexpr size_t kMaxFxBytes = 2u << 20;             // one .fx or included file
 inline constexpr size_t kMaxTextureFileBytes = 64u << 20;   // one texture file
-inline constexpr size_t kMaxIncludes = 64;                  // #include directives followed per effect (bounds the depth)
+inline constexpr size_t kMaxIncludes = 64;                  // different files an effect includes (a header included again is not counted)
 inline constexpr size_t kMaxPreprocessedBytes = 16u << 20;  // preprocessor output
 inline constexpr uint64_t kMaxEffectGpuBytes = 256ull << 20; // textures and render targets of one effect
 inline constexpr size_t kMaxTextures = 64;                  // textures of one effect
@@ -197,6 +197,9 @@ private:
     IDirect3DSurface9* stencil_ = nullptr;
     IDirect3DVertexDeclaration9* decl_ = nullptr;
     IDirect3DVertexBuffer9* vb_ = nullptr; // vertex ids 0..max-1 as float TEXCOORD0
+    // per texture: a copy of a render target the same pass also samples (its contents before the pass's draw, as ReShade
+    // reads it on Direct3D 9; binding the target itself is undefined there)
+    std::vector<IDirect3DTexture9*> feedback_;
     IDirect3DTexture9* farDepth_ = nullptr; // 1x1 at 1.0 (far), DEPTH when the game gives none, as ReShade's empty depth
     UINT maxPrims_ = 1;
     uint64_t gpuBytes_ = 0;
