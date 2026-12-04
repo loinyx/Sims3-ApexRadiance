@@ -8,7 +8,7 @@ and can switch, reorder and tune the preset's shaders, then save the result as a
 
 | | |
 |---|---|
-| Availability | Released in 4.0.0, Experimental. ReShade Effect Shader Toggler `.ini` files and On Sims' hair: Released in 4.0.13 |
+| Availability | Released in 4.0.0, Experimental. ReShade Effect Shader Toggler `.ini` files and On Sims' hair: Released in 4.0.13; ReShade 6.8.0 rules, float images and `.cube` LUTs: Released in 4.3.4 |
 | Default | Off |
 | Menu | Image > Shaders (Lucide `swatch-book`, after Color), the switch beside the page title; tab *Look*: the look card, then *Shaders in this look* (its *Add shaders* opens a modal); tab *Installed shaders*: *Installed packs*, *Your shaders*, then *Get more packs*. The Overview's Effects card has a Shaders row |
 | Configuration | `[patches.Looks]` in `ApexRadiance.toml` (an older `[patches.GShadeLooks]` is read once and written under the new name) |
