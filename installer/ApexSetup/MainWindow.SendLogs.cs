@@ -438,7 +438,8 @@ public sealed partial class MainWindow
         if (_game is not { } g) return;
         var (docs, bin) = (Docs, g.Bin);
         // (with Windows' record of the game's crashes of the last 30 days: the ones Apex Radiance wrote no report for are there too)
-        var (items, captures) = await Task.Run(() => (SendLogs.Collect(bin, docs, App.LogPath, SendLogs.WriteWindowsEvents(Paths.Data, CrashEvidence.Windows(DateTime.Now.AddDays(-30)))),
+        var (items, captures) = await Task.Run(() => (SendLogs.Collect(bin, docs, App.LogPath, SendLogs.WriteWindowsEvents(Paths.Data, CrashEvidence.Windows(DateTime.Now.AddDays(-30))),
+                SendLogsMods.Write(Paths.Data, docs, bin)),
             GameCaptures.List(docs)));
         var crash = SendLogs.RecentCrash(items, DateTime.Now);
         var session = RelaySessionStore.Load();

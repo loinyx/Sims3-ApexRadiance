@@ -14,7 +14,7 @@ public static class SendLogs
     public sealed record Item(string Path, string Name, long Size, DateTime Written);
 
     // only log and ini files by name; saves, packages and the Mods folder are never matched
-    public static List<Item> Collect(string bin, string docs, string launcherLog, string? windowsEvents = null)
+    public static List<Item> Collect(string bin, string docs, string launcherLog, string? windowsEvents = null, string? modsInventory = null)
     {
         var found = new List<Item>();
         void Add(string path, string label)
@@ -58,6 +58,7 @@ public static class SendLogs
         Add(launcherLog, "launcher");
         Add(Path.ChangeExtension(launcherLog, ".1.log"), "launcher");
         if (windowsEvents is not null) Add(windowsEvents, "windows");
+        if (modsInventory is not null) Add(modsInventory, "mods");
         return found.GroupBy(i => i.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).OrderByDescending(i => i.Written).ToList();
     }
 
@@ -226,7 +227,7 @@ public static class SendLogs
             }
         }
         if (dropped.Count > 0) { manifest.AppendLine("Left out (over the 24 MB limit):"); foreach (var i in dropped) manifest.AppendLine($"  {i.Name} ({i.Size / 1024} KB)"); }
-        manifest.AppendLine("User name and PC name are replaced by <USER> and <PC> in text files. Saves and mods are never included.");
+        manifest.AppendLine("User name and PC name are replaced by <USER> and <PC> in text files. Saves and mod files are never included (mods/mods-inventory.txt lists their names).");
         using (var w = new StreamWriter(zip.CreateEntry("manifest.txt").Open(), new UTF8Encoding(false))) w.Write(Scrub(manifest.ToString()));
         return path;
     }
