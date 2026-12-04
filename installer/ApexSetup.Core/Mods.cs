@@ -95,14 +95,17 @@ public static class Mods
     };
 
     // Off: moved under Mods\Disabled (Apex Launcher) at the same relative place; on: moved back. The new path, or an
-    // exception the UI shows (a locked mod, the game running, a dry run).
-    public static string SetEnabled(ModFile m, bool on, string docs)
+    // exception the UI shows (a locked mod, the game running, a dry run). loaded (ModMerge.LoadedPackages): a mod the game
+    // already loads from another folder, the same or another version, stays off; one turned on joins the list.
+    public static string SetEnabled(ModFile m, bool on, string docs, List<string>? loaded = null)
     {
         if (m.Locked) throw new SetupException("This mod comes with the launcher. Turn it on or off in Components.");
         Engine.CheckWritable(); // (dry run, or the game running: the game holds its packages open)
         if (m.Enabled == on) return m.Path;
         var under = Path.GetRelativePath("Mods", m.Rel);
-        if (on && TurnOn(m.Path, Path.Combine(docs, "Mods", under)) is { } to) return to;
+        if (on && loaded is not null && ModMerge.LoadedCopy(loaded, m.Path, m.Rel) is { } other)
+            throw new SetupException("Another version of {0} is already on in {1}. Turn that one off first.", m.Name, Path.GetDirectoryName(Path.GetRelativePath(docs, other.Path)) ?? "Mods");
+        if (on && TurnOn(m.Path, Path.Combine(docs, "Mods", under)) is { } to) { loaded?.Add(to); return to; }
         if (on) throw new SetupException("Another version of {0} is already on in {1}. Turn that one off first.", m.Name, Path.GetDirectoryName(m.Rel) ?? "Mods");
         var target = Free(Path.Combine(Disabled(docs), under));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);

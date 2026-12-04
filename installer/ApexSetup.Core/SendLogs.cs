@@ -62,6 +62,8 @@ public static class SendLogs
         var data = Path.GetDirectoryName(launcherLog) ?? "";
         Newest(Path.Combine(data, "logs"), "launcher/logs", 10, "*.log");
         Add(Path.Combine(data, "hunt.txt"), "launcher");
+        Add(Path.Combine(data, "conflicts.json"), "launcher"); // (the last mods scan: every mod file and what it found)
+        Add(Path.Combine(data, SendLogsMods.AtPlay), "mods");
         Add(Path.Combine(docs, "Mods", "Resource.cfg"), "mods");
         if (windowsEvents is not null) Add(windowsEvents, "windows");
         if (modsInventory is not null) Add(modsInventory, "mods");

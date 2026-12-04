@@ -106,12 +106,14 @@ public static class SendLogsMods
     }
 
     // the list as a text file in dir, for Send logs to pick up like the other logs; null when it cannot be written
-    public static string? Write(string dir, string docs)
+    // (AtPlay: the mods as the last game started with them, which a crash report needs more than the mods at send time)
+    public const string AtPlay = "mods-at-play.txt";
+    public static string? Write(string dir, string docs, string name = "mods-inventory.txt")
     {
         try
         {
             Directory.CreateDirectory(dir);
-            var path = Path.Combine(dir, "mods-inventory.txt");
+            var path = Path.Combine(dir, name);
             File.WriteAllText(path, Text(List(docs)));
             return path;
         }

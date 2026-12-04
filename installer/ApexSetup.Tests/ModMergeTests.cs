@@ -921,9 +921,7 @@ static class ModMergeTests
             // a merged file renamed outside the launcher is found again
             var moved = busy with { Path = Path.Combine(mods, P("My CC")), Rel = Path.Combine("Mods", P("My CC")) };
             File.Move(busy.Path, moved.Path);
-            check(ModMerge.Orphans(docs).Count == 1, "merge: a merge whose file is not found keeps mods that are told");
-            ModMerge.Recover(docs);
-            check(ModMerge.IsMerged(moved) && ModMerge.Orphans(docs).Count == 0, "merge: a merged file renamed outside the launcher is found by its content");
+            check(ModMerge.Orphans(docs).Count == 0 && ModMerge.IsMerged(moved), "merge: a merged file renamed outside the launcher is found by its content, never told gone");
             // one deleted outside the launcher: its mods are told and go back, beside a different file that took a place
             File.Delete(moved.Path);
             var own = File.ReadAllBytes(Path.Combine(ModMerge.Folder(docs), "Busy", Path.GetFileName(P("k3"))));
@@ -963,6 +961,17 @@ static class ModMergeTests
                 ModMerge.Run(outPlan);
                 check(Once("bin") && File.Exists(Path.Combine(Mods.Disabled(docs), P("Posey"))) && !File.Exists(taken.Path),
                     "merge: taken out to on, a mod the game loads from another folder goes to the Recycle Bin (the same bytes) or comes back off (another version)");
+                Clean();
+                // turned on by hand while the game loads it from another folder: it stays off
+                Two();
+                Elsewhere();
+                var offMono = M(P("Mono")) with { Path = Mods.SetEnabled(M(P("Mono")), false, docs), Enabled = false };
+                var refused = false;
+                try { Mods.SetEnabled(offMono, true, docs, ModMerge.LoadedPackages(docs)); }
+                catch (SetupException) { refused = true; }
+                check(refused && File.Exists(offMono.Path) && !File.Exists(Path.Combine(mods, P("Mono"))), "mods: a mod turned on while the game loads it from another folder stays off");
+                File.Delete(offMono.Path);
+                File.Delete(Path.Combine(mods, P("Posey")));
                 Clean();
                 // a copy into the store cut short (another drive, the power gone) while the mod stayed whole at its place
                 Two();

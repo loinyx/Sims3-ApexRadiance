@@ -67,10 +67,14 @@ static class SendLogsTests
             Directory.CreateDirectory(Path.Combine(dir, "logs"));
             File.WriteAllText(Path.Combine(dir, "logs", "merge-20261204-120000-000.log"), "moved");
             File.WriteAllText(Path.Combine(docs, "Mods", "Resource.cfg"), "Priority 500");
+            File.WriteAllText(Path.Combine(dir, "conflicts.json"), "{}");
+            SendLogsMods.Write(dir, docs, SendLogsMods.AtPlay);
             var items = SendLogs.Collect(Path.Combine(dir, "Bin"), docs, Path.Combine(dir, "launcher.log"), null, path);
             check(items.Any(i => i.Name == "mods/mods-inventory.txt"), "mods inventory: the list goes into the report under mods/");
             check(items.Any(i => i.Name == "launcher/logs/merge-20261204-120000-000.log") && items.Any(i => i.Name == "mods/Resource.cfg"),
                 "send logs: the launcher's merge logs and Resource.cfg go into the report: " + string.Join(", ", items.Select(i => i.Name)));
+            check(items.Any(i => i.Name == "launcher/conflicts.json") && items.Any(i => i.Name == "mods/" + SendLogsMods.AtPlay),
+                "send logs: the last mods scan and the mods the last game started with go into the report: " + string.Join(", ", items.Select(i => i.Name)));
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }

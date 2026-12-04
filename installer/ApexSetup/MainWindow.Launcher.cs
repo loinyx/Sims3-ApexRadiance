@@ -301,6 +301,8 @@ public sealed partial class MainWindow
         var apexVersion = Scan.Loaders(g.Bin).Contains("wininet.dll", StringComparer.OrdinalIgnoreCase) ? _state?.ApexVersion : null;
         var id = Launch.NewSessionId();
         App.Event("Play", $"session {id}, {g.Edition} copy, {(save is null ? "no save chosen" : "save " + save)}, Apex Radiance {_state?.ApexVersion ?? "not installed"}");
+        var docs = Docs;
+        _ = Task.Run(() => SendLogsMods.Write(Paths.Data, docs, SendLogsMods.AtPlay)); // (the mods this session starts with, for Send logs after a crash)
         try { p = await Task.Run(() => Launch.Start(g, save, apexVersion, id)); }
         catch (Exception e) { _busy = false; App.Event("Play", $"session {id} did not start: {e.Message}"); App.Log(e); ExperienceAfter(); await Message(T("The game did not start"), ErrorText(e)); return; }
         _busy = false;

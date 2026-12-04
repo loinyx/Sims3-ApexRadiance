@@ -344,6 +344,8 @@ public sealed partial class MainWindow
         // (every file that went in: a world set goes in whole, its unticked members too)
         var added = add.Items.Where(i => i.Added is not null).ToList();
         var replaced = add.Items.Count(i => i.Replaced is not null);
+        // (where each file went, and what it replaced: the log shows whether an add left a second copy)
+        foreach (var i in added) App.Event("Mods", $"added {i.Name} as {Path.GetRelativePath(Docs, i.Added!)}{(i.Replaced is { } was ? ", replacing " + Path.GetRelativePath(Docs, was) : "")}");
         var title = added.Count == 1 ? T("1 file added") : T("{0} files added", added.Count);
         run.Children.Clear();
         crystal = new Crystal(Design.Size.Tile * 2);

@@ -264,6 +264,8 @@ public static partial class ModMerge
         {
             if (!File.Exists(Path.Combine(docs, "Mods", "Resource.cfg"))) return list;
             Forget(docs);
+            // (a merged file moved or renamed outside the launcher is still there: putting its mods back would load them twice)
+            Relink(docs);
             var known = Records(docs).ToDictionary(r => Path.GetFullPath(r.Dir), StringComparer.OrdinalIgnoreCase);
             foreach (var d in Stores(docs))
             {
@@ -278,7 +280,7 @@ public static partial class ModMerge
 
     // The packages the game loads from Mods: not a merge's kept originals, not the old folder of turned-off mods, and only
     // where Resource.cfg reads (all of Mods when there is none to judge by).
-    internal static List<string> LoadedPackages(string docs)
+    public static List<string> LoadedPackages(string docs)
     {
         var mods = Path.Combine(docs, "Mods");
         if (!Directory.Exists(mods)) return [];
@@ -383,7 +385,7 @@ public static partial class ModMerge
         if (lost.Count == 0) return;
         var taken = Records(docs).Where(r => !lost.Contains(r)).Select(r => r.Merged).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var (mods, off) = (Path.Combine(docs, "Mods"), Mods.Disabled(docs));
-        var files = Mods.Files(mods, "*.package").Where(f => !Keeps(docs, f)).Select(f => new FileInfo(f)).ToList();
+        var files = Mods.Files(mods, "*.package").Concat(Mods.Files(off, "*.package")).Where(f => !Keeps(docs, f)).Select(f => new FileInfo(f)).ToList();
         foreach (var r in lost)
             try
             {

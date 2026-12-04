@@ -15,11 +15,14 @@ public struct R { public int L, T, Rt, B; } }
 $A = [System.Windows.Automation.AutomationElement]; $TS = [System.Windows.Automation.TreeScope]
 if (Get-Process TS3W, TS3 -ErrorAction SilentlyContinue) { throw "The Sims 3 is running: the harness does not start while the game is open." }
 
-# the sandbox
+# the sandbox (an -Out of anything else, a mistyped game folder, is never wiped: only an empty one or an earlier sandbox)
+$mark = Join-Path $Out '.apex-mods-harness'
+if ((Test-Path $Out) -and (Get-ChildItem $Out -Force | Select-Object -First 1) -and -not (Test-Path $mark)) { throw "$Out is not empty and is not a harness sandbox: pick a new -Out." }
 if (Test-Path $Out) { Remove-Item $Out -Recurse -Force }
 $docs = Join-Path $Out 'Docs'; $data = Join-Path $Out 'Data'; $shots = Join-Path $Out 'shots'
 $pk = Join-Path $docs 'Mods\Packages'
 New-Item -ItemType Directory -Force (Join-Path $pk 'Set'), $data, $shots | Out-Null
+Set-Content $mark '' -Encoding ascii
 Set-Content (Join-Path $docs 'Mods\Resource.cfg') "Priority 500`r`nPackedFile Packages/*.package`r`nPackedFile Packages/*/*.package`r`nPackedFile Packages/*/*/*.package" -Encoding ascii
 $src = Get-ChildItem $Packages -Filter *.package | Sort-Object Length | Select-Object -First 6
 if ($src.Count -lt 4) { throw "Need at least four packages in $Packages" }

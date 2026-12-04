@@ -74,7 +74,7 @@ public sealed class ModRow : INotifyPropertyChanged
     public static GridLength SizeColumn { get; set; } = new(80);
 
     // the screen's handler: switch the file and return the moved file, or null when it stayed (the reason shown there)
-    public static Func<ModRow, bool, ModFile?>? Toggle;
+    public static Func<ModRow, bool, Task>? Toggle;
 
     public ModRow(ModFile f, IReadOnlyList<string> findings)
     {
@@ -149,11 +149,11 @@ public sealed class ModRow : INotifyPropertyChanged
     // notes, tags, findings or the New mark changed
     public void Refresh() => Changed(nameof(Sub), nameof(SubVisible), nameof(SubBrush), nameof(LookVisible), nameof(TagPills), nameof(TagsVisible), nameof(NewVisible), nameof(Kind), nameof(KindIcon), nameof(SizeBrush), nameof(GlyphBrush), nameof(TileBrush));
 
-    public void OnToggled(object sender, RoutedEventArgs e)
+    public async void OnToggled(object sender, RoutedEventArgs e)
     {
         if (sender is not Microsoft.UI.Xaml.Controls.ToggleSwitch t || t.IsOn == File.Enabled) return; // (the binding setting it back)
-        if (Toggle?.Invoke(this, t.IsOn) is { } moved) Update(moved);
-        else Changed(nameof(IsOn));
+        if (Toggle is { } toggle) await toggle(this, t.IsOn);
+        Changed(nameof(IsOn)); // (moved or not, the switch shows where the file is)
     }
 
     // (the name a screen reader and UI tests read for the list item)
