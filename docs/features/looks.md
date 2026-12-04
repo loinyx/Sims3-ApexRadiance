@@ -30,8 +30,9 @@ written for ReShade's runtime, not for shader model 3.0 as the game uses it.
 
 The shaders a look uses are ported once to ps_3_0 with their maths unchanged (`third_party/reshade_shaders`, see
 [Shader sources and licences](#shader-sources-and-licences)); a generated header embeds them in the ASI and they are compiled by Apex's shader cache the first time the feature is
-turned on. At run time Apex reads the chosen preset, runs its enabled techniques in the preset's `TechniqueSorting`
-order with its values, and blends the result over the picture by *Strength*.
+turned on. At run time Apex reads the chosen preset, runs its enabled techniques in ReShade's order (the place of
+`Name@File`, else of the bare name, in `TechniqueSorting`; techniques it does not list last, by upper-cased name, those of
+one file in their order) with its values, and blends the result over the picture by *Strength*.
 
 1. The look is a reference to a source and a relative path: `looks:<file>` (Apex Radiance\Looks\) or `gshade:<file>`
    (GShade's folder, recursive). Apex never stores an absolute path and never writes in GShade's folder. Earlier builds
@@ -212,18 +213,23 @@ refused; the same file is reused and a different file of that name gets a number
   why after "depth no"), a shader that reads depth is skipped, except those that use it only as an option and look
   right without it: SMAA, Deband, prod80's and Clarity. They run as ReShade runs them with no depth: the `DEPTH` texture
   is a 1x1 texture that reads as far, and `bufready_depth` is 0.
-- Preset values reach array and small matrix uniforms (float3x3 and float4x4 keep the .fx's); a preset's lists, its
+- Preset values reach array and small matrix uniforms (float3x3 and float4x4 keep the .fx's); a value line with fewer
+  numbers than the uniform has components gives 0 for the rest, as ReShade's ini does; a preset's lists, its
   `TechniqueSorting` included, are read up to 4096 entries.
-- Direct3D 9 fallbacks before a shader is refused: formats D3D9 does not have are lowered to the nearest one (RG8 to
-  RGBA8, RG11B10F to RGBA16F, integer textures to 32-bit float, 1D to 2D); other compile flags are tried when the first
-  set fails.
+- Direct3D 9 fallbacks before a shader is refused: formats D3D9 does not have are lowered to the nearest one (RG11B10F
+  to RGBA16F, integer textures to 32-bit float, 1D to 2D); other compile flags are tried when the first set fails. R8 and
+  RG8 textures are XRGB8, as ReShade makes them on Direct3D 9: the channels they lack read 0 and alpha 1, an image loaded
+  into one keeps only its red (and green) channel, and they get no sRGB reads or writes.
 - What does not run: compute shaders, more than 4 render targets in one pass, 3D render targets, integer bitwise
   operators, other texture semantics; the log and the developer build's *Live counters* give the reason. A missing
   texture file leaves that texture black and the effect runs, as in ReShade (a note says which file).
-- As ReShade 6.7.3 runs them (4.0.4): compiled at optimisation level 1 first (`__RESHADE_PERFORMANCE_MODE__` 0), the
-  other D3DCompile flag sets only when that fails; `BUFFER_COLOR_FORMAT` 87; a definition `FOO=` is 1; includes found in
+- As ReShade 6.8.0 runs them on Direct3D 9: compiled at optimisation level 1 first (`__RESHADE_PERFORMANCE_MODE__` 0),
+  the other D3DCompile flag sets only when that fails; `BUFFER_COLOR_FORMAT` 87 and `BUFFER_COLOR_SPACE` 0 (D3D9 reports
+  no colour space); float literals read as 6.8.0 reads them (correctly rounded); a definition `FOO=` is 1; includes found in
   every subfolder of the Shaders folder and of each pack's (`Shaders\**`); timer and frametime from a fine clock; a bool
-  `framecount` true on even frames; `pingpong` with ReShade's step range, smoothing and 0.05 minimum; each pass sets
+  `framecount` true on even frames; `pingpong` with ReShade's step range, smoothing and 0.05 minimum, from 0, a scalar
+  one rising to max and staying there; `random` as min + n % (|max - min| + 1); the special values of one effect
+  updated once a frame, the same for all its techniques; `StencilRef` 0 in every pass (ReShade 6.8 never sets it); each pass sets
   two-sided stencil off, solid fill, no dither and the last pixel on; anisotropic samplers at 16; sRGB reads and writes on
   8-bit textures only; a new texture's mips cleared with it; every sampler bound to the vertex stages 0..3 too (saved and
   put back); `key`, `mousebutton` (held, toggle, press), `mousepoint` and `mousedelta` while the game has the focus; a
@@ -281,8 +287,9 @@ Labels, descriptions and choices are the author's text, shown as written. Measur
 common packs (`tools/looks_fx_check --params`): 1310 uniforms, 1245 shown, 65 set by ReShade, none without a control.
 
 **Quality settings** are ReShade's preprocessor definitions. The look's `PreprocessorDefinitions=` line (all its
-effects) and an effect section's own `PreprocessorDefinitions=` (ReShade 6 keeps an effect's edited ones there, the
-later winning) are passed to ReShade's preprocessor before each of the player's or a pack's .fx, so a look compiles as
+effects) and an effect section's own `PreprocessorDefinitions=` (ReShade 6 keeps an effect's edited ones there) are
+read as ReShade's ini reads them (`,,` is a comma inside a value; the effect's own first, then the look's; the first of a
+name wins) and passed to ReShade's preprocessor before each of the player's or a pack's .fx, so a look compiles as
 in ReShade. An open shader from a .fx lists, under Advanced *Quality settings (<n>)*, the definitions the effect tests
 with `#ifdef` / `#ifndef` (ReShade's own list: not `BUFFER_*`, `RESHADE_*`, names starting with `_`, or include guards),
 each with the look's value (else the .fx's own `#define`) as its default: 0 or 1 a switch; an integer that the effect's
