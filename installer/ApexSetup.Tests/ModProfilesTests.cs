@@ -63,7 +63,7 @@ static class ModProfilesTests
                 var failed = false;
                 using (File.Open(M(held).Path, FileMode.Open, FileAccess.Read, FileShare.None))
                     try { Switch("Only c"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failed = true; }
-                check(failed && On() == "a,b", $"profiles: {held} held open by another program leaves every mod as it was");
+                check(failed && On() == "a,b" && ModProfiles.Pending() is null, $"profiles: {held} held open by another program leaves every mod as it was, and no switch waiting");
             }
             Switch("Only c");
             check(On() == "c", "profiles: the same switch once it is free");
@@ -77,6 +77,42 @@ static class ModProfilesTests
             var hunt1 = Refused(() => ModProfiles.CheckCanSwitch()) && Refused(() => ModProfiles.Create("Half", List())) && Refused(() => ModProfiles.Update("Light", List()));
             ModHunt.Stop(List(), docs);
             check(game1 && hunt1 && On() == "a,b,c,d" && ModProfiles.All().Count == 3, "profiles: refused while the game or a hunt for a problem mod runs");
+
+            // a switch stopped after its first mod (the launcher killed, the PC turned off: nothing is put back) waits to be
+            // finished or undone, and nothing else moves mods meanwhile
+            var journal = Path.Combine(Paths.Data, "profile-switch.json");
+            check(!File.Exists(journal) && Refused(() => ModProfiles.Resume(true, List(), docs)), "profiles: a switch that ended leaves no record, and there is nothing to finish");
+            var activeBefore = ModProfiles.Active();
+            void Stopped()
+            {
+                var p = Plan("Only c");
+                var calls = 0;
+                // (the game "starts" at the second mod: that one and the put-back of the first both fail, as when the launcher stops)
+                ModProfiles.FailPoint = _ => { if (++calls == 2) { Games.IsRunning = () => true; throw new IOException("stopped"); } };
+                try { ModProfiles.Apply(p.TurnOn, p.TurnOff, docs, "Only c"); } catch (SetupException) { }
+                finally { ModProfiles.FailPoint = _ => { }; Games.IsRunning = () => false; }
+            }
+            Stopped();
+            var half = On();
+            var waiting = ModProfiles.Pending();
+            check(half.Split(',').Length == 3 && waiting is { Profile: "Only c", TurnOn.Count: 0, TurnOff.Count: 3 } && ModProfiles.Active() == activeBefore,
+                $"profiles: a switch stopped halfway leaves its record ({half})");
+            check(Refused(ModProfiles.CheckCanSwitch) && Refused(() => ModProfiles.Apply([], [M("c")], docs)) && Refused(() => ModHunt.Start(List(), docs)) && ModHunt.Current() is null
+                && Refused(() => ModProfiles.Create("Half", List())) && On() == half,
+                "profiles: no other switch, hunt or new profile while a stopped switch waits");
+            Games.IsRunning = () => true;
+            var notNow = Refused(() => ModProfiles.Resume(false, List(), docs));
+            Games.IsRunning = () => false;
+            var back = ModProfiles.Resume(false, List(), docs);
+            check(notNow && back.Count == 1 && back[0].Enabled && On() == "a,b,c,d" && ModProfiles.Pending() is null && !File.Exists(journal) && ModProfiles.Active() == activeBefore,
+                "profiles: a stopped switch put back: every mod as before (only the one moved is moved), the record gone, the profile in use unchanged");
+            Stopped();
+            var rest = ModProfiles.Resume(true, List(), docs);
+            check(rest.Count == 2 && rest.All(m => !m.Enabled) && On() == "c" && ModProfiles.Pending() is null && ModProfiles.Active() == "Only c" && Refused(() => ModProfiles.Resume(true, List(), docs)),
+                "profiles: a stopped switch finished: the mods not yet moved are moved, the profile is in use, the record gone");
+            File.WriteAllText(journal, "{ not json");
+            check(ModProfiles.Pending() is null && Switch("Everything").Count == 3 && On() == "a,b,c,d" && !File.Exists(journal), "profiles: a damaged record of a switch does not block the next one");
+            ModProfiles.SetActive(activeBefore);
 
             // a mod gone is told, one added since is left as it is; an on and an off copy at one place are left alone
             File.Move(At("d"), Path.Combine(root, "d.package"));

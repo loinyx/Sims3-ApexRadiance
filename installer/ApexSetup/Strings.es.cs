@@ -2442,5 +2442,14 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Corregido en la versión que tienes",
         ["A test fix is ready for your report"] = "Hay una corrección de prueba lista para tu informe",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Corrección de prueba del informe #{0}: las actualizaciones esperan hasta que se quite.",
+        ["Finish or undo the profile switch that was stopped first."] = "Termina o deshaz primero el cambio de perfil que se interrumpió.",
+        ["No profile switch is waiting."] = "No hay ningún cambio de perfil pendiente.",
+        ["A profile switch did not finish"] = "Un cambio de perfil no terminó",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "El launcher se cerró mientras movía tus mods. Algunos se cambiaron y otros no.",
+        ["Finish the profile switch?"] = "¿Terminar el cambio de perfil?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Termínalo para que cada mod quede como lo tiene el perfil, o devuelve cada mod a como estaba antes.",
+        ["Finish the switch"] = "Terminar el cambio",
+        ["Put mods back"] = "Devolver los mods",
+        ["The profile switch is finished"] = "El cambio de perfil terminó",
     };
 }

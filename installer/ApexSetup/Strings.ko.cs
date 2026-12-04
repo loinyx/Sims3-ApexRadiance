@@ -2434,5 +2434,14 @@ public static partial class Strings
         ["Fixed in your installed version"] = "설치된 버전에서 수정됨",
         ["A test fix is ready for your report"] = "보고서에 대한 테스트 수정이 준비되었습니다",
         ["Test fix for report #{0}: updates wait until it is removed."] = "보고서 #{0}의 테스트 수정: 제거될 때까지 업데이트가 대기합니다.",
+        ["Finish or undo the profile switch that was stopped first."] = "중단된 프로필 전환을 먼저 완료하거나 되돌리세요.",
+        ["No profile switch is waiting."] = "대기 중인 프로필 전환이 없습니다.",
+        ["A profile switch did not finish"] = "프로필 전환이 완료되지 않았습니다",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "모드를 옮기는 중에 런처가 닫혔습니다. 일부는 전환되었고 일부는 전환되지 않았습니다.",
+        ["Finish the profile switch?"] = "프로필 전환을 완료할까요?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "완료해서 모든 모드를 프로필대로 만들거나, 모든 모드를 이전 상태로 되돌리세요.",
+        ["Finish the switch"] = "전환 완료",
+        ["Put mods back"] = "모드 되돌리기",
+        ["The profile switch is finished"] = "프로필 전환이 완료되었습니다",
     };
 }

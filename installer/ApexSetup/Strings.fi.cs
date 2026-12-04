@@ -2434,5 +2434,14 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Korjattu asentamassasi versiossa",
         ["A test fix is ready for your report"] = "Raportillesi on valmiina testikorjaus",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Raportin #{0} testikorjaus: päivitykset odottavat, kunnes se poistetaan.",
+        ["Finish or undo the profile switch that was stopped first."] = "Viimeistele tai peru ensin keskeytynyt profiilin vaihto.",
+        ["No profile switch is waiting."] = "Profiilin vaihtoa ei ole kesken.",
+        ["A profile switch did not finish"] = "Profiilin vaihto jäi kesken",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "Käynnistin suljettiin, kun se siirsi modejasi. Osa on vaihdettu ja osa ei.",
+        ["Finish the profile switch?"] = "Viimeistelläänkö profiilin vaihto?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Viimeistele se, jotta jokainen modi on kuten profiilissa, tai palauta jokainen modi ennalleen.",
+        ["Finish the switch"] = "Viimeistele vaihto",
+        ["Put mods back"] = "Palauta modit",
+        ["The profile switch is finished"] = "Profiilin vaihto on valmis",
     };
 }

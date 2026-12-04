@@ -2446,5 +2446,14 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Javítva a telepített verziódban",
         ["A test fix is ready for your report"] = "Tesztjavítás készült a jelentésedhez",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Tesztjavítás a(z) #{0}. jelentéshez: a frissítések megvárják, amíg eltávolítod.",
+        ["Finish or undo the profile switch that was stopped first."] = "Előbb fejezd be vagy vond vissza a megszakadt profilváltást.",
+        ["No profile switch is waiting."] = "Nincs függő profilváltás.",
+        ["A profile switch did not finish"] = "Egy profilváltás nem fejeződött be",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "A launcher bezárult, miközben a modjaidat mozgatta. Némelyik át van váltva, némelyik nem.",
+        ["Finish the profile switch?"] = "Befejezed a profilváltást?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Fejezd be, hogy minden mod olyan legyen, mint a profilban, vagy állíts vissza minden modot úgy, ahogy előtte volt.",
+        ["Finish the switch"] = "Váltás befejezése",
+        ["Put mods back"] = "Modok visszaállítása",
+        ["The profile switch is finished"] = "A profilváltás befejeződött",
     };
 }

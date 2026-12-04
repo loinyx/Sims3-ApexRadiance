@@ -2412,5 +2412,14 @@ public static partial class Strings
         ["Fixed in your installed version"] = "已在你安裝的版本中修正",
         ["A test fix is ready for your report"] = "你的回報有一個測試修正已就緒",
         ["Test fix for report #{0}: updates wait until it is removed."] = "回報 #{0} 的測試修正：移除前更新會暫停。",
+        ["Finish or undo the profile switch that was stopped first."] = "請先完成或復原被中斷的設定檔切換。",
+        ["No profile switch is waiting."] = "沒有等待中的設定檔切換。",
+        ["A profile switch did not finish"] = "設定檔切換沒有完成",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "啟動器在移動你的模組時被關閉。有些已切換，有些沒有。",
+        ["Finish the profile switch?"] = "完成設定檔切換？",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "完成它，讓每個模組都與設定檔一致；或把每個模組恢復成之前的樣子。",
+        ["Finish the switch"] = "完成切換",
+        ["Put mods back"] = "恢復模組",
+        ["The profile switch is finished"] = "設定檔切換已完成",
     };
 }

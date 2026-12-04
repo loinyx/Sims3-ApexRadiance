@@ -246,7 +246,7 @@ public sealed partial class MainWindow
             SetInfo(ModsInfo, InfoBarSeverity.Informational, T("Switching to {0}…", name), "");
             done = await ModWork(() =>
             {
-                var d = ModProfiles.Apply(plan.TurnOn, plan.TurnOff, docs);
+                var d = ModProfiles.Apply(plan.TurnOn, plan.TurnOff, docs, name);
                 // (the mods are switched whatever becomes of the name on the button)
                 try { ModProfiles.SetActive(name); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }

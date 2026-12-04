@@ -2433,5 +2433,14 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Opgelost in je geïnstalleerde versie",
         ["A test fix is ready for your report"] = "Er is een testoplossing klaar voor je melding",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Testoplossing voor melding #{0}: updates wachten tot ze verwijderd is.",
+        ["Finish or undo the profile switch that was stopped first."] = "Maak eerst de onderbroken profielwissel af of draai hem terug.",
+        ["No profile switch is waiting."] = "Er wacht geen profielwissel.",
+        ["A profile switch did not finish"] = "Een profielwissel is niet afgemaakt",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "De launcher werd gesloten terwijl hij je mods verplaatste. Sommige zijn gewisseld en andere niet.",
+        ["Finish the profile switch?"] = "Profielwissel afmaken?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Maak hem af zodat elke mod is zoals in het profiel, of zet elke mod terug zoals hij was.",
+        ["Finish the switch"] = "Wissel afmaken",
+        ["Put mods back"] = "Mods terugzetten",
+        ["The profile switch is finished"] = "De profielwissel is afgemaakt",
     };
 }

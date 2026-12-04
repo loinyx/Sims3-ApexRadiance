@@ -2412,5 +2412,14 @@ public static partial class Strings
         ["Fixed in your installed version"] = "แก้ไขแล้วในเวอร์ชันที่คุณติดตั้ง",
         ["A test fix is ready for your report"] = "การแก้ไขทดสอบสำหรับรายงานของคุณพร้อมแล้ว",
         ["Test fix for report #{0}: updates wait until it is removed."] = "การแก้ไขทดสอบของรายงาน #{0}: อัปเดตจะรอจนกว่าจะนำออก",
+        ["Finish or undo the profile switch that was stopped first."] = "โปรดทำการสลับโปรไฟล์ที่ถูกหยุดไว้ให้เสร็จหรือยกเลิกก่อน",
+        ["No profile switch is waiting."] = "ไม่มีการสลับโปรไฟล์ที่รออยู่",
+        ["A profile switch did not finish"] = "การสลับโปรไฟล์ไม่เสร็จสมบูรณ์",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "ตัวเปิดเกมถูกปิดขณะย้ายม็อดของคุณ บางตัวสลับแล้วและบางตัวยังไม่ได้สลับ",
+        ["Finish the profile switch?"] = "ทำการสลับโปรไฟล์ให้เสร็จไหม?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "ทำให้เสร็จเพื่อให้ทุกม็อดเป็นตามโปรไฟล์ หรือคืนทุกม็อดให้เป็นเหมือนเดิม",
+        ["Finish the switch"] = "ทำการสลับให้เสร็จ",
+        ["Put mods back"] = "คืนม็อดกลับ",
+        ["The profile switch is finished"] = "การสลับโปรไฟล์เสร็จแล้ว",
     };
 }

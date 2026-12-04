@@ -18,6 +18,15 @@ public sealed class ModProfilesFile
     public List<ModProfile> Profiles { get; set; } = [];
 }
 
+// a switch that is moving mods: what it turns on and off (ModFile.Rel), kept in profile-switch.json until every mod is moved
+// or put back, so a launcher stopped halfway can finish it or undo it at the next start
+public sealed class ProfileSwitch
+{
+    public string? Profile { get; set; }
+    public List<string> TurnOn { get; set; } = [];
+    public List<string> TurnOff { get; set; } = [];
+}
+
 public static class ModProfiles
 {
     // what switching to a profile does: On is how many of the mods here it has on, Gone its mods (on) that are no longer
@@ -115,6 +124,7 @@ public static class ModProfiles
     public static string Create(string name, IReadOnlyList<ModFile> mods, bool free = false, bool activate = true)
     {
         NoHunt();
+        NoPending(); // (a stopped switch leaves the mods half one profile, half another)
         return Edit(f =>
         {
             name = free ? FreeName(f, name) : CleanName(name);
@@ -152,6 +162,7 @@ public static class ModProfiles
     public static Dictionary<string, bool> Update(string name, IReadOnlyList<ModFile> mods)
     {
         NoHunt();
+        NoPending();
         return Put(name, Snapshot(mods), name);
     }
 
@@ -243,24 +254,70 @@ public static class ModProfiles
     static void NoHunt() { if (ModHunt.Current() is not null) throw new SetupException("Finish finding the problem mod first."); }
 
     // what stops a switch before anything is asked: the game running, a hunt (also every move or rename of mods: the hunt
-    // keeps each mod by its place, and one moved meanwhile would stay off when it ends)
+    // keeps each mod by its place, and one moved meanwhile would stay off when it ends), a switch left halfway
     public static void CheckCanSwitch()
     {
         Engine.CheckWritable();
         NoHunt();
+        NoPending();
+    }
+
+    public static void NoPending() { if (Pending() is not null) throw new SetupException("Finish or undo the profile switch that was stopped first."); }
+
+    static string JournalPath => Path.Combine(Paths.Data, "profile-switch.json");
+
+    // a switch the launcher was stopped in (closed, crashed, the PC turned off), or null; a damaged record is logged and left out
+    public static ProfileSwitch? Pending()
+    {
+        try { return File.Exists(JournalPath) ? JsonSerializer.Deserialize(File.ReadAllText(JournalPath), SetupJson.Default.ProfileSwitch) : null; }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { Engine.Log(e); return null; }
+    }
+
+    // for tests: called before each mod is moved
+    public static Action<string> FailPoint = _ => { };
+
+    // The stopped switch ended: finish (every mod as the switch wanted, the profile in use) or back (as before it). Mods
+    // already where they should be are left as they are; one moved since is left out. The mods switched now.
+    public static List<ModFile> Resume(bool finish, IReadOnlyList<ModFile> mods, string docs)
+    {
+        Engine.CheckWritable();
+        NoHunt();
+        var j = Pending() ?? throw new SetupException("No profile switch is waiting.");
+        var (on, off) = finish ? (j.TurnOn, j.TurnOff) : (j.TurnOff, j.TurnOn);
+        var mine = Mine(mods).Mods;
+        static bool In(List<string> rels, ModFile m) => rels.Contains(m.Rel, StringComparer.OrdinalIgnoreCase);
+        var done = Switch(mine.Where(m => !m.Enabled && In(on, m)).ToList(), mine.Where(m => m.Enabled && In(off, m)).ToList(), docs, null);
+        if (finish && j.Profile is not null)
+            try { SetActive(j.Profile); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+        return done;
     }
 
     // Every mod switched, or none: one that can't be (held open by another program) puts the ones already switched back.
-    // The mods as they are now, to switch back with.
-    public static List<ModFile> Apply(IReadOnlyList<ModFile> turnOn, IReadOnlyList<ModFile> turnOff, string docs)
+    // The mods as they are now, to switch back with. profile: the one switched to, made the one in use when a stopped
+    // switch is finished.
+    public static List<ModFile> Apply(IReadOnlyList<ModFile> turnOn, IReadOnlyList<ModFile> turnOff, string docs, string? profile = null)
     {
         CheckCanSwitch();
+        return Switch(turnOn, turnOff, docs, new ProfileSwitch { Profile = profile, TurnOn = turnOn.Select(m => m.Rel).ToList(), TurnOff = turnOff.Select(m => m.Rel).ToList() });
+    }
+
+    // journal: written before the first move (null: the one there stays until this ends); removed once every mod is
+    // switched or back, kept when some could not be put back
+    static List<ModFile> Switch(IReadOnlyList<ModFile> turnOn, IReadOnlyList<ModFile> turnOff, string docs, ProfileSwitch? journal)
+    {
+        if (journal is not null && turnOn.Count + turnOff.Count > 0)
+        {
+            Directory.CreateDirectory(Paths.Data);
+            Fs.WriteAtomic(JournalPath, JsonSerializer.Serialize(journal, SetupJson.Default.ProfileSwitch));
+        }
         // (written first: a launcher stopped halfway leaves in the log what it was doing)
         Engine.Log(new InvalidOperationException($"mods switching: on {string.Join(", ", turnOn.Select(m => m.Rel))}; off {string.Join(", ", turnOff.Select(m => m.Rel))}"));
         var done = new List<ModFile>();
         List<string>? loaded = null; // (read once the mods to go off are off: a copy of the game's loads never gets a second one)
         ModFile Set(ModFile m, bool on)
         {
+            FailPoint(m.Rel);
             var path = Mods.SetEnabled(m, on, docs, loaded);
             return m with { Path = path, Rel = Path.Combine(m.Folder, Path.GetFileName(path)), Enabled = on };
         }
@@ -278,9 +335,17 @@ public static class ModProfiles
                 try { Set(done[i], !done[i].Enabled); }
                 catch (Exception e) { Engine.Log(e); stuck.Add(done[i].Name); }
             if (stuck.Count > 0) throw new SetupException("Not every mod could be put back. Check these: {0}", string.Join(", ", stuck));
+            Done();
             throw;
         }
+        Done();
         return done;
+    }
+
+    static void Done()
+    {
+        try { Fs.Retry(() => File.Delete(JournalPath)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
     }
 
     // for tests: read the file again

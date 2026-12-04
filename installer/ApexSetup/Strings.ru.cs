@@ -2432,5 +2432,14 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Исправлено в вашей установленной версии",
         ["A test fix is ready for your report"] = "Для вашего отчёта готово тестовое исправление",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Тестовое исправление для отчёта #{0}: обновления ждут, пока его не удалят.",
+        ["Finish or undo the profile switch that was stopped first."] = "Сначала завершите или отмените прерванное переключение профиля.",
+        ["No profile switch is waiting."] = "Нет ожидающего переключения профиля.",
+        ["A profile switch did not finish"] = "Переключение профиля не завершилось",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "Лаунчер был закрыт, пока перемещал ваши моды. Одни переключены, другие нет.",
+        ["Finish the profile switch?"] = "Завершить переключение профиля?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Завершите его, чтобы каждый мод был как в профиле, или верните каждый мод как было раньше.",
+        ["Finish the switch"] = "Завершить переключение",
+        ["Put mods back"] = "Вернуть моды",
+        ["The profile switch is finished"] = "Переключение профиля завершено",
     };
 }

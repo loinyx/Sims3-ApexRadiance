@@ -2445,5 +2445,14 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Διορθώθηκε στην εγκατεστημένη έκδοσή σας",
         ["A test fix is ready for your report"] = "Μια δοκιμαστική διόρθωση είναι έτοιμη για την αναφορά σας",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Δοκιμαστική διόρθωση για την αναφορά #{0}: οι ενημερώσεις περιμένουν μέχρι να αφαιρεθεί.",
+        ["Finish or undo the profile switch that was stopped first."] = "Ολοκληρώστε ή αναιρέστε πρώτα την αλλαγή προφίλ που διακόπηκε.",
+        ["No profile switch is waiting."] = "Καμία αλλαγή προφίλ δεν εκκρεμεί.",
+        ["A profile switch did not finish"] = "Μια αλλαγή προφίλ δεν ολοκληρώθηκε",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "Ο launcher έκλεισε ενώ μετακινούσε τα mods σας. Κάποια άλλαξαν και κάποια όχι.",
+        ["Finish the profile switch?"] = "Ολοκλήρωση της αλλαγής προφίλ;",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Ολοκληρώστε την ώστε κάθε mod να είναι όπως στο προφίλ, ή επαναφέρετε κάθε mod όπως ήταν πριν.",
+        ["Finish the switch"] = "Ολοκλήρωση αλλαγής",
+        ["Put mods back"] = "Επαναφορά των mods",
+        ["The profile switch is finished"] = "Η αλλαγή προφίλ ολοκληρώθηκε",
     };
 }

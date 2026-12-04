@@ -2434,5 +2434,14 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Rettet i din installerede version",
         ["A test fix is ready for your report"] = "En testrettelse er klar til din rapport",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Testrettelse til rapport #{0}: opdateringer venter, til den er fjernet.",
+        ["Finish or undo the profile switch that was stopped first."] = "Gør først det afbrudte profilskift færdigt, eller fortryd det.",
+        ["No profile switch is waiting."] = "Intet profilskift venter.",
+        ["A profile switch did not finish"] = "Et profilskift blev ikke færdigt",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "Launcheren blev lukket, mens den flyttede dine mods. Nogle er skiftet og andre ikke.",
+        ["Finish the profile switch?"] = "Gør profilskiftet færdigt?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Gør det færdigt, så hver mod er som i profilen, eller sæt hver mod tilbage som før.",
+        ["Finish the switch"] = "Gør skiftet færdigt",
+        ["Put mods back"] = "Sæt mods tilbage",
+        ["The profile switch is finished"] = "Profilskiftet er færdigt",
     };
 }

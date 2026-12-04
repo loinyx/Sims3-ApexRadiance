@@ -77,13 +77,13 @@ public sealed partial class MainWindow
         try
         {
             var since = ModViewPrefs.LastPlay;
-            var (mods, found, dirs, loaded, dups, kinds, gone) = await Task.Run(() =>
+            var (mods, found, dirs, loaded, dups, kinds, gone, stopped) = await Task.Run(() =>
             {
                 if (recover) ModMerge.Recover(docs); // (a merge stopped during the move: its originals back first)
                 var m = Mods.List(g, docs);
                 // every kind each package holds (read once per file; ModKinds never throws)
                 var k = m.Where(x => x.FileType == "package").ToDictionary(x => x.Path, x => ModKinds.Read(x.Path), StringComparer.OrdinalIgnoreCase);
-                return (m, ModChecks.Run(m, g, docs), ModLibrary.Folders(docs), ModLibrary.LoadedBy(docs), ModLibrary.Duplicates(m), k, ModMerge.Orphans(docs));
+                return (m, ModChecks.Run(m, g, docs), ModLibrary.Folders(docs), ModLibrary.LoadedBy(docs), ModLibrary.Duplicates(m), k, ModMerge.Orphans(docs), ModProfiles.Pending());
             });
             _mods = mods;
             _modFindings = new(StringComparer.OrdinalIgnoreCase);
@@ -105,6 +105,7 @@ public sealed partial class MainWindow
             }).ToList();
             foreach (var r in _modRows) ApplyKinds(r);
             _modsLoaded = true;
+            OfferResume(stopped);
             OfferPutBack(gone);
             Safe(LoadModPicturesAsync(_modRows));
             Safe(LoadMergeUpdatesAsync(LoadDefaultsAsync(g, _modRows), _modRows));

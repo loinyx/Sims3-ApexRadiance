@@ -2437,5 +2437,14 @@ public static partial class Strings
         ["Fixed in your installed version"] = "Opraveno ve vaší nainstalované verzi",
         ["A test fix is ready for your report"] = "Pro vaše hlášení je připravena testovací oprava",
         ["Test fix for report #{0}: updates wait until it is removed."] = "Testovací oprava pro hlášení #{0}: aktualizace počkají, dokud ji neodeberete.",
+        ["Finish or undo the profile switch that was stopped first."] = "Nejprve dokončete nebo vraťte přerušené přepnutí profilu.",
+        ["No profile switch is waiting."] = "Žádné přepnutí profilu nečeká.",
+        ["A profile switch did not finish"] = "Přepnutí profilu nebylo dokončeno",
+        ["The launcher was closed while it moved your mods. Some are switched and some are not."] = "Launcher byl zavřen, zatímco přesouval vaše mody. Některé jsou přepnuté a jiné ne.",
+        ["Finish the profile switch?"] = "Dokončit přepnutí profilu?",
+        ["Finish it so every mod is as the profile has it, or put every mod back as it was before."] = "Dokončete ho, aby byl každý mod jako v profilu, nebo vraťte každý mod, jak byl předtím.",
+        ["Finish the switch"] = "Dokončit přepnutí",
+        ["Put mods back"] = "Vrátit mody",
+        ["The profile switch is finished"] = "Přepnutí profilu je dokončeno",
     };
 }
