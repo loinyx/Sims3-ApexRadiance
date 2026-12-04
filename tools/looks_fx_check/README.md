@@ -56,7 +56,9 @@ reasons. The compile time and texture memory of each file go to stderr.
 - `--render <preset.ini> <in.bgra> <out.bgra> [frames]` (with `WxH`): the preset runs as the game runs it (Looks' preset
   parser, its definitions, the catalog's compile, its values, a built-in port through the runner) on a raw BGRA picture
   for `frames` frames (30), and the last one is written. The Shaders folder's parent is the Apex Radiance folder the
-  catalog reads. Used by [tools/reshade_compare](../reshade_compare/README.md).
+  catalog reads. Used by [tools/reshade_compare](../reshade_compare/README.md). Each step runs in its own runner call;
+  with `LOOKS_RENDER_ONE_RUN=1` the whole look runs in one call, as in the game (`LOOKS_RENDER_CURVE` gives it the
+  game's colour curve).
 - `--describe <out.json>` (with `WxH`): every `.fx` under the folder compiled (includes from every folder below it, as
   ReShade's `\**` search paths) and, per file, its runnable techniques and its parameters as the Shaders page shows them
   (key, kind, components, range, default, combo items, hidden, source). `run_presets.py` draws random values from it.
