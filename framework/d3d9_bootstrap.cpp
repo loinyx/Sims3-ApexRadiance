@@ -460,4 +460,6 @@ unsigned long long FirstPresentTick() { return g_firstPresentTick.load(); }
 void RequestEffectsRestart() { g_restartEffects.store(true); }
 bool EffectsRestartPending() { return g_restartEffects.load(); }
 
+bool InEndScene() { return t_inEndScene; }
+
 } // namespace ApexD3D

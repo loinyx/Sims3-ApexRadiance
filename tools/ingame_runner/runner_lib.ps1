@@ -17,7 +17,7 @@ $script:DefaultFailPatterns = @(
 )
 
 # The mode step's targets and the in-world sub state each one waits for (agent set_mode).
-$script:ModeStates = [ordered]@{ build = 'BuildModeState'; buy = 'BuyModeState'; cas = 'CASFullModeState'; edittown = 'EditTownState'; live = 'LiveModeState' }
+$script:ModeStates = [ordered]@{ build = 'BuildModeState'; buy = 'BuyModeState'; cas = 'CASFullModeState'; edittown = 'EditTownState'; editlot = 'BuildModeState'; live = 'LiveModeState' }
 # A wait's `until` field: the repro command whose status holds the count.
 $script:UntilFields = @{ jumps = 'camera_jumps'; loops = 'camera_jumps'; outfitChanges = 'camera_jumps'; spawned = 'camera_jumps'; rounds = 'vfx_burst'; started = 'vfx_burst' }
 function Get-UntilCommand([string]$Field) {
@@ -26,7 +26,7 @@ function Get-UntilCommand([string]$Field) {
 }
 function Format-Until($Until) { $p = @($Until.PSObject.Properties)[0]; return "$($p.Value) $($p.Name)" }
 # Every step run.ps1 knows.
-$script:KnownSteps = @('speed', 'wait', 'profile', 'camera', 'camera_pan', 'save', 'reload', 'camera_jumps', 'vfx_burst', 'mode', 'stop_repros', 'key', 'click', 'camera_orbit', 'lots', 'lights_on', 'lamp_drag', 'wait_file', 'camera_read', 'camera_goto', 'lamp_edit', 'track_record', 'track_play', 'input_record', 'input_play', 'clip_session', 'floor', 'memory', 'check_files', 'mouse_move', 'expect_pick', 'walk')
+$script:KnownSteps = @('speed', 'wait', 'profile', 'camera', 'camera_pan', 'save', 'reload', 'camera_jumps', 'vfx_burst', 'mode', 'stop_repros', 'key', 'click', 'camera_orbit', 'lots', 'lights_on', 'lamp_drag', 'wait_file', 'camera_read', 'camera_goto', 'lamp_edit', 'track_record', 'track_play', 'input_record', 'input_play', 'clip_session', 'floor', 'memory', 'check_files', 'mouse_move', 'expect_pick', 'walk', 'rotate_lot')
 
 function ConvertTo-TomlLiteral($Value) {
     if ($Value -is [bool]) { if ($Value) { return 'true' } else { return 'false' } }

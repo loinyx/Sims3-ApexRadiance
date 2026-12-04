@@ -372,20 +372,8 @@ bool Runner::Run(const Frame& f, const std::vector<Step>& steps)
 
     // The last step draws straight into the target (no write-back pass) when that gives the same pixels: full mix, an
     // 8-bit target like the ping-pong textures, and no sRGB write (not every target format takes it)
-    // Shaders that read the depth only as an extra and look right without it, as ReShade runs them with an empty depth
-    // (bufready_depth 0, the depth reading as far): SMAA finds its edges in the colours by default, Deband smooths the
-    // colours, prod80's colour shaders and Clarity only mask by depth as an option. Skipping them left the picture
-    // different from the same preset in ReShade under the RTX Remix bridge. Any other depth shader (MXAO, DOF, SSR, AO,
-    // GI, fog) still waits for the depth.
-    auto depthOptional = [](const LooksShader& d) {
-        std::string t = std::string(d.technique ? d.technique : "") + "@" + (d.file ? d.file : "");
-        for (char& ch : t) ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
-        if (t.find("depth") != std::string::npos) return false; // (prod80's Depth Slicer and the like are depth effects)
-        for (const char* k : { "smaa", "deband", "prod80", "clarity" })
-            if (t.find(k) != std::string::npos) return true;
-        return false;
-    };
-    auto needsMissingDepth = [&](const LooksShader& d) { return d.needsDepth && !f.depth && !depthOptional(d); };
+    // (a shader that reads the depth only as an extra runs without it; any other depth shader waits for the depth)
+    auto needsMissingDepth = [&](const LooksShader& d) { return d.needsDepth && !f.depth && !DepthOptional(d); };
     const Step* direct = nullptr;
     if (f.mix >= 0.999f && !curved)
     {
@@ -478,6 +466,19 @@ bool Runner::Run(const Frame& f, const std::vector<Step>& steps)
         UnbindAll(dev);
     }
     return drew;
+}
+
+// As ReShade runs them with an empty depth (bufready_depth 0, the depth reading as far): SMAA finds its edges in the
+// colours by default, Deband smooths the colours, prod80's colour shaders and Clarity only mask by depth as an option.
+// Skipping them left the picture different from the same preset in ReShade under the RTX Remix bridge.
+bool DepthOptional(const LooksShader& d)
+{
+    std::string t = std::string(d.technique ? d.technique : "") + "@" + (d.file ? d.file : "");
+    for (char& ch : t) ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
+    if (t.find("depth") != std::string::npos) return false; // (prod80's Depth Slicer and the like are depth effects)
+    for (const char* k : { "smaa", "deband", "prod80", "clarity" })
+        if (t.find(k) != std::string::npos) return true;
+    return false;
 }
 
 } // namespace Looks

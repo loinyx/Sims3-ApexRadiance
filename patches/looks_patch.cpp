@@ -10,6 +10,7 @@
 #include "apex_util.h"
 #include "d3d9_hooks.h"
 #include "d3d9_extra_hooks.h"
+#include "d3d9_bootstrap.h"
 #include "render_callbacks.h"
 #include "depth_share.h"
 #include "post_scene.h"
@@ -526,25 +527,29 @@ void PartWhy(std::string_view s) // appended in place: no allocation once the li
 // Where each shader runs. The game's frame: its 3D scene, then Apex's scene boundary (first depth-off back-buffer draw,
 // Apex's post-scene effects; PostScene), then the UI, then the game's colour pass, which redraws the whole picture in
 // 256x256 tiles with x (1 + 0.4) / (x + 0.4) (PostScene::ColourCurveLastFrame).
-//  0 scene boundary   shaders that read depth: never over the UI
+//  0 scene boundary   "World only": shaders that read depth, and those listed before them
 //  1 world            the look when "World only": right after the boundary's own draw when that is the game's bloom (a
 //                     two-triangle strip), before the next back-buffer draw (the UI) or the colour pass's first copy,
 //                     else at the boundary. Never inside the colour pass: tiles copied before the look were drawn back
 //                     without it (two squares at the top left). The shaders are made for the picture after the game's
 //                     curve (what "World and menus" and ReShade see), so they get it applied and their result is written
 //                     back through its inverse (Frame::gameCurve)
-//  2 end of frame     the look when "World and menus" (HUD included, like GShade)
+//  2 end of frame     the whole look when "World and menus" (HUD included, like ReShade), depth shaders with the scene's
+//                     depth once its boundary has passed this frame
 // Outside a world only point 2 runs.
 enum Where { kBoundary = 0, kWorld = 1, kEndOfFrame = 2 };
 int WhereOf(size_t i)
 {
+    // "World and menus": every shader at the end of the frame in the list's order, depth ones with the scene's depth, as
+    // ReShade runs a preset at Present (a depth shader pulled the look under the UI, so the UI option seemed to do nothing)
+    if (g.onUi) return kEndOfFrame;
     auto depthAt = [](size_t j) { return Runnable(j) && Looks::Shader(g.order[j].shader).needsDepth; };
     if (depthAt(i)) return kBoundary;
     // a shader listed before a depth shader runs before it, as in ReShade (the list's order): at the boundary too, else the
     // depth shader ran first (a tonemap listed before MXAO shaded MXAO's result instead of the other way round)
     for (size_t j = i + 1; j < g.order.size(); ++j)
         if (depthAt(j) && !IsOff(j)) return kBoundary;
-    return g.onUi ? kEndOfFrame : kWorld;
+    return kWorld;
 }
 bool g_ranThisFrame = false;      // end-of-frame part done
 // What the end of this frame did, for a Report a problem recording's [looks] lines (TraceFrame)
@@ -566,7 +571,46 @@ float g_wheel = 0;                 // mouse wheel notches of the last frame (mou
 IDirect3DStateBlock9* g_sb = nullptr;      // D3DSBT_ALL around the runs: what a failed getter could not keep
 IDirect3DSurface9* g_curRT0 = nullptr;     // identity only
 IDirect3DSurface9* g_backBuffer = nullptr; // identity only
-inline void CountScreenDraw() { if (g_curRT0 && g_curRT0 == g_backBuffer) ++g_bbDraws; }
+void CountScreenDraw(IDirect3DDevice9* dev); // a draw of the game's: on the back buffer, its picture is new
+unsigned g_presents = 0;          // Presents seen (a frame's number for g_shadedIn)
+// The picture under the look ("World and menus"): the back buffer as the game left it, copied right before the end of the
+// frame shades it. When a later frame touches that back buffer before clearing all of it (Edit Town's load and its
+// "Processing" spinner draw over the last picture), it gets the game's picture back first, so the look is never shaded over
+// itself and every frame is shaded, as ReShade does at Present. Not within the frame that shaded it: Picture's grade and the
+// menu are drawn once a frame over the look, and Apex's own grabs at Present read it
+IDirect3DSurface9* g_raw = nullptr;
+IDirect3DSurface9* g_shadedOn = nullptr; // identity only: the back buffer that holds the look over g_raw, or null
+unsigned g_shadedIn = 0;                 // the g_presents of the frame that shaded it
+bool g_rawFailed = false;                // a copy failed (logged once)
+// The look was left on a back buffer without its picture going back (the copy back failed, or the copy was released):
+// the next end of frame keeps no copy of it and takes the rule for a frame without one (AtEndScene)
+bool g_lookLeftOn = false;
+void UnshadeBackBuffer(IDirect3DDevice9* dev)
+{
+    if (g_shadedIn == g_presents || !g_shadedOn || !dev) return; // (the frame that shaded it: its Present not done yet)
+    if (!g_raw || FAILED(ExtraHooks::RawStretchRect(dev, g_raw, nullptr, g_shadedOn, nullptr, D3DTEXF_NONE))) g_lookLeftOn = true; // (no retry every draw)
+    g_shadedOn = nullptr;
+}
+UINT g_rawFailW = 0, g_rawFailH = 0; // the back buffer size a copy could not be made for (no new try every frame)
+bool KeepRaw(IDirect3DDevice9* dev, IDirect3DSurface9* bb)
+{
+    D3DSURFACE_DESC d{};
+    if (FAILED(bb->GetDesc(&d))) return false;
+    if (d.MultiSampleType != D3DMULTISAMPLE_NONE) return false; // (a copy cannot go back into a multisampled back buffer)
+    if (g_raw)
+    {
+        D3DSURFACE_DESC r{};
+        g_raw->GetDesc(&r);
+        if (r.Width != d.Width || r.Height != d.Height || r.Format != d.Format) g_raw->Release(), g_raw = nullptr;
+    }
+    if (!g_raw && (d.Width != g_rawFailW || d.Height != g_rawFailH) &&
+        FAILED(dev->CreateRenderTarget(d.Width, d.Height, d.Format, D3DMULTISAMPLE_NONE, 0, FALSE, &g_raw, nullptr)))
+        g_raw = nullptr, g_rawFailW = d.Width, g_rawFailH = d.Height;
+    const bool ok = g_raw && SUCCEEDED(ExtraHooks::RawStretchRect(dev, bb, nullptr, g_raw, nullptr, D3DTEXF_NONE));
+    if (!ok && !std::exchange(g_rawFailed, true))
+        LOG_INFO(std::format("[Looks] No copy of the picture under the look ({}x{}, format {}): a frame drawn over the last picture is not shaded again", d.Width, d.Height, (int)d.Format));
+    return ok;
+}
 const char* g_mode = "";
 
 // ---- ReShade Effect Shader Toggler configurations (features/looks_rest.h, the Advanced switch). A shader a group takes runs
@@ -590,6 +634,14 @@ struct RestRuntime
     UINT bbW = 0, bbH = 0;
     bool busy = false; // Looks runs now: draws of its own passes do not count
 } g_rest;
+
+void CountScreenDraw(IDirect3DDevice9* dev)
+{
+    // not Looks' own passes, nor Apex's end-of-frame ones (Picture, the menu)
+    if (!g_curRT0 || g_curRT0 != g_backBuffer || g_rest.busy || ApexD3D::InEndScene()) return;
+    ++g_bbDraws;
+    if (g_shadedOn == g_curRT0) UnshadeBackBuffer(dev); // the game draws over the shaded picture: under it, the game's own
+}
 
 uint64_t RestMask(size_t i) // the groups that take run-list entry i
 {
@@ -744,12 +796,21 @@ void AtEndScene(IDirect3DDevice9* dev)
     const bool okBb = SUCCEEDED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb)) && bb;
     const bool okRt = SUCCEEDED(dev->GetRenderTarget(0, &rt)) && rt;
     const bool onBackBuffer = okBb && okRt && bb == rt;
-    if (bb) bb->Release();
     if (rt) rt->Release();
-    if (!onBackBuffer) return; // an off-screen pass (reflection, thumbnail): wait for the frame's own EndScene
+    if (!onBackBuffer) { if (bb) bb->Release(); return; } // an off-screen pass (reflection, thumbnail): wait for the frame's own EndScene
     g_ranThisFrame = true;
     g_traceDepth = PostScene::DepthWritesThisFrame();
     g_traceEnd = "nothing at the end";
+    // "World and menus": the game's picture back where nothing drew on the last frame's look, and copied, before anything of
+    // this frame's look (REST's leftovers below) is drawn on it
+    bool kept = false;
+    if (g.onUi)
+    {
+        if (g_shadedOn == bb) UnshadeBackBuffer(dev); // nothing drew on it since it was shaded: shade the game's picture, not the look
+        // still marked: the swap chain hands out another back buffer each frame; or the look could not be taken off: the rule below
+        const bool leftOn = std::exchange(g_shadedOn, nullptr) != nullptr;
+        kept = !std::exchange(g_lookLeftOn, false) && !leftOn && KeepRaw(dev, bb);
+    }
     if (g_rest.on)
     {
         RestFlush(dev, false, nullptr, nullptr);
@@ -761,23 +822,33 @@ void AtEndScene(IDirect3DDevice9* dev)
         }
     }
     if (g_worldPending) World(dev, false); // the frame ended on the bloom (no UI, no colour pass)
-    if (!g.onUi) { g_traceEnd = "interface left clean"; return; } // UI left clean: nothing at the end of frame
-    // A frame with no scene whose back buffer was not cleared starts from last frame's picture, the look already on it:
-    // Edit Town's load draws its interface (about 40 quads) over the old picture with no Clear and no scene, for tens of
-    // frames (seen in a recording, the RTX Remix bridge keeping the back buffer). Shading the whole frame again stacked
-    // the look frame after frame until the screen washed out white, then snapped back when the world drew again: a
-    // flicker. Such a frame is not shaded again; its new interface stays as the game drew it. A frame with a scene, or
-    // whose back buffer was cleared, is shaded as before.
-    g_traceBbDraws = g_bbDraws;
-    if (g_rt0Known && g_backBuffer && !g_bbCleared && PostScene::Counting() && PostScene::DepthWritesThisFrame() == 0) {
-        static bool noted = false;
-        if (!std::exchange(noted, true)) LOG_INFO("[Looks] A frame with no scene drawn over the last picture (no Clear) is not shaded again");
-        g_traceEnd = "skipped: no scene and no Clear (drawn over the last picture)";
+    if (!g.onUi) // UI left clean: nothing at the end of frame (and no copy kept)
+    {
+        if (g_raw) g_raw->Release(), g_raw = nullptr;
+        g_shadedOn = nullptr;
+        g_lookLeftOn = false;
+        g_traceEnd = "interface left clean";
+        bb->Release();
         return;
+    }
+    g_traceBbDraws = g_bbDraws;
+    if (!kept)
+    {
+        // No copy to put back: a frame with no scene whose back buffer was not cleared starts from last frame's picture,
+        // the look already on it (Edit Town's load under the RTX Remix bridge); shading it again stacked the look frame
+        // after frame until the screen washed out white. Such a frame is not shaded again.
+        if (g_rt0Known && g_backBuffer && !g_bbCleared && PostScene::Counting() && PostScene::DepthWritesThisFrame() == 0) {
+            g_traceEnd = "skipped: no scene and no Clear (drawn over the last picture)";
+            bb->Release();
+            return;
+        }
     }
     g_mode = "at the end of frame";
     EffectImpl(dev, true, 1u << kEndOfFrame);
-    g_traceEnd = "shaded the whole frame";
+    g_shadedOn = kept ? bb : nullptr; // (identity only)
+    g_shadedIn = g_presents;
+    bb->Release();
+    g_traceEnd = kept ? "shaded the whole frame" : "shaded the whole frame (no copy of the picture under it)";
 }
 
 // While a Report a problem recording runs: what Looks did in the frame that ends, one [looks] line each time that changes
@@ -968,10 +1039,10 @@ void EffectImpl(IDirect3DDevice9* dev, bool atEndScene, unsigned mask, int restG
     {
         IDirect3DSurface9* ds = nullptr;
         ExtraHooks::RawGetDepthStencilSurface(dev, &ds);
-        // A REST group's run also takes it when its draw has none bound (the interface's) once this frame's scene boundary
-        // has passed: the shared copy holds the whole scene then, as ReShade's depth does
+        // A REST group's run and the end of the frame also take it when none is bound (the interface's) once this frame's
+        // scene boundary has passed: the shared copy holds the whole scene then, as ReShade's depth does at Present
         const bool bound = ds && ds == DepthShare::Surface();
-        if (!(bound || (restGroup != kRestNone && g_boundaryThisFrame)) || !PostScene::SceneDepthValid()) {
+        if (!(bound || ((restGroup != kRestNone || atEndScene) && g_boundaryThisFrame)) || !PostScene::SceneDepthValid()) {
             noDepthWhy = !bound ? (ds ? "another depth surface is bound here" : "no depth surface is bound here") : "the scene did not draw into the shared depth this frame";
             depth = nullptr;
         }
@@ -1042,6 +1113,9 @@ void ReleaseGpu()
     g.runner.Release();
     Looks::Fx::ReleaseGpu();
     if (g_sb) g_sb->Release(), g_sb = nullptr;
+    if (g_raw) g_raw->Release(), g_raw = nullptr;
+    if (std::exchange(g_shadedOn, nullptr)) g_lookLeftOn = true; // (Reload or a restart between frames: the look stays on it)
+    g_rawFailW = g_rawFailH = 0;
 }
 
 void SetOrder()
@@ -3530,6 +3604,12 @@ public:
             OnPresent(ctx.device); // a new frame
             return D3D9Hooks::HookAction::Continue;
         }, D3D9Hooks::Priority::First);
+        // the frame's number moves on after every other Present callback: Apex's grabs at Present read the shaded picture
+        // of the frame they show (after SceneTarget's, 100000)
+        D3D9Hooks::RegisterPresent("Looks", [](D3D9Hooks::DeviceContext&, const RECT*, const RECT*, HWND, const RGNDATA*) {
+            ++g_presents;
+            return D3D9Hooks::HookAction::Continue;
+        }, static_cast<D3D9Hooks::Priority>(100001));
         D3D9Hooks::RegisterSetRenderTarget("Looks", [](D3D9Hooks::DeviceContext& ctx, DWORD index, IDirect3DSurface9* rt) {
             if (index == 0 && !g_rest.pending.empty() && rt != g_curRT0) RestFlush(ctx.device, false, nullptr, nullptr); // on the target being left
             if (index == 0) g_curRT0 = rt, g_viewportSetSinceRt0 = false, g_rt0Known = true;
@@ -3541,17 +3621,28 @@ public:
         }, D3D9Hooks::Priority::First);
         // after PostScene's draw hooks (Priority::First), which run the scene boundary on the same draw
         D3D9Hooks::RegisterDrawIndexedPrimitive("Looks", [](D3D9Hooks::DeviceContext& ctx, D3DPRIMITIVETYPE, INT, UINT, UINT, UINT, UINT) {
-            CountScreenDraw();
+            CountScreenDraw(ctx.device);
             RestOnDraw(ctx.device);
             OnDraw(ctx, false);
             return D3D9Hooks::HookAction::Continue;
         }, static_cast<D3D9Hooks::Priority>(12));
-        ExtraHooks::SetBeforeDrawUP([](IDirect3DDevice9* dev) { CountScreenDraw(); RestOnDraw(dev); }); // the game's interface draws with vertices in memory
-        ExtraHooks::AddClearListener([](IDirect3DDevice9*, DWORD, const D3DRECT*, DWORD flags) {
-            if ((flags & D3DCLEAR_TARGET) && g_curRT0 && g_curRT0 == g_backBuffer) g_bbCleared = true;
+        ExtraHooks::SetBeforeDrawUP([](IDirect3DDevice9* dev) { CountScreenDraw(dev); RestOnDraw(dev); }); // the game's interface draws with vertices in memory
+        ExtraHooks::AddClearListener([](IDirect3DDevice9* dev, DWORD count, const D3DRECT*, DWORD flags) {
+            if (!(flags & D3DCLEAR_TARGET) || !g_curRT0 || g_curRT0 != g_backBuffer) return;
+            g_bbCleared = true;
+            if (g_shadedOn != g_curRT0 || g_rest.busy || ApexD3D::InEndScene()) return;
+            // a Clear of the whole screen leaves nothing of the old picture; one limited by rectangles, the viewport or the
+            // scissor gets the game's picture back first
+            DWORD scissor = FALSE;
+            if (count == 0 && !g_viewportSetSinceRt0 && SUCCEEDED(dev->GetRenderState(D3DRS_SCISSORTESTENABLE, &scissor)) && !scissor) g_shadedOn = nullptr;
+            else UnshadeBackBuffer(dev);
+        });
+        ExtraHooks::AddStretchRectListener([](IDirect3DDevice9* dev, IDirect3DSurface9* src, const RECT*, IDirect3DSurface9* dst, const RECT*, D3DTEXTUREFILTERTYPE) {
+            // a copy from or into the shaded back buffer (the game's own snapshot of it): the game's picture first
+            if (g_shadedOn && (src == g_shadedOn || dst == g_shadedOn) && !g_rest.busy && !ApexD3D::InEndScene()) UnshadeBackBuffer(dev);
         });
         D3D9Hooks::RegisterDrawPrimitive("Looks", [](D3D9Hooks::DeviceContext& ctx, D3DPRIMITIVETYPE type, UINT, UINT prims) {
-            CountScreenDraw();
+            CountScreenDraw(ctx.device);
             RestOnDraw(ctx.device);
             OnDraw(ctx, type == D3DPT_TRIANGLESTRIP && prims == 2);
             return D3D9Hooks::HookAction::Continue;

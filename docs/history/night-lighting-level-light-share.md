@@ -1046,3 +1046,29 @@ within the 160 MB pinned ceiling, which helps a return only before a room 0 of i
 active one (that solve keeps only the base and replaces the full record, as at 01:24:05 to 06 in the capture); base-only records have their own 16 MB allowance outside the 96 MB
 (`OutdoorDeltaModel::BudgetVictim`, checked offline); the new lot's ground room 0 is solved first after a switch
 ([validation](../validation/night-lighting-level-light-share.md#open-checks)).
+
+### 2026-12-03: Edit Town's "Processing" after rotating a lot
+
+**Symptom:** rotating the played lot (a two-story house, ApexTest-Town) in Edit Town showed "Processing" for 5.8 to
+18.5 s per rotation (mean about 9 s), against 1.4 to 2.1 s with Night lighting off. Turning off one lighting patch at a
+time: only `NightTerrainRelight` off brought it back (1.6 to 1.9 s); the YardGrid retries off made no difference.
+
+**Cause:** `BinCommon.PlaceLotContents` closes the spinner after `UpdateDirtyLotThumbnails` (0x00778CC0), and the
+ThumbnailManager (`*0x011EDC30`) holds a lot picture at state 0x17 until every room of the lot is solved (0x00D5BE29 ->
+0x00ADBC30 -> 0x006A5BF0, no time limit). A render-thread stack sampler showed most of each rotation in 1.2 to 3.8 s
+frames before the picture request exists: the game's whole-lot room solves, with more lights per texel through light
+sharing, plus Apex's own sends of the rooms near openings. The picture wait itself lasted 0.25 to 3.6 s.
+
+**Tried and dropped:**
+- Gating light sharing for the lot whose picture is pending (`PictureLot`, the front request: type +0x118 = 0x436FEE4C,
+  state +0x108, the lot through the held renderer +0x240 -> +0x23C): it gated the right lot (request lot id = story
+  manager id), but the spinner stayed at 6 to 8 s, and every room had to be sent again after the picture.
+- With GPU room lamps on, recording only the data the kept rooms read when the room lamp probe is off (about 8% of the
+  stall samples; each capture also keeps up to about 17 MB of dump-only records): read as identical, but two F8
+  screenshots each of the old and new build on a paused night view (ApexTest-Night, gym-entrance) showed the new one
+  1 to 2 levels darker over 44% of the picture in both runs, against about 1% between two runs of the same build.
+  Not shipped; the cause of the difference was not found (the order rooms solve in is one candidate).
+
+**Outcome:** no change. The extra time is mostly the cost of the shared light itself; removing a duplicate send (the
+loading send folded into the settle for a rebuilt lot) is the only candidate left in the seconds range, and it can
+change which pass a room's final light comes from.

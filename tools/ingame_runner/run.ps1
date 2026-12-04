@@ -1,4 +1,4 @@
-# In-game runner: installs a built ApexRadiance.asi and the test agent, starts the game once per load with that load's
+﻿# In-game runner: installs a built ApexRadiance.asi and the test agent, starts the game once per load with that load's
 # ApexRadiance.toml, loads a test save, drives the job's steps, collects Apex's own outputs (and optional frame times),
 # closes the game and writes results.md. Everything installed is put back afterwards. See README.md.
 # Adapted from sims3-modernization tools/harness (MIT, see LICENSE-sims3-modernization).
@@ -618,6 +618,23 @@ function Invoke-Load($Load, [string]$BaseToml) {
                         Say "  $($c.Name): $(if (Test-Path $d) { Get-Content -LiteralPath $d -Raw -Encoding UTF8 } else { '(no description)' })"
                     }
                 }
+                'rotate_lot' { # Edit Town's Move/Rotate Lot on `lot` (or the lot nearest a bookmark's target), `times` rotations; each spinner's ms into rotate_times.csv
+                    $a = @{}; foreach ($p in $step.PSObject.Properties) { if ($p.Name -notin 'do', 'bookmark', 'minutes') { $a[$p.Name] = $p.Value } }
+                    if ($step.bookmark) { $a.near = (Get-Content -LiteralPath (Join-Path $PSScriptRoot "bookmarks/$($step.bookmark).json") -Raw | ConvertFrom-Json).target }
+                    $o = Call-Agent 'rotate_lot' $a
+                    Say "  step ${n}: rotating $($o.lot) $($o.times) times"
+                    # (the agent can be slow to answer while the game imports the lot)
+                    $script:rot = $null
+                    Wait-Game "rotate_lot $($o.lot)" $(if ($step.minutes) { [double]$step.minutes } else { 10 }) {
+                        try { $script:rot = Call-Agent 'rotate_lot' @{ status = $true } 5000; return $script:rot.state -ne 'rotating' } catch { return $false } } { }
+                    $s = $script:rot
+                    if ($s.state -ne 'done') { $notes.Add("rotate_lot step ${n}: $($s.state) ($((Call-Agent 'async_log' $null | Select-Object -Last 1)))") }
+                    $csv = Join-Path $dir 'rotate_times.csv'
+                    if (-not (Test-Path -LiteralPath $csv)) { 'step,lot,rotation,ms,begin_ms,end_ms' | Set-Content -LiteralPath $csv -Encoding UTF8 }
+                    $i = 0; foreach ($ms in @($s.ms)) { $i++; "$n,`"$($o.lot)`",$i,$ms,$($s.beginMs),$($s.endMs)" | Add-Content -LiteralPath $csv -Encoding UTF8 }
+                    $result.Info.Add("rotate_lot $($o.lot): $(@($s.ms) -join ', ') ms (begin $($s.beginMs), accept $($s.endMs))")
+                    Say "  step ${n}: rotations $(@($s.ms) -join ', ') ms, begin $($s.beginMs) ms, accept $($s.endMs) ms"
+                }
                 'floor' { # the floor shown on a lot (default the active lot)
                     $a = @{ level = $step.level }; if ($step.lot) { $a.lot = $step.lot }
                     $o = Call-Agent 'floor' $a
@@ -693,7 +710,13 @@ function Invoke-Load($Load, [string]$BaseToml) {
                     Call-Agent 'set_mode' @{ mode = $step.mode } | Out-Null
                     Say "  step ${n}: mode $($step.mode)"
                     Wait-Game "mode $($step.mode)" $LoadTimeoutMin {
-                        try { $s = Call-Agent 'game_state' $null 5000; return ($s.sub_state -eq $want -and -not $s.modal) } catch { return $false }
+                        # (Edit Town: its own panels can count as modal)
+                        try {
+                            $s = Call-Agent 'game_state' $null 5000
+                            $seen = "$($s.sub_state)$(if ($s.modal) { ', a modal window open' })"
+                            if ($seen -ne $script:modeSeen) { $script:modeSeen = $seen; Say "  step ${n}: the game is in $seen" }
+                            return ($s.sub_state -like "$want*" -and (-not $s.modal -or $want -eq 'EditTownState')) # (a mod may run the state as <name>Ex)
+                        } catch { return $false }
                     } { Clear-Dialog }
                     if ($step.seconds) { Start-Sleep -Seconds ([double]$step.seconds) } # time in the mode before the next step
                 }

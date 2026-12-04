@@ -8,6 +8,7 @@
 //                 few seconds (effects and their scene nodes)
 //   remove_sims   removes every Sim the agent spawned
 //   set_mode      build, buy, cas, edittown or live: the game's own mode transitions (world mode switches)
+//   rotate_lot    Edit Town's Move/Rotate Lot on one lot, in place, timing each "Processing" spinner
 using System;
 using System.Collections.Generic;
 using Sims3.Gameplay;
@@ -17,8 +18,10 @@ using Sims3.Gameplay.Core;
 using Sims3.Gameplay.Utilities;
 using Sims3.SimIFace;
 using Sims3.SimIFace.CAS;
+using Sims3.SimIFace.CustomContent;
 using Sims3.UI;
 using Sims3.UI.CAS;
+using Sims3.UI.GameEntry;
 using OneShotFunctionTask = Sims3.Gameplay.OneShotFunctionTask;
 
 namespace ApexTestAgent
@@ -31,6 +34,7 @@ namespace ApexTestAgent
             Dispatcher.Register("vfx_burst", VfxBurst);
             Dispatcher.Register("remove_sims", RemoveSims);
             Dispatcher.Register("set_mode", SetMode);
+            Dispatcher.Register("rotate_lot", RotateLot);
         }
 
         static int Int(Args a, string key, int dflt) { return (int)a.Double(key, dflt); }
@@ -323,6 +327,23 @@ namespace ApexTestAgent
                 else RunAsync("set_mode live", delegate { GameStates.TransitionToLiveMode(); });
                 return r;
             }
+            // editlot: from Edit Town, Build Mode on the active household's lot as Edit Town's build tool does
+            // (EditTownBuildTool.BuildOnLot -> IEditTownModel.BuildOnLot); edittown from that Build Mode goes back
+            if (mode == "editlot")
+            {
+                if (!from.StartsWith("EditTownState")) throw new AgentException("not in Edit Town (state " + from + ")");
+                Lot lot = Household.ActiveHousehold == null ? null : Household.ActiveHousehold.LotHome;
+                if (lot == null) throw new AgentException("no home lot for the active household");
+                ulong id = lot.LotId;
+                RunAsync("set_mode editlot", delegate { Sims3.Gameplay.UI.Responder.Instance.EditTownModel.BuildOnLot(id); });
+                r["lot"] = lot.Name;
+                return r;
+            }
+            if (mode == "edittown" && from.StartsWith("BuildModeState"))
+            {
+                RunAsync("set_mode edittown (from Build)", delegate { GameStates.TransitionToEditTown(); });
+                return r;
+            }
             RequireLive();
             Household hh = Household.ActiveHousehold;
             Lot home = hh == null ? null : hh.LotHome;
@@ -351,8 +372,100 @@ namespace ApexTestAgent
                         GameStates.TransitionToCASMode();
                     });
                     break;
-                default: throw new AgentException("mode must be build, buy, cas, edittown or live");
+                default: throw new AgentException("mode must be build, buy, cas, edittown, editlot or live");
             }
+            return r;
+        }
+
+        // ------------------------------------------------------------ rotate_lot
+        // rotate_lot {lot | near:{x,y,z}, times?, back?} | {status:true}: in Edit Town, rotates a lot in place the way Move/Rotate
+        // Lot does (EditTownMoveRotateTool.PlaceTask): BeginMoveRotateLotContents, RotateLotContents once per click of the
+        // rotate button (90 degrees, 180 for a lot that only fits one way; back: the other button), EndMoveRotateLotContents
+        // as Accept. Each RotateLotContents is the "Processing" spinner from ProgressDialog.Show to Close (BinCommon.
+        // PlaceLotContents), so its wall time is the spinner's. Runs as a game task; status returns the times.
+        static string sRotState = "idle";
+        static List<object> sRotMs = new List<object>();
+        static int sRotBeginMs, sRotEndMs;
+
+        static object RotateLot(Args a)
+        {
+            Dictionary<string, object> r = Obj();
+            if (a.Has("status"))
+            {
+                r["state"] = sRotState;
+                r["ms"] = new List<object>(sRotMs);
+                r["beginMs"] = sRotBeginMs;
+                r["endMs"] = sRotEndMs;
+                return r;
+            }
+            if (!SubState().StartsWith("EditTownState")) throw new AgentException("not in Edit Town (state " + SubState() + ")");
+            if (sRotState == "rotating") throw new AgentException("a rotate_lot is still running");
+            Lot lot = null;
+            if (a.Has("near"))
+            {
+                Vector3 at = Vec(a, "near");
+                float best = float.MaxValue;
+                foreach (Lot l in LotManager.AllLots)
+                {
+                    if (l == null || l.IsWorldLot) continue;
+                    float d = Flat(l.GetCenterPosition() - at).Length();
+                    if (d < best) { best = d; lot = l; }
+                }
+            }
+            else if (a.Str("lot", "") == "home") lot = Sims3.Gameplay.CAS.Household.ActiveHousehold != null ? Sims3.Gameplay.CAS.Household.ActiveHousehold.LotHome : null;
+            else lot = FindLot(a.Str("lot"));
+            if (lot == null) throw new AgentException("no lot found");
+            IEditTownModel m = Sims3.Gameplay.UI.Responder.Instance.EditTownModel;
+            ulong id = lot.LotId;
+            UIBinInfo info = m.FindHouseholdBinInfo(id) ?? m.FindLotBinInfo(id) ?? m.FindCommunityLotBinInfo(id); // as EditTownTool.FindBinInfoForLot
+            if (info == null) throw new AgentException("no Edit Town bin info for " + lot.Name);
+            if (m.GetLotValidity(id) != LotValidity.Valid) throw new AgentException(lot.Name + " cannot be moved or rotated now (" + m.GetLotValidity(id) + ")");
+            int times = Int(a, "times", 1);
+            bool back = a.Bool("back", false);
+            sRotState = "rotating";
+            sRotMs.Clear();
+            sRotBeginMs = sRotEndMs = 0;
+            RunAsync("rotate_lot " + lot.Name, delegate
+            {
+                try
+                {
+                    int t0 = System.Environment.TickCount, count;
+                    m.UpdateRoutingData();
+                    if (!m.BeginMoveRotateLotContents(info, id, out count)) throw new AgentException("BeginMoveRotateLotContents refused");
+                    bool ended = false;
+                    try
+                    {
+                        LotRotationAngle angle = LotRotationAngle.kLotRotateAuto;
+                        LotPosition pos = LotPosition.kLotPositionCenter;
+                        m.RotateLotContents(ref angle, ref pos); // same lot: only sets the angle to none, as the tool's first call
+                        m.LockCameraOnLot(id, false); // as EditTownPlaceDialog.Show
+                        sRotBeginMs = System.Environment.TickCount - t0;
+                        for (int i = 0; i < times; i++)
+                        {
+                            int step = count == 1 ? 2 : (back ? 3 : 1); // EditTownPlaceDialog.NewAngle
+                            angle = (LotRotationAngle)(((int)angle + step) % 4);
+                            int t1 = System.Environment.TickCount;
+                            m.RotateLotContents(ref angle, ref pos);
+                            sRotMs.Add(System.Environment.TickCount - t1);
+                        }
+                        int t2 = System.Environment.TickCount;
+                        ended = true;
+                        m.EndMoveRotateLotContents();
+                        m.UnlockCamera();
+                        sRotEndMs = System.Environment.TickCount - t2;
+                    }
+                    finally
+                    {
+                        // a failure after Begin: Accept anyway, so the Sims moved off the lot come back, quitting is allowed
+                        // again and the camera is free (the lot stays as far as it turned)
+                        if (!ended) { try { m.EndMoveRotateLotContents(); } catch { } try { m.UnlockCamera(); } catch { } }
+                    }
+                    sRotState = "done";
+                }
+                catch { sRotState = "error"; throw; }
+            });
+            r["lot"] = lot.Name;
+            r["times"] = times;
             return r;
         }
 

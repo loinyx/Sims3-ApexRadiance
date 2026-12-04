@@ -37,6 +37,7 @@ std::atomic<BeforeClear> g_clearListeners[4]{};
 std::atomic<SetDepthStencilObserver> g_setDsObs{nullptr};
 std::atomic<StretchRectObserver> g_stretchObs{nullptr};
 std::atomic<BeforeStretchRect> g_beforeStretch{nullptr};
+std::atomic<BeforeStretchRect> g_stretchListeners[4]{};
 std::atomic<DrawUPObserver> g_drawUpObs{nullptr};
 std::atomic<BeforeDrawUP> g_beforeDrawUp{nullptr};
 std::atomic<DepthSubstitute> g_substitute{nullptr};
@@ -136,6 +137,8 @@ HRESULT __stdcall HookedGetRenderTargetData(IDirect3DDevice9* dev, IDirect3DSurf
 
 HRESULT __stdcall HookedColorFill(IDirect3DDevice9* dev, IDirect3DSurface9* surface, const RECT* rect, D3DCOLOR color) {
     BeforeAccess(dev, surface, nullptr);
+    for (auto& l : g_stretchListeners) // (a fill writes the surface as a copy into it does)
+        if (auto fn = l.load()) fn(dev, nullptr, nullptr, surface, rect, D3DTEXF_NONE);
     if (const auto* tr = D3D9Hooks::CurrentTrace(); tr && tr->copy) tr->copy(dev, "ColorFill", surface, rect);
     return oColorFill(dev, surface, rect, color);
 }
@@ -190,6 +193,8 @@ HRESULT __stdcall HookedStretchRect(IDirect3DDevice9* dev, IDirect3DSurface9* sr
     BeforeAccess(dev, src, dst); // first: the effects PostScene may run here copy the back buffer too
     if (auto before = g_beforeStretch.load())
         HookGuard::Try("PostScene before scene copy", [&] { before(dev, src, srcRect, dst, dstRect, filter); });
+    for (auto& l : g_stretchListeners)
+        if (auto fn = l.load()) fn(dev, src, srcRect, dst, dstRect, filter);
     if (auto obs = g_stretchObs.load()) obs(dev, src, dst, filter);
     if (const auto* tr = D3D9Hooks::CurrentTrace(); tr && tr->copy) tr->copy(dev, "StretchRect", dst, dstRect);
     return oStretchRect(dev, src, srcRect, dst, dstRect, filter);
@@ -305,6 +310,17 @@ void AddClearListener(BeforeClear fn) {
 void SetSetDepthStencilObserver(SetDepthStencilObserver fn) { g_setDsObs.store(fn); }
 void SetStretchRectObserver(StretchRectObserver fn) { g_stretchObs.store(fn); }
 void SetBeforeStretchRect(BeforeStretchRect fn) { g_beforeStretch.store(fn); }
+void AddStretchRectListener(BeforeStretchRect fn) {
+    for (auto& l : g_stretchListeners) {
+        BeforeStretchRect none = nullptr;
+        if (l.load() == fn || l.compare_exchange_strong(none, fn)) return;
+    }
+}
+HRESULT RawStretchRect(IDirect3DDevice9* dev, IDirect3DSurface9* src, const RECT* srcRect, IDirect3DSurface9* dst,
+                       const RECT* dstRect, D3DTEXTUREFILTERTYPE filter) {
+    BeforeAccess(dev, src, nullptr); // a copy of the back buffer finds the High-precision scene in it
+    return oStretchRect ? oStretchRect(dev, src, srcRect, dst, dstRect, filter) : dev->StretchRect(src, srcRect, dst, dstRect, filter);
+}
 void SetDrawUPObserver(DrawUPObserver fn) { g_drawUpObs.store(fn); }
 void SetBeforeDrawUP(BeforeDrawUP fn) { g_beforeDrawUp.store(fn); }
 

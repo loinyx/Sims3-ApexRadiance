@@ -48,7 +48,8 @@ order with its values, and blends the result over the picture by *Strength*.
    shaders* on (the default) they run right after the game's bloom, before the interface and the game's colour pass,
    so menus, panels and loading screens keep their own colours; with it off they run at the end of the frame, like
    GShade, over the interface too. Both give the world the same colours ([Technical reference](#technical-reference)).
-   Shaders that read depth always run at the scene boundary, never over the interface.
+   With it off every shader runs there in the list's order, depth shaders with the scene's depth, as ReShade runs a
+   preset; with it on, shaders that read depth run at the scene boundary, before the interface.
 5. Holding the card's eye, the picture-compare key (B) or the menu's eye in the Color header skips the look for as
    long as it is held; *Compare with the game* turns it off with the other Apex effects, and so do *Turn off Apex* and
    the Overview's *All effects* (both turn it back on with the rest).
@@ -455,12 +456,29 @@ the copy gets a numbered name, which the look then does not use); names with a f
 - Downloaded packs compile for the picture's size like the player's files. The check cache knows only a file's own
   size and time: a pack's changed `.fxh` alone shows in "<x> of <y> run here" after *Check again*.
 - *Reset all settings* resets the switch, Strength, Interface without shaders and Order; the chosen look and its edits stay.
+- With *Interface without shaders* on, the look starts with the world: the main menu and the load screens stay as the
+  game draws them. With it off every frame is shaded, as in ReShade: Looks keeps a copy of the picture under the look
+  (one render target the size of the screen) and puts it back before the game draws over the shaded picture without a
+  Clear (Edit Town's load and its "Processing" spinner under the RTX Remix bridge), so the look is never shaded over
+  itself. The copy goes back only once the frame that shaded it was presented, so Picture's grade, the menu and Apex's
+  grabs at Present keep the look. With a multisampled back buffer, or if the copy cannot be made or put back (logged
+  once; a copy that fails to go back is not tried again in that frame), a frame with no scene drawn over the last picture
+  is left as the game drew it. The picture is put back and copied before REST's leftover shaders run at the end of the
+  frame. The copy is made on every frame with the interface shaded, also when no shader then draws, and its memory is
+  not counted in the shaders' GPU budget. Not covered: a swap chain that alternates two back buffers (only the last
+  shaded one gets its picture back), and the game's own copies of the back buffer made after the look in the same frame
+  (StretchRect after the end of the frame, GetRenderTargetData), which would carry the look.
 
 ## Technical reference
 
-- Post-scene order 45 (after Picture) or 35 (before). Run points (`WhereOf` in `patches/looks_patch.cpp`): shaders
-  that read depth at the scene boundary, under the game's colour curve like the World run (4.0.4: before, MXAO's shade
-  came out about half as strong in mid and bright tones and SMAA found fewer dark edges than in ReShade); with *Interface without shaders* off, the rest at the end of the frame from
+- Post-scene order 45 (after Picture) or 35 (before). Run points (`WhereOf` in `patches/looks_patch.cpp`): with
+  *Interface without shaders* off, every shader at the end of the frame in the list's order, as ReShade runs a preset at
+  Present; a depth shader takes the shared scene depth there once the frame's scene boundary has passed (4.3.3: before,
+  depth shaders and the ones listed before them ran at the scene boundary, so a Deband or SMAA in the preset kept the
+  whole look off the interface and off the main menu and load screens). With it on, shaders that read depth run at the
+  scene boundary, under the game's colour curve like the World run (4.0.4: before, MXAO's shade came out about half as
+  strong in mid and bright tones and SMAA found fewer dark edges than in ReShade), with the shaders listed before one of
+  them, to keep the list's order. The end of the frame runs from
   `endSceneBeforeOverlay` on the back buffer; with it on (`World`), right after the boundary's own draw when that draw
   is the game's bloom (a full-screen two-triangle strip), before the next back-buffer draw (the UI) or the first copy
   of the game's colour pass, else at the boundary.

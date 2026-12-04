@@ -129,4 +129,8 @@ private:
     unsigned int rng_ = 0x9E3779B9u;              // uniform source: random
 };
 
+// A shader that reads the depth only as an extra and looks right without it, as ReShade runs it with an empty depth:
+// SMAA, Deband, prod80's colour shaders, Clarity (never one named for depth, such as prod80's Depth Slicer)
+bool DepthOptional(const LooksShader& d);
+
 } // namespace Looks
