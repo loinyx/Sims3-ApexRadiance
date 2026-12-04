@@ -220,6 +220,14 @@ static class InstallTests
             Uninstall.Launcher(p2);
             check(NoTraces() && Gone(p2, LauncherInstall.MarkerOf(p2), Paths.Data) && Directory.Exists(Path.Combine(root, "Port2")) && DocsIntact(),
                 "uninstall (portable): exe, marker and data gone, its folder stays; saves and mods kept");
+            var p3 = LauncherInstall.MakePortable(NewExe(Path.Combine(root, "Port3")), null, null, Start);
+            Data();
+            new LauncherSettings { FixWithoutAsking = true, BackupsDir = Path.Combine(root, "My backups") }.Save();
+            BackupChoices.Change(c => c.SetFolder(Path.Combine(root, "Docs"), Path.Combine(root, "Save zips")));
+            Uninstall.Launcher(p3);
+            check(Gone(p3, Path.Combine(Paths.Data, "mod-notes.json")) && LauncherSettings.Load() is { FixWithoutAsking: false } s3 && s3.BackupsDir == Path.Combine(root, "My backups")
+                  && BackupChoices.Load().FolderOf(Path.Combine(root, "Docs")) == Path.Combine(root, "Save zips"),
+                "uninstall: where the backups are stays known when the rest of the launcher's data goes, so a later install finds them");
             using (var k = Registry.CurrentUser.OpenSubKey(LauncherInstall.RegistryBase + @"\Uninstall\ApexLauncher"))
                 check(k is null, "uninstall: no Installed apps key left");
         }

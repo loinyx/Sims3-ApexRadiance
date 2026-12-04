@@ -114,7 +114,19 @@ public static class Uninstall
         var outside = exe is not null && !LauncherInstall.IsInstalledCopy(exe);
         var install = Paths.InstallDir;
         Paths.SetInstallDir(null);
-        string[] data = keepData ? [Path.Combine(Paths.Data, "thumbs"), Paths.Ops] : [Paths.Data];
+        string[] data = keepData ? [Path.Combine(Paths.Data, "thumbs"), Paths.Ops] : DataBut(BackupPlaces());
         LauncherInstall.DeleteInstallAfterExit(install, outside ? [.. data, exe!, LauncherInstall.MarkerOf(exe!)] : data);
     }
+
+    // Where the backups are is not a setting to forget: the uninstall leaves them, and a later install finds them again only
+    // through these. settings.json keeps only the Backups folder; backups.json stays as it is.
+    static string[] BackupPlaces()
+    {
+        var keep = new List<string>();
+        if (LauncherSettings.Load().BackupsDir is { Length: > 0 } dir) { new LauncherSettings { BackupsDir = dir }.Save(); keep.Add("settings.json"); }
+        if (BackupChoices.Load().Folders.Count > 0) keep.Add("backups.json");
+        return [.. keep];
+    }
+    static string[] DataBut(string[] keep) => keep.Length == 0 || !Directory.Exists(Paths.Data) ? [Paths.Data]
+        : [.. Directory.EnumerateFileSystemEntries(Paths.Data).Where(e => !keep.Contains(Path.GetFileName(e), StringComparer.OrdinalIgnoreCase))];
 }
