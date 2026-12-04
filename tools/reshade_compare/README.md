@@ -18,6 +18,12 @@ a sample.
   `cases\<pack>\<file_technique>\` (both pictures, the logs, a side-by-side `side.jpg` of ReShade | Apex | difference x8)
   and `results.csv`.
 
+- `run_presets.py <work> [--looks <folder>] [--random N] [--seed S] [--jobs 3] [--rs rs2]`: whole presets, the same way:
+  every `.ini` of a Looks folder (read only) and N random ones, each 3 to 5 techniques that were `same` alone and not
+  timed, from several packs, every parameter at a random value in its range (from `looks_fx_check --describe` of each
+  pack, in `<work>\describe\<pack>.json`). Each preset gets a folder with only the packs it names and one copy of each
+  file it names (the best ranked pack's). Writes `pcases\<preset>\` and `presets.csv`.
+
 `<work>` holds `rs\` (`rs_harness.exe`, `d3d9.dll`, `ReShade.ini`), `build\looks_fx_check.exe`,
 `apexroot\Shaders\Packs\<pack>\` (a copy of the packs: Looks' scan skips junctions) and `input.bgra`. ReShade.ini:
 `EffectSearchPaths` and `TextureSearchPaths` are set per pack by the script; `PreprocessorDefinitions` gives
@@ -28,6 +34,5 @@ Verdicts: `same` (at most 2 levels apart on every pixel), `same (no change)` (ne
 ReShade varies` (within ReShade's own run-to-run difference), `time-dependent`, `close`, `differs`, `Apex fails` /
 `ReShade fails` (did not run), `not a technique here` (a name inside an `#if` block that is off).
 
-Not covered: depth effects with a real scene depth (both get an empty one), multi-technique presets (each technique runs
-alone), parameter values other than the defaults, temporal effects beyond 30 frames, and anything the game itself adds
+Not covered: depth effects with a real scene depth (both get an empty one), temporal effects beyond 30 frames, and anything the game itself adds
 (Looks' World-only run point and the game's colour curve).

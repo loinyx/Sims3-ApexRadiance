@@ -57,6 +57,9 @@ reasons. The compile time and texture memory of each file go to stderr.
   parser, its definitions, the catalog's compile, its values, a built-in port through the runner) on a raw BGRA picture
   for `frames` frames (30), and the last one is written. The Shaders folder's parent is the Apex Radiance folder the
   catalog reads. Used by [tools/reshade_compare](../reshade_compare/README.md).
+- `--describe <out.json>` (with `WxH`): every `.fx` under the folder compiled (includes from every folder below it, as
+  ReShade's `\**` search paths) and, per file, its runnable techniques and its parameters as the Shaders page shows them
+  (key, kind, components, range, default, combo items, hidden, source). `run_presets.py` draws random values from it.
 - `--hashes` (with `--compare` or `--run`): one line per picture with a hash of its pixels. Built against the sources
   before a change (`/DLOOKS_FX_CHECK_BASELINE`, which leaves out the checks of newer parts), the two builds' hash lines
   are the same when the pictures are the same to the level.

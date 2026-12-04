@@ -8,6 +8,7 @@
 #include "looks_runner.h"
 #include "apex_log.h"
 #include "third_party/reshadefx/reshadefx_license.h"
+#include <functional>
 #include <cmath>
 #include <cstring>
 #include <deque>
@@ -889,6 +890,69 @@ static std::string Category(const std::string& r)
     return r.size() > 70 ? r.substr(0, 70) : r;
 }
 
+// --describe <folder> <out.json>: every .fx of a folder laid out as a pack (Shaders\, Textures\) compiled, and per file
+// its runnable techniques and the parameters the Shaders page shows (key, kind, components, range, default, number of
+// choices). For tools/reshade_compare (presets with values other than the defaults)
+static int Describe(const std::wstring& dir, const std::wstring& out, UINT W, UINT H)
+{
+    Folders f;
+    f.root = dir;
+    f.includeDirs = { dir + L"Shaders\\", dir };
+    f.textureDirs = { dir + L"Textures\\", dir };
+    // every folder below, as ReShade's "\**" search paths and the catalog's pack folders give them
+    std::function<void(const std::wstring&, int)> sub = [&](const std::wstring& d, int depth) {
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW((d + L"*").c_str(), &fd);
+        if (h == INVALID_HANDLE_VALUE) return;
+        do
+            if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && wcscmp(fd.cFileName, L".") && wcscmp(fd.cFileName, L".."))
+            {
+                f.includeDirs.push_back(d + fd.cFileName + L"\\");
+                if (depth > 0) sub(d + fd.cFileName + L"\\", depth - 1);
+            }
+        while (FindNextFileW(h, &fd));
+        FindClose(h);
+    };
+    sub(dir, 5);
+    std::vector<std::wstring> files;
+    ListFx(dir, 5, files);
+    std::sort(files.begin(), files.end());
+    std::string js = "[";
+    auto esc = [](const std::string& x) { std::string r; for (char c : x) { if (c == '"' || c == '\\') r += '\\'; if ((unsigned char)c >= 32) r += c; } return r; };
+    int n = 0;
+    for (const std::wstring& path : files)
+    {
+        auto fx = std::make_shared<Effect>();
+        if (!Compile(path, f, W, H, *fx)) continue;
+        std::deque<std::string> text;
+        std::vector<LooksParam> params;
+        std::vector<int> uni;
+        DescribeParams(*fx, text, params, uni);
+        js += std::string(n++ ? "," : "") + "\n{\"file\":\"" + esc(fx->file.substr(fx->file.find_last_of("\\/") + 1)) + "\",\"techniques\":[";
+        int t = 0;
+        for (const Technique& tq : fx->techniques) if (tq.reason.empty()) js += std::string(t++ ? "," : "") + "\"" + esc(tq.name) + "\"";
+        js += "],\"params\":[";
+        for (size_t k = 0; k < params.size(); ++k)
+        {
+            const LooksParam& pd = params[k];
+            const bool source = FindAnn(fx->uniforms[uni[k]].ann, "source") != nullptr;
+            char buf[512];
+            snprintf(buf, sizeof buf, "%s{\"key\":\"%s\",\"kind\":%d,\"comps\":%d,\"min\":%.9g,\"max\":%.9g,\"def\":[%.9g,%.9g,%.9g,%.9g],\"items\":%d,\"hidden\":%d,\"source\":%d,\"control\":%d}",
+                     k ? "," : "", esc(pd.key).c_str(), (int)pd.kind, pd.comps, pd.min, pd.max, pd.def[0], pd.def[1], pd.def[2], pd.def[3],
+                     (int)LooksItems(pd).size(), (pd.flags & kParamHidden) ? 1 : 0, source ? 1 : 0, (int)LooksControlOf(pd));
+            js += buf;
+        }
+        js += "]}";
+    }
+    js += "\n]\n";
+    FILE* fo = nullptr;
+    if (_wfopen_s(&fo, out.c_str(), L"wb") || !fo) return 1;
+    fwrite(js.data(), 1, js.size(), fo);
+    fclose(fo);
+    printf("describe: %d files\n", n);
+    return 0;
+}
+
 // --render <preset.ini> <in.bgra> <out.bgra> [frames]: the look's techniques run on a picture as the game runs them (the
 // preset parsed by Looks::ParsePreset, PresetDefines per file, the catalog's compile, PresetValues, a built-in port
 // through the runner), `frames` frames on the same picture (textures an effect keeps settle), and the last one written
@@ -1056,6 +1120,11 @@ int main(int argc, char** argv)
             return g_failures ? 1 : 0;
         }
 #ifndef LOOKS_FX_CHECK_BASELINE
+        else if (!strcmp(argv[i], "--describe") && i + 1 < argc)
+        {
+            const std::wstring out(argv[i + 1], argv[i + 1] + strlen(argv[i + 1]));
+            return Describe(root, out, W, H);
+        }
         else if (!strcmp(argv[i], "--params") && i + 1 < argc)
         {
             std::vector<std::wstring> dirs;
