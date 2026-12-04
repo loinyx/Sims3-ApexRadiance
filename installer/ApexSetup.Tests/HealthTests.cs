@@ -120,6 +120,14 @@ static class HealthTests
         var two = new ModFile(twoPath, @"Mods\Packages\TwoAsm.package", new FileInfo(twoPath).Length, ModKind.Script, true, false);
         var twoLost = new MissingAssembly().Check([two], null!, docs).ToList();
         check(twoLost.Count == 1 && twoLost[0].Finding.Args[1] == "BaseMod, OtherBase", "mod checks: a package with several assemblies is named once, with everything it misses");
+        // one script assembly in two packages that are on: both named; one turned off is not
+        var again = Script("BaseModCopy", []);
+        File.WriteAllBytes(again.Path, File.ReadAllBytes(baseMod.Path));
+        var twice = new DuplicateAssembly().Check([baseMod, again, addon], null!, docs).ToList();
+        check(twice is [{ } dup] && dup.Finding.Args[0] == "BaseMod" && dup.Files.Count == 2 && !new DuplicateAssembly().Check([baseMod, again with { Enabled = false }], null!, docs).Any()
+              && ModChecks.All.Any(c => c is DuplicateAssembly),
+            "mod checks: a script assembly in two mods that are on is named with both files");
+        File.Delete(again.Path);
         File.Delete(twoPath);
         File.Delete(addon.Path);
         File.Delete(baseMod.Path);

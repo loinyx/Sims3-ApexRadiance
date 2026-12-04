@@ -203,9 +203,12 @@ static class ModToolsTests
                 && res.Count(x => x.Added is not null) == 3 && !File.Exists(Path.Combine(mods, "Packages", "sims4.package")),
                 "install: only the files that pass go in, a zip's by name only (no path from inside it)");
             var again = AddTo("Packages", [Path.Combine(drop, "new.package")]);
-            var forced = AddTo("Packages", [Path.Combine(drop, "new.package")], all: true);
-            check(again.Single() is { Added: null, Add: false, SameAs: "new.package" } && forced.Single().Added!.EndsWith("new (2).package"),
-                "install: a file already installed is not added twice unless asked, then it gets \" (2)\"");
+            var forced = false;
+            try { AddTo("Packages", [Path.Combine(drop, "new.package")], all: true); } catch (InvalidOperationException) { forced = true; }
+            check(again.Single() is { Added: null, Add: false, SameAs: "new.package" } && forced && !File.Exists(Path.Combine(mods, "Packages", "new (2).package")),
+                "install: a file already installed is never added twice");
+            // (a copy made by hand, for the duplicates below)
+            File.Copy(Path.Combine(mods, "Packages", "new.package"), Path.Combine(mods, "Packages", "new (2).package"));
             // the same bytes twice in one drop (a zip and its own extracted copy): only the first goes in
             var twice = Path.Combine(drop, "twice.zip");
             using (var z = ZipFile.Open(twice, ZipArchiveMode.Create))

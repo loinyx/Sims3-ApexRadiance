@@ -434,22 +434,6 @@ public static partial class ModLibrary
         ModNotes.Forget(m.Rel);
     }
 
-    // copies of the files the player picked, into a folder under Mods; the new paths
-    public static List<string> Add(string docs, string folderRel, IEnumerable<string> files)
-    {
-        Engine.CheckWritable();
-        var dir = Under(docs, folderRel);
-        Directory.CreateDirectory(dir);
-        var added = new List<string>();
-        foreach (var f in files.Where(f => f.EndsWith(".package", StringComparison.OrdinalIgnoreCase)))
-        {
-            var target = Mods.Free(Path.Combine(dir, Path.GetFileName(f)));
-            File.Copy(f, target);
-            added.Add(target);
-        }
-        return added;
-    }
-
     // (a file, or a whole folder: a save)
     public static void Recycle(string path) => Recycle(path, FOF_WANTNUKEWARNING);
     // never asks: what the Recycle Bin can't take (it is off, or full) is deleted. Only for what the launcher made by itself.

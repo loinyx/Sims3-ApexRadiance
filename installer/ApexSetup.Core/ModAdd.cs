@@ -28,6 +28,9 @@ public sealed class AddItem
     public ModFile? OtherMod { get; set; }
     public bool CanReplace { get; set; }
     public string? OtherMerge { get; set; }         // ... or the merge that holds one
+    public bool OtherInList { get; set; }           // ... or another file of this list, ticked instead
+    public bool Shares { get; set; }                // Other has game resources in common with it: kept both beside one that is on, this one goes in turned off
+    public List<string> Copies { get; } = [];       // more copies of Other that are on: Replace recycles them too
     public bool Add { get; set; }                   // the player's choices
     public bool Replace { get; set; }
     public string? Added { get; set; }              // where it went
@@ -349,6 +352,15 @@ public sealed class ModAdd : IDisposable
         };
         var seen = new Dictionary<(AddPlace, string), string>();
         var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // the installed files taken for another version of i: of its name (the one where it goes first), else for a mod one
+        // named the same once versions and spaces are left out that shares game resources with it (a renamed update)
+        List<string> Others(AddItem i)
+        {
+            var named = there[i.Place].Where(f => Same(Path.GetFileName(f.Path), i.Name) && !claimed.Contains(f.Path))
+                .OrderBy(f => Same(Path.GetDirectoryName(f.Path)!, Dir(i.Place)) ? 0 : 1).Select(f => f.Path).ToList();
+            if (named.Count > 0 || i.Place != AddPlace.Mods || ModMerge.NameKeyOf(i.Name) is not { Length: >= 3 } key) return named;
+            return mods.Where(m => m.Enabled && !claimed.Contains(m.Path) && ModMerge.NameKeyOf(m.Name) == key && SharesResources(i.File, m.Path)).Select(m => m.Path).ToList();
+        }
         foreach (var i in Items.Where(i => i.Ok))
         {
             _ct.ThrowIfCancellationRequested();
@@ -356,8 +368,7 @@ public sealed class ModAdd : IDisposable
             else if (i.Place == AddPlace.Mods && inMerges.FirstOrDefault(x => x.Original.Size == i.Size && Same(x.Original.Sha256, i.Sha)).Merge is { } merge) (i.SameAs, i.SameInMerge) = (merge, true);
             else if (!seen.TryAdd((i.Place, i.Sha), i.Name)) (i.SameAs, i.SameInList) = (seen[(i.Place, i.Sha)], true);
             if (i.SameAs is not null) i.Add = false;
-            else if (there[i.Place].Where(f => Same(Path.GetFileName(f.Path), i.Name) && !claimed.Contains(f.Path))
-                .OrderBy(f => Same(Path.GetDirectoryName(f.Path)!, Dir(i.Place)) ? 0 : 1).FirstOrDefault().Path is { } other)
+            else if (Others(i) is [var other, .. var copies])
             {
                 i.Other = other;
                 i.OtherMod = mods.FirstOrDefault(m => Same(m.Path, other));
@@ -365,17 +376,25 @@ public sealed class ModAdd : IDisposable
                 // ways to change)
                 i.CanReplace = i.Place != AddPlace.Worlds && i.OtherMod?.Locked != true && !merges.Any(r => i.OtherMod is { } o && Same(r.Merged, o.Rel));
                 // (a mod of the same name is taken for the same mod when the two share game resources)
-                i.Replace = i.CanReplace && !i.Doubt && i.Place == AddPlace.Mods && SharesResources(i.File, other); // (a whole version never goes for one that looks damaged unless asked)
-                if (i.CanReplace) claimed.Add(other);
+                i.Shares = i.Place == AddPlace.Mods && SharesResources(i.File, other);
+                i.Replace = i.CanReplace && !i.Doubt && i.Shares; // (a whole version never goes for one that looks damaged unless asked)
+                if (i.CanReplace)
+                {
+                    claimed.Add(other);
+                    // (a mod installed twice: replacing one copy would leave two builds loaded)
+                    if (i.Shares) foreach (var c in copies.Where(c => mods.Any(m => Same(m.Path, c) && m.Enabled && !m.Locked && !merges.Any(r => Same(r.Merged, m.Rel))))) { i.Copies.Add(c); claimed.Add(c); }
+                }
                 if (i.Place == AddPlace.Worlds || i.OtherMod?.Locked == true) i.Add = false;
             }
-            else if (i.Place == AddPlace.Mods) i.OtherMerge = inMerges.FirstOrDefault(x => Same(Path.GetFileName(x.Original.Rel), i.Name)).Merge;
+            // (one loose beside the merge would load twice: added only when ticked, then the merge is updated from it)
+            else if (i.Place == AddPlace.Mods && (i.OtherMerge = inMerges.FirstOrDefault(x => Same(Path.GetFileName(x.Original.Rel), i.Name)).Merge) is not null) i.Add = false;
             if (i.Place == AddPlace.Mods && !i.CanReplace && TooLong(Path.Combine(Dir(AddPlace.Mods), i.Name))) (i.Problem, i.Add) = (LongText, false);
         }
         // (files of one name with other bytes, such as an archive's "Option A" and "Option B": the versions of one mod, which
         // override each other, so only the first is ticked and the player picks)
-        foreach (var g in Items.Where(i => i.Ok && i.Add && i.Set is null).GroupBy(i => (i.Place, i.Name.ToLowerInvariant())).Where(g => g.Count() > 1))
-            foreach (var i in g.Skip(1)) i.Add = false;
+        // (two mods that only happen to share a name, as two creators' Sims3Pack items, both go in)
+        foreach (var g in Items.Where(i => i.Ok && i.Add && i.Set is null).GroupBy(i => (i.Place, i.Name.ToLowerInvariant())).Where(g => g.Count() > 1).ToList())
+            foreach (var i in g.Skip(1).Where(i => i.Place != AddPlace.Mods || SharesResources(g.First().File, i.File))) (i.Add, i.OtherInList) = (false, true);
         // A set goes in whole under its own names: a world of it with a problem, or a name another world has, refuses all of
         // it; one already there under its name is left as it is.
         foreach (var set in Items.Where(i => i.Set is not null).GroupBy(i => i.Set))
@@ -413,9 +432,11 @@ public sealed class ModAdd : IDisposable
     {
         Engine.CheckWritable();
         ModMerge.Fresh(); // (a merge being planned reads it again)
-        if (!i.Ok || i.Place == AddPlace.Worlds) throw new InvalidOperationException(i.Name);
+        if (!i.Ok || i.Place == AddPlace.Worlds || i.SameAs is not null) throw new InvalidOperationException(i.Name);
         var replace = i.Replace && i.CanReplace && File.Exists(i.Other);
-        var dir = replace ? Path.GetDirectoryName(i.Other!)! : Dir(i.Place);
+        // (kept beside a version it shares resources with, it goes in turned off: the two would override each other)
+        var off = !replace && i.Shares && i.OtherMod?.Enabled == true;
+        var dir = replace ? Path.GetDirectoryName(i.Other!)! : off ? Path.Combine(Mods.Disabled(_docs), _folder) : Dir(i.Place);
         Directory.CreateDirectory(dir);
         if (i.Place == AddPlace.Mods) Engine.EnsureResourceCfg(_docs); // (without it the game loads no mod at all)
         var part = Copy(i.File, dir, i.Sha);
@@ -423,6 +444,7 @@ public sealed class ModAdd : IDisposable
         {
             if (replace)
             {
+                foreach (var c in i.Copies.Where(File.Exists)) ModMerge.Recycle(c);
                 // (back where the old one is, on or off, so its notes and tags stay)
                 ModMerge.Recycle(i.Other!);
                 i.Replaced = i.Other;
@@ -435,7 +457,7 @@ public sealed class ModAdd : IDisposable
                 i.Added = i.Other;
                 return;
             }
-            var to = Mods.Free(Path.Combine(dir, i.Name), i.Place == AddPlace.Mods ? Path.Combine(Mods.Disabled(_docs), _folder) : null);
+            var to = Mods.Free(Path.Combine(dir, i.Name), i.Place == AddPlace.Mods ? off ? Dir(AddPlace.Mods) : Path.Combine(Mods.Disabled(_docs), _folder) : null);
             if (i.Place == AddPlace.Mods && TooLong(to)) throw new SetupException(LongText);
             Fs.Retry(() => File.Move(part, to));
             i.Added = to;

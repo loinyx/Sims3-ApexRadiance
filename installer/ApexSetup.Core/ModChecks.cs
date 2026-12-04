@@ -14,7 +14,7 @@ public sealed record ModFinding(Finding Finding, IReadOnlyList<string> Files);
 
 public static class ModChecks
 {
-    public static readonly List<IModCheck> All = [new MissingAssembly()];
+    public static readonly List<IModCheck> All = [new MissingAssembly(), new DuplicateAssembly()];
 
     // every check, each on its own: one that throws is logged and the others still run
     public static List<ModFinding> Run(IReadOnlyList<ModFile> mods, Game game, string docs)
@@ -42,7 +42,8 @@ public sealed class MissingAssembly : IModCheck
     // (per package; read again when it changes)
     static readonly Dictionary<string, (long Size, DateTime Time, List<(string Name, string[] Refs)> Asms)> Seen = new(StringComparer.OrdinalIgnoreCase);
 
-    public IEnumerable<ModFinding> Check(IReadOnlyList<ModFile> mods, Game game, string docs)
+    // the script assemblies of the packages that are on, each with what it references
+    internal static List<(ModFile Mod, string Name, string[] Refs)> Assemblies(IReadOnlyList<ModFile> mods)
     {
         var found = new List<(ModFile Mod, string Name, string[] Refs)>();
         foreach (var m in mods.Where(m => m.Enabled && m.Path.EndsWith(".package", StringComparison.OrdinalIgnoreCase)))
@@ -58,11 +59,33 @@ public sealed class MissingAssembly : IModCheck
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
             found.AddRange(asms.Select(a => (m, a.Name, a.Refs)));
         }
+        return found;
+    }
+
+    public IEnumerable<ModFinding> Check(IReadOnlyList<ModFile> mods, Game game, string docs)
+    {
+        var found = Assemblies(mods);
         var provided = found.Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         // one finding per package: a mod with several assemblies (Seasons Expanded has seven) is named once
         foreach (var mod in found.GroupBy(a => a.Mod))
             if (mod.SelectMany(a => a.Refs).Where(r => !Game.IsMatch(r) && !provided.Contains(r)).Distinct(StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } missing)
                 yield return new(new(Severity.Warning, "{0} needs {1}, and no installed mod has it. Until you add it, script mods loaded after {0} may not start.",
                     [mod.Key.Name, string.Join(", ", missing)]), [mod.Key.Path]);
+    }
+}
+
+// One script assembly in two packages that load: a mod installed twice (the same file or two builds of it, loose or in a
+// merge). Only one copy of an assembly name loads, and the mods built against the other build can break or crash the game.
+public sealed class DuplicateAssembly : IModCheck
+{
+    public string Name => "duplicate assembly";
+
+    public IEnumerable<ModFinding> Check(IReadOnlyList<ModFile> mods, Game game, string docs)
+    {
+        var loaded = ModLibrary.LoadedBy(docs);
+        foreach (var asm in MissingAssembly.Assemblies(mods).Where(a => loaded is null || loaded(Path.GetRelativePath("Mods", a.Mod.Rel))).GroupBy(a => a.Name, StringComparer.OrdinalIgnoreCase))
+            if (asm.Select(a => a.Mod).Distinct().ToList() is { Count: > 1 } twice)
+                yield return new(new(Severity.Warning, "{0} is in more than one mod: {1}. The game loads only one of them, which can break script mods or crash the game. Keep one and turn off the others.",
+                    [asm.Key, string.Join(", ", twice.Select(m => m.Name))]), twice.Select(m => m.Path).ToList());
     }
 }

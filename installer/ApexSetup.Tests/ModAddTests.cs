@@ -149,9 +149,42 @@ static class ModAddTests
             File.WriteAllBytes(Path.Combine(mods, "Packages", "m2.package"), Pkg((Xml, 32, "m two")));
             ModMerge.Run(ModMerge.Plan(docs, list().Where(m => m.Name is "m1.package" or "m2.package").ToList(), "Both", "Packages", false), null, default);
             using (var add = Open(Put("m1.package", Pkg((Xml, 31, "m one"))), Put("m2.package", Pkg((Xml, 32, "m two b"))), Put("Both.package", Pkg((Xml, 31, "fake")))))
-                check(add.Items[0] is { SameAs: "Both", SameInMerge: true, Add: false } && add.Items[1] is { OtherMerge: "Both", Add: true, Other: null }
+            {
+                check(add.Items[0] is { SameAs: "Both", SameInMerge: true, Add: false } && add.Items[1] is { OtherMerge: "Both", Add: false, Other: null }
                     && add.Items[2] is { Other: not null, CanReplace: false },
-                    "add: a file already in a merge is told, another version of it too, and the merge itself is never replaced");
+                    "add: a file already in a merge is told, another version of it is told and left unticked, and the merge itself is never replaced");
+                var threw = false;
+                try { add.Add(add.Items[0]); } catch (InvalidOperationException) { threw = true; }
+                check(threw && add.Items[0].Added is null, "add: a file already there is never added a second time");
+            }
+
+            // a renamed update: the installed mod of the same name without its version, sharing resources, is replaced
+            File.WriteAllBytes(Path.Combine(mods, "Packages", "Fancy_Mod.package"), Pkg((Xml, 501, "fancy one")));
+            var renamed = AddAll(Put("Fancy_Mod_v2.package", Pkg((Xml, 501, "fancy two")))).Single();
+            check(renamed is { CanReplace: true, Replace: true } && renamed.Added == Path.Combine(mods, "Packages", "Fancy_Mod.package") && Text(renamed.Added).Contains("fancy two")
+                && !File.Exists(Path.Combine(mods, "Packages", "Fancy_Mod_v2.package")), "add: a renamed update of an installed mod replaces it");
+            // a mod installed twice: replacing it replaces every copy that is on
+            foreach (var d in new[] { "T1", "T2" }) { Directory.CreateDirectory(Path.Combine(mods, "Packages", d)); File.WriteAllBytes(Path.Combine(mods, "Packages", d, "twice.package"), Pkg((Xml, 511, "old"))); }
+            var twice = AddAll(Put("twice.package", Pkg((Xml, 511, "new")))).Single();
+            check(twice is { Replace: true, Copies.Count: 1 } && list().Where(m => m.Name == "twice.package").ToList() is [{ } left] && Text(left.Path).Contains("new"),
+                "add: a mod installed twice is replaced in both places, one copy left");
+            // kept both beside a version it shares resources with: the new one goes in turned off
+            using (var add = Open(Put("twice.package", Pkg((Xml, 511, "newer")))))
+            {
+                add.Items[0].Replace = false;
+                add.Add(add.Items[0]);
+                check(add.Items[0] is { Shares: true } && add.Items[0].Added!.StartsWith(Mods.Disabled(docs)) && list().Count(m => m.Name.StartsWith("twice") && m.Enabled) == 1,
+                    "add: Keep both of a version that shares resources adds it turned off");
+            }
+            // two files of one name in a drop: versions of one mod (shared resources) tick only the first, two mods both
+            using (var add = Open(Zip("names.zip", ("a/Hair.package", Pkg((Xml, 521, "h1"))), ("b/Hair.package", Pkg((Xml, 521, "h2"))), ("c/Hair.package", Pkg((Xml, 522, "other"))))))
+                check(add.Items is [{ Add: true }, { Add: false, OtherInList: true }, { Add: true, OtherInList: false }], "add: two versions of one mod in a drop tick the first, an unrelated file of that name is ticked too");
+            // the same file twice counts only when both copies are on
+            var dupA = list().Single(m => m.Name == "Fancy_Mod.package");
+            File.Copy(dupA.Path, Path.Combine(mods, "Packages", "T1", "Fancy_Mod.package"));
+            var withCopy = list();
+            check(ModLibrary.Duplicates(withCopy).Count == 2 && ModLibrary.Duplicates(withCopy.Select(m => m.Name == "Fancy_Mod.package" && m.Rel.Contains("T1") ? m with { Enabled = false } : m).ToList()).Count == 0,
+                "duplicates: a copy that is turned off is not counted");
 
             // archives: a nested one is opened, the next level is not; programs are named and never taken out, a readme passes over
             byte[] Nest(params (string, byte[])[] f) { var p = Zip(Guid.NewGuid().ToString("N") + ".tmp", f); var b = File.ReadAllBytes(p); File.Delete(p); return b; }
