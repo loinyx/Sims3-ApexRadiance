@@ -19,6 +19,8 @@ using DepthReport = IDirect3DSurface9* (*)(IDirect3DSurface9* actual);
 
 bool EnsureInstalled(IDirect3DDevice9* device);
 bool IsInstalled();
+// True for a draw from the game's code while the declaration it set last was no live object (refused): skip it
+bool GameDrawSkipped(const void* caller);
 
 void SetClearObserver(ClearObserver fn);
 // Called before every Clear, separate from the observer slot (PostScene: a partial depth clear ends the scene)

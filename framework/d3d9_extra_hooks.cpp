@@ -16,6 +16,7 @@
 
 namespace ExtraHooks {
 namespace {
+bool FromGame(const void* caller);
 
 using Clear_t = HRESULT(__stdcall*)(IDirect3DDevice9*, DWORD, const D3DRECT*, DWORD, D3DCOLOR, float, DWORD);
 using SetDepthStencilSurface_t = HRESULT(__stdcall*)(IDirect3DDevice9*, IDirect3DSurface9*);
@@ -201,6 +202,7 @@ HRESULT __stdcall HookedStretchRect(IDirect3DDevice9* dev, IDirect3DSurface9* sr
 }
 
 HRESULT __stdcall HookedDrawPrimitiveUP(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT prims, const void* data, UINT stride) {
+    if (GameDrawSkipped(_ReturnAddress())) return D3D_OK;
     D3D9Hooks::SettleDeferredShaders(dev); // (the game's pair before the draw, as the other draws)
     if (auto before = g_beforeDrawUp.load()) before(dev);
     if (auto obs = g_drawUpObs.load()) obs(dev, "DPUP", type, prims);
@@ -209,6 +211,7 @@ HRESULT __stdcall HookedDrawPrimitiveUP(IDirect3DDevice9* dev, D3DPRIMITIVETYPE 
 }
 
 HRESULT __stdcall HookedDrawIndexedPrimitiveUP(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT minIndex, UINT numVerts, UINT prims, const void* idx, D3DFORMAT idxFmt, const void* data, UINT stride) {
+    if (GameDrawSkipped(_ReturnAddress())) return D3D_OK;
     D3D9Hooks::SettleDeferredShaders(dev); // (the game's pair before the draw, as the other draws)
     if (auto before = g_beforeDrawUp.load()) before(dev);
     if (auto obs = g_drawUpObs.load()) obs(dev, "DIPUP", type, prims);
@@ -232,18 +235,40 @@ HRESULT __stdcall HookedSetScissorRect(IDirect3DDevice9* dev, const RECT* r) {
     if (const auto* tr = D3D9Hooks::CurrentTrace(); tr && tr->setScissor) tr->setScissor(dev, r);
     return oSetScissorRect(dev, r);
 }
+// The game's own code (TS3W.exe or TS3.exe): its calls, not Apex's passes, are the ones a dead declaration stops
+bool FromGame(const void* caller) {
+    static const auto [base, end] = [] {
+        const auto m = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(m + reinterpret_cast<const IMAGE_DOS_HEADER*>(m)->e_lfanew);
+        return std::pair{m, m + nt->OptionalHeader.SizeOfImage};
+    }();
+    const auto a = reinterpret_cast<uintptr_t>(caller);
+    return a >= base && a < end;
+}
+// The game set a declaration that is no live object (it stays set in the game's own cache, so it is not set again before
+// the next draws that use it): the game's draws are skipped until it sets a live one or an FVF
+std::atomic<bool> g_deadDecl{false};
+std::atomic<unsigned> g_deadDraws{0};
+
 HRESULT __stdcall HookedSetVertexDeclaration(IDirect3DDevice9* dev, IDirect3DVertexDeclaration9* decl) {
-    // The game sets the declaration of its vertex format object (TS3W.exe 1.67.2 +0x20EFB0, field +0x14); a freed object there
-    // passed 0x200, and the RTX Remix bridge read through it and crashed. No pointer below 64 KB is valid: refused like a bad call.
-    // Any other pointer that is not a live object (freed memory filled with other data, 2026-12-02) is logged for the crash
-    // report, with the game's calls, and goes on as before.
-    if (decl && !CrashReport::PlausibleObject(decl)) CrashReport::NoteBadObject("vertex declaration", decl, 0, _ReturnAddress());
-    if (decl && reinterpret_cast<uintptr_t>(decl) < 0x10000) return D3DERR_INVALIDCALL;
+    // The game sets the declaration of its vertex format object (TS3W.exe 1.67.2 +0x20EFB0, field +0x14). In a lot floor
+    // being rebuilt (Build mode, a lot loading: LotRenderer/FloorGeometry, the draw at +0x684D00) a floor piece still points to
+    // a vertex format already freed, and its "declaration" is whatever lies there now: 0x200 (2026-12-02), EEEFF0CF (12-05).
+    // The RTX Remix bridge reads through it and crashes. Not passed on: refused like a bad call, and the draws that would
+    // use it are skipped (H_DrawIndexedPrimitive and the other draws ask GameDrawSkipped), so that piece is not drawn while it lasts.
+    const bool game = FromGame(_ReturnAddress());
+    if (decl && !CrashReport::PlausibleObject(decl)) {
+        CrashReport::NoteBadObject("vertex declaration", decl, 0, _ReturnAddress());
+        if (game) g_deadDecl.store(true, std::memory_order_relaxed);
+        return D3DERR_INVALIDCALL;
+    }
+    if (game) g_deadDecl.store(false, std::memory_order_relaxed);
     g_fvfLast.store(false, std::memory_order_relaxed);
     if (const auto* tr = D3D9Hooks::CurrentTrace(); tr && tr->setDecl) D3D9Hooks::g_traceCaller = _ReturnAddress(), tr->setDecl(dev, decl);
     return oSetVertexDeclaration(dev, decl);
 }
 HRESULT __stdcall HookedSetFVF(IDirect3DDevice9* dev, DWORD fvf) {
+    if (FromGame(_ReturnAddress())) g_deadDecl.store(false, std::memory_order_relaxed);
     g_lastFvf.store(fvf, std::memory_order_relaxed);
     g_fvfLast.store(true, std::memory_order_relaxed);
     if (const auto* tr = D3D9Hooks::CurrentTrace(); tr && tr->setFvf) D3D9Hooks::g_traceCaller = _ReturnAddress(), tr->setFvf(dev, fvf);
@@ -298,6 +323,13 @@ bool EnsureInstalled(IDirect3DDevice9* dev) {
 }
 
 bool IsInstalled() { return g_installed.load(); }
+
+bool GameDrawSkipped(const void* caller) {
+    if (!g_deadDecl.load(std::memory_order_relaxed) || !FromGame(caller)) return false;
+    const unsigned n = g_deadDraws.fetch_add(1, std::memory_order_relaxed);
+    if (n < 4 || n % 1000 == 0) LOG_WARNING(std::format("[CrashTrace] A game draw skipped: its vertex declaration is no live object ({} skipped)", n + 1));
+    return true;
+}
 
 void SetClearObserver(ClearObserver fn) { g_clearObs.store(fn); }
 void SetBeforeClear(BeforeClear fn) { g_beforeClear.store(fn); }

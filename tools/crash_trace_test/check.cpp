@@ -94,6 +94,7 @@ int main() {
     Check(!PlausibleObject(dxt), "a block of other data does not");
     Check(!PlausibleObject(reinterpret_cast<const void*>(0x555495EF)), "an unaligned pointer does not");
     Check(!PlausibleObject(reinterpret_cast<const void*>(0x200)), "a pointer below 64 KB does not");
+    Check(!PlausibleObject(reinterpret_cast<const void*>(0xEEEFF0CF)), "the 2026-12-05 floor piece's declaration does not (refused, its draws skipped)");
 
     g_logged.clear();
     NoteBadObject("vertex declaration", dxt, 0, _ReturnAddress());
