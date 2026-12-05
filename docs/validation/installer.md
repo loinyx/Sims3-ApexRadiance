@@ -33,6 +33,10 @@ controls past the window's edge at several window sizes. Build commands are in [
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2026-12-05 | `90eaab46` | `installer/ApexSetup.Tests` | All passed in 4 of 5 runs; one run had a single failure that did not repeat, from antivirus interference with temporary files | none |
+| 2026-12-05 | `90eaab46` | UI Release build (`installer/ApexSetup`) | 0 errors, no new warnings | none |
+| 2026-12-05 | `90eaab46` | Read-only harness on a real Mods folder | No false duplicate script warnings (the MonoPatcher, CC-object and Tiny UI Fix NRaas cases are gone); the Tiny UI Fix check silent (same MVIDs); a repair would leave one MonoPatcher copy | Windows 11 |
+| 2026-12-05 | `90eaab46` | End to end in a scratch Documents and game folder | Install, move the package to another folder, repair, uninstall: one copy, then none; with the player's identical copy, the player's file stays | Windows 11 |
 | 2026-12-04 | `95dfeae9` | `installer/ApexSetup.Tests` | 1410 checks, all passed; one save-clean recovery check failed once in four runs on the last merge commit and passed in the others | none |
 | 2026-12-04 | `95dfeae9` | `installer/ui-smoke/Run-ModsHarness.ps1` on a sandbox | 14 of 14 steps | Windows 11 |
 | 2026-12-04 | `d57a40c1` to `84ae5c53` | Independent reviews of the mods and saves changes | Findings fixed in `84ae5c53` (Documents without a readable id, save-backup folders inside the launcher's folders, a restore cut short, a save folder read as empty, experiences, the save's mod profile after the game) | none |
@@ -94,6 +98,11 @@ controls past the window's edge at several window sizes. Build commands are in [
 - A video recorded by Apex (`.mp4`) shows Windows' own frame with a play mark and plays in the viewer.
 
 ## Open checks
+
+- 4.3.6 (Apex Launcher 2.5.5): not seen on screen or in game: the new duplicate script and Tiny UI Fix warnings,
+  the `+N` count on a Mods row, a row mark cleared by ignoring Health's card, and *MonoPatcher's package is not in the
+  Mods folder*. That the game loads one copy when the launcher keeps the player's MonoPatcher or `ts3fixes` package is
+  untested in game. The test failure seen in one of five runs did not repeat; its cause is not confirmed.
 
 - 4.3.5 (Apex Launcher 2.5.4): the new launcher screens and messages were not seen running: the offer to finish or undo
   a stopped profile switch, *Loads twice* with *Turn off*, *The same mod installed twice* and *Merged* in Health,
