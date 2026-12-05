@@ -1410,6 +1410,7 @@ public static partial class Strings
         ["Keep both, this one turned off"] = "Mindkettő megtartása, ez kikapcsolva",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep the newest and turn off the others."] = "A(z) {0} több modban is benne van eltérő kóddal: {1}. A játék csak egyet használ közülük, így egy régebbi verzió is érvényesülhet. Tartsa meg a legújabbat, a többit kapcsolja ki.",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep {2}, which the launcher installed, and turn off the others."] = "A(z) {0} több modban is benne van eltérő kóddal: {1}. A játék csak egyet használ közülük, így egy régebbi verzió is érvényesülhet. Tartsa meg a launcher által telepített {2} fájlt, a többit kapcsolja ki.",
+        ["Tiny UI Fix was made for an older {0}. Run Tiny UI Fix again so {0} keeps working with the bigger interface."] = "A Tiny UI Fix a(z) {0} egy régebbi verziójához készült. Futtasd újra a Tiny UI Fixet, hogy a(z) {0} a nagyobb felülettel is működjön.",
         ["Another version is installed: {0}"] = "Egy másik verzió már telepítve van: {0}",
         ["Another world has this name. Your saves keep using that one."] = "Egy másik világ viseli ezt a nevet. A mentéseid továbbra is azt használják.",
         ["Cancelled"] = "Megszakítva",

@@ -1398,6 +1398,7 @@ public static partial class Strings
         ["Keep both, this one turned off"] = "Pidä molemmat, tämä pois päältä",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep the newest and turn off the others."] = "{0} on useammassa kuin yhdessä modissa eri koodilla: {1}. Peli käyttää niistä vain yhtä, joten vanhempi versio voi jäädä voimaan. Pidä uusin ja kytke muut pois päältä.",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep {2}, which the launcher installed, and turn off the others."] = "{0} on useammassa kuin yhdessä modissa eri koodilla: {1}. Peli käyttää niistä vain yhtä, joten vanhempi versio voi jäädä voimaan. Pidä {2}, jonka käynnistin asensi, ja kytke muut pois päältä.",
+        ["Tiny UI Fix was made for an older {0}. Run Tiny UI Fix again so {0} keeps working with the bigger interface."] = "Tiny UI Fix tehtiin vanhemmalle {0}-versiolle. Aja Tiny UI Fix uudelleen, jotta {0} toimii edelleen suuremman käyttöliittymän kanssa.",
         ["Another version is installed: {0}"] = "Toinen versio on asennettu: {0}",
         ["Another world has this name. Your saves keep using that one."] = "Toisella maailmalla on tämä nimi. Tallennuksesi käyttävät yhä sitä.",
         ["Cancelled"] = "Peruttu",

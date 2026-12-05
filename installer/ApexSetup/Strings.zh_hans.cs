@@ -1395,6 +1395,7 @@ public static partial class Strings
         ["Keep both, this one turned off"] = "都保留，这个关闭",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep the newest and turn off the others."] = "{0} 以不同的代码存在于多个模组中：{1}。游戏只会使用其中一个，可能用上较旧的版本。保留最新的，关闭其他的。",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep {2}, which the launcher installed, and turn off the others."] = "{0} 以不同的代码存在于多个模组中：{1}。游戏只会使用其中一个，可能用上较旧的版本。保留启动器安装的 {2}，关闭其他的。",
+        ["Tiny UI Fix was made for an older {0}. Run Tiny UI Fix again so {0} keeps working with the bigger interface."] = "Tiny UI Fix 是为旧版 {0} 制作的。请再次运行 Tiny UI Fix，让 {0} 在更大的界面下继续正常工作。",
         ["Another version is installed: {0}"] = "已安装另一个版本：{0}",
         ["Another world has this name. Your saves keep using that one."] = "已有另一个世界使用此名称。你的存档会继续使用那个世界。",
         ["Cancelled"] = "已取消",

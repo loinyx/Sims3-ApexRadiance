@@ -1401,6 +1401,7 @@ public static partial class Strings
         ["Keep both, this one turned off"] = "Ponechat obojí, tento vypnutý",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep the newest and turn off the others."] = "{0} je ve více než jednom modu s odlišným kódem: {1}. Hra použije jen jeden z nich, takže může vyhrát starší verze. Ponechte nejnovější a ostatní vypněte.",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep {2}, which the launcher installed, and turn off the others."] = "{0} je ve více než jednom modu s odlišným kódem: {1}. Hra použije jen jeden z nich, takže může vyhrát starší verze. Ponechte {2}, který nainstaloval spouštěč, a ostatní vypněte.",
+        ["Tiny UI Fix was made for an older {0}. Run Tiny UI Fix again so {0} keeps working with the bigger interface."] = "Tiny UI Fix byl vytvořen pro starší {0}. Spusťte Tiny UI Fix znovu, aby {0} dál fungoval s větším rozhraním.",
         ["Another version is installed: {0}"] = "Je nainstalována jiná verze: {0}",
         ["Another world has this name. Your saves keep using that one."] = "Jiný svět má stejný název. Vaše uložené hry dál používají ten.",
         ["Cancelled"] = "Zrušeno",

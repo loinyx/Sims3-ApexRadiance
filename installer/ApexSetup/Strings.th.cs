@@ -1376,6 +1376,7 @@ public static partial class Strings
         ["Keep both, this one turned off"] = "เก็บทั้งสอง โดยปิดอันนี้",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep the newest and turn off the others."] = "{0} อยู่ในม็อดมากกว่าหนึ่งตัวโดยมีโค้ดต่างกัน: {1} เกมใช้ได้เพียงตัวเดียว จึงอาจได้เวอร์ชันที่เก่ากว่า เก็บตัวใหม่ที่สุดไว้แล้วปิดตัวอื่น",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep {2}, which the launcher installed, and turn off the others."] = "{0} อยู่ในม็อดมากกว่าหนึ่งตัวโดยมีโค้ดต่างกัน: {1} เกมใช้ได้เพียงตัวเดียว จึงอาจได้เวอร์ชันที่เก่ากว่า เก็บ {2} ที่ลอนเชอร์ติดตั้งไว้ แล้วปิดตัวอื่น",
+        ["Tiny UI Fix was made for an older {0}. Run Tiny UI Fix again so {0} keeps working with the bigger interface."] = "Tiny UI Fix ถูกสร้างสำหรับ {0} เวอร์ชันเก่า เรียกใช้ Tiny UI Fix อีกครั้งเพื่อให้ {0} ยังทำงานกับอินเทอร์เฟซที่ใหญ่ขึ้นได้",
         ["Another version is installed: {0}"] = "ติดตั้งอีกเวอร์ชันไว้แล้ว: {0}",
         ["Another world has this name. Your saves keep using that one."] = "มีโลกอื่นใช้ชื่อนี้ เซฟของคุณจะใช้โลกนั้นต่อ",
         ["Cancelled"] = "ยกเลิกแล้ว",

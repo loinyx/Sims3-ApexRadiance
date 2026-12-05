@@ -1398,6 +1398,7 @@ public static partial class Strings
         ["Keep both, this one turned off"] = "둘 다 유지, 이것은 끔",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep the newest and turn off the others."] = "{0}이(가) 서로 다른 코드로 둘 이상의 모드에 들어 있어요: {1}. 게임은 그중 하나만 쓰기 때문에 오래된 빌드가 쓰일 수 있어요. 가장 최신 것만 두고 나머지는 끄세요.",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep {2}, which the launcher installed, and turn off the others."] = "{0}이(가) 서로 다른 코드로 둘 이상의 모드에 들어 있어요: {1}. 게임은 그중 하나만 쓰기 때문에 오래된 빌드가 쓰일 수 있어요. 런처가 설치한 {2}은(는) 두고 나머지는 끄세요.",
+        ["Tiny UI Fix was made for an older {0}. Run Tiny UI Fix again so {0} keeps working with the bigger interface."] = "Tiny UI Fix는 이전 버전의 {0}에 맞게 만들어졌습니다. {0}이(가) 큰 인터페이스에서 계속 작동하도록 Tiny UI Fix를 다시 실행하세요.",
         ["Another version is installed: {0}"] = "다른 버전이 설치되어 있어요: {0}",
         ["Another world has this name. Your saves keep using that one."] = "같은 이름의 다른 월드가 있어요. 저장 파일은 그 월드를 계속 써요.",
         ["Cancelled"] = "취소됨",

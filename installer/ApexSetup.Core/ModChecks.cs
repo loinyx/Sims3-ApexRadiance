@@ -14,7 +14,7 @@ public sealed record ModFinding(Finding Finding, IReadOnlyList<string> Files);
 
 public static class ModChecks
 {
-    public static readonly List<IModCheck> All = [new MissingAssembly(), new DuplicateAssembly()];
+    public static readonly List<IModCheck> All = [new MissingAssembly(), new DuplicateAssembly(), new TinyUiFixStale()];
 
     // every check, each on its own: one that throws is logged and the others still run
     public static List<ModFinding> Run(IReadOnlyList<ModFile> mods, Game game, string docs)
@@ -40,15 +40,15 @@ public sealed class MissingAssembly : IModCheck
     internal static readonly System.Text.RegularExpressions.Regex Game = new(@"^(mscorlib|System(\..+)?|Mono\..+|ScriptCore|SimIFace|UI|Sims3.*)$",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     // (per package; read again when it changes)
-    static readonly Dictionary<string, (long Size, DateTime Time, List<(string Name, string[] Refs, string Key, string Hash)> Asms)> Seen = new(StringComparer.OrdinalIgnoreCase);
+    static readonly Dictionary<string, (long Size, DateTime Time, List<(string Name, string[] Refs, string Key, string Hash, Guid Mvid)> Asms)> Seen = new(StringComparer.OrdinalIgnoreCase);
 
-    // the script assemblies of the packages that are on, each with what it references, its resource key and its image's hash
-    internal static List<(ModFile Mod, string Name, string[] Refs, string Key, string Hash)> Assemblies(IReadOnlyList<ModFile> mods)
+    // the script assemblies of the packages that are on, each with what it references, its resource key, its image's hash and its MVID
+    internal static List<(ModFile Mod, string Name, string[] Refs, string Key, string Hash, Guid Mvid)> Assemblies(IReadOnlyList<ModFile> mods)
     {
-        var found = new List<(ModFile Mod, string Name, string[] Refs, string Key, string Hash)>();
+        var found = new List<(ModFile Mod, string Name, string[] Refs, string Key, string Hash, Guid Mvid)>();
         foreach (var m in mods.Where(m => m.Enabled && m.Path.EndsWith(".package", StringComparison.OrdinalIgnoreCase)))
         {
-            List<(string Name, string[] Refs, string Key, string Hash)> asms;
+            List<(string Name, string[] Refs, string Key, string Hash, Guid Mvid)> asms;
             try
             {
                 var fi = new FileInfo(m.Path);
@@ -57,7 +57,7 @@ public sealed class MissingAssembly : IModCheck
                     else Seen[m.Path] = (fi.Length, fi.LastWriteTimeUtc, asms = ScriptErrors.ReferencesIn(m.Path));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
-            found.AddRange(asms.Select(a => (m, a.Name, a.Refs, a.Key, a.Hash)));
+            found.AddRange(asms.Select(a => (m, a.Name, a.Refs, a.Key, a.Hash, a.Mvid)));
         }
         return found;
     }
@@ -104,5 +104,33 @@ public sealed class DuplicateAssembly : IModCheck
                 yield return new(twice.FirstOrDefault(m => m.Locked) is { } kept
                     ? new(Severity.Warning, TextKept, [asm.Key, string.Join(", ", twice.Select(Rel)), Rel(kept)])
                     : new(Severity.Warning, Text, [asm.Key, string.Join(", ", twice.Select(Rel))]), twice.Select(m => m.Path).ToList());
+    }
+}
+
+// Tiny UI Fix carries patched copies of other mods' script assemblies under their own S3SA keys at a higher priority, and
+// keeps the MVID of the build it patched. A loaded copy it overrides with another MVID is a mod updated since Tiny UI Fix
+// last ran: the game still loads the old patched build.
+public sealed class TinyUiFixStale : IModCheck
+{
+    public string Name => "tiny ui fix out of date";
+    public const string Text = "Tiny UI Fix was made for an older {0}. Run Tiny UI Fix again so {0} keeps working with the bigger interface.";
+    const string Own = "TinyUIFixForTS3";
+
+    public IEnumerable<ModFinding> Check(IReadOnlyList<ModFile> mods, Game game, string docs)
+    {
+        // (without a Resource.cfg nothing loads, and no copy overrides another)
+        if (ModLibrary.LoadedBy(docs) is not { } loaded || ModLibrary.PriorityOf(docs) is not { } priority) yield break;
+        static string Rel(ModFile m) => Path.GetRelativePath("Mods", m.Rel);
+        var asms = MissingAssembly.Assemblies(mods).Where(a => loaded(Rel(a.Mod))).ToList();
+        foreach (var tiny in asms.Where(a => a.Name.Equals(Own, StringComparison.OrdinalIgnoreCase)).Select(a => a.Mod).Distinct())
+        {
+            var stale = asms.Where(a => a.Mod == tiny && !a.Name.Equals(Own, StringComparison.OrdinalIgnoreCase))
+                .Select(p => (p.Name, Updated: asms.Where(o => o.Mod != tiny && o.Key == p.Key && o.Name.Equals(p.Name, StringComparison.OrdinalIgnoreCase)
+                                                               && o.Mvid != p.Mvid && priority(Rel(o.Mod)) < priority(Rel(tiny))).Select(o => o.Mod).ToList()))
+                .Where(x => x.Updated.Count > 0).ToList();
+            if (stale.Count > 0)
+                yield return new(new(Severity.Warning, Text, [string.Join(", ", stale.Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase))]),
+                    stale.SelectMany(x => x.Updated).Select(m => m.Path).Prepend(tiny.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+        }
     }
 }

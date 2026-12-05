@@ -294,10 +294,10 @@ public static partial class ScriptErrors
         return r.TypeDefinitions.Select(Full).Where(n => n != "<Module>").ToArray();
     }).SelectMany(t => t).ToArray();
 
-    // each S3SA assembly in a package: its name, the names of the assemblies it references, its resource key and its image's hash
-    internal static List<(string Name, string[] Refs, string Key, string Hash)> ReferencesIn(string package) => Read(package, (r, key, img) =>
+    // each S3SA assembly in a package: its name, the names of the assemblies it references, its resource key, its image's hash and its MVID
+    internal static List<(string Name, string[] Refs, string Key, string Hash, Guid Mvid)> ReferencesIn(string package) => Read(package, (r, key, img) =>
         (r.GetString(r.GetAssemblyDefinition().Name), r.AssemblyReferences.Select(h => r.GetString(r.GetAssemblyReference(h).Name)).ToArray(),
-         key, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(img))));
+         key, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(img)), r.GetGuid(r.GetModuleDefinition().Mvid)));
 
     // one result per S3SA assembly in a package (ModConflicts' reader and decryption), with its resource key and image; a damaged one is left out
     static List<T> Read<T>(string package, Func<MetadataReader, string, byte[], T> read)

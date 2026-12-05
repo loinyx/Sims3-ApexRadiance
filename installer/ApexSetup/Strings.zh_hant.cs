@@ -1376,6 +1376,7 @@ public static partial class Strings
         ["Keep both, this one turned off"] = "都保留，這個關閉",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep the newest and turn off the others."] = "{0} 以不同的程式碼存在於多個模組中：{1}。遊戲只會使用其中一個，可能用上較舊的版本。保留最新的，關閉其他的。",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep {2}, which the launcher installed, and turn off the others."] = "{0} 以不同的程式碼存在於多個模組中：{1}。遊戲只會使用其中一個，可能用上較舊的版本。保留啟動器安裝的 {2}，關閉其他的。",
+        ["Tiny UI Fix was made for an older {0}. Run Tiny UI Fix again so {0} keeps working with the bigger interface."] = "Tiny UI Fix 是為舊版 {0} 製作的。請再次執行 Tiny UI Fix，讓 {0} 在更大的介面下繼續正常運作。",
         ["Another version is installed: {0}"] = "已安裝另一個版本：{0}",
         ["Another world has this name. Your saves keep using that one."] = "已有另一個世界使用此名稱。你的存檔會繼續使用那個世界。",
         ["Cancelled"] = "已取消",

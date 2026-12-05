@@ -1406,6 +1406,7 @@ public static partial class Strings
         ["Keep both, this one turned off"] = "Behåll båda, den här avstängd",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep the newest and turn off the others."] = "{0} finns i mer än en mod med olika kod: {1}. Spelet använder bara en av dem, så en äldre version kan vinna. Behåll den nyaste och stäng av de andra.",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep {2}, which the launcher installed, and turn off the others."] = "{0} finns i mer än en mod med olika kod: {1}. Spelet använder bara en av dem, så en äldre version kan vinna. Behåll {2}, som launchern installerade, och stäng av de andra.",
+        ["Tiny UI Fix was made for an older {0}. Run Tiny UI Fix again so {0} keeps working with the bigger interface."] = "Tiny UI Fix gjordes för en äldre {0}. Kör Tiny UI Fix igen så att {0} fortsätter fungera med det större gränssnittet.",
         ["Another version is installed: {0}"] = "En annan version är installerad: {0}",
         ["Another world has this name. Your saves keep using that one."] = "En annan värld har det här namnet. Dina sparfiler fortsätter använda den.",
         ["Cancelled"] = "Avbrutet",

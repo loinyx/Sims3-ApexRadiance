@@ -1409,6 +1409,7 @@ public static partial class Strings
         ["Keep both, this one turned off"] = "Κράτα και τα δύο, αυτό απενεργοποιημένο",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep the newest and turn off the others."] = "Το {0} υπάρχει σε περισσότερα από ένα mod με διαφορετικό κώδικα: {1}. Το παιχνίδι χρησιμοποιεί μόνο ένα από αυτά, οπότε μπορεί να επικρατήσει μια παλαιότερη έκδοση. Κράτα την πιο νέα και απενεργοποίησε τα άλλα.",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep {2}, which the launcher installed, and turn off the others."] = "Το {0} υπάρχει σε περισσότερα από ένα mod με διαφορετικό κώδικα: {1}. Το παιχνίδι χρησιμοποιεί μόνο ένα από αυτά, οπότε μπορεί να επικρατήσει μια παλαιότερη έκδοση. Κράτα το {2}, που εγκατέστησε ο launcher, και απενεργοποίησε τα άλλα.",
+        ["Tiny UI Fix was made for an older {0}. Run Tiny UI Fix again so {0} keeps working with the bigger interface."] = "Το Tiny UI Fix φτιάχτηκε για παλαιότερο {0}. Εκτελέστε ξανά το Tiny UI Fix ώστε το {0} να συνεχίσει να λειτουργεί με τη μεγαλύτερη διεπαφή.",
         ["Another version is installed: {0}"] = "Άλλη έκδοση είναι εγκατεστημένη: {0}",
         ["Another world has this name. Your saves keep using that one."] = "Άλλος κόσμος έχει αυτό το όνομα. Οι αποθηκεύσεις σου συνεχίζουν να χρησιμοποιούν εκείνον.",
         ["Cancelled"] = "Ακυρώθηκε",

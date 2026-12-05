@@ -185,6 +185,29 @@ static class HealthTests
         var core1 = Build("Core1", "Sims3GameplaySystems", 1);
         var core2 = Build("Core2", "Sims3GameplaySystems", 2);
         check(!new DuplicateAssembly().Check([core1, core2], null!, docs).Any(), "mod checks: two builds of a game assembly are no duplicate");
+        // Tiny UI Fix's patched copy keeps the MVID of the build it patched: the mod updated since (another MVID) is named
+        File.WriteAllText(cfgPath, "Priority 500\nPackedFile Packages/*.package\nPriority 1200\nPackedFile Packages/TinyUIFix/*.package\n");
+        var (patchedMvid, tinyDir) = (Guid.NewGuid(), Path.Combine(docs, @"Mods\Packages\TinyUIFix"));
+        Directory.CreateDirectory(tinyDir);
+        ModFile Pkg(string path, params (string Asm, ulong Key, Guid Mvid, bool Patched)[] asms)
+        {
+            File.WriteAllBytes(path, ModConflicts.WritePackage(asms.Select(a => (ModConflicts.TypeS3sa, 0u, a.Key,
+                ModConflicts.S3saWrap(ModConflictsTests.Asm(a.Asm, a.Mvid, [], events: a.Patched ? [("Patched", 1)] : null)))).ToList()));
+            return new(path, Path.GetRelativePath(docs, path), new FileInfo(path).Length, ModKind.Script, true, false);
+        }
+        var tiny = Pkg(Path.Combine(tinyDir, "tiny-ui-fix.package"), ("TinyUIFixForTS3", 1, Guid.NewGuid(), false), ("NRaasMC", 5, patchedMvid, true));
+        var samePatched = Pkg(Path.Combine(docs, @"Mods\Packages\NRaas.package"), ("NRaasMC", 5, patchedMvid, false));
+        var noStale = new TinyUiFixStale().Check([tiny, samePatched], null!, docs).ToList();
+        var updated = Pkg(samePatched.Path, ("NRaasMC", 5, Guid.NewGuid(), false));
+        var stale = new TinyUiFixStale().Check([tiny, updated], null!, docs).ToList();
+        check(noStale.Count == 0 && stale is [{ Finding: { Text: TinyUiFixStale.Text, Severity: Severity.Warning, Args: ["NRaasMC"] } } st] && st.Files.SequenceEqual([tiny.Path, updated.Path])
+              && ModChecks.All.Any(c => c is TinyUiFixStale) && !new DuplicateAssembly().Check([tiny, updated], null!, docs).Any(),
+            "mod checks: Tiny UI Fix made for an older build of a mod it overrides is named with both files; for the same build it is not");
+        var other = Pkg(Path.Combine(tinyDir, "override.package"), ("NRaasMC", 5, Guid.NewGuid(), true));
+        check(!new TinyUiFixStale().Check([other, updated], null!, docs).Any(), "mod checks: another mod's override with another MVID is no stale Tiny UI Fix");
+        Directory.Delete(tinyDir, true);
+        File.Delete(updated.Path);
+        File.Delete(cfgPath);
         foreach (var f in new[] { otherKey, newBuild, otherBuild, core1, core2 }) File.Delete(f.Path);
         File.Delete(again.Path);
         File.Delete(twoPath);

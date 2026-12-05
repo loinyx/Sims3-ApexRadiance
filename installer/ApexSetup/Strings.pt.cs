@@ -1406,6 +1406,7 @@ public static partial class Strings
         ["Keep both, this one turned off"] = "Manter os dois, este desligado",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep the newest and turn off the others."] = "{0} está em mais de um mod com código diferente: {1}. O jogo usa só um deles, então pode acabar valendo uma versão mais antiga. Mantenha o mais novo e desligue os outros.",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep {2}, which the launcher installed, and turn off the others."] = "{0} está em mais de um mod com código diferente: {1}. O jogo usa só um deles, então pode acabar valendo uma versão mais antiga. Mantenha {2}, que o launcher instalou, e desligue os outros.",
+        ["Tiny UI Fix was made for an older {0}. Run Tiny UI Fix again so {0} keeps working with the bigger interface."] = "O Tiny UI Fix foi feito para uma versão mais antiga de {0}. Rode o Tiny UI Fix de novo para {0} continuar funcionando com a interface maior.",
         ["Another version is installed: {0}"] = "Outra versão está instalada: {0}",
         ["Another world has this name. Your saves keep using that one."] = "Outro mundo tem este nome. Seus saves continuam usando aquele.",
         ["Cancelled"] = "Cancelado",

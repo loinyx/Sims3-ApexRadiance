@@ -1400,6 +1400,7 @@ public static partial class Strings
         ["Keep both, this one turned off"] = "両方残す（こちらはオフ）",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep the newest and turn off the others."] = "{0} は異なるコードで複数の Mod に含まれています: {1}。ゲームはそのうち 1 つしか使わないため、古いビルドが使われることがあります。最新のものを残してほかはオフにしてください。",
         ["{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep {2}, which the launcher installed, and turn off the others."] = "{0} は異なるコードで複数の Mod に含まれています: {1}。ゲームはそのうち 1 つしか使わないため、古いビルドが使われることがあります。ランチャーがインストールした {2} を残して、ほかはオフにしてください。",
+        ["Tiny UI Fix was made for an older {0}. Run Tiny UI Fix again so {0} keeps working with the bigger interface."] = "Tiny UI Fix は古い {0} 向けに作られています。{0} が大きいインターフェースで動き続けるよう、Tiny UI Fix をもう一度実行してください。",
         ["Another version is installed: {0}"] = "別のバージョンがインストール済みです: {0}",
         ["Another world has this name. Your saves keep using that one."] = "同じ名前の別のワールドがあります。セーブはそちらを使い続けます。",
         ["Cancelled"] = "キャンセルしました",
