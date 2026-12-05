@@ -715,13 +715,13 @@ public sealed partial class MainWindow
         foreach (var dir in dirs)
             try
             {
-                var w = new FileSystemWatcher(dir) { IncludeSubdirectories = dir == dirs[0], NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size };
+                var w = new FileSystemWatcher(dir) { IncludeSubdirectories = dir == dirs[0], NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size, InternalBufferSize = 64 * 1024 };
                 var root = dirs[0];
                 w.Created += (_, e) => Seen(ScreenOf(root, e.FullPath));
                 w.Deleted += (_, e) => Seen(ScreenOf(root, e.FullPath));
                 w.Changed += (_, e) => Seen(ScreenOf(root, e.FullPath));
                 w.Renamed += (_, e) => { Seen(ScreenOf(root, e.OldFullPath)); Seen(ScreenOf(root, e.FullPath)); };
-                w.Error += (_, _) => { foreach (var s in new[] { ModsScreen, SavesScreen, GalleryScreen, WorldsScreen }) Seen(s, always: true); }; // (too many changes at once: all read again)
+                w.Error += (_, _) => { foreach (var s in new[] { ModsScreen, SavesScreen, GalleryScreen, WorldsScreen }) Seen(s); }; // (too many changes at once, a game save or load: all read again once the window is back)
                 w.EnableRaisingEvents = true;
                 _docsWatch.Add(w);
             }
@@ -738,9 +738,9 @@ public sealed partial class MainWindow
         return top.ToLowerInvariant() switch { "mods" => ModsScreen, "saves" => SavesScreen, "installedworlds" => WorldsScreen, _ => -1 };
     }
 
-    void Seen(int screen, bool always = false)
+    void Seen(int screen)
     {
-        if (screen < 0 || _windowFront && !always) return;
+        if (screen < 0 || _windowFront) return;
         lock (_outside) _outside.Add(screen);
         // (shown once the changes settle: a save or a copy is many files)
         DispatcherQueue.TryEnqueue(() =>
@@ -765,7 +765,7 @@ public sealed partial class MainWindow
     // marked until the next look). A read under way reads again once it ends.
     void OutsideCheck()
     {
-        if (_busy) return;
+        if (_busy || !AppWindow.IsVisible) return; // (hidden while playing: read when the window comes back)
         lock (_outside) if (!_outside.Remove(_step)) return;
         switch (_step)
         {

@@ -2766,6 +2766,7 @@ public sealed partial class MainWindow : Window
     public void ShowUnexpected(Exception e, bool log = true)
     {
         if (log) App.Log(e);
+        HideLoading(); // (a start that failed must not leave the sketch over a window that cannot be used)
         if (_showingUnexpected || Content?.XamlRoot is null) return;
         _showingUnexpected = true;
         DispatcherQueue.TryEnqueue(async () =>
