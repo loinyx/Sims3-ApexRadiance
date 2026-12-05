@@ -22,14 +22,20 @@ without anyone noticing. Whether it worked came back as a chat message, if at al
 
 ## How Apex Radiance solves it
 
-Kits are built by Sims 3 Modernization's GitHub Actions and published as public prereleases. No new server: the
-existing report relay only receives the player's answer.
+Kits are built by GitHub Actions and published as public prereleases of the repo the report's issue is in:
+`loinyx/Sims3-ApexRadiance` for Apex Radiance and "not sure" reports, `rodneypantonial/sims3-modernization` for Sims 3
+Modernization's. Issue numbers repeat across the two repos, so a kit is only ever looked for in its issue's own repo. No
+new server: the existing report relay only receives the player's answer.
 
 1. A player sends a report. The relay opens GitHub issue `#N`.
-2. A maintainer pushes `kit/<N>-<slug>` in the public sims3-modernization repo. `kit-build.yml` builds the kit and
-   publishes the prerelease `kit-<N>-<rev>`.
-3. At start and at most once an hour, the launcher lists the repo's releases (every page), keeps the tags
-   `kit-<N>-<rev>` of the player's report numbers (the highest rev, compared as a number) and reads each kit's
+2. Apex Radiance: a maintainer runs **Actions > Build test kit** (`kit-build.yml`) with the issue number, the commit or
+   branch, a title and the days until it expires (optional: the Apex Radiance release it needs, the game editions, the
+   fix's pull request). It builds the public `ApexRadiance.asi` on a hosted Windows runner, waits for a maintainer's
+   approval on the `kits` environment, signs `manifest.json` and publishes the prerelease `kit-<N>-<rev>` (rev: one above
+   the highest `kit-<N>-*` tag), never marked latest. Sims 3 Modernization: a maintainer pushes `kit/<N>-<slug>` in
+   their repo and their `kit-build.yml` does the same.
+3. At start and at most once an hour, the launcher lists the releases (every page) of each repo the player has open
+   reports in, keeps the tags `kit-<N>-<rev>` of the player's report numbers in that repo (the highest rev, compared as a number) and reads each kit's
    `manifest.json`. The issues' labels and milestone come with the report states the launcher already reads.
 4. The report's card shows the kit between its title and its timeline: **Test fix ready** with what it changes, until
    when, and **Install**; or **Test fix unavailable** with the reason. The timeline's next step reads
@@ -139,17 +145,26 @@ A new `fix-in-kit` or `fix-in-experimental` label, or a new milestone, marks the
 ### Relay endpoint
 
 `POST /me/reports/<N>/feedback` (signed in, the player's own reports, rate-limited like uploads), body
-`{ kitId, source: "counters"|"player", answer: "works"|"broken", note, logChecks: [{ pattern, count }], gameEdition, apexVersion }`.
+`{ kitId, repo, source: "counters"|"player", answer: "works"|"broken", note, logChecks: [{ pattern, count }], gameEdition, apexVersion }`.
 The relay comments on issue `#N` and sets `kit-works` (Works now, or counters reached without Still broken) or
 `kit-fails` (Still broken). Counter-only messages go once per kit; a later button press replaces an earlier one. No log
 content leaves the PC.
 
 ### Signing
 
-An Ed25519 key pair. The private key lives only as a GitHub Actions secret in an environment that needs a maintainer's
-approval to run. The public keys are a list in `Kits.Keys`; a new key ships in a launcher release before the old one is
-dropped. The launcher verifies with its own RFC 8032 implementation (no extra library), checked against the RFC's test
+An Ed25519 key pair per repo. The private key (the 32-byte seed, base64) lives only as the GitHub Actions secret
+`KIT_SIGNING_KEY` of the `kits` environment, which needs a maintainer's approval to run; the job that builds the
+pushed code never sees it. The public keys are a list in `Kits.Keys` (Apex Radiance's since launcher 2.5.7); a new key
+ships in a launcher release before the old one is dropped. The launcher verifies with its own RFC 8032 implementation (no extra library), checked against the RFC's test
 vectors.
+
+### Build notes (Apex Radiance's side)
+
+- `kit-build.yml` carries `ApexRadiance.asi` only (target `bin`); `containsFixes` is the built commit (and the pull
+  request when given), so the kit comes out once a release holds it.
+- A kit cannot carry a launcher update: launcher changes reach players through a launcher release.
+- `nexus-upload.yml` and `nexus-changelogs.yml` skip `kit-*` tags; the launcher's update check ignores prereleases and
+  reads 100 releases so kits cannot push the real ones off the page.
 
 ### Build notes (Sims 3 Modernization's side)
 
@@ -166,11 +181,10 @@ vectors.
 
 ## Limitations
 
-- `Kits.Keys` is empty until Sims 3 Modernization's signing key exists: until then every kit is refused as unsigned.
+- `Kits.Keys` holds only Apex Radiance's key until Sims 3 Modernization's signing key exists: their kits are refused as
+  unsigned until then. Any built-in key is accepted for either repo.
 - `POST /me/reports/<N>/feedback` is not on the relay yet; answers stay on the PC and are sent once it answers.
-- Only reports whose issue is in `rodneypantonial/sims3-modernization` match a kit. Reports filed as Apex Radiance or
-  "not sure" open their issue in `loinyx/Sims3-ApexRadiance`, whose numbers can collide with the kits' repo: they get no
-  kit until the tag or the manifest names the issue's repo.
+- The relay endpoint is addressed by issue number; the body's `repo` says which repo's issue it is.
 - The player's report numbers come from the reports sent from this PC, not from the relay.
 - A log that keeps growing across sessions is counted whole again after each session.
 - Seen end to end through the launcher's own screens with a test key and a local stand-in for GitHub and the relay:

@@ -6,8 +6,8 @@ using System.Text.RegularExpressions;
 
 namespace ApexSetup;
 
-// Test kits: a fix for one report, built by Sims 3 Modernization's kit-build workflow and published as a public prerelease
-// kit-<report>-<rev> of its repo (manifest.json, manifest.json.sig, kit.zip). The contract between the two sides is
+// Test kits: a fix for one report, built by a kit-build workflow and published as a public prerelease kit-<report>-<rev>
+// of the repo the report's issue is in (manifest.json, manifest.json.sig, kit.zip). The contract between the two sides is
 // docs/features/launcher/test-kits.md. A kit changes nothing until the player presses Install; it is checked against the
 // developers' keys, the files' hashes and the installed game, backed up file by file, and taken out again exactly.
 
@@ -46,7 +46,7 @@ public sealed record KitManifest(int Schema, string KitId, int Report, string Ti
 }
 
 // The kit taken from a release: where its three files are
-public sealed record KitRelease(int Report, int Rev, string Tag, Asset Manifest, Asset Signature, Asset Zip);
+public sealed record KitRelease(string Repo, int Report, int Rev, string Tag, Asset Manifest, Asset Signature, Asset Zip);
 
 // The kit in the game now as the launcher shows it (its answers and counters), in the launcher's data folder; what it changed
 // is the game's own KitRecord
@@ -67,6 +67,7 @@ public sealed class KitRecord
 public sealed class KitState
 {
     public string KitId { get; set; } = "";
+    public string Repo { get; set; } = Releases.Modernization; // the repo of the report's issue (kits before 2.5.7: Sims 3 Modernization's)
     public int Report { get; set; }
     public string Bin { get; set; } = "";
     public string Dir { get; set; } = "";     // the kit's folder in the launcher's data: manifest.json, its signature, kit.zip
@@ -84,11 +85,12 @@ public sealed class KitState
 
 public static partial class Kits
 {
-    public const string Repo = Releases.Modernization;
+    // the repos whose releases carry kits, each for its own issues (issue numbers collide across them)
+    public static readonly string[] Repos = [Releases.Apex, Releases.Modernization];
 
     // The developers' public keys (Ed25519, 32 bytes, base64). A new key ships in a launcher release before the old one goes.
-    // shortcut: none yet, so every kit is refused as unsigned; add the key once Sims 3 Modernization's signing secret exists.
-    public static readonly string[] Keys = [];
+    // Apex Radiance's (secret KIT_SIGNING_KEY of loinyx/Sims3-ApexRadiance, environment kits); Sims 3 Modernization's joins once it exists.
+    public static readonly string[] Keys = ["otwJJjWaVv4vVqQQJ4DvBtkXhBVXQMzS6DavyE3/eog="];
 
     public static string Root => Path.Combine(Paths.Data, "kits");
     static string StateFile => Path.Combine(Root, "active.json");
@@ -98,27 +100,27 @@ public static partial class Kits
 
     // ---------- reading the kits of the player's reports ----------
 
-    // the newest rev of every kit for these reports, from the repo's releases (all pages, drafts left out)
-    public static async Task<List<KitRelease>> ListAsync(HttpClient http, IReadOnlyCollection<int> reports, CancellationToken ct = default)
+    // the newest rev of every kit for these reports, from the releases of each report's repo (all pages, drafts left out)
+    public static async Task<List<KitRelease>> ListAsync(HttpClient http, IReadOnlyCollection<(string Repo, int Report)> reports, CancellationToken ct = default)
     {
         var found = new List<KitRelease>();
-        if (reports.Count == 0) return found;
+        foreach (var repo in reports.Select(r => r.Repo).Distinct())
         for (var page = 1; page <= 10; page++)
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/releases?per_page=100&page={page}");
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{repo}/releases?per_page=100&page={page}");
             req.Headers.UserAgent.ParseAdd("ApexLauncher");
             req.Headers.Accept.ParseAdd("application/vnd.github+json");
             using var r = await http.SendAsync(req, ct).ConfigureAwait(false);
             if (!r.IsSuccessStatusCode) throw new HttpRequestException($"releases: HTTP {(int)r.StatusCode}");
             if (JsonNode.Parse(await r.Content.ReadAsStringAsync(ct).ConfigureAwait(false)) is not JsonArray list) break;
-            found.AddRange(Pick(list, reports));
+            found.AddRange(Pick(list, repo, [.. reports.Where(r => r.Repo == repo).Select(r => r.Report)]));
             if (list.Count < 100) break;
         }
-        return [.. found.GroupBy(k => k.Report).Select(g => g.MaxBy(k => k.Rev)!)];
+        return [.. found.GroupBy(k => (k.Repo, k.Report)).Select(g => g.MaxBy(k => k.Rev)!)];
     }
 
-    // the kits of one page of releases: tag kit-<report>-<rev> of a wanted report, with its three files
-    public static List<KitRelease> Pick(JsonArray releases, IReadOnlyCollection<int> reports)
+    // the kits of one page of a repo's releases: tag kit-<report>-<rev> of a wanted report, with its three files
+    public static List<KitRelease> Pick(JsonArray releases, string repo, IReadOnlyCollection<int> reports)
     {
         var found = new List<KitRelease>();
         foreach (var r in releases)
@@ -130,16 +132,16 @@ public static partial class Kits
                     a["digest"]?.GetValue<string>() is { } d && d.StartsWith("sha256:") ? d[7..] : null, a["size"]?.GetValue<long>() ?? 0)).ToList();
                 Asset? A(string name) => assets.FirstOrDefault(a => a.Name == name);
                 if (A("manifest.json") is { } man && A("manifest.json.sig") is { } sig && A("kit.zip") is { } zip)
-                    found.Add(new KitRelease(report, rev, m.Value, man, sig, zip));
+                    found.Add(new KitRelease(repo, report, rev, m.Value, man, sig, zip));
             }
             catch (Exception e) when (e is InvalidOperationException or NullReferenceException) { } // (a release of another shape: not a kit)
         return found;
     }
 
-    // the report numbers of the player's issues in the kits' repo
-    public static List<int> ReportsOf(IEnumerable<SentReport> sent) =>
-        [.. sent.Select(r => Regex.Match(r.IssueUrl, $@"^https://github\.com/{Regex.Escape(Repo)}/issues/(\d+)/?$", RegexOptions.IgnoreCase))
-            .Where(m => m.Success).Select(m => int.Parse(m.Groups[1].Value)).Distinct()];
+    // the player's issues in the kits' repos: the repo (as Repos spells it) and the issue number
+    public static List<(string Repo, int Report)> ReportsOf(IEnumerable<SentReport> sent) =>
+        [.. sent.SelectMany(r => Repos.Select(repo => (repo, m: Regex.Match(r.IssueUrl, $@"^https://github\.com/{Regex.Escape(repo)}/issues/(\d+)/?$", RegexOptions.IgnoreCase))))
+            .Where(x => x.m.Success).Select(x => (x.repo, int.Parse(x.m.Groups[1].Value))).Distinct()];
 
     // ---------- checking a kit ----------
 
@@ -185,12 +187,12 @@ public static partial class Kits
 
     // ---------- download and the kit's folder ----------
 
-    public static string DirOf(string kitId) => Path.Combine(Root, kitId);
+    public static string DirOf(string repo, string kitId) => Path.Combine(Root, repo.Replace('/', '-'), kitId);
 
     // manifest.json and its signature into the kit's folder (small: read for every kit listed), checked and read
     public static async Task<KitManifest> PeekAsync(KitRelease k, CancellationToken ct = default)
     {
-        var dir = DirOf(k.Tag);
+        var dir = DirOf(k.Repo, k.Tag);
         foreach (var a in new[] { k.Manifest, k.Signature })
             if (!File.Exists(Path.Combine(dir, a.Name))) await Releases.DownloadAsync(a, dir, ct);
         try
@@ -212,7 +214,7 @@ public static partial class Kits
     // kit.zip, when the player presses Install (a fresh copy each time: a damaged one is never kept)
     public static async Task FetchAsync(KitRelease k, CancellationToken ct = default)
     {
-        var dir = DirOf(k.Tag);
+        var dir = DirOf(k.Repo, k.Tag);
         if (Directory.Exists(Path.Combine(dir, "files"))) Directory.Delete(Path.Combine(dir, "files"), true);
         await Releases.DownloadAsync(k.Zip, dir, ct);
     }
@@ -293,7 +295,7 @@ public static partial class Kits
     // Checks the kit again, stages its files in the game's backup folder and checks those copies (what goes in is what was
     // checked), backs up every file it replaces and writes the record before the first copy; a failure puts everything back.
     // A kit already in a game comes out first: one at a time.
-    public static KitState Install(string dir, Game g, State s, string docs, DateTime now, IEnumerable<string>? keys = null)
+    public static KitState Install(string repo, string dir, Game g, State s, string docs, DateTime now, IEnumerable<string>? keys = null)
     {
         if (Games.IsRunning()) throw new KitException("Close the game first");
         Open(dir, keys);
@@ -329,7 +331,7 @@ public static partial class Kits
             record.Files.Add(new KitBackup { Dest = dests[i], Kept = keep });
         }
         StoreRecord(g.Bin, record);
-        var st = new KitState { KitId = m.KitId, Report = m.Report, Bin = g.Bin, Dir = dir, Phase = "installing", InstalledAt = now, HoldsApex = m.Apex is not null, HoldsOurs = m.Ours is not null };
+        var st = new KitState { KitId = m.KitId, Repo = repo, Report = m.Report, Bin = g.Bin, Dir = dir, Phase = "installing", InstalledAt = now, HoldsApex = m.Apex is not null, HoldsOurs = m.Ours is not null };
         Store(st);
         var done = 0;
         try
@@ -466,7 +468,7 @@ public static partial class Kits
     // what the relay posts on the report's issue: the player's answer or the counters, never log content
     public static JsonObject Feedback(KitState st, KitManifest m, string source, string answer, string edition, string? apexVersion) => new()
     {
-        ["kitId"] = st.KitId, ["source"] = source, ["answer"] = answer, ["note"] = st.Note ?? "",
+        ["kitId"] = st.KitId, ["repo"] = st.Repo, ["source"] = source, ["answer"] = answer, ["note"] = st.Note ?? "",
         ["logChecks"] = new JsonArray([.. m.Checks.Select(c => (JsonNode)new JsonObject { ["pattern"] = c.Pattern, ["count"] = st.Counts.GetValueOrDefault(c.Pattern) })]),
         ["gameEdition"] = edition, ["apexVersion"] = apexVersion ?? "",
     };

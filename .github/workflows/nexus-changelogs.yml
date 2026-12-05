@@ -31,6 +31,7 @@ jobs:
           HAVE=$(api "https://api.nexusmods.com/v1/games/$GAME/mods/$MOD/changelogs.json" | jq -r 'keys[]' || true)
           echo "Already on Nexus: $(echo $HAVE)"
           for TAG in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,publishedAt --jq 'sort_by(.publishedAt) | .[].tagName'); do
+            case "$TAG" in kit-*) continue;; esac # (test kits from kit-build.yml)
             VERSION="${TAG#v}"
             if echo "$HAVE" | grep -qx "$VERSION"; then echo "skip $VERSION (already there)"; continue; fi
             TEXT=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body | bash .github/scripts/nexus-changelog.sh --changelog)

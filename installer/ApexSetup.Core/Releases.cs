@@ -118,6 +118,7 @@ public static class Releases
 
     // The repo's recent published releases, newest first (drafts and prereleases left out); used when the latest one lacks
     // a file another edition needs. experimental: also the prereleases tagged -exp. (Sims 3 Modernization's test channel)
+    // (100: test kits, kit-<issue>-<rev> prereleases of the same repo, must not push the releases off the page)
     // (without the API: the latest release alone, from its page)
     public static async Task<IReadOnlyList<Release>> RecentAsync(string repo, CancellationToken ct = default, bool experimental = false)
     {
@@ -125,7 +126,7 @@ public static class Releases
         using (var api = CancellationTokenSource.CreateLinkedTokenSource(ct))
         {
             api.CancelAfter(TimeSpan.FromSeconds(20));
-            try { json = await GetStringAsync($"https://api.github.com/repos/{repo}/releases?per_page=20", api.Token); }
+            try { json = await GetStringAsync($"https://api.github.com/repos/{repo}/releases?per_page=100", api.Token); }
             // (GitHub's rate limit is the news itself: an older edition's build may be in a release the latest one does not show;
             // not for the experimental listing, whose failure must change no channel)
             catch (Exception e) when (!experimental && e is not SetupException && !ct.IsCancellationRequested) { return new[] { await LatestAsync(repo, ct) }; }

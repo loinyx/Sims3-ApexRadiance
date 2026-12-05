@@ -31,10 +31,13 @@ static class KitsTests
              {"tag_name":"kit-77-1","draft":false,"assets":[{"name":"manifest.json","browser_download_url":"u1"},{"name":"manifest.json.sig","browser_download_url":"u2"},{"name":"kit.zip","browser_download_url":"u3"}]},
              {"tag_name":"v1.2.0","draft":false,"assets":[]}]
             """)!.AsArray();
-        var picked = Kits.Pick(list, [812, 900]).GroupBy(k => k.Report).Select(g => g.MaxBy(k => k.Rev)!).ToList();
-        check(picked.Count == 1 && picked[0].Tag == "kit-812-10", "kits: rev 10 beats rev 9 (as numbers), drafts, other reports and kits missing files are left out");
-        check(Kits.ReportsOf([new SentReport { IssueUrl = "https://github.com/rodneypantonial/sims3-modernization/issues/812" }, new SentReport { IssueUrl = "https://github.com/loinyx/Sims3-ApexRadiance/issues/5" }]).SequenceEqual([812]),
-            "kits: only issues of the kits' repo are the player's report numbers");
+        var picked = Kits.Pick(list, Releases.Apex, [812, 900]).GroupBy(k => k.Report).Select(g => g.MaxBy(k => k.Rev)!).ToList();
+        check(picked.Count == 1 && picked[0].Tag == "kit-812-10" && picked[0].Repo == Releases.Apex, "kits: rev 10 beats rev 9 (as numbers), drafts, other reports and kits missing files are left out");
+        check(Kits.ReportsOf([.. new[] { "https://github.com/rodneypantonial/sims3-modernization/issues/812", "https://github.com/loinyx/sims3-apexradiance/issues/5",
+                "https://github.com/loinyx/Sims3-ApexRadiance/issues/812", "https://github.com/someone/else/issues/9" }.Select(u => new SentReport { IssueUrl = u })])
+                .SequenceEqual([(Releases.Modernization, 812), (Releases.Apex, 5), (Releases.Apex, 812)]),
+            "kits: issues of either kits' repo are the player's reports, the same number in two repos stays two reports, other repos are left out");
+        check(Kits.Keys.Length > 0 && Kits.Keys.All(k => Convert.FromBase64String(k).Length == 32), "kits: the built-in keys are 32-byte Ed25519 keys");
         check(Kits.EditionId(new Game("r", "b", "TS3W.exe", Edition.Steam, "1.67.2")) == "steam-1.67" && Kits.EditionId(new Game("r", "b", "TS3W.exe", Edition.EA, "1.69.47")) == "ea-1.69", "kits: edition ids");
 
         Install(check);
@@ -59,7 +62,7 @@ static class KitsTests
 
             // the kit's folder as the download leaves it
             var seed = new byte[32]; seed[0] = 7;
-            var dir = Kits.DirOf("kit-812-2");
+            var dir = Kits.DirOf(Releases.Apex, "kit-812-2");
             Directory.CreateDirectory(dir);
             var asi = Encoding.UTF8.GetBytes("kit asi");
             var pkg = Encoding.UTF8.GetBytes("kit package");
@@ -96,9 +99,9 @@ static class KitsTests
             check(Kits.Problem(m, new Game(root, bin, "TS3.exe", Edition.Other, "1.69.43 (Origin)"), s, docs, new DateTime(2026, 12, 4)) is not null, "kits: another edition of the game is refused");
 
             var now = new DateTime(2026, 12, 4, 10, 0, 0, DateTimeKind.Utc);
-            var st = Kits.Install(dir, g, s, docs, now, [key]);
+            var st = Kits.Install(Releases.Apex, dir, g, s, docs, now, [key]);
             var pkgDest = Path.Combine(Scan.Packages(docs), "ts3fixes.package");
-            check(File.ReadAllText(Path.Combine(bin, "ApexRadiance.asi")) == "kit asi" && File.Exists(pkgDest) && Kits.Active()?.Phase == "installed" && st.HoldsApex && st.HoldsOurs,
+            check(File.ReadAllText(Path.Combine(bin, "ApexRadiance.asi")) == "kit asi" && File.Exists(pkgDest) && Kits.Active()?.Phase == "installed" && st.HoldsApex && st.HoldsOurs && Kits.Active()?.Repo == Releases.Apex,
                 "kits: install copies the files and records the kit");
 
             var record = Kits.LoadRecord(bin);
@@ -116,7 +119,7 @@ static class KitsTests
             Kits.Count(st, m, docs, DateTime.UtcNow.AddHours(1));
             check(Kits.Runs(st) == 2, "kits: a log the session did not write is not counted");
             var fb = Kits.Feedback(st, m, "counters", "works", "steam-1.67", "4.2.3");
-            check(fb["logChecks"]![0]!["count"]!.GetValue<int>() == 2 && fb["kitId"]!.GetValue<string>() == "kit-812-2", "kits: the feedback carries counts, never log text");
+            check(fb["logChecks"]![0]!["count"]!.GetValue<int>() == 2 && fb["kitId"]!.GetValue<string>() == "kit-812-2" && fb["repo"]!.GetValue<string>() == Releases.Apex, "kits: the feedback carries counts and the issue's repo, never log text");
 
             Kits.Remove(bin, docs);
             check(File.ReadAllText(Path.Combine(bin, "ApexRadiance.asi")) == "release asi" && !File.Exists(pkgDest) && Kits.Active() is null && !Directory.Exists(dir) && !Directory.Exists(Kits.RecordDir(bin)),
@@ -141,7 +144,7 @@ static class KitsTests
             Write(Manifest("2026-12-31T00:00:00Z"));
             File.WriteAllText(pkgDest, "player's own");
             using (new FileStream(pkgDest, FileMode.Open, FileAccess.Read, FileShare.Read))
-                check(Refused(() => Kits.Install(dir, g, s, docs, now, [key])) == "The test fix could not be copied into the game. Nothing was changed.", "kits: a file in use stops the install");
+                check(Refused(() => Kits.Install(Releases.Apex, dir, g, s, docs, now, [key])) == "The test fix could not be copied into the game. Nothing was changed.", "kits: a file in use stops the install");
             Kits.Remove(bin, docs); // (what the next start does with the record the locked file kept)
             check(File.ReadAllText(Path.Combine(bin, "ApexRadiance.asi")) == "release asi" && File.ReadAllText(pkgDest) == "player's own" && Kits.Active() is null && Kits.LoadRecord(bin) is null,
                 "kits: a stopped install puts every file back");
@@ -162,7 +165,7 @@ static class KitsTests
             Directory.CreateDirectory(Path.GetDirectoryName(fixes)!);
             File.WriteAllText(fixes, "player's own");
             Fresh();
-            Kits.Install(dir, g, s, docs, now, [key]);
+            Kits.Install(Releases.Apex, dir, g, s, docs, now, [key]);
             check(!File.Exists(pkgDest) && File.ReadAllText(fixes) == "kit package" && Mods.List(g, docs, kinds: false).Single(x => x.Name == "ts3fixes.package").Locked,
                 "kits: a mod the player has in another folder is replaced where it is, never loaded twice, and can't be moved or turned off");
             // the player puts another version there meanwhile: it stays, and the original goes to Backups
@@ -174,7 +177,7 @@ static class KitsTests
             // the folder renamed meanwhile: the original is kept in Backups, not deleted with the record
             File.WriteAllText(fixes, "player's own");
             Fresh();
-            Kits.Install(dir, g, s, docs, now, [key]);
+            Kits.Install(Releases.Apex, dir, g, s, docs, now, [key]);
             Directory.Move(Path.GetDirectoryName(fixes)!, Path.Combine(Scan.Packages(docs), "Fixes2"));
             Kits.Remove(bin, docs);
             check(File.ReadAllText(Path.Combine(leftovers, "ts3fixes (2).package")) == "player's own" && Kits.LoadRecord(bin) is null,
@@ -182,7 +185,7 @@ static class KitsTests
 
             Games.IsRunning = () => true;
             Directory.CreateDirectory(dir);
-            check(Refused(() => Kits.Install(dir, g, s, docs, now, [key])) == "Close the game first", "kits: nothing is installed while the game runs");
+            check(Refused(() => Kits.Install(Releases.Apex, dir, g, s, docs, now, [key])) == "Close the game first", "kits: nothing is installed while the game runs");
         }
         finally
         {

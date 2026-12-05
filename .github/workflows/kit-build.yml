@@ -1,0 +1,131 @@
+# Builds a test kit for one report: the public ApexRadiance.asi from a pushed commit, published as the prerelease
+# kit-<issue>-<rev> of this repo with manifest.json, manifest.json.sig and kit.zip. The Apex Launcher shows it in Your reports
+# to the player whose report opened issue #<issue> here. Contract: docs/features/launcher/test-kits.md.
+#
+# One-time setup (repository Settings > Environments):
+#   environment kits   required reviewer: a maintainer (the publish job waits for that approval)
+#   secret KIT_SIGNING_KEY in it: the Ed25519 seed (32 bytes, base64) whose public key is in Kits.Keys
+name: Build test kit
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "Issue number of the report (this repo)"
+        required: true
+      ref:
+        description: "Commit or branch to build"
+        required: true
+      title:
+        description: "What the kit fixes, as the player reads it"
+        required: true
+      days:
+        description: "Days until the kit expires"
+        default: "21"
+      base_release:
+        description: "Apex Radiance release the player must have (empty: any)"
+        default: ""
+      editions:
+        description: "Game editions, comma-separated, e.g. steam-1.67,ea-1.69 (empty: any)"
+        default: ""
+      pr:
+        description: "Pull request number with the fix (empty: none)"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kit-${{ inputs.issue }}
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      VCPKG_DISABLE_METRICS: '1'
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref }}
+      - id: sha
+        shell: pwsh
+        run: "\"sha=$(git rev-parse HEAD)\" >> $env:GITHUB_OUTPUT"
+      - name: Prepare pinned x86 static dependencies
+        shell: pwsh
+        run: ./tools/development/setup.ps1
+      - name: Build public ASI
+        shell: pwsh
+        run: ./tools/development/build.ps1 -Flavor Public
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kit-asi
+          path: Public/ApexRadiance.asi
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: kits
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ needs.build.outputs.sha }}
+      ISSUE: ${{ inputs.issue }}
+      TITLE: ${{ inputs.title }}
+      DAYS: ${{ inputs.days }}
+      BASE: ${{ inputs.base_release }}
+      EDITIONS: ${{ inputs.editions }}
+      PR: ${{ inputs.pr }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: kit-asi
+          path: kit
+      - name: Write, sign and publish the kit
+        env:
+          KEY: ${{ secrets.KIT_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$ISSUE" =~ ^[0-9]+$ && "$DAYS" =~ ^[0-9]+$ && ( -z "$PR" || "$PR" =~ ^[0-9]+$ ) ]] || { echo "issue, days and pr are numbers"; exit 1; }
+          [ -n "$KEY" ] || { echo "secret KIT_SIGNING_KEY is missing"; exit 1; }
+          last=$(gh api "repos/$REPO/git/matching-refs/tags/kit-$ISSUE-" --jq '.[].ref' | sed -n "s#^refs/tags/kit-$ISSUE-\([0-9]*\)\$#\1#p" | sort -n | tail -1)
+          export REV=$(( ${last:-0} + 1 )) TAG="kit-$ISSUE-$(( ${last:-0} + 1 ))"
+          python3 - <<'EOF'
+          import datetime, hashlib, json, os
+          e = os.environ
+          now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+          asi = open("kit/ApexRadiance.asi", "rb").read()
+          apex = {"repo": e["REPO"], "sha": e["SHA"]}
+          if e["BASE"]: apex["baseRelease"] = e["BASE"]
+          if e["PR"]: apex["pr"] = f'{e["REPO"]}#{e["PR"]}'
+          fix = {"repo": e["REPO"], "sha": e["SHA"]}
+          if e["PR"]: fix["pr"] = int(e["PR"])
+          m = {
+              "schema": 1, "kitId": e["TAG"], "report": int(e["ISSUE"]), "title": e["TITLE"],
+              "created": now.isoformat().replace("+00:00", "Z"),
+              "expires": (now + datetime.timedelta(days=int(e["DAYS"]))).isoformat().replace("+00:00", "Z"),
+              "game": {"editions": [x.strip() for x in e["EDITIONS"].split(",") if x.strip()]},
+              "apex": apex,
+              "files": [{"path": "ApexRadiance.asi", "target": "bin", "sha256": hashlib.sha256(asi).hexdigest(), "size": len(asi)}],
+              "containsFixes": [fix],
+          }
+          open("manifest.json", "w", encoding="utf-8").write(json.dumps(m, indent=2))
+          EOF
+          # the seed as a PKCS#8 key: the fixed Ed25519 prefix, then the 32 bytes
+          { printf '302e020100300506032b657004220420' | xxd -r -p; printf '%s' "$KEY" | base64 -d; } > "$RUNNER_TEMP/k.der"
+          openssl pkey -inform DER -in "$RUNNER_TEMP/k.der" -out "$RUNNER_TEMP/k.pem"
+          rm "$RUNNER_TEMP/k.der"
+          openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/k.pem" -in manifest.json | base64 -w0 > manifest.json.sig
+          rm "$RUNNER_TEMP/k.pem"
+          (cd kit && zip -X ../kit.zip ApexRadiance.asi)
+          cat manifest.json
+          gh release create "$TAG" --repo "$REPO" --target "$SHA" --prerelease --latest=false \
+            --title "Test fix for #$ISSUE (rev $REV)" \
+            --notes "Test kit for issue #$ISSUE, built from $SHA. Installed from the Apex Launcher (Health > Your reports); not a release." \
+            manifest.json manifest.json.sig kit.zip
