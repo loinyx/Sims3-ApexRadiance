@@ -79,7 +79,10 @@ public sealed class MissingAssembly : IModCheck
 public sealed class DuplicateAssembly : IModCheck
 {
     public string Name => "duplicate assembly";
-    public const string Text = "{0} is in more than one mod: {1}. The game loads only one of them, which can break script mods or crash the game. Keep one and turn off the others.";
+    public const string Text = "{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep the newest and turn off the others.";
+    // (a copy the launcher installed is turned off in Components, never here: it is the one kept)
+    public const string TextKept = "{0} is in more than one mod with different code: {1}. The game uses only one of them, so an older build may win. Keep {2}, which the launcher installed, and turn off the others.";
+    public static bool Is(string text) => text is Text or TextKept;
 
     // Copies of one assembly name (image hash, S3SA resource key, Resource.cfg priority): do they differ in what loads?
     // Identical images are one copy. All under one key, the game keeps one image per key, the highest priority's: one copy
@@ -98,7 +101,8 @@ public sealed class DuplicateAssembly : IModCheck
         // (the game's own assemblies, as core mods carry them, are not a mod installed twice)
         foreach (var asm in MissingAssembly.Assemblies(mods).Where(a => !MissingAssembly.Game.IsMatch(a.Name) && (loaded is null || loaded(Rel(a.Mod)))).GroupBy(a => a.Name, StringComparer.OrdinalIgnoreCase))
             if (asm.Select(a => a.Mod).Distinct().ToList() is { Count: > 1 } twice && Differ(asm.Select(a => (a.Hash, a.Key, priority?.Invoke(Rel(a.Mod)) ?? 0)).ToList()))
-                yield return new(new(Severity.Warning, Text,
-                    [asm.Key, string.Join(", ", twice.Select(m => m.Name))]), twice.Select(m => m.Path).ToList());
+                yield return new(twice.FirstOrDefault(m => m.Locked) is { } kept
+                    ? new(Severity.Warning, TextKept, [asm.Key, string.Join(", ", twice.Select(Rel)), Rel(kept)])
+                    : new(Severity.Warning, Text, [asm.Key, string.Join(", ", twice.Select(Rel))]), twice.Select(m => m.Path).ToList());
     }
 }

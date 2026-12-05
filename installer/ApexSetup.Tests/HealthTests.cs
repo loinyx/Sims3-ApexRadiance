@@ -161,9 +161,14 @@ static class HealthTests
         var newBuild = Build("BaseModNew", "BaseMod", 1, "High");
         var otherBuild = Build("BaseModOther", "BaseMod", 7);
         var twice = new DuplicateAssembly().Check([baseMod, newBuild], null!, docs).ToList();
-        check(twice is [{ } dup] && dup.Finding.Args[0] == "BaseMod" && dup.Files.Count == 2 && !new DuplicateAssembly().Check([baseMod, newBuild with { Enabled = false }], null!, docs).Any()
+        check(twice is [{ } dup] && dup.Finding.Text == DuplicateAssembly.Text && dup.Finding.Args[0] == "BaseMod" && dup.Finding.Args[1] == @"Packages\BaseMod.package, Packages\High\BaseModNew.package"
+              && dup.Files.Count == 2 && !new DuplicateAssembly().Check([baseMod, newBuild with { Enabled = false }], null!, docs).Any()
               && new DuplicateAssembly().Check([baseMod, otherBuild], null!, docs).Count() == 1,
-            "mod checks: two builds of a script assembly at the same priority, or under two keys, are named with both files; one turned off is not");
+            "mod checks: two builds of a script assembly at the same priority, or under two keys, are named with both files, by their place in Mods; one turned off is not");
+        // the copy the launcher installed is the one kept, never one to turn off
+        var kept = new DuplicateAssembly().Check([baseMod, newBuild with { Locked = true }], null!, docs).ToList();
+        check(kept is [{ Finding: { Text: DuplicateAssembly.TextKept, Args: [_, _, @"Packages\High\BaseModNew.package"] } }] && DuplicateAssembly.Is(kept[0].Finding.Text),
+            "mod checks: of two builds, the launcher's copy is named as the one to keep");
         // under one key, the build in a folder of a strictly higher Resource.cfg priority overrides the other on purpose
         var cfgPath = Path.Combine(docs, "Mods", "Resource.cfg");
         File.WriteAllText(cfgPath, "Priority 500\nPackedFile Packages/*.package\nPriority 1200\nPackedFile Packages/High/*.package\n");
