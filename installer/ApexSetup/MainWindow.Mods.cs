@@ -563,6 +563,7 @@ public sealed partial class MainWindow
         if (key == NewTag) { DispatcherQueue.TryEnqueue(() => { SelectPlace(); Safe(NewTagAsync(null)); }); return; }
         if (key == _modPlace) return; // (the side pane filled again, folded or searched, picks the same place: "Show in Mods" and the selection stay)
         (_modPlace, _fOnly) = (key, null);
+        ClearModSearch();
         ModList.SelectedItems.Clear();
         ModGrid.SelectedItems.Clear();
         SaveViewPrefs();
@@ -578,7 +579,7 @@ public sealed partial class MainWindow
         void Add(string key, string label, string icon)
         {
             var i = new ToggleMenuFlyoutItem { Text = label, IsChecked = key == _modPlace, Icon = MenuIcon(icon) };
-            i.Click += (_, _) => { (_modPlace, _fOnly) = (key, null); SaveViewPrefs(); _folderSig = ""; FillMods(); };
+            i.Click += (_, _) => { (_modPlace, _fOnly) = (key, null); ClearModSearch(); SaveViewPrefs(); _folderSig = ""; FillMods(); };
             menu.Items.Add(i);
         }
         foreach (var (k, l, i) in new[] { (AllMods, T("All mods"), "layers"), (AsiMods, T("Game plugins (ASI)"), "plug"), (NewMods, T("New since last play"), "sparkles"), (DefaultMods, T("Default replacements"), "replace"), (LookMods, T("Needs a look"), "triangle-alert"),
@@ -976,6 +977,7 @@ public sealed partial class MainWindow
     Microsoft.UI.Dispatching.DispatcherQueueTimer? _searchTimer;
     void OnModSearch(object sender, TextChangedEventArgs e)
     {
+        if (_searchCleared && ModSearch.Text.Length == 0) { _searchCleared = false; return; } // (the place's own fill shows it)
         if (!_modsLoaded || _fillingMods) return;
         if (_searchTimer is null)
         {
@@ -986,6 +988,15 @@ public sealed partial class MainWindow
         }
         _searchTimer.Stop();
         _searchTimer.Start();
+    }
+
+    // another place opens unsearched, as a folder does in Explorer (the filters stay: they are chips the player sees)
+    bool _searchCleared;
+    void ClearModSearch()
+    {
+        if (ModSearch.Text.Length == 0) return;
+        _searchCleared = true;
+        ModSearch.Text = "";
     }
 
     // Backspace in an empty search takes away the last filter chip
