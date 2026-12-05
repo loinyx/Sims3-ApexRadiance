@@ -174,6 +174,12 @@ static class HealthTests
         File.WriteAllText(cfgPath, "Priority 500\nPackedFile Packages/*.package\nPriority 1200\nPackedFile Packages/High/*.package\n");
         check(!new DuplicateAssembly().Check([baseMod, newBuild], null!, docs).Any() && new DuplicateAssembly().Check([baseMod, otherBuild], null!, docs).Count() == 1,
             "mod checks: a build under the same key in a folder of a higher priority is an override, not a duplicate; under another key it is one");
+        // a file two PackedFile lines reach has the first line's priority, in the mod check as in the conflict scan
+        File.WriteAllText(cfgPath, "Priority 500\nPackedFile Packages/*.package\nPackedFile Packages/*/*.package\nPriority 1200\nPackedFile Packages/High/*.package\n");
+        var scanned = ModConflicts.Scan(new() { Roots = { Path.Combine(docs, "Mods") } }).Conflicts;
+        check(new DuplicateAssembly().Check([baseMod, newBuild], null!, docs).Count() == 1 && ModLibrary.PriorityOf(docs)!(@"Packages\High\BaseModNew.package") == 500
+              && scanned.Any(c => c.Kind == "assembly" && c.Parties.Contains("BaseModNew")),
+            $"mod checks: a file the cfg reaches twice has its first line's priority, so the mod check and the conflict scan agree ({string.Join(" / ", scanned.Select(c => c.Kind))})");
         File.Delete(cfgPath);
         // the game's own assemblies, as core mods carry them, are never a duplicate
         var core1 = Build("Core1", "Sims3GameplaySystems", 1);
