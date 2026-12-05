@@ -683,6 +683,50 @@ public sealed partial class MainWindow
         await ModsChange(() => { ModLibrary.DeleteFolder(Docs, dir); _modPlace = Path.GetDirectoryName(dir) is { Length: > 0 } up ? up : AllMods; }, T("Folder deleted"));
     }
 
+    // ---------- changes made outside the launcher ----------
+
+    // The Mods folder is watched; a change made while the launcher's window is not in front (in Explorer, a download) reads
+    // the list again once the player comes back to the Mods screen. The launcher's own changes read it themselves.
+    // shortcut: a change made while the window is in front (a download finishing behind it) waits for the next visit or change.
+    FileSystemWatcher? _modsWatch;
+    volatile bool _modsOutside, _windowFront = true;
+
+    void WatchMods()
+    {
+        var dir = _game is null ? null : Path.Combine(Docs, "Mods");
+        if (string.Equals(_modsWatch?.Path, dir, StringComparison.OrdinalIgnoreCase)) return;
+        _modsWatch?.Dispose();
+        _modsWatch = null;
+        if (dir is null || !Directory.Exists(dir)) return;
+        try
+        {
+            var w = new FileSystemWatcher(dir) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size };
+            void Seen() { if (!_windowFront) _modsOutside = true; }
+            w.Created += (_, _) => Seen();
+            w.Deleted += (_, _) => Seen();
+            w.Changed += (_, _) => Seen();
+            w.Renamed += (_, _) => Seen();
+            w.Error += (_, _) => _modsOutside = true; // (too many changes at once: read it all again)
+            w.EnableRaisingEvents = true;
+            _modsWatch = w;
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { App.Log(e); }
+    }
+
+    void OnWindowActivated(object sender, WindowActivatedEventArgs e)
+    {
+        _windowFront = e.WindowActivationState != WindowActivationState.Deactivated;
+        if (_windowFront && _step == ModsScreen) { WatchMods(); ModsOutsideCheck(); }
+    }
+
+    // (not while the list is read or the launcher applies changes: those read it again themselves when they end)
+    void ModsOutsideCheck()
+    {
+        if (!_modsOutside || !_modsLoaded || _modsLoading || _busy) return;
+        _modsOutside = false;
+        Safe(ModsAgain());
+    }
+
     // a change to the folders or files: done, said on the bar (with Undo when it can be undone), the list read again
     async Task ModsChange(Action work, string done, Action? undo = null)
     {

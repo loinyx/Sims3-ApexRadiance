@@ -45,6 +45,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         // (an error closed while a stopped profile switch waits brings back the way to finish it: it blocks every other change)
+        Activated += OnWindowActivated;
         ModsInfo.Closed += (bar, e) => { if (e.Reason == InfoBarCloseReason.CloseButton && bar.Severity == InfoBarSeverity.Error) OfferResume(ModProfiles.Pending()); };
         // a short window: the mod details' head (picture, name, tabs) scrolls with the rest, so the part that scrolls is not a
         // sliver; the footer with the actions stays
@@ -367,6 +368,7 @@ public sealed partial class MainWindow : Window
         if (step == GameSettingsScreen && _step != step) FreshGameSettings();
         if (step == HealthScreen && _step != step) (_healthPage, _healthNote) = ("", null); // (Health opens on its overview)
         _step = step;
+        if (step == ModsScreen) { WatchMods(); ModsOutsideCheck(); }
         SavesNote.IsOpen = false;
         (SavesBar.Visibility, _savesPage) = (Visibility.Collapsed, "");
         HideSide();
