@@ -10,7 +10,7 @@ Profiles keep which mods are on and switch between sets in one step.
 
 | | |
 |---|---|
-| Availability | Released in 4.1.0; columns, filters, details, adding files, profiles, mod page address, *Open in s3pe*: Released in 4.1.1; never a second loaded copy of a mod, store content already in `DCCache` left off, archives that keep their `Resource.cfg` tier, a stopped profile switch finished or undone, every moved file in the launcher log: Released in 4.3.5 |
+| Availability | Released in 4.1.0; columns, filters, details, adding files, profiles, mod page address, *Open in s3pe*: Released in 4.1.1; never a second loaded copy of a mod, store content already in `DCCache` left off, archives that keep their `Resource.cfg` tier, a stopped profile switch finished or undone, every moved file in the launcher log: Released in 4.3.5; a duplicate script warning only for builds that differ, the Tiny UI Fix check, the finding count first on a row: Released in 4.3.6 |
 | Default | Always available |
 | Menu | Mods |
 | Configuration | `mod-notes.json`, `mod-pictures\`, `mod-profiles.json`, `profile-switch.json`, `mods-view.txt`, `mods-at-play.txt` ([data files](data-and-files.md)) |
@@ -66,8 +66,23 @@ the wrong folder, a duplicate or a package from another game silently does nothi
 - **Loads twice.** A loose copy of a mod that a merge which is on already holds (the same bytes or an older version)
   is marked as loading twice, with *Turn off*, and written once to the launcher log.
 - **Mod checks** (`ModChecks.cs`, `IModCheck`): a script mod that references an assembly no installed package provides
-  (`MissingAssembly`), and one script assembly in two packages that load (`DuplicateAssembly`): the game loads only one
-  of them, so the mods built against the other can break or crash the game.
+  (`MissingAssembly`); one script assembly in two packages that load with different code (`DuplicateAssembly`): the
+  game uses only one of them, so an older build may win; and Tiny UI Fix made for an older build of a mod it patches
+  (`TinyUiFixStale`). The duplicate check follows the game, which keeps one script image per resource key, the one of
+  the highest `Resource.cfg` priority: byte-identical copies (one script inside several CC objects) are one copy, and a
+  build under the same key at a strictly higher priority than every other is an override on purpose (Tiny UI Fix's
+  patched copies), so neither is reported. Two builds under different keys, or at the same top priority, are. The
+  game's own assemblies, as core mods carry them, are left out. The warning names each file by its place in Mods; when
+  one copy is the launcher's own (turned off only in Components), it names that one as the copy to keep. Priority is
+  read as the load order reads it (`ModLibrary.PriorityOf`, the first `Resource.cfg` line that reaches the file), so
+  the check and the conflict scan agree. Tiny UI Fix keeps the MVID of the build it patched: a loaded copy it replaces
+  (the highest copy below it that is not another Tiny UI Fix package) with another MVID means the mod was updated
+  since, and one warning per Tiny UI Fix package names those mods and asks to run Tiny UI Fix again. A patched copy
+  that another copy outranks never loads and is skipped.
+- **Findings on a row.** A row shows its first finding; with more than one, the count (`+N`) comes first so a long
+  finding never hides it. Ignoring a duplicate script card in Health (the conflict scan's *assembly* or *duplicate*
+  card for those files) also clears the mark on the Mods screen; ignoring another card between the same mods does
+  not.
 - **Action log.** Each file a Mods action moves writes one line to the launcher log
   (`mods: on|off|moved|recycled <from> -> <to>`, paths relative to Documents): the row switch and a selection, Health's
   *Turn off* and its Undo, profile switches, moves to a folder, priority and load order moves, renames, folder moves and
@@ -184,6 +199,9 @@ None. The view (place, list or grid, sort, collapsed groups) is remembered in `m
   own launcher. Custom content inside one is added as mods.
 - Telling store content already installed by a Sims3Pack's `PackageId` in `dcc.ent`: the format is unknown; resource
   keys and bytes are compared instead ([history](../../history/launcher-mods.md)).
+- Reporting a duplicate script only when its copies are under different resource keys: an S3SA instance is the FNV
+  hash of a name the author picks, so two builds of one mod usually share the key and would never be reported
+  ([history](../../history/launcher-mods.md)).
 
 ## See also
 

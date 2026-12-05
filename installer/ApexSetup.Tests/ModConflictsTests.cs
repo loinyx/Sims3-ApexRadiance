@@ -133,6 +133,10 @@ static class ModConflictsTests
         var adapted = In("Adapted", ("Overrides/fix.package", Script(build, 8)), ("Packages/mod.package", Script(build, 0)));
         var other = In("AdaptedOld", ("Overrides/fix.package", Script(Guid.NewGuid(), 8)), ("Packages/mod.package", Script(build, 0)));
         var beside = In("AdaptedBeside", ("Packages/fix.package", Script(build, 8)), ("Packages/mod.package", Script(build, 0)));
+        // (another build under the same key in a folder that loads first overrides the other on purpose: no assembly conflict; one under another key is)
+        var otherKey = In("AdaptedOtherKey", ("Overrides/fix.package", Pkg((ModConflicts.TypeS3sa, 0, 10, ModConflicts.S3saWrap(Asm("Fixture", Guid.NewGuid(), []))))), ("Packages/mod.package", Script(build, 0)));
+        check(!other.Any(c => c.Kind == "assembly") && otherKey.Any(c => c.Kind == "assembly"),
+            $"mod conflicts: another script build under the same key in a folder that loads first is no assembly conflict, under another key it is ({string.Join(" / ", other.Concat(otherKey).Select(c => c.Kind))})");
         check(!adapted.Any(c => c.Kind is "decided" or "resource key") && other.Any(c => c.Kind == "decided") && beside.Any(c => c.Kind == "resource key"),
             $"mod conflicts: a script's adapted copy of the same build in a folder that loads first is no conflict, another build is ({string.Join(" / ", adapted.Concat(other).Concat(beside).Select(c => c.Kind))})");
         // two builds of one script inside one package (a merge of an old and a new copy): both load, a conflict

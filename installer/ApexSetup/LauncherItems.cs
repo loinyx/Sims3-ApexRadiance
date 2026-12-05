@@ -39,7 +39,8 @@ public sealed class ModRow : INotifyPropertyChanged
     public Brush TileBrush => App.Brush("ApexTileBrush");
     public static bool ShowPlace = true;
     public string Sub => NewVersions == 0 ? Line : (NewVersions == 1 ? T("1 new version") : T("{0} new versions", NewVersions)) + (Line.Length > 0 ? " · " + Line : "");
-    string Line => Findings.Count > 0 ? Findings[0]
+    // (the count first: a long finding is cut at the end)
+    string Line => Findings.Count > 0 ? (Findings.Count > 1 ? $"+{Findings.Count - 1} · " : "") + Findings[0]
         : DuplicateOf is { } d ? T("Same as {0}", d)
         : ModNotes.Get(File.Rel)?.Notes is { Length: > 0 } n ? n.Split('\n')[0]
         : string.Join(" · ", new[] { ShowPlace ? Place(File) : "", Inside > 0 ? T("{0} mods inside", Inside) : "" }.Where(x => x.Length > 0));

@@ -9,7 +9,7 @@ mod wins over or loses to. Copies that mean the same to the game are not reporte
 
 | | |
 |---|---|
-| Availability | Conflicts compared by what the game reads, *Give priority*, ignore per conflict: Released in 4.1.1; *Load order* page: Released in 4.1.2; the same mod installed twice as a conflict, a scan that opens each package once and skips unreadable files, load order and priority moves that never strand or double a mod: Released in 4.3.5 |
+| Availability | Conflicts compared by what the game reads, *Give priority*, ignore per conflict: Released in 4.1.1; *Load order* page: Released in 4.1.2; the same mod installed twice as a conflict, a scan that opens each package once and skips unreadable files, load order and priority moves that never strand or double a mod: Released in 4.3.5; identical and overriding script copies no longer a conflict: Released in 4.3.6 |
 | Default | Always available |
 | Menu | Mods > Tools > Load order; a mod's *Conflicts* tab; Health > Mods |
 | Configuration | `conflicts.json`, `hook-table.csv`, `settings.json` `IgnoredConflicts` ([data files](data-and-files.md)) |
@@ -57,7 +57,11 @@ scan that did not finish reads *Your mods were not checked* on the Mods page. A 
   two packages, tied to each copy's file so two copies with one name show their folders (*The same mod installed
   twice*; a script build twice must be fixed, resources twice are one to look at);
 - two core mods replacing one game assembly, or one assembly name in different builds (scripts are grouped by their
-  assembly name, as the game resolves them; two builds inside one package count too);
+  assembly name, as the game resolves them; two builds inside one package count too). Copies of one name in several
+  mods are a conflict only when they differ in what loads (`DuplicateAssembly.Differ`, the rule the mod check uses):
+  byte-identical images are one copy, and a build under the same S3SA key at a strictly higher `Resource.cfg` priority
+  than the others overrides them on purpose, since the game keeps one image per key (Tiny UI Fix's patched copies).
+  Both are listed as information only;
 - the same interaction registered by two mods;
 - two ASI plugins hooking the same address in the game's exe (from a hook table shipped with the launcher and refreshed
   from Sims 3 Modernization's repository, `ModConflictsHooks.cs`).
@@ -111,7 +115,8 @@ None. Ignored conflicts are kept in `settings.json` (`IgnoredConflicts`) and sho
 
 ## Rejected approaches
 
-None recorded.
+- A script assembly twice reported only under different resource keys: builds of one mod share their key
+  ([history](../../history/launcher-mods.md)).
 
 ## See also
 

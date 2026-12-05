@@ -254,6 +254,124 @@ try
     // 8. MonoPatcher in, then out; Smooth Patch's ASI next to S3SS is moved away
     await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
     Check(Scan.Run(g, docs).MonoPatcher && File.Exists(Path.Combine(Scan.Packages(docs), "MonoPatcher", "ld_MonoPatcher.package")), "MonoPatcher installed");
+    {
+        // the player's own copy of MonoPatcher's package elsewhere in Mods: a repair brings only the ASI and takes the launcher's copy away;
+        // another build is no copy of it, and removal keeps the player's
+        var mine = Path.Combine(Scan.Packages(docs), "Mine", "ld_MonoPatcher.package");
+        var ours = Path.Combine(Scan.Packages(docs), "MonoPatcher", "ld_MonoPatcher.package");
+        bool NoPackage() => Compat.Check(g, Scan.Run(g, docs), docs).Any(x => x.Text.StartsWith("MonoPatcher's package is not in the Mods folder"));
+        string? Recorded() => Manifest.Load(bin).Files.SingleOrDefault(f => f.Component == Components.MonoPatcher && f.Path.EndsWith(".package"))?.Path;
+        await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
+        Check(File.Exists(ours) && Recorded() == ours && !NoPackage(), "MonoPatcher: a repair keeps the launcher's own package, not taken for the player's");
+        static bool Refuses(Action a) { try { a(); return false; } catch (SetupException) { return true; } }
+        // the launcher's copy moved within Mods: adopted where it is, never placed twice, and still the launcher's (locked)
+        var mpMoved = Path.Combine(Scan.Packages(docs), "Essential", "ld_MonoPatcher.package");
+        Directory.CreateDirectory(Path.GetDirectoryName(mpMoved)!);
+        File.Move(ours, mpMoved);
+        await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
+        var row = Mods.List(g, docs, kinds: false).Single(x => x.Path == mpMoved);
+        Check(!File.Exists(ours) && Recorded() == mpMoved && row.Locked && !NoPackage(), "MonoPatcher: its package moved within Mods is adopted there, not placed again");
+        Check(Refuses(() => ModLibrary.Move(row, docs, "Packages")) && Refuses(() => Mods.SetEnabled(row, false, docs)), "MonoPatcher: the Mods screen can't move or turn off the adopted package");
+        await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, new FakeSource(payload) { MonoPatcherPackage = "mp 2" }, null, docs);
+        Check(!File.Exists(ours) && Read(mpMoved) == "mp 2" && Recorded() == mpMoved, "MonoPatcher: an update replaces the adopted package where it is");
+        // an older build of the launcher's mpMoved again: known by the hash recorded, updated where it is
+        var mpMoved2 = Path.Combine(Scan.Packages(docs), "Essential2", "ld_MonoPatcher.package");
+        Directory.Move(Path.GetDirectoryName(mpMoved)!, Path.GetDirectoryName(mpMoved2)!);
+        await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
+        Check(!File.Exists(ours) && Read(mpMoved2) == "mp" && Recorded() == mpMoved2, "MonoPatcher: an older build of its package moved within Mods is updated where it is");
+        Engine.Remove(g, Components.MonoPatcher, docs);
+        Check(!File.Exists(mpMoved2), "MonoPatcher: removing it deletes its package where it was moved");
+        Directory.Delete(Path.GetDirectoryName(mpMoved2)!, true);
+        // copies the game does not load never count: one outside Packages, one turned off by an older launcher
+        await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
+        var loose = Path.Combine(docs, "Mods", "Loose", "ld_MonoPatcher.package");
+        var oldOff = Path.Combine(docs, "Mods", Mods.DisabledName, "Packages", "ld_MonoPatcher.package");
+        foreach (var x in new[] { loose, oldOff }) { Directory.CreateDirectory(Path.GetDirectoryName(x)!); File.Copy(ours, x); }
+        await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
+        Check(File.Exists(ours) && Recorded() == ours, "MonoPatcher: a copy the game does not load is not the player's");
+        File.Delete(ours);
+        await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
+        Check(File.Exists(ours) && Recorded() == ours, "MonoPatcher: its package moved where the game does not load it is placed again");
+        Directory.Delete(Path.GetDirectoryName(loose)!, true);
+        Directory.Delete(Path.Combine(docs, "Mods", Mods.DisabledName), true);
+        Directory.CreateDirectory(Path.GetDirectoryName(mine)!);
+        File.WriteAllText(mine, "player's copy");
+        await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
+        Check(File.Exists(ours) && Read(mine) == "player's copy", "MonoPatcher: another build of its package in Mods leaves the launcher's in place");
+        File.Copy(ours, mine, true);
+        await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
+        Check(Scan.Run(g, docs).MonoPatcher && !File.Exists(ours) && !Manifest.Load(bin).Files.Any(f => f.Component == Components.MonoPatcher && f.Path.EndsWith(".package")) && File.Exists(mine) && !NoPackage(),
+              "MonoPatcher: with the player's own copy of its package in Mods, a repair brings only the ASI and takes the launcher's copy away");
+        File.Move(mine, mine + ".off");
+        Check(NoPackage(), "MonoPatcher: its ASI without its package is reported");
+        File.Move(mine + ".off", mine);
+        Engine.Remove(g, Components.MonoPatcher, docs);
+        Check(File.Exists(mine), "MonoPatcher: removing it keeps the player's own package");
+        Directory.Delete(Path.GetDirectoryName(mine)!, true);
+        await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
+        Check(File.Exists(ours), "MonoPatcher: without the player's own package, its package comes back");
+        var mp = new[] { Components.MonoPatcher };
+        var v2 = new FakeSource(payload) { MonoPatcherPackage = "mp 2" };
+        string In(string dir, string file = "ld_MonoPatcher.package") { Directory.CreateDirectory(Path.Combine(Scan.Packages(docs), dir)); return Path.Combine(Scan.Packages(docs), dir, file); }
+        void Drop(string dir) => Directory.Delete(Path.Combine(Scan.Packages(docs), dir), true);
+        void Edit(Action<Manifest> a) { var mf = Manifest.Load(bin); a(mf); mf.Save(); }
+        // a setup.json without hashes (4.3.5) and the launcher's copy moved, then placed again: the moved one stays as the player's and follows the next release
+        var ess = In("Essential");
+        File.Copy(ours, ess);
+        Edit(mf => mf.Files.ForEach(f => f.Sha256 = null));
+        await Engine.InstallAsync(g, mp, src, null, docs);
+        Check(!File.Exists(ours) && Recorded() is null && Read(ess) == "mp", "MonoPatcher: an unhashed record beside an identical copy elsewhere leaves that one copy");
+        await Engine.InstallAsync(g, mp, v2, null, docs);
+        Check(!File.Exists(ours) && Recorded() is null && Read(ess) == "mp 2", "MonoPatcher: the next release updates that copy where it is, never a second build");
+        Engine.Remove(g, Components.MonoPatcher, docs);
+        Check(Read(ess) == "mp 2", "MonoPatcher: removing it keeps that copy");
+        Drop("Essential");
+        // the launcher's older build moved and the player's copy of the new release elsewhere: the launcher's goes, the player's stays theirs
+        await Engine.InstallAsync(g, mp, src, null, docs);
+        var foo = In("Foo");
+        File.Move(ours, In("Essential"));
+        File.WriteAllText(foo, "mp 2");
+        await Engine.InstallAsync(g, mp, v2, null, docs);
+        Check(!File.Exists(ess) && !File.Exists(ours) && Recorded() is null && Read(foo) == "mp 2", "MonoPatcher: its older build moved beside the player's copy of the release goes, not the player's");
+        Engine.Remove(g, Components.MonoPatcher, docs);
+        Check(Read(foo) == "mp 2", "MonoPatcher: removing it keeps the player's copy of the release");
+        Drop("Foo");
+        Drop("Essential");
+        // moved and renamed on the way: still found by its record, and the next release updates it there
+        await Engine.InstallAsync(g, mp, src, null, docs);
+        var renamed = In("Essential", "ld_MonoPatcher (2).package");
+        File.Move(ours, renamed);
+        await Engine.InstallAsync(g, mp, src, null, docs);
+        await Engine.InstallAsync(g, mp, v2, null, docs);
+        Check(!File.Exists(ours) && Recorded() == renamed && Read(renamed) == "mp 2", "MonoPatcher: its package moved under another name is updated there, never placed again");
+        Engine.Remove(g, Components.MonoPatcher, docs);
+        Check(!File.Exists(renamed), "MonoPatcher: removing it deletes its renamed package");
+        // two records of the package (an older launcher run after this one): one record and one copy stay
+        await Engine.InstallAsync(g, mp, src, null, docs);
+        File.Copy(ours, ess);
+        Edit(mf => { mf.Files.Single(f => f.Path == ours).Path = ess; mf.Files.Add(new ManifestFile { Component = Components.MonoPatcher, Path = ours }); });
+        await Engine.InstallAsync(g, mp, src, null, docs);
+        Check(!File.Exists(ours) && Recorded() == ess && Read(ess) == "mp", "MonoPatcher: two records of its package end as one copy");
+        Engine.Remove(g, Components.MonoPatcher, docs);
+        Drop("Essential");
+        // the player's older file the launcher set aside is not put back beside the player's copy of the release
+        Directory.CreateDirectory(Path.GetDirectoryName(ours)!);
+        File.WriteAllText(ours, "player's old build");
+        await Engine.InstallAsync(g, mp, src, null, docs);
+        File.Copy(ours, foo = In("Foo"));
+        await Engine.InstallAsync(g, mp, src, null, docs);
+        Check(!File.Exists(ours) && Read(foo) == "mp", "MonoPatcher: an older build it set aside stays aside when the player keeps the release");
+        Engine.Remove(g, Components.MonoPatcher, docs);
+        Drop("Foo");
+        // a second copy in MonoPatcher's own folder is the launcher's (removal sweeps that folder), never the player's
+        await Engine.InstallAsync(g, mp, src, null, docs);
+        File.Copy(ours, In("MonoPatcher", "ld_MonoPatcher (2).package"));
+        await Engine.InstallAsync(g, mp, src, null, docs);
+        Check(File.Exists(ours) && Recorded() == ours, "MonoPatcher: a copy in its own folder is not the player's");
+        Engine.Remove(g, Components.MonoPatcher, docs);
+        await Engine.InstallAsync(g, mp, src, null, docs);
+        Check(File.Exists(ours) && Recorded() == ours, "MonoPatcher: back in its own folder");
+    }
     var rcfg = Path.Combine(docs, "Mods", "Resource.cfg");
     var rcfgOld = Read(rcfg);
     File.WriteAllText(rcfg, "Priority 500\r\nPackedFile Packages/*.package\r\n");
@@ -383,6 +501,24 @@ try
     Check(iniBaks.Length == 2 && iniBaks.Any(f => f.EndsWith("ts3native.ini.stable.bak")) && iniBaks.Any(f => f.EndsWith("ts3native.ini.experimental.bak")),
           "switching channels again keeps one copy per channel left, not one per switch");
     foreach (var f in iniBaks) File.Delete(f);
+    {
+        // ts3fixes.package moved within Mods is adopted there and removed there; the player's own copy is never taken
+        var fixes = Path.Combine(Scan.Packages(docs), "ts3fixes.package");
+        var movedFixes = Path.Combine(Scan.Packages(docs), "Fixes", "ts3fixes.package");
+        Directory.CreateDirectory(Path.GetDirectoryName(movedFixes)!);
+        File.Move(fixes, movedFixes);
+        await Engine.InstallAsync(g, new[] { Components.Modernization }, src, null, docs);
+        Check(!File.Exists(fixes) && Manifest.Load(bin).Files.Any(f => f.Path == movedFixes), "ts3fixes.package moved within Mods is adopted there, not placed again");
+        Engine.Remove(g, Components.Modernization, docs);
+        Check(!File.Exists(movedFixes) && !File.Exists(fixes), "removing Sims 3 Modernization deletes ts3fixes.package where it was moved");
+        File.WriteAllText(movedFixes, "pkg");
+        await Engine.InstallAsync(g, new[] { Components.Modernization }, src, null, docs);
+        Check(!File.Exists(fixes) && !Manifest.Load(bin).Files.Any(f => f.Path.EndsWith("ts3fixes.package")), "the player's own ts3fixes.package: none placed, not the launcher's");
+        Engine.Remove(g, Components.Modernization, docs);
+        Check(Read(movedFixes) == "pkg", "removing Sims 3 Modernization keeps the player's own ts3fixes.package");
+        Directory.Delete(Path.GetDirectoryName(movedFixes)!, true);
+        await Engine.InstallAsync(g, new[] { Components.Modernization }, src, null, docs);
+    }
     Engine.Remove(g, Components.Modernization, docs);
     Check(!File.Exists(B("ts3native.ini")), "ts3native.ini removed with Modernization");
 
@@ -1983,6 +2119,7 @@ sealed class FakeSource : ISource
     readonly string _dir;
     public FakeSource(string dir) { _dir = dir; Directory.CreateDirectory(dir); }
     public string ModVersion { get; init; } = "0.2.10";
+    public string MonoPatcherPackage { get; init; } = "mp";
     public bool ModernizationExperimental { get; init; }
 
     string Make(string rel, string text) { var p = Path.Combine(_dir, rel); Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllText(p, text); return p; }
@@ -2001,7 +2138,7 @@ sealed class FakeSource : ISource
             Components.MonoPatcher => new()
             {
                 (Make(@"mp\MonoPatcher.asi", "mp"), Path.Combine(b, "MonoPatcher.asi")),
-                (Make(@"mp\ld_MonoPatcher.package", "mp"), Path.Combine(Scan.Packages(docs), "MonoPatcher", "ld_MonoPatcher.package")),
+                (Make(@"mp\ld_MonoPatcher.package", MonoPatcherPackage), Path.Combine(Scan.Packages(docs), "MonoPatcher", "ld_MonoPatcher.package")),
             },
             Components.Modernization => new()
             {

@@ -11,7 +11,7 @@ without Apex Radiance gets the same steps as one card, the first install. It is 
 
 | | |
 |---|---|
-| Availability | Released in 3.1.1; `ApexRadianceSetup.exe` is a release asset. Setup's own update: Released in 3.1.4 (Setup 1.1.0). Modernization from the newest release with the game's build, a moved EA app game: Released in 3.1.5 (Setup 1.1.1). Installs from the manual-install zip (the release's two files): Released in 3.1.6 (Setup 1.1.2). DXVK and the bridge offered only when the graphics driver has the extensions DXVK needs, MonoPatcher no longer offered (offered again from 4.1.1): Released in 3.2.1 (Setup 1.1.3). The restart host as an experimental component, off by default: Released in 4.0.0 (Setup 1.1.5). The RTX Remix bridge as the default renderer of a first install: Released in 4.0.1 (Setup 1.1.7). NVIDIA Smooth Motion switch: Released in 4.0.3 (Setup 1.2.0). Sims 3 Modernization's experimental channel: Unreleased. The restart host on by default in a new install, no longer experimental: Released in 4.1.0. Apex Launcher 2.0: Released in 4.1.0. Apex Launcher 2.3: Released in 4.1.1 ([Apex Launcher](launcher/README.md)) |
+| Availability | Released in 3.1.1; `ApexRadianceSetup.exe` is a release asset. Setup's own update: Released in 3.1.4 (Setup 1.1.0). Modernization from the newest release with the game's build, a moved EA app game: Released in 3.1.5 (Setup 1.1.1). Installs from the manual-install zip (the release's two files): Released in 3.1.6 (Setup 1.1.2). DXVK and the bridge offered only when the graphics driver has the extensions DXVK needs, MonoPatcher no longer offered (offered again from 4.1.1): Released in 3.2.1 (Setup 1.1.3). The restart host as an experimental component, off by default: Released in 4.0.0 (Setup 1.1.5). The RTX Remix bridge as the default renderer of a first install: Released in 4.0.1 (Setup 1.1.7). NVIDIA Smooth Motion switch: Released in 4.0.3 (Setup 1.2.0). Sims 3 Modernization's experimental channel: Unreleased. The restart host on by default in a new install, no longer experimental: Released in 4.1.0. Apex Launcher 2.0: Released in 4.1.0. Apex Launcher 2.3: Released in 4.1.1 ([Apex Launcher](launcher/README.md)). MonoPatcher's and Sims 3 Modernization's packages never placed twice in Mods: Released in 4.3.6 |
 | Default | Optional, a separate download |
 | Menu | Apex Launcher > Components (*Repair or remove* from Settings); the first-install card |
 | Configuration | `Game\Bin\Apex Radiance backup\setup.json` (what is installed, the versions, Sims 3 Modernization's channel `ModernizationChannel`); restore points in `Game\Bin\Apex Radiance backup\restore`; the launcher's own files in `%LOCALAPPDATA%\Apex Launcher` ([data folders and files](launcher/data-and-files.md)) |
@@ -45,6 +45,16 @@ The launcher finds the game, compares what is installed with the player's choice
    latest release. Switching an installed component off removes it.
 4. **Backups.** Every file the launcher replaces is moved to `Game\Bin\Apex Radiance backup` with `.bak` appended, so no
    loader reads it. `setup.json` in that folder records what the launcher installed.
+   **Packages in Mods** (MonoPatcher's `ld_MonoPatcher.package`, Sims 3 Modernization's `ts3fixes.package`) are never
+   placed where the game would load them twice (`Engine.ModsCopy`): install, repair and update first look for the
+   package wherever `Resource.cfg` loads it (copies the game does not load, in the switched-off folder or kept by a
+   merge never count). The launcher's copy moved to another folder in Mods is found again, by the SHA-256 recorded when
+   it was placed or by the release's bytes; `setup.json` follows it (so the uninstall removes it there) and an older
+   build is updated where it is. A copy with the release's bytes the launcher did not place is the player's: the
+   launcher's own copy goes, the player's is used instead, never taken over and kept on uninstall, and later releases
+   update it where it is. Two records of the launcher's package end as one copy, and MonoPatcher's own folder never
+   counts as the player's copy. Another build of the player's is not a copy: the launcher's goes in, and Health's
+   duplicate script warning says which to keep. Without `Resource.cfg` the package goes to its usual place.
 5. **Compatibility fixes.** At the end of every install, or with *Fix settings* on the Components step, the launcher runs the checks of the game's
    Settings > Compatibility page before the game starts and fixes what it can (a second ASI loader or Apex copy, a
    wrong `client.targetProcess`, a missing `Resource.cfg`); the rest is reported with a link.

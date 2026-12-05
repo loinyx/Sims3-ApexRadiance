@@ -9,7 +9,7 @@ it. Nothing it keeps for itself goes into the game folder or into Documents.
 
 | | |
 |---|---|
-| Availability | `%LOCALAPPDATA%\Apex Launcher`: Released in 4.1.0 (Apex Radiance Setup 1.x used `%LOCALAPPDATA%\Apex Radiance Setup`); `profile-switch.json`, `mods-at-play.txt`, a cache copy per game, Documents bound to its Backups folder without its id file: Released in 4.3.5 |
+| Availability | `%LOCALAPPDATA%\Apex Launcher`: Released in 4.1.0 (Apex Radiance Setup 1.x used `%LOCALAPPDATA%\Apex Radiance Setup`); `profile-switch.json`, `mods-at-play.txt`, a cache copy per game, Documents bound to its Backups folder without its id file: Released in 4.3.5; `setup.json` `Sha256` and `PlayerCopies`: Released in 4.3.6 |
 | Default | Created at first start |
 | Menu | Settings > General > Logs (*Open log folder*) |
 | Configuration | `APEX_LAUNCHER_LOCALAPPDATA` points a test run at another folder |
@@ -58,7 +58,7 @@ player's when the administrator copy runs) or from `APEX_LAUNCHER_LOCALAPPDATA`.
 |---|---|
 | `%LOCALAPPDATA%\Programs\Apex Launcher\ApexLauncher.exe` | The installed launcher (or a chosen folder) |
 | `%TEMP%\.net\ApexLauncher\<hash>\` | The libraries .NET unpacks the one-file launcher into. .NET puts back a missing one when the launcher starts; while it is open the launcher holds every library of that folder open for reading (`RuntimeFiles`), because disk cleaners and Storage Sense deleted the ones not loaded yet from a launcher left open for days, and installing an update then missed `System.IO.Compression.ZipFile`. A missing launcher library during an install or update says "A part of Apex Launcher is missing ... Close the launcher and open it again", not the antivirus |
-| `Game\Bin\Apex Radiance backup\setup.json` | What the launcher installed in this game, the versions, the copy of `Options.ini`, the Sims 3 Modernization channel |
+| `Game\Bin\Apex Radiance backup\setup.json` | What the launcher installed in this game, the versions, the copy of `Options.ini`, the Sims 3 Modernization channel; for a package in Mods, its SHA-256 as placed (`Sha256`) and, by file name, the release's SHA-256 of a player's own copy used in place of the launcher's (`PlayerCopies`); both are left out when empty, so older files still load ([Components](../installer.md)) |
 | `Game\Bin\Apex Radiance backup\*.bak` | Files a component replaced |
 | `Game\Bin\Apex Radiance backup\restore\<time>\point.json` | Restore points, the newest 5 |
 | `Game\Bin\Apex Radiance backup\game settings\` | The `Game\Bin` game settings files before the first change |

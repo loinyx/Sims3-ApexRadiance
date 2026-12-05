@@ -36,7 +36,7 @@ public static class Health
         if (mods is not null) Add("mods", () => ModChecks.Run(mods, g, docs).Select(m => new Item(m.Finding, HealthArea.Mods, m.Files)));
         if (mods is not null && conflicts is not null) Add("conflicts", () => conflicts.Check(mods, g, docs).Select(m => new Item(m.Finding, HealthArea.Mods, m.Files) { Conflict = m.Files.Count > 0 }));
         // (a conflict scan that finished names an assembly in two mods itself, ignorable there: said once)
-        if (conflicts?.Last is not null) items.RemoveAll(i => !i.Conflict && i.Finding.Text == DuplicateAssembly.Text);
+        if (conflicts?.Last is not null) items.RemoveAll(i => !i.Conflict && DuplicateAssembly.Is(i.Finding.Text));
         Add("merges", () => ModMerge.Lost(docs).Select(x => new Item(new Finding(Severity.Warning,
             "Part of {1} is missing from the merge {0}. Split it to get every mod back.", [Path.GetFileNameWithoutExtension(x.Merged.Name), string.Join(", ", x.Mods.Take(4)) + (x.Mods.Count > 4 ? "…" : "")],
             () => ModMerge.Split(docs, x.Merged), Suggest: "Split"), HealthArea.Mods, [x.Merged.Path])));

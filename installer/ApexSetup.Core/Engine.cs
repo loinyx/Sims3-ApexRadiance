@@ -22,6 +22,9 @@ public sealed class ManifestFile
     public string Component { get; set; } = "";
     public string Path { get; set; } = "";
     public string? Backup { get; set; } // the file Setup moved aside, restored on removal
+    // a package's SHA-256 as placed: the launcher's copy found again after the player moved it in Mods (ModsCopy)
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Sha256 { get; set; }
 }
 
 // What Setup put where, kept in Game\Bin\Apex Radiance backup\setup.json next to the backups.
@@ -33,6 +36,9 @@ public sealed class Manifest
     // Sims 3 Modernization's channel the player chose: "experimental", or null for stable (left out of the file when null)
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ModernizationChannel { get; set; }
+    // a package of the player's in Mods with a launcher release's bytes, by file name: that release's SHA-256 (ModsCopy keeps it current)
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? PlayerCopies { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public string Bin { get; private set; } = "";
 
     public static string DirOf(string bin) => System.IO.Path.Combine(bin, "Apex Radiance backup");
@@ -519,6 +525,8 @@ public static class Engine
             p?.Report(new(0.5 + 0.48 * i / list.Count, "Copying {0}", c));
             try
             {
+                // (a package the game already loads from elsewhere in Mods is not placed a second time)
+                files = files.Select(f => (f.Src, Dest: ModsCopy(m, c, docs, f.Src, f.Dest))).Where(f => f.Dest is not null).Select(f => (f.Src, f.Dest!)).ToList();
                 if (c is Components.Bridge or Components.Dxvk && s.Layer is Layer.Native or Layer.Other && m.OptionsBackup is null && File.Exists(OptionsIni(docs)))
                 {
                     m.OptionsBackup = Path.Combine(Manifest.DirOf(g.Bin), "Options.ini.bak");
@@ -690,8 +698,9 @@ public static class Engine
             Fs.Move(to, backup);
         }
         // recorded before the copy: a copy that fails still leaves the backup linked to its file (setup.json is saved in a finally)
-        if (owned is null) m.Files.Add(new ManifestFile { Component = c, Path = to, Backup = backup });
+        if (owned is null) m.Files.Add(owned = new ManifestFile { Component = c, Path = to, Backup = backup });
         else owned.Component = c;
+        if (to.EndsWith(".package", StringComparison.OrdinalIgnoreCase)) owned.Sha256 = Verify.Sha256Of(from);
         Fs.CreateDir(Path.GetDirectoryName(to)!);
         Fs.Copy(from, to);
         Placed(to);
@@ -726,6 +735,62 @@ public static class Engine
     public const string ResourceCfg = "Priority 500\r\nPackedFile Packages/*.package\r\nPackedFile Packages/*/*.package\r\nPackedFile Packages/*/*/*.package\r\n";
 
     static bool Same(string a, string b) => string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+
+    // Where a component's file for Mods goes (dest), or null when it is not placed: a package the game loads twice only loads
+    // twice. The launcher's copy the player moved within Mods is found again (the build it placed by the hash recorded, or the
+    // release's bytes) and the record follows it, updated where it is. A copy with the release's bytes the launcher did not
+    // place, or beside the launcher's own, is the player's: the launcher's goes, theirs stays theirs and follows the launcher's
+    // releases where it is. Another build of the player's is no copy of it: the launcher's goes in, and Health says which to
+    // keep. Copies the game does not load never count.
+    static string? ModsCopy(Manifest m, string c, string docs, string src, string dest)
+    {
+        var mods = Path.Combine(docs, "Mods");
+        // (without a Resource.cfg the game loads none of them)
+        if (!Within(dest, mods) || !Directory.Exists(mods) || ModLibrary.LoadedBy(docs) is not { } loaded) return dest;
+        var name = Path.GetFileName(dest);
+        var stem = Path.GetFileNameWithoutExtension(name);
+        // (by name: "ld_MonoPatcher (2).package" too, never some other mod that happens to hold the same bytes)
+        bool Named(string p) => Path.GetFileName(p).StartsWith(stem, StringComparison.OrdinalIgnoreCase) && p.EndsWith(".package", StringComparison.OrdinalIgnoreCase);
+        var entries = m.Files.Where(f => f.Component == c && Within(f.Path, mods) && Named(f.Path)).ToList();
+        var entry = entries.FirstOrDefault(f => File.Exists(f.Path)) ?? entries.FirstOrDefault();
+        // (an older launcher run after a newer one can record the package twice: one record and one copy stay)
+        foreach (var f in entries.Where(f => f != entry)) { Fs.Delete(f.Path); m.Files.Remove(f); }
+        var off = Path.Combine(mods, Mods.DisabledName);
+        // (Remove sweeps MonoPatcher's own folder: what is in it is the launcher's, never the player's copy)
+        var own = c == Components.MonoPatcher ? Path.GetDirectoryName(dest)! : null;
+        var copies = new DirectoryInfo(mods).EnumerateFiles(stem + "*.package", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
+            .Where(f => !Same(f.FullName, dest) && !(entry is not null && Same(f.FullName, entry.Path)) && !Within(f.FullName, off)
+                        && !(own is not null && Same(f.DirectoryName!, own)) && !ModMerge.Keeps(docs, f.FullName) && loaded(Path.GetRelativePath(mods, f.FullName))).ToList();
+        bool Is(FileInfo f, string sha) { try { return Verify.Sha256Of(f.FullName).Equals(sha, StringComparison.OrdinalIgnoreCase); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } }
+        var (want, size) = (Verify.Sha256Of(src), new FileInfo(src).Length);
+        FileInfo? Find(string sha, long len = -1) => copies.FirstOrDefault(f => (len < 0 || f.Length == len) && Is(f, sha));
+        var same = Find(want, size);
+        if (entry is not null && !File.Exists(entry.Path))
+        {
+            var moved = (entry.Sha256 is { } was ? Find(was) : null) ?? same;
+            if (moved is null) { entry.Path = dest; return dest; }
+            entry.Path = moved.FullName;
+            if (moved.Length == size && Is(moved, want)) { entry.Sha256 = want; return null; }
+            // an older build of the launcher's is updated where it is, unless the player keeps the release's own copy too
+            if (same is null) return entry.Path;
+        }
+        if (same is null && m.PlayerCopies?.GetValueOrDefault(name) is { } kept && Find(kept) is { } theirs)
+        {
+            Fs.Copy(src, theirs.FullName);
+            same = theirs;
+        }
+        if (same is null) return entry?.Path ?? dest;
+        // (an older file of the player's the launcher set aside stays in the backup folder: back in Mods it would load beside theirs)
+        if (entry is not null)
+        {
+            Fs.Delete(entry.Path);
+            m.Files.Remove(entry);
+        }
+        // (one an earlier launcher left at its own place without a record)
+        if (File.Exists(dest) && Is(new FileInfo(dest), want)) Fs.Delete(dest);
+        (m.PlayerCopies ??= new())[name] = want;
+        return null;
+    }
 
     // ---------- the restart host's switch: [ui] restart_host in Apex's own settings ----------
 

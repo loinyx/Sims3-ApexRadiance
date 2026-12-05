@@ -55,3 +55,26 @@ result until a mod changed.
 first one, comments read after a folder, a put-back that goes on past a held mod, free names in load order. The
 conflict scan, measured on 1500 synthetic packages (1.6 GB), went from about 10 s to 1.2 to 1.9 s with an identical
 report by opening each package once and comparing shared keys in parallel. Released in 4.3.5.
+
+### 2026-12-05: false duplicate script warnings
+
+**Context:** with 4.3.5 the *same mod installed twice* warning fired on a real Mods folder for three cases where the
+game loads one build only: two byte-identical `ld_MonoPatcher.package` copies, one placed by the launcher after the
+player had moved its earlier copy to another folder; the `ResortTowerRug` script, identical inside four CC rugs; and
+Tiny UI Fix's patched NRaas assemblies at `Priority 1200`, which keep the MVID of the NRaas builds they patch.
+
+**Finding:** the game keeps one S3SA image per resource key, the one of the highest `Resource.cfg` priority; only
+different keys reach Mono, which keeps the first assembly of a name. Identical images under one key are therefore one
+copy, and a copy strictly above the others under that key is an intended override. The check and the conflict scan
+also read a file's priority differently (the highest line that reaches it against the first), so a file two lines
+reach could be an override for one and a duplicate for the other. The launcher placed its MonoPatcher package without
+looking elsewhere in Mods. Warning only when the copies' keys differ was rejected: an S3SA instance is the FNV hash of
+a name the mod's author picks, so two builds of one mod normally share it and a real older build would never be
+reported.
+
+**Outcome:** `DuplicateAssembly.Differ` drops identical images and a strictly higher override under one key, in the
+mod check and the conflict scan alike, with the first matching line for priority in both; the warning names files by
+place and the launcher's own copy as the one to keep. Launcher packages in Mods (MonoPatcher, `ts3fixes`) are looked
+for where the game loads them: the launcher's moved copy is adopted, a player's identical copy is used and never
+removed, and `setup.json` records each package's SHA-256. Since the patched copies keep the patched build's MVID, a
+loaded copy below Tiny UI Fix with another MVID now raises *run Tiny UI Fix again*. Released in 4.3.6.

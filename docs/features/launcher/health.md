@@ -60,7 +60,7 @@ or a PC without the WebView2 runtime, ends the send, keeps the zip and offers th
 
 | | |
 |---|---|
-| Availability | Released in 4.1.0; one page per check and ignored notices: Released in 4.1.1; Report a problem, Your reports and How reports work: Released in 4.3.0; the required description: Released in 4.3.4; [test kits](test-kits.md): Released in 4.3.0; the mods inventory and launcher move logs in Send logs, the same mod installed twice: Released in 4.3.5 |
+| Availability | Released in 4.1.0; one page per check and ignored notices: Released in 4.1.1; Report a problem, Your reports and How reports work: Released in 4.3.0; the required description: Released in 4.3.4; [test kits](test-kits.md): Released in 4.3.0; the mods inventory and launcher move logs in Send logs, the same mod installed twice: Released in 4.3.5; duplicate script warnings only for builds that differ, Tiny UI Fix out of date, MonoPatcher's package missing: Released in 4.3.6 |
 | Default | Checked at start and before Play; safe fixes offered before Play (*Apply safe fixes without asking*, off) |
 | Menu | Health (a badge on the sidebar entry when something needs a look); the health card on [Home](home-and-play.md) |
 | Configuration | `settings.json` `IgnoredFindings`, `IgnoredConflicts`, `FixWithoutAsking`, `RelayUrl`; `sessions.json` |
@@ -75,9 +75,12 @@ driver reset. The game reports none of it; its crash logs name addresses, not mo
 ## How Apex Radiance solves it
 
 1. **Gather** (`Health.Gather`). Each analyser runs on its own, and one that fails is logged without stopping the
-   others: installed files (`Verify.Files`), compatibility checks (`Compat.Check`), mod checks, conflicts
+   others: installed files (`Verify.Files`), compatibility checks (`Compat.Check`, among them MonoPatcher installed
+   without an `ld_MonoPatcher` package in Mods, as after the player turns their own copy off), mod checks, conflicts
    ([Load order and conflicts](load-order-and-conflicts.md)), among them *The same mod installed twice* (one script
-   assembly in two mods is said once when the conflict scan ran), lost or orphaned merges, saves
+   assembly in two mods with different code is said once when the conflict scan ran, and only when its copies differ
+   in what loads, see [Mods](mods.md#the-list)) and Tiny UI Fix made for an older build of a mod it patches, lost or
+   orphaned merges, saves
    ([Saves and backups](saves-and-backups.md#saves)), places (Documents in OneDrive, under 5 GB free on a drive, the game
    on a network or removable drive), caches, sessions and script errors. Before Play only installed files and
    compatibility are checked. A check that fails keeps the last findings instead of reading as passed.
@@ -119,6 +122,7 @@ driver reset. The game reports none of it; its crash logs name addresses, not mo
 - Health's Graphics tile reads the renderer from the scan of `Game\Bin`; its Game settings tile reads `Options.ini` and
   `Resource.cfg`.
 - The health card on [Home](home-and-play.md) shows the same state and the first finding.
+- Ignoring a duplicate script card on Health's Mods page also clears that mod's mark on the [Mods](mods.md#the-list) screen.
 
 ## Limitations
 

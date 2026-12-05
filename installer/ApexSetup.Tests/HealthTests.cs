@@ -143,13 +143,82 @@ static class HealthTests
         var two = new ModFile(twoPath, @"Mods\Packages\TwoAsm.package", new FileInfo(twoPath).Length, ModKind.Script, true, false);
         var twoLost = new MissingAssembly().Check([two], null!, docs).ToList();
         check(twoLost.Count == 1 && twoLost[0].Finding.Args[1] == "BaseMod, OtherBase", "mod checks: a package with several assemblies is named once, with everything it misses");
-        // one script assembly in two packages that are on: both named; one turned off is not
+        // one script assembly in two packages that are on: the same bytes are one copy, under the same key or another
         var again = Script("BaseModCopy", []);
         File.WriteAllBytes(again.Path, File.ReadAllBytes(baseMod.Path));
-        var twice = new DuplicateAssembly().Check([baseMod, again, addon], null!, docs).ToList();
-        check(twice is [{ } dup] && dup.Finding.Args[0] == "BaseMod" && dup.Files.Count == 2 && !new DuplicateAssembly().Check([baseMod, again with { Enabled = false }], null!, docs).Any()
-              && ModChecks.All.Any(c => c is DuplicateAssembly),
-            "mod checks: a script assembly in two mods that are on is named with both files");
+        ModFile Build(string file, string asm, ulong key, string sub = "", byte[]? s3sa = null)
+        {
+            var p = Path.Combine(docs, @"Mods\Packages", sub, file + ".package");
+            Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+            File.WriteAllBytes(p, ModConflicts.WritePackage([(ModConflicts.TypeS3sa, 0u, key, s3sa ?? ModConflicts.S3saWrap(ModConflictsTests.Asm(asm, Guid.NewGuid(), [])))]));
+            return new(p, Path.GetRelativePath(docs, p), new FileInfo(p).Length, ModKind.Script, true, false);
+        }
+        var basePkg = ModConflicts.Package.Open(File.ReadAllBytes(baseMod.Path));
+        var otherKey = Build("BaseModOtherKey", "BaseMod", 2, s3sa: basePkg.Read(basePkg.Entries[0]));
+        check(!new DuplicateAssembly().Check([baseMod, again, addon], null!, docs).Any() && !new DuplicateAssembly().Check([baseMod, otherKey], null!, docs).Any() && ModChecks.All.Any(c => c is DuplicateAssembly),
+            "mod checks: identical copies of a script assembly, under one key or two, are no duplicate");
+        // two builds at the same priority, or under two keys: named with both files; one turned off is not
+        var newBuild = Build("BaseModNew", "BaseMod", 1, "High");
+        var otherBuild = Build("BaseModOther", "BaseMod", 7);
+        var twice = new DuplicateAssembly().Check([baseMod, newBuild], null!, docs).ToList();
+        check(twice is [{ } dup] && dup.Finding.Text == DuplicateAssembly.Text && dup.Finding.Args[0] == "BaseMod" && dup.Finding.Args[1] == @"Packages\BaseMod.package, Packages\High\BaseModNew.package"
+              && dup.Files.Count == 2 && !new DuplicateAssembly().Check([baseMod, newBuild with { Enabled = false }], null!, docs).Any()
+              && new DuplicateAssembly().Check([baseMod, otherBuild], null!, docs).Count() == 1,
+            "mod checks: two builds of a script assembly at the same priority, or under two keys, are named with both files, by their place in Mods; one turned off is not");
+        // the copy the launcher installed is the one kept, never one to turn off
+        var kept = new DuplicateAssembly().Check([baseMod, newBuild with { Locked = true }], null!, docs).ToList();
+        check(kept is [{ Finding: { Text: DuplicateAssembly.TextKept, Args: [_, _, @"Packages\High\BaseModNew.package"] } }] && DuplicateAssembly.Is(kept[0].Finding.Text),
+            "mod checks: of two builds, the launcher's copy is named as the one to keep");
+        // under one key, the build in a folder of a strictly higher Resource.cfg priority overrides the other on purpose
+        var cfgPath = Path.Combine(docs, "Mods", "Resource.cfg");
+        File.WriteAllText(cfgPath, "Priority 500\nPackedFile Packages/*.package\nPriority 1200\nPackedFile Packages/High/*.package\n");
+        check(!new DuplicateAssembly().Check([baseMod, newBuild], null!, docs).Any() && new DuplicateAssembly().Check([baseMod, otherBuild], null!, docs).Count() == 1,
+            "mod checks: a build under the same key in a folder of a higher priority is an override, not a duplicate; under another key it is one");
+        // a file two PackedFile lines reach has the first line's priority, in the mod check as in the conflict scan
+        File.WriteAllText(cfgPath, "Priority 500\nPackedFile Packages/*.package\nPackedFile Packages/*/*.package\nPriority 1200\nPackedFile Packages/High/*.package\n");
+        var scanned = ModConflicts.Scan(new() { Roots = { Path.Combine(docs, "Mods") } }).Conflicts;
+        check(new DuplicateAssembly().Check([baseMod, newBuild], null!, docs).Count() == 1 && ModLibrary.PriorityOf(docs)!(@"Packages\High\BaseModNew.package") == 500
+              && scanned.Any(c => c.Kind == "assembly" && c.Parties.Contains("BaseModNew")),
+            $"mod checks: a file the cfg reaches twice has its first line's priority, so the mod check and the conflict scan agree ({string.Join(" / ", scanned.Select(c => c.Kind))})");
+        File.Delete(cfgPath);
+        // the game's own assemblies, as core mods carry them, are never a duplicate
+        var core1 = Build("Core1", "Sims3GameplaySystems", 1);
+        var core2 = Build("Core2", "Sims3GameplaySystems", 2);
+        check(!new DuplicateAssembly().Check([core1, core2], null!, docs).Any(), "mod checks: two builds of a game assembly are no duplicate");
+        // Tiny UI Fix's patched copy keeps the MVID of the build it patched: the mod updated since (another MVID) is named
+        File.WriteAllText(cfgPath, "Priority 500\nPackedFile Packages/*.package\nPriority 1200\nPackedFile Packages/TinyUIFix/*.package\n");
+        var (patchedMvid, tinyDir) = (Guid.NewGuid(), Path.Combine(docs, @"Mods\Packages\TinyUIFix"));
+        Directory.CreateDirectory(tinyDir);
+        ModFile Pkg(string path, params (string Asm, ulong Key, Guid Mvid, bool Patched)[] asms)
+        {
+            File.WriteAllBytes(path, ModConflicts.WritePackage(asms.Select(a => (ModConflicts.TypeS3sa, 0u, a.Key,
+                ModConflicts.S3saWrap(ModConflictsTests.Asm(a.Asm, a.Mvid, [], events: a.Patched ? [("Patched", 1)] : null)))).ToList()));
+            return new(path, Path.GetRelativePath(docs, path), new FileInfo(path).Length, ModKind.Script, true, false);
+        }
+        var tiny = Pkg(Path.Combine(tinyDir, "tiny-ui-fix.package"), ("TinyUIFixForTS3", 1, Guid.NewGuid(), false), ("NRaasMC", 5, patchedMvid, true));
+        var samePatched = Pkg(Path.Combine(docs, @"Mods\Packages\NRaas.package"), ("NRaasMC", 5, patchedMvid, false));
+        var noStale = new TinyUiFixStale().Check([tiny, samePatched], null!, docs).ToList();
+        var updated = Pkg(samePatched.Path, ("NRaasMC", 5, Guid.NewGuid(), false));
+        var stale = new TinyUiFixStale().Check([tiny, updated], null!, docs).ToList();
+        check(noStale.Count == 0 && stale is [{ Finding: { Text: TinyUiFixStale.Text, Severity: Severity.Warning, Args: ["NRaasMC"] } } st] && st.Files.SequenceEqual([tiny.Path, updated.Path])
+              && ModChecks.All.Any(c => c is TinyUiFixStale) && !new DuplicateAssembly().Check([tiny, updated], null!, docs).Any(),
+            "mod checks: Tiny UI Fix made for an older build of a mod it overrides is named with both files; for the same build it is not");
+        var other = Pkg(Path.Combine(tinyDir, "override.package"), ("NRaasMC", 5, Guid.NewGuid(), true));
+        check(!new TinyUiFixStale().Check([other, updated], null!, docs).Any(), "mod checks: another mod's override with another MVID is no stale Tiny UI Fix");
+        // only the copy the game would load without Tiny UI Fix counts: not an old loose copy below it, nor an older Tiny UI Fix package
+        File.WriteAllText(cfgPath, "Priority 300\nPackedFile Packages/Old/*.package\nPriority 500\nPackedFile Packages/*.package\nPriority 1200\nPackedFile Packages/TinyUIFix/*.package\n");
+        var oldDir = Path.Combine(docs, @"Mods\Packages\Old");
+        Directory.CreateDirectory(oldDir);
+        var oldLoose = Pkg(Path.Combine(oldDir, "NRaasOld.package"), ("NRaasMC", 5, Guid.NewGuid(), false));
+        var oldTiny = Pkg(Path.Combine(oldDir, "tiny-ui-fix old.package"), ("TinyUIFixForTS3", 1, Guid.NewGuid(), false), ("NRaasMC", 5, Guid.NewGuid(), true));
+        var current = Pkg(updated.Path, ("NRaasMC", 5, patchedMvid, false));
+        check(!new TinyUiFixStale().Check([tiny, current, oldLoose, oldTiny], null!, docs).Any(),
+            "mod checks: an old loose copy below the mod Tiny UI Fix matches, or an older Tiny UI Fix package, is no stale Tiny UI Fix");
+        Directory.Delete(oldDir, true);
+        Directory.Delete(tinyDir, true);
+        File.Delete(updated.Path);
+        File.Delete(cfgPath);
+        foreach (var f in new[] { otherKey, newBuild, otherBuild, core1, core2 }) File.Delete(f.Path);
         File.Delete(again.Path);
         File.Delete(twoPath);
         File.Delete(addon.Path);
@@ -449,12 +518,16 @@ static class HealthTests
         check(flaky.Scans == flakyScans + 1, "conflicts: a scan that failed on a held file runs again at the next check");
         File.Delete(Path.Combine(packages, "flaky.package"));
 
-        // one script build in two mods: Health says it once, as the conflict scan's finding
+        // one script build in two mods: no finding in Health, from either check
         var dupAsm = ModConflicts.S3saWrap(ModConflictsTests.Asm("DupAsm", Guid.NewGuid(), []));
         File.WriteAllBytes(Path.Combine(packages, "dupA.package"), ModConflicts.WritePackage([(ModConflicts.TypeS3sa, 0u, 1ul, dupAsm)]));
         File.WriteAllBytes(Path.Combine(packages, "dupB.package"), ModConflicts.WritePackage([(ModConflicts.TypeS3sa, 0u, 2ul, dupAsm)]));
+        var oneBuild = Health.Gather(g, Scan.Run(g, docs), docs, null, Mods(), new ConflictCheck { Offline = true }).Where(i => i.Files.Any(p => p.EndsWith("dupA.package"))).ToList();
+        check(oneBuild.Count == 0, $"health: one script build in two mods is no finding ({oneBuild.Count})");
+        // two builds of one script assembly in two mods: Health says it once, as the conflict scan's finding
+        File.WriteAllBytes(Path.Combine(packages, "dupB.package"), ModConflicts.WritePackage([(ModConflicts.TypeS3sa, 0u, 2ul, ModConflicts.S3saWrap(ModConflictsTests.Asm("DupAsm", Guid.NewGuid(), [])))]));
         var said = Health.Gather(g, Scan.Run(g, docs), docs, null, Mods(), new ConflictCheck { Offline = true }).Where(i => i.Files.Any(p => p.EndsWith("dupA.package"))).ToList();
-        check(said is [{ Conflict: true }], $"health: a script assembly in two mods is said once ({said.Count})");
+        check(said is [{ Conflict: true }], $"health: two builds of a script assembly in two mods are said once ({said.Count})");
         File.Delete(Path.Combine(packages, "dupA.package"));
         File.Delete(Path.Combine(packages, "dupB.package"));
 

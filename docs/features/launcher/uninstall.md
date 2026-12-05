@@ -27,7 +27,7 @@ folder and mods switched off in a folder the game does not read. One that delete
    *Installed apps*, the uninstall stops when another launcher window of this Windows session stays open.
 2. **Each game** (`Uninstall.FromGame`), through the [administrator copy](elevation.md) when needed: the game settings
    files are put back (`GameSettings.RestoreBin`), every component is removed and its replaced files restored
-   (`Engine.RemoveAll`), frame generation the launcher turned on is turned off, and files of the player's that a fix set
+   (`Engine.RemoveAll`; a component package the player moved in Mods is removed where it is now, and a player's own copy used in its place stays, see [Components](../installer.md)), frame generation the launcher turned on is turned off, and files of the player's that a fix set
    aside in the backup folder go to the Recycle Bin. The backup folder is deleted unless `setup.json` still lists files.
 3. **Documents** (`Uninstall.FromDocuments`), as the player: saves kept out of the game go back in Saves (under a free
    name when another save has theirs; one that can't move is listed and the launcher stays), mods turned off by the

@@ -87,7 +87,10 @@ public sealed partial class MainWindow
             });
             _mods = mods;
             _modFindings = new(StringComparer.OrdinalIgnoreCase);
-            foreach (var f in found.Where(f => !IsIgnored(new(f.Finding, HealthArea.Mods, f.Files))))
+            // (a duplicate script mod the player ignored as the conflict scan's card in Health is ignored here too)
+            bool Ignored(ModFinding f) => IsIgnored(new(f.Finding, HealthArea.Mods, f.Files))
+                || DuplicateAssembly.Is(f.Finding.Text) && ConflictsNow(ignored: true).Any(c => c.Id.Split('|')[0] is "assembly" or "duplicate" && f.Files.Count(x => c.Files.Contains(x, StringComparer.OrdinalIgnoreCase)) >= 2);
+            foreach (var f in found.Where(f => !Ignored(f)))
                 foreach (var file in f.Files)
                     (_modFindings.TryGetValue(file, out var l) ? l : _modFindings[file] = []).Add(T(f.Finding.Text, f.Finding.Args));
             _modLooks = _modFindings.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);

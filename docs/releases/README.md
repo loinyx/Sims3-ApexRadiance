@@ -5,6 +5,7 @@ One page per published version of Apex Radiance (`ApexRadiance.asi`, repository
 GitHub release text in a common layout. Unreleased work is described in the feature pages with the status
 "In development"; it gets a page here only when it is published.
 
+- [4.3.6](4.3.6.md): Apex Launcher 2.5.5 warns about a script mod installed twice only for a real conflict, never installs MonoPatcher's or Sims 3 Modernization's package a second time, and tells when Tiny UI Fix needs to run again.
 - [4.3.5](4.3.5.md): crash reports name the script methods running when the game crashed, Send report lists the player's mods with the ones installed twice first, and Apex Launcher 2.5.4 never loads a mod twice and keeps saves and their backups safe in every case an audit found.
 - [4.3.4](4.3.4.md): Shaders run `.fx` effects as ReShade 6.8.0 does on Direct3D 9, checked against ReShade over the 45 packs of its list; Apex Launcher 2.5.3 asks for a report description.
 - [4.3.3](4.3.3.md): Shaders run the whole preset at the end of the frame as ReShade does when the interface is shaded, and the look stays on through Edit Town.
