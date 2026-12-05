@@ -38,6 +38,7 @@ static class KitsTests
                 .SequenceEqual([(Releases.Modernization, 812), (Releases.Apex, 5), (Releases.Apex, 812)]),
             "kits: issues of either kits' repo are the player's reports, the same number in two repos stays two reports, other repos are left out");
         check(Kits.Keys.Length > 0 && Kits.Keys.All(k => Convert.FromBase64String(k).Length == 32), "kits: the built-in keys are 32-byte Ed25519 keys");
+        check(Kits.KeysOf(Releases.Apex).SequenceEqual(Kits.Keys) && !Kits.KeysOf(Releases.Modernization).Any(), "kits: Apex Radiance's key signs only its own repo's kits");
         check(Kits.EditionId(new Game("r", "b", "TS3W.exe", Edition.Steam, "1.67.2")) == "steam-1.67" && Kits.EditionId(new Game("r", "b", "TS3W.exe", Edition.EA, "1.69.47")) == "ea-1.69", "kits: edition ids");
 
         Install(check);

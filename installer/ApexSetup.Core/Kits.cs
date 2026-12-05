@@ -91,6 +91,8 @@ public static partial class Kits
     // The developers' public keys (Ed25519, 32 bytes, base64). A new key ships in a launcher release before the old one goes.
     // Apex Radiance's (secret KIT_SIGNING_KEY of loinyx/Sims3-ApexRadiance, environment kits); Sims 3 Modernization's joins once it exists.
     public static readonly string[] Keys = ["otwJJjWaVv4vVqQQJ4DvBtkXhBVXQMzS6DavyE3/eog="];
+    // Each repo's own keys: a kit signed for one repo's issue numbers is never taken for the other's (the numbers collide).
+    public static IEnumerable<string> KeysOf(string repo) => repo == Releases.Apex ? Keys : [];
 
     public static string Root => Path.Combine(Paths.Data, "kits");
     static string StateFile => Path.Combine(Root, "active.json");
@@ -198,7 +200,7 @@ public static partial class Kits
         try
         {
             var bytes = await File.ReadAllBytesAsync(Path.Combine(dir, "manifest.json"), ct);
-            if (!Signed(bytes, await File.ReadAllTextAsync(Path.Combine(dir, "manifest.json.sig"), ct))) throw new KitException("This test fix is not signed by the developers.");
+            if (!Signed(bytes, await File.ReadAllTextAsync(Path.Combine(dir, "manifest.json.sig"), ct), KeysOf(k.Repo))) throw new KitException("This test fix is not signed by the developers.");
             var m = KitManifest.Parse(bytes);
             if (m.KitId != k.Tag || m.Report != k.Report) throw new KitException("This test fix is not signed by the developers.");
             return m;
@@ -298,6 +300,7 @@ public static partial class Kits
     public static KitState Install(string repo, string dir, Game g, State s, string docs, DateTime now, IEnumerable<string>? keys = null)
     {
         if (Games.IsRunning()) throw new KitException("Close the game first");
+        keys ??= KeysOf(repo);
         Open(dir, keys);
         var bytes = File.ReadAllBytes(Path.Combine(dir, "manifest.json"));
         var sig = File.ReadAllText(Path.Combine(dir, "manifest.json.sig"));

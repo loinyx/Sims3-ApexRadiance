@@ -154,7 +154,7 @@ content leaves the PC.
 
 An Ed25519 key pair per repo. The private key (the 32-byte seed, base64) lives only as the GitHub Actions secret
 `KIT_SIGNING_KEY` of the `kits` environment, which needs a maintainer's approval to run; the job that builds the
-pushed code never sees it. The public keys are a list in `Kits.Keys` (Apex Radiance's since launcher 2.5.7); a new key
+pushed code never sees it. The public keys are a list per repo (`Kits.KeysOf`; Apex Radiance's in `Kits.Keys` since launcher 2.5.7), so a kit signed for one repo is refused in the other; a new key
 ships in a launcher release before the old one is dropped. The launcher verifies with its own RFC 8032 implementation (no extra library), checked against the RFC's test
 vectors.
 
