@@ -216,6 +216,7 @@ public static partial class Strings
         ["Update the launcher"] = "ランチャーを更新",
         // restart host (experimental)
         ["Experimental"] = "試験的",
+        ["No experimental build for this version of the game yet."] = "このバージョンのゲーム用の実験版はまだありません。",
         ["Start the game once with Apex Radiance, then turn on TS3Wrap here."] = "Apex Radiance でゲームを一度起動してから、ここでゲームの再起動をオンにしてください。",
         ["Your NVIDIA card adds an extra frame between every two the game draws, so motion looks about twice as smooth. Needs an RTX 40 or 50 series card. Works best with the frame limit at 60 to 90 fps."] = "NVIDIA カードが、ゲームが描く 2 枚のフレームの間に 1 枚追加するので、動きが約 2 倍なめらかに見えます。RTX 40 または 50 シリーズのカードが必要です。フレームレート制限を 60〜90 fps にすると最もよく動きます。",
         ["While it is on, recording with the NVIDIA app freezes the game. To record, use OBS or Apex's recorder."] = "オンの間は、NVIDIA アプリで録画するとゲームが固まります。録画には OBS か Apex のレコーダーを使ってください。",

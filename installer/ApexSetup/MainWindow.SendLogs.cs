@@ -150,7 +150,7 @@ public sealed partial class MainWindow
             HealthBadgeNow();
         }
         // (a finished report whose kit is still in the game keeps its card: the kit is taken out there)
-        bool Open(SentReport r) => !SentReports.Finished.Contains(r.State) || _kit is { } k && k.Report == ReportNumber(r);
+        bool Open(SentReport r) => !SentReports.Finished.Contains(r.State) || _kit is { } k && (k.Repo, k.Report) == ReportKey(r);
         var open = all.Where(Open).ToList();
         var done = all.Where(r => !Open(r)).ToList();
         if (open.Count > 0)

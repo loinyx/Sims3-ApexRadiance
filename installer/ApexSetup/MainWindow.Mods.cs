@@ -563,6 +563,7 @@ public sealed partial class MainWindow
         if (key == NewTag) { DispatcherQueue.TryEnqueue(() => { SelectPlace(); Safe(NewTagAsync(null)); }); return; }
         if (key == _modPlace) return; // (the side pane filled again, folded or searched, picks the same place: "Show in Mods" and the selection stay)
         (_modPlace, _fOnly) = (key, null);
+        ClearModSearch();
         ModList.SelectedItems.Clear();
         ModGrid.SelectedItems.Clear();
         SaveViewPrefs();
@@ -578,7 +579,7 @@ public sealed partial class MainWindow
         void Add(string key, string label, string icon)
         {
             var i = new ToggleMenuFlyoutItem { Text = label, IsChecked = key == _modPlace, Icon = MenuIcon(icon) };
-            i.Click += (_, _) => { (_modPlace, _fOnly) = (key, null); SaveViewPrefs(); _folderSig = ""; FillMods(); };
+            i.Click += (_, _) => { (_modPlace, _fOnly) = (key, null); ClearModSearch(); SaveViewPrefs(); _folderSig = ""; FillMods(); };
             menu.Items.Add(i);
         }
         foreach (var (k, l, i) in new[] { (AllMods, T("All mods"), "layers"), (AsiMods, T("Game plugins (ASI)"), "plug"), (NewMods, T("New since last play"), "sparkles"), (DefaultMods, T("Default replacements"), "replace"), (LookMods, T("Needs a look"), "triangle-alert"),
@@ -681,6 +682,102 @@ public sealed partial class MainWindow
     {
         if (!await Confirm(T("Delete this folder?"), T("{0} is deleted. Only empty folders can be deleted, so no mod is lost.", Path.GetFileName(dir)), T("Delete"), danger: true)) return;
         await ModsChange(() => { ModLibrary.DeleteFolder(Docs, dir); _modPlace = Path.GetDirectoryName(dir) is { Length: > 0 } up ? up : AllMods; }, T("Folder deleted"));
+    }
+
+    // ---------- changes made outside the launcher ----------
+
+    // The game's Documents folder is watched, and the Gallery's folders kept elsewhere. A change made while the launcher's
+    // window is not in front (in Explorer, a download, the game saving or taking a picture) shows on its screen a moment
+    // later, or when that screen is opened. The launcher's own changes show themselves.
+    // shortcut: a change made while the window is in front (a download finishing behind it) waits for the next visit or change.
+    readonly List<FileSystemWatcher> _docsWatch = [];
+    string _docsWatched = "";
+    List<string> _galDirs = [];
+    readonly HashSet<int> _outside = []; // (the screens a change touched; lock: the watchers' threads)
+    volatile bool _windowFront = true;
+    DispatcherTimer? _outsideSettle;
+
+    void WatchDocs()
+    {
+        var docs = _game is null ? "" : Docs;
+        List<string> gal = [], dirs = [];
+        try
+        {
+            gal = docs.Length == 0 ? [] : Gallery.PictureFolders(docs).Concat(Gallery.VideoFolders(docs)).Select(d => Path.GetFullPath(d).TrimEnd(Path.DirectorySeparatorChar)).ToList();
+            dirs = docs.Length == 0 ? [] : gal.Prepend(Path.GetFullPath(docs).TrimEnd(Path.DirectorySeparatorChar)).Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        catch (Exception e) { App.Log(e); }
+        if (string.Join('|', dirs).Equals(_docsWatched, StringComparison.OrdinalIgnoreCase)) return;
+        _docsWatched = string.Join('|', dirs);
+        _galDirs = gal;
+        foreach (var w in _docsWatch) w.Dispose();
+        _docsWatch.Clear();
+        foreach (var dir in dirs)
+            try
+            {
+                var w = new FileSystemWatcher(dir) { IncludeSubdirectories = dir == dirs[0], NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size, InternalBufferSize = 64 * 1024 };
+                var root = dirs[0];
+                w.Created += (_, e) => Seen(ScreenOf(root, e.FullPath));
+                w.Deleted += (_, e) => Seen(ScreenOf(root, e.FullPath));
+                w.Changed += (_, e) => Seen(ScreenOf(root, e.FullPath));
+                w.Renamed += (_, e) => { Seen(ScreenOf(root, e.OldFullPath)); Seen(ScreenOf(root, e.FullPath)); };
+                w.Error += (_, _) => { foreach (var s in new[] { ModsScreen, SavesScreen, GalleryScreen, WorldsScreen }) Seen(s); }; // (too many changes at once, a game save or load: all read again once the window is back)
+                w.EnableRaisingEvents = true;
+                _docsWatch.Add(w);
+            }
+            catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { App.Log(e); }
+    }
+
+    // the screen that shows what is at this path, or -1
+    int ScreenOf(string docs, string path)
+    {
+        var dir = Path.GetDirectoryName(path) ?? "";
+        if (_galDirs.Any(g => g.Equals(dir, StringComparison.OrdinalIgnoreCase))) return GalleryScreen;
+        if (!path.StartsWith(docs + "\\", StringComparison.OrdinalIgnoreCase)) return -1;
+        var top = path[(docs.Length + 1)..].Split(Path.DirectorySeparatorChar)[0];
+        return top.ToLowerInvariant() switch { "mods" => ModsScreen, "saves" => SavesScreen, "installedworlds" => WorldsScreen, _ => -1 };
+    }
+
+    void Seen(int screen)
+    {
+        if (screen < 0 || _windowFront) return;
+        lock (_outside) _outside.Add(screen);
+        // (shown once the changes settle: a save or a copy is many files)
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_outsideSettle is null)
+            {
+                _outsideSettle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
+                _outsideSettle.Tick += (_, _) => { _outsideSettle.Stop(); OutsideCheck(); };
+            }
+            _outsideSettle.Stop();
+            _outsideSettle.Start();
+        });
+    }
+
+    void OnWindowActivated(object sender, WindowActivatedEventArgs e)
+    {
+        _windowFront = e.WindowActivationState != WindowActivationState.Deactivated;
+        if (_windowFront) { WatchDocs(); OutsideCheck(); }
+    }
+
+    // the screen in view read again when a change outside touched it (not while the launcher applies changes: it stays
+    // marked until the next look). A read under way reads again once it ends.
+    void OutsideCheck()
+    {
+        if (_busy || !AppWindow.IsVisible) return; // (hidden while playing: read when the window comes back)
+        lock (_outside) if (!_outside.Remove(_step)) return;
+        switch (_step)
+        {
+            case ModsScreen: Safe(ModsAgain()); break;
+            case SavesScreen: FillSaves(); break;
+            case WorldsScreen: BuildWorlds(); break;
+            // (laid again only for a picture come or gone: the board keeps its place otherwise)
+            case GalleryScreen:
+                if (_behind || _game is null || _gal is null) break;
+                if (!Gallery.List(Docs).Select(p => p.Path).SequenceEqual(_galPics.Select(p => p.Path), StringComparer.OrdinalIgnoreCase)) BuildGallery();
+                break;
+        }
     }
 
     // a change to the folders or files: done, said on the bar (with Undo when it can be undone), the list read again
@@ -880,6 +977,7 @@ public sealed partial class MainWindow
     Microsoft.UI.Dispatching.DispatcherQueueTimer? _searchTimer;
     void OnModSearch(object sender, TextChangedEventArgs e)
     {
+        if (_searchCleared && ModSearch.Text.Length == 0) { _searchCleared = false; return; } // (the place's own fill shows it)
         if (!_modsLoaded || _fillingMods) return;
         if (_searchTimer is null)
         {
@@ -890,6 +988,15 @@ public sealed partial class MainWindow
         }
         _searchTimer.Stop();
         _searchTimer.Start();
+    }
+
+    // another place opens unsearched, as a folder does in Explorer (the filters stay: they are chips the player sees)
+    bool _searchCleared;
+    void ClearModSearch()
+    {
+        if (ModSearch.Text.Length == 0) return;
+        _searchCleared = true;
+        ModSearch.Text = "";
     }
 
     // Backspace in an empty search takes away the last filter chip

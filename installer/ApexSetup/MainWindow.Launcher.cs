@@ -203,9 +203,12 @@ public sealed partial class MainWindow
     // without that choice.
     async Task PlayAsync(string? save, bool update = false)
     {
-        if (_game is not { } g || _busy) return;
-        // (a session still open: the game closed and its watch is waiting to see whether it restarts on its own)
-        if (_running || _session is not null || Games.IsRunning()) { await Message(T("The Sims 3 is already running"), T("Switch to the game, or close it and press Play again.")); return; }
+        if (_game is not { } g || _busy || _starting) return;
+        // (the game closed and its watch is still seeing whether it restarts on its own, about 20 s: wait for it)
+        for (int i = 0; i < 50 && !Playing && _session is not null; i++) await Task.Delay(500);
+        if (Playing || _session is not null) { await Message(T("The Sims 3 is already running"), T("Switch to the game, or close it and press Play again.")); return; }
+        // (the game closed, but its launcher or the RTX Remix bridge is still open)
+        if (Games.IsRunning()) { await Message(T("Close The Sims 3 to continue"), T("The game, its launcher and the RTX Remix bridge have to be closed while files change.")); return; }
         if (_starting) return; // (a second press while the first is still checking Health)
         _starting = true;
         try { await StartChecked(g, save, update); }
@@ -303,7 +306,7 @@ public sealed partial class MainWindow
         App.Event("Play", $"session {id}, {g.Edition} copy, {(save is null ? "no save chosen" : "save " + save)}, Apex Radiance {_state?.ApexVersion ?? "not installed"}");
         var docs = Docs;
         _ = Task.Run(() => SendLogsMods.Write(Paths.Data, docs, SendLogsMods.AtPlay)); // (the mods this session starts with, for Send logs after a crash)
-        try { p = await Task.Run(() => Launch.Start(g, save, apexVersion, id)); }
+        try { p = await Task.Run(() => Launch.Start(g, save, apexVersion, id, docs.Length > 0 ? Launch.BridgeLogDir(docs) : null)); }
         catch (Exception e) { _busy = false; App.Event("Play", $"session {id} did not start: {e.Message}"); App.Log(e); ExperienceAfter(); await Message(T("The game did not start"), ErrorText(e)); return; }
         _busy = false;
         var session = _session = new Session(p, Docs, id);
@@ -323,6 +326,7 @@ public sealed partial class MainWindow
         KitSession(info.Started);
         _session = null;
         _running = Games.IsRunning();
+        _gameOpen = _running && GameOpenNow();
         ExperienceAfter();
         PlayPendingOptions(g);
         AppWindow.Show();

@@ -10,7 +10,7 @@ picture to the Recycle Bin. Ctrl+Z and Ctrl+Y undo and redo.
 
 | | |
 |---|---|
-| Availability | Released in 4.1.0; frames drawn anew, the light theme's white board and captions written in place: Released in 4.1.2 |
+| Availability | Released in 4.1.0; frames drawn anew, the light theme's white board and captions written in place: Released in 4.1.2; new pictures shown by themselves: Released in 4.3.7 |
 | Default | Always available |
 | Menu | Gallery |
 | Configuration | `gallery.json`, `thumbs\` ([data files](data-and-files.md)); the capture folders from `ApexRadiance.toml` |
@@ -44,7 +44,9 @@ places with file names that say only the time, and nothing ties them to the hous
    every 4 s, full screen, *Open in Photos*, videos in the window. The side panel holds the household, the caption,
    *Add to favourites*, *Add to an album*, *Use on Home*, *Show in Explorer* and *Move to the Recycle Bin* (after a
    confirmation; its data is forgotten).
-5. **Undo.** Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z, up to 60 steps (changes within 700 ms are one step), not while a text
+5. **New pictures.** The picture and video folders are watched while the launcher runs: a picture taken or deleted
+   while the launcher is behind the game shows or goes by itself; the album is rebuilt only when its list changed.
+6. **Undo.** Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z, up to 60 steps (changes within 700 ms are one step), not while a text
    box has focus. On the scrapbook, undo takes back board changes only and keeps the view and the open album.
 
 ## Settings

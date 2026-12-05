@@ -50,6 +50,7 @@ public static class SendLogs
         Glob(Path.Combine(bin, ".trex"), "bridge", "*.log", "bridge.conf");
         // RTX Remix (its bridge and runtime logs, the renderer's settings) and DXVK's settings
         Glob(Path.Combine(bin, "rtx-remix", "logs"), "remix", "*.log");
+        Glob(Launch.BridgeLogDir(docs), "remix", "*.log"); // (DXVK's, where Game\Bin cannot be written: Launch.SendBridgeLogs)
         Glob(bin, "remix", "bridge.conf", "rtx.conf", "dxvk.conf");
         // every other log the game and its add-ons leave in Game\Bin (Sims3Performance.log, a d3d9 wrapper's), and the game's own settings
         Glob(bin, "game", "*.log");

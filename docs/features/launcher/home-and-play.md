@@ -9,7 +9,7 @@ and the memory the game uses. After a crash or a session that ran out of memory,
 
 | | |
 |---|---|
-| Availability | Released in 4.1.0; one row of saves with their own Play: Released in 4.1.1; the health card over the picture: Released in 4.1.2 |
+| Availability | Released in 4.1.0; one row of saves with their own Play: Released in 4.1.1; the health card over the picture: Released in 4.1.2; the start sketch, Playing only while the game is open: Released in 4.3.7 |
 | Default | Shown at start when a game is found |
 | Menu | Home |
 | Configuration | `settings.json` (`HideWhilePlaying`, `InstallUpdatesOnPlay`, `FixWithoutAsking`, `HomePicture*`), `sessions.json` ([data files](data-and-files.md)) |
@@ -23,23 +23,28 @@ menus after the main menu has loaded.
 
 ## How Apex Radiance solves it
 
-1. **The top.** The picture chosen in [Settings](settings.md#settings) (a gallery picture, the household's photo of the
+1. **While it starts.** Until the first screen is ready, the page shows a sketch of Home's card with a soft moving
+   sheen (still when animations are off in Windows), never the welcome text; an error during start-up removes it.
+2. **The top.** The picture chosen in [Settings](settings.md#settings) (a gallery picture, the household's photo of the
    newest save, or none) at its own width-to-height, so nothing of it is cut, the game's name, Play, an *Install N
    updates* button while updates are ready (`UpdateOnlyAsync`: the install card, then the done screen, without starting
    the game; a failure says "The update wasn't installed" and Back returns Home) and a *More options* menu (*Play without
    updating*, *All saves*). Over the
    picture, a card of dark glass holds the health crystal, the state (*Ready to play*, *Needs your attention*,
    *Apex Radiance can't start*), the first thing to look at, and a way into [Health](health.md).
-2. **Banners.** *Apex Radiance can't start* when Health is Blocked (Play becomes *Play anyway*, "The game starts without
+3. **Banners.** *Apex Radiance can't start* when Health is Blocked (Play becomes *Play anyway*, "The game starts without
    Apex Radiance"); *No internet* with *Try again*; *The game closed on its own* or *Ran out of memory* when the last
    session ended so, with the time played, the memory peak and *Open this save again*; its close button hides that
    session's note for good (`SessionDismissed` in `settings.json`).
-3. **Your saves.** The 4 newest saves, each with its household picture, when it was saved and a round Play button; a
+4. **Your saves.** The 4 newest saves, each with its household picture, when it was saved and a round Play button; a
    line counts the shown saves without a backup and offers *Back up now* / *Back up all*
    ([Saves and backups](saves-and-backups.md)).
-4. **Your pictures.** The 6 newest gallery pictures; each has a pin for *Use on Home* ([Gallery](gallery.md)).
-5. **Play** (`PlayAsync`):
-   - The game already running: "The Sims 3 is already running".
+5. **Your pictures.** The 6 newest gallery pictures; each has a pin for *Use on Home* ([Gallery](gallery.md)).
+6. **Play** (`PlayAsync`):
+   - The game already running: "The Sims 3 is already running". Home shows *Playing* only while `TS3W.exe` or `TS3.exe`
+     (or the watched session's game) is open, not while only the game's launcher or the RTX Remix bridge is left; Play
+     then asks to close them. Pressed in the 20 s after the game closed, while the launcher still watches for a
+     restart, Play waits for that watch to end first.
    - Updates waiting and *Install updates when I press Play* on: a dialog *N updates install first* with *Update and
      play*, *Play without updating* and *Cancel*. The updates run in the install card, then the game starts.
    - Health runs its before-play checks only (installed files and compatibility, `Health.Gather(beforePlay: true)`).
@@ -49,7 +54,7 @@ menus after the main menu has loaded.
    - Still Blocked: *One thing before you play* with *Open Health*, *Play anyway* and *Cancel*.
    - Automatic backups set to *Before playing* run ([Saves and backups](saves-and-backups.md#automatic-backups)), Game
      settings choices waiting for the game's `Options.ini` are applied, and the game starts.
-6. **Start** (`Launch.Start`). The launcher starts the game's exe (`TS3W.exe` or `TS3.exe`, `Game.ExePath`) itself, as
+7. **Start** (`Launch.Start`). The launcher starts the game's exe (`TS3W.exe` or `TS3.exe`, `Game.ExePath`) itself, as
    the player, with `Game\Bin` as the working folder. A save's Play adds `-worldFile:"<name>.sims3"`. For the Steam
    edition it sets `SteamAppId=47890`. When the exe asks for administrator rights (Win32 error 740), it starts through
    the shell instead.
@@ -73,17 +78,17 @@ menus after the main menu has loaded.
    loader is `wininet.dll`, which the game imports and so loads Apex Radiance in time (a `dinput8.dll` loader may not); otherwise
    it starts `TS3.exe` as before and the EA app opens the Sims 3 launcher. A save goes first as `-worldFile:<name>.sims3"` (the EA app adds the
    opening quote itself and lowercases the switch). The launcher then waits up to 2 minutes for `TS3.exe`.
-7. **The session** (`Session` in `Launch.cs`). Every 5 s the launcher reads the game's private memory and keeps the
+8. **The session** (`Session` in `Launch.cs`). Every 5 s the launcher reads the game's private memory and keeps the
    peak; it follows a restart of the game (by the restart host or within about 20 s), never a game started by Apex
    Radiance's test runner (`-ApexTestAgent` in its command line, read with `NtQueryInformationProcess`). The end is
    classed as a crash (an exit code of `0xC0000000` or more, or a crash file written since the start: the game's `xcpt *.txt`,
    `ApexRadiance_Crash.txt` or `.dmp`) or as low memory (a peak of 3,400 MB or more, `Session.LowMemoryBytes`). A crash
    always offers *Open this save again*; low memory offers it only while the restart host is off. Sessions are kept in
    `sessions.json` (the newest 20) and feed Health's Stability tile.
-8. **Hide while playing.** With it on, the window hides while the game runs and a notification-area icon shows
+9. **Hide while playing.** With it on, the window hides while the game runs and a notification-area icon shows
    "The Sims 3 · time · MB"; the window returns when the game closes. The icon's menu has *Open Apex Launcher* and
    *Quit*. `--tray` (used by *Start with Windows*) starts the launcher in the notification area only.
-9. **After the game closes.** Automatic backups set to *When the game closes* run 10 s later, and the Mods screen's *New
+10. **After the game closes.** Automatic backups set to *When the game closes* run 10 s later, and the Mods screen's *New
    since last play* place is reset.
 
 When no game is found, Home asks for the game folder (*Choose the game*).

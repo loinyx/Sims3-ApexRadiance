@@ -382,7 +382,7 @@ static class ModMergeTests
         var ch = new MergeChoices();
         var apart = true;
         List<MergePlan> now = [];
-        MergePlan? own2 = null;
+        List<MergePlan> own2 = [];
         // (as the dialog does: planned again while the rows say something the plan did not know)
         bool Plan(long part = long.MaxValue)
         {
@@ -390,13 +390,13 @@ static class ModMergeTests
             {
                 var (o, l) = (ch.Order, ch.LeaveOut);
                 now = ModMerge.PlanParts(docs, chosen, "Dlg", Folder, false, o, l, part);
-                own2 = apart ? ModMerge.Plan(docs, now[0].Scripts.ToList(), "Dlg scripts", Folder, true, o, l) : null;
+                own2 = apart ? ModMerge.PlanParts(docs, now[0].Scripts.ToList(), "Dlg scripts", Folder, true, o, l, part) : [];
                 if (ch.Take(now, own2, o, l)) return true;
             }
             return false;
         }
         MergeChoice Row(string n) => ch.Rows.Single(r => r.Mod.Rel == Rel(n));
-        List<string> In() => now.Concat(own2 is null ? [] : [own2]).SelectMany(p => p.Inputs).Select(m => Path.GetFileNameWithoutExtension(m.Name)).ToList();
+        List<string> In() => now.Concat(own2).SelectMany(p => p.Inputs).Select(m => Path.GetFileNameWithoutExtension(m.Name)).ToList();
         check(Plan() && ch.Rows.Count == 7 && ch.Rows.Take(4).All(r => r.Meets is not null && r.In) && Row("p2").Meets is { Resources: 1, Outside.Count: 0 } pm && pm.With.Single() is { Value: 1 } pw && pw.Key == Rel("p4")
             && Row("p1").Meets is null && Row("p1").In && Row("s1").Scripts && !Row("p2").Scripts && Row("s1").Meets!.With.ContainsKey(Rel("s3")) && In().Count == 7,
             "dialog: the mods that conflict come first, say with whom and in how many resources, and go in by the order");
@@ -417,6 +417,10 @@ static class ModMergeTests
         apart = true;
         Plan();
         check(Plan() && ch.Rows.Count == 7 && Row("s1").Pick == true && In().Count == 6 && ch.Others(now, own2).Count == 0, "dialog: script mods that come back keep their choice");
+        var whole2 = own2[0].OutputBytes;
+        // (three script mods, two of them clashing: in parts, the pair is one part and the third stays as it is)
+        check(Plan(whole2 * 3 / 4) && own2.All(p => p.OutputBytes <= whole2 * 3 / 4) && own2.Sum(p => p.Inputs.Count) == 2, $"dialog: in parts, the script mods' package is in parts too ({string.Join(", ", own2.Select(p => $"{p.Name} {p.OutputBytes}"))})");
+        Plan();
         File.Delete(Path.Combine(mods, P("s3")));
         var put = Path.Combine(mods, P("p1"));
         var (stamp, key1) = (File.GetLastWriteTimeUtc(put), ModViewPrefs.LaterKey(M("p1")));

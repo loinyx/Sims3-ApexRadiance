@@ -19,6 +19,20 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
+constexpr const char* k437Improved[] = {
+    "Apex Launcher 2.5.15: Mods, Saves and the Gallery show changes made outside by themselves",
+    "Apex Launcher 2.5.15: a merge in parts also splits script mods, so big folders merge",
+    "Apex Launcher 2.5.15: a calm sketch of Home while the launcher starts",
+    "Freeze logs say where the game stopped drawing",
+    nullptr};
+
+constexpr const char* k437Fixed[] = {
+    "RTX Remix bridge: Build mode no longer crashes the game on a lot's floor",
+    "Apex Launcher 2.5.15: Home says Playing only while the game is open",
+    "Apex Launcher 2.5.15: the Modernization channel switch always shows Apply or says why not",
+    "Apex Launcher 2.5.15: picking another place in Mods clears the search",
+    nullptr};
+
 constexpr const char* k436Improved[] = {
     "Apex Launcher 2.5.5: the duplicate script warning names each copy's folder and which to keep",
     "Apex Launcher 2.5.5: Health says when Tiny UI Fix must run again for an updated mod",
@@ -1048,6 +1062,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"4.3.7", "2026-12-05", nullptr, k437Improved, k437Fixed, "RTX Remix bridge: no more crash on a lot's floor in Build mode"},
     {"4.3.6", "2026-12-05", nullptr, k436Improved, k436Fixed, "Apex Launcher 2.5.5: duplicate script warnings only for real conflicts"},
     {"4.3.5", "2026-12-04", nullptr, k435Improved, k435Fixed, "Apex Launcher 2.5.4: never loads a mod twice, and keeps your saves safer"},
     {"4.3.4", "2026-12-04", nullptr, k434Improved, k434Fixed, "Shaders: every pack on ReShade's list looks as it does in ReShade"},

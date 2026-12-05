@@ -211,6 +211,7 @@ public static partial class Strings
         ["Update the launcher"] = "更新启动器",
         // restart host (experimental)
         ["Experimental"] = "实验性",
+        ["No experimental build for this version of the game yet."] = "此游戏版本暂无实验版。",
         ["Start the game once with Apex Radiance, then turn on TS3Wrap here."] = "请先用 Apex Radiance 启动一次游戏，然后在这里打开重新启动游戏。",
         ["Your NVIDIA card adds an extra frame between every two the game draws, so motion looks about twice as smooth. Needs an RTX 40 or 50 series card. Works best with the frame limit at 60 to 90 fps."] = "你的 NVIDIA 显卡会在游戏每画两帧之间多加一帧，让动作看起来流畅约一倍。需要 RTX 40 或 50 系列显卡。帧率限制设为 60 到 90 fps 时效果最佳。",
         ["While it is on, recording with the NVIDIA app freezes the game. To record, use OBS or Apex's recorder."] = "开启时，用 NVIDIA 应用录制会让游戏卡死。要录制，请使用 OBS 或 Apex 的录制器。",

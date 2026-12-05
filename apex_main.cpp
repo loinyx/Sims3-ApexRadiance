@@ -375,6 +375,7 @@ DWORD InitBody() {
             lastGuardTick = now;
             HookGuard::Try("Pump: conflict guard", [] { ConflictGuard::Tick(); }); // TODO(step 8): watchdog
             CrashReport::Refresh();
+            GpuTrace::Watch(); // [Freeze]: where the render thread is when no frame came for 15 s
             HookGuard::Try("Pump: world watch", [] { WatchWorld(); });
             if (now - lastHeartbeat >= kHeartbeatMs) {
                 const ULONGLONG elapsed = now - lastHeartbeat;

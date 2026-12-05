@@ -1,4 +1,5 @@
 #include "d3d9_hooks.h"
+#include "d3d9_extra_hooks.h"
 #include "apex_log.h"
 #include "build_flavor.h"
 #include "hook_chain.h"
@@ -643,6 +644,7 @@ inline void TakeBoundDevice(IDirect3DDevice9* d) {
 }
 
 HRESULT STDMETHODCALLTYPE H_DrawIndexedPrimitive(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT bv, UINT mv, UINT nv, UINT si, UINT pc) {
+    if (ExtraHooks::GameDrawSkipped(_ReturnAddress())) return D3D_OK; // (an input it set was no live object: refused in ExtraHooks)
     HRESULT hr = S_OK;
     if (!Run(g_dip, d, hr, t, bv, mv, nv, si, pc)) return hr;
     FlushDeferredShaders(d); // (the draw that reaches the device: the game's pair, unless a fix took the kept one)
@@ -651,6 +653,7 @@ HRESULT STDMETHODCALLTYPE H_DrawIndexedPrimitive(IDirect3DDevice9* d, D3DPRIMITI
     return o_dip(d, t, bv, mv, nv, si, pc);
 }
 HRESULT STDMETHODCALLTYPE H_DrawPrimitive(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT sv, UINT pc) {
+    if (ExtraHooks::GameDrawSkipped(_ReturnAddress())) return D3D_OK; // (an input it set was no live object: refused in ExtraHooks)
     HRESULT hr = S_OK;
     if (!Run(g_dp, d, hr, t, sv, pc)) return hr;
     FlushDeferredShaders(d);

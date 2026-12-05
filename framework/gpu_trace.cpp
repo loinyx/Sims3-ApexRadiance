@@ -1,5 +1,6 @@
 // What Apex was doing when a session ended without closing (gpu_trace.h). Credits: @loinyx
 #include "gpu_trace.h"
+#include "crash_report.h"
 #include "apex_log.h"
 #include "apex_paths.h"
 #include "apex_util.h"
@@ -128,12 +129,19 @@ void LogBridge(uint64_t since)
 {
     wchar_t exe[MAX_PATH] = {};
     const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
-    std::wstring path(exe, n);
-    path.resize(path.find_last_of(L"\\/") + 1);
-    path += L"NvRemixBridge_d3d9.log";
-    WIN32_FILE_ATTRIBUTE_DATA a{};
-    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a)) return;
-    const uint64_t written = ((uint64_t)a.ftLastWriteTime.dwHighDateTime << 32) | a.ftLastWriteTime.dwLowDateTime;
+    std::wstring bin(exe, n);
+    bin.resize(bin.find_last_of(L"\\/") + 1);
+    // Game\Bin, or the folder Apex Launcher points the bridge's DXVK to when Game\Bin cannot be written (DXVK_LOG_PATH)
+    std::wstring path;
+    uint64_t written = 0;
+    for (const std::wstring& p : {bin + L"NvRemixBridge_d3d9.log", ApexPaths::ApexDirectory() + L"Bridge logs\\NvRemixBridge_d3d9.log"})
+    {
+        WIN32_FILE_ATTRIBUTE_DATA a{};
+        if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &a)) continue;
+        const uint64_t w = ((uint64_t)a.ftLastWriteTime.dwHighDateTime << 32) | a.ftLastWriteTime.dwLowDateTime;
+        if (w > written) { written = w; path = p; }
+    }
+    if (path.empty()) return;
     FILETIME created{}, x1{}, x2{}, x3{};
     GetProcessTimes(GetCurrentProcess(), &created, &x1, &x2, &x3);
     const uint64_t now = ((uint64_t)created.dwHighDateTime << 32) | created.dwLowDateTime;
@@ -155,13 +163,11 @@ void LogBridge(uint64_t since)
         LOG_WARNING(kept[i].second > 1 ? std::format("    {} (x{})", kept[i].first, kept[i].second) : "    " + kept[i].first);
 }
 
-void Report(const TraceFile& t)
+// The trace's last steps, oldest first (a step still being written by the render thread may show half-copied)
+void LogSteps(const TraceFile& t, uint32_t count)
 {
-    LOG_WARNING(std::format("[Session] The last session (process {}, started {}) did not close: it ended at frame {} with no crash report (a "
-                            "hang ended from the Task Manager, a graphics driver fault, or the power). Its last steps, oldest first:",
-                            t.pid, LocalTime(t.start), t.frame));
-    const uint32_t n = t.head < kReported ? t.head : kReported;
-    for (uint32_t k = t.head - n; k < t.head; ++k)
+    const uint32_t head = t.head, n = head < count ? head : count;
+    for (uint32_t k = head - n; k < head; ++k)
     {
         const Entry& e = t.e[k % kSlots];
         char text[49] = {};
@@ -169,6 +175,14 @@ void Report(const TraceFile& t)
         LOG_WARNING(e.count > 1 ? std::format("    frame {}, {:.1f} s: {} (x{})", e.frame, e.ms / 1000.0, text, e.count)
                                 : std::format("    frame {}, {:.1f} s: {}", e.frame, e.ms / 1000.0, text));
     }
+}
+
+void Report(const TraceFile& t)
+{
+    LOG_WARNING(std::format("[Session] The last session (process {}, started {}) did not close: it ended at frame {} with no crash report (a "
+                            "hang ended from the Task Manager, a graphics driver fault, or the power). Its last steps, oldest first:",
+                            t.pid, LocalTime(t.start), t.frame));
+    LogSteps(t, kReported);
     LogEvents(L"System",
               L"Provider[@Name='nvlddmkm'] or Provider[@Name='amdkmdag'] or Provider[@Name='amdwddmg'] or Provider[@Name='igfx'] or "
               L"Provider[@Name='igfxn'] or Provider[@Name='Display'] or Provider[@Name='Microsoft-Windows-Kernel-LiveDump']",
@@ -251,11 +265,45 @@ void Mark(const char* step) noexcept
 namespace {
 std::atomic<uint32_t> g_frames{0}, g_worstMs{0}, g_hitches{0};
 uint64_t g_lastPresent = 0; // render thread only
+std::atomic<uint64_t> g_presentAt{0}; // its copy for Watch
 }
 
 Pacing Pace() noexcept
 {
     return {g_frames.exchange(0), g_worstMs.exchange(0), g_hitches.exchange(0)};
+}
+
+void Watch() noexcept
+{
+    static uint64_t s_frozenAt = 0; // the last Present before the freeze being reported
+    static int s_reports = 0;
+    try
+    {
+        const DWORD render = g_renderThread.load(std::memory_order_relaxed);
+        const uint64_t last = g_presentAt.load(std::memory_order_relaxed), now = GetTickCount64();
+        if (!render || !last) return;
+        if (s_frozenAt && last != s_frozenAt)
+        {
+            LOG_INFO(std::format("[Freeze] Frames again after {:.1f} s without one", (last - s_frozenAt) / 1000.0));
+            s_frozenAt = 0;
+            s_reports = 0;
+            return;
+        }
+        const uint64_t gap = now - last;
+        if (!(s_reports == 0 && gap >= kFreezeMs) && !(s_reports == 1 && gap >= kFreezeAgainMs)) return;
+        s_frozenAt = last;
+        ++s_reports;
+        const std::string stack = CrashReport::ThreadStack(render);
+        LOG_WARNING(std::format("[Freeze] No frame for {} s: the render thread (thread {}) is at {}", gap / 1000, render, stack.empty() ? "(not readable)" : stack));
+        if (s_reports == 1 && g_f)
+        {
+            LOG_WARNING("[Freeze] Its last steps, oldest first:");
+            LogSteps(*g_f, 16);
+        }
+    }
+    catch (...)
+    {
+    }
 }
 
 void Frame() noexcept
@@ -267,6 +315,7 @@ void Frame() noexcept
         if (gap >= kHitchMs) g_hitches.fetch_add(1, std::memory_order_relaxed);
     }
     g_lastPresent = now;
+    g_presentAt.store(now, std::memory_order_relaxed);
     g_frames.fetch_add(1, std::memory_order_relaxed);
     if (!g_renderThread.load(std::memory_order_relaxed)) g_renderThread.store(GetCurrentThreadId(), std::memory_order_relaxed);
     if (TraceFile* t = g_f) ++t->frame;

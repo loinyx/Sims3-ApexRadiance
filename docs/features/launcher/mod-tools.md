@@ -11,7 +11,7 @@ Library and Worlds folders, and a package in s3pe when it is installed.
 
 | | |
 |---|---|
-| Availability | Merge and split, Find a problem mod: Released in 4.1.0; Find custom content, Clear game caches by group, merges edited in one go: Released in 4.1.1; Load order: Released in 4.1.2; game caches moved to Saves: Released in 4.1.3; merges, the hunt and caches that never leave a mod loaded twice or lose a file, a split cut short undone, one cache copy per game: Released in 4.3.5 |
+| Availability | Merge and split, Find a problem mod: Released in 4.1.0; Find custom content, Clear game caches by group, merges edited in one go: Released in 4.1.1; Load order: Released in 4.1.2; game caches moved to Saves: Released in 4.1.3; merges, the hunt and caches that never leave a mod loaded twice or lose a file, a split cut short undone, one cache copy per game: Released in 4.3.5; the script mods' package split in parts too: Released in 4.3.7 |
 | Default | Always available |
 | Menu | Mods > Tools |
 | Configuration | `hunt.txt`, `logs\`, `Backups\<game>\Game caches\` ([data files](data-and-files.md)); `merge.json` in each merge's folder |
@@ -34,7 +34,8 @@ change.
    leave them all out, and the second (*Confirm*) shows the name, the totals and the order, folded. Script mods are asked about first, above the order: in a separate package (the
    default when there are several), in the merge, or left out; the last way chosen is remembered
    (`LauncherSettings.MergeScripts`). Name maps are joined. The output is split into
-   parts of 1 GB (`PartBytes`; *Name 1*, *Name 2*), and mods that clash share a part.
+   parts of 1 GB (`PartBytes`; *Name 1*, *Name 2*), and mods that clash share a part. With the split on, the script
+   mods' separate package is split the same way (*Name scripts 1*, ...), so script mods over 2 GB in all merge too.
 2. **Run.** Check, Write (every stored byte copied as it is), Verify (the new file read back and every resource hashed
    against the originals), Move originals, Finish (rename into place). Cancel works until the move; after that a
    failure rolls back. Each merge, split, take out and put back writes its log in `logs\` in the data folder, which

@@ -14,7 +14,7 @@ public sealed partial class MainWindow
     const string KitPlan = "kit"; // (Elevation's --open for the administrator copy, which has no window)
 
     // the kits of the player's reports, by report number: the release, its manifest, or why it was refused
-    readonly Dictionary<int, (KitRelease Release, KitManifest? Manifest, string? Refused)> _kits = [];
+    readonly Dictionary<(string Repo, int Report), (KitRelease Release, KitManifest? Manifest, string? Refused)> _kits = [];
     DateTime _kitsAt;
     bool _kitBusy;
     KitState? _kit = Kits.Active();
@@ -37,17 +37,17 @@ public sealed partial class MainWindow
         _kitsAt = DateTime.UtcNow;
         if (_kit is { Phase: not "installed" }) await KitRemove(quiet: true); // (an install or removal cut short)
         var reports = Kits.ReportsOf(SentNow.Where(r => !SentReports.Finished.Contains(r.State)));
-        if (_kit is { } a && !reports.Contains(a.Report)) reports.Add(a.Report);
+        if (_kit is { } a && !reports.Contains((a.Repo, a.Report))) reports.Add((a.Repo, a.Report));
         try
         {
             foreach (var k in await Kits.ListAsync(IssueHttp, reports))
             {
-                if (_kits.TryGetValue(k.Report, out var had) && had.Release.Tag == k.Tag && had.Refused is null) continue;
-                try { _kits[k.Report] = (k, await Kits.PeekAsync(k), null); }
+                if (_kits.TryGetValue((k.Repo, k.Report), out var had) && had.Release.Tag == k.Tag && had.Refused is null) continue;
+                try { _kits[(k.Repo, k.Report)] = (k, await Kits.PeekAsync(k), null); }
                 catch (Exception e) when (e is KitException or InvalidDataException or HttpRequestException or IOException or SetupException or TaskCanceledException)
                 {
                     App.Log(e);
-                    _kits[k.Report] = (k, null, e is KitException ke ? ke.Message : "The test fix could not be read. Try again later.");
+                    _kits[(k.Repo, k.Report)] = (k, null, e is KitException ke ? ke.Message : "The test fix could not be read. Try again later.");
                 }
             }
         }
@@ -114,9 +114,9 @@ public sealed partial class MainWindow
         try
         {
             await Kits.FetchAsync(k);
-            var dir = Kits.DirOf(k.Tag);
+            var dir = Kits.DirOf(k.Repo, k.Tag);
             var docs = Docs;
-            await KitInGame(g, () => Kits.Install(dir, g, s, docs, DateTime.UtcNow), new() { ["action"] = "install", ["dir"] = dir });
+            await KitInGame(g, () => Kits.Install(k.Repo, dir, g, s, docs, DateTime.UtcNow), new() { ["action"] = "install", ["repo"] = k.Repo, ["dir"] = dir });
         }
         catch (OperationCanceledException) { }
         catch (KitException e) { error = T(e.Message, e.Arg); }
@@ -192,8 +192,9 @@ public sealed partial class MainWindow
             if (plan.GetValueOrDefault("action") == "install")
             {
                 var dir = Path.GetFullPath(plan.GetValueOrDefault("dir") ?? "");
-                if (!dir.StartsWith(Path.GetFullPath(Kits.Root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return 1;
-                Kits.Install(dir, g, Scan.Run(g), Scan.DocumentsFor(g), DateTime.UtcNow);
+                var repo = plan.GetValueOrDefault("repo") ?? "";
+                if (!Kits.Repos.Contains(repo) || !dir.StartsWith(Path.GetFullPath(Kits.Root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return 1;
+                Kits.Install(repo, dir, g, Scan.Run(g), Scan.DocumentsFor(g), DateTime.UtcNow);
             }
             else Kits.Remove(g.Bin, Scan.DocumentsFor(g)); // (the game's own record, never the launcher's data)
             return 0;
@@ -208,13 +209,13 @@ public sealed partial class MainWindow
 
     // ---------- in the report's card ----------
 
-    static int ReportNumber(SentReport r) => Kits.ReportsOf([r]) is [var n] ? n : -1;
+    static (string Repo, int Report) ReportKey(SentReport r) => Kits.ReportsOf([r]) is [var n] ? n : ("", -1);
 
     // what comes next for a report that has a kit or a notice; null keeps the usual line
     string? KitNext(SentReport r)
     {
-        var n = ReportNumber(r);
-        if (_kit is { } st && st.Report == n) return st.Answer is null ? T("Next: your answer") : T("Next: an answer");
+        var n = ReportKey(r);
+        if (_kit is { } st && (st.Repo, st.Report) == n) return st.Answer is null ? T("Next: your answer") : T("Next: an answer");
         if (_kits.TryGetValue(n, out var k) && k.Refused is null) return T("Next: you test the fix");
         if (r.Labels.Contains("fix-in-experimental")) return T("Fixed in the experimental build");
         if (r.Milestone is { Length: > 0 } ms) return T("Next: the fix ships in {0}", ms);
@@ -232,8 +233,8 @@ public sealed partial class MainWindow
     // Option A of the design: a soft block with the flask, what the kit is, and its buttons
     FrameworkElement? KitBlock(SentReport r)
     {
-        var n = ReportNumber(r);
-        var mine = _kit is { } st && st.Report == n ? st : null;
+        var n = ReportKey(r);
+        var mine = _kit is { } st && (st.Repo, st.Report) == n ? st : null;
         var listed = _kits.TryGetValue(n, out var k);
         if (mine is null && !listed) return null;
 

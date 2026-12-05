@@ -195,7 +195,7 @@ public sealed partial class MainWindow
         Brush glass = _homeOnPhoto ? new SolidColorBrush(Windows.UI.Color.FromArgb(0x1F, 255, 255, 255)) : Res("ApexPillBrush");
         Brush ink = _homeOnPhoto ? new SolidColorBrush(Microsoft.UI.Colors.White) : Res("TextFillColorPrimaryBrush");
         Brush inkSoft = _homeOnPhoto ? new SolidColorBrush(Windows.UI.Color.FromArgb(0xCC, 255, 255, 255)) : Res("ApexSoftTextBrush");
-        if (_running)
+        if (Playing)
         {
             var playing = new TextBlock { FontWeight = FontWeights.SemiBold, Foreground = ink, VerticalAlignment = VerticalAlignment.Center };
             var pill = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
@@ -301,7 +301,7 @@ public sealed partial class MainWindow
     Action? _homeTickAction;
     void OnHomeTick(object? sender, object e)
     {
-        if (!_running || _step != Home) { _homeTick?.Stop(); return; }
+        if (!Playing || _step != Home) { _homeTick?.Stop(); if (_step == Home) BuildHome(); return; } // (closed: Play comes back)
         _homeTickAction?.Invoke();
     }
 

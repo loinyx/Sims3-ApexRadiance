@@ -16,6 +16,7 @@
 
 namespace ExtraHooks {
 namespace {
+bool FromGame(const void* caller);
 
 using Clear_t = HRESULT(__stdcall*)(IDirect3DDevice9*, DWORD, const D3DRECT*, DWORD, D3DCOLOR, float, DWORD);
 using SetDepthStencilSurface_t = HRESULT(__stdcall*)(IDirect3DDevice9*, IDirect3DSurface9*);
@@ -201,6 +202,7 @@ HRESULT __stdcall HookedStretchRect(IDirect3DDevice9* dev, IDirect3DSurface9* sr
 }
 
 HRESULT __stdcall HookedDrawPrimitiveUP(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT prims, const void* data, UINT stride) {
+    if (GameDrawSkipped(_ReturnAddress(), true)) return D3D_OK;
     D3D9Hooks::SettleDeferredShaders(dev); // (the game's pair before the draw, as the other draws)
     if (auto before = g_beforeDrawUp.load()) before(dev);
     if (auto obs = g_drawUpObs.load()) obs(dev, "DPUP", type, prims);
@@ -209,6 +211,7 @@ HRESULT __stdcall HookedDrawPrimitiveUP(IDirect3DDevice9* dev, D3DPRIMITIVETYPE 
 }
 
 HRESULT __stdcall HookedDrawIndexedPrimitiveUP(IDirect3DDevice9* dev, D3DPRIMITIVETYPE type, UINT minIndex, UINT numVerts, UINT prims, const void* idx, D3DFORMAT idxFmt, const void* data, UINT stride) {
+    if (GameDrawSkipped(_ReturnAddress(), true)) return D3D_OK;
     D3D9Hooks::SettleDeferredShaders(dev); // (the game's pair before the draw, as the other draws)
     if (auto before = g_beforeDrawUp.load()) before(dev);
     if (auto obs = g_drawUpObs.load()) obs(dev, "DIPUP", type, prims);
@@ -232,22 +235,77 @@ HRESULT __stdcall HookedSetScissorRect(IDirect3DDevice9* dev, const RECT* r) {
     if (const auto* tr = D3D9Hooks::CurrentTrace(); tr && tr->setScissor) tr->setScissor(dev, r);
     return oSetScissorRect(dev, r);
 }
+// The game's own code (TS3W.exe or TS3.exe): its calls, not Apex's passes, are the ones a dead declaration stops
+bool FromGame(const void* caller) {
+    static const auto [base, end] = [] {
+        const auto m = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(m + reinterpret_cast<const IMAGE_DOS_HEADER*>(m)->e_lfanew);
+        return std::pair{m, m + nt->OptionalHeader.SizeOfImage};
+    }();
+    const auto a = reinterpret_cast<uintptr_t>(caller);
+    return a >= base && a < end;
+}
+// The inputs the game set last that are no live object, one bit each: the declaration, the 16 streams, the indices. Such a
+// call is refused and stays set in the game's own state cache, so it is not made again before the draws that use it: the
+// game's draws are skipped until it sets a live object (or none) on that input again.
+constexpr uint32_t kDeadDecl = 1u, kDeadIndices = 1u << 17;
+constexpr uint32_t DeadStream(UINT n) { return n < 16 ? 2u << n : 0u; }
+std::atomic<uint32_t> g_dead{0};
+std::atomic<unsigned> g_deadDraws{0};
+void MarkDead(uint32_t bit, bool dead) {
+    if (dead) g_dead.fetch_or(bit, std::memory_order_relaxed);
+    else if (g_dead.load(std::memory_order_relaxed) & bit) g_dead.fetch_and(~bit, std::memory_order_relaxed);
+}
+
 HRESULT __stdcall HookedSetVertexDeclaration(IDirect3DDevice9* dev, IDirect3DVertexDeclaration9* decl) {
-    // The game sets the declaration of its vertex format object (TS3W.exe 1.67.2 +0x20EFB0, field +0x14); a freed object there
-    // passed 0x200, and the RTX Remix bridge read through it and crashed. No pointer below 64 KB is valid: refused like a bad call.
-    // Any other pointer that is not a live object (freed memory filled with other data, 2026-12-02) is logged for the crash
-    // report, with the game's calls, and goes on as before.
-    if (decl && !CrashReport::PlausibleObject(decl)) CrashReport::NoteBadObject("vertex declaration", decl, 0, _ReturnAddress());
-    if (decl && reinterpret_cast<uintptr_t>(decl) < 0x10000) return D3DERR_INVALIDCALL;
+    // The game sets the declaration of its vertex format object (TS3W.exe 1.67.2 +0x20EFB0, field +0x14). A lot floor's late
+    // draw (LotRenderer/FloorGeometry, the callback at +0x684D00, Build mode or a lot loading) can bind a draw owner whose
+    // vertex format was already freed: its "declaration" is whatever lies there now (0x200 on 2026-12-02, EEEFF0CF on 12-05,
+    // with ts3native's VbOwnerDelay keeping the owner itself alive and its buffer cleared). The RTX Remix bridge reads
+    // through it and crashes. Refused like a bad call, and the game's draws that would use it are skipped (GameDrawSkipped);
+    // the owner's buffer and indices get the same check (HookedSetStreamSource, HookedSetIndices). docs/history/rtx-remix-bridge.md
+    const bool game = FromGame(_ReturnAddress());
+    if (decl && !CrashReport::PlausibleObject(decl)) {
+        CrashReport::NoteBadObject("vertex declaration", decl, 0, _ReturnAddress());
+        if (game) MarkDead(kDeadDecl, true);
+        return D3DERR_INVALIDCALL;
+    }
+    if (game) MarkDead(kDeadDecl, false);
     g_fvfLast.store(false, std::memory_order_relaxed);
     if (const auto* tr = D3D9Hooks::CurrentTrace(); tr && tr->setDecl) D3D9Hooks::g_traceCaller = _ReturnAddress(), tr->setDecl(dev, decl);
     return oSetVertexDeclaration(dev, decl);
 }
 HRESULT __stdcall HookedSetFVF(IDirect3DDevice9* dev, DWORD fvf) {
+    if (FromGame(_ReturnAddress())) MarkDead(kDeadDecl, false);
     g_lastFvf.store(fvf, std::memory_order_relaxed);
     g_fvfLast.store(true, std::memory_order_relaxed);
     if (const auto* tr = D3D9Hooks::CurrentTrace(); tr && tr->setFvf) D3D9Hooks::g_traceCaller = _ReturnAddress(), tr->setFvf(dev, fvf);
     return oSetFVF(dev, fvf);
+}
+using SetStreamSource_t = HRESULT(__stdcall*)(IDirect3DDevice9*, UINT, IDirect3DVertexBuffer9*, UINT, UINT);
+using SetIndices_t = HRESULT(__stdcall*)(IDirect3DDevice9*, IDirect3DIndexBuffer9*);
+SetStreamSource_t oSetStreamSource = nullptr;
+SetIndices_t oSetIndices = nullptr;
+// (the same floor owner's vertex buffer +0x70 and index buffer +0x78, when the owner itself was freed and used again)
+HRESULT __stdcall HookedSetStreamSource(IDirect3DDevice9* dev, UINT n, IDirect3DVertexBuffer9* vb, UINT offset, UINT stride) {
+    const bool game = FromGame(_ReturnAddress());
+    if (vb && !CrashReport::PlausibleObject(vb)) {
+        CrashReport::NoteBadObject("vertex buffer", vb, n, _ReturnAddress());
+        if (game) MarkDead(DeadStream(n), true);
+        return D3DERR_INVALIDCALL;
+    }
+    if (game) MarkDead(DeadStream(n), false);
+    return oSetStreamSource(dev, n, vb, offset, stride);
+}
+HRESULT __stdcall HookedSetIndices(IDirect3DDevice9* dev, IDirect3DIndexBuffer9* ib) {
+    const bool game = FromGame(_ReturnAddress());
+    if (ib && !CrashReport::PlausibleObject(ib)) {
+        CrashReport::NoteBadObject("index buffer", ib, 0, _ReturnAddress());
+        if (game) MarkDead(kDeadIndices, true);
+        return D3DERR_INVALIDCALL;
+    }
+    if (game) MarkDead(kDeadIndices, false);
+    return oSetIndices(dev, ib);
 }
 
 } // namespace
@@ -298,6 +356,16 @@ bool EnsureInstalled(IDirect3DDevice9* dev) {
 }
 
 bool IsInstalled() { return g_installed.load(); }
+
+bool GameDrawSkipped(const void* caller, bool up) {
+    const uint32_t dead = g_dead.load(std::memory_order_relaxed) & (up ? kDeadDecl : ~0u); // (an UP draw brings its own vertices and indices)
+    if (!dead || !FromGame(caller)) return false;
+    const unsigned n = g_deadDraws.fetch_add(1, std::memory_order_relaxed);
+    if (n < 4 || n % 1000 == 0)
+        LOG_WARNING(std::format("[CrashTrace] A game draw skipped: its {} no live object ({} skipped)",
+                                dead & kDeadDecl ? "vertex declaration is" : dead & kDeadIndices ? "index buffer is" : "vertex buffer is", n + 1));
+    return true;
+}
 
 void SetClearObserver(ClearObserver fn) { g_clearObs.store(fn); }
 void SetBeforeClear(BeforeClear fn) { g_beforeClear.store(fn); }
@@ -389,7 +457,7 @@ bool EnsureTraceHooks(IDirect3DDevice9* dev) {
     if (g_traceAttempted.exchange(true)) return false;
     void** vt = *reinterpret_cast<void***>(dev);
     const int owned[] = {16, 17, 23, 28, 32, 34, 35, 37, 38, 39, 40, 41, 42, 43, 47, 65, 81, 82, 83, 84, 91, 92, 94, 106, 107, 109};
-    const int mine[] = {75, 87, 89};
+    const int mine[] = {75, 87, 89, 100, 104};
     for (int m : mine)
         for (int o : owned)
             if (vt[m] == vt[o]) {
@@ -399,17 +467,21 @@ bool EnsureTraceHooks(IDirect3DDevice9* dev) {
     oSetScissorRect = reinterpret_cast<SetScissorRect_t>(vt[75]);
     oSetVertexDeclaration = reinterpret_cast<SetVertexDeclaration_t>(vt[87]);
     oSetFVF = reinterpret_cast<SetFVF_t>(vt[89]);
+    oSetStreamSource = reinterpret_cast<SetStreamSource_t>(vt[100]);
+    oSetIndices = reinterpret_cast<SetIndices_t>(vt[104]);
     std::vector<DetourBatch::Hook> hooks = {
         {reinterpret_cast<void**>(&oSetScissorRect), reinterpret_cast<void*>(HookedSetScissorRect)},
         {reinterpret_cast<void**>(&oSetVertexDeclaration), reinterpret_cast<void*>(HookedSetVertexDeclaration)},
         {reinterpret_cast<void**>(&oSetFVF), reinterpret_cast<void*>(HookedSetFVF)},
+        {reinterpret_cast<void**>(&oSetStreamSource), reinterpret_cast<void*>(HookedSetStreamSource)},
+        {reinterpret_cast<void**>(&oSetIndices), reinterpret_cast<void*>(HookedSetIndices)},
     };
     if (!DetourBatch::InstallHooks(hooks)) {
         LOG_ERROR("[ExtraHooks] Failed to install the trace detours");
         return false;
     }
     g_traceInstalled.store(true);
-    LOG_INFO("[ExtraHooks] Installed (SetScissorRect, SetVertexDeclaration, SetFVF) for the no-scene frame trace");
+    LOG_INFO("[ExtraHooks] Installed (SetScissorRect, SetVertexDeclaration, SetFVF, SetStreamSource, SetIndices): frame trace and dead draw inputs");
     return true;
 }
 
