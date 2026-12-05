@@ -835,6 +835,7 @@ public static partial class Strings
         ["The game's Edge Smoothing stops Apex effects you turned on. Effects stopped: {1}. Apply changes edgesmoothing from {0} to 0 in Options.ini and keeps a copy as Options.ini.apex-backup."] = "게임의 가장자리 다듬기가 켜 둔 Apex 효과를 막고 있어요. 막힌 효과: {1}. [적용]을 누르면 Options.ini의 edgesmoothing을 {0}에서 0으로 바꾸고 사본을 Options.ini.apex-backup으로 보관해요.",
         ["Two Smooth Patches change the same game code. Sims3SettingsSetter already has one, so the launcher moves TS3Patch.asi to the backup folder."] = "Smooth Patch 두 개가 같은 게임 코드를 바꿔요. Sims3SettingsSetter에 이미 하나가 있으므로 런처가 TS3Patch.asi를 백업 폴더로 옮겨요.",
         ["MonoPatcher needs the Microsoft Visual C++ Redistributable (x86). It is not installed. Install it, then check again."] = "MonoPatcher에는 Microsoft Visual C++ Redistributable (x86)이 필요한데 설치되어 있지 않아요. 설치한 뒤 다시 확인하세요.",
+        ["MonoPatcher's package is not in the Mods folder, so script mods that need MonoPatcher don't work. Use Repair or remove to put it back."] = "MonoPatcher 패키지가 Mods 폴더에 없어서 MonoPatcher가 필요한 스크립트 모드가 작동하지 않습니다. 복구 또는 제거에서 다시 넣으세요.",
         ["Choose how the game is drawn"] = "게임 렌더링 방식 선택",
         ["This file has no Sims3Performance.asi. Choose the file you downloaded from Nexus Mods."] = "이 파일에 Sims3Performance.asi가 없어요. Nexus Mods에서 다운로드한 파일을 선택하세요.",
         ["Wait for the current change to finish, then update the launcher."] = "현재 변경이 끝날 때까지 기다린 뒤 런처를 업데이트하세요.",

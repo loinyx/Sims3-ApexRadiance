@@ -516,8 +516,8 @@ public static class Engine
             var asi = c == Components.Apex ? null : Known[c].FirstOrDefault(n => n.EndsWith(".asi"));
             var home = asi is null ? g.Bin : Path.GetDirectoryName(Scan.FindAsi(g.Bin, asi) ?? Path.Combine(g.Bin, asi))!;
             files = files.Select(f => Same(Path.GetDirectoryName(f.Dest)!, g.Bin) ? (f.Src, Path.Combine(home, Path.GetFileName(f.Dest))) : f).ToList();
-            // the player keeps MonoPatcher's package elsewhere in Mods: a second copy only loads twice, so only the ASI comes
-            var ownMonoPatcher = c == Components.MonoPatcher && OwnMonoPatcher(docs);
+            // the player keeps this very MonoPatcher package elsewhere in Mods: a second copy only loads twice, so only the ASI comes
+            var ownMonoPatcher = c == Components.MonoPatcher && files.FirstOrDefault(f => f.Dest.EndsWith(".package", StringComparison.OrdinalIgnoreCase)).Src is { } release && OwnMonoPatcher(docs, release);
             if (ownMonoPatcher) files = files.Where(f => !f.Dest.EndsWith(".package", StringComparison.OrdinalIgnoreCase)).ToList();
             p?.Report(new(0.5 + 0.48 * i / list.Count, "Copying {0}", c));
             try
@@ -550,12 +550,17 @@ public static class Engine
                 if (Missing(sizes) is { Count: > 0 } gone) throw Antivirus(string.Join(", ", gone), g.Bin);
                 // (and the package an earlier install put in Packages\MonoPatcher goes, as Remove takes it)
                 if (ownMonoPatcher)
+                {
                     foreach (var f in m.Files.Where(f => f.Component == c && f.Path.EndsWith(".package", StringComparison.OrdinalIgnoreCase)).ToList())
                     {
+                        if (!Within(f.Path, g.Bin, docs) || f.Backup is not null && !Within(f.Backup, Manifest.DirOf(g.Bin))) continue;
                         Fs.Delete(f.Path);
                         if (f.Backup is not null && File.Exists(f.Backup)) Fs.Move(f.Backup, f.Path);
                         m.Files.Remove(f);
                     }
+                    if (Directory.Exists(Path.Combine(Scan.Packages(docs), "MonoPatcher")))
+                        foreach (var f in Directory.EnumerateFiles(Path.Combine(Scan.Packages(docs), "MonoPatcher"), "ld_MonoPatcher*.package")) Fs.Delete(f);
+                }
                 if (c == Components.Modernization) m.ModernizationChannel = src.ModernizationExperimental ? "experimental" : null;
                 if (c == Components.Bridge)
                     foreach (var conf in new[] { Path.Combine(g.Bin, "bridge.conf"), Path.Combine(g.Bin, ".trex", "bridge.conf") })
@@ -738,15 +743,18 @@ public static class Engine
 
     static bool Same(string a, string b) => string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
 
-    // an ld_MonoPatcher package the game loads from Mods outside the launcher's Packages\MonoPatcher folder
-    public static bool OwnMonoPatcher(string docs)
+    // an ld_MonoPatcher package with the release's bytes that the game loads from Mods outside the launcher's Packages\MonoPatcher
+    // folder (another build is not the player's copy of this one: the launcher's goes in, and Health says which to keep)
+    public static bool OwnMonoPatcher(string docs, string release)
     {
         var mods = Path.Combine(docs, "Mods");
-        if (!Directory.Exists(mods)) return false;
-        var loaded = ModLibrary.LoadedBy(docs);
+        // (without a Resource.cfg the game loads none of them)
+        if (!Directory.Exists(mods) || ModLibrary.LoadedBy(docs) is not { } loaded) return false;
         var ours = Path.Combine(Scan.Packages(docs), "MonoPatcher");
+        var want = File.ReadAllBytes(release);
+        bool Alike(string p) { try { return File.ReadAllBytes(p).AsSpan().SequenceEqual(want); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } }
         return Directory.EnumerateFiles(mods, "ld_MonoPatcher*.package", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
-            .Any(p => !Same(Path.GetDirectoryName(p)!, ours) && (loaded is null || loaded(Path.GetRelativePath(mods, p))));
+            .Any(p => !Same(Path.GetDirectoryName(p)!, ours) && loaded(Path.GetRelativePath(mods, p)) && Alike(p));
     }
 
     // ---------- the restart host's switch: [ui] restart_host in Apex's own settings ----------

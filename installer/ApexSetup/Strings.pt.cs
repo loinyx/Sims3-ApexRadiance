@@ -171,6 +171,7 @@ public static partial class Strings
         ["Two Smooth Patches change the same game code. Sims3SettingsSetter already has one, so the launcher moves TS3Patch.asi to the backup folder."] = "Dois Smooth Patches alteram o mesmo código do jogo. O Sims3SettingsSetter já traz um, então o launcher move o TS3Patch.asi para a pasta de backup.",
         ["simler90's Gameplay Core Mod and NRaas StoryProgression replace the same game code. Keep one of them."] = "O Gameplay Core Mod do simler90 e o NRaas StoryProgression substituem o mesmo código do jogo. Deixe só um deles.",
         ["MonoPatcher needs the Microsoft Visual C++ Redistributable (x86). It is not installed. Install it, then check again."] = "O MonoPatcher precisa do Microsoft Visual C++ Redistributable (x86). Ele não está instalado. Instale e verifique de novo.",
+        ["MonoPatcher's package is not in the Mods folder, so script mods that need MonoPatcher don't work. Use Repair or remove to put it back."] = "O pacote do MonoPatcher não está na pasta Mods, então os mods de script que precisam do MonoPatcher não funcionam. Use Reparar ou remover para colocá-lo de volta.",
         ["Download on Nexus Mods"] = "Baixar no Nexus Mods",
         ["Choose the downloaded file"] = "Escolher o arquivo baixado",
         ["Ready to install"] = "Pronto para instalar",

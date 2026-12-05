@@ -832,6 +832,7 @@ public static partial class Strings
         ["The game's Edge Smoothing stops Apex effects you turned on. Effects stopped: {1}. Apply changes edgesmoothing from {0} to 0 in Options.ini and keeps a copy as Options.ini.apex-backup."] = "游戏的边缘平滑会阻止你开启的 Apex 效果。被阻止的效果：{1}。应用后会在 Options.ini 中把 edgesmoothing 从 {0} 改为 0，并保留副本 Options.ini.apex-backup。",
         ["Two Smooth Patches change the same game code. Sims3SettingsSetter already has one, so the launcher moves TS3Patch.asi to the backup folder."] = "两个 Smooth Patch 修改了同一段游戏代码。Sims3SettingsSetter 已自带一个，因此启动器会把 TS3Patch.asi 移到备份文件夹。",
         ["MonoPatcher needs the Microsoft Visual C++ Redistributable (x86). It is not installed. Install it, then check again."] = "MonoPatcher 需要 Microsoft Visual C++ Redistributable (x86)，但尚未安装。请安装后再检查一次。",
+        ["MonoPatcher's package is not in the Mods folder, so script mods that need MonoPatcher don't work. Use Repair or remove to put it back."] = "Mods 文件夹中没有 MonoPatcher 的包，因此需要 MonoPatcher 的脚本模组无法运行。请使用“修复或移除”将其放回。",
         ["Choose how the game is drawn"] = "选择游戏的绘制方式",
         ["This file has no Sims3Performance.asi. Choose the file you downloaded from Nexus Mods."] = "此文件中没有 Sims3Performance.asi。请选择你从 Nexus Mods 下载的文件。",
         ["Wait for the current change to finish, then update the launcher."] = "请等当前更改完成后再更新启动器。",

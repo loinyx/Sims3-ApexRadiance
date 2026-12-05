@@ -837,6 +837,7 @@ public static partial class Strings
         ["The game's Edge Smoothing stops Apex effects you turned on. Effects stopped: {1}. Apply changes edgesmoothing from {0} to 0 in Options.ini and keeps a copy as Options.ini.apex-backup."] = "ゲームのエッジスムージングが、オンにした Apex のエフェクトを妨げています。妨げられているエフェクト: {1}。「適用」を押すと、Options.ini の edgesmoothing を {0} から 0 に変更し、コピーを Options.ini.apex-backup として保存します。",
         ["Two Smooth Patches change the same game code. Sims3SettingsSetter already has one, so the launcher moves TS3Patch.asi to the backup folder."] = "2 つの Smooth Patch がゲームの同じコードを変更しています。Sims3SettingsSetter にはすでに 1 つ含まれているため、ランチャーは TS3Patch.asi をバックアップフォルダーに移動します。",
         ["MonoPatcher needs the Microsoft Visual C++ Redistributable (x86). It is not installed. Install it, then check again."] = "MonoPatcher には Microsoft Visual C++ Redistributable (x86) が必要ですが、インストールされていません。インストールしてから、もう一度確認してください。",
+        ["MonoPatcher's package is not in the Mods folder, so script mods that need MonoPatcher don't work. Use Repair or remove to put it back."] = "MonoPatcher のパッケージが Mods フォルダーにないため、MonoPatcher が必要なスクリプト MOD は動作しません。修復または削除で元に戻してください。",
         ["Choose how the game is drawn"] = "ゲームの描画方法を選択",
         ["This file has no Sims3Performance.asi. Choose the file you downloaded from Nexus Mods."] = "このファイルに Sims3Performance.asi がありません。Nexus Mods からダウンロードしたファイルを選んでください。",
         ["Wait for the current change to finish, then update the launcher."] = "現在の変更が終わるまで待ってから、ランチャーを更新してください。",

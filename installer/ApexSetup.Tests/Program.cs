@@ -255,17 +255,25 @@ try
     await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
     Check(Scan.Run(g, docs).MonoPatcher && File.Exists(Path.Combine(Scan.Packages(docs), "MonoPatcher", "ld_MonoPatcher.package")), "MonoPatcher installed");
     {
-        // the player's own MonoPatcher package elsewhere in Mods: a repair brings only the ASI and takes the launcher's copy away; removal keeps the player's
+        // the player's own copy of MonoPatcher's package elsewhere in Mods: a repair brings only the ASI and takes the launcher's copy away;
+        // another build is no copy of it, and removal keeps the player's
         var mine = Path.Combine(Scan.Packages(docs), "Mine", "ld_MonoPatcher.package");
         var ours = Path.Combine(Scan.Packages(docs), "MonoPatcher", "ld_MonoPatcher.package");
-        Check(!Engine.OwnMonoPatcher(docs), "MonoPatcher: the launcher's own package is not the player's");
+        bool NoPackage() => Compat.Check(g, Scan.Run(g, docs), docs).Any(x => x.Text.StartsWith("MonoPatcher's package is not in the Mods folder"));
+        Check(!Engine.OwnMonoPatcher(docs, ours) && !NoPackage(), "MonoPatcher: the launcher's own package is not the player's");
         Directory.CreateDirectory(Path.GetDirectoryName(mine)!);
         File.WriteAllText(mine, "player's copy");
         await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
-        Check(Engine.OwnMonoPatcher(docs) && Scan.Run(g, docs).MonoPatcher && !File.Exists(ours) && !Manifest.Load(bin).Files.Any(f => f.Component == Components.MonoPatcher && f.Path.EndsWith(".package")) && Read(mine) == "player's copy",
-              "MonoPatcher: with the player's own package in Mods, a repair brings only the ASI and takes the launcher's copy away");
+        Check(File.Exists(ours) && Read(mine) == "player's copy", "MonoPatcher: another build of its package in Mods leaves the launcher's in place");
+        File.Copy(ours, mine, true);
+        await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
+        Check(Scan.Run(g, docs).MonoPatcher && !File.Exists(ours) && !Manifest.Load(bin).Files.Any(f => f.Component == Components.MonoPatcher && f.Path.EndsWith(".package")) && File.Exists(mine) && !NoPackage(),
+              "MonoPatcher: with the player's own copy of its package in Mods, a repair brings only the ASI and takes the launcher's copy away");
+        File.Move(mine, mine + ".off");
+        Check(NoPackage(), "MonoPatcher: its ASI without its package is reported");
+        File.Move(mine + ".off", mine);
         Engine.Remove(g, Components.MonoPatcher, docs);
-        Check(Read(mine) == "player's copy", "MonoPatcher: removing it keeps the player's own package");
+        Check(File.Exists(mine), "MonoPatcher: removing it keeps the player's own package");
         Directory.Delete(Path.GetDirectoryName(mine)!, true);
         await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
         Check(File.Exists(ours), "MonoPatcher: without the player's own package, its package comes back");
