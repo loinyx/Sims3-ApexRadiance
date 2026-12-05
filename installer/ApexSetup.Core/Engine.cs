@@ -516,6 +516,9 @@ public static class Engine
             var asi = c == Components.Apex ? null : Known[c].FirstOrDefault(n => n.EndsWith(".asi"));
             var home = asi is null ? g.Bin : Path.GetDirectoryName(Scan.FindAsi(g.Bin, asi) ?? Path.Combine(g.Bin, asi))!;
             files = files.Select(f => Same(Path.GetDirectoryName(f.Dest)!, g.Bin) ? (f.Src, Path.Combine(home, Path.GetFileName(f.Dest))) : f).ToList();
+            // the player keeps MonoPatcher's package elsewhere in Mods: a second copy only loads twice, so only the ASI comes
+            var ownMonoPatcher = c == Components.MonoPatcher && OwnMonoPatcher(docs);
+            if (ownMonoPatcher) files = files.Where(f => !f.Dest.EndsWith(".package", StringComparison.OrdinalIgnoreCase)).ToList();
             p?.Report(new(0.5 + 0.48 * i / list.Count, "Copying {0}", c));
             try
             {
@@ -545,6 +548,14 @@ public static class Engine
                     catch (IOException e) when (IsVirusBlock(e)) { throw Antivirus(Path.GetFileName(to), g.Bin); }
                 }
                 if (Missing(sizes) is { Count: > 0 } gone) throw Antivirus(string.Join(", ", gone), g.Bin);
+                // (and the package an earlier install put in Packages\MonoPatcher goes, as Remove takes it)
+                if (ownMonoPatcher)
+                    foreach (var f in m.Files.Where(f => f.Component == c && f.Path.EndsWith(".package", StringComparison.OrdinalIgnoreCase)).ToList())
+                    {
+                        Fs.Delete(f.Path);
+                        if (f.Backup is not null && File.Exists(f.Backup)) Fs.Move(f.Backup, f.Path);
+                        m.Files.Remove(f);
+                    }
                 if (c == Components.Modernization) m.ModernizationChannel = src.ModernizationExperimental ? "experimental" : null;
                 if (c == Components.Bridge)
                     foreach (var conf in new[] { Path.Combine(g.Bin, "bridge.conf"), Path.Combine(g.Bin, ".trex", "bridge.conf") })
@@ -726,6 +737,17 @@ public static class Engine
     public const string ResourceCfg = "Priority 500\r\nPackedFile Packages/*.package\r\nPackedFile Packages/*/*.package\r\nPackedFile Packages/*/*/*.package\r\n";
 
     static bool Same(string a, string b) => string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+
+    // an ld_MonoPatcher package the game loads from Mods outside the launcher's Packages\MonoPatcher folder
+    public static bool OwnMonoPatcher(string docs)
+    {
+        var mods = Path.Combine(docs, "Mods");
+        if (!Directory.Exists(mods)) return false;
+        var loaded = ModLibrary.LoadedBy(docs);
+        var ours = Path.Combine(Scan.Packages(docs), "MonoPatcher");
+        return Directory.EnumerateFiles(mods, "ld_MonoPatcher*.package", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
+            .Any(p => !Same(Path.GetDirectoryName(p)!, ours) && (loaded is null || loaded(Path.GetRelativePath(mods, p))));
+    }
 
     // ---------- the restart host's switch: [ui] restart_host in Apex's own settings ----------
 

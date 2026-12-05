@@ -254,6 +254,22 @@ try
     // 8. MonoPatcher in, then out; Smooth Patch's ASI next to S3SS is moved away
     await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
     Check(Scan.Run(g, docs).MonoPatcher && File.Exists(Path.Combine(Scan.Packages(docs), "MonoPatcher", "ld_MonoPatcher.package")), "MonoPatcher installed");
+    {
+        // the player's own MonoPatcher package elsewhere in Mods: a repair brings only the ASI and takes the launcher's copy away; removal keeps the player's
+        var mine = Path.Combine(Scan.Packages(docs), "Mine", "ld_MonoPatcher.package");
+        var ours = Path.Combine(Scan.Packages(docs), "MonoPatcher", "ld_MonoPatcher.package");
+        Check(!Engine.OwnMonoPatcher(docs), "MonoPatcher: the launcher's own package is not the player's");
+        Directory.CreateDirectory(Path.GetDirectoryName(mine)!);
+        File.WriteAllText(mine, "player's copy");
+        await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
+        Check(Engine.OwnMonoPatcher(docs) && Scan.Run(g, docs).MonoPatcher && !File.Exists(ours) && !Manifest.Load(bin).Files.Any(f => f.Component == Components.MonoPatcher && f.Path.EndsWith(".package")) && Read(mine) == "player's copy",
+              "MonoPatcher: with the player's own package in Mods, a repair brings only the ASI and takes the launcher's copy away");
+        Engine.Remove(g, Components.MonoPatcher, docs);
+        Check(Read(mine) == "player's copy", "MonoPatcher: removing it keeps the player's own package");
+        Directory.Delete(Path.GetDirectoryName(mine)!, true);
+        await Engine.InstallAsync(g, new[] { Components.MonoPatcher }, src, null, docs);
+        Check(File.Exists(ours), "MonoPatcher: without the player's own package, its package comes back");
+    }
     var rcfg = Path.Combine(docs, "Mods", "Resource.cfg");
     var rcfgOld = Read(rcfg);
     File.WriteAllText(rcfg, "Priority 500\r\nPackedFile Packages/*.package\r\n");
