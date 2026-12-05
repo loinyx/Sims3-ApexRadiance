@@ -719,10 +719,11 @@ public sealed partial class MainWindow
         if (_windowFront && _step == ModsScreen) { WatchMods(); ModsOutsideCheck(); }
     }
 
-    // (not while the list is read or the launcher applies changes: those read it again themselves when they end)
+    // (not while the launcher applies changes; a read under way reads again once it ends, and a list the health check marked
+    // stale is simply read)
     void ModsOutsideCheck()
     {
-        if (!_modsOutside || !_modsLoaded || _modsLoading || _busy) return;
+        if (!_modsOutside || _busy) return;
         _modsOutside = false;
         Safe(ModsAgain());
     }
