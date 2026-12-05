@@ -8,7 +8,9 @@ public enum CopyKind { Launcher, Game, Now }
 
 // A moment a save can go back to: a zip the launcher made (Note says why, when it made it by itself; Label and Pinned are the player's; Stored is what it takes on disk), the previous version
 // the game keeps (<name>.sims3.backup), or the save as it is. When: the day the save was like that; Bytes: its size then.
-public sealed record SavePoint(CopyKind Kind, string Path, DateTime When, long Bytes, string? Note, string? Label = null, bool Pinned = false, long Stored = 0, string? Left = null);
+// Of a zip also Made, when it was written (UTC, so a clock change does not reorder them), and Saved, the newest file in it.
+public sealed record SavePoint(CopyKind Kind, string Path, DateTime When, long Bytes, string? Note, string? Label = null, bool Pinned = false, long Stored = 0, string? Left = null,
+    DateTime Made = default, DateTime Saved = default);
 
 // Copies of a save and what is done with whole save folders: the list of them, going back to one, bringing back a save
 // that is gone or that the game only has a previous version of, keeping a save out of the game's sight, duplicate, rename, delete.
@@ -172,16 +174,18 @@ public static class SaveCopies
             foreach (var (name, zip, when) in ZipFiles(docs).Where(f => wanted(f.Name)))
                 try
                 {
-                    var size = new FileInfo(zip).Length;
+                    var info = new FileInfo(zip);
+                    var (size, made) = (info.Length, info.LastWriteTimeUtc);
                     try
                     {
                         using var z = ZipFile.OpenRead(zip);
                         var (note, label, pinned, left) = SaveBackups.Said(z.Comment);
-                        zips.Add((name, new(CopyKind.Launcher, zip, when, z.Entries.Where(e => !SaveBackups.IsMods(e)).Sum(e => e.Length), note, label, pinned, size, left)));
+                        var saved = z.Entries.Where(e => !e.FullName.EndsWith('/') && !SaveBackups.IsMods(e) && !SaveCompanions.IsCompanion(e.FullName)).Select(e => e.LastWriteTime.DateTime).DefaultIfEmpty().Max();
+                        zips.Add((name, new(CopyKind.Launcher, zip, when, z.Entries.Where(e => !SaveBackups.IsMods(e)).Sum(e => e.Length), note, label, pinned, size, left, made, saved)));
                     }
                     catch (InvalidDataException) { } // (a zip that does not open is not a copy to offer)
                     // (one another program holds for a moment is there; what it says is not known, so it counts as the player's own)
-                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { zips.Add((name, new(CopyKind.Launcher, zip, when, size, null, Stored: size))); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { zips.Add((name, new(CopyKind.Launcher, zip, when, size, null, Stored: size, Made: made))); }
                 }
                 catch (FileNotFoundException) { }
         }
@@ -194,7 +198,7 @@ public static class SaveCopies
     {
         var list = new List<(string, string, DateTime)>();
         // (and the folder older versions used, while a move to Backups left a zip in it)
-        var dirs = new[] { Saves.BackupDir(docs), Path.Combine(docs, "Saves backups (Apex Launcher)") }.Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists).ToList();
+        var dirs = new[] { Saves.BackupDir(docs), Path.Combine(docs, "Saves backups (Apex Launcher)") }.Select(d => Path.TrimEndingDirectorySeparator(Path.GetFullPath(d))).Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists).ToList();
         foreach (var dir in dirs)
             foreach (var zip in Directory.EnumerateFiles(dir, "*.zip"))
                 if (Path.GetFileNameWithoutExtension(zip) is var n && n.Length >= 21 && n[^20] == ' ' && When(zip, n[^19..]) is { } when) list.Add((n[..^20], zip, when));
@@ -218,9 +222,10 @@ public static class SaveCopies
     // Each zip the launcher makes by itself is a whole save: past the newest of a save (three of those before a clean or
     // before going back, as many of the automatic ones as the player chose) and past the limit they go to the Recycle Bin.
     // Call after a change went through. One the player asked for, named or pinned is never touched (SaveBackups.Extra).
-    public static void Thin(string docs, Save s)
+    // limit: the space limit to hold (null: the player's).
+    public static void Thin(string docs, Save s, long? limit = null)
     {
-        try { lock (Gate) foreach (var p in SaveBackups.Extra(docs, s, KeepOwn)) SaveBackups.RemoveOwn(p); }
+        try { lock (Gate) foreach (var p in SaveBackups.Extra(docs, s, KeepOwn, limit)) SaveBackups.RemoveOwn(p); }
         catch (Exception e) when (e is SetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { Engine.Log(e); } // (choices that can't be read remove nothing)
     }
 
@@ -308,7 +313,8 @@ public static class SaveCopies
             {
                 if (from.Kind == CopyKind.Launcher) Unzip(from.Path, tmp, ct); else CopyDir(from.Path, tmp, ct);
                 if (!Directory.EnumerateFiles(tmp, "*.nhd").Any()) throw new SetupException("This save can't be used: {0}", "no world file in it");
-                if (from.Kind == CopyKind.Launcher) mods = SaveCompanions.Unpack(docs, from.Path, ct);
+                // (mods' data that can't be laid out is logged and left as it is: the save's own files still come back)
+                if (from.Kind == CopyKind.Launcher) Companions(() => mods = SaveCompanions.Unpack(docs, from.Path, ct));
                 FailPoint("extract");
                 var here = Directory.Exists(s.Dir);
                 if (here) kept = Saves.Backup(s, docs, BeforeRestore);
@@ -327,8 +333,9 @@ public static class SaveCopies
             {
                 Drop(tmp);
                 if (mods is not null) Drop(mods);
-                // (nothing changed: the copy made for this restore is not a point anyone asked for)
-                if (kept is not null && Directory.Exists(s.Dir)) try { File.Delete(kept); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                // (nothing changed: the copy made for this restore is not a point anyone asked for. While the save is still
+                // aside, something else in its place, that copy is what holds it)
+                if (kept is not null && Directory.Exists(s.Dir) && !Directory.Exists(old)) try { File.Delete(kept); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 Tidy(Path.GetDirectoryName(s.Dir)!);
                 throw;
             }
@@ -361,8 +368,8 @@ public static class SaveCopies
             var root = SavesDir(docs);
             Directory.CreateDirectory(root);
             name = ModLibrary.CleanName(name);
-            // (nor the name of a save that is gone: its backups are not this one's)
-            var kept = ZipFiles(docs).Select(z => z.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // (nor the name of a save that is gone or kept out of the game: its backups, stars and mods' data are not this one's)
+            var kept = Kept(docs, root);
             if (Taken(root, name) || kept.Contains(name)) name = FreeName(root, name, kept);
             var to = Path.Combine(root, CleanIn(root, name) + ".sims3");
             var tmp = Work(to, "new");
@@ -388,52 +395,73 @@ public static class SaveCopies
     {
         try { Engine.CheckWritable(); } catch (InvalidOperationException) { return false; } // (a test run, the game running: next time)
         if (!Monitor.TryEnter(Gate)) return false;
+        // (each item by itself: one that can't be put right never holds back another save's)
+        var done = true;
+        void Each(Action a)
+        {
+            try { a(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or SetupException) { Engine.Log(e); done = false; }
+        }
         try
         {
             foreach (var root in new[] { SavesDir(docs), StoredDir(docs) })
             {
                 if (Directory.Exists(WorkDir(root)))
                     foreach (var d in Directory.EnumerateDirectories(WorkDir(root)).ToList())
-                    {
-                        var n = Path.GetFileName(d);
-                        // (the mark Work gives, at the end: a save may have ".old-" in its own name)
-                        if (System.Text.RegularExpressions.Regex.Match(n, @"\.old-[0-9a-f]+$") is { Success: true } m && m.Index is var at and > 0)
+                        Each(() =>
                         {
-                            var home = Path.Combine(root, n[..at]);
-                            if (Directory.Exists(home)) Recycle(d); else Fs.Retry(() => Directory.Move(d, home));
-                        }
-                        else Drop(d);
-                    }
+                            var n = Path.GetFileName(d);
+                            // (the mark Work gives, at the end: a save may have ".old-" in its own name)
+                            if (System.Text.RegularExpressions.Regex.Match(n, @"\.old-[0-9a-f]+$") is { Success: true } m && m.Index is var at and > 0)
+                            {
+                                var home = Path.Combine(root, n[..at]);
+                                // (with a save in its place, the restore went through: the original goes only when the zip made
+                                // of it before that restore holds it; otherwise it comes back beside it under a free name)
+                                if (!Directory.Exists(home)) Fs.Retry(() => Directory.Move(d, home));
+                                else if (InZip(docs, n[..at][..^6], d)) Recycle(d);
+                                else Fs.Retry(() => Directory.Move(d, Path.Combine(root, FreeName(root, n[..at][..^6], Kept(docs, root)) + ".sims3")));
+                            }
+                            else Drop(d);
+                        });
                 Tidy(root);
                 if (!Directory.Exists(root)) continue;
-                foreach (var dir in Directory.EnumerateDirectories(root, "*.sims3"))
+                foreach (var dir in Directory.EnumerateDirectories(root, "*.sims3").ToList())
                 {
-                    foreach (var f in Directory.EnumerateFiles(dir, "*" + SaveClean.NewSuffix).ToList()) Fs.Retry(() => File.Delete(f));
-                    foreach (var old in Directory.EnumerateFiles(dir, "*" + SaveClean.OldSuffix).ToList())
-                    {
-                        var file = old[..^SaveClean.OldSuffix.Length];
-                        if (File.Exists(file)) Recycle(old); else Fs.Retry(() => File.Move(old, file));
-                    }
+                    foreach (var f in Directory.EnumerateFiles(dir, "*" + SaveClean.NewSuffix).ToList()) Each(() => Fs.Retry(() => File.Delete(f)));
+                    // (a file with nothing in its place goes back first: the save works again before anything is recycled)
+                    foreach (var old in Directory.EnumerateFiles(dir, "*" + SaveClean.OldSuffix).OrderBy(o => File.Exists(o[..^SaveClean.OldSuffix.Length])).ToList())
+                        Each(() =>
+                        {
+                            var file = old[..^SaveClean.OldSuffix.Length];
+                            if (File.Exists(file)) Recycle(old); else Fs.Retry(() => File.Move(old, file));
+                        });
                     // (a copy of the save inside it a clean moved aside: back where it was, nothing lost; the next clean takes it)
                     foreach (var old in Directory.EnumerateDirectories(dir, "*" + SaveClean.OldSuffix).ToList())
-                    {
-                        var home = old[..^SaveClean.OldSuffix.Length];
-                        if (Directory.Exists(home)) Recycle(old); else Fs.Retry(() => Directory.Move(old, home));
-                    }
+                        Each(() =>
+                        {
+                            var home = old[..^SaveClean.OldSuffix.Length];
+                            if (Directory.Exists(home)) Recycle(old); else Fs.Retry(() => Directory.Move(old, home));
+                        });
                 }
             }
             SaveCompanions.Tidy(docs);
             // (a backup cut short; one being made is newer)
             if (Directory.Exists(Saves.BackupDir(docs)))
                 foreach (var f in Directory.EnumerateFiles(Saves.BackupDir(docs), "*.zip.part").Where(f => File.GetLastWriteTime(f) < DateTime.Now.AddDays(-1)).ToList()) File.Delete(f);
-            return true;
+            return done;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SetupException) { Engine.Log(e); return false; }
         finally { Monitor.Exit(Gate); }
     }
 
+    // a zip made before a restore, written after every file of the save folder (so it holds the folder as it is)
+    static bool InZip(string docs, string name, string dir) =>
+        Saves.LastWrite(dir) is var last && last > DateTime.MinValue && Zips(docs, z => z.Equals(name, StringComparison.OrdinalIgnoreCase))
+            .Any(z => z.Point.Note == BeforeRestore && z.Point.Made >= last.ToUniversalTime());
+
     // ---------- whole saves ----------
-    // saves the game no longer lists but still keeps the previous version of (<name>.sims3.backup with no <name>.sims3);
+    // saves the game no longer lists but still keeps the previous version of (<name>.sims3.backup with no <name>.sims3, or
+    // one a crash left empty);
     // SaveInfo.Read and SaveInfo.Photo work on their Dir
     public static List<Save> Lost(string docs)
     {
@@ -442,10 +470,17 @@ public static class SaveCopies
         {
             if (Directory.Exists(SavesDir(docs)))
                 foreach (var d in Directory.EnumerateDirectories(SavesDir(docs), "*.sims3.backup"))
-                    if (!Directory.Exists(d[..^7]) && SaveInfo.Read(d) is { Bytes: > 0 } i) list.Add(new(d, Path.GetFileName(d)[..^13], i.LastPlayed));
+                    if (Emptied(d[..^7]) && SaveInfo.Read(d) is { Bytes: > 0 } i) list.Add(new(d, Path.GetFileName(d)[..^13], i.LastPlayed));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return list.OrderByDescending(s => s.LastPlayed).ToList();
+    }
+
+    // a save folder that is not there, or was read and holds no file of the save (one that can't be read now is not)
+    static bool Emptied(string dir)
+    {
+        try { return !Directory.Exists(dir) || !Directory.EnumerateFiles(dir).Any(f => !Saves.Passing(f) && !f.EndsWith(".backup", StringComparison.OrdinalIgnoreCase)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     // a lost save back in the game under its own name: a checked copy of the .backup, which stays
@@ -456,7 +491,11 @@ public static class SaveCopies
         lock (Gate)
         {
             var to = Path.Combine(SavesDir(docs), lost.Name + ".sims3");
-            if (Directory.Exists(to)) throw new SetupException("A save named {0} already exists.", lost.Name);
+            if (Directory.Exists(to))
+            {
+                if (!Emptied(to)) throw new SetupException("A save named {0} already exists.", lost.Name);
+                Recycle(to); // (a folder a crash left with nothing of the save in it)
+            }
             return CopyAs(lost.Dir, to, ct);
         }
     }
@@ -612,12 +651,20 @@ public static class SaveCopies
         lock (Gate)
         {
             Recycle(s.Dir);
-            Companions(() => SaveCompanions.Delete(DocsOfSave(s.Dir), s.Name));
+            var docs = DocsOfSave(s.Dir);
+            Companions(() => SaveCompanions.Delete(docs, s.Name));
             // (out of the game nothing shows the game's previous version alone, and it would hold the name: it goes too)
             var kept = Path.GetDirectoryName(s.Dir)!;
-            if (Path.GetFileName(kept) is not (StoredName or Backups.SavesKept)) return;
-            if (Directory.Exists(s.Dir + ".backup")) Recycle(s.Dir + ".backup");
-            DropEmpty(kept);
+            if (Path.GetFileName(kept) is StoredName or Backups.SavesKept)
+            {
+                if (Directory.Exists(s.Dir + ".backup")) Recycle(s.Dir + ".backup");
+                DropEmpty(kept);
+            }
+            // (nothing of the save is left to bring back: its experience goes, or a new save of that name would play with it. Its
+            // zips can bring it back, and hold the name: the experience stays with them)
+            if (!Taken(SavesDir(docs), s.Name) && !Stored(docs).Any(x => x.Name.Equals(s.Name, StringComparison.OrdinalIgnoreCase))
+                && !ZipFiles(docs).Any(z => z.Name.Equals(s.Name, StringComparison.OrdinalIgnoreCase)))
+                try { SaveExperiences.Set(s.Name, new SaveExperience()); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
         }
     }
 }

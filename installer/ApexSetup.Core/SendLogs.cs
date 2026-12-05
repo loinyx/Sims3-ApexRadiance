@@ -14,7 +14,7 @@ public static class SendLogs
     public sealed record Item(string Path, string Name, long Size, DateTime Written);
 
     // only log and ini files by name; saves, packages and the Mods folder are never matched
-    public static List<Item> Collect(string bin, string docs, string launcherLog, string? windowsEvents = null)
+    public static List<Item> Collect(string bin, string docs, string launcherLog, string? windowsEvents = null, string? modsInventory = null)
     {
         var found = new List<Item>();
         void Add(string path, string label)
@@ -22,10 +22,10 @@ public static class SendLogs
             try { var f = new FileInfo(path); if (f.Exists) found.Add(new Item(f.FullName, label + "/" + f.Name, f.Length, f.LastWriteTime)); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
-        void Newest(string dir, string label, int count)
+        void Newest(string dir, string label, int count, string pattern = "*.txt")
         {
             if (!Directory.Exists(dir)) return;
-            try { foreach (var f in new DirectoryInfo(dir).EnumerateFiles("*.txt").OrderByDescending(f => f.LastWriteTime).Take(count)) Add(f.FullName, label); }
+            try { foreach (var f in new DirectoryInfo(dir).EnumerateFiles(pattern).OrderByDescending(f => f.LastWriteTime).Take(count)) Add(f.FullName, label); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         void Glob(string dir, string label, params string[] patterns)
@@ -57,7 +57,16 @@ public static class SendLogs
         Glob(Path.Combine(docs, "S3SS"), "s3ss", "*.txt", "*.toml");
         Add(launcherLog, "launcher");
         Add(Path.ChangeExtension(launcherLog, ".1.log"), "launcher");
+        Add(Path.ChangeExtension(launcherLog, ".2.log"), "launcher");
+        // what the launcher moved: merge, split, take-out and put-back logs, the mod hunt, and the folders the game reads
+        var data = Path.GetDirectoryName(launcherLog) ?? "";
+        Newest(Path.Combine(data, "logs"), "launcher/logs", 10, "*.log");
+        Add(Path.Combine(data, "hunt.txt"), "launcher");
+        Add(Path.Combine(data, "conflicts.json"), "launcher"); // (the last mods scan: every mod file and what it found)
+        Add(Path.Combine(data, SendLogsMods.AtPlay), "mods");
+        Add(Path.Combine(docs, "Mods", "Resource.cfg"), "mods");
         if (windowsEvents is not null) Add(windowsEvents, "windows");
+        if (modsInventory is not null) Add(modsInventory, "mods");
         return found.GroupBy(i => i.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).OrderByDescending(i => i.Written).ToList();
     }
 
@@ -226,7 +235,7 @@ public static class SendLogs
             }
         }
         if (dropped.Count > 0) { manifest.AppendLine("Left out (over the 24 MB limit):"); foreach (var i in dropped) manifest.AppendLine($"  {i.Name} ({i.Size / 1024} KB)"); }
-        manifest.AppendLine("User name and PC name are replaced by <USER> and <PC> in text files. Saves and mods are never included.");
+        manifest.AppendLine("User name and PC name are replaced by <USER> and <PC> in text files. Saves and mod files are never included (mods/mods-inventory.txt lists their names).");
         using (var w = new StreamWriter(zip.CreateEntry("manifest.txt").Open(), new UTF8Encoding(false))) w.Write(Scrub(manifest.ToString()));
         return path;
     }

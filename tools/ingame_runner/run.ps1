@@ -465,6 +465,11 @@ function Invoke-Load($Load, [string]$BaseToml) {
                     Say "  step ${n}: $($w.sim) walks from $($w.from.x),$($w.from.z) to $($w.to.x),$($w.to.z) (queued $($w.queued))"
                     if (-not $w.queued) { $notes.Add("walk step ${n}: Go Here not queued") }
                 }
+                'crash_icall' { # a script call to an internal call nobody registered: the game crashes (EIP 0) and the load ends there
+                    Call-Agent 'crash_icall' $null | Out-Null
+                    Say "  step ${n}: script call to a missing internal call"
+                    Wait-Game 'the crash' ([double]$(if ($step.minutes) { $step.minutes } else { 2 })) { $false }
+                }
                 'memory' { # the game's largest free address block, read from outside (no agent call, no game work)
                     $mb = [math]::Round($script:mbox.LargestFree() / 1MB)
                     $result.FreeMB = $mb # the last reading is the load's value in the A/B table

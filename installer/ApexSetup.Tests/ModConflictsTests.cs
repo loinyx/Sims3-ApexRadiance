@@ -135,6 +135,9 @@ static class ModConflictsTests
         var beside = In("AdaptedBeside", ("Packages/fix.package", Script(build, 8)), ("Packages/mod.package", Script(build, 0)));
         check(!adapted.Any(c => c.Kind is "decided" or "resource key") && other.Any(c => c.Kind == "decided") && beside.Any(c => c.Kind == "resource key"),
             $"mod conflicts: a script's adapted copy of the same build in a folder that loads first is no conflict, another build is ({string.Join(" / ", adapted.Concat(other).Concat(beside).Select(c => c.Kind))})");
+        // two builds of one script inside one package (a merge of an old and a new copy): both load, a conflict
+        var twoBuilds = In("TwoBuilds", ("Packages/merged.package", Pkg((ModConflicts.TypeS3sa, 0, 9, ModConflicts.S3saWrap(Asm("Fixture", Guid.NewGuid(), []))), (ModConflicts.TypeS3sa, 0, 10, ModConflicts.S3saWrap(Asm("Fixture", Guid.NewGuid(), []))))));
+        check(twoBuilds.Any(c => c.Kind == "assembly" && c.Parties.SequenceEqual(["merged"])), $"mod conflicts: two builds of one script assembly inside one package are a conflict ({string.Join(" / ", twoBuilds.Select(c => c.Kind))})");
         // a window layout resized for a folder that loads first is the other mod's own window; one with other objects is a conflict
         byte[] Layout(string area, string extra = "") => Pkg((ModConflicts.TypeLayout, 0, 4, U($"<graph><object id=\"0x1\"><prop name=\"Area\" value=\"{area}\" />{extra}<prop name=\"Fill\" value=\"0x00ff\" /></object></graph>")));
         var resized = In("Resized", ("Overrides/ui.package", Layout("0.0,0.0,1331.0,998.0")), ("Packages/mod.package", Layout("0,0,1024,768")));
@@ -232,9 +235,95 @@ static class ModConflictsTests
         finally { Directory.Delete(Path.GetDirectoryName(cache)!, true); }
     }
 
+    // duplicate copies are whole copies only, with each copy's file; a package or folder Windows won't read is skipped
+    static void RunCopies(Action<bool, string> check)
+    {
+        var tmp = Directory.CreateTempSubdirectory("ApexModCopiesTest-").FullName;
+        var me = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+        var deny = new System.Security.AccessControl.FileSystemAccessRule(me, System.Security.AccessControl.FileSystemRights.ReadData, System.Security.AccessControl.AccessControlType.Deny);
+        var locked = new List<string>();
+        try
+        {
+            var mods = Path.Combine(tmp, "Mods");
+            var packages = Path.Combine(mods, "Packages");
+            Directory.CreateDirectory(Path.Combine(packages, "Scripts"));
+            File.WriteAllText(Path.Combine(mods, "Resource.cfg"), "Priority 500\nPackedFile Packages/*.package\nPackedFile Packages/*/*.package\n");
+            File.WriteAllBytes(Path.Combine(packages, "big.package"), Pkg(Xml(5, "<s/>"), Xml(6, "<big/>"), Xml(8, "<x/>")));
+            File.WriteAllBytes(Path.Combine(packages, "Scripts", "small.package"), Pkg(Xml(8, "<x/>")));
+            File.WriteAllBytes(Path.Combine(packages, "other.package"), Pkg(Xml(5, "<s/>"), Xml(7, "<other/>")));
+            var r = ModConflicts.Scan(new() { Roots = { mods }, LoadedOnly = true });
+            var dup = r.Info.Where(i => i.Text.StartsWith("duplicate copy", StringComparison.Ordinal)).ToList();
+            check(dup is [{ } d] && d.Labels.Order(StringComparer.Ordinal).SequenceEqual(["Mods/Packages/Scripts/small.package", "Mods/Packages/big.package"])
+                  && r.Info.Any(i => i.Text.StartsWith("identical resources: 1", StringComparison.Ordinal)),
+                "mod conflicts: a package whole inside another is a duplicate copy with both files; two mods that share one resource are not");
+
+            void Deny(string path, bool dir)
+            {
+                if (dir) { var i = new DirectoryInfo(path); var a = i.GetAccessControl(); a.AddAccessRule(deny); i.SetAccessControl(a); }
+                else { var i = new FileInfo(path); var a = i.GetAccessControl(); a.AddAccessRule(deny); i.SetAccessControl(a); }
+                locked.Add(path);
+            }
+            var shut = Path.Combine(packages, "Shut");
+            Directory.CreateDirectory(shut);
+            File.WriteAllBytes(Path.Combine(shut, "hidden.package"), Pkg(Xml(9, "<h/>")));
+            File.WriteAllBytes(Path.Combine(packages, "denied.package"), Pkg(Xml(9, "<d/>")));
+            Deny(shut, true);
+            Deny(Path.Combine(packages, "denied.package"), false);
+            ModConflicts.Report? r2 = null;
+            try { r2 = ModConflicts.Scan(new() { Roots = { mods }, LoadedOnly = true }); } catch (Exception e) { Console.WriteLine("unreadable scan: " + e.Message); }
+            check(r2 is not null && r2.Unknown.Any(u => u.Party == "denied" && u.Text.Contains("not a readable package")) && r2.Info.Any(i => i.Text.StartsWith("duplicate copy", StringComparison.Ordinal)),
+                "mod conflicts: a package or folder Windows won't read is noted and the others are still checked");
+            // (a file Windows always refuses gives a result that can be kept; one held a moment by another program does not)
+            ModConflicts.Report r2Held;
+            using (new FileStream(Path.Combine(packages, "other.package"), FileMode.Open, FileAccess.Read, FileShare.None))
+                r2Held = ModConflicts.Scan(new() { Roots = { mods }, LoadedOnly = true });
+            check(r2 is { Unread: false } && r2Held.Unread, "mod conflicts: only a package held by another program marks the scan as not final, not one Windows always refuses");
+
+            // the same damaged resource (packed data that won't unpack) in two copies is one copy, not two versions
+            var dmods = Path.Combine(tmp, "Damaged", "Mods");
+            Directory.CreateDirectory(Path.Combine(dmods, "Packages", "Sub"));
+            File.WriteAllText(Path.Combine(dmods, "Resource.cfg"), "Priority 500\nPackedFile Packages/*.package\nPackedFile Packages/*/*.package\n");
+            var bad = Pkg(Xml(4, "not packed data"));
+            BitConverter.GetBytes((ushort)0xffff).CopyTo(bad, (int)BitConverter.ToUInt32(bad, 64) + 4 + 28);
+            File.WriteAllBytes(Path.Combine(dmods, "Packages", "bad.package"), bad);
+            File.WriteAllBytes(Path.Combine(dmods, "Packages", "Sub", "bad.package"), bad);
+            var r3 = ModConflicts.Scan(new() { Roots = { dmods }, LoadedOnly = true });
+            check(r3.Conflicts.Count == 0 && r3.Info.Any(i => i.Text.StartsWith("duplicate copy", StringComparison.Ordinal)),
+                "mod conflicts: two copies of one damaged resource are a duplicate copy, not a conflict");
+
+            // many packages sharing keys (read on several threads): the same report every time, as read one by one
+            var many = Path.Combine(tmp, "Many", "Mods");
+            Directory.CreateDirectory(Path.Combine(many, "Packages", "Copies"));
+            File.WriteAllText(Path.Combine(many, "Resource.cfg"), "Priority 500\nPackedFile Packages/*.package\nPackedFile Packages/*/*.package\n");
+            for (var i = 0; i < 40; i++)
+            {
+                var keys = Enumerable.Range(0, 30).Select(k => Xml((ulong)(i * 100 + k), $"<m{i} k=\"{k}\"/>")).ToArray();
+                File.WriteAllBytes(Path.Combine(many, "Packages", $"mod{i}.package"), Pkg(keys));
+                File.WriteAllBytes(Path.Combine(many, "Packages", "Copies", $"mod{i}.package"), Pkg(i % 4 == 0 ? keys.Select(x => x with { Item4 = Encoding.UTF8.GetBytes($"<n{i}/>") }).ToArray() : keys));
+            }
+            var scans = Enumerable.Range(0, 3).Select(_ => ModConflicts.Scan(new() { Roots = { many }, LoadedOnly = true })).ToList();
+            var dupes = scans[0].Info.Where(i => i.Text.StartsWith("duplicate copy: 30 identical", StringComparison.Ordinal)).Select(i => i.Party).ToHashSet();
+            check(scans[0].Conflicts.Count == 10 && scans[0].Conflicts.All(c => c.Text.StartsWith("30 shared keys with different content", StringComparison.Ordinal))
+                  && dupes.SetEquals(Enumerable.Range(0, 40).Where(i => i % 4 != 0).Select(i => $"mod{i} + mod{i}"))
+                  && scans.All(s => ModConflicts.Render(s) == ModConflicts.Render(scans[0])),
+                $"mod conflicts: many shared keys give the same conflicts and copies in the same order on every scan ({scans[0].Conflicts.Count}, {dupes.Count})");
+            // (opened with no sharing: a handle the scan still held, even one shared for delete, makes this open fail)
+            var free = Directory.EnumerateFiles(many, "*.package", SearchOption.AllDirectories).Count(f => { try { using var _ = new FileStream(f, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return true; } catch (IOException) { return false; } });
+            check(free == 80, $"mod conflicts: the scan lets go of every package it read ({free} of 80 free)");
+        }
+        finally
+        {
+            foreach (var p in locked)
+                if (Directory.Exists(p)) { var i = new DirectoryInfo(p); var a = i.GetAccessControl(); a.RemoveAccessRule(deny); i.SetAccessControl(a); }
+                else { var i = new FileInfo(p); var a = i.GetAccessControl(); a.RemoveAccessRule(deny); i.SetAccessControl(a); }
+            Directory.Delete(tmp, true);
+        }
+    }
+
     public static void Run(Action<bool, string> check)
     {
         RunHooks(check);
+        RunCopies(check);
         // the rule table's own examples
         var rules = ModConflicts.Rules.Load();
         var bad = new List<string>();

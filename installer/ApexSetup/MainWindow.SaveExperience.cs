@@ -37,18 +37,28 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(use, T("Use this save's experience"));
         AutomationProperties.SetAutomationId(use, "SaveExperienceUse");
         ToolTipService.SetToolTip(use, T("Use this save's experience"));
-        use.Toggled += (_, _) => { if (use.IsOn != e.Off) return; e.Off = !use.IsOn; SaveExperiences.Set(save, e); FillSaves(); };
+        use.Toggled += (_, _) => { if (use.IsOn != e.Off) return; e.Off = !use.IsOn; KeepExperience(() => SaveExperiences.Set(save, e)); FillSaves(); };
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
         var from = new MenuFlyoutSubItem { Text = T("Copy from another save"), Icon = MenuIcon("copy"), IsEnabled = others.Count > 0 };
-        foreach (var o in others) from.Items.Add(MenuItem(_savesNow?.Entries.FirstOrDefault(x => x.Look?.Save.Name == o) is { } en ? en.Name + " · " + o : o, () => { SaveExperiences.Renamed(o, save, copy: true); FillSaves(); }, "save"));
+        foreach (var o in others)
+        {
+            var text = _savesNow?.Entries.FirstOrDefault(x => x.Look?.Save.Name == o) is { } en ? en.Name + " · " + o : o;
+            from.Items.Add(MenuItem(text, () =>
+            {
+                var was = SaveExperiences.Of(save);
+                if (!KeepExperience(() => SaveExperiences.Renamed(o, save, copy: true))) return;
+                FillSaves();
+                SavesSay(InfoBarSeverity.Success, T("Experience copied from {0}", text), "", T("Undo"), () => { KeepExperience(() => SaveExperiences.Set(save, was)); FillSaves(); });
+            }, "save"));
+        }
         menu.Items.Add(from);
         menu.Items.Add(new MenuFlyoutSeparator());
         var reset = MenuItem(T("Go back to the game's options"), () =>
         {
             var was = SaveExperiences.Of(save);
-            SaveExperiences.Set(save, new SaveExperience());
+            if (!KeepExperience(() => SaveExperiences.Set(save, new SaveExperience()))) return;
             FillSaves();
-            SavesSay(InfoBarSeverity.Success, T("{0} plays with the game's options", save), "", T("Undo"), () => { SaveExperiences.Set(save, was); FillSaves(); });
+            SavesSay(InfoBarSeverity.Success, T("{0} plays with the game's options", save), "", T("Undo"), () => { KeepExperience(() => SaveExperiences.Set(save, was)); FillSaves(); });
         }, "undo-2");
         reset.IsEnabled = !e.Empty;
         menu.Items.Add(reset);
@@ -69,7 +79,7 @@ public sealed partial class MainWindow
         void Profile(string text, string? name)
         {
             var i = new RadioMenuFlyoutItem { Text = text, GroupName = "profile", IsChecked = string.Equals(name, mine?.Name, StringComparison.OrdinalIgnoreCase) };
-            i.Click += (_, _) => { e.ModProfile = name; SaveExperiences.Set(save, e); FillSaves(); };
+            i.Click += (_, _) => { e.ModProfile = name; KeepExperience(() => SaveExperiences.Set(save, e)); FillSaves(); };
             choose.Items.Add(i);
         }
         Profile(T("The mods as they are"), null);
@@ -156,7 +166,7 @@ public sealed partial class MainWindow
         if (await ShowDialog(d) != ContentDialogResult.Primary) return;
         e = SaveExperiences.Of(save); // (as it is now: the dialog was open a while)
         e.Game = own ? values : new(StringComparer.OrdinalIgnoreCase);
-        SaveExperiences.Set(save, e);
+        KeepExperience(() => SaveExperiences.Set(save, e));
         FillSaves();
     }
 
@@ -177,8 +187,21 @@ public sealed partial class MainWindow
         e = SaveExperiences.Of(save);
         if (own == e.Graphics.Count > 0) return;
         e.Graphics = own ? SaveExperiences.Snapshot(Docs, graphics: true) : new(StringComparer.OrdinalIgnoreCase);
-        SaveExperiences.Set(save, e);
+        KeepExperience(() => SaveExperiences.Set(save, e));
         FillSaves();
+    }
+
+    // a change to the saves' experiences; one another program keeps from being written is said, and what was done before it
+    // (a save moved, copied or renamed) stays done
+    bool KeepExperience(Action change)
+    {
+        try { change(); return true; }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException)
+        {
+            App.Log(x);
+            SavesSay(InfoBarSeverity.Warning, T("The save's experience could not be saved"), ErrorText(x));
+            return false;
+        }
     }
 
     // ---------- Play ----------
@@ -202,7 +225,8 @@ public sealed partial class MainWindow
         }
         catch (Exception x) { App.Log(x); await Message(T("The save's experience can't be put in place"), ErrorText(x)); return false; }
         if (plan is { Same: true }) plan = null;
-        if (plan is null && changes.Count == 0) return true;
+        // (nothing to say, but Play still records the save's options, so one the player changes in game goes back too)
+        if (plan is null && changes.Count == 0) { _xpPlay = (save, null, e); return true; }
 
         var rows = new StackPanel();
         if (plan is not null)
@@ -234,8 +258,11 @@ public sealed partial class MainWindow
             {
                 ModProfiles.CheckCanSwitch();
                 var plan = ModProfiles.PlanFor(profile, await ModsNow(), docs);
-                if (!plan.Same) await ModWork(() => { ModProfiles.Apply(plan.TurnOn, plan.TurnOff, docs); return 0; }); // (the window and Quit wait while mods move)
+                var was = ModProfiles.Active();
+                // (the window and Quit wait while mods move)
+                var done = plan.Same ? [] : await ModWork(() => ModProfiles.Apply(plan.TurnOn, plan.TurnOff, docs, name));
                 ModProfiles.SetActive(name);
+                _xpMods = (done, was, docs);
             }
         }
         catch (Exception e)
@@ -244,14 +271,27 @@ public sealed partial class MainWindow
             if (!await Confirm(T("The save's experience can't be put in place"), ErrorText(e), T("Play anyway"))) return false;
         }
         try { SaveExperiences.Apply(x.Save, docs, x.Exp, _settings.ExperienceRestore); }
-        catch (Exception e) { App.Log(e); }
+        catch (Exception e)
+        {
+            App.Log(e);
+            if (!await Confirm(T("The save's experience can't be put in place"), ErrorText(e), T("Play anyway"))) return false;
+        }
         return true;
     }
 
-    // the game closed: what the player changed stays with the save, and the game's own options come back
+    // the mods a save's profile switched for this game, the profile on before, and the Documents folder
+    (List<ModFile> Done, string? Was, string Docs)? _xpMods;
+
+    // the game closed: what the player changed stays with the save, the game's own options come back, and so do the mods that
+    // were on before the save's profile (the next save would play, and save, with them otherwise)
     void ExperienceAfter()
     {
         if (Games.IsRunning() || DryRun) return;
+        if (_xpMods is { } m)
+        {
+            _xpMods = null;
+            _ = ModsBack(m);
+        }
         try
         {
             if (SaveExperiences.Load().Applied is { } a) { SaveExperiences.Capture(a.Save, a.Docs, a.Wrote); SaveExperiences.Restore(); }
@@ -259,5 +299,15 @@ public sealed partial class MainWindow
         }
         catch (Exception e) { App.Log(e); }
         _xpPlay = null;
+    }
+
+    async Task ModsBack((List<ModFile> Done, string? Was, string Docs) m)
+    {
+        try
+        {
+            if (m.Done.Count > 0) await ModWork(() => ModProfiles.Apply([.. m.Done.Where(x => !x.Enabled)], [.. m.Done.Where(x => x.Enabled)], m.Docs));
+            ModProfiles.SetActive(m.Was);
+        }
+        catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Warning, T("The save's experience can't be put in place"), ErrorText(e)); }
     }
 }

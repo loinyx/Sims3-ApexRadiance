@@ -9,12 +9,12 @@ public sealed record ConflictEntry(string Kind, string Text, string[] Parties, s
     public string[] Values { get; init; } = []; // what differs: name, value in use, the other's value
 }
 public sealed record OverlapEntry(string Label, string Risk, string[] Parties);
-public sealed record DuplicateEntry(string[] Parties, string Text);
-public sealed record ConflictResult(string Fingerprint, List<ConflictEntry> Conflicts, List<OverlapEntry> Overlaps, List<DuplicateEntry> Duplicates, bool NeedsSevenZip);
+public sealed record ConflictResult(string Fingerprint, List<ConflictEntry> Conflicts, List<OverlapEntry> Overlaps, bool NeedsSevenZip);
 
 // ModConflicts' scan as a mod check. CONFLICT: a ModConflict with its level; the ones that count and are not ignored are a
 // Warning tied to every party's files. WARNING (two mods in one behaviour area) shows nowhere: on a real Mods folder every
-// area lists a dozen mods that work together. INFO duplicate copies: Duplicates. The result is kept in
+// area lists a dozen mods that work together. An INFO duplicate copy (one package or script build loaded twice) is a
+// conflict of kind "duplicate", tied to each copy's file. The result is kept in
 // %LOCALAPPDATA%\Apex Launcher\conflicts.json with the size and time of every mod file: while none changed it is reused
 // as is. A change rescans everything, since a conflict is between files. The scan runs at most Timeout; one that takes
 // longer finishes in the background and is kept for the next check. Not in ModChecks.All: the Mods and Game screens run
@@ -34,11 +34,8 @@ public sealed class ConflictCheck : IModCheck
     static readonly object Gate = new();
     static readonly Regex Winner = new(@"likely winner: ([^;]+)");
 
-    // the identical copies the last check found (two packages or assemblies with the same bytes: one can go)
-    public List<DuplicateEntry> Duplicates => Last?.Duplicates ?? [];
-
     // (Rules goes up when the scan's rules change, so a result kept from older rules is scanned again)
-    const int Rules = 9;
+    const int Rules = 10;
     public static string Fingerprint(IEnumerable<ModFile> mods) => $"rules {Rules}\n" +
         string.Join("\n", mods.Where(Scanned).OrderBy(m => m.Path, StringComparer.OrdinalIgnoreCase)
             .Select(m => $"{m.Path}|{m.Size}|{(File.Exists(m.Path) ? File.GetLastWriteTimeUtc(m.Path).Ticks : 0)}"));
@@ -58,10 +55,18 @@ public sealed class ConflictCheck : IModCheck
         finally { Last = r; }
     }
 
+    // the game's script packages (they decide which mod replaces the game's own build) and the hook table ASIs are compared with
+    string Inputs(Game game) => $"\noffline {Offline}" + string.Concat((Directory.Exists(game.Bin)
+            ? Directory.EnumerateFiles(game.Bin, "*.package", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }) : [])
+        .Append(Path.Combine(Paths.Data, "hook-table.csv")).Select(f => new FileInfo(f)).Where(f => f.Exists).Select(f => $"\n{f.FullName}|{f.Length}|{f.LastWriteTimeUtc.Ticks}"));
+
     ConflictResult? Read(IReadOnlyList<ModFile> mods, Game game, string docs)
     {
-        var fp = Fingerprint(mods) + Order(docs);
+        var fp = Fingerprint(mods) + Order(docs) + Inputs(game);
         if (Load() is { } cached && cached.Fingerprint == fp) return cached;
+        // (a scan that failed fails the same way for the same mods: it runs again when one changes; a file held a moment by
+        // an antivirus is tried again at the next check)
+        if (fp == failed) return null;
         // one scan at a time per set of mods: a second check while it runs (Play checks twice) waits on that one
         Task<ConflictResult> scan;
         lock (Gate)
@@ -69,11 +74,13 @@ public sealed class ConflictCheck : IModCheck
             if (Running is { } run && run.Fp == fp && !run.Scan.IsCompleted) scan = run.Scan;
             else { scan = Start(fp, game, docs); Running = (fp, scan); }
         }
-        if (!scan.Wait(Timeout)) { Engine.Log(new TimeoutException($"Mod conflict scan over {Timeout.TotalSeconds:0} s; kept for the next check when it ends")); return null; }
+        try { if (!scan.Wait(Timeout)) { Engine.Log(new TimeoutException($"Mod conflict scan over {Timeout.TotalSeconds:0} s; kept for the next check when it ends")); return null; } }
+        catch (AggregateException e) { if (e.InnerException is not (IOException or UnauthorizedAccessException)) failed = fp; throw; }
         return scan.Result;
     }
 
     static (string Fp, Task<ConflictResult> Scan)? Running;
+    string? failed;
     // (one rules table and the scripts read so far, for every scan in this run: a new priority rescans in a fraction)
     static readonly ModConflicts.Rules Rules_ = ModConflicts.Rules.Load();
     static readonly ModConflicts.ScriptCache Scripts = new();
@@ -91,11 +98,12 @@ public sealed class ConflictCheck : IModCheck
         {
             var r = Scan(o);
             var result = new ConflictResult(fp,
-                r.Conflicts.Select(c => new ConflictEntry(c.Kind, c.Text, c.Parties, Winner.Match(c.Text) is { Success: true } w ? Path.GetFileNameWithoutExtension(w.Groups[1].Value.Trim()) : null) { Labels = c.Labels, Values = c.Values }).ToList(),
+                r.Conflicts.Select(c => new ConflictEntry(c.Kind, c.Text, c.Parties, Winner.Match(c.Text) is { Success: true } w ? Path.GetFileNameWithoutExtension(w.Groups[1].Value.Trim()) : null) { Labels = c.Labels, Values = c.Values })
+                    .Concat(r.Info.Where(i => i.Labels.Length > 1 && i.Text.StartsWith("duplicate copy", StringComparison.Ordinal))
+                        .Select(i => new ConflictEntry("duplicate", i.Text, i.Labels.Select(l => Path.GetFileNameWithoutExtension(l)).ToArray(), null) { Labels = i.Labels })).ToList(),
                 r.Warnings.Select(w => new OverlapEntry(w.Label, w.Risk, w.Parties.Select(p => p.Name).ToArray())).ToList(),
-                r.Info.Where(i => i.Text.StartsWith("duplicate copy", StringComparison.Ordinal)).Select(i => new DuplicateEntry(i.Party.Split(" + "), i.Text)).ToList(),
                 r.NeedsSevenZip);
-            Save(result);
+            if (!r.Unread) Save(result); // (a mod held a moment by an antivirus is read at the next check, not left out until a mod changes)
             return result;
         });
         return scan;

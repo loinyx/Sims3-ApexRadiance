@@ -36,6 +36,16 @@ static class HealthTests
         File.WriteAllText(path, text);
     }
 
+    // an empty DBPF 2 package of this many bytes: its index (4 bytes) at the end, where the header says
+    static void Package(string path, int bytes)
+    {
+        var b = new byte[bytes];
+        BitConverter.GetBytes(0x46504244u).CopyTo(b, 0); BitConverter.GetBytes(2u).CopyTo(b, 4);
+        BitConverter.GetBytes(4u).CopyTo(b, 44); BitConverter.GetBytes((uint)bytes - 4).CopyTo(b, 64);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, b);
+    }
+
     static void Caches(Action<bool, string> check, string docs)
     {
         foreach (var n in new[] { "CASPartCache.package", "scriptCache.package", @"WorldCaches\Riverview_objects.package", @"Thumbnails\CASThumbnails.package", @"FeaturedItems\thumb_1.png" })
@@ -49,25 +59,38 @@ static class HealthTests
         var refused = false;
         try { GameCaches.Clean(docs); } catch (SetupException) { refused = true; }
         Games.IsRunning = () => false;
-        check(refused && GameCaches.List(docs).Count == 5 && GameCaches.Backup is null, "caches: Clean refuses while the game runs and moves nothing");
+        check(refused && GameCaches.List(docs).Count == 5 && GameCaches.Backup(docs) is null, "caches: Clean refuses while the game runs and moves nothing");
 
         var moved = GameCaches.Clean(docs);
-        check(moved > 0 && GameCaches.List(docs).Count == 0 && GameCaches.Backup is not null && File.Exists(Path.Combine(docs, @"DCCache\dcdb0.dbc")),
+        check(moved > 0 && GameCaches.List(docs).Count == 0 && GameCaches.Backup(docs) is not null && File.Exists(Path.Combine(docs, @"DCCache\dcdb0.dbc")),
             "caches: Clean moves them to the launcher's backup and leaves DCCache");
         Write(Path.Combine(docs, "CASPartCache.package"), "rebuilt");
-        check(GameCaches.Restore() && File.ReadAllText(Path.Combine(docs, "CASPartCache.package")) == "cache CASPartCache.package"
-              && File.Exists(Path.Combine(docs, @"WorldCaches\Riverview_objects.package")) && GameCaches.Backup is null,
+        check(GameCaches.Restore(docs) && File.ReadAllText(Path.Combine(docs, "CASPartCache.package")) == "cache CASPartCache.package"
+              && File.Exists(Path.Combine(docs, @"WorldCaches\Riverview_objects.package")) && GameCaches.Backup(docs) is null,
             "caches: Restore puts the originals back over the rebuilt ones");
+
+        string? Offer()
+        {
+            var log = Engine.Log;
+            Engine.Log = _ => { };
+            try { return Health.Gather(null!, null!, docs, null).FirstOrDefault(i => i.Finding.Suggest == "Clear the game caches")?.Finding.Text; }
+            finally { Engine.Log = log; }
+        }
+        SessionHistory.Add(new(DateTime.Now, TimeSpan.FromMinutes(5), 3_900L << 20, SessionEnd.LowMemory, -1));
+        var afterLow = Offer();
+        SessionHistory.Add(new(DateTime.Now.AddSeconds(1), TimeSpan.FromMinutes(5), 1L << 30, SessionEnd.Crash, -1));
+        check(afterLow is null && Offer() is not null, $"health: clearing caches is offered after a crash, not after running out of memory ({afterLow})");
+        File.Delete(Path.Combine(Paths.Data, "sessions.json"));
 
         var logged = new List<string>();
         var oldLog = Engine.Log;
         Engine.Log = e => logged.Add(e.GetType().Name + ": " + e.Message);
         GameCaches.Clean(docs);
         SessionHistory.Add(new(DateTime.Now, TimeSpan.FromMinutes(5), 1L << 30, SessionEnd.Crash, -1));
-        var keptAfterCrash = GameCaches.Backup is not null;
-        SessionHistory.Add(new(DateTime.Now, TimeSpan.FromMinutes(5), 1L << 30, SessionEnd.Normal, 0));
+        var keptAfterCrash = GameCaches.Backup(docs) is not null;
+        SessionHistory.Add(new(DateTime.Now, TimeSpan.FromMinutes(5), 1L << 30, SessionEnd.Normal, 0), docs);
         Engine.Log = oldLog;
-        check(keptAfterCrash && GameCaches.Backup is null, $"caches: the backup is kept after a crash and dropped after a normal game {(keptAfterCrash ? "" : "(not kept)")} {GameCaches.Backup} {string.Join(" | ", logged)}");
+        check(keptAfterCrash && GameCaches.Backup(docs) is null, $"caches: the backup is kept after a crash and dropped after a normal game {(keptAfterCrash ? "" : "(not kept)")} {GameCaches.Backup(docs)} {string.Join(" | ", logged)}");
         File.Delete(Path.Combine(Paths.Data, "sessions.json"));
     }
 
@@ -120,6 +143,14 @@ static class HealthTests
         var two = new ModFile(twoPath, @"Mods\Packages\TwoAsm.package", new FileInfo(twoPath).Length, ModKind.Script, true, false);
         var twoLost = new MissingAssembly().Check([two], null!, docs).ToList();
         check(twoLost.Count == 1 && twoLost[0].Finding.Args[1] == "BaseMod, OtherBase", "mod checks: a package with several assemblies is named once, with everything it misses");
+        // one script assembly in two packages that are on: both named; one turned off is not
+        var again = Script("BaseModCopy", []);
+        File.WriteAllBytes(again.Path, File.ReadAllBytes(baseMod.Path));
+        var twice = new DuplicateAssembly().Check([baseMod, again, addon], null!, docs).ToList();
+        check(twice is [{ } dup] && dup.Finding.Args[0] == "BaseMod" && dup.Files.Count == 2 && !new DuplicateAssembly().Check([baseMod, again with { Enabled = false }], null!, docs).Any()
+              && ModChecks.All.Any(c => c is DuplicateAssembly),
+            "mod checks: a script assembly in two mods that are on is named with both files");
+        File.Delete(again.Path);
         File.Delete(twoPath);
         File.Delete(addon.Path);
         File.Delete(baseMod.Path);
@@ -205,26 +236,39 @@ static class HealthTests
     {
         var good = Path.Combine(docs, @"Saves\Good.sims3");
         Write(Path.Combine(good, "Meta.data"), "meta");
-        Write(Path.Combine(good, "Riverview_0x00000000.nhd"), new string('w', 4000));
-        Write(Path.Combine(good, "TravelDB.package"), "travel");
+        Package(Path.Combine(good, "Riverview_0x00000000.nhd"), 4000);
+        Package(Path.Combine(good, "TravelDB.package"), 100);
         var bad = Path.Combine(docs, @"Saves\Broken.sims3");
         Write(Path.Combine(bad, "Meta.data"), "meta");
         Write(Path.Combine(bad, "TravelDB.package"), "travel");
         var empty = Path.Combine(docs, @"Saves\Empty.sims3");
         Write(Path.Combine(empty, "Meta.data"), "meta");
         Write(Path.Combine(empty, "Riverview_0x00000000.nhd"), "");
+        // a world file the game stopped writing halfway: its header is there, its index is not
+        var cut = Path.Combine(docs, @"Saves\Cut.sims3");
+        Write(Path.Combine(cut, "Meta.data"), "meta");
+        Package(Path.Combine(cut, "Riverview_0x00000000.nhd"), 4000);
+        using (var h = File.OpenWrite(Path.Combine(cut, "Riverview_0x00000000.nhd"))) h.SetLength(3000);
 
         var r = SaveHealth.Check(docs);
         var g = r.First(x => x.Save.Name == "Good");
-        check(r.Count == 3 && g.Incomplete is null && g.Bytes == 4010 && r.First(x => x.Save.Name == "Broken").Incomplete == "no .nhd world file"
-              && r.First(x => x.Save.Name == "Empty").Incomplete!.Contains("empty"), "saves: complete, missing .nhd and zero-size parts are told apart");
+        check(r.Count == 4 && g.Incomplete is null && g.Bytes == 4104 && r.First(x => x.Save.Name == "Broken").Incomplete == "no .nhd world file"
+              && r.First(x => x.Save.Name == "Empty").Incomplete!.Contains("empty") && r.First(x => x.Save.Name == "Cut").Incomplete!.Contains("cut short"),
+            "saves: complete, missing .nhd, zero-size and cut-short parts are told apart");
 
+        Games.IsRunning = () => true;
+        var playing = SaveHealth.Findings(r, docs).Count(x => x.Text.Contains("incomplete"));
+        Games.IsRunning = () => false;
         var f = SaveHealth.Findings(r, docs);
-        check(f.Count(x => x.Text.Contains("incomplete")) == 2 && f.Any(x => x.Text.Contains("no backup") && x.Args[0] == "Good" && x.CanApply), "saves: findings, with a backup offered");
+        check(playing == 0 && f.Count(x => x.Text.Contains("incomplete")) == 3 && f.Any(x => x.Text.Contains("no backup") && x.Args[0] == "Good" && x.CanApply),
+            "saves: findings, with a backup offered; none says incomplete while the game runs (it may be saving)");
         f.First(x => x.Text.Contains("no backup") && x.Args[0] == "Good").Fix!();
-        Write(Path.Combine(good, "Riverview_0x00000000.nhd"), new string('w', 40 << 20));
+        Package(Path.Combine(good, "Riverview_0x00000000.nhd"), 40 << 20);
         var again = SaveHealth.Check(docs).First(x => x.Save.Name == "Good");
-        check(again.LastBackup is not null && again.History.Count == 2 && File.Exists(Path.Combine(Paths.Data, "save-sizes.json")),
+        // (a zip whose name differs only in case, as a case-only rename leaves them, is still this save's)
+        var zip = Directory.GetFiles(Saves.BackupDir(docs), "Good *.zip").Single();
+        File.Move(zip, Path.Combine(Path.GetDirectoryName(zip)!, "good" + Path.GetFileName(zip)[4..]));
+        check(SaveHealth.LastBackup(again.Save, docs) is not null && again.LastBackup is not null && again.History.Count == 2 && File.Exists(Path.Combine(Paths.Data, "save-sizes.json")),
             "saves: the size history is kept and the launcher's backup is found");
         check(SaveHealth.Findings([again], docs).Any(x => x.Text.Contains("grew")), "saves: fast growth is reported");
     }
@@ -277,14 +321,19 @@ static class HealthTests
 
         var c = new ConflictCheck { Offline = true };
         var f = c.Check(Mods(), g, docs).ToList();
-        var conflict = f.FirstOrDefault(x => x.Finding.Severity == Severity.Warning);
+        var conflict = f.FirstOrDefault(x => x.Finding.Severity == Severity.Warning && x.Files.Any(p => p.EndsWith("alpha.package")));
         check(c.Scans == 1 && conflict is not null && conflict.Files.Count == 2 && conflict.Files.All(p => p.EndsWith("alpha.package") || p.EndsWith("beta.package"))
               && conflict.Finding.Args.Length == 2, "conflicts: two mods with one key and different bytes are a Warning tied to both files, with the likely winner");
-        check(c.Duplicates.Count == 1 && c.Duplicates[0].Parties.OrderBy(x => x).SequenceEqual(["copy1", "copy2"]) && f.All(x => x.Finding.Args.All(a => !a.Contains("copy1"))),
-            "conflicts: identical copies go to Duplicates, not to findings");
+        var dup = c.Found.SingleOrDefault(x => x.Title == "The same mod installed twice");
+        check(dup is { Level: ConflictLevel.Look, CanOrder: false, Finding.Severity: Severity.Warning } && dup.Files.Select(Path.GetFileName).Order().SequenceEqual(["copy1.package", "copy2.package"])
+              && f.Any(x => ReferenceEquals(x.Finding, dup.Finding) && x.Files.Count == 2),
+            "conflicts: identical copies are a Health warning tied to both files");
+        check(ModConflict.Of(new ConflictEntry("duplicate", "duplicate copy: script assembly X (same build) in 2 mods", ["X", "X"], null) { Labels = ["Mods/Packages/X.package", "Mods/Packages/Scripts/X.package"] }, ["a", "b"])
+              is { Level: ConflictLevel.Fix } same && same.Names.Distinct().Count() == 2 && same.Names[1].Contains("Scripts"),
+            "conflicts: one script build twice must be fixed, and two copies with one name show their folders");
 
-        var only = c.Found.Single();
-        check(only is { Level: ConflictLevel.Look, Files.Length: 2, SayArgs.Length: 2 } && !new ConflictCheck { Offline = true, Ignored = [only.Id] }.Check(Mods(), g, docs).Any(x => x.Finding.Severity == Severity.Warning),
+        var only = c.Found.Single(x => !ReferenceEquals(x, dup));
+        check(only is { Level: ConflictLevel.Look, Files.Length: 2, SayArgs.Length: 2 } && !new ConflictCheck { Offline = true, Ignored = [only.Id] }.Check(Mods(), g, docs).Any(x => x.Finding.Severity == Severity.Warning && x.Files.Any(p => p.EndsWith("alpha.package"))),
             "conflicts: a game data conflict is one to look at, and an ignored one warns no more");
         ModConflict Kind(string kind, string text, params string[] parties) => ModConflict.Of(new ConflictEntry(kind, text, parties, null), []);
         var debug = Kind("interaction", "2 mods replace Sims3.Gameplay.Abstracts.GameObject+DEBUG_Clone (store its Singleton): the last one to run wins", "icarusallsorts.Transmogrifier", "S3DecoratingTools_V.1.2");
@@ -304,10 +353,16 @@ static class HealthTests
 
         var again = new ConflictCheck { Offline = true };
         again.Check(Mods(), g, docs).ToList();
-        check(again.Scans == 0 && again.Duplicates.Count == 1, "conflicts: an unchanged Mods folder reuses the kept result");
+        check(again.Scans == 0 && again.Found.Count == 2, "conflicts: an unchanged Mods folder reuses the kept result");
         File.SetLastWriteTimeUtc(Path.Combine(packages, "beta.package"), DateTime.UtcNow.AddMinutes(1));
         again.Check(Mods(), g, docs).ToList();
         check(again.Scans == 1, "conflicts: a changed file scans again");
+        var gameScripts = Path.Combine(bin, "scripts.package");
+        File.WriteAllBytes(gameScripts, Res(7, "game"));
+        var patched = new ConflictCheck { Offline = true };
+        patched.Check(Mods(), g, docs).ToList();
+        File.Delete(gameScripts);
+        check(patched.Scans == 1, "conflicts: a changed game script package scans again, with no mod changed");
 
         // what Resource.cfg loads counts, also when no mod file changed
         var cfg = Path.Combine(docs, "Mods", "Resource.cfg");
@@ -321,7 +376,7 @@ static class HealthTests
         Directory.CreateDirectory(Path.GetDirectoryName(twin)!);
         File.WriteAllBytes(twin, Res(1, "alpha tuning, older"));
         again.Check(All(), g, docs).ToList();
-        check(again.Found is [{ Parties.Length: 3 } t] && t.Files.Order().SequenceEqual(new[] { twin, Path.Combine(packages, "alpha.package"), Path.Combine(packages, "beta.package") }.Order())
+        check(again.Found.Where(x => x.Title != "The same mod installed twice").ToList() is [{ Parties.Length: 3 } t] && t.Files.Order().SequenceEqual(new[] { twin, Path.Combine(packages, "alpha.package"), Path.Combine(packages, "beta.package") }.Order())
               && t.Labels.Select(Path.GetFileName).SequenceEqual(t.Files.Select(Path.GetFileName)), "conflicts: two mods of one name are two files");
         Directory.Delete(Path.GetDirectoryName(twin)!, true);
         // two versions of a mod, each against another on its own data: both show, under the one id an ignore keeps
@@ -351,7 +406,9 @@ static class HealthTests
         failing = true;
         File.AppendAllText(cfg, "# other\n");
         try { later.Check(Mods(), g, docs).ToList(); } catch (AggregateException) { }
-        check(first is not null && later.Last is null, "conflicts: a check that failed leaves no result of the one before");
+        var tried = later.Scans;
+        later.Check(Mods(), g, docs).ToList();
+        check(first is not null && later.Last is null && later.Scans == tried, "conflicts: a check that failed leaves no result of the one before, and is not run again for the same mods");
         File.Delete(cfg);
 
         var s = Scan.Run(g, docs);
@@ -373,7 +430,7 @@ static class HealthTests
         check(failed > 0 && rest.Count > 0, $"health: a file or compatibility check that throws is logged and the others still run ({failed} failed, {rest.Count} items)");
         var slow = new ConflictCheck { Offline = true, Timeout = TimeSpan.FromMilliseconds(100), Scan = o => { Thread.Sleep(1500); return ModConflicts.Scan(o); } };
         var t0 = DateTime.Now;
-        check(!slow.Check(Mods(), g, docs).Any() && DateTime.Now - t0 < TimeSpan.FromSeconds(1.4), "conflicts: a scan over its time limit returns nothing at once");
+        check(!slow.Check(Mods(), g, docs).Any() && slow.Last is null && DateTime.Now - t0 < TimeSpan.FromSeconds(1.4), "conflicts: a scan over its time limit returns nothing at once, marked as not finished for the Health page");
         Thread.Sleep(2000);
         var warm = new ConflictCheck { Offline = true };
         warm.Check(Mods(), g, docs).ToList();
@@ -382,6 +439,38 @@ static class HealthTests
         var (one, two) = (new ConflictCheck { Offline = true, Scan = o => { Thread.Sleep(500); return ModConflicts.Scan(o); } }, new ConflictCheck { Offline = true });
         Parallel.Invoke(() => one.Check(Mods(), g, docs).ToList(), () => { Thread.Sleep(100); two.Check(Mods(), g, docs).ToList(); });
         check(one.Scans + two.Scans == 1 && two.Last is not null, $"conflicts: a second check while one scans waits on it, no second scan ({one.Scans} + {two.Scans})");
+
+        // a scan that failed on a file held a moment (an antivirus) runs again at the next check
+        File.WriteAllBytes(Path.Combine(packages, "flaky.package"), Res(7, "flaky"));
+        var flaky = new ConflictCheck { Offline = true, Scan = _ => throw new IOException("held") };
+        try { flaky.Check(Mods(), g, docs).ToList(); } catch (AggregateException) { }
+        var flakyScans = flaky.Scans;
+        try { flaky.Check(Mods(), g, docs).ToList(); } catch (AggregateException) { }
+        check(flaky.Scans == flakyScans + 1, "conflicts: a scan that failed on a held file runs again at the next check");
+        File.Delete(Path.Combine(packages, "flaky.package"));
+
+        // one script build in two mods: Health says it once, as the conflict scan's finding
+        var dupAsm = ModConflicts.S3saWrap(ModConflictsTests.Asm("DupAsm", Guid.NewGuid(), []));
+        File.WriteAllBytes(Path.Combine(packages, "dupA.package"), ModConflicts.WritePackage([(ModConflicts.TypeS3sa, 0u, 1ul, dupAsm)]));
+        File.WriteAllBytes(Path.Combine(packages, "dupB.package"), ModConflicts.WritePackage([(ModConflicts.TypeS3sa, 0u, 2ul, dupAsm)]));
+        var said = Health.Gather(g, Scan.Run(g, docs), docs, null, Mods(), new ConflictCheck { Offline = true }).Where(i => i.Files.Any(p => p.EndsWith("dupA.package"))).ToList();
+        check(said is [{ Conflict: true }], $"health: a script assembly in two mods is said once ({said.Count})");
+        File.Delete(Path.Combine(packages, "dupA.package"));
+        File.Delete(Path.Combine(packages, "dupB.package"));
+
+        // an index whose entries have no compressed/committed tail is read as Dbpf.Index reads it
+        var head = new byte[96];
+        "DBPF"u8.CopyTo(head);
+        BitConverter.TryWriteBytes(head.AsSpan(36), 2u);
+        BitConverter.TryWriteBytes(head.AsSpan(44), 4u + 2 * 28);
+        var idx = new byte[4 + 2 * 28];
+        for (var i = 0; i < 2; i++)
+            foreach (var (at, v) in new[] { (0, 0x0333406Cu), (4, 0u), (8, 0u), (12, (uint)(i + 5)), (16, 96u), (20, 3u), (24, 3u) }) BitConverter.TryWriteBytes(idx.AsSpan(4 + i * 28 + at), v);
+        BitConverter.TryWriteBytes(head.AsSpan(64), 96u + 3);
+        var noTail = Path.Combine(root, "notail.package");
+        File.WriteAllBytes(noTail, [.. head, .. "abc"u8.ToArray(), .. idx]);
+        check(ModConflicts.Package.Open(noTail).Entries is [{ Instance: 5, FileSize: 3 }, { Instance: 6, FileSize: 3, Compressed: 0 }], "conflicts: an index without the entries' tail is read entry by entry");
+        File.Delete(noTail);
     }
 
     // read-only on the player's folders: what each analyzer finds
@@ -414,9 +503,9 @@ static class HealthTests
         var c = new ConflictCheck { Offline = true, Timeout = TimeSpan.FromMinutes(5) };
         var t0 = DateTime.Now;
         var found = c.Check(mods!, g, docs).ToList();
-        Console.WriteLine($"REAL conflicts: {mods!.Count} mod files, {(DateTime.Now - t0).TotalSeconds:0.0} s, {found.Count(x => x.Finding.Severity == Severity.Warning)} conflicts, {found.Count(x => x.Finding.Severity == Severity.Info)} overlaps/info, {c.Duplicates.Count} duplicates, 7-Zip needed={c.Last?.NeedsSevenZip}");
+        Console.WriteLine($"REAL conflicts: {mods!.Count} mod files, {(DateTime.Now - t0).TotalSeconds:0.0} s, {found.Count(x => x.Finding.Severity == Severity.Warning)} conflicts, {found.Count(x => x.Finding.Severity == Severity.Info)} overlaps/info, {c.Found.Count(x => x.Title == "The same mod installed twice")} duplicates, 7-Zip needed={c.Last?.NeedsSevenZip}");
         foreach (var x in found.Take(12)) Console.WriteLine("  " + string.Format(x.Finding.Text, x.Finding.Args) + $" [{x.Files.Count} files]");
-        foreach (var d in c.Duplicates.Take(6)) Console.WriteLine("  duplicate: " + d.Text);
+        foreach (var d in c.Found.Where(x => x.Title == "The same mod installed twice").Take(6)) Console.WriteLine("  duplicate: " + d.Raw);
         var t1 = DateTime.Now;
         new ConflictCheck { Offline = true }.Check(mods, g, docs).ToList();
         Console.WriteLine($"REAL conflicts rerun (cache): {(DateTime.Now - t1).TotalSeconds:0.00} s");

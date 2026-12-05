@@ -8,7 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using ApexSetup;
 
-static class SavesTests
+static partial class SavesTests
 {
     const uint Img = 0x00B2D882, Mem = SaveContents.MemoryGroup, Family = 0x6B6D837E, FamilySmall = 0x6B6D837D, Face = 0x0580A2CE, Lot = 0xD84E7FC6, Game = 0x0A000001, MetaType = 0x628A788F;
 
@@ -156,11 +156,16 @@ static class SavesTests
             Contents(check, docs, s);
             Clean(check, docs, s);
             Nested(check, Path.Combine(root, "Docs4"));
+            Guards(check, Path.Combine(root, "Docs6"));
             Copies(check, docs, s);
             Whole(check, docs, recycled);
             Namesakes(check, Path.Combine(root, "Docs2"), recycled);
             Backups(check, Path.Combine(root, "Docs3"), recycled);
             Companions(check, Path.Combine(root, "Docs4"), recycled);
+            Uninstalled(check, Path.Combine(root, "Docs5"), Path.Combine(root, "Game5"));
+            Lose(check, Path.Combine(root, "Docs7"), recycled);
+            LoseMore(check, Path.Combine(root, "Docs8"));
+            LoseCaches(check, Path.Combine(root, "Docs9"), Path.Combine(root, "Docs10"), Path.Combine(root, "Docs11"), Path.Combine(root, "Game11"));
             if (Environment.GetEnvironmentVariable("APEX_SAVES_REAL") is { Length: > 0 } real) Real(check, real, Path.Combine(root, "Real"), recycled);
         }
         catch (Exception e) { check(false, "saves: exception " + e); }
@@ -174,6 +179,18 @@ static class SavesTests
             Paths.LocalAppData = oldLocal;
             try { Directory.Delete(root, true); } catch (Exception) { }
         }
+    }
+
+    // the uninstall puts saves kept out of the game back in it (no launcher is left to show them), under a free name when
+    // another save has theirs
+    static void Uninstalled(Action<bool, string> check, string docs, string game)
+    {
+        SaveCopies.Store(docs, Make(docs, "Old"));
+        SaveCopies.Store(docs, Make(docs, "Twin"));
+        Make(docs, "Twin");
+        var left = Uninstall.FromDocuments(new Game(game, Path.Combine(game, "Game", "Bin"), "TS3W.exe", Edition.Steam, "1.67.2"), docs, keepSettings: true);
+        check(left.Count == 0 && SaveCopies.Stored(docs).Count == 0 && Saves.List(docs).Select(x => x.Name).Order().SequenceEqual(["Old", "Twin", "Twin (2)"]),
+            "uninstall: saves kept out of the game go back in it, none lost or overwritten");
     }
 
     static void Pictures(Action<bool, string> check)
@@ -396,6 +413,9 @@ static class SavesTests
         Pkg(Path.Combine(copy, "Nest.sims3", "TravelDB.package"), 0, Raw(Game, 0, 2, Encoding.ASCII.GetBytes("and one more inside it")));
         Directory.CreateDirectory(Path.Combine(s.Dir, "Other"));
         File.WriteAllText(Path.Combine(s.Dir, "Other", "notes.txt"), "not a save");
+        // (a save folder of another name inside: the player's own backup, never taken)
+        var mine = Path.Combine(s.Dir, "Nest OLD 2023.sims3");
+        Pkg(Path.Combine(mine, "Nest_0x00000000.nhd"), 0, Raw(Game, 0, 3, Encoding.ASCII.GetBytes("the player's own backup")));
         var bytes = Directory.EnumerateFiles(copy, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
         var before = Snap(s.Dir);
 
@@ -416,7 +436,13 @@ static class SavesTests
         SaveClean.FailPoint = _ => { };
         check(asWas, "clean: a failure once the copy inside is moved aside puts it back as it was");
 
+        var binned = new List<string>();
+        var recycle = SaveCopies.Recycle;
+        SaveCopies.Recycle = p => { binned.Add(p); recycle(p); };
         var r = SaveClean.Run(plan);
+        SaveCopies.Recycle = recycle;
+        check(binned.Count == 1 && binned[0].EndsWith(Path.Combine("Nest.sims3", "Nest.sims3.apex-old")) && Directory.Exists(mine),
+            "clean: the copy inside the save goes to the Recycle Bin, and a save folder of another name inside it stays");
         using (var z = ZipFile.OpenRead(r.Copy))
             check(!Directory.Exists(copy) && File.ReadAllText(Path.Combine(s.Dir, "Other", "notes.txt")) == "not a save" && r.Before - r.After == bytes + none.DeadBytes
                   && !Directory.EnumerateFileSystemEntries(s.Dir).Any(f => f.Contains(".apex-")) && z.GetEntry("Nest.sims3/Nest.sims3/Nest.sims3/TravelDB.package") is not null,
@@ -429,6 +455,51 @@ static class SavesTests
         Directory.Move(Path.Combine(undone.Dir, "Nest.sims3"), Path.Combine(undone.Dir, "Nest.sims3.apex-old"));
         SaveCopies.Recover(docs);
         check(Directory.Exists(Path.Combine(undone.Dir, "Nest.sims3")) && !Directory.Exists(Path.Combine(undone.Dir, "Nest.sims3.apex-old")), "clean: a copy left aside goes back at the next start");
+    }
+
+    // what stops a clean before it changes anything: no room for the zip, a zip without a file the clean replaces, an
+    // earlier clean not put right yet; and a cut-short clean of one save put right even when another save's leftover is stuck
+    static void Guards(Action<bool, string> check, string docs)
+    {
+        var s = Make(docs, "Guard");
+        var before = Snap(s.Dir);
+        var zips = () => Directory.Exists(Saves.BackupDir(docs)) ? Directory.GetFiles(Saves.BackupDir(docs)).Length : 0;
+
+        var free = Engine.FreeBytes;
+        Engine.FreeBytes = _ => 1000;
+        var full = Throws<SetupException>(() => SaveClean.Run(SaveClean.Plan(docs, s, CleanParts.Portraits)));
+        Engine.FreeBytes = free;
+        check(full && zips() == 0 && Same(before, Snap(s.Dir)), "clean: a drive without room for the zip and the new file refuses before copying");
+
+        SaveClean.FailPoint = p =>
+        {
+            if (p != "copy") return;
+            using var z = ZipFile.Open(Directory.GetFiles(Saves.BackupDir(docs), "*.zip").Single(), ZipArchiveMode.Update);
+            z.GetEntry("Guard.sims3/Town_0x00000000.nhd")!.Delete();
+        };
+        string? key = null;
+        try { SaveClean.Run(SaveClean.Plan(docs, s, CleanParts.Portraits)); } catch (SetupException e) { key = e.Key; }
+        SaveClean.FailPoint = _ => { };
+        check(key == "Some files of {0} could not go into the backup, so the save is left as it is." && zips() == 0 && Same(before, Snap(s.Dir)),
+            "clean: a zip that lacks a file the clean would replace stops it with the save as it was");
+
+        // save A: a leftover whose place is taken and that the Recycle Bin refuses; save B: its world file left aside
+        var b = Make(docs, "Guard B");
+        var nhdA = Path.Combine(s.Dir, "Town_0x00000000.nhd");
+        var nhdB = Path.Combine(b.Dir, "Town_0x00000000.nhd");
+        File.Copy(nhdA, nhdA + ".apex-old");
+        File.Move(nhdB, nhdB + ".apex-old");
+        var plan = SaveClean.Plan(docs, s, CleanParts.Portraits);
+        var recycle = SaveCopies.Recycle;
+        SaveCopies.Recycle = _ => throw new SetupException("Windows couldn't move the file to the Recycle Bin.");
+        var ok = SaveCopies.Recover(docs);
+        key = null;
+        try { SaveClean.Run(plan); } catch (SetupException e) { key = e.Key; }
+        SaveCopies.Recycle = recycle;
+        check(!ok && File.Exists(nhdB) && !File.Exists(nhdB + ".apex-old"), "recover: a save's file left aside goes back even when another save's leftover can't be recycled");
+        check(key == "An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again." && File.Exists(nhdA + ".apex-old") && zips() == 0,
+            "clean: a leftover of an earlier clean that can't be put right says so instead of asking to try again");
+        check(SaveCopies.Recover(docs) && !File.Exists(nhdA + ".apex-old"), "recover: the stuck leftover goes once the Recycle Bin takes it");
     }
 
     sealed class Sync(Action<CleanProgress> a) : IProgress<CleanProgress> { public void Report(CleanProgress v) => a(v); }
@@ -517,9 +588,29 @@ static class SavesTests
         SaveCopies.FailPoint = p => { if (p == "copy") throw new IOException("stop"); };
         var failed = Throws<IOException>(() => SaveCopies.Rescue(docs, lost[0])) && !Directory.Exists(Path.Combine(saves, "Gone.sims3")) && !Directory.Exists(Path.Combine(saves, ".apex-work"));
         SaveCopies.FailPoint = _ => { };
+        // (a crash left its folder with nothing of the save in it: still found, and that folder goes to the Recycle Bin)
+        Directory.CreateDirectory(Path.Combine(saves, "Gone.sims3"));
+        File.WriteAllText(Path.Combine(saves, "Gone.sims3", "Meta.data.tmp"), "a scan");
+        var emptyFound = SaveCopies.Lost(docs).Any(x => x.Name == "Gone") && Saves.List(docs).All(x => x.Name != "Gone");
+        // (one that can't be read for a moment is not taken for empty: not listed as lost, and Rescue leaves it as it is)
+        var goneDir = new DirectoryInfo(Path.Combine(saves, "Gone.sims3"));
+        var goneMeta = Path.Combine(goneDir.FullName, "Meta.data");
+        File.WriteAllText(goneMeta, "the save of now");
+        var deny = new System.Security.AccessControl.FileSystemAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+            System.Security.AccessControl.FileSystemRights.ListDirectory, System.Security.AccessControl.AccessControlType.Deny);
+        var acl = goneDir.GetAccessControl();
+        acl.AddAccessRule(deny);
+        goneDir.SetAccessControl(acl);
+        bool unreadable;
+        try { unreadable = SaveCopies.Lost(docs).All(x => x.Name != "Gone") && Throws<SetupException>(() => SaveCopies.Rescue(docs, lost[0])); }
+        finally { acl.RemoveAccessRule(deny); goneDir.SetAccessControl(acl); }
+        check(unreadable && File.ReadAllText(goneMeta) == "the save of now", "lost: a save folder that can't be read for a moment is not offered for rescue, and Rescue leaves it");
+        File.Delete(goneMeta);
+        var binned = Directory.GetDirectories(recycled).Length;
         var rescued = SaveCopies.Rescue(docs, lost[0]);
-        check(failed && rescued.Name == "Gone" && Same(game, Snap(rescued.Dir)) && Same(game, Snap(lost[0].Dir)) && SaveCopies.Lost(docs).Count == 0 && Throws<SetupException>(() => SaveCopies.Rescue(docs, lost[0])),
-            "lost: it comes back under its own name as a checked copy; the game's copy stays");
+        check(failed && emptyFound && Directory.GetDirectories(recycled).Length == binned + 1 && rescued.Name == "Gone" && Same(game, Snap(rescued.Dir)) && Same(game, Snap(lost[0].Dir))
+              && SaveCopies.Lost(docs).Count == 0 && Throws<SetupException>(() => SaveCopies.Rescue(docs, lost[0])),
+            "lost: it comes back under its own name as a checked copy, also over a folder a crash left empty; the game's copy stays");
 
         // a save only the launcher's zip still has
         var only = Saves.Backup(rescued, docs);
@@ -621,7 +712,7 @@ static class SavesTests
         var work = Path.Combine(saves, ".apex-work");
         Directory.CreateDirectory(Path.Combine(work, "Twin.sims3.new-1"));
         Directory.Move(named.Dir, Path.Combine(work, "Twin.sims3.old-2"));        // a save moved aside, nothing in its place
-        Directory.CreateDirectory(Path.Combine(work, "Town.sims3.old-3"));        // one whose place was taken
+        Directory.CreateDirectory(Path.Combine(work, "Town.sims3.old-3"));        // one whose place was taken, and no zip holds
         File.WriteAllText(Path.Combine(work, "Town.sims3.old-3", "x"), "old");
         // (a save left aside whose name looks free, because only the game's copy of it shows)
         var aside = SaveCopies.Lost(docs).First(x => x.Name == "VILA (2)");
@@ -632,8 +723,11 @@ static class SavesTests
         var waited = !SaveCopies.Recover(docs) && File.Exists(nhd + ".apex-old") && Directory.Exists(work);
         Games.IsRunning = () => false;
         var first = Throws<SetupException>(() => SaveCopies.Rescue(docs, aside)) && File.ReadAllText(Path.Combine(saves, "VILA (2).sims3", "newer.nhd")) == "the save as last played";
-        check(waited && SaveCopies.Recover(docs) && Same(files, Snap(s.Dir)) && Same(files, Snap(named.Dir)) && !Directory.Exists(work) && Directory.GetFileSystemEntries(recycled).Length == bin + 2,
-            "recover: a file or a save left aside goes back when its place is empty and to the Recycle Bin when it is taken; half-made copies go (not while the game runs, and it says it did not run)");
+        var recovered = waited && SaveCopies.Recover(docs) && Same(files, Snap(s.Dir)) && Same(files, Snap(named.Dir)) && !Directory.Exists(work) && Directory.GetFileSystemEntries(recycled).Length == bin + 1;
+        var beside = Directory.GetDirectories(saves, "Town (*).sims3").Where(d => File.Exists(Path.Combine(d, "x")) && File.ReadAllText(Path.Combine(d, "x")) == "old").ToList();
+        check(recovered && beside.Count == 1,
+            "recover: a file or a save left aside goes back when its place is empty, a file to the Recycle Bin and a save beside it under a free name when it is taken; half-made copies go (not while the game runs, and it says it did not run)");
+        beside.ForEach(d => Directory.Delete(d, true));
         check(first, "recover: bringing a lost save back puts a save left aside home first, so the game's older copy never takes its place");
     }
 
@@ -675,12 +769,33 @@ static class SavesTests
         File.Delete(Path.Combine(cut.Dir, "Meta.data"));
         File.SetLastWriteTime(Path.Combine(cut.Dir, "TravelDB.package"), DateTime.Now);
         BackupChoices.Change(c => c.Saves["Cut"] = new() { OnClose = true });
-        var skipped = SaveBackups.Due(docs, BackupMoment.Close).Count == 1 && SaveBackups.Run(docs, BackupMoment.Close).Made.Count == 0;
+        var skipped = SaveBackups.Due(docs, BackupMoment.Close).Count == 1 && SaveBackups.Run(docs, BackupMoment.Close) is { Made.Count: 0, Error: SetupException { Key: SaveBackups.Incomplete } };
+        // (and one whose world file stops before its index)
+        Meta(Path.Combine(cut.Dir, "Meta.data"), "Town", "Davis", "", 0);
+        using (var h = File.OpenWrite(Path.Combine(cut.Dir, "Town_0x00000000.nhd"))) h.SetLength(h.Length - 40);
+        File.SetLastWriteTime(Path.Combine(cut.Dir, "TravelDB.package"), DateTime.Now);
+        skipped &= SaveBackups.Run(docs, BackupMoment.Close) is { Made.Count: 0, Error: SetupException } && !Directory.GetFiles(Saves.BackupDir(docs), "Cut *.zip").Any();
         Directory.Delete(cut.Dir, true);
         // read while another program writes it: the writer is not stopped, and a torn read is no backup
         var held = Path.Combine(a.Dir, "TravelDB.package");
         using (var w = new FileStream(held, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)) skipped &= File.Exists(Saves.Backup(a, docs));
-        check(skipped, "backups: a save cut short is left out; a save another program has open for writing is still read");
+        check(skipped, "backups: a save cut short is left out and the player is told; a save another program has open for writing is still read");
+        // the order is the order they were written in, whatever the clock says in their names; a newest one that no longer
+        // opens protects nothing
+        var dmg = Make(docs, "Dmg");
+        File.SetLastWriteTime(Path.Combine(dmg.Dir, "TravelDB.package"), DateTime.Now.AddMinutes(-1));
+        BackupChoices.Change(c => c.Saves["Dmg"] = new() { OnClose = true, Keep = 1 });
+        var (z1, z2) = (Saves.Backup(dmg, docs, SaveBackups.AutoClose), Saves.Backup(dmg, docs, SaveBackups.AutoClose));
+        var clockBack = Path.Combine(Path.GetDirectoryName(z2)!, "Dmg " + Saves.Stamp(DateTime.Now.AddHours(-1)) + ".zip");
+        File.Move(z2, clockBack);
+        var order = SaveBackups.Extra(docs, dmg, 3).Select(x => x.Path).SequenceEqual([z1]) && !SaveBackups.Due(docs, BackupMoment.Close).Any(x => x.Name == "Dmg");
+        File.Delete(z1);
+        File.WriteAllText(clockBack, "not a zip any more");
+        order &= SaveBackups.Due(docs, BackupMoment.Close).Any(x => x.Name == "Dmg");
+        File.Delete(clockBack);
+        Directory.Delete(dmg.Dir, true);
+        BackupChoices.Change(c => c.Saves.Remove("Dmg"));
+        check(order, "backups: the newest is the one written last even when the clock went back; a newest one that no longer opens does not count, so the save is backed up again");
         SaveBackups.Delete(Zips("A")[^1..]);
 
         // a name and a pin go in the zip; the zip stays whole and keeps its day
@@ -764,6 +879,36 @@ static class SavesTests
         check(Same(kept, Snap(away)), "backups: choices that can't be read remove nothing");
         SaveBackups.MoveTo(docs, null);
         check(moved && refused && Saves.BackupDir(docs) == dir && Same(here, Snap(dir)), "backups: they move to the chosen folder and back, each the same; a folder that is not there is told");
+        // the folder older versions used, chosen while it still holds zips: those are already there and stay
+        SaveBackups.MoveTo(docs, away);
+        var legacy = Path.Combine(docs, "Saves backups (Apex Launcher)");
+        Directory.CreateDirectory(legacy);
+        var oldZip = Path.Combine(legacy, "Old 2020-01-01 10.00.00.zip");
+        File.Copy(Zips("A")[0].Path, oldZip);
+        SaveBackups.MoveTo(docs, legacy);
+        var legacyKept = File.Exists(oldZip) && Snap(legacy).Count == here.Count + 1 && SaveCopies.ZipFiles(docs).Count(z => z.Name == "Old") == 1;
+        SaveBackups.MoveTo(docs, null);
+        legacyKept &= File.Exists(Path.Combine(dir, Path.GetFileName(oldZip))) && !Directory.Exists(legacy);
+        File.Delete(Path.Combine(dir, Path.GetFileName(oldZip)));
+        check(legacyKept && Same(here, Snap(dir)), "backups: choosing the folder older versions used keeps the zips already in it, listed once");
+        // the chosen folder follows a Documents folder moved elsewhere (its id goes with it), never a copy of one still there
+        var docsA = Path.Combine(beside, "DocsA", "The Sims 3");
+        Directory.CreateDirectory(docsA);
+        ApexSetup.Backups.Of(docsA);
+        var chosenMine = Path.Combine(beside, "Mine");
+        BackupChoices.Change(c => c.SetFolder(docsA, chosenMine));
+        var docsCopy = Path.Combine(beside, "DocsC", "The Sims 3");
+        Directory.CreateDirectory(docsCopy);
+        File.Copy(Path.Combine(docsA, ApexSetup.Backups.IdFile), Path.Combine(docsCopy, ApexSetup.Backups.IdFile));
+        var follows = BackupChoices.Load().FolderOf(docsCopy) is null;
+        Directory.Delete(Path.Combine(beside, "DocsC"), true);
+        var docsB = Path.Combine(beside, "DocsB", "The Sims 3");
+        Directory.CreateDirectory(Path.GetDirectoryName(docsB)!);
+        Directory.Move(docsA, docsB);
+        follows &= BackupChoices.Load().FolderOf(docsB) == chosenMine;
+        BackupChoices.Change(c => c.SetFolder(docsB, null));
+        follows &= !BackupChoices.Load().Folders.Values.Contains(chosenMine, StringComparer.OrdinalIgnoreCase);
+        check(follows, "backups: the chosen folder follows a Documents folder moved elsewhere, never a copy of one still there");
 
         // out and in
         var outside = Path.Combine(beside, "out.zip");
@@ -776,13 +921,23 @@ static class SavesTests
             foreach (var f in Directory.GetFiles(b.Dir)) z.CreateEntryFromFile(f, "My saves/From a friend.sims3/" + Path.GetFileName(f));
         }
         var friend = SaveBackups.Import(docs, deep);
+        var flat = Path.Combine(beside, "Flat.zip");
+        using (var z = ZipFile.Open(flat, ZipArchiveMode.Create))
+        {
+            foreach (var f in Directory.GetFiles(b.Dir)) z.CreateEntryFromFile(f, Path.GetFileName(f));
+            using (var w = new StreamWriter(z.CreateEntry(SaveCompanions.Top + "SomeMod/data.txt").Open())) w.Write("a mod's data");
+        }
+        var flatSave = SaveBackups.Import(docs, flat);
+        var flatOk = flatSave.Name == "Flat" && Snap(flatSave.Dir).Count == Snap(b.Dir).Count && !Directory.Exists(Path.Combine(flatSave.Dir, SaveCompanions.Top.TrimEnd('/')));
+        File.Delete(flat);
+        SaveCopies.Delete(flatSave);
         File.WriteAllText(deep, "no zip");
         var bad = Throws<SetupException>(() => SaveBackups.Import(docs, deep));
         File.Delete(deep);
         using (var z = ZipFile.Open(deep, ZipArchiveMode.Create)) z.CreateEntry("a.txt").Open().Dispose();
         bad &= Throws<SetupException>(() => SaveBackups.Import(docs, deep));
-        check(came.Name == "B (2)" && friend.Name == "From a friend" && Snap(friend.Dir).Count == Snap(b.Dir).Count && bad && !Directory.Exists(Path.Combine(docs, "Saves", ".apex-work")),
-            "backups: one goes out and comes in as a save of its own, a save inside folders too; a file with no save in it is refused");
+        check(flatOk && came.Name == "B (2)" && friend.Name == "From a friend" && Snap(friend.Dir).Count == Snap(b.Dir).Count && bad && !Directory.Exists(Path.Combine(docs, "Saves", ".apex-work")),
+            "backups: one goes out and comes in as a save of its own, a save inside folders or at the top of the zip too (mods' data not in it); a file with no save in it is refused");
 
         // a damaged one is found, and not restored
         var hurt = Zips("B")[^1];
@@ -858,13 +1013,17 @@ static class SavesTests
         SaveCopies.Delete(r3);
         check(gone && again.Name == "R" && !Directory.Exists(kept), "delete: a save kept out of the game goes with the game's copy of it, so its name is free again there; the empty folder goes too");
 
-        // the launcher's own copies: the newest three of a save stay, the ones the player made all stay
+        // the launcher's own copies: the newest three of a save stay, and the one holding its newest play; the ones the
+        // player made all stay
         var asked = SaveCopies.Timeline(docs, live).First(p => p.Kind == CopyKind.Launcher);
+        File.SetLastWriteTime(Path.Combine(live.Dir, "TravelDB.package"), DateTime.Now.AddMinutes(1));
         var bin = Directory.GetFiles(recycled).Length;
-        for (var i = 0; i < 5; i++) live = SaveCopies.Restore(docs, live, asked);
+        live = SaveCopies.Restore(docs, live, asked);
+        var head = SaveCopies.Timeline(docs, live).Single(p => p.Note == SaveCopies.BeforeRestore).Path;
+        for (var i = 0; i < 4; i++) live = SaveCopies.Restore(docs, live, asked);
         var line = SaveCopies.Timeline(docs, live);
-        check(line.Count(p => p.Note == SaveCopies.BeforeRestore) == 3 && line.Count(p => p.Kind == CopyKind.Launcher && p.Note is null) == 2 && Zips("Smith") == 5 && Directory.GetFiles(recycled).Length == bin + 2,
-            "copies: of the ones the launcher makes by itself the newest three of a save stay and older ones go to the Recycle Bin; a copy the player made is never removed");
+        check(line.Count(p => p.Note == SaveCopies.BeforeRestore) == 4 && File.Exists(head) && line.Count(p => p.Kind == CopyKind.Launcher && p.Note is null) == 2 && Zips("Smith") == 6 && Directory.GetFiles(recycled).Length == bin + 1,
+            "copies: of the ones the launcher makes by itself the newest three of a save stay, and the one made before going back holds the newest play and stays; older ones go to the Recycle Bin; a copy the player made is never removed");
     }
 
     // a failure at every step of every change to a save leaves it, its copies and the folders around it as they were
@@ -924,14 +1083,16 @@ static class SavesTests
         File.WriteAllText(Path.Combine(decl, "broken.json"), "{ paths");
         File.WriteAllText(Path.Combine(decl, "overlap.json"), """{ "paths": ["ModData/o/{key}", "ModData/o/{key}/x.dat"] }""");
         File.WriteAllText(Path.Combine(decl, "badkey.json"), """{ "paths": ["ModData/bk/{key}"], "key": { "allowed": "a](x+)+y[" } }""");
+        File.WriteAllText(Path.Combine(decl, "nullpath.json"), """{ "paths": [null] }""");
+        File.WriteAllText(Path.Combine(decl, "...json"), Good);
         var logged = new List<string>();
         var oldLog = Engine.Log;
         Engine.Log = e => logged.Add(e.Message);
         try
         {
             var of = SaveCompanions.Of(docs);
-            check(of.Count == 1 && of[0].Mod == "pages" && logged.Count(l => l.StartsWith("save companion")) == 6,
-                "companions: only a declaration with {key} in places outside Saves and Mods, none inside another, and a plain key.allowed is used; the rest are logged");
+            check(of.Count == 1 && of[0].Mod == "pages" && logged.Count(l => l.StartsWith("save companion")) == 8,
+                "companions: only a declaration with {key} in places outside Saves and Mods, none inside another, a plain key.allowed, text paths and a plain mod name is used; the rest are logged");
 
             string Pages(string key) => Path.Combine(docs, "ModData", "pages", key);
             string Far(string key) => Path.Combine(docs, "ModData", "far", key + ".far");
@@ -1046,6 +1207,61 @@ static class SavesTests
             check(evilSave.Name == "Evil" && !File.Exists(Path.Combine(Path.GetDirectoryName(docs)!, "escaped.txt")) && !File.Exists(Path.Combine(docs, "escaped.txt")) && !Directory.Exists(Pages("Evil.sims3"))
                   && !Directory.Exists(Path.Combine(docs, "ModData", "x")) && !Directory.Exists(Path.Combine(decl, ".apex-work")),
                 "companions: an imported zip whose names leave the place, or that holds an undeclared mod's data, writes none of it");
+
+            // a restore whose mods' data can't be laid out still brings the save's own files back, the mods' data left as it is
+            var bad = Saves.Backup(s, docs);
+            using (var z = ZipFile.Open(bad, ZipArchiveMode.Update))
+                using (var o = new StreamWriter(z.CreateEntry("apex-companions/pages/../../outside.txt").Open())) o.Write("x");
+            var dataNow = Data("Town.sims3");
+            File.WriteAllText(Path.Combine(s.Dir, "Meta.data"), "changed after the backup");
+            s = SaveCopies.Restore(docs, s, SaveCopies.Timeline(docs, s).First(p => p.Path == bad));
+            check(File.ReadAllText(Path.Combine(s.Dir, "Meta.data")) != "changed after the backup" && Same(dataNow, Data("Town.sims3")) && !Directory.Exists(Path.Combine(decl, ".apex-work")),
+                "companions: a restore whose mods' data is damaged still restores the save and leaves the mods' data as it is");
+
+            // a duplicate into a place a gone save left: the leftover goes to the Recycle Bin, the copy is whole and nothing half-made stays
+            Write(Path.Combine(Pages("Orphan.sims3"), "stale.page"), "a gone save's");
+            SaveCopies.Duplicate(docs, s, "Orphan");
+            check(Same(Data("Town.sims3"), Data("Orphan.sims3")) && !File.Exists(Path.Combine(Pages("Orphan.sims3"), "stale.page"))
+                  && !Directory.EnumerateFileSystemEntries(Path.Combine(docs, "ModData"), "*.apex-*", SearchOption.AllDirectories).Any(),
+                "companions: a duplicate replaces a gone save's leftover data with a whole copy of its own");
+
+            // a copy cut short is never taken for the data: at start it goes to the Recycle Bin and what was set aside comes back
+            var half = Pages("Half.sims3") + ".apex-new-" + new string('c', 32);
+            Write(Path.Combine(half, "a.page"), "part");
+            Write(Path.Combine(Pages("Half.sims3") + ".apex-old-" + new string('d', 32), "a.page"), "whole");
+            check(SaveCopies.Recover(docs) && !Directory.Exists(half) && File.ReadAllText(Path.Combine(Pages("Half.sims3"), "a.page")) == "whole",
+                "companions: at start, a copy cut short goes to the Recycle Bin and the data set aside comes back to its place");
+
+            // a save the game still keeps the previous version of keeps its data and experience; one gone for good loses both
+            var gone = Make(docs, "Gone");
+            Directory.CreateDirectory(gone.Dir + ".backup");
+            foreach (var f in Directory.EnumerateFiles(gone.Dir)) File.Copy(f, Path.Combine(gone.Dir + ".backup", Path.GetFileName(f)));
+            Write(Path.Combine(Pages("Gone.sims3"), "a.page"), "gone's");
+            SaveExperiences.Set("Gone", new SaveExperience { ModProfile = "Vanilla" });
+            SaveCopies.Delete(gone);
+            var lostKeeps = Directory.Exists(Pages("Gone.sims3")) && SaveExperiences.Of("Gone").ModProfile == "Vanilla";
+            SaveCopies.Delete(SaveCopies.Lost(docs).First(l => l.Name == "Gone"));
+            check(lostKeeps && !Directory.Exists(Pages("Gone.sims3")) && SaveExperiences.Of("Gone").Empty,
+                "companions: a deleted save's .backup keeps its mods' data and experience for a rescue; deleting that too lets both go");
+            var zipped = Make(docs, "Zipped");
+            Saves.Backup(zipped, docs);
+            SaveExperiences.Set("Zipped", new SaveExperience { ModProfile = "Mine" });
+            SaveCopies.Delete(zipped);
+            check(SaveExperiences.Of("Zipped").ModProfile == "Mine", "companions: a deleted save whose zips are kept keeps its experience for when it comes back");
+
+            // a key rule that turns a save's name into Saves or Mods gives that save no place: nothing of the game's is touched
+            File.WriteAllText(Path.Combine(decl, "upper.json"), """{ "paths": ["{key}"], "key": { "allowed": "A-Z", "replace": "" } }""");
+            Write(Path.Combine(docs, "Mods", "keep.package"), "a mod");
+            var caps = Make(docs, "SAVES");
+            var mods = Make(docs, "MODS");
+            var capsZip = Saves.Backup(caps, docs);
+            bool capsEmpty;
+            using (var z = ZipFile.OpenRead(capsZip)) capsEmpty = !z.Entries.Any(e => e.FullName.StartsWith("apex-companions/upper/"));
+            SaveCopies.Delete(caps);
+            SaveCopies.Delete(mods);
+            check(capsEmpty && Directory.Exists(s.Dir) && File.Exists(Path.Combine(docs, "Mods", "keep.package")),
+                "companions: a save whose key would name Saves or Mods has no place, so its backup and delete leave those folders alone");
+            File.Delete(Path.Combine(decl, "upper.json"));
         }
         finally { Engine.Log = oldLog; }
     }

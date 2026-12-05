@@ -22,6 +22,8 @@ public static class Backups
         : (_root = (Paths.LocalAppData, LauncherSettings.Load().BackupsDir is { Length: > 0 } d ? d : DefaultRoot)).Value.Root);
     public static bool Chosen => LauncherSettings.Load().BackupsDir is { Length: > 0 };
     public static void Reload() { _root = null; lock (Known) Claimed.Clear(); }
+    // every folder save backups may be in: the Backups folder and each game's chosen one
+    internal static IEnumerable<string> Places() => [Root, .. BackupChoices.Load().Folders.Values.Where(v => v is { Length: > 0 })];
 
     // The game's folder in it, found by the Documents folder's own identity: a small "Apex Launcher.id" in it, the same id
     // in the folder it owns. A Documents folder renamed, or swapped with another one by name (a player who keeps one per
@@ -36,7 +38,8 @@ public static class Backups
         lock (Known)
         {
             if (Claimed.TryGetValue(full + "|" + root, out var had)) return had;
-            var dir = Claim(full, root);
+            var dir = Claim(full, root, out var sure);
+            if (!sure) return dir;
             Claimed[full + "|" + root] = dir;
             Known[dir] = full;
             return dir;
@@ -54,12 +57,33 @@ public static class Backups
 
     // a Documents folder the launcher has claimed a Backups folder for (read only)
     public static bool Has(string docs) => IdIn(docs) is not null;
+    internal static string? IdOf(string docs) => IdIn(docs);
 
-    static string Claim(string full, string root)
+    // (sure: false when the Documents folder's id can't be read now; nothing is written then, and the next call tries again)
+    static string Claim(string full, string root, out bool sure)
     {
         var parent = Path.GetFileName(Path.GetDirectoryName(full)) ?? "";
         var name = Path.GetFileName(full) + (parent.Equals("Electronic Arts", StringComparison.OrdinalIgnoreCase) || parent.Length == 0 ? "" : $" ({parent})");
-        var id = IdIn(full);
+        sure = true;
+        string? id;
+        try
+        {
+            string[] lines = [];
+            var file = Path.Combine(full, IdFile);
+            if (File.Exists(file)) Fs.Retry(() => lines = File.ReadAllLines(file));
+            id = lines is [var first, ..] && first.Trim().Length > 0 ? first.Trim() : null;
+        }
+        // (an id held by another program: a new one written over it would part the folder from its backups for good)
+        // Only the folder that names this one as its owner is sure to be its own: the plain name may be another's.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Engine.Log(e);
+            sure = false;
+            if (Directory.Exists(root))
+                foreach (var d in Directory.EnumerateDirectories(root))
+                    if (IdLines(d) is [_, var o, ..] && o.Length > 0 && SamePath(o, full)) return d;
+            throw new SetupException("The launcher can't read {0} right now. Close the program that uses it, then try again.", Path.Combine(full, IdFile));
+        }
         if (id is { Length: > 0 } && Directory.Exists(root))
             foreach (var d in Directory.EnumerateDirectories(root))
             {
@@ -77,8 +101,17 @@ public static class Backups
         for (var n = 1; ; n++)
         {
             var dir = Path.Combine(root, n == 1 ? name : $"{name} ({n})");
-            var owner = IdIn(dir);
-            if (owner is { Length: > 0 }) continue; // (another Documents folder's)
+            var lines = IdLines(dir);
+            if (lines is [{ Length: > 0 }, ..] || lines is null && File.Exists(Path.Combine(dir, IdFile)))
+            {
+                // (a Documents folder whose id file was lost finds its folder again by the owner written there)
+                if (id is null && lines is [var had, var owner, ..] && SamePath(owner, full))
+                {
+                    try { File.WriteAllText(Path.Combine(full, IdFile), had); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+                    return dir;
+                }
+                continue; // (another Documents folder's, or one whose id can't be read now)
+            }
             try
             {
                 id ??= Guid.NewGuid().ToString("N");
@@ -145,8 +178,18 @@ public static class Backups
             left.AddRange(MoveTree(from, to, skip));
         }
         left.AddRange(MoveWhole(Path.Combine(docs, SaveCopies.StoredName), SaveCopies.StoredDir(docs)));
-        var caches = Path.Combine(Paths.Data, "cache-backup");
-        if (Directory.Exists(caches)) left.AddRange(MoveTree(caches, Path.Combine(Root, GameCaches), skip));
+        // the cache copies older versions kept for every game in one folder: each goes to the game its docs.txt names (one
+        // dropped, or of another game, stays)
+        foreach (var caches in new[] { Path.Combine(Paths.Data, "cache-backup"), Path.Combine(Root, GameCaches) })
+            if (Directory.Exists(caches) && !File.Exists(Path.Combine(caches, "dropped")))
+                foreach (var d in Directory.GetDirectories(caches))
+                    try
+                    {
+                        if (File.Exists(Path.Combine(d, "dropped")) || !File.Exists(Path.Combine(d, "docs.txt"))
+                            || !SamePath(File.ReadAllText(Path.Combine(d, "docs.txt")).Trim(), docs)) continue;
+                        left.AddRange(MoveTree(d, Path.Combine(Of(docs, GameCaches), Path.GetFileName(d)), skip));
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { Engine.Log(e); }
         return left;
     }
 
@@ -208,6 +251,8 @@ public static class Backups
         var left = new List<string>();
         var moved = new List<string>();
         var made = !Directory.Exists(there);
+        // (what was there before is not the launcher's to take back)
+        var before = made ? [] : Directory.EnumerateFiles(there, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 }).ToHashSet(StringComparer.OrdinalIgnoreCase);
         Directory.CreateDirectory(there);
         if (Directory.Exists(from))
             foreach (var d in Directory.GetDirectories(from))
@@ -218,8 +263,11 @@ public static class Backups
         // (a file in use: everything goes back and the folder stays as it was, nothing left behind out of sight)
         if (left.Count > 0)
         {
-            foreach (var n in moved) MoveTree(Path.Combine(there, n), Path.Combine(from, n));
+            var stuck = new List<string>();
+            foreach (var n in moved) stuck.AddRange(MoveTree(Path.Combine(there, n), Path.Combine(from, n), keep: before.Contains));
             try { if (made && !Directory.EnumerateFileSystemEntries(there).Any()) Directory.Delete(there); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+            // (the setting stays on the old folder: the files that could not go back are told, never left out of sight)
+            if (stuck.Count > 0) throw new SetupException("{0} files could not be put back after the move stopped. They are in {1}.", stuck.Count.ToString(), there);
             throw left.Count == 1 ? new SetupException("A file is in use, so nothing was moved. Close what uses it and try again.")
                 : new SetupException("{0} files are in use, so nothing was moved. Close what uses them and try again.", left.Count.ToString());
         }

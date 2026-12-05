@@ -13,7 +13,7 @@ the game's own Screenshots folder.
 
 | | |
 |---|---|
-| Availability | Report a problem: Released in 2.5.0. Post-save title and description: Released in 2.5.5 (title optional); required title and Cancel that deletes the new capture: Released in 2.6.0. Filtered player screenshots: Released in 2.6.0. Light update trace in recordings: Released in 2.7.0. Screenshots to a folder the player chooses: Released in 2.15.1. One named session in the log, captures and crash report, the archived logs, Heartbeat and Detailed log: Released in 4.3.0. Send with Apex Launcher: Released in 4.3.0. The current report that fills itself, Saved reports, no title form, Record a video too, captures without Night Lights: Released in 4.3.1. Crash reports with each call's arguments and the data they point to, ten kept, the device's bad objects logged, Windows' crash record in Send report: Released in 4.3.2 |
+| Availability | Report a problem: Released in 2.5.0. Post-save title and description: Released in 2.5.5 (title optional); required title and Cancel that deletes the new capture: Released in 2.6.0. Filtered player screenshots: Released in 2.6.0. Light update trace in recordings: Released in 2.7.0. Screenshots to a folder the player chooses: Released in 2.15.1. One named session in the log, captures and crash report, the archived logs, Heartbeat and Detailed log: Released in 4.3.0. Send with Apex Launcher: Released in 4.3.0. The current report that fills itself, Saved reports, no title form, Record a video too, captures without Night Lights: Released in 4.3.1. Crash reports with each call's arguments and the data they point to, ten kept, the device's bad objects logged, Windows' crash record in Send report: Released in 4.3.2. The script methods running on the crashing thread in the crash report, the mods inventory in Send report: Released in 4.3.5 |
 | Default | Capture screenshots on (`[ui] capture_screenshot`); screenshot shortcut on, key `F8` (the game's own C is untouched), saved to the game's Screenshots folder, game UI hidden |
 | Menu | System > Report a problem. Settings > Menu > Screenshot capture. Settings > Shortcuts > Report a problem |
 | Configuration | `[ui] capture_screenshot`, `capture_video`, `capture_max_mb`, `capture_max_folders`, `screenshot_folder`, `screenshot_custom_folder`, `screenshot_key`, `screenshot_hide_game_ui`, `recorder_key`, `probe_key`, `diagnostics_key` (see [ui.md](../ui.md#shortcuts)) |
@@ -126,6 +126,8 @@ Set in `ApexRadiance.toml` only; the menu has no control for them.
   manual.
 - Past 30 capture folders or 2,048 MB in `Captures\`, the oldest capture folders are deleted automatically. Raise the
   [limits](#capture-folder-limits), or set them to 0, to keep older captures.
+- The crash report's script frames rely on the interpreter's frame and method layout read from the Steam build; they
+  are not yet seen in a real crash, nor on the EA app version 1.69 ([validation](../validation/bug-reports.md#open-checks)).
 
 ## Technical reference
 
@@ -155,6 +157,11 @@ Every game process has a session name that ties its files together:
   64 lines that the crash handler reads without a lock or an allocation). It is also copied to
   `Crashes\Crash_<session>.txt/.dmp`, the newest 10 sessions with this one (a game the restart host started again keeps
   its session: its report is `Crash_<session>_2`). Only a report this crash wrote is copied there.
+- The crash report lists the script (Mono interpreter) methods running on the crashing thread, innermost first, as
+  `Namespace.Class.Method`, up to 24, so a crash inside a mod's script names the mod (for example a mod's native call
+  with nothing registered behind it). The walk starts at the interpreter's thread context in its TLS slot; the slot
+  index is found by a signature next to `TlsAlloc` (`GameAddr::Id::MonoInterpTls`, Steam 1.67.2 `0x011F4160`), and each
+  frame is read under SEH. A thread with no script running says `none`; one that cannot be read says `not readable`.
 - Each capture's `About this capture.txt` names the session.
 
 Apex Launcher writes `Play` lines to `ApexLauncher.log` (the session's name, the copy, the save, the pid, then how it
@@ -164,7 +171,9 @@ to its start time for sessions before 4.3.0; a session's own crash report in `Cr
 adds the newest 3 session logs, the newest 5 crash reports (text only: a minidump holds the process's memory, which is
 not scrubbed) and Windows' own record of the game's crashes and freezes and of the graphics driver's faults of the
 last 30 days (`windows/windows-events.txt`, with the module and offset of each crash: Apex Radiance writes no report
-when it is not loaded or another filter takes the crash), and lists the last 3 sessions in `manifest.txt`.
+when it is not loaded or another filter takes the crash), and lists the last 3 sessions in `manifest.txt`. It also
+adds the player's mods inventory, the mods the last game started with and what the launcher moved
+([Health](launcher/health.md)), so a report shows a script mod installed twice.
 
 ### Capture folders (`features/captures.cpp`)
 

@@ -5,7 +5,7 @@ namespace ApexSetup;
 // replaced restored (Engine.RemoveAll), and the backup folder goes once nothing in it is still needed. Then, as the
 // player: the mods the player switched off are put back in place, Apex Radiance's settings go unless kept, then the
 // shortcuts, the Installed apps entry, the Run value, the launcher's data and its exe. Never touched: saves, save backups, mods the player installed, Mods\Resource.cfg and
-// the .apex-backup copies of the player's own settings files.
+// the .apex-backup copies of the player's own settings files (saves kept out of the game are put back in it).
 public static class Uninstall
 {
     // The game folder's part (as administrator when the folder needs it): what stayed and why, empty when the game is clean.
@@ -37,12 +37,17 @@ public static class Uninstall
     }
 
     // The Documents part, always as the player (never the administrator copy: the player's folders can hold links that
-    // point anywhere): the switched-off mods come back on and, unless kept, Apex Radiance's settings go
+    // point anywhere): saves kept out of the game go back in it (no launcher is left to show them), the switched-off mods
+    // come back on and, unless kept, Apex Radiance's settings go. A save that can't go back stays where it is and is listed.
     public static List<string> FromDocuments(Game g, string docs, bool keepSettings)
     {
+        var left = new List<string>();
+        foreach (var s in SaveCopies.Stored(docs))
+            try { SaveCopies.Unstore(docs, s); }
+            catch (Exception e) when (e is SetupException or IOException or UnauthorizedAccessException) { Engine.Log(e); left.Add(s.Dir); }
         Mods.EnableAll(g, docs);
         GameSettings.RestoreDocs(docs);
-        return keepSettings ? [] : ApexSettings(docs);
+        return keepSettings ? left : [.. left, .. ApexSettings(docs)];
     }
 
     // Apex Radiance's settings, logs and caches in Documents go; the pictures and videos it saved there stay (its
@@ -114,7 +119,25 @@ public static class Uninstall
         var outside = exe is not null && !LauncherInstall.IsInstalledCopy(exe);
         var install = Paths.InstallDir;
         Paths.SetInstallDir(null);
-        string[] data = keepData ? [Path.Combine(Paths.Data, "thumbs"), Paths.Ops] : [Paths.Data];
+        string[] data = keepData ? [Path.Combine(Paths.Data, "thumbs"), Paths.Ops] : DataBut(BackupPlaces());
         LauncherInstall.DeleteInstallAfterExit(install, outside ? [.. data, exe!, LauncherInstall.MarkerOf(exe!)] : data);
+    }
+
+    // Where the backups are is not a setting to forget: the uninstall leaves them, and a later install finds them again only
+    // through these. settings.json keeps only the Backups folder; backups.json stays as it is.
+    static string[] BackupPlaces()
+    {
+        var keep = new List<string>();
+        if (LauncherSettings.Load().BackupsDir is { Length: > 0 } dir) { new LauncherSettings { BackupsDir = dir }.Save(); keep.Add("settings.json"); }
+        if (BackupChoices.Load().Folders.Count > 0) keep.Add("backups.json");
+        return [.. keep];
+    }
+    // (a Backups folder or a save-backup folder inside the launcher's data, chosen there or a sandbox's, holds save backups and
+    // saves kept out: it stays)
+    static string[] DataBut(string[] keep)
+    {
+        keep = [.. keep, .. Backups.Places().Where(p => Engine.Within(p, Paths.Data)).Select(p => Path.GetRelativePath(Paths.Data, p).Split(Path.DirectorySeparatorChar)[0])];
+        return keep.Length == 0 || !Directory.Exists(Paths.Data) ? [Paths.Data]
+            : [.. Directory.EnumerateFileSystemEntries(Paths.Data).Where(e => !keep.Contains(Path.GetFileName(e), StringComparer.OrdinalIgnoreCase))];
     }
 }

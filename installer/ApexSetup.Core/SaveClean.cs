@@ -1,11 +1,12 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 
 namespace ApexSetup;
 
 // What a clean can take out of a save. Each is a set of pictures the game works without:
-// Portraits: the Sims' faces, made again as you play. Thumbnails: lot pictures and other households' pictures, made
-// again too (the save's own household picture always stays). RepeatedMemories: every copy of a memory's picture but
-// one. Memories: that last one of each. Generated: selfies, cards and photo booth pictures. NestedCopies: not pictures,
+// Portraits: the Sims' faces, made again for Sims in town (others, like the family tree's, may stay blank).
+// Thumbnails: lot pictures and other households' pictures, made again too (the save's own household picture always
+// stays). RepeatedMemories: every copy of a memory's picture but one (the other Sims' copies of it then show none). Memories: that last one of each. Generated: selfies, cards and photo booth pictures. NestedCopies: not pictures,
 // the save's own folder again inside it (X.sims3\X.sims3\...), which the game never reads: it reads only the top level.
 // Never taken: a picture the player chose to keep, the textures of placed lots, anything that is the game's own data.
 [Flags]
@@ -131,10 +132,10 @@ public static class SaveClean
 
     static readonly EnumerationOptions Deep = new() { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
 
-    // every folder in the save whose name ends in .sims3: a copy of a save inside it, which the game does not read
-    static List<string> NestedCopies(string dir) => Directory.Exists(dir)
-        ? new DirectoryInfo(dir).EnumerateDirectories("*.sims3").Where(d => d.Name.EndsWith(".sims3", StringComparison.OrdinalIgnoreCase) && !d.Attributes.HasFlag(FileAttributes.ReparsePoint)).Select(d => d.FullName).ToList()
-        : [];
+    // the save's own folder again inside it (X.sims3\X.sims3), which the game does not read; a folder of another name may
+    // be the player's own backup, so it is never taken (real folders only, never a link)
+    static List<string> NestedCopies(string dir) => new DirectoryInfo(Path.Combine(dir, Path.GetFileName(dir))) is { Exists: true } d && !d.Attributes.HasFlag(FileAttributes.ReparsePoint)
+        ? [d.FullName] : [];
 
     public static CleanResult Run(CleanPlan plan, IProgress<CleanProgress>? progress = null, CancellationToken ct = default)
     {
@@ -147,15 +148,48 @@ public static class SaveClean
 
     static void Unchanged(CleanPlan plan)
     {
+        // (what Recover could not put right yet: retrying the same clean would only meet it again)
+        if (plan.Files.Any(f => File.Exists(f.File.Path + NewSuffix) || File.Exists(f.File.Path + OldSuffix)) || plan.Nested.Any(d => Directory.Exists(d + OldSuffix)))
+            throw new SetupException("An earlier clean of {0} was cut short and its files could not be put back yet. Close any program using the save, then try again.", plan.Save.Name);
         foreach (var (p, _, _) in plan.Files)
-            if (new FileInfo(p.Path) is not { Exists: true } now || now.Length != p.Length || now.LastWriteTimeUtc != p.Written || File.Exists(p.Path + NewSuffix) || File.Exists(p.Path + OldSuffix))
+            if (new FileInfo(p.Path) is not { Exists: true } now || now.Length != p.Length || now.LastWriteTimeUtc != p.Written)
                 throw new SetupException("{0} changed since the launcher read it. Try again.", plan.Save.Name);
-        if (plan.Nested.Any(d => !Directory.Exists(d) || Directory.Exists(d + OldSuffix))) throw new SetupException("{0} changed since the launcher read it. Try again.", plan.Save.Name);
+        if (plan.Nested.Any(d => !Directory.Exists(d))) throw new SetupException("{0} changed since the launcher read it. Try again.", plan.Save.Name);
+    }
+
+    // room for the zip (at most the save's size) and for the largest file written beside its original, asked before
+    // minutes of copying
+    static void Room(CleanPlan plan)
+    {
+        var need = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        void Need(string root, long n) => need[root] = need.GetValueOrDefault(root) + n;
+        Need(Path.GetPathRoot(Path.GetFullPath(Saves.BackupDir(plan.Docs)))!, plan.Before);
+        Need(SaveCopies.Drive(plan.Save.Dir), plan.Files.Select(f => f.Size).DefaultIfEmpty().Max());
+        foreach (var (root, n) in need)
+            try
+            {
+                if (Engine.FreeBytes(root) < n)
+                    throw new SetupException("The launcher needs {0} MB free on drive {1}. Free some space, then try again.", ((n >> 20) + 1).ToString(), root);
+            }
+            catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { } // (a drive that cannot say: not a no)
+    }
+
+    // every file the clean replaces or moves aside is in the zip at its size: one the zip left out (a link, a cloud
+    // file) would be gone once the clean is done, so the clean stops
+    static void Covered(string zip, CleanPlan plan)
+    {
+        var top = Path.GetFileName(plan.Save.Dir);
+        var all = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 };
+        using var z = ZipFile.OpenRead(zip);
+        foreach (var f in plan.Files.Select(x => x.File.Path).Concat(plan.Nested.SelectMany(d => Directory.EnumerateFiles(d, "*", all))).Where(f => !Saves.Passing(f)))
+            if (z.GetEntry(top + "/" + Path.GetRelativePath(plan.Save.Dir, f).Replace('\\', '/')) is not { } e || e.Length != new FileInfo(f).Length)
+                throw new SetupException("Some files of {0} could not go into the backup, so the save is left as it is.", plan.Save.Name);
     }
 
     static CleanResult RunNow(CleanPlan plan, IProgress<CleanProgress>? progress, CancellationToken ct)
     {
         Unchanged(plan);
+        Room(plan);
         // 1. the whole save in a zip, opened again and checked file by file
         progress?.Report(new(CleanStep.Copy, 0, 1));
         var copy = Saves.Backup(plan.Save, plan.Docs, SaveCopies.BeforeClean);
@@ -164,6 +198,7 @@ public static class SaveClean
         try
         {
             FailPoint("copy");
+            Covered(copy, plan);
             // 2. each new file beside its original, read back and compared before anything moves
             var done = 0;
             foreach (var (p, keep, size) in plan.Files)
@@ -224,9 +259,11 @@ public static class SaveClean
         // 4. the originals go: the zip holds them (one that stays is cleared at the next start)
         foreach (var p in swapped)
             try { Fs.Retry(() => File.Delete(p.Path + OldSuffix)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+        // (a copy inside goes to the Recycle Bin, not for good; one the Bin refuses goes back home at the next start)
         foreach (var d in aside)
-            try { Fs.DeleteClear(d + OldSuffix); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
-        SaveCopies.Thin(plan.Docs, plan.Save);
+            try { SaveCopies.Recycle(d + OldSuffix); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or SetupException) { Engine.Log(e); }
+        // (no limit pass here: freeing room in a save must never remove the backups of other saves)
+        SaveCopies.Thin(plan.Docs, plan.Save, long.MaxValue);
         return new(plan.Save, plan.Before, plan.After, plan.Removed, copy, SaveInfo.Read(plan.Save.Dir)?.LastPlayed ?? default);
     }
 

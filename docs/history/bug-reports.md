@@ -148,3 +148,16 @@ the game; Compare runs only on its own chord, and the posted F10 bypasses Apex s
 bypass was removed. The modal has a fixed responsive width and automatic height. Cancel deletes only the newly saved
 folder through `Captures::Delete`, with the root, session and busy guards; a failure keeps the form open with an error.
 Existing notes are never overwritten (commit 828bc1c).
+
+### 2026-12-04: script methods in the crash report
+
+**Context:** crashes caused by script mods (reports #189, #191, #193, #194) produced crash reports that listed native
+modules only; the mod was found by reading the Sims 3 Modernization log by hand ([launcher mods history](launcher-mods.md)).
+
+**Finding:** the game's Mono interpreter keeps a thread context in a TLS slot whose index is stored right after a
+`TlsAlloc` call (Steam 1.67.2 `0x011F4160`); its current frame links to the parent frames, each with its method, whose
+class and name are readable. This is the walk Sims 3 Modernization uses to log managed callers.
+
+**Outcome:** the crash report writes up to 24 `Namespace.Class.Method` names, innermost first, read under SEH. The
+public build passes; the frames are not yet seen in a real crash or on the EA app version
+([validation](../validation/bug-reports.md#open-checks)). Released in 4.3.5.

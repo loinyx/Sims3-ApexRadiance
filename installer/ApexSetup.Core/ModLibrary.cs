@@ -356,6 +356,7 @@ public static partial class ModLibrary
                 Directory.Move(offFrom, offTo);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Directory.Move(target, from); throw; }
+        Mods.Said("moved", docs, from, target);
         ModNotes.Move(Path.Combine("Mods", rel), Path.Combine("Mods", to), folder: true);
         ModMerge.Moved(docs, Path.Combine("Mods", rel), Path.Combine("Mods", to), folder: true);
     }
@@ -399,6 +400,7 @@ public static partial class ModLibrary
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         Fs.Retry(() => File.Move(m.Path, target)); // (a file just added: the antivirus may still hold it)
         var moved = m with { Path = target, Rel = Path.Combine("Mods", folderRel, Path.GetFileName(target)) };
+        Mods.Said("moved", docs, m.Path, target);
         NotesFollow(m.Rel, moved.Rel);
         ModMerge.Moved(docs, m.Rel, moved.Rel);
         return moved;
@@ -420,6 +422,7 @@ public static partial class ModLibrary
         if ((File.Exists(target) || other is not null && File.Exists(other)) && !name.Equals(m.Name, StringComparison.OrdinalIgnoreCase))
             throw new SetupException("A file with that name already exists here.");
         Fs.Retry(() => File.Move(m.Path, target));
+        Mods.Said("moved", docs, m.Path, target);
         var moved = m with { Path = target, Rel = rel };
         NotesFollow(m.Rel, moved.Rel);
         if (docs is not null) ModMerge.Moved(docs, m.Rel, moved.Rel);
@@ -431,34 +434,21 @@ public static partial class ModLibrary
     {
         Mine(m);
         Recycle(m.Path);
+        Mods.Said("recycled", ModMerge.DocsOf(m), m.Path, "Recycle Bin");
         ModNotes.Forget(m.Rel);
-    }
-
-    // copies of the files the player picked, into a folder under Mods; the new paths
-    public static List<string> Add(string docs, string folderRel, IEnumerable<string> files)
-    {
-        Engine.CheckWritable();
-        var dir = Under(docs, folderRel);
-        Directory.CreateDirectory(dir);
-        var added = new List<string>();
-        foreach (var f in files.Where(f => f.EndsWith(".package", StringComparison.OrdinalIgnoreCase)))
-        {
-            var target = Mods.Free(Path.Combine(dir, Path.GetFileName(f)));
-            File.Copy(f, target);
-            added.Add(target);
-        }
-        return added;
     }
 
     // (a file, or a whole folder: a save)
     public static void Recycle(string path) => Recycle(path, FOF_WANTNUKEWARNING);
+    // the launcher's window: Windows' question before a delete for good belongs to it, in front, never hidden behind it
+    public static IntPtr Owner { get; set; }
     // never asks: what the Recycle Bin can't take (it is off, or full) is deleted. Only for what the launcher made by itself.
     public static void RecycleQuiet(string path) => Recycle(path, 0);
     static void Recycle(string path, ushort ask)
     {
         if (!File.Exists(path) && !Directory.Exists(path)) return;
         // (Windows asks before it deletes for good a file the Recycle Bin can't take: a network folder, a file too big)
-        var op = new SHFILEOPSTRUCT { wFunc = FO_DELETE, pFrom = Path.GetFullPath(path) + "\0\0", fFlags = (ushort)(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT | ask) };
+        var op = new SHFILEOPSTRUCT { hwnd = ask == 0 ? IntPtr.Zero : Owner, wFunc = FO_DELETE, pFrom = Path.GetFullPath(path) + "\0\0", fFlags = (ushort)(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT | ask) };
         var r = SHFileOperation(ref op);
         if (r != 0 || op.fAnyOperationsAborted || File.Exists(path) || Directory.Exists(path)) throw new SetupException("Windows couldn't move the file to the Recycle Bin.");
     }
@@ -493,7 +483,7 @@ public static partial class ModLibrary
         {
             foreach (var line in File.ReadAllLines(cfg))
             {
-                var t = line.Trim();
+                var t = Regex.Replace(line, "#.*$", "").Trim(); // (a comment after the folder, as the game reads it)
                 if (!t.StartsWith("PackedFile", StringComparison.OrdinalIgnoreCase)) continue;
                 var glob = t["PackedFile".Length..].Trim().Replace('\\', '/');
                 if (glob.Length == 0) continue;

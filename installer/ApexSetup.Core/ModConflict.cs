@@ -42,6 +42,8 @@ public sealed record ModConflict(string Id, ConflictLevel Level, string Title, s
         var texts = Texts.Match(c.Text) is { Success: true } n ? n.Groups[1].Value : null;
         var (level, title, say) = c.Kind switch
         {
+            // (one script build loaded twice can break the game; the same resources twice only waste memory)
+            "duplicate" => (c.Text.Contains("script assembly", StringComparison.Ordinal) ? ConflictLevel.Fix : ConflictLevel.Look, "The same mod installed twice", "Both copies load. Keep one and turn off the other."),
             "assembly" => (ConflictLevel.Fix, "Two versions of the same mod", "The game loads only one, and you can't choose which. Keep the newest."),
             "core mod" => (ConflictLevel.Fix, "Mods that replace the same part of the game", "The game loads only one. The others have no effect."),
             "native hook" => (ConflictLevel.Fix, "Mods that change the same game code", "They can cancel each other or crash the game, depending on the load order."),
@@ -78,7 +80,7 @@ public sealed record ModConflict(string Id, ConflictLevel Level, string Title, s
             : idle ? new Finding(Severity.Warning, "{0} likely does nothing. {1} replaces all of it.", args)
             : winner is { } win ? new Finding(Severity.Warning, "{0} change the same game data. {1} likely wins, and the others' changes are lost.", [string.Join(", ", names), win])
             : new Finding(Severity.Warning, title, []);
-        return new(id, level, title, say, args, c.Parties, c.Winner, files, $"{c.Kind}: {c.Text}") { Finding = finding, CanOrder = level != ConflictLevel.Fix && c.Kind != "interaction",
+        return new(id, level, title, say, args, c.Parties, c.Winner, files, $"{c.Kind}: {c.Text}") { Finding = finding, CanOrder = level != ConflictLevel.Fix && c.Kind is not ("interaction" or "duplicate"),
             Labels = c.Labels, InUse = used, Names = names, Alike = Same.Match(c.Text) is { Success: true } a ? a.Groups[1].Value.Split(" | ") : [],
             Dead = dead, Values = c.Values.Chunk(3).Where(v => v.Length == 3).Select(v => (v[0], v[1], v[2])).ToArray() };
     }

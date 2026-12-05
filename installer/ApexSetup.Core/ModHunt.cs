@@ -47,6 +47,7 @@ public static class ModHunt
     {
         Engine.CheckWritable();
         if (Current() is not null) throw new SetupException("A search is already running.");
+        ModProfiles.NoPending(); // (the hunt keeps mods by their places: a switch left halfway is ended first)
         // (an on and an off mod at the same place share one Rel: the hunt can't tell them apart and leaves both alone)
         var mine = mods.Where(m => m.FileType == "package" && !m.Locked).GroupBy(m => m.Rel, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1).Select(g => g.First()).ToList();
         var suspects = mine.Where(m => m.Enabled).Select(m => m.Rel).ToList();
@@ -61,10 +62,21 @@ public static class ModHunt
     public static State? Answer(bool stillThere, IReadOnlyList<ModFile> mods, string docs)
     {
         var st = Current() ?? throw new SetupException("No search is running.");
+        // (a launcher closed in the middle of a round, or mods switched by hand: the answer would be read against a split that
+        // did not happen, so the round is set up again and played again)
+        var wrong = mods.GroupBy(m => m.Rel, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1 && st.Before.ContainsKey(g.Key))
+            .Any(g => g.First().Enabled != (st.Before[g.Key] && !st.Off.Contains(g.Key, StringComparer.OrdinalIgnoreCase)));
+        if (wrong)
+        {
+            Apply(st, mods, docs, st);
+            throw new SetupException(RoundAgain);
+        }
         var suspects = stillThere ? st.Suspects.Except(st.Off, StringComparer.OrdinalIgnoreCase).ToList() : st.Off.ToList();
         var next = st with { Round = st.Round + 1, Suspects = suspects, Off = [] };
         return suspects.Count <= 1 ? Finish(next, mods, docs) : Apply(next, mods, docs, st);
     }
+
+    public const string RoundAgain = "Some mods were not switched as this round needs. They are now: play this round again, then answer.";
 
     // the one mod left (or none, when the answers did not add up)
     public static string? Found(State st) => st.Suspects.Count == 1 ? st.Suspects[0] : null;
@@ -81,10 +93,11 @@ public static class ModHunt
         File.Delete(FilePath);
     }
 
+    // (the record of the last round stays until every mod is back, so a failed put-back can be answered or stopped again)
     static State? Finish(State st, IReadOnlyList<ModFile> mods, string docs)
     {
-        Save(st);
         Restore(st, mods, docs);
+        Save(st);
         return st;
     }
 
@@ -92,7 +105,8 @@ public static class ModHunt
 
     // this round: the first half of the suspects off, everything else as it was before the hunt. A mod that can't be switched
     // (held open by another program) puts the ones already switched back and the record back to the last round (none before
-    // the first), so the next answer is never read against an Off half that did not happen.
+    // the first), so the next answer is never read against an Off half that did not happen. One that can't go back on
+    // because another copy of it loads from elsewhere stays off, out of the suspects and of the mods put back at the end.
     static State Apply(State st, IReadOnlyList<ModFile> mods, string docs, State? last = null)
     {
         var off = st.Suspects.Take(st.Suspects.Count / 2).ToList();
@@ -100,13 +114,17 @@ public static class ModHunt
         Save(next);
         var offSet = off.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var switched = new List<(ModFile Mod, string Path)>();
+        var todo = mods.Where(m => next.Before.ContainsKey(m.Rel) && m.Enabled != (!offSet.Contains(m.Rel) && next.Before[m.Rel])).ToList();
         try
         {
-            foreach (var m in mods.Where(m => next.Before.ContainsKey(m.Rel)))
-            {
-                var want = !offSet.Contains(m.Rel) && next.Before[m.Rel];
-                if (m.Enabled != want) switched.Add((m, Mods.SetEnabled(m, want, docs)));
-            }
+            // (off first: a copy turned off this round no longer counts as loaded)
+            foreach (var m in todo.Where(m => m.Enabled)) switched.Add((m, Mods.SetEnabled(m, false, docs)));
+            var loaded = ModMerge.LoadedPackages(docs);
+            var kept = new List<string>();
+            foreach (var m in todo.Where(m => !m.Enabled))
+                try { switched.Add((m, Mods.SetEnabled(m, true, docs, loaded))); }
+                catch (SetupException e) when (e.Key != Engine.CloseGameText) { Engine.Log(e); kept.Add(m.Rel); next.Before[m.Rel] = false; }
+            if (kept.Count > 0) Save(next = next with { Suspects = next.Suspects.Except(kept, StringComparer.OrdinalIgnoreCase).ToList() });
         }
         catch
         {
@@ -117,12 +135,18 @@ public static class ModHunt
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
             throw;
         }
+        Mods.Trail($"mods: hunt round {next.Round}, {switched.Count(s => s.Mod.Enabled)} off");
         return next;
     }
 
     static void Restore(State st, IReadOnlyList<ModFile> mods, string docs)
     {
+        Engine.CheckWritable();
+        var loaded = ModMerge.LoadedPackages(docs);
         foreach (var m in mods.Where(m => st.Before.ContainsKey(m.Rel)))
-            if (m.Enabled != st.Before[m.Rel]) Mods.SetEnabled(m, st.Before[m.Rel], docs);
+            if (m.Enabled != st.Before[m.Rel])
+                try { Mods.SetEnabled(m, st.Before[m.Rel], docs, loaded); }
+                // another version put at its place or loaded from elsewhere since stays on and this copy stays off, so the hunt can still end
+                catch (SetupException e) { Engine.Log(e); }
     }
 }

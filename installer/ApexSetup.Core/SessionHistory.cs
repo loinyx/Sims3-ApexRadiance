@@ -20,8 +20,8 @@ public static class SessionHistory
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return []; }
     }
 
-    // records a finished session; a normal end also drops the cache backup GameCaches.Clean kept
-    public static void Add(SessionInfo s)
+    // records a finished session; a normal end also drops the cache backup GameCaches.Clean kept for that game's Documents
+    public static void Add(SessionInfo s, string? docs = null)
     {
         var list = List();
         list.Insert(0, s);
@@ -31,7 +31,7 @@ public static class SessionHistory
             Fs.WriteAtomic(FilePath, JsonSerializer.Serialize(list.OrderByDescending(x => x.Started).Take(Keep).ToList(), SetupJson.Default.ListSessionInfo));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
-        if (s.End == SessionEnd.Normal) GameCaches.Forget();
+        if (s.End == SessionEnd.Normal && docs is not null) GameCaches.Forget(docs);
     }
 
     public static List<Finding> Check()

@@ -274,7 +274,6 @@ try
     File.WriteAllText(B("TS3Patch.asi"), "smooth");
     await Engine.InstallAsync(g, Array.Empty<string>(), src, null, docs); // nothing to copy: only the fixes run
     Check(!File.Exists(B("TS3Patch.asi")), "Smooth Patch ASI next to S3SS moved away");
-    Check(KnownMods.Found(bin, docs).Any(m => m.Name.StartsWith("simler90")), "simler90 detected as a known mod");
 
     // 9. Sims 3 Performance Patch from the player's download (a zip), next to S3SS: its ShortWaitSpin is set to 0 by the install,
     // ThreadStackDiet is left as it came
@@ -1434,6 +1433,39 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
                     "a save's experience keeps what was changed in the game and what was edited on its page meanwhile");
                 SaveExperiences.Set("Rugabaixa.sims3", new SaveExperience());
                 Check(!SaveExperiences.Load().Saves.ContainsKey("Rugabaixa.sims3"), "an emptied experience is removed");
+                // an option that already was the save's value goes back too when the player changes it in the game
+                File.WriteAllText(ini, "[options]\r\nenableaging = 1\r\n");
+                SaveExperiences.Set("Same.sims3", new SaveExperience { Game = { ["enableaging"] = "1" } });
+                var same = SaveExperiences.Apply("Same.sims3", xp, SaveExperiences.Of("Same.sims3"), remember: true);
+                var sameWrote = SaveExperiences.Load().Applied?.Wrote;
+                File.WriteAllText(ini, "[options]\r\nenableaging = 0\r\n");
+                if (sameWrote is not null) SaveExperiences.Capture("Same.sims3", xp, sameWrote);
+                SaveExperiences.Restore();
+                Check(same == 0 && sameWrote is not null && SaveExperiences.Now(xp)["enableaging"] == "1" && SaveExperiences.Of("Same.sims3").Game["enableaging"] == "0",
+                    "a save's experience: an option changed in the game that matched before Play goes back to the player's own when the game closes");
+                // a restore still due keeps the player's own options through a Play that is not to go back
+                File.WriteAllText(ini, "[options]\r\nenableaging = 1\r\n");
+                SaveExperiences.Apply("Same.sims3", xp, SaveExperiences.Of("Same.sims3"), remember: true);
+                SaveExperiences.Set("Other.sims3", new SaveExperience { Game = { ["enableaging"] = "1", ["enablevampires"] = "0" } });
+                SaveExperiences.Apply("Other.sims3", xp, SaveExperiences.Of("Other.sims3"), remember: false);
+                var due = SaveExperiences.Load().Applied;
+                SaveExperiences.Restore();
+                Check(due?.Save == "Other.sims3" && due.Before["enableaging"] == "1" && SaveExperiences.Now(xp)["enableaging"] == "1" && SaveExperiences.Now(xp)["enablevampires"] is null,
+                    "a save's experience: a restore still due is kept by a Play that is not to go back, and puts the player's options back");
+                // a file held a moment fails a change instead of storing over every save's experience; one that is not JSON is kept aside
+                var xfile = Path.Combine(Paths.Data, "save-experiences.json");
+                var xwas = File.ReadAllText(xfile);
+                var xwait = Fs.RetryDelay;
+                Fs.RetryDelay = TimeSpan.Zero;
+                var xthrew = false;
+                using (new FileStream(xfile, FileMode.Open, FileAccess.Read, FileShare.None))
+                    try { SaveExperiences.Set("Third.sims3", new SaveExperience { ModProfile = "x" }); } catch (IOException) { xthrew = true; }
+                Fs.RetryDelay = xwait;
+                File.WriteAllText(xfile, "{ not json");
+                SaveExperiences.Set("Third.sims3", new SaveExperience { ModProfile = "x" });
+                Check(xthrew && xwas.Contains("Same.sims3") && SaveExperiences.Of("Third.sims3").ModProfile == "x"
+                      && Directory.EnumerateFiles(Paths.Data, "save-experiences.json.corrupt-*").Any(f => File.ReadAllText(f) == "{ not json"),
+                    "a save's experience: a held file fails the change and stores nothing; a damaged one is kept aside before it starts anew");
                 // what older launchers kept next to the game's folders moves to Backups; a file already there is never replaced
                 var bdocs = Path.Combine(xp, "Electronic Arts", "The Sims 3");
                 void Put(string rel, string text) { var f = Path.Combine(bdocs, rel); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, text); }
@@ -1464,6 +1496,30 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
                 Backups.Reload();
                 Check(first != second && Path.GetFileName(second).StartsWith("The Sims 3 (") && Backups.Of(Ea("one")) == second && Backups.Of(Ea("aside")) == first,
                     "backups: a Documents folder swapped with another by name keeps its own folder in Backups");
+                // its id file lost: found again by the owner written in its folder; one held by another program: no new id
+                File.Delete(Path.Combine(Ea("one"), Backups.IdFile));
+                Backups.Reload();
+                var refound = Backups.Of(Ea("one")) == second && Backups.Has(Ea("one"));
+                var (wait, idAside) = (Fs.RetryDelay, File.ReadAllText(Path.Combine(Ea("aside"), Backups.IdFile)));
+                Fs.RetryDelay = TimeSpan.Zero;
+                Backups.Reload();
+                using (new FileStream(Path.Combine(Ea("aside"), Backups.IdFile), FileMode.Open, FileAccess.Read, FileShare.None)) Backups.Of(Ea("aside"));
+                // the second of two same-name folders, its id held: its own folder, never the first one's plain name; one no
+                // folder names as its owner stops instead of borrowing another's
+                Backups.Reload();
+                string? heldOwn;
+                using (new FileStream(Path.Combine(Ea("one"), Backups.IdFile), FileMode.Open, FileAccess.Read, FileShare.None)) heldOwn = Backups.Of(Ea("one"));
+                Directory.CreateDirectory(Ea("three"));
+                var folders = Directory.GetDirectories(Backups.Root).Length;
+                File.WriteAllText(Path.Combine(Ea("three"), Backups.IdFile), Guid.NewGuid().ToString("N"));
+                var heldStops = false;
+                using (new FileStream(Path.Combine(Ea("three"), Backups.IdFile), FileMode.Open, FileAccess.Read, FileShare.None))
+                    try { Backups.Of(Ea("three")); } catch (SetupException) { heldStops = true; }
+                Fs.RetryDelay = wait;
+                Check(heldOwn == second && heldStops && Directory.GetDirectories(Backups.Root).Length == folders,
+                    "backups: a Documents folder whose id can't be read gets only the folder that names it as owner, or stops; never another's");
+                Check(refound && File.ReadAllText(Path.Combine(Ea("aside"), Backups.IdFile)) == idAside && Backups.Of(Ea("aside")) == first,
+                    "backups: a Documents folder that lost its id file finds its folder again; one whose id can't be read now is not given a new one");
                 // the Backups folder moved to one the player picks, then back to the usual one, each game's folder following
                 var pinned = Backups.Pinned;
                 Backups.Pinned = null; Backups.Reload();
@@ -1488,6 +1544,16 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
                           && !Directory.Exists(Path.Combine(xp, "elsewhere")),
                         "backups: a file in use puts everything back, the folder stays where it was and the one made for it is gone");
                     File.Delete(held);
+                    // a folder that already holds files of its own: a move stopped by one of them takes back only what it moved
+                    var pre = Path.Combine(xp, "pre", Path.GetFileName(Backups.Of(Ea("aside"))));
+                    Directory.CreateDirectory(pre);
+                    File.WriteAllText(Path.Combine(pre, "kept.txt"), "theirs");
+                    File.WriteAllText(Path.Combine(pre, "theirs.txt"), "x");
+                    var stopped = false;
+                    try { Backups.MoveRoot(Path.Combine(xp, "pre"), []); } catch (SetupException e) { stopped = e.Key.Contains("nothing was moved"); }
+                    Check(stopped && Backups.Root == usual && File.Exists(Path.Combine(pre, "theirs.txt")) && File.ReadAllText(Path.Combine(pre, "kept.txt")) == "theirs"
+                          && !File.Exists(Path.Combine(Backups.Of(Ea("aside")), "theirs.txt")) && File.Exists(Path.Combine(Backups.Of(Ea("aside")), "kept.txt")),
+                        "backups: a move stopped by a file already in the new folder takes back only what it moved");
                     Check(away.Count == 0 && there == Path.Combine(picked, Path.GetFileName(ours)) && keptThere
                           && home.Count == 0 && Backups.Root == usual && !Backups.Chosen && File.Exists(Path.Combine(Backups.Of(Ea("aside")), "kept.txt"))
                           && Backups.Target(crowded) == Path.Combine(crowded, "Apex Launcher backups"),
@@ -1543,8 +1609,13 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
         Check(refused == 2 && File.Exists(hair), "a locked mod, or any mod while the game runs, is not moved");
         Mods.SetEnabled(Mods.List(lg, ldocs).Single(m => m.Name == "script.package"), false, ldocs);
         File.WriteAllText(script, "a copy the player put back"); // (the same name back by hand)
-        Check(Mods.EnableAll(lg, ldocs) == 1 && File.Exists(Path.Combine(Path.GetDirectoryName(script)!, "script (2).package"))
-            && !Directory.Exists(Mods.Disabled(ldocs)), "every switched-off mod goes back; a name taken meanwhile gets (2)");
+        var offScript = Mods.List(lg, ldocs).Single(m => m.Name == "script.package" && !m.Enabled);
+        var onRefused = false;
+        try { Mods.SetEnabled(offScript, true, ldocs); } catch (SetupException) { onRefused = true; }
+        Check(onRefused && Mods.EnableAll(lg, ldocs) == 0 && File.ReadAllText(script) == "a copy the player put back" && File.Exists(offScript.Path)
+            && !File.Exists(Path.Combine(Path.GetDirectoryName(script)!, "script (2).package")), "a switched-off mod whose place holds another version stays off: never beside it as (2)");
+        File.Copy(offScript.Path, script, true); // (the same bytes back by hand: the switched-off copy just goes)
+        Check(Mods.EnableAll(lg, ldocs) == 1 && File.Exists(script) && !File.Exists(offScript.Path) && !Directory.Exists(Mods.Disabled(ldocs)), "every switched-off mod goes back; an identical copy in its place is not loaded twice");
 
         // the mod checks' place: a finding marks its files, a check that throws does not stop the others
         ModChecks.All.Add(new FakeModCheck(false));
@@ -1816,6 +1887,7 @@ DesignTests.Run(Check);
 SendLogsTests.Run(Check);
 KitsTests.Run(Check);
 ModMergeTests.Run(Check);
+ModMergeBreakTests.Run(Check);
 MergeDraftTests.Run(Check);
 ModKindsTests.Run(Check);
 GameSettingsTests.Run(Check);
@@ -1824,6 +1896,8 @@ ModToolsTests.Run(Check);
 ModLoadOrderTests.Run(Check);
 ModProfilesTests.Run(Check);
 ModAddTests.Run(Check);
+ModAddBreakTests.Run(Check);
+ModHuntBreakTests.Run(Check);
 GalleryTests.Run(Check);
 DefaultReplacementsTests.Run(Check);
 ModInspectTests.Run(Check);

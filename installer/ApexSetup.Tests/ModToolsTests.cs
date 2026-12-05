@@ -33,6 +33,17 @@ static class ModToolsTests
             string[] Names() => list().Where(m => m.FileType == "package").Select(m => m.Name).Order().ToArray();
             var before = list().ToDictionary(m => m.Name, m => m.Enabled);
 
+            // the log trail: one line per file the player's own actions move, one per hunt round
+            var trail = new List<string>();
+            var oldTrail = Mods.Trail;
+            Mods.Trail = trail.Add;
+            Mods.Said("off", docs, Path.Combine(mods, "a.package"), Path.Combine(docs, "Off", "a.package"));
+            Mods.Said("on", docs, Path.Combine(mods, "b.package"), Path.Combine(mods, "b.package"));
+            Mods.Said("recycled", docs, Path.Combine(mods, "c.package"), "Recycle Bin");
+            check(trail.SequenceEqual([$"mods: off {Path.Combine("Mods", "a.package")} -> {Path.Combine("Off", "a.package")}", $"mods: recycled {Path.Combine("Mods", "c.package")} -> Recycle Bin"]),
+                "trail: a move is one line of paths under Documents; a file that did not move logs nothing");
+            trail.Clear();
+
             // the hunt: the culprit is mod5; answers follow whether mod5 is on
             var st = ModHunt.Start(list(), docs);
             var rounds = 0;
@@ -42,6 +53,19 @@ static class ModToolsTests
                 && list().All(m => before[m.Name] == m.Enabled) && !On("already-off.package"),
                 "hunt: 8 mods found in 3 rounds, every mod back as it was, the one already off stays off");
             ModHunt.Forget();
+            check(trail.Count == rounds && trail[0] == "mods: hunt round 1, 4 off" && trail.All(l => l.StartsWith("mods: hunt round ", StringComparison.Ordinal)),
+                "trail: a hunt logs one line per round, never one per mod it switches");
+            trail.Clear();
+            var mod0 = Path.Combine("Mods", "Packages", "mod0.package");
+            var moved0 = ModLibrary.Move(list().Single(m => m.Name == "mod0.package"), docs, "Packages\\Moved");
+            var off0 = ModProfiles.Apply([], [moved0], docs).Single();
+            ModProfiles.Apply([off0], [], docs);
+            ModLibrary.Move(list().Single(m => m.Name == "mod0.package"), docs, "Packages");
+            var offRel = Path.GetRelativePath(docs, Path.Combine(Mods.Disabled(docs), "Packages", "Moved", "mod0.package"));
+            var movedRel = Path.Combine("Mods", "Packages", "Moved", "mod0.package");
+            check(trail.SequenceEqual([$"mods: moved {mod0} -> {movedRel}", $"mods: off {movedRel} -> {offRel}", $"mods: on {offRel} -> {movedRel}", $"mods: moved {movedRel} -> {mod0}"])
+                && On("mod0.package"), "trail: a move to a folder and a profile's off and on each log the file's from and to");
+            Mods.Trail = oldTrail;
 
             // a hunt stopped half way, and one left by a launcher that closed in the middle
             ModHunt.Start(list(), docs);
@@ -55,6 +79,11 @@ static class ModToolsTests
             static bool Refused(Action a) { try { a(); return false; } catch (SetupException) { return true; } }
             ModHunt.Start(list(), docs);
             check(Refused(() => ModHunt.Start(list(), docs)), "hunt: a second hunt is refused while one is going");
+            var pkgs = list().Where(m => m.FileType == "package").ToList();
+            static bool Hunting(Action a) { try { a(); return false; } catch (SetupException e) { return e.Key == "Finish finding the problem mod first."; } }
+            check(Hunting(() => ModMerge.Split(docs, pkgs[0])) && Hunting(() => ModMerge.RemoveAll(docs, pkgs[0])) && Hunting(() => ModMerge.PutBack(docs, new("x", root, [])))
+                && ModMerge.Plan(docs, pkgs, "x", "Packages", false).Refusals.Any(r => r.Key == "Finish finding the problem mod first."),
+                "hunt: merge, split, put back and remove of a merge wait until it ends (it keeps mods by their places)");
             ModHunt.Stop(list(), docs);
 
             // a mod held open by another program during a switch: the mods already switched go back and the round is not
@@ -76,6 +105,16 @@ static class ModToolsTests
             check(heldStart && afterStart && heldAnswer && kept is { Round: 1 } && kept.Off.SequenceEqual(off1) && list().All(m => round1[m.Name] == m.Enabled),
                 "hunt: a mod held open by another program undoes that round's switches, at the start and at an answer");
             ModHunt.Stop(list(), docs);
+            // the last answer with the mod to put back held: the last round stays, so the answer can be given again
+            ModHunt.Start(list(), docs);
+            while (ModHunt.Current()!.Suspects.Count > 2) ModHunt.Answer(stillThere: false, list(), docs);
+            var lastRound = ModHunt.Current()!;
+            var heldFinish = Held(list().Single(m => m.Rel.Equals(lastRound.Off.Single(), StringComparison.OrdinalIgnoreCase)).Path, () => ModHunt.Answer(stillThere: false, list(), docs));
+            var stays = ModHunt.Current() is { Suspects.Count: 2 } lastAgain && lastAgain.Round == lastRound.Round;
+            var ended = ModHunt.Answer(stillThere: false, list(), docs);
+            check(heldFinish && stays && ended is { Suspects.Count: 1 } && ModHunt.Current() is { Suspects.Count: 1 } && list().All(m => before[m.Name] == m.Enabled),
+                "hunt: a mod held at the last answer keeps the last round; answered again, it ends with every mod back");
+            ModHunt.Forget();
             Fs.RetryDelay = oldDelay;
             check(list().All(m => before[m.Name] == m.Enabled) && ModHunt.Current() is null, "hunt: Stop after a held mod puts every mod back");
 
@@ -85,6 +124,41 @@ static class ModToolsTests
             while (end is { Suspects.Count: > 1 }) end = ModHunt.Answer(stillThere: false, list(), docs);
             check(end is not null && list().All(m => before[m.Name] == m.Enabled), "hunt: always gone ends on one of the first halves, mods back");
             ModHunt.Forget();
+
+            // a mod switched by hand during a round: the round is set up again and the answer is not taken
+            var r1 = ModHunt.Start(list(), docs);
+            Mods.SetEnabled(list().Single(m => m.Rel.Equals(r1.Off[0], StringComparison.OrdinalIgnoreCase)), true, docs);
+            static bool Replay(Action a) { try { a(); return false; } catch (SetupException e) { return e.Key.StartsWith("Some mods were not switched"); } }
+            var replay = Replay(() => ModHunt.Answer(stillThere: true, list(), docs));
+            check(replay && ModHunt.Current() is { Round: 1 } r1Again && r1Again.Off.SequenceEqual(r1.Off) && !On(Path.GetFileName(r1.Off[0])),
+                "hunt: an answer on a round whose mods were switched by hand sets the round up again and is not taken");
+            ModHunt.Stop(list(), docs);
+
+            // another version put at an off mod's place during the hunt: Stop still ends it, that one stays on, the old copy off
+            var r2 = ModHunt.Start(list(), docs);
+            var offName = Path.GetFileName(r2.Off[0]);
+            Write(Path.Combine(docs, r2.Off[0]), "new version");
+            ModHunt.Stop(list(), docs);
+            var copies = list().Where(m => m.Name == offName).ToList();
+            check(ModHunt.Current() is null && copies.Count == 2 && copies.Single(m => m.Enabled) is { } newOn && File.ReadAllText(newOn.Path) == "new version",
+                "hunt: Stop ends even when another version is on at a mod's place; it stays on, the old copy stays off");
+            File.Delete(copies.Single(m => m.Enabled).Path);
+            Mods.SetEnabled(copies.Single(m => !m.Enabled), true, docs);
+
+            // a copy of an off mod got again into another folder during the hunt: it never goes back on beside that copy
+            var r3 = ModHunt.Start(list(), docs);
+            var backRel = r3.Off[^1];
+            var copyAt = Path.Combine(mods, "Packages", "E", Path.GetFileName(backRel));
+            Directory.CreateDirectory(Path.GetDirectoryName(copyAt)!);
+            File.Copy(list().Single(m => m.Rel.Equals(backRel, StringComparison.OrdinalIgnoreCase)).Path, copyAt);
+            var r3Next = ModHunt.Answer(stillThere: false, list(), docs);
+            var keptOff = !list().Single(m => m.Rel.Equals(backRel, StringComparison.OrdinalIgnoreCase)).Enabled && r3Next is { } n3 && !n3.Suspects.Contains(backRel) && !n3.Before[backRel];
+            ModHunt.Stop(list(), docs);
+            check(keptOff && ModHunt.Current() is null && File.Exists(copyAt) && list().Single(m => m.Rel.Equals(backRel, StringComparison.OrdinalIgnoreCase)) is { Enabled: false },
+                "hunt: a mod whose copy got into another folder meanwhile stays off, out of the suspects, and the hunt goes on");
+            File.Delete(copyAt);
+            Directory.Delete(Path.GetDirectoryName(copyAt)!);
+            Mods.SetEnabled(list().Single(m => m.Rel.Equals(backRel, StringComparison.OrdinalIgnoreCase)), true, docs);
 
             // an on and an off mod never get one place (one Rel, so one set of notes): a move or an add onto a name the other
             // side has gets " (2)", a rename onto it is refused; a pair copied there by hand is left alone by the hunt
@@ -198,9 +272,12 @@ static class ModToolsTests
                 && res.Count(x => x.Added is not null) == 3 && !File.Exists(Path.Combine(mods, "Packages", "sims4.package")),
                 "install: only the files that pass go in, a zip's by name only (no path from inside it)");
             var again = AddTo("Packages", [Path.Combine(drop, "new.package")]);
-            var forced = AddTo("Packages", [Path.Combine(drop, "new.package")], all: true);
-            check(again.Single() is { Added: null, Add: false, SameAs: "new.package" } && forced.Single().Added!.EndsWith("new (2).package"),
-                "install: a file already installed is not added twice unless asked, then it gets \" (2)\"");
+            var forced = false;
+            try { AddTo("Packages", [Path.Combine(drop, "new.package")], all: true); } catch (InvalidOperationException) { forced = true; }
+            check(again.Single() is { Added: null, Add: false, SameAs: "new.package" } && forced && !File.Exists(Path.Combine(mods, "Packages", "new (2).package")),
+                "install: a file already installed is never added twice");
+            // (a copy made by hand, for the duplicates below)
+            File.Copy(Path.Combine(mods, "Packages", "new.package"), Path.Combine(mods, "Packages", "new (2).package"));
             // the same bytes twice in one drop (a zip and its own extracted copy): only the first goes in
             var twice = Path.Combine(drop, "twice.zip");
             using (var z = ZipFile.Open(twice, ZipArchiveMode.Create))

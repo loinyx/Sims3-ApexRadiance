@@ -84,7 +84,25 @@ public static class SaveHealth
     internal static string? Incomplete(IReadOnlyCollection<FileInfo> files) =>
         !files.Any(f => f.Extension.Equals(".nhd", StringComparison.OrdinalIgnoreCase)) ? "no .nhd world file"
         : !files.Any(f => f.Name.Equals("Meta.data", StringComparison.OrdinalIgnoreCase)) ? "no Meta.data"
-        : files.FirstOrDefault(f => f.Length == 0) is { } empty ? $"{empty.Name} is empty" : null;
+        : files.FirstOrDefault(f => f.Length == 0) is { } empty ? $"{empty.Name} is empty"
+        : files.FirstOrDefault(CutShort) is { } cut ? $"{cut.Name} is cut short" : null;
+
+    // a world or package file whose header the game wrote but whose index lies past the end (a crash while saving), checked
+    // as SavePackage.Open does
+    static bool CutShort(FileInfo f)
+    {
+        if (!f.Extension.Equals(".nhd", StringComparison.OrdinalIgnoreCase) && !f.Extension.Equals(".package", StringComparison.OrdinalIgnoreCase)) return false;
+        try
+        {
+            using var s = Dbpf.OpenShared(f.FullName);
+            var h = new byte[96];
+            if (s.Length < h.Length) return true;
+            s.ReadExactly(h);
+            uint U(int at) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(h.AsSpan(at));
+            return U(0) != 0x46504244 || U(4) != 2 || U(36) > SavePackage.MaxEntries || U(64) < 96 || (long)U(64) + U(44) > s.Length;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
 
     // the newest zip Saves.Backup made of this save ("<name> yyyy-MM-dd HH.mm.ss.zip")
     public static DateTime? LastBackup(Save s, string docs)
@@ -94,7 +112,7 @@ public static class SaveHealth
         try
         {
             return Directory.EnumerateFiles(dir, "*.zip")
-                .Where(z => Path.GetFileNameWithoutExtension(z) is var n && n.StartsWith(s.Name + " ") && n.Length == s.Name.Length + 20)
+                .Where(z => Path.GetFileNameWithoutExtension(z) is var n && n.StartsWith(s.Name + " ", StringComparison.OrdinalIgnoreCase) && n.Length == s.Name.Length + 20)
                 .Select(File.GetLastWriteTime).DefaultIfEmpty().Max() is var t && t > DateTime.MinValue ? t : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
@@ -109,7 +127,8 @@ public static class SaveHealth
         foreach (var r in reports)
         {
             var mb = (r.Bytes >> 20).ToString();
-            if (r.Incomplete is { } why)
+            // (while the game runs it may be writing the save this moment)
+            if (r.Incomplete is { } why && !Games.IsRunning())
                 f.Add(new(Severity.Warning, "The save {0} looks incomplete ({1}). If the game can't open it, restore a backup.", [r.Save.Name, why]));
             if (r.Bytes >= LargeBytes)
                 f.Add(new(Severity.Info, "The save {0} is {1} MB. Saves this large load and save slowly. To make it smaller, use NRaas Overwatch or move out households you do not use.", [r.Save.Name, mb]));

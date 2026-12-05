@@ -35,6 +35,8 @@ public static class Health
         if (beforePlay) return items;
         if (mods is not null) Add("mods", () => ModChecks.Run(mods, g, docs).Select(m => new Item(m.Finding, HealthArea.Mods, m.Files)));
         if (mods is not null && conflicts is not null) Add("conflicts", () => conflicts.Check(mods, g, docs).Select(m => new Item(m.Finding, HealthArea.Mods, m.Files) { Conflict = m.Files.Count > 0 }));
+        // (a conflict scan that finished names an assembly in two mods itself, ignorable there: said once)
+        if (conflicts?.Last is not null) items.RemoveAll(i => !i.Conflict && i.Finding.Text == DuplicateAssembly.Text);
         Add("merges", () => ModMerge.Lost(docs).Select(x => new Item(new Finding(Severity.Warning,
             "Part of {1} is missing from the merge {0}. Split it to get every mod back.", [Path.GetFileNameWithoutExtension(x.Merged.Name), string.Join(", ", x.Mods.Take(4)) + (x.Mods.Count > 4 ? "…" : "")],
             () => ModMerge.Split(docs, x.Merged), Suggest: "Split"), HealthArea.Mods, [x.Merged.Path])));
@@ -68,13 +70,14 @@ public static class Health
     static IEnumerable<Finding> CacheFindings(string docs)
     {
         var bytes = GameCaches.List(docs).Sum(c => c.Size);
-        var crashed = SessionHistory.List().FirstOrDefault() is { End: not SessionEnd.Normal };
+        // (a crash only: after running out of memory, caches rebuilt at the next start only add to the load)
+        var crashed = SessionHistory.List().FirstOrDefault() is { End: SessionEnd.Crash };
         if (bytes > 0 && (bytes >= CacheSuggestBytes || crashed))
             yield return new(Severity.Info, crashed ? "The game's caches take {0} MB. The game didn't close normally last time, and clearing them often helps. The game rebuilds them, and a copy is kept until it starts normally."
-                    : "The game's caches take {0} MB. Clearing them frees that space. The game rebuilds them, and a copy is kept until it starts normally.",
+                    : "The game's caches take {0} MB. The game rebuilds them. Clearing them moves them to a copy, kept until the game starts and closes normally.",
                 [(bytes >> 20).ToString()], () => GameCaches.Clean(docs), Suggest: "Clear the game caches");
-        if (GameCaches.Backup is not null)
-            yield return new(Severity.Info, "A copy of the cleared game caches is kept until the game starts and closes normally.", [], () => GameCaches.Restore(), Suggest: "Put the caches back");
+        if (GameCaches.Backup(docs) is not null)
+            yield return new(Severity.Info, "A copy of the cleared game caches is kept until the game starts and closes normally.", [], () => GameCaches.Restore(docs), Suggest: "Put the caches back");
     }
 
     public static HealthState StateOf(IEnumerable<Item> items)

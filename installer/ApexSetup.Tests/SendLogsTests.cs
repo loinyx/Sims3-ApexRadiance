@@ -24,6 +24,59 @@ static class SendLogsTests
         ReportsTests(check);
         SessionTests(check);
         WindowsEventsTests(check);
+        ModsInventoryTests(check);
+    }
+
+    // the mods list in a report: the same script mod twice, identical copies, one name in two folders, packages too deep
+    static void ModsInventoryTests(Action<bool, string> check)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ModsInventoryTest-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            var docs = Path.Combine(dir, "Docs");
+            var pk = Path.Combine(docs, "Mods", "Packages");
+            void Put(string rel, string text) { var f = Path.Combine(pk, rel); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, text); }
+            Put(Path.Combine("A", "ld_MonoPatcher.package"), "same bytes");
+            Put(Path.Combine("B", "C", "ld_MonoPatcher.package"), "same bytes");
+            Put("Other.package", "different");
+            Put(Path.Combine("1", "2", "3", "4", "5", "Deep.package"), "deep");
+            var list = SendLogsMods.List(docs);
+            check(list.Count == 4 && list.All(p => p.Assembly is null), "mods inventory: every package under Mods, no script in plain bytes: " + list.Count);
+            var text = SendLogsMods.Text(list);
+            var twice = text.IndexOf("SAME FILE TWICE", StringComparison.Ordinal);
+            var a = Path.Combine("Packages", "A", "ld_MonoPatcher.package");
+            var b = Path.Combine("Packages", "B", "C", "ld_MonoPatcher.package");
+            check(twice >= 0 && text.IndexOf(a, twice, StringComparison.Ordinal) > twice && text.IndexOf(b, twice, StringComparison.Ordinal) > twice,
+                "mods inventory: byte-identical copies are listed together: " + text);
+            check(text.Contains("SAME FILE NAME IN TWO FOLDERS") && text.Contains("NOT LOADED") && text.Contains(Path.Combine("Packages", "1", "2", "3", "4", "5", "Deep.package")),
+                "mods inventory: one name in two folders, and a package 6 folders deep, are named: " + text);
+            SendLogsMods.Package P(string rel, string asm) => new(Path.Combine(docs, "Mods", rel), rel, 10, asm);
+            var scripts = new List<SendLogsMods.Package>
+            {
+                P(Path.Combine("Packages", "x", "a.package"), "MonoPatcher"),
+                P(Path.Combine("Packages", "y", "b.package"), "MonoPatcher"),
+                P(Path.Combine("Packages", "z", "c.package"), "Sims3GameplaySystems"),
+                P(Path.Combine("Packages", "z", "d.package"), "Sims3GameplaySystems"),
+            };
+            var st = SendLogsMods.Text(scripts);
+            check(st.Contains("SAME SCRIPT MOD TWICE") && st.Contains("  MonoPatcher" + Environment.NewLine) && !st.Contains("  Sims3GameplaySystems" + Environment.NewLine),
+                "mods inventory: one script assembly in two packages is flagged (the game's own assemblies, which core mods replace, are not): " + st);
+            check(SendLogsMods.Text([scripts[0]]).Contains("No duplicate packages found."),
+                "mods inventory: nothing to report says so");
+            var path = SendLogsMods.Write(Path.Combine(dir, "Data"), docs);
+            Directory.CreateDirectory(Path.Combine(dir, "logs"));
+            File.WriteAllText(Path.Combine(dir, "logs", "merge-20261204-120000-000.log"), "moved");
+            File.WriteAllText(Path.Combine(docs, "Mods", "Resource.cfg"), "Priority 500");
+            File.WriteAllText(Path.Combine(dir, "conflicts.json"), "{}");
+            SendLogsMods.Write(dir, docs, SendLogsMods.AtPlay);
+            var items = SendLogs.Collect(Path.Combine(dir, "Bin"), docs, Path.Combine(dir, "launcher.log"), null, path);
+            check(items.Any(i => i.Name == "mods/mods-inventory.txt"), "mods inventory: the list goes into the report under mods/");
+            check(items.Any(i => i.Name == "launcher/logs/merge-20261204-120000-000.log") && items.Any(i => i.Name == "mods/Resource.cfg"),
+                "send logs: the launcher's merge logs and Resource.cfg go into the report: " + string.Join(", ", items.Select(i => i.Name)));
+            check(items.Any(i => i.Name == "launcher/conflicts.json") && items.Any(i => i.Name == "mods/" + SendLogsMods.AtPlay),
+                "send logs: the last mods scan and the mods the last game started with go into the report: " + string.Join(", ", items.Select(i => i.Name)));
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
 
     // Windows' record of the game's crashes goes into the report as a text file, newest first, with module and offset

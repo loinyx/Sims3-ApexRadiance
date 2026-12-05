@@ -10,10 +10,10 @@ Profiles keep which mods are on and switch between sets in one step.
 
 | | |
 |---|---|
-| Availability | Released in 4.1.0; columns, filters, details, adding files, profiles, mod page address, *Open in s3pe*: Released in 4.1.1 |
+| Availability | Released in 4.1.0; columns, filters, details, adding files, profiles, mod page address, *Open in s3pe*: Released in 4.1.1; never a second loaded copy of a mod, store content already in `DCCache` left off, archives that keep their `Resource.cfg` tier, a stopped profile switch finished or undone, every moved file in the launcher log: Released in 4.3.5 |
 | Default | Always available |
 | Menu | Mods |
-| Configuration | `mod-notes.json`, `mod-pictures\`, `mod-profiles.json`, `mods-view.txt` ([data files](data-and-files.md)) |
+| Configuration | `mod-notes.json`, `mod-pictures\`, `mod-profiles.json`, `profile-switch.json`, `mods-view.txt`, `mods-at-play.txt` ([data files](data-and-files.md)) |
 | Source | [`MainWindow.Mods.cs`](../../../installer/ApexSetup/MainWindow.Mods.cs), [`MainWindow.ModDetails.cs`](../../../installer/ApexSetup/MainWindow.ModDetails.cs), [`MainWindow.ModContent.cs`](../../../installer/ApexSetup/MainWindow.ModContent.cs), [`MainWindow.ModInstall.cs`](../../../installer/ApexSetup/MainWindow.ModInstall.cs), [`MainWindow.ModProfiles.cs`](../../../installer/ApexSetup/MainWindow.ModProfiles.cs), [`Mods.cs`](../../../installer/ApexSetup.Core/Mods.cs), [`ModLibrary.cs`](../../../installer/ApexSetup.Core/ModLibrary.cs), [`ModKinds.cs`](../../../installer/ApexSetup.Core/ModKinds.cs), [`ModAdd.cs`](../../../installer/ApexSetup.Core/ModAdd.cs), [`ModProfiles.cs`](../../../installer/ApexSetup.Core/ModProfiles.cs) |
 
 ## The problem
@@ -29,11 +29,19 @@ the wrong folder, a duplicate or a package from another game silently does nothi
 - **What is listed** (`Mods.List`): every `*.package` under `Documents\...\Mods` (packages kept by a merge left out), and
   every `*.asi` in `Game\Bin`, `Bin\scripts` and `Bin\plugins`. A mod's place is its path as the game sees it, the same
   whether it is on or off.
-- **On and off.** Off moves the file to `Mods\Disabled (Apex Launcher)\<same relative path>`, a folder no `Resource.cfg`
-  line reads; on moves it back. A name taken in the target gets " (2)" and up. Switching is refused while the game runs,
-  and when a `PackedFile` line would also load the Disabled folder.
-- **Locked mods.** Files the launcher installed from Components and ASI plugins carry a lock; their button is *Open in
-  Components*.
+- **On and off.** Off moves the file to `Backups\<game>\Mods turned off\<same relative path>`
+  ([Data and files](data-and-files.md)), a folder no `Resource.cfg` line reads; on moves it back. Switching is refused
+  while the game runs, and when a `PackedFile` line would also load the switched-off folder. The row switch moves its
+  file off the window's thread, like the other mod actions.
+- **Never loaded twice** (`Mods.SetEnabled`). Every way of turning a mod on (the row switch and a selection, profiles,
+  *Find a problem mod*, Health's Undo, the [uninstall](uninstall.md), a merge's *Put back*, *Split* and *Take out*)
+  first looks for the same mod already loaded from anywhere in Mods. A copy with the same bytes makes the turned-off
+  copy go; another version loaded from another folder keeps the mod off, and the message names that folder. A mod is
+  never renamed to `name (2)` beside another version. Turning many mods on skips a mod with a copy on elsewhere and goes
+  on with the rest; only the game running stops it. A read-only copy does not block it.
+- **Locked mods.** Files the launcher installed from Components, ASI plugins and the files of a
+  [test kit](test-kits.md) carry a lock; they are never moved, turned off or merged. The button of a Components file is
+  *Open in Components*.
 - **What it is.** A coarse kind from the resource types in the package index (script, Create a Sim, objects, lighting,
   sound, textures, tuning, interface; `Mods.KindOf`) and fine kinds read from the catalog data (`ModKinds.cs`, in the
   groups Gameplay, Create a Sim, Buy mode, Build mode, Look and sound, Other). The player can set it by hand (*Back to
@@ -42,7 +50,7 @@ the wrong folder, a duplicate or a package from another game silently does nothi
   (`Replacements.IsDefault`, against an index of the game's own resource keys); a mod that only overrides tuning or
   scripts is not one.
 - **Places** in the side pane: All, New since last play, Needs a look (a mod check finding, or a mod that is on in a
-  folder `Resource.cfg` does not read), Duplicates (same size and SHA-256), Off, Merged, the player's folders, tags and
+  folder `Resource.cfg` does not read), Duplicates (copies that are on with the same size and SHA-256), Off, Merged, the player's folders, tags and
   ASI plugins. Profiles sit at the top of the pane.
 - **Views.** A list with Name, Type and Size columns (click a header to sort; also by folder, newest added and problems
   first) or a grid of square tiles. Narrow windows drop the Type and Size columns and turn the pane into a menu.
@@ -55,8 +63,16 @@ the wrong folder, a duplicate or a package from another game silently does nothi
   when two or more mods share it or it is a known maker; the player's choice wins.
 - **Folders.** Create, rename, move and delete folders; remove a mod to the Recycle Bin. Paths longer than 259
   characters are refused (the game is 32-bit). Every change offers Undo.
-- **Mod checks** (`ModChecks.cs`, `IModCheck`): today one check, a script mod that references an assembly no installed
-  package provides.
+- **Loads twice.** A loose copy of a mod that a merge which is on already holds (the same bytes or an older version)
+  is marked as loading twice, with *Turn off*, and written once to the launcher log.
+- **Mod checks** (`ModChecks.cs`, `IModCheck`): a script mod that references an assembly no installed package provides
+  (`MissingAssembly`), and one script assembly in two packages that load (`DuplicateAssembly`): the game loads only one
+  of them, so the mods built against the other can break or crash the game.
+- **Action log.** Each file a Mods action moves writes one line to the launcher log
+  (`mods: on|off|moved|recycled <from> -> <to>`, paths relative to Documents): the row switch and a selection, Health's
+  *Turn off* and its Undo, profile switches, moves to a folder, priority and load order moves, renames, folder moves and
+  removals. A problem-mod round writes one line. Each game start writes the mods list to `mods-at-play.txt`, which
+  [Send logs](health.md) takes.
 
 ### Details
 
@@ -85,9 +101,25 @@ at its top; Esc goes back from a mod inside a merge to its row in the list, or c
 - A package must be DBPF 2.0 with its index inside the file; protected packages and Sims 4 packages are refused. A
   package that looks damaged shows unticked with the reason and is added only when ticked; a script mod carries a
   warning to add it only from a trusted page.
-- A file with the same bytes as an installed one (also inside a merge) is *already there*. A file with the same name and
-  other bytes is offered as a replacement, ticked when the two share resource keys. A world, a locked file and a
-  merged file are never replaced.
+- Each add compares with the Mods folder read again, not with the list from when the screen was read. A file with the
+  same bytes as an installed one (also inside a merge) is *already there* and cannot be ticked. A file with the same
+  name and other bytes, or a renamed update (the same name once versions are left out, with shared resources), is
+  offered as a replacement, ticked when the two share resource keys; *Replace* also recycles the other copies, sharing
+  resources with it, of a mod installed twice. A version of a mod inside a merge comes unticked. *Keep both* beside a
+  version that is on and shares resources adds the new one turned off, and so does the second of two versions of one
+  mod ticked in the same add (listed under *Turned off*). Two files of one name in a drop are taken for versions only
+  when they share resources, and the unticked one says why. A world, a locked file and a merged file are never
+  replaced.
+- **Installed with the game's launcher.** A package (loose or from a Sims3Pack) whose every resource the game's
+  installed content (`DCCache\*.dbc`) already holds with the same bytes under the same full key, group included (the
+  manifest and name map aside), reads *Installed with the game's launcher* and is left off, so the game never loads it
+  twice. A fix or default replacement of a store item differs from it and can be added.
+- **Archive tiers.** A mod whose path inside an archive holds a folder that `Resource.cfg` reads at a higher `Priority`
+  than the folder chosen (`Overrides`, `ApexLoadOrder`, a player's own folder) goes to that folder, under the archive's
+  subfolders only as deep as `Resource.cfg` reads them, else at its top. A tier only lifts a mod, never below the folder
+  chosen, and launcher folder names are never made under a tier. Loose mods, mods packed for the chosen folder's own
+  tier and files given alone go to the folder chosen. Each row shows its own destination, and the warning that the game
+  does not load a folder counts only the mods that go there.
 - A world whose name is taken in `InstalledWorlds` or the game's `Worlds` folder is added as `<name> (2).world`, so saves
   made in the other one keep using it.
 - **World sets.** An archive with a `*.worldset.json` holds a world made of several files: its worlds go in as one unit
@@ -111,6 +143,15 @@ to save the mods that are on now as a profile first (*Before X*), and has Undo. 
 left as they are. Moves, renames, merges and splits update every profile. Profiles cannot be switched during *Find a
 problem mod* or while the game runs.
 
+A switch leaves a mod off when the same mod (the same bytes or shared resources) under its file name is on in another
+folder and stays on. Before the first move, `ModProfiles.Apply` writes `profile-switch.json` (atomically) with the
+profile and the mods to turn on and off, and the launcher log gets the same list; the record goes once every mod is
+switched or put back. A switch stopped halfway (the launcher closed, a file held open) is offered when the Mods screen
+opens: finish it, so the profile is the one in use, or put every mod back. Both run through `ModProfiles.Resume`, which
+moves only the mods not yet where they should be; one that fails keeps the record, so it can be tried again. While the
+record is there, switches, new or updated profiles, other mod moves and the hunt are refused. A damaged record is
+logged and blocks nothing.
+
 ## Settings
 
 None. The view (place, list or grid, sort, collapsed groups) is remembered in `mods-view.txt`.
@@ -124,7 +165,8 @@ None. The view (place, list or grid, sort, collapsed groups) is remembered in `m
 ## Limitations
 
 - Only packages under the Mods folder and ASIs in `Game\Bin` are listed; Sims3Pack content installed by the game's own
-  launcher (`DCCache`) is not.
+  launcher (`DCCache`) is not. Adding compares with it by resource keys and bytes only: the format of `dcc.ent` is not
+  known, so a Sims3Pack's `PackageId` is not used.
 - Duplicates larger than 512 MB are not hashed.
 - Only the first 200 files of an add get a row in the dialog.
 
@@ -140,8 +182,10 @@ None. The view (place, list or grid, sort, collapsed groups) is remembered in `m
 
 - Installing `.sims3pack` files through the game's installer (lots, worlds, Sims): removed; they are left to the game's
   own launcher. Custom content inside one is added as mods.
+- Telling store content already installed by a Sims3Pack's `PackageId` in `dcc.ent`: the format is unknown; resource
+  keys and bytes are compared instead ([history](../../history/launcher-mods.md)).
 
 ## See also
 
 - [Mod tools](mod-tools.md), [Load order and conflicts](load-order-and-conflicts.md)
-- [Validation](../../validation/installer.md)
+- [Validation](../../validation/installer.md), [history](../../history/launcher-mods.md)

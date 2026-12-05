@@ -123,8 +123,8 @@ public static partial class LauncherInstall
     }
 
     // The default folder is the launcher's and goes whole. In a chosen one only its own files go, and the folder if that
-    // leaves it empty.
-    static bool OwnsFolder(string dir) => string.Equals(dir, Paths.DefaultInstallDir, StringComparison.OrdinalIgnoreCase);
+    // leaves it empty. A Backups or save-backup folder chosen inside it keeps it from going whole.
+    static bool OwnsFolder(string dir) => string.Equals(dir, Paths.DefaultInstallDir, StringComparison.OrdinalIgnoreCase) && !Backups.Places().Any(p => Engine.Within(p, dir));
     static string[] OwnFiles(string dir) => [Path.Combine(dir, "ApexLauncher.exe"), Path.Combine(dir, "ApexLauncher.exe.old"), Path.Combine(dir, "ApexLauncher.exe.part"), Path.Combine(dir, PortableMarker)];
     static IEnumerable<string> RemoveInstallCommands(string dir) =>
         OwnsFolder(dir) ? RemoveCommands([dir]) : Directory.Exists(dir) ? [.. RemoveCommands(OwnFiles(dir)), $"rd {SelfUpdate.Quote(dir)}"] : [];

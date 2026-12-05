@@ -162,6 +162,14 @@ namespace ApexTestAgent
         }
     }
 
+    public static class CrashProbe
+    {
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.InternalCall)]
+        static extern void Missing();
+
+        public static void CallMissingInternal() { Missing(); }
+    }
+
     public delegate object Handler(Args args);
 
     // An expected failure (bad argument, wrong state): the reply carries the message without a stack.
@@ -246,6 +254,7 @@ namespace ApexTestAgent
             Dispatcher.Register("auto_dialog", AutoDialog);
             Dispatcher.Register("quit_game", QuitGame);
             Dispatcher.Register("async_log", AsyncLog);
+            Dispatcher.Register("crash_icall", CrashIcall);
         }
 
         static Dictionary<string, object> Obj() { return new Dictionary<string, object>(); }
@@ -360,6 +369,16 @@ namespace ApexTestAgent
             RunAsync("save " + om.SaveName, delegate { om.SaveGame(false, true, false); }); // forceUseSaveName: a new file
             Dictionary<string, object> r = Obj();
             r["saving"] = om.SaveName;
+            return r;
+        }
+
+        // Crashes the game the way a script mod does when it calls an internal call no ASI registered: run.ps1's
+        // crash-script-frames job checks that Apex's crash report names the script methods on the crashing thread
+        static object CrashIcall(Args a)
+        {
+            RunAsync("crash_icall", delegate { CrashProbe.CallMissingInternal(); });
+            Dictionary<string, object> r = Obj();
+            r["crashing"] = true;
             return r;
         }
 

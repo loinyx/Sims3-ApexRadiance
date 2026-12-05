@@ -25,6 +25,7 @@ public sealed partial class MainWindow
     Action<string>? _mergeShowRow;      // the list that shows, at a mod (its Rel), with the keyboard on it
     bool _leavingMerge, _pickedWaits;
     List<MergeUpdate> _mergeUpdates = [];
+    string? _twiceLogged;               // the mods that load twice last written to the log
     (string Key, ModRow Row)? _inner;   // the open mod inside, as a row
     readonly Dictionary<string, string> _innerReplaces = new(StringComparer.OrdinalIgnoreCase); // what a kept mod replaces in the game, by its path; "" when nothing
 
@@ -41,6 +42,7 @@ public sealed partial class MainWindow
         catch (Exception e) when (e is not OutOfMemoryException) { App.Log(e); return; }
         if (!ReferenceEquals(rows, _modRows)) return;
         _mergeUpdates = found.Where(u => !u.Same).ToList();
+        OfferTwice(found.Where(u => u.Same).ToList());
         (_mergeNews, _mergeNewsOf) = (_mergeUpdates.Where(u => !ModViewPrefs.MergeLater.Contains(ModViewPrefs.LaterKey(u.Newer), StringComparer.OrdinalIgnoreCase)).ToList(), docs);
         ShowMergeUpdates();
         foreach (var r in rows)
@@ -51,6 +53,25 @@ public sealed partial class MainWindow
             r.Refresh();
         }
         _mergePaint?.Invoke();
+    }
+
+    // loose mods the game loads beside the same mod (or a newer one) inside a merge: said once in the log for Send logs, and
+    // on the Mods screen with the way out
+    void OfferTwice(List<MergeUpdate> twice)
+    {
+        var said = string.Join("\r\n", twice.Select(u => $"loads twice: {u.Newer.Rel} beside {u.Original.Rel} inside the merge {u.Merged.Rel}"));
+        if (said.Length > 0 && said != _twiceLogged) App.Log(said);
+        _twiceLogged = said;
+        if (twice.Count == 0 || ModsInfo.IsOpen || ModHunt.Current() is not null) return;
+        static string Plain(string file) => Path.GetFileNameWithoutExtension(file);
+        var merges = string.Join(", ", twice.Select(u => Plain(u.Merged.Name)).Distinct(StringComparer.OrdinalIgnoreCase));
+        SetInfo(ModsInfo, InfoBarSeverity.Warning, twice.Count == 1 ? T("{0} loads twice", Plain(twice[0].Newer.Name)) : T("{0} mods load twice", twice.Count),
+            T("A copy is also inside {0}.", merges), T("Turn off"), async () =>
+            {
+                try { var off = await ModWork(() => ModProfiles.Apply([], twice.Select(u => u.Newer).ToList(), Docs)); ModsResult(T("{0} mods turned off", off.Count), null); }
+                catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, T("Nothing was changed"), ErrorText(e)); }
+                await ModsAgain();
+            });
     }
 
     // the mod of the list that is a newer version of this one, as it is now (on, and not going in elsewhere)

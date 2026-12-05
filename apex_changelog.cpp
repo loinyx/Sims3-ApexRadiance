@@ -19,6 +19,20 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
+constexpr const char* k435Improved[] = {
+    "Crash reports name the script mod that was running when the game crashed",
+    "Apex Launcher 2.5.4: a report includes your mods, their duplicates and the merge logs",
+    "Apex Launcher 2.5.4: Health shows mods installed twice, and the conflict check is much faster",
+    nullptr};
+
+constexpr const char* k435Fixed[] = {
+    "Apex Launcher 2.5.4: turning on, profiles, merges and adding never load a mod twice",
+    "Apex Launcher 2.5.4: choosing another backups folder never deletes the backups in it",
+    "Apex Launcher 2.5.4: trimming old backups always keeps each save's newest copy",
+    "Apex Launcher 2.5.4: a damaged save is never backed up over a good copy",
+    "Apex Launcher 2.5.4: cleaning a save starts with safe choices, and caches stay per game",
+    nullptr};
+
 constexpr const char* k434Improved[] = {
     "Shaders: effects from the packs on ReShade's list give the same picture as in ReShade",
     "Shaders: presets read their settings, values and shader order as ReShade does",
@@ -1020,6 +1034,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"4.3.5", "2026-12-04", nullptr, k435Improved, k435Fixed, "Apex Launcher 2.5.4: never loads a mod twice, and keeps your saves safer"},
     {"4.3.4", "2026-12-04", nullptr, k434Improved, k434Fixed, "Shaders: every pack on ReShade's list looks as it does in ReShade"},
     {"4.3.3", "2026-12-03", nullptr, k433Improved, k433Fixed, "Shaders: presets look as they do in ReShade, and stay on in Edit Town"},
     {"4.3.2", "2026-12-03", nullptr, k432Improved, k432Fixed, "Apex Launcher 2.5.2: mod priority you can switch back and forth"},

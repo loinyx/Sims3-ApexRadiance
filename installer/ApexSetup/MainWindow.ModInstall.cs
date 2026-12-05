@@ -45,14 +45,20 @@ public sealed partial class MainWindow
         return files;
     }
 
-    // a task started from a click or a menu: awaited here, so a failure is logged and said on the Mods bar (or the caller's)
+    // a task started from a click or a menu: awaited here, so a failure is logged and said on the Mods bar (or the caller's,
+    // or Saves' own); on Saves the list is read again, as the work may have changed a save before it failed
     async void Safe(Task t, InfoBar? bar = null)
     {
         try { await t; }
         catch (Exception e)
         {
             App.Log(e);
-            try { SetInfo(bar ?? ModsInfo, InfoBarSeverity.Error, T("The launcher could not finish"), ErrorText(e)); } catch (Exception e2) { App.Log(e2); }
+            try
+            {
+                SetInfo(bar ?? (_step == SavesScreen ? SavesNote : ModsInfo), InfoBarSeverity.Error, T("The launcher could not finish"), ErrorText(e));
+                if (bar is null && _step == SavesScreen) FillSaves();
+            }
+            catch (Exception e2) { App.Log(e2); }
         }
     }
 
@@ -118,13 +124,14 @@ public sealed partial class MainWindow
     // the files opened and compared with what is installed; null when the player cancels
     async Task<ModAdd?> ReadFilesAsync(List<string> paths)
     {
-        var (game, docs, dir, installed) = (_game!, Docs, IsFolder(_modPlace) ? _modPlace : NewFolderParent(), _mods.ToList());
+        var (game, docs, dir) = (_game!, Docs, IsFolder(_modPlace) ? _modPlace : NewFolderParent());
         var cts = new CancellationTokenSource();
         var name = Muted("");
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         name.TextWrapping = TextWrapping.NoWrap;
         var progress = new Progress<string>(n => name.Text = n);
-        var reading = Task.Run(() => ModAdd.Open(game, docs, dir, paths, installed, progress, cts.Token));
+        // (Mods read again: a file copied there by hand since the screen was read counts too)
+        var reading = Task.Run(() => ModAdd.Open(game, docs, dir, paths, Mods.List(game, docs, kinds: false), progress, cts.Token));
         // (a few loose files are read before a dialog could open)
         if (await Task.WhenAny(reading, Task.Delay(400)) != reading)
         {
@@ -165,13 +172,16 @@ public sealed partial class MainWindow
     string AddInfo(AddItem i)
     {
         if (!i.Ok) return T(i.Problem!);
+        if (i.InStore) return T("Installed with the game's launcher");
         if (i.SameAs is { } same) return i.SameInList ? T("The same file as {0}", same) : i.SameInMerge ? T("Already inside the merge {0}", same) : T("Already installed as {0}", same) + (i.OtherMod?.Enabled == false ? " (" + T("Turned off") + ")" : "");
         if (i is { Doubt: true, Warning: { } doubt })
             return T(doubt) + " " + T("Tick it to add it anyway.") + (i.Also is { } also ? " " + T(also) : "") + (i.OtherMod is { } there ? " " + T("Another version is installed: {0}", ModRow.Place(there)) : "");
         if (i.Place == AddPlace.Worlds && i.Other is not null) return T("Another world has this name. Your saves keep using that one.");
-        if (i.OtherMod is { } o) return T("Another version is installed: {0}", ModRow.Place(o)) + (o.Enabled ? "" : " (" + T("Turned off") + ")");
+        var copies = i.Copies.Count > 0 ? " " + T("It is installed {0} times. Replacing it replaces every copy.", i.Copies.Count + 1) : "";
+        if (i.OtherMod is { } o) return T("Another version is installed: {0}", ModRow.Place(o)) + (o.Enabled ? "" : " (" + T("Turned off") + ")") + copies;
         if (i.Other is not null) return T("Another file with this name is there");
-        if (i.OtherMerge is { } merge) return T("Another version is inside the merge {0}", merge);
+        if (i.OtherMerge is { } merge) return T("Another version is inside the merge {0}", merge) + " " + T("Tick it to add it anyway.");
+        if (i.OtherInList) return T("Another version is in this list");
         if (i.Warning is { } w) return T(w);
         var kind = i.Place switch
         {
@@ -188,14 +198,16 @@ public sealed partial class MainWindow
     FrameworkElement AddRow(AddItem i, ModAdd add, bool narrow, Action changed)
     {
         var info = AddInfo(i);
-        var quiet = i is { SameAs: null, Other: null, OtherMerge: null, Warning: null };
+        var quiet = i is { SameAs: null, Other: null, OtherMerge: null, OtherInList: false, Warning: null };
+        // (a file already there is never added again: the game would load it twice)
+        var fixedOff = i.SameAs is not null;
         var g = new Grid { ColumnSpacing = Design.Space.IconToText, VerticalAlignment = VerticalAlignment.Center };
         foreach (var w in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
         // (a second line only when narrow: an empty one would still add its spacing and lift the row off its centre)
         if (narrow) { g.RowSpacing = Design.Space.X2; g.RowDefinitions.Add(new RowDefinition()); g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); }
 
-        var check = new CheckBox { MinWidth = 0, Padding = new Thickness(0), IsChecked = i.Add, VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(check, $"{i.Name}. {info}. {AddPlaceText(i.Place, add.Folder)}");
+        var check = new CheckBox { MinWidth = 0, Padding = new Thickness(0), IsChecked = i.Add, IsEnabled = !fixedOff, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(check, $"{i.Name}. {info}. {AddPlaceText(i.Place, add.FolderOf(i))}");
         check.Click += (_, _) => { i.Add = check.IsChecked == true; changed(); };
         check.Tapped += (_, e) => e.Handled = true;
         g.Children.Add(check);
@@ -220,7 +232,7 @@ public sealed partial class MainWindow
         FrameworkElement to;
         if (i.CanReplace)
         {
-            var pick = new ComboBox { ItemsSource = new[] { T("Replace it"), T("Keep both") }, SelectedIndex = i.Replace ? 0 : 1, MinWidth = 0 };
+            var pick = new ComboBox { ItemsSource = new[] { T("Replace it"), i is { Shares: true, OtherMod.Enabled: true } ? T("Keep both, this one turned off") : T("Keep both") }, SelectedIndex = i.Replace ? 0 : 1, MinWidth = 0 };
             AutomationProperties.SetName(pick, i.Name);
             pick.SelectionChanged += (_, _) => i.Replace = pick.SelectedIndex == 0;
             pick.Tapped += (_, e) => e.Handled = true;
@@ -228,9 +240,9 @@ public sealed partial class MainWindow
         }
         else
         {
-            var place = Muted(AddPlaceText(i.Place, add.Folder));
+            var place = Muted(AddPlaceText(i.Place, add.FolderOf(i)));
             (place.TextTrimming, place.TextWrapping, place.MaxWidth, place.TextAlignment) = (TextTrimming.CharacterEllipsis, TextWrapping.NoWrap, Design.Size.Tile * 4, narrow ? TextAlignment.Left : TextAlignment.Right);
-            ToolTipService.SetToolTip(place, AddPlaceText(i.Place, add.Folder));
+            ToolTipService.SetToolTip(place, AddPlaceText(i.Place, add.FolderOf(i)));
             to = place;
         }
         to.VerticalAlignment = VerticalAlignment.Center;
@@ -240,6 +252,7 @@ public sealed partial class MainWindow
 
         var b = new Border { Child = g, Padding = new Thickness(Design.Space.RowPad, Design.Space.X3, Design.Space.RowPad, Design.Space.X3), MinHeight = Design.Size.Row };
         Soft(b);
+        if (fixedOff) return Join(b);
         HandCursor.On(b);
         b.Tapped += (_, _) => { check.IsChecked = check.IsChecked != true; i.Add = check.IsChecked == true; changed(); };
         return Join(b);
@@ -280,7 +293,7 @@ public sealed partial class MainWindow
         var body = new StackPanel { Spacing = Design.Space.X4, Width = width };
         if (ok.Count > 0)
             body.Children.Add(Design.Dialogs.Words((ok.All(i => i.Archive is not null) && paths.Count == 1 ? T("From {0}.", Path.GetFileName(paths[0])) + " " : "") + T("Each file goes to the right folder.")));
-        if (ok.Any(i => i.Place == AddPlace.Mods && !i.CanReplace) && !FolderLoaded(add.Folder)) body.Children.Add(Warn(T("The game does not load this folder"), null));
+        if (ok.Any(i => i.Place == AddPlace.Mods && !i.CanReplace && i.Tier is null) && !FolderLoaded(add.Folder)) body.Children.Add(Warn(T("The game does not load this folder"), null));
         if (ok.Any(i => i.Place == AddPlace.Mods) && !File.Exists(Path.Combine(Docs, "Mods", "Resource.cfg")))
             body.Children.Add(Muted(T("The game isn't set up to load mods yet. The launcher adds the Resource.cfg file it needs.")));
         // (six rows, then it scrolls)
@@ -338,6 +351,8 @@ public sealed partial class MainWindow
         // (every file that went in: a world set goes in whole, its unticked members too)
         var added = add.Items.Where(i => i.Added is not null).ToList();
         var replaced = add.Items.Count(i => i.Replaced is not null);
+        // (where each file went, and what it replaced: the log shows whether an add left a second copy)
+        foreach (var i in added) App.Event("Mods", $"added {i.Name} as {Path.GetRelativePath(Docs, i.Added!)}{(i.Replaced is { } was ? ", replacing " + Path.GetRelativePath(Docs, was) : "")}");
         var title = added.Count == 1 ? T("1 file added") : T("{0} files added", added.Count);
         run.Children.Clear();
         crystal = new Crystal(Design.Size.Tile * 2);
@@ -353,7 +368,8 @@ public sealed partial class MainWindow
         {
             var mods = Path.Combine(Docs, "Mods");
             var i = place.First();
-            places.Children.Add(AddedPlace(AddPlaceText(i.Place, i.Place == AddPlace.Mods && Path.GetRelativePath(mods, place.Key) is var r and not "." ? r : ""),
+            var off = Path.GetRelativePath(Mods.Disabled(Docs), place.Key) is var o && !o.StartsWith("..") && !Path.IsPathRooted(o);
+            places.Children.Add(AddedPlace(off ? T("Turned off") : AddPlaceText(i.Place, i.Place == AddPlace.Mods && Path.GetRelativePath(mods, place.Key) is var r and not "." ? r : ""),
                 place.Select(x => Path.GetFileName(x.Added!)).ToList(), place.Key));
         }
         if (replaced > 0) run.Children.Add(Muted(replaced == 1 ? T("The file it replaced is in the Recycle Bin.") : T("The {0} files replaced are in the Recycle Bin.", replaced)));

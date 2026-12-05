@@ -59,7 +59,13 @@ public sealed record SaveInfo(string World, IReadOnlyList<string> Worlds, string
         try
         {
             if (files.FirstOrDefault(f => f.Name.Equals("1a5tf1l3.dat", StringComparison.OrdinalIgnoreCase)) is { Length: > 0 and < 1024 } dat)
-                current = Encoding.UTF8.GetString(File.ReadAllBytes(dat.FullName)).Split('\0', '\r', '\n')[0];
+            {
+                // (shared, as every read of a save: the game may be writing it or renaming the folder this moment)
+                using var ds = Dbpf.OpenShared(dat.FullName);
+                var bytes = new byte[Math.Min(ds.Length, 1024)];
+                ds.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
+                current = Encoding.UTF8.GetString(bytes).Split('\0', '\r', '\n')[0];
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         var worlds = files.Where(f => f.Extension.Equals(".nhd", StringComparison.OrdinalIgnoreCase))

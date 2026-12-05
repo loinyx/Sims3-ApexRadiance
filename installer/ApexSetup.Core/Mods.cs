@@ -37,6 +37,8 @@ public static class Mods
         var (off, oldOff) = (Disabled(docs), OldDisabled(docs));
         var managed = Manifest.Load(g.Bin).Files.Select(f => Path.IsPathRooted(f.Path) ? f.Path : Path.Combine(g.Bin, f.Path))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // a test kit's files too: one moved, turned off or merged would stay after the kit comes out
+        managed.UnionWith(Kits.LoadRecord(g.Bin)?.Files.Select(f => f.Dest) ?? []);
         if (Directory.Exists(mods))
             foreach (var p in Files(mods, "*.package").Where(p => !ModMerge.Keeps(docs, p)))
             {
@@ -93,32 +95,74 @@ public static class Mods
     };
 
     // Off: moved under Mods\Disabled (Apex Launcher) at the same relative place; on: moved back. The new path, or an
-    // exception the UI shows (a locked mod, the game running, a dry run).
-    public static string SetEnabled(ModFile m, bool on, string docs)
+    // exception the UI shows (a locked mod, the game running, a dry run). loaded (ModMerge.LoadedPackages): a mod the game
+    // already loads from another folder, the same or another version, stays off; one turned on joins the list.
+    public static string SetEnabled(ModFile m, bool on, string docs, List<string>? loaded = null)
     {
         if (m.Locked) throw new SetupException("This mod comes with the launcher. Turn it on or off in Components.");
         Engine.CheckWritable(); // (dry run, or the game running: the game holds its packages open)
         if (m.Enabled == on) return m.Path;
         var under = Path.GetRelativePath("Mods", m.Rel);
-        var target = Free(Path.Combine(on ? Path.Combine(docs, "Mods") : Disabled(docs), under));
+        // (the same bytes at its own place are no other copy: TurnOn drops this one)
+        if (on && loaded is not null && ModMerge.LoadedCopy(loaded.Where(p => !p.Equals(Path.Combine(docs, "Mods", under), StringComparison.OrdinalIgnoreCase)), m.Path, m.Rel) is { } other)
+            throw new SetupException("Another version of {0} is already on in {1}. Turn that one off first.", m.Name, Path.GetDirectoryName(Path.GetRelativePath(docs, other.Path)) ?? "Mods");
+        if (on && TurnOn(m.Path, Path.Combine(docs, "Mods", under)) is { } to) { loaded?.Add(to); return to; }
+        if (on) throw new SetupException("Another version of {0} is already on in {1}. Turn that one off first.", m.Name, Path.GetDirectoryName(m.Rel) ?? "Mods");
+        var target = Free(Path.Combine(Disabled(docs), under));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         Fs.Retry(() => File.Move(m.Path, target)); // (an antivirus or OneDrive scan holds a file a moment)
         return target;
     }
 
-    // every switched-off mod back in its place (the uninstall leaves no mod hidden in the launcher's folder)
+    // the launcher log's trail of what the player's own actions move: one line per file (a mod hunt logs one per round), the
+    // paths under docs relative to it
+    public static Action<string> Trail = _ => { };
+    public static void Said(string verb, string? docs, string from, string to)
+    {
+        if (from.Equals(to, StringComparison.Ordinal)) return;
+        string R(string p) => docs is not null && Path.IsPathRooted(p) ? Path.GetRelativePath(docs, p) : p;
+        Trail($"mods: {verb} {R(from)} -> {R(to)}");
+    }
+
+    // A turned-off mod back at its place, never renamed past a file the player put there since (both would load): the
+    // same bytes there and this copy goes; another version there and it stays off (null).
+    internal static string? TurnOn(string from, string to)
+    {
+        if (File.Exists(to))
+        {
+            if (!Same(from, to)) return null;
+            Fs.Delete(from); // (read-only or not)
+            return to;
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        Fs.Retry(() => File.Move(from, to));
+        return to;
+    }
+
+    internal static bool Same(string a, string b) => new FileInfo(a).Length == new FileInfo(b).Length && SaveCopies.Sha(a) == SaveCopies.Sha(b);
+
+    // every switched-off mod back in its place (the uninstall leaves no mod hidden in the launcher's folder); one whose place
+    // holds another version since, or that the game loads from another folder, stays in Backups, so the uninstall never
+    // brings an old build back beside the new one. One held by another program stays off and its error is thrown once every
+    // other one is back.
     public static int EnableAll(Game g, string docs)
     {
         var n = 0;
+        var loaded = ModMerge.LoadedPackages(docs);
+        Exception? held = null;
         foreach (var m in List(g, docs, kinds: false).Where(m => !m.Enabled))
-        {
-            var target = Free(Path.Combine(docs, m.Rel));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            Fs.Retry(() => File.Move(m.Path, target));
-            n++;
-        }
+            try
+            {
+                var to = Path.Combine(docs, m.Rel);
+                if (m.FileType == "package" && ModMerge.LoadedCopy(loaded.Where(p => !p.Equals(to, StringComparison.OrdinalIgnoreCase)), m.Path, m.Rel) is { } other)
+                    Engine.Log(new InvalidOperationException($"{m.Rel} stays off: {Path.GetRelativePath(docs, other.Path)} is on."));
+                else if (TurnOn(m.Path, to) is { } on) { n++; loaded.Add(on); }
+                else Engine.Log(new SetupException("{0} stays off: another version is on at its place.", m.Rel));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); held ??= e; }
         try { Fs.DeleteClear(Disabled(docs), () => !Directory.EnumerateFiles(Disabled(docs), "*", SearchOption.AllDirectories).Any()); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        if (held is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(held);
         return n;
     }
 

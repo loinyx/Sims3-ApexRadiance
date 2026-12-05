@@ -30,6 +30,9 @@ Native PNG previews use CPU rasterization and real WIC output; they do not prove
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2026-12-04 | `0c4ae39d` | In-game runner `crash-script-frames` (Steam 1.67.2, a script calls an internal call no ASI registered: crash at EIP 0) | Passed: the report lists `ApexTestAgent.CrashProbe.Missing`, its caller and the game's task frames; nested classes print without their outer class | Steam TS3W |
+| 2026-12-04 | `95dfeae9` | Public x86 build with the crash report's script frames | Passed | MSBuild |
+| 2026-12-04 | `95dfeae9` | `ApexSetup.Tests` (Send logs: mods inventory, duplicate script assemblies, byte-identical copies, one name in two folders, packages too deep, the launcher's move logs) | All passed, 1410 checks in the whole suite | .NET |
 | 2026-12-01 | release/4.3.0, session logs | Public x86 build | Passed | MSBuild |
 | 2026-12-01 | release/4.3.0, session logs | `ApexSetup.Tests` | All passed, 6 new session checks (name shape, EA app parameters, log found by name in the current log and in `Logs\`, unknown name, own crash report) | .NET |
 | 2026-12-01 | release/4.3.0, session logs | Game started with `APEX_SESSION`, then without | Header with the launcher's name; `Features on`; heartbeat at 1 min (address space, fps, longest frame); after the game was ended, the next start copied its log to `Logs\<started>_<name>.txt`, named itself `G-...` and reported the unclosed session | Steam 1.67.2, RTX Remix bridge |
@@ -65,6 +68,10 @@ Native PNG previews use CPU rasterization and real WIC output; they do not prove
   problems.
 
 ## Open checks
+
+- 4.3.5 crash report script frames: seen in a real script crash on Steam 1.67.2. Still to check: a crash on a thread
+  with no script says `none`; the TLS signature and the frame layout on the EA app version 1.69 (only the Steam 1.67.2
+  address is known).
 
 - 4.3.0 session logs: the closing line after a normal quit, a crash report's session line, log tail and `Crashes\`
   copy, the Detailed log switch, Play from Apex Launcher (Steam and the EA app) and the memory warning past 3,500 MB

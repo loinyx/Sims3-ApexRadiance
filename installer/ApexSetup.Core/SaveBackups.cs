@@ -62,11 +62,27 @@ public sealed class BackupChoices
         }
     }
 
+    // By the Documents folder's path, and by its id (Backups.IdFile), which moves with it: Windows moving Documents to
+    // OneDrive or another drive keeps the choice. Never the choice of another Documents folder still there, a copy
+    // carrying the same id.
     static string Key(string docs) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(docs));
-    public string? FolderOf(string docs) => Folders.Count == 0 || docs.Length == 0 ? null : Folders.GetValueOrDefault(Key(docs));
-    public void SetFolder(string docs, string? folder) { if (folder is null) Folders.Remove(Key(docs)); else Folders[Key(docs)] = folder; }
+    static bool IsId(string key) => key.StartsWith("id:", StringComparison.Ordinal);
+    public string? FolderOf(string docs)
+    {
+        if (Folders.Count == 0 || docs.Length == 0) return null;
+        if (Folders.GetValueOrDefault(Key(docs)) is { } f) return f;
+        return Backups.IdOf(docs) is { } id && Folders.GetValueOrDefault("id:" + id) is { } g
+            && !Folders.Any(o => !IsId(o.Key) && o.Value.Equals(g, StringComparison.OrdinalIgnoreCase) && Directory.Exists(o.Key)) ? g : null;
+    }
+    public void SetFolder(string docs, string? folder)
+    {
+        // (the choice under a path Documents has moved away from goes with it)
+        if (FolderOf(docs) is { } was) foreach (var k in Folders.Where(o => !IsId(o.Key) && o.Value.Equals(was, StringComparison.OrdinalIgnoreCase) && !Directory.Exists(o.Key)).Select(o => o.Key).ToList()) Folders.Remove(k);
+        foreach (var k in new[] { Key(docs), Backups.IdOf(docs) is { } id ? "id:" + id : null }.OfType<string>())
+            if (folder is null) Folders.Remove(k); else Folders[k] = folder;
+    }
 
-    internal IEnumerable<string> Others(string docs) => Folders.Where(f => !f.Key.Equals(Key(docs), StringComparison.OrdinalIgnoreCase)).Select(f => Path.TrimEndingDirectorySeparator(Path.GetFullPath(f.Value)));
+    internal IEnumerable<string> Others(string docs) => Folders.Where(f => !IsId(f.Key) && !f.Key.Equals(Key(docs), StringComparison.OrdinalIgnoreCase)).Select(f => Path.TrimEndingDirectorySeparator(Path.GetFullPath(f.Value)));
 
     // what holds for one save
     public (bool OnClose, bool BeforePlay, bool Daily, int Keep) Of(string save) => Saves.GetValueOrDefault(save) is not { } s ? (OnClose, BeforePlay, Daily, Keep)
@@ -81,6 +97,8 @@ public enum BackupMoment { Close, Play, Day }
 public static class SaveBackups
 {
     public const string AutoClose = "auto-close", AutoPlay = "auto-play", AutoDay = "auto-day"; // a zip's Note
+    // a save Run does not back up because it looks cut short: told as its health, not as a backup that failed
+    public const string Incomplete = "The save {0} looks incomplete ({1}). If the game can't open it, restore a backup.";
     public const string ModsName = "apex-mods.txt"; // beside the save's files in the zip; no restore writes it out
 
     public static bool IsAuto(string? note) => note is AutoClose or AutoPlay or AutoDay;
@@ -221,10 +239,11 @@ public static class SaveBackups
         bool Chosen(Save s) { var of = c.Of(s.Name); return moment switch { BackupMoment.Close => of.OnClose, BackupMoment.Play => of.BeforePlay, _ => of.Daily }; }
         var due = Saves.List(docs).Where(Chosen).ToList();
         if (due.Count == 0) return due;
-        var newest = SaveCopies.ZipFiles(docs).GroupBy(z => z.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Max(z => z.When), StringComparer.OrdinalIgnoreCase);
-        // (a zip's day is in its name, without the fraction of a second)
+        // (only zips that open count: a damaged newest one protects nothing; by when each was written, in UTC)
+        // (nor one written while the clock was ahead of now: it would stop every backup until the clock caught up)
+        var newest = SaveCopies.Zips(docs, _ => true).Where(z => !Ahead(z.Point)).GroupBy(z => z.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Max(z => z.Point.Made), StringComparer.OrdinalIgnoreCase);
         return due.Where(s => !newest.TryGetValue(s.Name, out var last) ? moment != BackupMoment.Close || s.LastPlayed > DateTime.Now.AddDays(-1)
-                              : last < s.LastPlayed.AddTicks(-(s.LastPlayed.Ticks % TimeSpan.TicksPerSecond)) && (moment != BackupMoment.Day || last.Date < DateTime.Today)).ToList();
+                              : last < s.LastPlayed.ToUniversalTime() && (moment != BackupMoment.Day || last.ToLocalTime().Date < DateTime.Today)).ToList();
     }
 
     // One after the other, never while the game runs (it would be writing them). The saves that got one; a save that could
@@ -244,8 +263,13 @@ public static class SaveBackups
                 {
                     lock (SaveCopies.Gate)
                     {
-                        // (one the game left cut short would only push a good one out)
-                        if (!Directory.Exists(due[i].Dir) || SaveHealth.Incomplete(SaveInfo.FilesOf(due[i].Dir)) is not null) continue;
+                        if (!Directory.Exists(due[i].Dir)) continue;
+                        // (one the game left cut short would only push a good one out; the player is told, backups of it stop)
+                        if (SaveHealth.Incomplete(SaveInfo.FilesOf(due[i].Dir)) is { } why)
+                        {
+                            error ??= new SetupException(Incomplete, due[i].Name, why); // (a backup that failed is the one to tell)
+                            continue;
+                        }
                         Saves.Backup(due[i], docs, moment switch { BackupMoment.Close => AutoClose, BackupMoment.Play => AutoPlay, _ => AutoDay }, ct);
                     }
                     made.Add(due[i]);
@@ -260,17 +284,20 @@ public static class SaveBackups
     }
 
     // What goes so the choices hold: of a save, the launcher's own past the newest ones; then, while the launcher's own pass
-    // the limit together, the oldest of them. Never one the player made, named or pinned, nor a save's newest.
+    // the limit together, the oldest of them. Never one the player made, named or pinned, nor a save's newest, nor the one
+    // holding its newest play (made before going back to an older point, it is older than the zips made after it).
     public static List<SavePoint> Extra(string docs, Save s, int keepOwn, long? limit = null)
     {
         var c = BackupChoices.Sure();
-        var all = SaveCopies.Zips(docs, _ => true).OrderByDescending(z => z.Point.When).ToList();
+        // (one written while the clock was ahead of now comes after the rest: the zip just made is never the oldest)
+        var all = SaveCopies.Zips(docs, _ => true).OrderBy(z => Ahead(z.Point)).ThenByDescending(z => z.Point.Made).ToList();
         static bool Free(SavePoint p) => IsOwn(p);
+        var newest = all.GroupBy(z => z.Name, StringComparer.OrdinalIgnoreCase).SelectMany(g => new[] { g.First().Point.Path, g.MaxBy(z => z.Point.Saved).Point.Path }).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var mine = all.Where(z => z.Name.Equals(s.Name, StringComparison.OrdinalIgnoreCase)).Select(z => z.Point).ToList();
-        var go = mine.Where(p => Free(p) && !IsAuto(p.Note)).Skip(keepOwn).Concat(mine.Where(p => Free(p) && IsAuto(p.Note)).Skip(c.Of(s.Name).Keep)).ToList();
+        var go = mine.Where(p => Free(p) && !IsAuto(p.Note)).Skip(keepOwn).Concat(mine.Where(p => Free(p) && IsAuto(p.Note)).Skip(c.Of(s.Name).Keep))
+            .Where(p => !newest.Contains(p.Path)).ToList();
         limit ??= c.LimitGb == 0 ? long.MaxValue : (long)c.LimitGb << 30;
         var used = all.Where(z => Free(z.Point)).Sum(z => z.Point.Stored) - go.Sum(p => p.Stored);
-        var newest = all.GroupBy(z => z.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.First().Point.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var (_, p) in Enumerable.Reverse(all))
         {
             if (used <= limit) break;
@@ -280,6 +307,9 @@ public static class SaveBackups
         }
         return go;
     }
+
+    // written later than now by the clock: it went back since
+    static bool Ahead(SavePoint p) => p.Made > DateTime.UtcNow.AddMinutes(5);
 
     // (a USB drive has no Recycle Bin)
     static void Remove(SavePoint p) { if (HasBin(p.Path)) SaveCopies.Recycle(p.Path); else if (Directory.Exists(p.Path)) Directory.Delete(p.Path, true); else File.Delete(p.Path); }
@@ -324,7 +354,13 @@ public static class SaveBackups
             // (the same folder by another path, a link or a mapped drive: nothing to move, and nothing may be removed)
             var probe = Path.Combine(to, Guid.NewGuid().ToString("N") + ".apex");
             File.WriteAllText(probe, "");
-            try { if (File.Exists(Path.Combine(from, Path.GetFileName(probe)))) { BackupChoices.Change(c => c.SetFolder(docs, folder is null ? null : to)); return 0; } }
+            try
+            {
+                if (File.Exists(Path.Combine(from, Path.GetFileName(probe)))) { BackupChoices.Change(c => c.SetFolder(docs, folder is null ? null : to)); return 0; }
+                // (zips already in it, in the folder older versions used when that is the one chosen: they stay as they are,
+                // neither copied onto themselves nor removed)
+                zips = zips.Where(z => !File.Exists(Path.Combine(Path.GetDirectoryName(z)!, Path.GetFileName(probe)))).ToList();
+            }
             finally { File.Delete(probe); }
             var done = new List<string>();
             var held = new List<string>();
@@ -406,7 +442,8 @@ public static class SaveBackups
         }
         catch (InvalidDataException e) { Engine.Log(e); throw new SetupException("This file can't be opened. Choose a .zip file."); }
         foreach (var end in new[] { ".backup", ".sims3" }) if (name.EndsWith(end, StringComparison.OrdinalIgnoreCase)) name = name[..^end.Length];
-        var made = SaveCopies.Bring(docs, name, to => SaveCopies.Unzip(zip, to, ct, top));
+        // (a save's files at the zip's top: all of it but mods' data, which FromZip puts in their place)
+        var made = SaveCopies.Bring(docs, name, to => SaveCopies.Unzip(zip, to, ct, top.Length > 0 ? top : null));
         SaveCopies.Companions(() => SaveCompanions.FromZip(docs, zip, made.Name, false, ct));
         return made;
     }

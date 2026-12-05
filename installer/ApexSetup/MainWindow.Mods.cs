@@ -77,13 +77,13 @@ public sealed partial class MainWindow
         try
         {
             var since = ModViewPrefs.LastPlay;
-            var (mods, found, dirs, loaded, dups, kinds, gone) = await Task.Run(() =>
+            var (mods, found, dirs, loaded, dups, kinds, gone, stopped) = await Task.Run(() =>
             {
                 if (recover) ModMerge.Recover(docs); // (a merge stopped during the move: its originals back first)
                 var m = Mods.List(g, docs);
                 // every kind each package holds (read once per file; ModKinds never throws)
                 var k = m.Where(x => x.FileType == "package").ToDictionary(x => x.Path, x => ModKinds.Read(x.Path), StringComparer.OrdinalIgnoreCase);
-                return (m, ModChecks.Run(m, g, docs), ModLibrary.Folders(docs), ModLibrary.LoadedBy(docs), ModLibrary.Duplicates(m), k, ModMerge.Orphans(docs));
+                return (m, ModChecks.Run(m, g, docs), ModLibrary.Folders(docs), ModLibrary.LoadedBy(docs), ModLibrary.Duplicates(m), k, ModMerge.Orphans(docs), ModProfiles.Pending());
             });
             _mods = mods;
             _modFindings = new(StringComparer.OrdinalIgnoreCase);
@@ -105,6 +105,7 @@ public sealed partial class MainWindow
             }).ToList();
             foreach (var r in _modRows) ApplyKinds(r);
             _modsLoaded = true;
+            OfferResume(stopped);
             OfferPutBack(gone);
             Safe(LoadModPicturesAsync(_modRows));
             Safe(LoadMergeUpdatesAsync(LoadDefaultsAsync(g, _modRows), _modRows));
@@ -775,6 +776,7 @@ public sealed partial class MainWindow
             if (moved is null) { App.Log(e!); error ??= ErrorText(e!); continue; }
             if (!ReferenceEquals(moved, r.File)) { Replace(r, moved); back.Add((r, from)); }
         }
+        if (back.Count > 0) App.Event("Mods", $"moved to {Path.Combine("Mods", dir)}:{string.Join(", ", back.Select(b => Path.GetFileName(b.Row.File.Path) + " from " + Path.Combine("Mods", b.Dir)))}");
         var where = Path.GetFileName(dir) is { Length: > 0 } f ? f : "Mods";
         void Undo()
         {
@@ -800,29 +802,11 @@ public sealed partial class MainWindow
         r.Update(moved);
     }
 
-    ModFile? ToggleMod(ModRow row, bool on)
-    {
-        if (ModsBusy()) return null;
-        try
-        {
-            var path = Mods.SetEnabled(row.File, on, Docs);
-            if (_modsLoading) _modsAgain = true; // (a reading of the mods under way saw the file where it was)
-            var moved = row.File with { Path = path, Enabled = on };
-            var i = _mods.IndexOf(row.File);
-            if (i >= 0) _mods[i] = moved;
-            if (_modFindings.Remove(row.File.Path, out var f)) _modFindings[moved.Path] = f;
-            DispatcherQueue.TryEnqueue(() => { _folderSig = ""; FillMods(); });
-            return moved;
-        }
-        catch (Exception e)
-        {
-            App.Log(e);
-            SetInfo(ModsInfo, InfoBarSeverity.Error, T("The mod was not moved"), ErrorText(e));
-            return null;
-        }
-    }
+    // (the row switch moves its file off the UI thread too: a held file or Backups on another drive takes seconds)
+    Task ToggleMod(ModRow row, bool on) => SetModsAsync([row], on);
 
-    async void SetMods(List<ModRow> rows, bool on, bool undo = false)
+    async void SetMods(List<ModRow> rows, bool on, bool undo = false) => await SetModsAsync(rows, on, undo);
+    async Task SetModsAsync(List<ModRow> rows, bool on, bool undo = false)
     {
         if (ModsBusy()) return;
         var todo = rows.Where(r => !r.File.Locked && r.File.Enabled != on).ToList();
@@ -833,11 +817,13 @@ public sealed partial class MainWindow
         var done = await ModWork(() =>
         {
             var list = new List<(ModRow Row, string? Path, Exception? Error)>();
+            var loaded = on ? ModMerge.LoadedPackages(docs) : null; // (never a second copy of a mod the game loads from another folder)
             foreach (var r in todo)
-                try { list.Add((r, Mods.SetEnabled(r.File, on, docs), null)); }
-                catch (Exception e) { list.Add((r, null, e)); if (e is SetupException or InvalidOperationException) break; } // (game running, dry run: so would every other)
+                try { var to = Mods.SetEnabled(r.File, on, docs, loaded); Mods.Said(on ? "on" : "off", docs, r.File.Path, to); list.Add((r, to, null)); } // (logged here: a line per mod is a file write)
+                catch (Exception e) { list.Add((r, null, e)); if (e is SetupException { Key: Engine.CloseGameText } or InvalidOperationException and not SetupException) break; } // (game running, dry run: so would every other; another copy on stops only that mod)
             return list;
         });
+        if (_modsLoading) _modsAgain = true; // (a reading of the mods under way saw the files where they were)
         var at = _mods.Select((m, i) => (m.Path, i)).ToDictionary(x => x.Path, x => x.i, StringComparer.OrdinalIgnoreCase);
         var changed = new List<ModRow>();
         Exception? error = null;
@@ -853,7 +839,7 @@ public sealed partial class MainWindow
         _folderSig = "";
         if (undo) Safe(ModsAgain()); else FillMods(); // (an undo's rows may be old ones: the list may have been read again since)
         // (some moved, some not: the ones that moved can still be undone)
-        if (error is not null && changed.Count == 0) SetInfo(ModsInfo, InfoBarSeverity.Error, T("Some mods were not moved"), ErrorText(error));
+        if (error is not null && changed.Count == 0) SetInfo(ModsInfo, InfoBarSeverity.Error, todo.Count == 1 ? T("The mod was not moved") : T("Some mods were not moved"), ErrorText(error));
         else if (error is not null) ModsResult(on ? T("{0} of {1} mods turned on", changed.Count, todo.Count) : T("{0} of {1} mods turned off", changed.Count, todo.Count), () => SetMods(changed, !on, true), ErrorText(error), InfoBarSeverity.Warning);
         else if (changed.Count > 1) ModsResult(on ? T("{0} mods turned on", changed.Count) : T("{0} mods turned off", changed.Count), () => SetMods(changed, !on, true));
     }
@@ -1812,6 +1798,7 @@ public sealed partial class MainWindow
 
     async void RemoveMods(List<ModRow> rows)
     {
+        if (ModsBusy()) return;
         rows = rows.Where(Mine).ToList();
         if (rows.Count == 0) return;
         var merged = rows.Where(r => ModMerge.IsMerged(r.File)).ToList();
@@ -1846,6 +1833,7 @@ public sealed partial class MainWindow
                     if (!merged.Contains(r)) ModLibrary.Remove(r.File);
                     else if (back) ModMerge.Split(docs, r.File);
                     else ModMerge.RemoveAll(docs, r.File);
+                    App.Event("Mods", $"to the Recycle Bin: {r.File.Rel}{(merged.Contains(r) ? back ? ", its mods back as separate mods" : ", with the mods inside it" : "")}");
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or SetupException) { App.Log(e); first ??= e; }
             if (first is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(first);

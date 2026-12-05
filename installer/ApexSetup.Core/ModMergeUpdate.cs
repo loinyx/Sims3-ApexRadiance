@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace ApexSetup;
 
 // A file that looks like a newer version of a mod a merge keeps. Same: it is that mod as it is in the merge (already
-// inside), so there is nothing to update.
+// inside), or an older version of it, so there is nothing to update: the loose copy only loads the mod twice.
 public sealed record MergeUpdate(ModFile Merged, MergeRecord Merge, MergeOriginal Original, ModFile Newer, bool Same);
 
 // The mods inside a merge, seen from outside it: each one as a mod the screens can read, its notes, and the files that look
@@ -89,8 +89,8 @@ public static partial class ModMerge
     //  - the same file name once versions, case, spaces and underscores are left out, with some resource in common; or
     //  - with the game's index: nearly all of its own resources (those the game does not ship: two default replacements
     //    of one game item are two mods) are that mod's, and most of that mod's are its.
-    // Newer by the version in the names when both have one, else by the file's date. The very same file, or one whose
-    // resources are all in the mod unchanged, comes back as Same. One candidate per mod, the newest. Unsure: nothing.
+    // Newer by the version in the names when both have one, else by the file's date. The very same file, one whose
+    // resources are all in the mod unchanged, or an older version comes back as Same. One candidate per mod, the newest. Unsure: nothing.
     public static List<MergeUpdate> Updates(string docs, IEnumerable<ModFile> candidates, GameIndex? game = null)
     {
         Fresh();
@@ -167,11 +167,13 @@ public static partial class ModMerge
                 }
                 var theirVersion = NameKey(k.O.Rel).Version;
                 var newer = version is not null && theirVersion is not null && Compare(version, theirVersion) != 0 ? Compare(version, theirVersion) > 0 : info.LastWriteTimeUtc > File.GetLastWriteTimeUtc(k.Path);
-                if (newer) found.Add((new(k.Merged, k.Rec, k.O, c, false), version, info.LastWriteTimeUtc));
+                // (not newer: the merge holds the mod already, and this copy loads beside it)
+                found.Add(newer ? (new(k.Merged, k.Rec, k.O, c, false), version, info.LastWriteTimeUtc) : (new(k.Merged, k.Rec, k.O, c, true), null, default));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
 
-        return found.Where(f => f.U.Same).Select(f => f.U)
+        // (a copy beside a merge that is off loads once: only one the game loads with the merge comes back as Same)
+        return found.Where(f => f.U.Same && f.U.Merged.Enabled).Select(f => f.U)
             .Concat(found.Where(f => !f.U.Same).GroupBy(f => f.U.Original).Select(g => g.Aggregate((a, b) =>
                 (a.Version is not null && b.Version is not null && Compare(a.Version, b.Version) is var c and not 0 ? c > 0 : a.Written >= b.Written) ? a : b).U)).ToList();
     }

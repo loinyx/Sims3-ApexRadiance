@@ -29,12 +29,12 @@ public static partial class ModLibrary
     internal static bool SafeFileName(string n) => n.Length is > 0 and < 200 && n.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && n is not ("." or "..")
         && !ReservedName(n);
 
-    // packages that are the same file twice (equal size, then equal SHA-256), each pointing at the other copy's path;
+    // packages that are on and the same file twice (equal size, then equal SHA-256), each pointing at the other copy's path;
     // shortcut: files over 512 MB are not hashed (rare, slow to read), upgrade if players report duplicates that big
     public static Dictionary<string, string> Duplicates(IReadOnlyList<ModFile> mods)
     {
         var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var group in mods.Where(m => m.FileType == "package" && m.Size is > 0 and < 512L << 20).GroupBy(m => m.Size).Where(g => g.Count() > 1))
+        foreach (var group in mods.Where(m => m.Enabled && m.FileType == "package" && m.Size is > 0 and < 512L << 20).GroupBy(m => m.Size).Where(g => g.Count() > 1))
         {
             var byHash = new Dictionary<string, string>();
             foreach (var m in group.OrderBy(m => m.Rel, StringComparer.OrdinalIgnoreCase))

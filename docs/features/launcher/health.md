@@ -8,7 +8,13 @@ game still starts without it.
 
 *Send logs* zips the logs of the game (ScriptError and crash files), Sims 3 Modernization (`ts3native` logs and ini),
 Apex Radiance, the bridge and Sims3SettingsSetter into `ApexReports\report-<time>.zip` in the game's Documents folder.
-The user name, profile path and PC name become `<USER>` and `<PC>`; saves and mods are never included; the newest files
+It also takes what the launcher moved and what the game read: `mods/mods-inventory.txt`, the mods the last game
+started with (`mods-at-play.txt`), `Mods\Resource.cfg`, the newest 10 merge, split, take-out and put-back logs,
+`hunt.txt`, `conflicts.json` and the launcher's three logs. The inventory (`SendLogsMods`) lists every package under
+Mods with its folder, size and script assembly (names only, never the files), and puts first what breaks a game most
+often: one script assembly in two packages, byte-identical copies, one file name in two folders, and packages more
+than 5 folders deep in `Packages`, which `Resource.cfg` does not read.
+The user name, profile path and PC name become `<USER>` and `<PC>`; saves and mod files are never included; the newest files
 stay within 24 MB and `manifest.txt` names what was left out. The dialog says the logs go to the Apex Radiance / Sims 3
 Modernization developers and are kept 30 days. The player signs in first (Discord, or GitHub), the launcher uploads the zip
 to a relay and shows the report id and the issue link. The session token is kept encrypted with DPAPI (current Windows
@@ -54,11 +60,11 @@ or a PC without the WebView2 runtime, ends the send, keeps the zip and offers th
 
 | | |
 |---|---|
-| Availability | Released in 4.1.0; one page per check and ignored notices: Released in 4.1.1; Report a problem, Your reports and How reports work: Released in 4.3.0; the required description: Released in 4.3.4; [test kits](test-kits.md): Released in 4.3.0 |
+| Availability | Released in 4.1.0; one page per check and ignored notices: Released in 4.1.1; Report a problem, Your reports and How reports work: Released in 4.3.0; the required description: Released in 4.3.4; [test kits](test-kits.md): Released in 4.3.0; the mods inventory and launcher move logs in Send logs, the same mod installed twice: Released in 4.3.5 |
 | Default | Checked at start and before Play; safe fixes offered before Play (*Apply safe fixes without asking*, off) |
 | Menu | Health (a badge on the sidebar entry when something needs a look); the health card on [Home](home-and-play.md) |
 | Configuration | `settings.json` `IgnoredFindings`, `IgnoredConflicts`, `FixWithoutAsking`, `RelayUrl`; `sessions.json` |
-| Source | [`MainWindow.Health.cs`](../../../installer/ApexSetup/MainWindow.Health.cs), [`Crystal.cs`](../../../installer/ApexSetup/Crystal.cs), [`Health.cs`](../../../installer/ApexSetup.Core/Health.cs), [`Compat.cs`](../../../installer/ApexSetup.Core/Compat.cs), [`Verify.cs`](../../../installer/ApexSetup.Core/Verify.cs), [`ScriptErrors.cs`](../../../installer/ApexSetup.Core/ScriptErrors.cs), [`CrashTimeline.cs`](../../../installer/ApexSetup.Core/CrashTimeline.cs), [`CrashEvidence.cs`](../../../installer/ApexSetup.Core/CrashEvidence.cs), [`PlaceChecks.cs`](../../../installer/ApexSetup.Core/PlaceChecks.cs), [`GameCaches.cs`](../../../installer/ApexSetup.Core/GameCaches.cs), [`SendLogs.cs`](../../../installer/ApexSetup.Core/SendLogs.cs), [`RelayClient.cs`](../../../installer/ApexSetup.Core/RelayClient.cs) |
+| Source | [`MainWindow.Health.cs`](../../../installer/ApexSetup/MainWindow.Health.cs), [`Crystal.cs`](../../../installer/ApexSetup/Crystal.cs), [`Health.cs`](../../../installer/ApexSetup.Core/Health.cs), [`Compat.cs`](../../../installer/ApexSetup.Core/Compat.cs), [`Verify.cs`](../../../installer/ApexSetup.Core/Verify.cs), [`ScriptErrors.cs`](../../../installer/ApexSetup.Core/ScriptErrors.cs), [`CrashTimeline.cs`](../../../installer/ApexSetup.Core/CrashTimeline.cs), [`CrashEvidence.cs`](../../../installer/ApexSetup.Core/CrashEvidence.cs), [`PlaceChecks.cs`](../../../installer/ApexSetup.Core/PlaceChecks.cs), [`GameCaches.cs`](../../../installer/ApexSetup.Core/GameCaches.cs), [`SendLogs.cs`](../../../installer/ApexSetup.Core/SendLogs.cs), [`SendLogsMods.cs`](../../../installer/ApexSetup.Core/SendLogsMods.cs), [`RelayClient.cs`](../../../installer/ApexSetup.Core/RelayClient.cs) |
 
 ## The problem
 
@@ -70,7 +76,8 @@ driver reset. The game reports none of it; its crash logs name addresses, not mo
 
 1. **Gather** (`Health.Gather`). Each analyser runs on its own, and one that fails is logged without stopping the
    others: installed files (`Verify.Files`), compatibility checks (`Compat.Check`), mod checks, conflicts
-   ([Load order and conflicts](load-order-and-conflicts.md)), lost or orphaned merges, saves
+   ([Load order and conflicts](load-order-and-conflicts.md)), among them *The same mod installed twice* (one script
+   assembly in two mods is said once when the conflict scan ran), lost or orphaned merges, saves
    ([Saves and backups](saves-and-backups.md#saves)), places (Documents in OneDrive, under 5 GB free on a drive, the game
    on a network or removable drive), caches, sessions and script errors. Before Play only installed files and
    compatibility are checked. A check that fails keeps the last findings instead of reading as passed.
@@ -96,8 +103,10 @@ driver reset. The game reports none of it; its crash logs name addresses, not mo
    crashes in the last 5 sessions are a warning; three crash logs in the same place in a week are a pattern.
 8. **Script errors** (`ScriptErrors`): error logs written since the last game start (at most a week back) are tied to a
    mod through their stack frames; a mod is named only when it threw the error or made the call that failed.
-9. **Caches.** Clearing the game caches is suggested at 2 GB or after a session that did not end normally
-   ([Mod tools](mod-tools.md#clear-game-caches)).
+9. **Caches.** Clearing the game caches is suggested at 2 GB or after a crash, not after running out of memory
+   ([Mod tools](mod-tools.md#game-caches)).
+10. **Saves.** A save is not called incomplete while the game runs, and backups whose name differs only in case are
+   found ([Saves and backups](saves-and-backups.md)).
 
 ## Settings
 

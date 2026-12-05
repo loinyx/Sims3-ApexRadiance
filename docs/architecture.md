@@ -703,7 +703,7 @@ are documented in [ui.md](ui.md). Menu changes follow the [apex-menu](../.agents
 
 **Crash report** ([framework/crash_report.h](../framework/crash_report.h)): an unhandled exception writes
 `ApexRadiance_Crash.txt` (exception, registers, module and offset of the faulting address and of every stack value that
-points into a module's code, the enabled Apex features) and a small minidump `ApexRadiance_Crash.dmp` (referenced memory, thread info and the
+points into a module's code, the enabled Apex features, the script methods running on the crashing thread) and a small minidump `ApexRadiance_Crash.dmp` (referenced memory, thread info and the
 process's memory region list, so an address-space exhaustion shows who holds the space), then passes the
 exception on (to the game's filter, else Windows Error Reporting). Both files are overwritten by the next crash. The
 filter uses no heap, only stack buffers and Win32 calls. A stack value preceded by a call instruction (`E8` or `FF /2`)

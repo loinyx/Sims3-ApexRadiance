@@ -42,7 +42,7 @@ public sealed partial class MainWindow
             case Home: BuildHome(); break;
             case ModsScreen: FillMods(); break;
             case WorldsScreen: BuildWorlds(); break;
-            case SavesScreen: FillSaves(); break;
+            case SavesScreen: FillSaves(retry: true); break;
             case HealthScreen: BuildHealth(); break;
             case NewsScreen: BuildNews(); break;
             case SettingsScreen: BuildSettings(); break;
@@ -290,7 +290,7 @@ public sealed partial class MainWindow
     async Task StartGameAsync(Game g, string? save)
     {
         Process p;
-        await BackupsBeforePlay();
+        if (!await BackupsBeforePlay()) return;
         PlayPendingOptions(g);
         if (!await ExperienceApply()) return;
         MenuTheme(g);
@@ -301,6 +301,8 @@ public sealed partial class MainWindow
         var apexVersion = Scan.Loaders(g.Bin).Contains("wininet.dll", StringComparer.OrdinalIgnoreCase) ? _state?.ApexVersion : null;
         var id = Launch.NewSessionId();
         App.Event("Play", $"session {id}, {g.Edition} copy, {(save is null ? "no save chosen" : "save " + save)}, Apex Radiance {_state?.ApexVersion ?? "not installed"}");
+        var docs = Docs;
+        _ = Task.Run(() => SendLogsMods.Write(Paths.Data, docs, SendLogsMods.AtPlay)); // (the mods this session starts with, for Send logs after a crash)
         try { p = await Task.Run(() => Launch.Start(g, save, apexVersion, id)); }
         catch (Exception e) { _busy = false; App.Event("Play", $"session {id} did not start: {e.Message}"); App.Log(e); ExperienceAfter(); await Message(T("The game did not start"), ErrorText(e)); return; }
         _busy = false;
@@ -316,7 +318,8 @@ public sealed partial class MainWindow
         }));
         App.Event("Play", $"session {id} ended: {info.End}, exit code 0x{info.ExitCode:X8}, played {(int)info.Played.TotalHours}:{info.Played:mm\\:ss}, memory peak {info.PeakBytes >> 20} MB");
         // (kept for Health's last sessions, and for Mods' "new since last play")
-        try { SessionHistory.Add(info); ModViewPrefs.LastPlay = info.Started + info.Played; } catch (Exception e) { App.Log(e); }
+        // (off the window's thread: a normal end deletes the cache copy, which can take a while)
+        try { await Task.Run(() => SessionHistory.Add(info, docs)); ModViewPrefs.LastPlay = info.Started + info.Played; } catch (Exception e) { App.Log(e); }
         KitSession(info.Started);
         _session = null;
         _running = Games.IsRunning();
@@ -805,7 +808,8 @@ public sealed partial class MainWindow
         var games = _games.Select(x => Scan.DocumentsFor(x.Game)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         try
         {
-            var left = await Task.Run(() => Backups.MoveRoot(Backups.Target(f.Path), games));
+            // (held like mod work: closing the window or a newer copy must not cut the move in half)
+            var left = await ModWork(() => Backups.MoveRoot(Backups.Target(f.Path), games));
             _settings.BackupsDir = LauncherSettings.Load().BackupsDir; // (Settings saves its own copy later)
             ModMerge.ForgetAll(); // (the merges' records and the mods list name the old folder)
             _modsLoaded = false;
@@ -964,7 +968,14 @@ public sealed partial class MainWindow
         _busy = true;
         var keepSettings = keep.IsChecked == true;
         // (from Installed apps a launcher can still be open, in the tray too: it closes first, or its exe and folder stay)
-        if (fromWindows) await Task.Run(CloseOtherCopies);
+        // (one busy with a restore or a clean does not close: uninstalling under it would leave that change half done)
+        if (fromWindows && !await Task.Run(CloseOtherCopies))
+        {
+            _busy = false;
+            await Message(T("Apex Launcher is still open"), T("Another Apex Launcher window didn't close. Let it finish what it is doing or close it, then uninstall again."));
+            Application.Current.Exit();
+            return;
+        }
         var left = new List<string>();
         try
         {
@@ -1018,12 +1029,19 @@ public sealed partial class MainWindow
         Application.Current.Exit();
     }
 
-    static void CloseOtherCopies()
+    // true when none is left open
+    static bool CloseOtherCopies()
     {
         try { if (EventWaitHandle.TryOpenExisting(@"Local\ApexLauncher.Replace", out var close)) using (close) close.Set(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
-        foreach (var p in System.Diagnostics.Process.GetProcessesByName("ApexLauncher").Where(p => p.Id != Environment.ProcessId))
+        // (only this Windows session's: the event reaches no other, and another user's copy runs from that user's own install)
+        var session = System.Diagnostics.Process.GetCurrentProcess().SessionId;
+        List<System.Diagnostics.Process> Others() => [.. System.Diagnostics.Process.GetProcessesByName("ApexLauncher").Where(p => p.Id != Environment.ProcessId && p.SessionId == session)];
+        foreach (var p in Others())
             try { using (p) p.WaitForExit(10000); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        var left = Others();
+        foreach (var p in left) p.Dispose();
+        return left.Count == 0;
     }
 
     // What Play puts in first, each with its versions and the first line of its notes: update and play, play as it is, or

@@ -131,6 +131,15 @@ public static partial class ModMerge
             var folder = Path.GetRelativePath("Mods", Path.GetDirectoryName(merged.Rel) ?? "Mods") is var f && f == "." ? "" : f;
             p.Plan = Plans(docs, mods, edit.Name ?? Path.GetFileNameWithoutExtension(merged.Name), folder, includeScripts: true, order, null, long.MaxValue, new EditOf(rec, merged, held))[0];
         }
+        // (one the game loads already from elsewhere in Mods never loads twice: the same bytes and the kept copy goes to the
+        // Recycle Bin, another version and it goes back off)
+        if (p.Outs.Any(x => x.To == TakeOutTo.On))
+        {
+            var loaded = LoadedPackages(docs).Where(x => !x.Equals(merged.Path, StringComparison.OrdinalIgnoreCase)).ToList();
+            for (var i = 0; i < p.Outs.Count; i++)
+                if (p.Outs[i] is (var o, TakeOutTo.On) && !File.Exists(Path.Combine(docs, o.Rel)) && LoadedCopy(loaded, StorePath(rec, o), o.Rel) is { } other)
+                    p.Outs[i] = (o, other.Same ? TakeOutTo.Bin : TakeOutTo.Off);
+        }
         foreach (var (o, to) in p.Outs.Where(x => x.To != TakeOutTo.Bin))
             if (File.Exists(Path.Combine(docs, o.Rel)) || File.Exists(Path.Combine(Mods.Disabled(docs), UnderMods(o.Rel))))
                 p.Refusals.Add(R("{0} is already in Mods. Move or rename that file first.", Path.GetFileName(o.Rel)));
@@ -143,7 +152,7 @@ public static partial class ModMerge
         // (the first reason, as its own text: the screens translate it)
         if (plan.Refusals.Concat(plan.Plan?.Refusals ?? []).FirstOrDefault() is { } no) throw new SetupException(no.Key, no.Args);
         if (plan.Plan?.Skipped.FirstOrDefault() is { } skip) throw new SetupException("{0} can't go in. {1}", skip.Mod.Name, skip.Reason.Text);
-        Engine.CheckWritable();
+        ModProfiles.CheckCanSwitch(); // (a hunt keeps mods by their places)
         lock (Gate) return EditNow(plan, Paced.Of(progress), ct);
     }
 
@@ -332,6 +341,16 @@ public static partial class ModMerge
         string Full(string rel) => PendingFull(docs, rel);
         bool Ours(string p) => Places(docs).Append(Path.Combine(docs, "Mods")).Append(Mods.Disabled(docs)).Any(d => p.StartsWith(Path.GetFullPath(d) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
         var pending = rec.Pending!;
+        // (a split stopped once its merged file went to the Recycle Bin is made: its mods stay in Mods, never back in the
+        // store with nothing loading them)
+        if (pending.Split && !Present(docs, rec))
+        {
+            log?.WriteLine("the split was made");
+            rec.Pending = null;
+            if (Kept(rec.Dir).Count > 0) Save(rec); // (copies of mods already in place: the put-back offer takes them)
+            else { Fs.Retry(() => File.Delete(Path.Combine(rec.Dir, "merge.json"))); DeleteStore(rec.Dir); }
+            return;
+        }
         var stuck = 0;
         for (var i = pending.Moves.Count - 1; i >= 0; i--)
         {
@@ -341,7 +360,7 @@ public static partial class ModMerge
                 if (!Ours(to) || !File.Exists(to)) continue;
                 // (a file an earlier move was to take from this place and did not, or that is already back: not this move's)
                 if (pending.Moves.Take(i).Any(m => Full(m.From).Equals(to, StringComparison.OrdinalIgnoreCase) && !File.Exists(Full(m.To)))) continue;
-                if (pending.Moves[i].Copy) { if (Keeps(docs, to)) Fs.Retry(() => File.Delete(to)); }
+                if (pending.Moves[i].Copy) { if (Keeps(docs, to)) Fs.Delete(to); }
                 else if (Ours(from) && !File.Exists(from))
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(from)!);

@@ -19,7 +19,7 @@ public sealed partial class MainWindow
 
     async Task MergeAsync(List<ModRow> rows, string? name, string? folder)
     {
-        if (_game is null) return;
+        if (_game is null || ModsBusy()) return; // (another change moving files: rows read before it name old places)
         if (rows.Count == 0) { SetInfo(ModsInfo, InfoBarSeverity.Informational, T("These mods can't be merged"), T("Select at least two packages that can be merged.")); return; }
         var mods = rows.Select(r => r.File).ToList();
         folder ??= rows.Select(r => DirOf(r.File)).GroupBy(d => d).OrderByDescending(g => g.Count()).First().Key;

@@ -17,17 +17,21 @@ public static class Saves
         if (!Directory.Exists(dir)) return [];
         var list = new List<Save>();
         foreach (var d in Directory.EnumerateDirectories(dir, "*.sims3"))
-        {
-            var newest = DateTime.MinValue;
-            try
-            {
-                foreach (var f in Directory.EnumerateFiles(d).Where(f => !Passing(f)))
-                    if (!f.EndsWith(".backup", StringComparison.OrdinalIgnoreCase) && File.GetLastWriteTime(f) is var t && t > newest) newest = t;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            if (newest > DateTime.MinValue) list.Add(new Save(d, Path.GetFileNameWithoutExtension(d), newest));
-        }
+            if (LastWrite(d) is var newest && newest > DateTime.MinValue) list.Add(new Save(d, Path.GetFileNameWithoutExtension(d), newest));
         return list.OrderByDescending(s => s.LastPlayed).ToList();
+    }
+
+    // when a save folder's newest file was written; MinValue when it holds none (empty, missing or unreadable)
+    internal static DateTime LastWrite(string d)
+    {
+        var newest = DateTime.MinValue;
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(d).Where(f => !Passing(f)))
+                if (!f.EndsWith(".backup", StringComparison.OrdinalIgnoreCase) && File.GetLastWriteTime(f) is var t && t > newest) newest = t;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return newest;
     }
 
     public static Save? Newest(string docs) => List(docs).FirstOrDefault();

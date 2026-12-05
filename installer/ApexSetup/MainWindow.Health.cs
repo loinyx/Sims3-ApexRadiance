@@ -478,12 +478,16 @@ public sealed partial class MainWindow
     {
         var rows = new StackPanel();
         var files = c.Names.Zip(c.Files, (n, f) => (Party: n, File: _mods.FirstOrDefault(m => m.Enabled && m.Path.Equals(f, StringComparison.OrdinalIgnoreCase)))).ToList();
-        var dates = files.Select(f => f.File is { } m && File.Exists(m.Path) ? File.GetLastWriteTime(m.Path) : (DateTime?)null).ToList();
-        var newest = dates.Max();
+        // (a merge's date is the day it was made, not its mods': it is never judged the newest, and turning it off turns off
+        // every mod in it, so it has no Turn off here)
+        var merged = files.Select(f => f.File is { } m && ModMerge.IsMerged(m)).ToList();
+        var dates = files.Select((f, i) => !merged[i] && f.File is { } m && File.Exists(m.Path) ? File.GetLastWriteTime(m.Path) : (DateTime?)null).ToList();
+        var newest = dates.Count(d => d is not null) > 1 ? dates.Max() : null;
         for (int i = 0; i < files.Count; i++)
         {
             var (party, file) = files[i];
             var info = c.InUse is { } w ? (w == c.Labels[i] ? T("In use") : c.Alike.Contains(c.Labels[i]) ? T("Same as the one in use") : c.Dead.Contains(c.Labels[i]) ? T(c.Level == ConflictLevel.Look ? "Likely does nothing" : "Does nothing") : T("Replaced by the other"))
+                : merged[i] ? T("Merged")
                 : c.Title == "Two versions of the same mod" && dates[i] is { } d ? (d == newest ? T("Newest, from {0}", Day(d)) : T("From {0}", Day(d))) : "";
             var g = new Grid { ColumnSpacing = 12, Padding = new Thickness(14, 8, 8, 8), MinHeight = 48, BorderBrush = Res("ApexHairlineBrush"), BorderThickness = new Thickness(0, i == 0 ? 0 : 1, 0, 0) };
             g.ColumnDefinitions.Add(new ColumnDefinition());
@@ -503,7 +507,7 @@ public sealed partial class MainWindow
                 Grid.SetColumn(up, 1);
                 g.Children.Add(up);
             }
-            if (file is { Locked: false, FileType: "package" } m)
+            if (file is { Locked: false, FileType: "package" } m && !merged[i])
             {
                 var off = Button(T("Turn off"), async () => await TurnOffMod(m));
                 (off.Background, off.BorderThickness, off.VerticalAlignment, off.IsEnabled) = (Res("ApexClearBrush"), new Thickness(0), VerticalAlignment.Center, CanMoveMods);
@@ -564,10 +568,11 @@ public sealed partial class MainWindow
         try
         {
             var path = await ModWork(() => Mods.SetEnabled(m, false, docs));
+            Mods.Said("off", docs, m.Path, path);
             var off = m with { Path = path, Enabled = false };
             _healthNote = (T("{0} is off. Nothing was deleted.", Path.GetFileNameWithoutExtension(m.Name)), T("Undo"), async () =>
             {
-                try { await ModWork(() => Mods.SetEnabled(off, true, docs)); _healthNote = null; }
+                try { Mods.Said("on", docs, path, await ModWork(() => Mods.SetEnabled(off, true, docs, ModMerge.LoadedPackages(docs)))); _healthNote = null; }
                 catch (Exception e) { App.Log(e); await Message(T("The mod was not moved"), ErrorText(e)); }
                 _modsLoaded = false;
                 RefreshGame();
