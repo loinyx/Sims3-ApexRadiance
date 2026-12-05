@@ -51,9 +51,21 @@ public static class Launch
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Xml.XmlException) { return null; }
     }
 
+    // The RTX Remix bridge's server writes its DXVK log (NvRemixBridge_d3d9.log) next to the game's exe, so a Game\Bin the player
+    // cannot write to (Program Files) gets none, and a freeze reported from there comes without it. There the game starts with
+    // DXVK_LOG_PATH set to this folder (the server inherits the game's environment); Apex Radiance and Send logs read it too.
+    public static string BridgeLogDir(string docs) => Path.Combine(Scan.ApexDir(docs), "Bridge logs");
+
+    public static void SendBridgeLogs(ProcessStartInfo psi, Game g, string? bridgeLogs, Func<string, bool> canWrite)
+    {
+        if (bridgeLogs is null || psi.Environment.ContainsKey("DXVK_LOG_PATH") || !File.Exists(Path.Combine(g.Bin, ".trex", "NvRemixBridge.exe")) || canWrite(g.Bin)) return;
+        try { Directory.CreateDirectory(bridgeLogs); psi.Environment["DXVK_LOG_PATH"] = bridgeLogs; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
     // apexVersion: the installed ApexRadiance.asi's; the EA app copy goes through the EA app only with one that can (CanStartDirect),
-    // else as before (the EA app then opens the Sims 3 launcher)
-    public static Process Start(Game g, string? save = null, string? apexVersion = null, string? session = null)
+    // else as before (the EA app then opens the Sims 3 launcher). bridgeLogs: BridgeLogDir of the game's Documents folder
+    public static Process Start(Game g, string? save = null, string? apexVersion = null, string? session = null, string? bridgeLogs = null)
     {
         if (Environment.GetEnvironmentVariable("APEX_SETUP_DRY_RUN") == "1") throw new InvalidOperationException("Dry run: the game is not started.");
         if (Elevation.IsUacElevated) throw new SetupException("This window can't start the game. Close it and press Play in Apex Launcher.");
@@ -64,6 +76,7 @@ public static class Launch
         if (session is not null) psi.Environment["APEX_SESSION"] = session;
         // (a Steam copy started by its exe asks Steam to start it otherwise; the app id lets it run in place)
         if (g.Edition == Edition.Steam) psi.Environment["SteamAppId"] = SteamAppId.ToString();
+        SendBridgeLogs(psi, g, bridgeLogs, Elevation.CanWrite);
         try { return Process.Start(psi) ?? throw new SetupException("Windows did not start the game. Press Play to try again."); }
         catch (Win32Exception e) when (e.NativeErrorCode == 740) // (the exe asks for administrator: started through the shell)
         {

@@ -138,6 +138,7 @@ public static class CrashEvidence
             Renderer(clues, Path.Combine(bin, "NvRemixBridge_d3d9.log"), "RTX Remix log", at, from);
             Renderer(clues, Path.Combine(bin, "TS3W_d3d9.log"), "DXVK log", at, from);
         }
+        Renderer(clues, Path.Combine(Launch.BridgeLogDir(docs), "NvRemixBridge_d3d9.log"), "RTX Remix log", at, from); // (Launch.SendBridgeLogs)
         ApexLog(clues, docs, at, from, session?.Id);
         // (Windows writes some events twice, and a driver fault repeats: each clue once)
         return clues.DistinctBy(c => (c.Source, c.Text, string.Join("\u0001", c.Args))).ToList();

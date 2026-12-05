@@ -25,6 +25,36 @@ static class SendLogsTests
         SessionTests(check);
         WindowsEventsTests(check);
         ModsInventoryTests(check);
+        BridgeLogsTests(check);
+    }
+
+    // the bridge's DXVK log goes to Apex Radiance\Bridge logs only where Game\Bin cannot be written, and Send logs takes it from there
+    static void BridgeLogsTests(Action<bool, string> check)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "BridgeLogsTest-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            var (docs, bin) = (Path.Combine(dir, "Docs"), Path.Combine(dir, "Game", "Bin"));
+            Directory.CreateDirectory(bin);
+            var g = new Game(Path.Combine(dir, "Game"), bin, Path.Combine(bin, "TS3W.exe"), Edition.Other, "1.67");
+            var logs = Launch.BridgeLogDir(docs);
+            string? Env(bool writable)
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo("x");
+                psi.Environment.Remove("DXVK_LOG_PATH");
+                Launch.SendBridgeLogs(psi, g, logs, _ => writable);
+                return psi.Environment.TryGetValue("DXVK_LOG_PATH", out var v) ? v : null;
+            }
+            check(Env(false) is null && !Directory.Exists(logs), "bridge logs: no bridge, no DXVK_LOG_PATH");
+            Directory.CreateDirectory(Path.Combine(bin, ".trex"));
+            File.WriteAllText(Path.Combine(bin, ".trex", "NvRemixBridge.exe"), "");
+            check(Env(true) is null, "bridge logs: a Game Bin folder that can be written keeps the bridge's log there");
+            check(Env(false) == logs && Directory.Exists(logs), "bridge logs: a Game Bin folder that cannot be written sends it to " + logs);
+            File.WriteAllText(Path.Combine(logs, "NvRemixBridge_d3d9.log"), "err: DXVK: VK_ERROR_DEVICE_LOST");
+            var items = SendLogs.Collect(bin, docs, Path.Combine(dir, "launcher.log"));
+            check(items.Any(i => i.Name == "remix/NvRemixBridge_d3d9.log"), "bridge logs: Send logs takes the bridge's log from Bridge logs: " + string.Join(", ", items.Select(i => i.Name)));
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
 
     // the mods list in a report: the same script mod twice, identical copies, one name in two folders, packages too deep

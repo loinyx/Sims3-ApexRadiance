@@ -303,7 +303,7 @@ public sealed partial class MainWindow
         App.Event("Play", $"session {id}, {g.Edition} copy, {(save is null ? "no save chosen" : "save " + save)}, Apex Radiance {_state?.ApexVersion ?? "not installed"}");
         var docs = Docs;
         _ = Task.Run(() => SendLogsMods.Write(Paths.Data, docs, SendLogsMods.AtPlay)); // (the mods this session starts with, for Send logs after a crash)
-        try { p = await Task.Run(() => Launch.Start(g, save, apexVersion, id)); }
+        try { p = await Task.Run(() => Launch.Start(g, save, apexVersion, id, docs.Length > 0 ? Launch.BridgeLogDir(docs) : null)); }
         catch (Exception e) { _busy = false; App.Event("Play", $"session {id} did not start: {e.Message}"); App.Log(e); ExperienceAfter(); await Message(T("The game did not start"), ErrorText(e)); return; }
         _busy = false;
         var session = _session = new Session(p, Docs, id);
