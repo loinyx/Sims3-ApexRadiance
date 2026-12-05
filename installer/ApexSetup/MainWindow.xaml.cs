@@ -380,7 +380,8 @@ public sealed partial class MainWindow : Window
         if (step == HealthScreen && _step != step) (_healthPage, _healthNote) = ("", null); // (Health opens on its overview)
         _step = step;
         HideLoading();
-        if (step == ModsScreen) { WatchMods(); ModsOutsideCheck(); }
+        WatchDocs();
+        OutsideCheck();
         SavesNote.IsOpen = false;
         (SavesBar.Visibility, _savesPage) = (Visibility.Collapsed, "");
         HideSide();
