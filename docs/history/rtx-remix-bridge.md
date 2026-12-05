@@ -115,6 +115,23 @@ ts3native's `VbOwnerDelay` frees those owners 2000 ms after their destructor and
 call of the alias copy `0x00A89030` (`0x00A89696`). Which level kept the pointer, and for how long, is not
 established: a level not drawn for more than the delay and drawn again would match the dump, but this is unproven.
 Apex's floor hooks (`FloorSetThunk`, `FloorRemoveThunk`) only note the level, and Lot Visibility does not touch floors.
-No fix was made: skipping a bad declaration would leave the same owner's buffer and draw to fail next. Windows logged
+No fix was made then (see 2026-12-05): skipping only the declaration would leave the same owner's buffer to fail next. Windows logged
 16 game crashes in 14 days on that machine, most jumping to addresses that are not code; whether they share this cause
 is unknown, as only the last one left a dump.
+
+### 2026-12-05: the same crash in Build mode, and a guard on the game's draw inputs
+
+A second game under the bridge closed 4 s after entering Build mode (4.3.6, ts3native with `VbOwnerDelay=1`). Same
+site: the bridge client's `SetVertexDeclaration` read `0xEEEFF11F` through Apex Radiance's hook. The floor callback
+`0x00A84D00` (called from `0x00A84D1B`) passed the vertex layout at `0xF12E2700`, which held DXT-like data; its `+0x14`
+was `0xEEEFF0CF`. This time the draw owner itself was alive (vtable `0x00FF658C`): only its layout had been freed and
+reused, which matches ts3native freeing the owner 2000 ms after its destructor while the layout goes at once.
+
+Fix: under the bridge, Apex's trace hooks on `SetVertexDeclaration`, `SetStreamSource` and `SetIndices` check each
+object set on the device (`CrashReport::PlausibleObject`: aligned, readable, a vtable whose first entry is code in a
+loaded image). A call with an object that fails it is refused (`D3DERR_INVALIDCALL`); one from the game's own code
+also marks that input dead; a later valid call of the same input clears it (`SetFVF` clears the declaration). While an input is
+dead, `DrawPrimitive`, `DrawIndexedPrimitive` and the `UP` draws called from the game return `D3D_OK` without drawing,
+so the floor piece is skipped for that frame instead of handing freed memory to the bridge. Each case is logged
+(`[CrashTrace]`, the first 4 and every 1000th). The 2026-12-02 dump, where the buffer was freed too, is covered by
+the `SetStreamSource` check. Checked offline (`tools/crash_trace_test`, `0xEEEFF0CF` is refused); not yet seen in game.

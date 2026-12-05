@@ -8,7 +8,7 @@ A player who sent a report with Send report gets the test fix for that report in
 
 | | |
 |---|---|
-| Availability | Released in 4.3.0; a mod replaced where the player has it, kit files locked on the Mods screen, removal that keeps the player's changes: Released in 4.3.5 |
+| Availability | Released in 4.3.0; a mod replaced where the player has it, kit files locked on the Mods screen, removal that keeps the player's changes: Released in 4.3.5; kits looked for in the report's own repo, signed per repo, built by Build test kit: Released in 4.3.7 |
 | Default | Nothing changes until the player presses Install on a kit |
 | Menu | Health > Your reports: a block in the report's card; a notice on Home |
 | Configuration | `Game\Bin\Apex Radiance backup\kit\` (the record, staged files and backups); `%LOCALAPPDATA%\Apex Launcher\kits\` (`active.json`, one folder per kit); `reports.json` (`Labels`, `Milestone`) |

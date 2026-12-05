@@ -11,7 +11,7 @@ opened as another one, named, pinned, checked, exported and imported. Every chan
 
 | | |
 |---|---|
-| Availability | Saves with their household photo and a backup: Released in 4.1.0; cleaning, rename, duplicate, kept-out and gone saves, automatic backups, restore, import and export: Released in 4.1.1; Game caches, the Clean panel's parts as rows, copies of a save inside it: Released in 4.1.3; a save's own experience and one Backups folder: Released in 4.2.0; safe cleaning defaults and a before-clean zip that covers every changed file, backups kept through a moved Documents folder, a lost id file, clock changes and failed restores, kept-out saves put back by the uninstall: Released in 4.3.5 |
+| Availability | Saves with their household photo and a backup: Released in 4.1.0; cleaning, rename, duplicate, kept-out and gone saves, automatic backups, restore, import and export: Released in 4.1.1; Game caches, the Clean panel's parts as rows, copies of a save inside it: Released in 4.1.3; a save's own experience and one Backups folder: Released in 4.2.0; safe cleaning defaults and a before-clean zip that covers every changed file, backups kept through a moved Documents folder, a lost id file, clock changes and failed restores, kept-out saves put back by the uninstall: Released in 4.3.5; saves changed outside shown by themselves: Released in 4.3.7 |
 | Default | Automatic backups off |
 | Menu | Saves |
 | Configuration | `backups.json`, `save-stars.json`, `save-sizes.json`, `save-experiences.json` ([data files](data-and-files.md)) |
@@ -29,7 +29,9 @@ leaves the game's files out of step.
 
 - **The list** (`Saves.List`): every `*.sims3` folder in `Documents\...\Saves`, newest first ("last played" is the
   newest file in it, `.backup` and `.tmp` files left out). The side list groups them as *In the game*, *Kept out of the
-  game* and *Gone from the game*, under a *Backups* group (*All backups*, *Automatic* on or off) and a search.
+  game* and *Gone from the game*, under a *Backups* group (*All backups*, *Automatic* on or off) and a search. A save
+  the game writes or a folder copied in from outside shows by itself, like on the Mods screen
+  ([Mods](mods.md#the-list)).
 - **Details** (`SaveInfo.Read`): world, household and description from the save's `Meta.data`, the household photo
   (resource type `0x6B6D837E`), last played, size, backups and the last backup.
 - **Save health** (`SaveHealth`): a save over 300 MB, one that grew by more than half in 30 days, one without a backup

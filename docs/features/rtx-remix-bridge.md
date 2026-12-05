@@ -8,7 +8,7 @@ worlds. Apex Radiance detects the bridge on its own and runs under it with every
 
 | | |
 |---|---|
-| Availability | Released in 3.0.0 as a separate download (`Apex-Radiance-RTX-Remix-bridge.zip`). Its `dxvk.conf` with `d3d9.countLosableResources = False` (no freeze on a switch to exclusive fullscreen or a new resolution): published again after 3.0.0. A folded install guide in Settings > Compatibility, the uncompressed-textures card and Fullscreen as Borderless under the bridge: Released in 3.1.0. Patches 0011 to 0013, Apex's guard for the old client's vertex input, the bridge logs in captures and the bridge's own Nexus file: Released in 3.1.1. Changed in 3.1.2: its `dxvk.conf` no longer forces 16x anisotropic filtering (`d3d9.samplerAnisotropy`), which marred specular on hair and other glossy textures; filtering follows the game's and the driver's settings. Patch 0014 (a new client copy starts zeroed): Released in 3.2.0. Turbo Simulation Engine's second device answered with the game's: Released in 3.2.2; with the device Apex draws on (no crash when the first device was a released probe): Released in 4.0.8 |
+| Availability | Released in 3.0.0 as a separate download (`Apex-Radiance-RTX-Remix-bridge.zip`). Its `dxvk.conf` with `d3d9.countLosableResources = False` (no freeze on a switch to exclusive fullscreen or a new resolution): published again after 3.0.0. A folded install guide in Settings > Compatibility, the uncompressed-textures card and Fullscreen as Borderless under the bridge: Released in 3.1.0. Patches 0011 to 0013, Apex's guard for the old client's vertex input, the bridge logs in captures and the bridge's own Nexus file: Released in 3.1.1. Changed in 3.1.2: its `dxvk.conf` no longer forces 16x anisotropic filtering (`d3d9.samplerAnisotropy`), which marred specular on hair and other glossy textures; filtering follows the game's and the driver's settings. Patch 0014 (a new client copy starts zeroed): Released in 3.2.0. Turbo Simulation Engine's second device answered with the game's: Released in 3.2.2; with the device Apex draws on (no crash when the first device was a released probe): Released in 4.0.8. Freed draw inputs from the game refused (the floor crash in Build mode): Released in 4.3.7 |
 | Default | Not installed |
 | Menu | Settings > Compatibility: *RTX Remix bridge: Installed* when it runs; while DXVK runs inside the game, the bridge is offered under *Optional* |
 | Configuration | `bridge.conf` (in `Game\Bin` and in `Game\Bin\.trex`) and `dxvk.conf` (in `Game\Bin`); nothing in `ApexRadiance.toml` |
@@ -183,6 +183,15 @@ patches in order and builds x86 and x64 with meson; `package.ps1` makes the zip.
   before their work and give it back after `Apply` (`ExtraHooks::MarkVertexInput` / `RestoreVertexInput`). A game state
   block that applies a declaration after a `SetFVF` is still not seen, and the restore would put that FVF back (the
   game is not known to use state blocks; unverified).
+- **Freed draw inputs refused** (`framework/d3d9_extra_hooks.cpp`, `ExtraHooks::GameDrawSkipped`): under the bridge,
+  every vertex declaration, vertex buffer and index buffer set on the device is checked before the client gets it
+  (`CrashReport::PlausibleObject`: aligned, readable, a vtable whose first entry is code in a loaded image; vtables seen
+  are cached). One that fails is refused with `D3DERR_INVALIDCALL`. When the call came from the game's own code it also
+  marks that input dead until the game sets a valid one (`SetFVF` clears the declaration), and the game's draws return
+  `D3D_OK` without drawing while an input is dead (`UP` draws only for the declaration). The lot floor renderer can
+  hand freed draw data when ts3native's `VbOwnerDelay` frees its draw owners after their layout; the bridge client read
+  the freed memory and the game closed. That floor piece is now skipped for the frame. `[CrashTrace]` logs the first 4
+  cases and every 1000th.
 - **No persistent state blocks for Night Lights' GPU passes** (`features/pass_state.h`): under the bridge, the RT lamp
   and ground-shade passes save the device state with `Get*` calls (which hold a reference to every buffer, texture and
   shader) and put it back by hand, instead of a persistent `D3DSBT_ALL` state block. A game crash under

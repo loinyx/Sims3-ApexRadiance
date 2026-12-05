@@ -13,7 +13,7 @@ the game's own Screenshots folder.
 
 | | |
 |---|---|
-| Availability | Report a problem: Released in 2.5.0. Post-save title and description: Released in 2.5.5 (title optional); required title and Cancel that deletes the new capture: Released in 2.6.0. Filtered player screenshots: Released in 2.6.0. Light update trace in recordings: Released in 2.7.0. Screenshots to a folder the player chooses: Released in 2.15.1. One named session in the log, captures and crash report, the archived logs, Heartbeat and Detailed log: Released in 4.3.0. Send with Apex Launcher: Released in 4.3.0. The current report that fills itself, Saved reports, no title form, Record a video too, captures without Night Lights: Released in 4.3.1. Crash reports with each call's arguments and the data they point to, ten kept, the device's bad objects logged, Windows' crash record in Send report: Released in 4.3.2. The script methods running on the crashing thread in the crash report, the mods inventory in Send report: Released in 4.3.5 |
+| Availability | Report a problem: Released in 2.5.0. Post-save title and description: Released in 2.5.5 (title optional); required title and Cancel that deletes the new capture: Released in 2.6.0. Filtered player screenshots: Released in 2.6.0. Light update trace in recordings: Released in 2.7.0. Screenshots to a folder the player chooses: Released in 2.15.1. One named session in the log, captures and crash report, the archived logs, Heartbeat and Detailed log: Released in 4.3.0. Send with Apex Launcher: Released in 4.3.0. The current report that fills itself, Saved reports, no title form, Record a video too, captures without Night Lights: Released in 4.3.1. Crash reports with each call's arguments and the data they point to, ten kept, the device's bad objects logged, Windows' crash record in Send report: Released in 4.3.2. The script methods running on the crashing thread in the crash report, the mods inventory in Send report: Released in 4.3.5. `[Freeze]` lines and the bridge logs folder: Released in 4.3.7 |
 | Default | Capture screenshots on (`[ui] capture_screenshot`); screenshot shortcut on, key `F8` (the game's own C is untouched), saved to the game's Screenshots folder, game UI hidden |
 | Menu | System > Report a problem. Settings > Menu > Screenshot capture. Settings > Shortcuts > Report a problem |
 | Configuration | `[ui] capture_screenshot`, `capture_video`, `capture_max_mb`, `capture_max_folders`, `screenshot_folder`, `screenshot_custom_folder`, `screenshot_key`, `screenshot_hide_game_ui`, `recorder_key`, `probe_key`, `diagnostics_key` (see [ui.md](../ui.md#shortcuts)) |
@@ -151,6 +151,11 @@ Every game process has a session name that ties its files together:
   are counted as freezes; a game in the background counts too; the first line counts from the pump's start, not the
   loading screen). With less than 600 MB of address space left (of 4 GB, or of 2 GB for an exe that is not
   large-address-aware) the line is a warning, once until 200 MB more are free. `[World]` lines mark a world opening and closing (`WorldSession::WorldActive`).
+- When no frame is presented for 15 s, the pump suspends the render thread only long enough to read its registers and
+  copy its stack, and logs a `[Freeze]` line: its `EIP` and the return addresses on its stack as `module+offset`, with
+  the frame trace's last 16 steps. It logs again at 60 s, and a line when frames come back (a long save or a minimized
+  window also stops frames). The next start's report reads the RTX Remix bridge's DXVK log from
+  `Apex Radiance\Bridge logs` too, where Apex Launcher sends it when `Game\Bin` cannot be written.
 - A new day in the log starts with a `------ yyyy-mm-dd ------` line. Errors carry their file, line and thread; with
   Detailed log every line names its thread.
 - The crash report adds `Session <name>, <time> after the game started` and the last 50 log lines (kept in a ring of

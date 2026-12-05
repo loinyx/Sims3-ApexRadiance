@@ -10,7 +10,7 @@ Profiles keep which mods are on and switch between sets in one step.
 
 | | |
 |---|---|
-| Availability | Released in 4.1.0; columns, filters, details, adding files, profiles, mod page address, *Open in s3pe*: Released in 4.1.1; never a second loaded copy of a mod, store content already in `DCCache` left off, archives that keep their `Resource.cfg` tier, a stopped profile switch finished or undone, every moved file in the launcher log: Released in 4.3.5; a duplicate script warning only for builds that differ, the Tiny UI Fix check, the finding count first on a row: Released in 4.3.6 |
+| Availability | Released in 4.1.0; columns, filters, details, adding files, profiles, mod page address, *Open in s3pe*: Released in 4.1.1; never a second loaded copy of a mod, store content already in `DCCache` left off, archives that keep their `Resource.cfg` tier, a stopped profile switch finished or undone, every moved file in the launcher log: Released in 4.3.5; a duplicate script warning only for builds that differ, the Tiny UI Fix check, the finding count first on a row: Released in 4.3.6; changes made outside shown by themselves, the search cleared on another place: Released in 4.3.7 |
 | Default | Always available |
 | Menu | Mods |
 | Configuration | `mod-notes.json`, `mod-pictures\`, `mod-profiles.json`, `profile-switch.json`, `mods-view.txt`, `mods-at-play.txt` ([data files](data-and-files.md)) |
@@ -57,7 +57,11 @@ the wrong folder, a duplicate or a package from another game silently does nothi
 - **Search and filters.** The search covers the name and path, notes, tags, creator, kinds and content names. Filters
   combine as "any value inside a group, every group in use": file type, what it is, state (on, off, needs a look, new,
   duplicate, default replacement), tags, creator, added (today, 7, 30, 90, 182 or 365 days, over a year) and size (over
-  10, 50 or 200 MB).
+  10, 50 or 200 MB). Picking another place in the side list (or the narrow menu) clears the search.
+- **Changes made outside.** The launcher watches `Mods` (with its subfolders) while it runs. A mod added, removed or
+  renamed by another program while the launcher is behind another window shows by itself once the changes settle
+  (1.2 s); one made while the launcher is in front, or hidden in the notification area, is read when the window comes
+  back. Nothing is read again when nothing changed.
 - **Notes, tags, picture, creator and page address** are kept in `mod-notes.json` by the mod's place and follow the mod
   when the launcher moves or renames it. Tags take one of 8 colours. The creator is guessed from the file-name prefix
   when two or more mods share it or it is a known maker; the player's choice wins.
