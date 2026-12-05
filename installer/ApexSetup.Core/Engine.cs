@@ -22,6 +22,9 @@ public sealed class ManifestFile
     public string Component { get; set; } = "";
     public string Path { get; set; } = "";
     public string? Backup { get; set; } // the file Setup moved aside, restored on removal
+    // a package's SHA-256 as placed: the launcher's copy found again after the player moved it in Mods (ModsCopy)
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Sha256 { get; set; }
 }
 
 // What Setup put where, kept in Game\Bin\Apex Radiance backup\setup.json next to the backups.
@@ -516,12 +519,11 @@ public static class Engine
             var asi = c == Components.Apex ? null : Known[c].FirstOrDefault(n => n.EndsWith(".asi"));
             var home = asi is null ? g.Bin : Path.GetDirectoryName(Scan.FindAsi(g.Bin, asi) ?? Path.Combine(g.Bin, asi))!;
             files = files.Select(f => Same(Path.GetDirectoryName(f.Dest)!, g.Bin) ? (f.Src, Path.Combine(home, Path.GetFileName(f.Dest))) : f).ToList();
-            // the player keeps this very MonoPatcher package elsewhere in Mods: a second copy only loads twice, so only the ASI comes
-            var ownMonoPatcher = c == Components.MonoPatcher && files.FirstOrDefault(f => f.Dest.EndsWith(".package", StringComparison.OrdinalIgnoreCase)).Src is { } release && OwnMonoPatcher(docs, release);
-            if (ownMonoPatcher) files = files.Where(f => !f.Dest.EndsWith(".package", StringComparison.OrdinalIgnoreCase)).ToList();
             p?.Report(new(0.5 + 0.48 * i / list.Count, "Copying {0}", c));
             try
             {
+                // (a package the game already loads from elsewhere in Mods is not placed a second time)
+                files = files.Select(f => (f.Src, Dest: ModsCopy(m, c, docs, f.Src, f.Dest))).Where(f => f.Dest is not null).Select(f => (f.Src, f.Dest!)).ToList();
                 if (c is Components.Bridge or Components.Dxvk && s.Layer is Layer.Native or Layer.Other && m.OptionsBackup is null && File.Exists(OptionsIni(docs)))
                 {
                     m.OptionsBackup = Path.Combine(Manifest.DirOf(g.Bin), "Options.ini.bak");
@@ -548,19 +550,6 @@ public static class Engine
                     catch (IOException e) when (IsVirusBlock(e)) { throw Antivirus(Path.GetFileName(to), g.Bin); }
                 }
                 if (Missing(sizes) is { Count: > 0 } gone) throw Antivirus(string.Join(", ", gone), g.Bin);
-                // (and the package an earlier install put in Packages\MonoPatcher goes, as Remove takes it)
-                if (ownMonoPatcher)
-                {
-                    foreach (var f in m.Files.Where(f => f.Component == c && f.Path.EndsWith(".package", StringComparison.OrdinalIgnoreCase)).ToList())
-                    {
-                        if (!Within(f.Path, g.Bin, docs) || f.Backup is not null && !Within(f.Backup, Manifest.DirOf(g.Bin))) continue;
-                        Fs.Delete(f.Path);
-                        if (f.Backup is not null && File.Exists(f.Backup)) Fs.Move(f.Backup, f.Path);
-                        m.Files.Remove(f);
-                    }
-                    if (Directory.Exists(Path.Combine(Scan.Packages(docs), "MonoPatcher")))
-                        foreach (var f in Directory.EnumerateFiles(Path.Combine(Scan.Packages(docs), "MonoPatcher"), "ld_MonoPatcher*.package")) Fs.Delete(f);
-                }
                 if (c == Components.Modernization) m.ModernizationChannel = src.ModernizationExperimental ? "experimental" : null;
                 if (c == Components.Bridge)
                     foreach (var conf in new[] { Path.Combine(g.Bin, "bridge.conf"), Path.Combine(g.Bin, ".trex", "bridge.conf") })
@@ -706,8 +695,9 @@ public static class Engine
             Fs.Move(to, backup);
         }
         // recorded before the copy: a copy that fails still leaves the backup linked to its file (setup.json is saved in a finally)
-        if (owned is null) m.Files.Add(new ManifestFile { Component = c, Path = to, Backup = backup });
+        if (owned is null) m.Files.Add(owned = new ManifestFile { Component = c, Path = to, Backup = backup });
         else owned.Component = c;
+        if (to.EndsWith(".package", StringComparison.OrdinalIgnoreCase)) owned.Sha256 = Verify.Sha256Of(from);
         Fs.CreateDir(Path.GetDirectoryName(to)!);
         Fs.Copy(from, to);
         Placed(to);
@@ -743,18 +733,44 @@ public static class Engine
 
     static bool Same(string a, string b) => string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
 
-    // an ld_MonoPatcher package with the release's bytes that the game loads from Mods outside the launcher's Packages\MonoPatcher
-    // folder (another build is not the player's copy of this one: the launcher's goes in, and Health says which to keep)
-    public static bool OwnMonoPatcher(string docs, string release)
+    // Where a component's file for Mods goes (dest), or null when it is not placed: a package the game loads twice only loads
+    // twice. The launcher's copy the player moved within Mods is found again (the release's bytes, or the build it placed by
+    // the hash recorded) and the record follows it, updated where it is. A copy with the release's bytes the launcher did not
+    // place, or beside the launcher's own, is the player's: the launcher's goes and theirs stays theirs. Another build of the
+    // player's is no copy of it: the launcher's goes in, and Health says which to keep. Copies the game does not load never count.
+    static string? ModsCopy(Manifest m, string c, string docs, string src, string dest)
     {
         var mods = Path.Combine(docs, "Mods");
         // (without a Resource.cfg the game loads none of them)
-        if (!Directory.Exists(mods) || ModLibrary.LoadedBy(docs) is not { } loaded) return false;
-        var ours = Path.Combine(Scan.Packages(docs), "MonoPatcher");
-        var want = File.ReadAllBytes(release);
-        bool Alike(string p) { try { return File.ReadAllBytes(p).AsSpan().SequenceEqual(want); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } }
-        return Directory.EnumerateFiles(mods, "ld_MonoPatcher*.package", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
-            .Any(p => !Same(Path.GetDirectoryName(p)!, ours) && loaded(Path.GetRelativePath(mods, p)) && Alike(p));
+        if (!Within(dest, mods) || !Directory.Exists(mods) || ModLibrary.LoadedBy(docs) is not { } loaded) return dest;
+        var name = Path.GetFileName(dest);
+        var entry = m.Files.FirstOrDefault(f => f.Component == c && Path.GetFileName(f.Path).Equals(name, StringComparison.OrdinalIgnoreCase) && Within(f.Path, mods));
+        var off = Path.Combine(mods, Mods.DisabledName);
+        // (by name: "ld_MonoPatcher (2).package" too, never some other mod that happens to hold the same bytes)
+        var copies = new DirectoryInfo(mods).EnumerateFiles(Path.GetFileNameWithoutExtension(name) + "*.package", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
+            .Where(f => !Same(f.FullName, dest) && !(entry is not null && Same(f.FullName, entry.Path)) && !Within(f.FullName, off)
+                        && !ModMerge.Keeps(docs, f.FullName) && loaded(Path.GetRelativePath(mods, f.FullName))).ToList();
+        bool Is(FileInfo f, string sha) { try { return Verify.Sha256Of(f.FullName).Equals(sha, StringComparison.OrdinalIgnoreCase); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } }
+        var (want, size) = (Verify.Sha256Of(src), new FileInfo(src).Length);
+        var same = copies.FirstOrDefault(f => f.Length == size && Is(f, want));
+        if (entry is not null && !File.Exists(entry.Path))
+        {
+            var moved = same ?? (entry.Sha256 is { } was ? copies.FirstOrDefault(f => Is(f, was)) : null);
+            entry.Path = moved?.FullName ?? dest;
+            if (same is null) return entry.Path;
+            entry.Sha256 = want;
+            return null;
+        }
+        if (same is null) return entry?.Path ?? dest;
+        if (entry is not null && Within(entry.Path, mods) && (entry.Backup is null || Within(entry.Backup, Manifest.DirOf(m.Bin))))
+        {
+            Fs.Delete(entry.Path);
+            if (entry.Backup is not null && File.Exists(entry.Backup)) Fs.Move(entry.Backup, entry.Path);
+            m.Files.Remove(entry);
+        }
+        // (one an earlier launcher left at its own place without a record)
+        if (File.Exists(dest) && Is(new FileInfo(dest), want)) Fs.Delete(dest);
+        return null;
     }
 
     // ---------- the restart host's switch: [ui] restart_host in Apex's own settings ----------
