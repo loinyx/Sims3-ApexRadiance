@@ -526,6 +526,7 @@ public sealed partial class MainWindow
         if (on) { if (!_settings.IgnoredConflicts.Contains(c.Id)) _settings.IgnoredConflicts.Add(c.Id); }
         else _settings.IgnoredConflicts.Remove(c.Id);
         _settings.Save();
+        _modsLoaded = false; // (the Mods screen hides a duplicate script mod's mark with its ignored conflict)
         // (what Health counts follows at once; the next check finds the same)
         var same = (_conflicts?.Found ?? [c]).Where(x => x.Id == c.Id && x.Finding is not null).ToList();
         if (same.Count > 0)
