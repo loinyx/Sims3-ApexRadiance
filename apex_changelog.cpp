@@ -19,6 +19,20 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
+constexpr const char* k436Improved[] = {
+    "Apex Launcher 2.5.5: the duplicate script warning names each copy's folder and which to keep",
+    "Apex Launcher 2.5.5: Health says when Tiny UI Fix must run again for an updated mod",
+    "Apex Launcher 2.5.5: Health warns when MonoPatcher's package is missing from Mods",
+    "Apex Launcher 2.5.5: a mod row with several findings shows how many there are",
+    nullptr};
+
+constexpr const char* k436Fixed[] = {
+    "Apex Launcher 2.5.5: identical scripts in CC objects or Tiny UI Fix copies no longer warn",
+    "Apex Launcher 2.5.5: ignoring a duplicate script in Health also clears its mark in Mods",
+    "Apex Launcher 2.5.5: MonoPatcher and Sims 3 Modernization packages are never installed twice",
+    "Apex Launcher 2.5.5: your own copy of a component package is kept and never deleted",
+    nullptr};
+
 constexpr const char* k435Improved[] = {
     "Crash reports name the script mod that was running when the game crashed",
     "Apex Launcher 2.5.4: a report includes your mods, their duplicates and the merge logs",
@@ -1034,6 +1048,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"4.3.6", "2026-12-05", nullptr, k436Improved, k436Fixed, "Apex Launcher 2.5.5: duplicate script warnings only for real conflicts"},
     {"4.3.5", "2026-12-04", nullptr, k435Improved, k435Fixed, "Apex Launcher 2.5.4: never loads a mod twice, and keeps your saves safer"},
     {"4.3.4", "2026-12-04", nullptr, k434Improved, k434Fixed, "Shaders: every pack on ReShade's list looks as it does in ReShade"},
     {"4.3.3", "2026-12-03", nullptr, k433Improved, k433Fixed, "Shaders: presets look as they do in ReShade, and stay on in Edit Town"},
