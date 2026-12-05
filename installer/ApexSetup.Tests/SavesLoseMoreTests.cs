@@ -22,11 +22,14 @@ static partial class SavesTests
             var e = z.Entries.Where(x => !x.FullName.EndsWith('/') && x.Name != SaveBackups.ModsName).ToList();
             return e.Count == files.Count && e.All(x => { using var s = x.Open(); return files.GetValueOrDefault(x.Name) == Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(s)); });
         }
-        Dictionary<string, string> Hashes(string dir) => Directory.GetFiles(dir).ToDictionary(f => Path.GetFileName(f), f => Sha(f));
+        // a save's files, without the copy an antivirus makes of one for a moment (NAME.APEX-OLD.tmp), as Snap does
+        string[] Files(string dir) => Directory.GetFiles(dir).Where(f => !f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)).ToArray();
+        bool Left(string dir) => Files(dir).Any(f => Path.GetFileName(f).Contains(".apex-", StringComparison.OrdinalIgnoreCase));
+        Dictionary<string, string> Hashes(string dir) => Files(dir).ToDictionary(f => Path.GetFileName(f), f => Sha(f));
         void CopyTree(string from, string to)
         {
             Directory.CreateDirectory(to);
-            foreach (var f in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+            foreach (var f in Directory.GetFiles(from, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)))
             {
                 var t = Path.Combine(to, Path.GetRelativePath(from, f));
                 Directory.CreateDirectory(Path.GetDirectoryName(t)!);
@@ -64,11 +67,11 @@ static partial class SavesTests
                 if (Directory.Exists(Path.Combine(disk, "backups"))) CopyTree(Path.Combine(disk, "backups"), backups);
                 Directory.Delete(disk, true);
                 var zip = SaveCopies.Zips(docs, n => n == s.Name).Select(z => z.Point).FirstOrDefault(p => p.Note == SaveCopies.BeforeClean);
-                var ok = SaveCopies.Recover(docs) && !Directory.EnumerateFiles(s.Dir, "*.apex-*").Any() && Hashes(s.Dir).Count == was.Count && Kept(s.Dir) == game
+                var ok = SaveCopies.Recover(docs) && !Left(s.Dir) && Hashes(s.Dir).Count == was.Count && Kept(s.Dir) == game
                          && zip is not null && Holds(zip.Path, was);
                 // (and a clean after it goes through; an original an antivirus held a moment is cleared at the next start)
                 var again = SaveClean.Plan(docs, Saves.List(docs).First(x => x.Name == s.Name), parts);
-                ok &= !again.CanRun || SaveClean.Run(again) is { } r && Kept(s.Dir) == game && Directory.GetFiles(s.Dir).Count(f => !f.EndsWith(".apex-old")) == was.Count;
+                ok &= !again.CanRun || SaveClean.Run(again) is { } r && Kept(s.Dir) == game && Files(s.Dir).Count(f => !f.EndsWith(".apex-old")) == was.Count;
                 if (!ok) check(false, $"lose: a clean cut short at step {k} is put right at the next start");
                 crashes &= ok;
             }
@@ -94,7 +97,7 @@ static partial class SavesTests
                 var zip = SaveCopies.Zips(docs, n => n == "Held").Select(z => z.Point).SingleOrDefault(p => p.Note == SaveCopies.BeforeClean);
                 check(said is not null && zip is not null && said.Contains(zip.Path) && Holds(zip.Path, was),
                     "lose: a clean that can't put a file back says where the save as it was is, and that zip stays");
-                check(SaveCopies.Recover(docs) && !Directory.EnumerateFiles(s.Dir, "*.apex-*").Any() && Hashes(s.Dir).Count == was.Count && Kept(s.Dir) == game && File.Exists(zip!.Path),
+                check(SaveCopies.Recover(docs) && !Left(s.Dir) && Hashes(s.Dir).Count == was.Count && Kept(s.Dir) == game && File.Exists(zip!.Path),
                     "lose: at the next start that save opens with its game data whole");
             }
 
@@ -105,7 +108,7 @@ static partial class SavesTests
                 foreach (var f in Directory.GetFiles(s.Dir)) File.SetAttributes(f, FileAttributes.ReadOnly);
                 var r = SaveClean.Run(SaveClean.Plan(docs, s, parts));
                 SaveCopies.Recover(docs);
-                var clean = !Directory.EnumerateFiles(s.Dir, "*.apex-*").Any() && r.After < r.Before;
+                var clean = !Left(s.Dir) && r.After < r.Before;
                 SaveClean.Undo(docs, r);
                 var back = Snap(s.Dir);
                 check(clean && was.All(x => back.GetValueOrDefault(x.Key) == x.Value) && back.Count == was.Count,
@@ -135,7 +138,7 @@ static partial class SavesTests
                 var twin = Path.Combine(backups, "Busy " + Saves.Stamp(DateTime.Now.AddMinutes(-30)) + ".zip");
                 using (var z = ZipFile.Open(twin, ZipArchiveMode.Create))
                 {
-                    foreach (var f in Directory.GetFiles(s.Dir)) z.CreateEntryFromFile(f, "Busy.sims3/" + Path.GetFileName(f));
+                    foreach (var f in Files(s.Dir)) z.CreateEntryFromFile(f, "Busy.sims3/" + Path.GetFileName(f));
                     z.CreateEntryFromFile(Path.Combine(s.Dir, "Meta.data"), "Busy.sims3/META.DATA");
                 }
                 var p = SaveCopies.Zips(docs, n => n == "Busy").Single(z => z.Point.Path == twin).Point;
@@ -152,7 +155,7 @@ static partial class SavesTests
                 var was = Snap(s.Dir);
                 var zip = Path.Combine(Path.GetDirectoryName(docs)!, "case.zip");
                 using (var z = ZipFile.Open(zip, ZipArchiveMode.Create))
-                    foreach (var f in Directory.GetFiles(s.Dir)) z.CreateEntryFromFile(f, "CASE.sims3/" + Path.GetFileName(f));
+                    foreach (var f in Files(s.Dir)) z.CreateEntryFromFile(f, "CASE.sims3/" + Path.GetFileName(f));
                 var a = SaveBackups.Import(docs, zip);
                 var refused = Throws<SetupException>(() => SaveCopies.Duplicate(docs, s, "case")) && Throws<SetupException>(() => SaveCopies.Rename(docs, a, "cASE"));
                 var d = SaveCopies.Duplicate(docs, s);
@@ -168,7 +171,7 @@ static partial class SavesTests
                 var was = Snap(away.Dir);
                 var zip = Path.Combine(Path.GetDirectoryName(docs)!, "away.zip");
                 using (var z = ZipFile.Open(zip, ZipArchiveMode.Create))
-                    foreach (var f in Directory.GetFiles(away.Dir)) z.CreateEntryFromFile(f, "Away.sims3/" + Path.GetFileName(f));
+                    foreach (var f in Files(away.Dir)) z.CreateEntryFromFile(f, "Away.sims3/" + Path.GetFileName(f));
                 var a = SaveBackups.Import(docs, zip);
                 var b = SaveCopies.RestoreAs(docs, away, SaveCopies.Timeline(docs, away).Last());
                 check(!a.Name.Equals("Away", StringComparison.OrdinalIgnoreCase) && !b.Name.Equals("Away", StringComparison.OrdinalIgnoreCase) && a.Name != b.Name && Same(was, Snap(away.Dir)),

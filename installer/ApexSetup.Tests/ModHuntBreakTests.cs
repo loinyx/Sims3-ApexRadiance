@@ -210,7 +210,7 @@ static class ModHuntBreakTests
             var allL = All(docs);
             List<(ModFile, int)> Order(params int[] ix) => ix.Select(i => (At(lo[i]), 2)).ToList(); // (section 2: Overrides/*.package)
             var u = ModLoadOrder.Apply(docs, Order(2, 0, 1))!;
-            var names = Directory.GetFiles(Path.Combine(mods, "ApexLoadOrder", "Overrides")).Select(Path.GetFileName).Order().ToList();
+            var names = Directory.GetFiles(Path.Combine(mods, "ApexLoadOrder", "Overrides")).Where(f => !f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)).Select(Path.GetFileName).Order().ToList(); // (an antivirus's own .tmp, for a moment)
             check(names.Count == 3 && names.All(n => n!.EndsWith(".package")) && All(docs).SequenceEqual(allL) && ModAddBreakTests.Twice(docs) == "",
                 $"load order: an off file under a name the order wants is never overwritten nor loaded ({string.Join(", ", names)})");
             // a mod turned off by the player since: Undo fails as a whole and loses nothing
