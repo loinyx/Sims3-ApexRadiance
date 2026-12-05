@@ -42,7 +42,7 @@ public sealed partial class MainWindow
     {
         var choices = new MergeChoices();
         List<MergePlan> plans = [];
-        MergePlan? scripts = null;
+        List<MergePlan> scripts = []; // (the script mods' own package, in parts too when the merge is)
         string? trouble = null;
         int want = 1, got = 0; // (a change raises want; got follows once the plan made for it is on screen)
         bool planning = false, closed = false, parts = false;
@@ -131,7 +131,7 @@ public sealed partial class MainWindow
         d.Content = DialogScroll(body);
 
         // ---- the plan, off the window's thread, a moment after the last change ----
-        bool CanRun() => trouble is null && plans.Count > 0 && plans.All(p => p.CanRun) && scripts?.CanRun != false;
+        bool CanRun() => trouble is null && plans.Count > 0 && plans.All(p => p.CanRun) && scripts.All(p => p.CanRun);
         bool Ready() => got == want && CanRun();
         string Named()
         {
@@ -171,7 +171,7 @@ public sealed partial class MainWindow
                         var (made, apart) = await Task.Run(() =>
                         {
                             var p = ModMerge.PlanParts(docs, mods, n, folder, how == ScriptsIn, o, left, split ? ModMerge.PartBytes : long.MaxValue);
-                            return (p, how == ScriptsApart && p[0].Scripts.ToList() is { Count: > 1 } s ? ModMerge.Plan(docs, s, n + " scripts", folder, true, o, left) : null);
+                            return (p, how == ScriptsApart && p[0].Scripts.ToList() is { Count: > 1 } s ? ModMerge.PlanParts(docs, s, n + " scripts", folder, true, o, left, split ? ModMerge.PartBytes : long.MaxValue) : []);
                         });
                         if (closed) return;
                         if (at != want) continue; // (changed again meanwhile)
@@ -195,10 +195,10 @@ public sealed partial class MainWindow
         // ---- what is on screen ----
         void Fill()
         {
-            var inside = plans.Sum(p => p.Inputs.Count) + (scripts?.Inputs.Count ?? 0);
-            var resources = plans.Sum(p => p.Resources) + (scripts?.Resources ?? 0);
-            var bytes = plans.Sum(p => p.OutputBytes) + (scripts?.OutputBytes ?? 0);
-            var made = plans.Count + (scripts is null ? 0 : 1);
+            var inside = plans.Sum(p => p.Inputs.Count) + scripts.Sum(p => p.Inputs.Count);
+            var resources = plans.Sum(p => p.Resources) + scripts.Sum(p => p.Resources);
+            var bytes = plans.Sum(p => p.OutputBytes) + scripts.Sum(p => p.OutputBytes);
+            var made = plans.Count + scripts.Count;
             (busy.IsIndeterminate, busy.Opacity) = (false, 0);
             AutomationProperties.SetAccessibilityView(busy, AccessibilityView.Raw);
             d.Title = step == 1 || inside == mods.Count ? T("Merge {0} mods", mods.Count) : T("Merge {0} of the {1} mods selected", inside, mods.Count);
@@ -213,7 +213,7 @@ public sealed partial class MainWindow
             notices.Children.Clear();
             if (trouble is not null) notices.Children.Add(Warn(T("These mods can't be merged"), trouble));
             foreach (var r in plans.SelectMany(p => p.Refusals).DistinctBy(r => r.Text)) notices.Children.Add(Warn(T(r.Key, r.Args), null));
-            foreach (var r in scripts?.Refusals ?? [])
+            foreach (var r in scripts.SelectMany(p => p.Refusals).DistinctBy(r => r.Text))
                 if (!plans.Any(p => p.Refusals.Any(x => x.Text == r.Text))) notices.Children.Add(Warn(T("The package of script mods can't be made"), T(r.Key, r.Args)));
             notices.Visibility = notices.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -436,7 +436,7 @@ public sealed partial class MainWindow
         timer.Stop();
         if (answer != ContentDialogResult.Primary || !Ready()) return null;
         var jobs = plans.Select(p => new MergeJob(Path.GetFileName(p.TargetRel), p.OutputBytes, (progress, ct) => ModMerge.Run(p, progress, ct), () => p.LogPath)).ToList();
-        if (scripts is { } own)
+        foreach (var own in scripts)
         {
             // (planned again, from the mods shown, once the first merge is in place: only then is their order against it
             // known, and a mod that conflicts with it and was not put in stays out)
