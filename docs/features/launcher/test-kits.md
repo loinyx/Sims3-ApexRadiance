@@ -8,7 +8,7 @@ A player who sent a report with Send report gets the test fix for that report in
 
 | | |
 |---|---|
-| Availability | Released in 4.3.0 |
+| Availability | Released in 4.3.0; a mod replaced where the player has it, kit files locked on the Mods screen, removal that keeps the player's changes: Released in 4.3.5 |
 | Default | Nothing changes until the player presses Install on a kit |
 | Menu | Health > Your reports: a block in the report's card; a notice on Home |
 | Configuration | `Game\Bin\Apex Radiance backup\kit\` (the record, staged files and backups); `%LOCALAPPDATA%\Apex Launcher\kits\` (`active.json`, one folder per kit); `reports.json` (`Labels`, `Milestone`) |
@@ -37,12 +37,18 @@ existing report relay only receives the player's answer.
 5. Install downloads `kit.zip`, checks it, stages its files in the game's own backup folder
    (`Game\Bin\Apex Radiance backup\kit`) and checks those copies again, backs up every file it replaces there, writes
    the record, then copies. When `Game\Bin` needs administrator rights, a copy of the launcher run as administrator does
-   it without a window (one Windows prompt); the record and backups are then as protected as `Game\Bin` itself.
+   it without a window (one Windows prompt); the record and backups are then as protected as `Game\Bin` itself. A mod
+   file the player already has elsewhere in `Mods\Packages` (outside merges) is replaced where it is, never added beside
+   it, so the game never loads two copies. The kit's files are locked on the Mods screen: never moved, turned off or
+   merged. Install writes what it added and replaced to the launcher log.
 6. After each session with the kit, the launcher counts the kit's log checks in the logs that session wrote. The card
    asks *Is the problem gone?* with **Works now** and **Still broken**; Still broken opens Send report with the kit's
    name filled in. The answer, and the counters once they reach their minimum, go to the relay.
 7. The kit comes out when the player removes it (the bin icon), when it expires, or when the latest releases hold every
-   fix it carries. Removal puts every file back exactly; both survive a launcher restart.
+   fix it carries. Removal puts every file back exactly; both survive a launcher restart. A file the player changed
+   since, or a place that is gone (a folder renamed, another Documents folder), is left as it is, and the player's
+   original from before the kit goes to `Backups\<game>\Kit leftovers` instead of being deleted with the record. Removal
+   writes what it restored, deleted or left to the launcher log.
 
 While a kit with an Apex Radiance part is in the game, Apex Radiance's update waits (Components says so); the same for
 Sims 3 Modernization's part.

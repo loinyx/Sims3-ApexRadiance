@@ -9,7 +9,7 @@ it. Nothing it keeps for itself goes into the game folder or into Documents.
 
 | | |
 |---|---|
-| Availability | `%LOCALAPPDATA%\Apex Launcher`: Released in 4.1.0 (Apex Radiance Setup 1.x used `%LOCALAPPDATA%\Apex Radiance Setup`) |
+| Availability | `%LOCALAPPDATA%\Apex Launcher`: Released in 4.1.0 (Apex Radiance Setup 1.x used `%LOCALAPPDATA%\Apex Radiance Setup`); `profile-switch.json`, `mods-at-play.txt`, a cache copy per game, Documents bound to its Backups folder without its id file: Released in 4.3.5 |
 | Default | Created at first start |
 | Menu | Settings > General > Logs (*Open log folder*) |
 | Configuration | `APEX_LAUNCHER_LOCALAPPDATA` points a test run at another folder |
@@ -41,12 +41,14 @@ player's when the administrator copy runs) or from `APEX_LAUNCHER_LOCALAPPDATA`.
 | `backups.json`, `save-stars.json`, `save-sizes.json` | Automatic backup choices, pictures kept by a clean, save size history | [Saves and backups](saves-and-backups.md) |
 | `mod-notes.json`, `mod-pictures\` | Notes, tags, creator, kinds, page address and picture of each mod | [Mods](mods.md) |
 | `mod-profiles.json` | Mod profiles | [Mods](mods.md#profiles) |
+| `profile-switch.json` | A profile switch still moving mods: the profile and the mods to turn on and off, until every one is moved | [Mods](mods.md#profiles) |
+| `mods-at-play.txt` | The mods as the last game started with them, for Send logs | [Health](health.md) |
 | `mods-view.txt` | The Mods screen's view, sort and the last Play time | [Mods](mods.md) |
 | `hunt.txt` | A running *Find a problem mod* and the mods that were on before it | [Mod tools](mod-tools.md) |
 | `conflicts.json`, `hook-table.csv` | The conflict scan's cache; the native hook table | [Load order and conflicts](load-order-and-conflicts.md) |
 | `game-keys.bin`, `game-names.bin` | The index of the game's own resource keys and names | [Mods](mods.md) |
 | `release-notes\` | Release notes read from GitHub | [Settings](settings.md) |
-| `logs\` | One log per merge | [Mod tools](mod-tools.md#merge) |
+| `logs\` | One log per merge, split, take out and put back | [Mod tools](mod-tools.md#merge) |
 | `ops\` | Plans for the administrator copy, files handed from a second launcher | [Elevation](elevation.md) |
 | `kits\` | The test kit in the game as the launcher shows it (`active.json`: counters, answer) and one folder per kit read; what a kit changed is in `Game\Bin\Apex Radiance backup\kit` | [Test kits](test-kits.md) |
 
@@ -65,7 +67,8 @@ player's when the administrator copy runs) or from `APEX_LAUNCHER_LOCALAPPDATA`.
 | `Backups\<game>\Merges\` | The originals of each merge, with `merge.json` |
 | `Backups\<game>\Saves kept\` | Saves kept out of the game (beside the game's Saves, in `Saves kept (Apex Launcher)`, when Backups is on another drive: a save folder moves whole) |
 | `Backups\<game>\Save backups\` | Save backups (or a chosen folder) |
-| `Backups\Game caches\` | Game caches moved aside, until a normal session ([Mod tools](mod-tools.md#clear-game-caches)) |
+| `Backups\<game>\Game caches\` | Game caches moved aside, until a normal session of that game ([Mod tools](mod-tools.md#game-caches)) |
+| `Backups\<game>\Kit leftovers\` | The player's original of a file a [test kit](test-kits.md) replaced, when its removal found the place gone or changed |
 | `Documents\...\Save companions (Apex Launcher)\` | Mods' declarations of the data they keep for each save ([Saves and backups](saves-and-backups.md#mods-data-beside-a-save)) |
 | `%ProgramData%\Apex Radiance Setup\` | Records that the launcher turned NVIDIA Smooth Motion or AMD Fluid Motion Frames on |
 | `%TEMP%\ApexLauncher-update\` | A launcher update while it downloads |
@@ -78,10 +81,15 @@ next to the game's folders (`Saves backups (Apex Launcher)`, `Saves kept (Apex L
 already there, or in use, stays and is still read where it is. The `Game\Bin` backup and the `.apex-backup` copies stay with
 the game: the administrator copy writes them. Each game Documents folder holds an `Apex Launcher.id`; the
 same id, with the folder's path, is in the Backups folder it owns, so a Documents folder renamed or swapped with another
-keeps its own, and a copy of one gets a new id. Settings' *Change* moves the whole folder (an empty folder picked, or the
+keeps its own, and a copy of one gets a new id. A Documents folder whose id file is gone finds its Backups folder again
+by the owner path written there; one whose id file can't be read is retried, gets only the Backups folder that names it
+as owner, and with none the action stops and asks to try again, so it never opens a new empty folder or uses another
+game's. A Backups folder whose own id can't be read is never claimed by another Documents folder. Settings' *Change* moves the whole folder (an empty folder picked, or the
 usual one, as it is; another one gets an `Apex Launcher backups` folder of its own); a file in use puts everything back
 and removes the folder made for it. Picking the folder it is in already does nothing, and no save backup is written while
-it moves. The save backups' own folder (Saves, *Where and how*) moves its zips one by one, each checked where it lands: a
+it moves. The move holds the window as busy work, so closing it or a newer copy cannot stop it halfway; a stopped move
+that cannot put every file back says how many and where, and files already in the new folder never go back to the old
+one. The save backups' own folder (Saves, *Where and how*) moves its zips one by one, each checked where it lands: a
 different zip of the same name already there goes to the Recycle Bin, and a copy still in use in the old folder is counted
 and told (*Open old folder*).
 What a move at start left in an older folder (save backups, saves kept, the first copy of `Options.ini`, mods turned off,
@@ -97,7 +105,9 @@ None.
 ## Compatibility and interactions
 
 - At first start the launcher moves Apex Radiance Setup's data folder here ([self-update](self-update.md)).
-- The [uninstall](uninstall.md) deletes this folder, or all but its settings, albums and notes when they are kept.
+- The [uninstall](uninstall.md) deletes this folder, or all but its settings, albums and notes when they are kept; where
+  the backups are (`backups.json`, the Backups folder in `settings.json`, a backup folder chosen inside it) always
+  stays.
 
 ## Limitations
 

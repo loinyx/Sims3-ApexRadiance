@@ -11,10 +11,10 @@ Library and Worlds folders, and a package in s3pe when it is installed.
 
 | | |
 |---|---|
-| Availability | Merge and split, Find a problem mod: Released in 4.1.0; Find custom content, Clear game caches by group, merges edited in one go: Released in 4.1.1; Load order: Released in 4.1.2; game caches moved to Saves: Released in 4.1.3 |
+| Availability | Merge and split, Find a problem mod: Released in 4.1.0; Find custom content, Clear game caches by group, merges edited in one go: Released in 4.1.1; Load order: Released in 4.1.2; game caches moved to Saves: Released in 4.1.3; merges, the hunt and caches that never leave a mod loaded twice or lose a file, a split cut short undone, one cache copy per game: Released in 4.3.5 |
 | Default | Always available |
 | Menu | Mods > Tools |
-| Configuration | `hunt.txt`, `cache-backup\`, `logs\` ([data files](data-and-files.md)); `merge.json` in each merge's folder |
+| Configuration | `hunt.txt`, `logs\`, `Backups\<game>\Game caches\` ([data files](data-and-files.md)); `merge.json` in each merge's folder |
 | Source | [`MainWindow.ModsMenu.cs`](../../../installer/ApexSetup/MainWindow.ModsMenu.cs), [`MainWindow.ModTools.cs`](../../../installer/ApexSetup/MainWindow.ModTools.cs), [`MainWindow.ModFind.cs`](../../../installer/ApexSetup/MainWindow.ModFind.cs), [`MainWindow.MergeDialog.cs`](../../../installer/ApexSetup/MainWindow.MergeDialog.cs), [`MainWindow.MergePanel.cs`](../../../installer/ApexSetup/MainWindow.MergePanel.cs), [`ModMerge.cs`](../../../installer/ApexSetup.Core/ModMerge.cs), [`ModMergeTakeOut.cs`](../../../installer/ApexSetup.Core/ModMergeTakeOut.cs), [`ModMergeUpdate.cs`](../../../installer/ApexSetup.Core/ModMergeUpdate.cs), [`ModFind.cs`](../../../installer/ApexSetup.Core/ModFind.cs), [`ModHunt.cs`](../../../installer/ApexSetup.Core/ModHunt.cs), [`GameCaches.cs`](../../../installer/ApexSetup.Core/GameCaches.cs) |
 
 ## The problem
@@ -37,7 +37,8 @@ change.
    parts of 1 GB (`PartBytes`; *Name 1*, *Name 2*), and mods that clash share a part.
 2. **Run.** Check, Write (every stored byte copied as it is), Verify (the new file read back and every resource hashed
    against the originals), Move originals, Finish (rename into place). Cancel works until the move; after that a
-   failure rolls back. Each run writes `logs\merge-<time>.log` in the data folder.
+   failure rolls back. Each merge, split, take out and put back writes its log in `logs\` in the data folder, which
+   [Send logs](health.md) takes.
 3. **Where things go.** The originals move to `Backups\<game>\Merges\<name>` ([Data and files](data-and-files.md)),
    which no `Resource.cfg` reads, each right in that folder (`a (2).package` when two have one name; `Stored` in
    `merge.json` names it), with `merge.json` recording the merged file, its SHA-256 and each original's place in Mods. Merges
@@ -52,9 +53,21 @@ change.
    name or folder, with *Select all* and Ctrl+A for every mod shown.
 5. **Newer versions** (`ModMergeUpdate`): a package outside the merge that matches a mod inside by name without its
    version and shared resources is offered as an update; *Later* is remembered per file.
-6. **Split** puts the originals back (checked by hash) and the merged file in the Recycle Bin.
-7. **Recovery.** A merge or edit interrupted by a crash or a closed launcher is undone at the next start
-   (`ModMerge.Recover`); a merge whose file is gone offers its originals back (*Put back*).
+6. **Split** puts the originals back (checked by hash) and the merged file in the Recycle Bin. Its moves are written to
+   `merge.json`, marked as a split, before the first one; a split of a merge with an unfinished change undoes that
+   change first.
+7. **Recovery.** A merge, edit or split interrupted by a crash or a closed launcher is undone at the next start
+   (`ModMerge.Recover`), never leaving its mods loaded beside the merged file; a split whose merged file is already gone
+   stays made. A rollback that could not finish stays written down for the next start, and a read-only file copied in
+   by a change that fails is taken out again. A merge whose file is gone offers its originals back (*Put back*); a
+   merged package moved or renamed in Explorer while the launcher is open is found again by size and hash first.
+8. **Never a second copy.** *Put back*, *Split* and *Take out* (back on) look for the same mod loaded anywhere in Mods:
+   with the same bytes the kept copy goes (to the Recycle Bin for *Take out*), another version comes back turned off
+   ([Mods](mods.md#the-list)). *Put back* also drops a kept copy cut short while the mod is whole at its place. A merge
+   leaves out a copy of a mod another merge keeps and a second build of a script assembly another input has; a mod
+   listed twice, or under a name in other case, goes in once. Merge, Split, Put back, Take out and Remove wait while a
+   problem-mod hunt or other mod work moves files. Merge stores older versions kept inside Mods move to Backups on
+   another drive by a checked copy.
 
 ### Find custom content
 
@@ -71,12 +84,26 @@ by Health's findings go first. The state, including which mods were on before, i
 a restart puts every mod back. At the end: *Turn it off* or *Show it*. The page warns not to save the game during a
 round.
 
+Rounds, *Stop* and the end turn mods on through the same guard as the Mods screen, so a mod got again into another
+folder stays off; a suspect that can't go back on stays off and leaves the suspects. The last answer puts every mod
+back before the search is recorded as finished: a held file or the game running keeps the last round, and the answer
+can be given again. A mod whose place holds another version since stays off and the search still ends. An answer on a
+round whose mods were switched by hand, or left half done by a launcher closed mid-round, sets the round up again and
+asks to play it again. *Turn it off* keeps the result when the mod could not be moved. Each round writes one line to
+the launcher log.
+
 ### Game caches
 
 The caches are cleared from Saves > *Game caches* ([saves and backups](saves-and-backups.md#game-caches)), the page the
-Health action opens. `GameCaches.Clean` never deletes: it moves the chosen groups to `cache-backup\<time>` in the data folder. The copy is
-dropped after the next game session that ends normally; *Put the caches back* restores it. The groups, each shown only
-when it holds a file where noted:
+Health action opens. `GameCaches.Clean` never deletes: behind the Saves progress window, it moves the chosen groups to
+a copy in that Documents folder's own Backups folder (`Backups\<game>\Game caches\`, [Data and files](data-and-files.md)),
+and the result says the space is set aside until the game closes normally. The copy is dropped, off the window's
+thread, after the next session of that game that ends normally; a drop retries the folders it renamed but could not
+delete, and a copy held after Undo is dropped on its own while the older copies stay. *Put the caches back* and Undo
+return caches only to the folder they came from, unfinished content files (`*.dbc.tmp`) included. A clean stopped
+halfway that leaves a cache in the copy says so (*Not every cache was cleared*). A copy never counts as stale to
+itself, also when the clock went back. Copies older versions kept for every game move to their own game's folder at
+start. The groups, each shown only when it holds a file where noted:
 
 | Group | Files | Chosen at first |
 |---|---|---|
@@ -86,10 +113,11 @@ when it holds a file where noted:
 | Downloads index | `DCCache\dcc.ent`, `DCCache\missingdeps.idx`, `SavedSims\Downloadedsims.index` | yes |
 | Unfinished content files (when not empty) | `DCCache\*.dbc.tmp`: a content database the game wrote half way; `TS3W.exe` reads only `dcdb*.*bc` | yes |
 | Backups of installed content (when not empty) | `DCBackup\*.package` except `ccmerged.package` | no |
-| Old error logs | script error logs Health has read, and the game's `*.log` except `DeviceConfig.log` (Health reads the graphics card from it) | yes |
+| Old error logs | script error logs from before the last game start, and the game's `*.log` except `DeviceConfig.log` (Health reads the graphics card from it); once the copy is dropped, Send logs no longer has them | no |
 
 The content database itself (`DCCache\dcdb*.dbc`) and `DCBackup\ccmerged.package` are never touched.
-Health suggests it when the caches pass 2 GB or after a session that did not end normally.
+Health suggests it when the caches pass 2 GB or after a crash (not after running out of memory, when caches rebuilt at
+the next start only add to the load).
 
 ## Settings
 
@@ -122,4 +150,4 @@ None recorded.
 ## See also
 
 - [Mods](mods.md), [Load order and conflicts](load-order-and-conflicts.md)
-- [Validation](../../validation/installer.md)
+- [Validation](../../validation/installer.md), [history](../../history/launcher-mods.md)
