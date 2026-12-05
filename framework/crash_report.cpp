@@ -616,6 +616,61 @@ void NoteBadObject(const char* kind, const void* object, unsigned slot, const vo
     LOG_WARNING(std::string("[CrashTrace] The game passed a ") + text + " that is not a live object");
 }
 
+namespace {
+uintptr_t g_frozenStack[0x1000]; // 16 KB of a frozen thread's stack (ThreadStack: the pump thread only)
+
+// The suspended thread's stack from sp, as far as its committed region goes: a plain copy, no heap or lock (the thread may
+// hold the heap's); the number of words copied
+size_t CopyStack(uintptr_t sp) {
+    MEMORY_BASIC_INFORMATION mbi = {};
+    if (!VirtualQuery(reinterpret_cast<LPCVOID>(sp), &mbi, sizeof mbi) || mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return 0;
+    size_t n = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize - sp;
+    if (n > sizeof g_frozenStack) n = sizeof g_frozenStack;
+    __try {
+        std::memcpy(g_frozenStack, reinterpret_cast<const void*>(sp), n);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+    return n / sizeof(uintptr_t);
+}
+
+// "module+0xOFFSET" of a Describe text; the whole text for code outside the images (a hook's trampoline)
+const char* ModulePart(const char* d) {
+    const char* m = std::strchr(d, ' ');
+    return m && std::strchr(m, '+') ? m + 1 : d;
+}
+} // namespace
+
+std::string ThreadStack(unsigned long threadId) {
+    if (!threadId || threadId == GetCurrentThreadId()) return {};
+    const HANDLE t = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, threadId);
+    if (!t) return {};
+    CONTEXT c = {};
+    c.ContextFlags = CONTEXT_CONTROL;
+    bool got = false;
+    size_t words = 0;
+    if (SuspendThread(t) != static_cast<DWORD>(-1)) {
+        got = GetThreadContext(t, &c) != 0; // (also waits until the suspension took effect)
+        if (got) words = CopyStack(c.Esp);
+        ResumeThread(t);
+    }
+    CloseHandle(t);
+    if (!got) return {};
+    char d[400];
+    std::string out = Describe(c.Eip, d, sizeof d) ? ModulePart(d) : std::to_string(c.Eip);
+    // return addresses only (a call before them): values left by earlier calls are on the stack too, nearest ESP first
+    for (size_t i = 0, rets = 0; i < words && rets < 24; ++i) {
+        const uintptr_t v = g_frozenStack[i];
+        bool exec = false;
+        uintptr_t target = 0;
+        if (v < 0x10000 || !Describe(v, d, sizeof d, &exec) || !exec || !ReturnAddress(v, &target)) continue;
+        out += " < ";
+        out += ModulePart(d);
+        ++rets;
+    }
+    return out;
+}
+
 void Install() {
     if (g_installed.load()) return;
     const std::wstring dir = ApexPaths::ApexDirectory();

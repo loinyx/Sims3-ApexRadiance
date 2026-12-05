@@ -5,6 +5,7 @@
 //  - NoteBadObject: logs the kind, the pointer and the calls, and keeps the line for the report;
 //  - the report text: the stack section marks return addresses with their arguments, and the data an argument points to
 //    is written, with the last bad object.
+//  - ThreadStack: a thread blocked in a wait is read (its stack names the waiting module) and runs on afterwards.
 // Read-only apart from one text file in %TEMP%; prints to stdout, returns non-zero on any failure.
 #include "../../framework/crash_report.cpp"
 #include <cstdio>
@@ -19,6 +20,7 @@ size_t ApexLog::CopyRecent(char* out, size_t cap, int) noexcept { return out && 
 const std::wstring& ApexPaths::ApexDirectory() { static std::wstring d; return d; }
 const std::string& ApexSession::Id() { static std::string id = "S-test"; return id; }
 uint64_t ApexSession::UptimeMs() { return 1000; }
+uintptr_t GameAddr::Get(GameAddr::Id) { return 0; } // (no game here: the report leaves the script stack out)
 
 namespace {
 int g_checks = 0, g_failures = 0;
@@ -28,6 +30,7 @@ void Check(bool ok, const char* what) {
 }
 
 __declspec(noinline) uintptr_t Callee() { return reinterpret_cast<uintptr_t>(_ReturnAddress()); }
+__declspec(noinline) void BlockedHere(HANDLE go) { WaitForSingleObject(go, 10000); }
 uintptr_t (*volatile g_viaPointer)() = Callee;
 
 struct Live {
@@ -106,6 +109,19 @@ int main() {
     Check(text.find("Data at the registers") != std::string::npos && text.find(hex) != std::string::npos, "the report shows the data an argument points to");
     Check(text.find("Last object the game passed to the device that was not one") != std::string::npos, "the report carries the last bad object");
     if (g_failures) std::printf("%s\n", text.c_str());
+
+    // ThreadStack: a thread blocked in a wait (as a frozen render thread in a driver call) is read and goes on afterwards
+    static HANDLE go = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    static volatile LONG done = 0;
+    const HANDLE blocked = CreateThread(nullptr, 0, [](LPVOID) -> DWORD { BlockedHere(go); InterlockedExchange(&done, 1); return 0; }, nullptr, 0, nullptr);
+    Sleep(200);
+    const std::string stack = ThreadStack(GetThreadId(blocked));
+    Check(ThreadStack(GetCurrentThreadId()).empty() && ThreadStack(0).empty(), "the calling thread's own stack is not read");
+    Check(stack.find("crash_trace_checks.exe+0x") != std::string::npos && stack.find(" < ") != std::string::npos,
+          "a blocked thread's stack names the module that waits, nearest first");
+    SetEvent(go);
+    Check(WaitForSingleObject(blocked, 5000) == WAIT_OBJECT_0 && done == 1, "the thread runs on after it was read");
+    std::printf("blocked thread: %s\n", stack.c_str());
 
     std::printf("%d checks, %d failed\n", g_checks, g_failures);
     return g_failures ? 1 : 0;

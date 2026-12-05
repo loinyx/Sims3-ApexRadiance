@@ -27,5 +27,9 @@ bool PlausibleObject(const void* object);
 // Logs one that was not (kind, the pointer, its first words, the game's calls) and keeps it for the crash report; the
 // first twelve, then one in a thousand. Changes nothing: the call goes on as before.
 void NoteBadObject(const char* kind, const void* object, unsigned slot, const void* caller);
+// Where another thread of the game is now, for a freeze: its EIP, then the return addresses on its stack nearest first, as
+// "module+offset < module+offset ...". The thread is suspended only to read its registers and copy its stack (no heap,
+// no lock meanwhile). Empty when it cannot be read; never the calling thread.
+std::string ThreadStack(unsigned long threadId);
 
 } // namespace CrashReport

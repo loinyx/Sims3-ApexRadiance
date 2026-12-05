@@ -6,7 +6,8 @@
 // is one entry with a count) in Apex Radiance\ApexRadiance_Trace.bin, a mapped file Windows writes out even when the
 // process is ended. At the next start, a session that did not close is reported in the log: its last steps, the graphics
 // driver's errors since it started (Windows' System log: nvlddmkm, amdkmdag, igfx, Display, TDRs) and the RTX Remix
-// bridge's log of that session (Game\Bin\NvRemixBridge_d3d9.log), when the bridge has not written over it yet.
+// bridge's log of that session (Game\Bin\NvRemixBridge_d3d9.log, or Apex Radiance\Bridge logs\ when Apex Launcher sent it
+// there), when the bridge has not written over it yet.
 
 #include <atomic>
 #include <cstdint>
@@ -22,6 +23,12 @@ void Frame() noexcept;                // after each Present (render thread)
 constexpr uint32_t kHitchMs = 1000;
 struct Pacing { uint32_t frames = 0, worstMs = 0, hitches = 0; };
 Pacing Pace() noexcept;
+
+// A freeze while the game still runs: no Present for kFreezeMs logs where the render thread is (CrashReport::ThreadStack)
+// and its last steps, again at kFreezeAgainMs (the same place: blocked; another: a long loop), and a line when frames
+// come back (a long save or a minimized window stops them too). Pump thread, about once a second.
+constexpr uint32_t kFreezeMs = 15000, kFreezeAgainMs = 60000;
+void Watch() noexcept;
 
 // Set by Start(); null in the offline tools that share Apex's sources (they do not link gpu_trace.cpp)
 inline std::atomic<void (*)(const char*) noexcept> g_mark{nullptr};
