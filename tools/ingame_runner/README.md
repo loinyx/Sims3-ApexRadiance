@@ -247,6 +247,7 @@ A job is a JSON file in `jobs/`, its `id` equal to the file name:
 | `expect_pick` | `type` (one or a list of `Sim`, `Object`, `Floor`, `Terrain`, `Wall`, `RoadSidewalk` ...), `name` (pattern), `same_target`, `same_as_variant`, `seconds` (5) | Reads the game's hover pick (agent `pick`) until it matches or `seconds` pass; a miss fails the load. `same_target`: the name of the Sim or object the last `target` aimed at. `same_as_variant`: the pick (type and name; ids change between loads) must equal that variant's earlier loads in the run (`-AB`). Each pick goes into the load's notes |
 | `rotate_lot` | `lot` (name or type) or `bookmark` (the lot nearest its target), `times` (1), `back` (false), `minutes` (10) | In Edit Town (a `mode` `edittown` step first): rotates the lot in place through Edit Town's own Move/Rotate Lot calls (`EditTownModel.BeginMoveRotateLotContents`, `RotateLotContents` per rotate click, `EndMoveRotateLotContents` as Accept), without its dialog. Each `RotateLotContents` runs from the "Processing" spinner's show to its close, so its time is the spinner's; the times per rotation (and the begin and accept times) go to the load's `rotate_times.csv` and notes. The rotated lot stays rotated (nothing is saved) |
 | `walk` | `sim` (`selected`), `to` (`{x,y,z}`, default the last target's ground point) | The Sim walks there through the game's own Go Here |
+| `crash_icall` | `minutes` (2) | Crashes the game on purpose: a script call to an internal call no ASI registered (the `crash-script-frames` job). The load ends in the crash and is invalid; its `ApexRadiance_Crash.txt` is what the job is read for |
 | `memory` | `label` | Reads the game's largest free address block (below 4 GB) from outside the game; the reading goes into the load's notes and the last one into the A/B table |
 | `check_files` | `pattern`, `min` (1), `folder` (`captures`) | Counts the files matching `pattern` in the load folder's `folder`; fewer than `min` or an empty one fails the load. Sizes, and a video's length when `ffprobe` is on PATH, go into the notes |
 
@@ -326,6 +327,12 @@ pair rows for slow iterations and visible freezes. A feature that removes main-t
 led by its stage or service and a lower frames-over-50-ms rate with `on`; one that removes simulation work shows in
 the iteration and freeze rows. Below 10 events in both variants together the pair reads "not enough events": run more
 loads (the last column says how many) rather than reading the means.
+
+## Crash report job
+
+| Job | Loads | Checks | Read in `results.md` |
+|---|---|---|---|
+| `crash-script-frames` | one start on `ApexTest-Town` | the agent calls `ApexTestAgent.CrashProbe.CallMissingInternal`, an internal call nobody registered; Mono jumps to a null address and the game crashes at EIP 0, as in player reports. The load fails by design | the load's `ApexRadiance_Crash.txt`: "Script frames on this thread" names `ApexTestAgent.CrashProbe.CallMissingInternal` first |
 
 ## Shaders and capture jobs
 

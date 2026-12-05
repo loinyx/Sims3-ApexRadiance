@@ -1,0 +1,18 @@
+{
+  "id": "crash-script-frames",
+  "description": "A script call to an internal call no ASI registered crashes the game (EIP 0), as in player reports. The load is expected to crash; read the collected ApexRadiance_Crash.txt: its 'Script frames on this thread' section must name ApexTestAgent.CrashProbe.CallMissingInternal first.",
+  "save": "ApexTest-Town",
+  "toml": {},
+  "variants": {
+    "saved": {}
+  },
+  "steps": [
+    {
+      "do": "speed",
+      "speed": "normal"
+    },
+    {
+      "do": "crash_icall"
+    }
+  ]
+}
