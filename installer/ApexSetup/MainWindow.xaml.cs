@@ -69,6 +69,7 @@ public sealed partial class MainWindow : Window
         _light = Root.ActualTheme == ElementTheme.Light;
         Design.DesignSystem.Restate();
         Design.DesignSystem.Into(Root.Resources);
+        LoadingSketch();
         HandCursor.Watch(Root);
         ApplyBackdrop();
         ThemeChrome();
@@ -378,6 +379,7 @@ public sealed partial class MainWindow : Window
         if (step == GameSettingsScreen && _step != step) FreshGameSettings();
         if (step == HealthScreen && _step != step) (_healthPage, _healthNote) = ("", null); // (Health opens on its overview)
         _step = step;
+        HideLoading();
         if (step == ModsScreen) { WatchMods(); ModsOutsideCheck(); }
         SavesNote.IsOpen = false;
         (SavesBar.Visibility, _savesPage) = (Visibility.Collapsed, "");
@@ -398,6 +400,62 @@ public sealed partial class MainWindow : Window
     }
 
     // the sidebar shows the screen that is open (also after a refused jump); Install and Done have no item
+    // Home's card as it will stand (its shape, the name, the line and Play and More at its foot), in the theme's quiet fills,
+    // and a soft light that passes over it while the games are found
+    void LoadingSketch()
+    {
+        var tile = Res("ApexTileBrush");
+        Border Bar(double w, double h, double r) => new() { Width = w, Height = h, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(r), Background = tile };
+        var foot = new StackPanel { Spacing = Design.Space.X3, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(Design.Space.X8) };
+        foot.Children.Add(Bar(280, 36, Design.Radius.Tag));
+        foot.Children.Add(Bar(220, 14, Design.Radius.Tag));
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Design.Space.X2, Margin = new Thickness(0, Design.Space.X3, 0, 0) };
+        buttons.Children.Add(Bar(150, 56, Design.Radius.Control));
+        buttons.Children.Add(Bar(56, 56, Design.Radius.Control));
+        foot.Children.Add(buttons);
+        // (the light: a band of the sheen moving across, its stops shifted together)
+        var sheen = App.Light ? Windows.UI.Color.FromArgb(0xB0, 255, 255, 255) : Windows.UI.Color.FromArgb(0x0E, 255, 255, 255);
+        var clear = Windows.UI.Color.FromArgb(0, sheen.R, sheen.G, sheen.B);
+        var stops = new[] { new GradientStop { Color = clear, Offset = -0.6 }, new GradientStop { Color = sheen, Offset = -0.3 }, new GradientStop { Color = clear, Offset = 0 } };
+        var band = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0.3), EndPoint = new Windows.Foundation.Point(1, 0.7) };
+        foreach (var s in stops) band.GradientStops.Add(s);
+        var inside = new Grid();
+        inside.Children.Add(foot);
+        inside.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle { Fill = band, IsHitTestVisible = false });
+        var card = new Border
+        {
+            Child = inside, CornerRadius = new CornerRadius(Design.Radius.Card), Background = Res("ApexCardBrush"), BorderThickness = new Thickness(1),
+            BorderBrush = Res("ApexCardBorderBrush"), VerticalAlignment = VerticalAlignment.Top, MinHeight = 360,
+        };
+        // (Home's picture keeps its wide shape: the same height here, so Home comes in where the sketch stood)
+        Loading.SizeChanged += (_, e) => card.Height = Math.Min(e.NewSize.Height - Design.Space.X8 - 28, Math.Max(360, (e.NewSize.Width - 2 * Design.Space.Page) * 9 / 16));
+        Loading.Children.Add(card);
+        if (!AnimationsOn) return;
+        var sb = new Storyboard { RepeatBehavior = RepeatBehavior.Forever };
+        foreach (var s in stops)
+        {
+            var move = new DoubleAnimation { By = 1.9, Duration = TimeSpan.FromMilliseconds(1600), EnableDependentAnimation = true, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
+            Storyboard.SetTarget(move, s); Storyboard.SetTargetProperty(move, "Offset");
+            sb.Children.Add(move);
+        }
+        sb.Begin();
+        _loadingSweep = sb;
+    }
+    Storyboard? _loadingSweep;
+
+    // the start's loading screen fades out over the first screen
+    void HideLoading()
+    {
+        if (Loading.Visibility != Visibility.Visible || Loading.Opacity < 1) return;
+        if (!AnimationsOn) { Loading.Visibility = Visibility.Collapsed; _loadingSweep?.Stop(); return; }
+        var fade = new DoubleAnimation { From = 1, To = 0, Duration = TimeSpan.FromMilliseconds(Design.Motion.Base), EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+        var sb = new Storyboard();
+        Storyboard.SetTarget(fade, Loading); Storyboard.SetTargetProperty(fade, "Opacity");
+        sb.Children.Add(fade);
+        sb.Completed += (_, _) => { Loading.Visibility = Visibility.Collapsed; _loadingSweep?.Stop(); };
+        sb.Begin();
+    }
+
     void SyncNav()
     {
         _syncNav = true;

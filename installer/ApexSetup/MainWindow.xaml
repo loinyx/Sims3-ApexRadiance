@@ -202,6 +202,9 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                 <!-- the install's own side: Apex Radiance and the steps (FillWizardSide) -->
                 <Grid x:Name="WizardSide" Tag="dyn" Grid.RowSpan="3" Width="280" Visibility="Collapsed" />
+                <!-- while the launcher finds the games at start (a cold start can take a second): Home's card sketched in, a light
+                     passing over it, until the first screen shows (Show, HideLoading); built in code (LoadingSketch) -->
+                <Grid x:Name="Loading" Grid.RowSpan="3" Grid.ColumnSpan="2" Canvas.ZIndex="10" Background="{ThemeResource ApexContentBrush}" Padding="32,28,32,32" />
                 <Grid Grid.Row="1" Grid.Column="1">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                 <!-- the pane at the side of Saves and the gallery (MainWindow.SidePane.cs), as Mods' own -->
