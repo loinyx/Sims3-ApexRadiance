@@ -132,6 +132,9 @@ public sealed class Session
     }
 
     // samples every interval until the game is gone; progress gets each sample
+    // the game's process is there now (false between its end and a restart the watch is waiting for)
+    public bool Live => _p is not null;
+
     public async Task<SessionInfo> WatchAsync(IProgress<Session>? progress = null, TimeSpan? interval = null, CancellationToken ct = default)
     {
         var exit = 0;

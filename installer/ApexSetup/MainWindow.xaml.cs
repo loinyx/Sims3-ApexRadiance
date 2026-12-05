@@ -32,6 +32,11 @@ public sealed partial class MainWindow : Window
     Game? _game, _defaultsFor;
     State? _state;
     bool _offline, _busy, _syncNav, _running;
+    // the game itself is open (_running also counts its launchers and the RTX Remix bridge, which hold its files and can stay
+    // open after it closes); a watched session says it from its own process
+    bool _gameOpen;
+    bool Playing => _session is { } s ? s.Live : _gameOpen;
+    static bool GameOpenNow() => Games.RunningNames().Any(n => Session.GameNames.Any(g => n.Equals(g + ".exe", StringComparison.OrdinalIgnoreCase)));
     List<string> _lastInstall = new();
     bool _lastWasUpdate; // (every component installed was there before: the done screen says updated, not set up)
 
@@ -102,7 +107,7 @@ public sealed partial class MainWindow : Window
         Lang = Environment.GetEnvironmentVariable("APEX_LAUNCHER_LANG") ?? SavedChoice() ?? SystemLanguage(System.Globalization.CultureInfo.CurrentUICulture); // (the variable: UI tests in one language)
         Root.Language = Bcp47(Lang);
         // every screen's buttons follow the game starting or closing (the status and Manage rows are built with that state)
-        _timer.Tick += (_, _) => { if (_session is not null) return; var r = Games.IsRunning(); var closed = _running && !r; if (r != _running) { _running = r; RefreshAllBehind(); } if (closed) ExperienceAfter(); AutoBackupTick(closed); }; // (a watched game: its Session tells the end)
+        _timer.Tick += (_, _) => { if (_session is not null) return; var r = Games.IsRunning(); var open = r && GameOpenNow(); var closed = _running && !r; if (r != _running || open != _gameOpen) { (_running, _gameOpen) = (r, open); RefreshAllBehind(); } if (closed) ExperienceAfter(); AutoBackupTick(closed); }; // (a watched game: its Session tells the end)
         // closing in the middle of an install or a removal would leave the game half changed
         AppWindow.Closing += (w, a) =>
         {
@@ -161,6 +166,7 @@ public sealed partial class MainWindow : Window
         if (_games.Count > 0) GameList.SelectedIndex = 0;
         NoGames.Visibility = _games.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         _running = Games.IsRunning();
+        _gameOpen = _running && GameOpenNow();
         _timer.Start();
         Localize();
         RefreshGame();

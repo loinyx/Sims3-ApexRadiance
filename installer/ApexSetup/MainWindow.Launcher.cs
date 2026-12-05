@@ -205,7 +205,9 @@ public sealed partial class MainWindow
     {
         if (_game is not { } g || _busy) return;
         // (a session still open: the game closed and its watch is waiting to see whether it restarts on its own)
-        if (_running || _session is not null || Games.IsRunning()) { await Message(T("The Sims 3 is already running"), T("Switch to the game, or close it and press Play again.")); return; }
+        if (Playing || _session is not null) { await Message(T("The Sims 3 is already running"), T("Switch to the game, or close it and press Play again.")); return; }
+        // (the game closed, but its launcher or the RTX Remix bridge is still open)
+        if (Games.IsRunning()) { await Message(T("Close The Sims 3 to continue"), T("The game, its launcher and the RTX Remix bridge have to be closed while files change.")); return; }
         if (_starting) return; // (a second press while the first is still checking Health)
         _starting = true;
         try { await StartChecked(g, save, update); }
@@ -323,6 +325,7 @@ public sealed partial class MainWindow
         KitSession(info.Started);
         _session = null;
         _running = Games.IsRunning();
+        _gameOpen = _running && GameOpenNow();
         ExperienceAfter();
         PlayPendingOptions(g);
         AppWindow.Show();
