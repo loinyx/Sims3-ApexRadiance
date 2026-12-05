@@ -226,6 +226,7 @@ public static partial class Strings
         ["Update the launcher"] = "A launcher frissítése",
         // restart host (experimental)
         ["Experimental"] = "Kísérleti",
+        ["No experimental build for this version of the game yet."] = "Ehhez a játékverzióhoz még nincs kísérleti kiadás.",
         ["Start the game once with Apex Radiance, then turn on TS3Wrap here."] = "Indítsd el egyszer a játékot az Apex Radiance-szel, majd itt kapcsold be a játék újraindítását.",
         ["Your NVIDIA card adds an extra frame between every two the game draws, so motion looks about twice as smooth. Needs an RTX 40 or 50 series card. Works best with the frame limit at 60 to 90 fps."] = "Az NVIDIA kártyád a játék minden két képkockája közé beszúr egy továbbit, így a mozgás kb. kétszer olyan simának tűnik. RTX 40-es vagy 50-es kártya kell hozzá. 60 és 90 fps közötti képkockakorláttal működik a legjobban.",
         ["While it is on, recording with the NVIDIA app freezes the game. To record, use OBS or Apex's recorder."] = "Amíg be van kapcsolva, az NVIDIA alkalmazással való felvétel lefagyasztja a játékot. Felvételhez használd az OBS-t vagy az Apex felvevőjét.",

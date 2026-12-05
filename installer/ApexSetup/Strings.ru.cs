@@ -212,6 +212,7 @@ public static partial class Strings
         ["Update the launcher"] = "Обновить лаунчер",
         // restart host (experimental)
         ["Experimental"] = "Экспериментально",
+        ["No experimental build for this version of the game yet."] = "Для этой версии игры пока нет экспериментальной сборки.",
         ["Start the game once with Apex Radiance, then turn on TS3Wrap here."] = "Запустите игру один раз с Apex Radiance, затем включите здесь перезапуск игры.",
         ["Your NVIDIA card adds an extra frame between every two the game draws, so motion looks about twice as smooth. Needs an RTX 40 or 50 series card. Works best with the frame limit at 60 to 90 fps."] = "Видеокарта NVIDIA добавляет дополнительный кадр между каждыми двумя кадрами игры, и движение выглядит примерно вдвое плавнее. Нужна карта RTX серии 40 или 50. Лучше всего работает с ограничением кадров 60–90 fps.",
         ["While it is on, recording with the NVIDIA app freezes the game. To record, use OBS or Apex's recorder."] = "Пока он включён, запись через приложение NVIDIA замораживает игру. Для записи используйте OBS или запись Apex.",

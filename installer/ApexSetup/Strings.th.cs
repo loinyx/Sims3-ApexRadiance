@@ -192,6 +192,7 @@ public static partial class Strings
         ["Update the launcher"] = "อัปเดตลอนเชอร์",
         // restart host (experimental)
         ["Experimental"] = "ทดลอง",
+        ["No experimental build for this version of the game yet."] = "ยังไม่มีรุ่นทดลองสำหรับเกมเวอร์ชันนี้",
         ["Start the game once with Apex Radiance, then turn on TS3Wrap here."] = "เปิดเกมหนึ่งครั้งพร้อม Apex Radiance แล้วจึงเปิดการเริ่มเกมใหม่ที่นี่",
         ["Your NVIDIA card adds an extra frame between every two the game draws, so motion looks about twice as smooth. Needs an RTX 40 or 50 series card. Works best with the frame limit at 60 to 90 fps."] = "การ์ด NVIDIA ของคุณจะเพิ่มเฟรมหนึ่งเฟรมระหว่างทุกสองเฟรมที่เกมวาด ทำให้การเคลื่อนไหวดูลื่นขึ้นประมาณสองเท่า ต้องใช้การ์ด RTX ซีรีส์ 40 หรือ 50 ได้ผลดีที่สุดเมื่อจำกัดเฟรมไว้ที่ 60 ถึง 90 fps",
         ["While it is on, recording with the NVIDIA app freezes the game. To record, use OBS or Apex's recorder."] = "ขณะที่เปิดอยู่ การบันทึกด้วยแอป NVIDIA จะทำให้เกมค้าง หากต้องการบันทึก ให้ใช้ OBS หรือเครื่องบันทึกของ Apex",

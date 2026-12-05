@@ -228,6 +228,7 @@ public static partial class Strings
         ["Wait for the current change to finish, then update the launcher."] = "Espere a mudança atual terminar e depois atualize o launcher.",
         // restart host (experimental)
         ["Experimental"] = "Experimental",
+        ["No experimental build for this version of the game yet."] = "Ainda não há versão experimental para esta versão do jogo.",
         ["Start the game once with Apex Radiance, then turn on TS3Wrap here."] = "Abra o jogo uma vez com o Apex Radiance e depois ligue o TS3Wrap aqui.",
         // NVIDIA Smooth Motion
         ["Your NVIDIA card adds an extra frame between every two the game draws, so motion looks about twice as smooth. Needs an RTX 40 or 50 series card. Works best with the frame limit at 60 to 90 fps."] = "Sua placa NVIDIA cria um quadro extra entre cada dois que o jogo desenha, então o movimento fica cerca de duas vezes mais fluido. Precisa de uma placa RTX série 40 ou 50. Funciona melhor com o limite de quadros entre 60 e 90 FPS.",

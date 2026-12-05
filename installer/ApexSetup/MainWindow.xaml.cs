@@ -323,6 +323,10 @@ public sealed partial class MainWindow : Window
         : Engine.PickModernization(_latest.GetValueOrDefault(Releases.Modernization), _modRecent, _game.Edition, _modExp);
 
     // the installed copy is from the other channel than the chosen one's release: installed again (its ts3native.ini too)
+    // Sims 3 Modernization's experimental builds are made for one edition at a time: none for this game's (known only once the
+    // releases were listed), so choosing it would quietly keep the stable one
+    bool NoExperimentalBuild() => _game is { } g && _modRecent is { } rec && !rec.Any(r => Releases.IsExperimental(r.Tag) && Engine.HasModernizationBuild(r, g.Edition));
+
     bool ModChannelChange() => Known(Components.Modernization) is { Length: > 0 } v && ModRelease() is { } r && Releases.IsExperimental(v) != Releases.IsExperimental(r.Tag);
 
     // The installed version: Setup's own record, else the latest release's when the file is identical to it (GitHub's SHA-256
@@ -697,9 +701,12 @@ public sealed partial class MainWindow : Window
         // Modernization's channel as a small menu in its row (the radio buttons stay the source of truth)
         FrameworkElement Channel()
         {
-            var c = new ComboBox { Width = 136, IsEnabled = ModStable.IsEnabled, SelectedIndex = ModExperimental.IsChecked == true ? 1 : 0 };
-            c.Items.Add(T("Stable")); c.Items.Add(T("Experimental"));
+            var none = NoExperimentalBuild();
+            var c = new ComboBox { Width = 136, IsEnabled = ModStable.IsEnabled };
+            c.Items.Add(T("Stable")); c.Items.Add(new ComboBoxItem { Content = T("Experimental"), IsEnabled = !none });
+            c.SelectedIndex = ModExperimental.IsChecked == true && !none ? 1 : 0;
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(c, T("Channel"));
+            if (none) ToolTipService.SetToolTip(c, T("No experimental build for this version of the game yet."));
             // (later: the rows are built again while the menu is still closing)
             c.SelectionChanged += (_, _) => { var pick = c.SelectedIndex == 1 ? ModExperimental : ModStable; Later(() => pick.IsChecked = true); };
             return c;
@@ -1748,9 +1755,14 @@ public sealed partial class MainWindow : Window
         : kind == "amd" ? T(Engine.FriendlyFrameGenError(error, true, on ?? true))
         : T("Could not change Apex's frame limit: {0}", error);
 
-    void OnModChannel(object sender, RoutedEventArgs e)
+    async void OnModChannel(object sender, RoutedEventArgs e)
     {
         _modExp = ModExperimental.IsChecked == true;
+        RefreshComponents();
+        // (the experimental builds were not listed at start, GitHub's limit say: asked again, so Apply can show)
+        if (!_modExp || _modRecent is not null) return;
+        try { _modRecent = await Releases.RecentAsync(Releases.Modernization, experimental: true); }
+        catch (Exception x) { App.Log(x); return; }
         RefreshComponents();
     }
 
@@ -1975,6 +1987,7 @@ public sealed partial class MainWindow : Window
             ? T("Fixes stutters, Sims getting stuck and crashes")
             : T("Not available for this game version. It works with Steam 1.67.2 and EA app 1.69.47.");
         ModChannel.Visibility = ModToggle.IsOn && g.ModernizationSupported ? Visibility.Visible : Visibility.Collapsed;
+        ModExperimental.IsEnabled = !NoExperimentalBuild();
 
         UpdateFooter();
     }

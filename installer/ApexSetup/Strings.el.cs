@@ -225,6 +225,7 @@ public static partial class Strings
         ["Update the launcher"] = "Ενημέρωση του launcher",
         // restart host (experimental)
         ["Experimental"] = "Πειραματικό",
+        ["No experimental build for this version of the game yet."] = "Δεν υπάρχει ακόμα πειραματική έκδοση για αυτή την έκδοση του παιχνιδιού.",
         ["Start the game once with Apex Radiance, then turn on TS3Wrap here."] = "Ξεκινήστε το παιχνίδι μία φορά με το Apex Radiance και μετά ενεργοποιήστε εδώ την επανεκκίνηση παιχνιδιού.",
         ["Your NVIDIA card adds an extra frame between every two the game draws, so motion looks about twice as smooth. Needs an RTX 40 or 50 series card. Works best with the frame limit at 60 to 90 fps."] = "Η κάρτα NVIDIA σου προσθέτει ένα επιπλέον καρέ ανάμεσα σε κάθε δύο που σχεδιάζει το παιχνίδι, οπότε η κίνηση φαίνεται περίπου δύο φορές πιο ομαλή. Χρειάζεται κάρτα RTX σειράς 40 ή 50. Λειτουργεί καλύτερα με όριο καρέ 60 έως 90 fps.",
         ["While it is on, recording with the NVIDIA app freezes the game. To record, use OBS or Apex's recorder."] = "Όσο είναι ενεργό, η εγγραφή με την εφαρμογή NVIDIA παγώνει το παιχνίδι. Για εγγραφή χρησιμοποιήστε το OBS ή την εγγραφή του Apex.",

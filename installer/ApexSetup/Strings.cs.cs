@@ -217,6 +217,7 @@ public static partial class Strings
         ["Update the launcher"] = "Aktualizovat spouštěč",
         // restart host (experimental)
         ["Experimental"] = "Experimentální",
+        ["No experimental build for this version of the game yet."] = "Pro tuto verzi hry zatím není experimentální sestavení.",
         ["Start the game once with Apex Radiance, then turn on TS3Wrap here."] = "Spusťte hru jednou s Apex Radiance a potom zde zapněte restart hry.",
         ["Your NVIDIA card adds an extra frame between every two the game draws, so motion looks about twice as smooth. Needs an RTX 40 or 50 series card. Works best with the frame limit at 60 to 90 fps."] = "Vaše karta NVIDIA přidá mezi každé dva snímky hry jeden navíc, takže pohyb vypadá asi dvakrát plynuleji. Vyžaduje kartu RTX řady 40 nebo 50. Nejlépe funguje s limitem snímků 60 až 90 fps.",
         ["While it is on, recording with the NVIDIA app freezes the game. To record, use OBS or Apex's recorder."] = "Když je zapnuté, nahrávání aplikací NVIDIA zamrazí hru. K nahrávání použijte OBS nebo nahrávač Apexu.",
