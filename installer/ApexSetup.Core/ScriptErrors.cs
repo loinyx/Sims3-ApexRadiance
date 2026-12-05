@@ -281,7 +281,7 @@ public static partial class ScriptErrors
     }
 
     // the type names of every S3SA assembly in a package; the game's own assemblies, as a core mod carries them, are left out
-    static string[] TypesIn(string package) => Read(package, r =>
+    static string[] TypesIn(string package) => Read(package, (r, _, _) =>
     {
         if (Regex.IsMatch(r.GetString(r.GetAssemblyDefinition().Name), @"^(Sims3GameplaySystems|Sims3GameplayObjects|Sims3StoreObjects|Sims3Metadata|ScriptCore|SimIFace|UI|mscorlib|System(\.Xml)?)$")) return [];
         string Full(TypeDefinitionHandle h)
@@ -294,12 +294,13 @@ public static partial class ScriptErrors
         return r.TypeDefinitions.Select(Full).Where(n => n != "<Module>").ToArray();
     }).SelectMany(t => t).ToArray();
 
-    // each S3SA assembly in a package: its name and the names of the assemblies it references
-    internal static List<(string Name, string[] Refs)> ReferencesIn(string package) => Read(package, r =>
-        (r.GetString(r.GetAssemblyDefinition().Name), r.AssemblyReferences.Select(h => r.GetString(r.GetAssemblyReference(h).Name)).ToArray()));
+    // each S3SA assembly in a package: its name, the names of the assemblies it references, its resource key and its image's hash
+    internal static List<(string Name, string[] Refs, string Key, string Hash)> ReferencesIn(string package) => Read(package, (r, key, img) =>
+        (r.GetString(r.GetAssemblyDefinition().Name), r.AssemblyReferences.Select(h => r.GetString(r.GetAssemblyReference(h).Name)).ToArray(),
+         key, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(img))));
 
-    // one result per S3SA assembly in a package (ModConflicts' reader and decryption); a damaged one is left out
-    static List<T> Read<T>(string package, Func<MetadataReader, T> read)
+    // one result per S3SA assembly in a package (ModConflicts' reader and decryption), with its resource key and image; a damaged one is left out
+    static List<T> Read<T>(string package, Func<MetadataReader, string, byte[], T> read)
     {
         var list = new List<T>();
         try
@@ -311,7 +312,7 @@ public static partial class ScriptErrors
                     var b = pkg.Read(e);
                     if ((ModConflicts.PeImage(b) ?? ModConflicts.PeImage(ModConflicts.DecryptS3sa(b))) is not { } img) continue;
                     using var pe = new PEReader(ImmutableArray.Create(img));
-                    if (pe.HasMetadata) list.Add(read(pe.GetMetadataReader()));
+                    if (pe.HasMetadata) list.Add(read(pe.GetMetadataReader(), e.Key, img));
                 }
                 catch (Exception x) when (x is BadImageFormatException or InvalidDataException or IndexOutOfRangeException or ArgumentException or InvalidOperationException or OverflowException or InvalidCastException) { }
         }

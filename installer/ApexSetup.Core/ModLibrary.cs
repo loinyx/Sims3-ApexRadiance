@@ -494,4 +494,14 @@ public static partial class ModLibrary
         // rel: relative to Mods ("Packages\NRaas\x.package")
         return rel => patterns.Any(p => p.IsMatch(rel.Replace('\\', '/')));
     }
+
+    // The highest Priority Mods\Resource.cfg loads a package with (rel as LoadedBy's; 0 when no line reaches it). Null when
+    // there is no Resource.cfg or it can't be read.
+    public static Func<string, int>? PriorityOf(string docs)
+    {
+        List<ModConflicts.Directive> dirs;
+        try { dirs = ModConflicts.ParseResourceCfg(File.ReadAllText(Path.Combine(docs, "Mods", "Resource.cfg"))); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        return rel => dirs.Where(d => d.Pattern.IsMatch(rel.Replace('\\', '/'))).Select(d => d.Priority).DefaultIfEmpty(0).Max();
+    }
 }

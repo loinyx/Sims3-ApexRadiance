@@ -251,8 +251,11 @@ static class ModHuntBreakTests
             Put(@"Packages\Sub\twice copy.package", asm);
             Put(@"Packages\broken.package", Encoding.ASCII.GetBytes("DBPF\u0002broken"));
             Put(@"Packages\zero.package", []);
+            var sameFound = ModChecks.Run(List(), game, docs).Where(f => f.Finding.Text == DuplicateAssembly.Text).ToList();
+            Put(@"Packages\Sub\twice copy.package", ModConflicts.WritePackage([(ModConflicts.TypeS3sa, 0u, 1ul, ModConflicts.S3saWrap(ModConflictsTests.Asm("TwiceMod", Guid.NewGuid(), [])))]));
             var dupFound = ModChecks.Run(List(), game, docs).Where(f => f.Finding.Text == DuplicateAssembly.Text).ToList();
-            check(dupFound is [{ Files.Count: 2 }], "duplicate assembly: two loaded copies are named under Resource.cfg lines with comments, beside empty and damaged packages");
+            check(sameFound.Count == 0 && dupFound is [{ Files.Count: 2 }],
+                "duplicate assembly: two loaded builds are named under Resource.cfg lines with comments, beside empty and damaged packages; two identical copies are not");
             File.WriteAllText(Path.Combine(mods, "Resource.cfg"), Cfg);
             Clear();
 

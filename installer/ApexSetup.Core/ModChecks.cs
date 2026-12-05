@@ -37,18 +37,18 @@ public sealed class MissingAssembly : IModCheck
     public string Name => "missing assembly";
 
     // the game's and Mono's own assemblies. shortcut: told by name; a mod assembly named like them is never flagged
-    static readonly System.Text.RegularExpressions.Regex Game = new(@"^(mscorlib|System(\..+)?|Mono\..+|ScriptCore|SimIFace|UI|Sims3.*)$",
+    internal static readonly System.Text.RegularExpressions.Regex Game = new(@"^(mscorlib|System(\..+)?|Mono\..+|ScriptCore|SimIFace|UI|Sims3.*)$",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     // (per package; read again when it changes)
-    static readonly Dictionary<string, (long Size, DateTime Time, List<(string Name, string[] Refs)> Asms)> Seen = new(StringComparer.OrdinalIgnoreCase);
+    static readonly Dictionary<string, (long Size, DateTime Time, List<(string Name, string[] Refs, string Key, string Hash)> Asms)> Seen = new(StringComparer.OrdinalIgnoreCase);
 
-    // the script assemblies of the packages that are on, each with what it references
-    internal static List<(ModFile Mod, string Name, string[] Refs)> Assemblies(IReadOnlyList<ModFile> mods)
+    // the script assemblies of the packages that are on, each with what it references, its resource key and its image's hash
+    internal static List<(ModFile Mod, string Name, string[] Refs, string Key, string Hash)> Assemblies(IReadOnlyList<ModFile> mods)
     {
-        var found = new List<(ModFile Mod, string Name, string[] Refs)>();
+        var found = new List<(ModFile Mod, string Name, string[] Refs, string Key, string Hash)>();
         foreach (var m in mods.Where(m => m.Enabled && m.Path.EndsWith(".package", StringComparison.OrdinalIgnoreCase)))
         {
-            List<(string Name, string[] Refs)> asms;
+            List<(string Name, string[] Refs, string Key, string Hash)> asms;
             try
             {
                 var fi = new FileInfo(m.Path);
@@ -57,7 +57,7 @@ public sealed class MissingAssembly : IModCheck
                     else Seen[m.Path] = (fi.Length, fi.LastWriteTimeUtc, asms = ScriptErrors.ReferencesIn(m.Path));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
-            found.AddRange(asms.Select(a => (m, a.Name, a.Refs)));
+            found.AddRange(asms.Select(a => (m, a.Name, a.Refs, a.Key, a.Hash)));
         }
         return found;
     }
@@ -74,18 +74,30 @@ public sealed class MissingAssembly : IModCheck
     }
 }
 
-// One script assembly in two packages that load: a mod installed twice (the same file or two builds of it, loose or in a
-// merge). Only one copy of an assembly name loads, and the mods built against the other build can break or crash the game.
+// One script assembly in two packages that load with different code: two builds of a mod (loose or in a merge). Only one
+// copy of an assembly name loads, and the mods built against the other build can break or crash the game.
 public sealed class DuplicateAssembly : IModCheck
 {
     public string Name => "duplicate assembly";
     public const string Text = "{0} is in more than one mod: {1}. The game loads only one of them, which can break script mods or crash the game. Keep one and turn off the others.";
 
+    // Copies of one assembly name (image hash, S3SA resource key, Resource.cfg priority): do they differ in what loads?
+    // Identical images are one copy. All under one key, the game keeps one image per key, the highest priority's: one copy
+    // strictly above the others is an override on purpose (Tiny UI Fix's patched NRaas). Else Mono keeps whichever loads first.
+    public static bool Differ(IReadOnlyCollection<(string Hash, string Key, int Priority)> copies)
+    {
+        var builds = copies.GroupBy(c => c.Hash).Select(g => g.Max(c => c.Priority)).ToList();
+        return builds.Count > 1 && (copies.Select(c => c.Key).Distinct().Count() > 1 || builds.Count(p => p == builds.Max()) > 1);
+    }
+
     public IEnumerable<ModFinding> Check(IReadOnlyList<ModFile> mods, Game game, string docs)
     {
         var loaded = ModLibrary.LoadedBy(docs);
-        foreach (var asm in MissingAssembly.Assemblies(mods).Where(a => loaded is null || loaded(Path.GetRelativePath("Mods", a.Mod.Rel))).GroupBy(a => a.Name, StringComparer.OrdinalIgnoreCase))
-            if (asm.Select(a => a.Mod).Distinct().ToList() is { Count: > 1 } twice)
+        var priority = ModLibrary.PriorityOf(docs);
+        static string Rel(ModFile m) => Path.GetRelativePath("Mods", m.Rel);
+        // (the game's own assemblies, as core mods carry them, are not a mod installed twice)
+        foreach (var asm in MissingAssembly.Assemblies(mods).Where(a => !MissingAssembly.Game.IsMatch(a.Name) && (loaded is null || loaded(Rel(a.Mod)))).GroupBy(a => a.Name, StringComparer.OrdinalIgnoreCase))
+            if (asm.Select(a => a.Mod).Distinct().ToList() is { Count: > 1 } twice && Differ(asm.Select(a => (a.Hash, a.Key, priority?.Invoke(Rel(a.Mod)) ?? 0)).ToList()))
                 yield return new(new(Severity.Warning, Text,
                     [asm.Key, string.Join(", ", twice.Select(m => m.Name))]), twice.Select(m => m.Path).ToList());
     }

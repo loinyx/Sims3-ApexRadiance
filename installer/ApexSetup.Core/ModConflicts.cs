@@ -692,7 +692,7 @@ public static partial class ModConflicts
     {
         public string Name = name, File = file, Mod = mod;
         public readonly HashSet<string> Kind = new();
-        public readonly List<(string Name, string Mvid)> Asms = new();
+        public readonly List<(string Name, string Mvid, string Hash, string Key, int Priority)> Asms = new(); // (image hash, S3SA key, Resource.cfg priority)
         public readonly List<string> Replaces = new();
         public readonly Dictionary<string, HashSet<string>> Singletons = new(); // field -> MVIDs of the assemblies that store it
         public readonly Dictionary<string, Dictionary<string, int>> Writes = new();
@@ -892,10 +892,16 @@ public static partial class ModConflicts
             }
 
         // an assembly read before is not read again: what it showed is added to this party ("\0" stands for where it is)
-        void DoAsm(Party p, byte[] img, string where)
+        void DoAsm(Party p, byte[] img, string where, string resKey, int priority)
+        {
+            var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(img));
+            var had = p.Asms.Count;
+            DoAsmRead(p, img, where, key);
+            for (var i = had; i < p.Asms.Count; i++) p.Asms[i] = p.Asms[i] with { Hash = key, Key = resKey, Priority = priority };
+        }
+        void DoAsmRead(Party p, byte[] img, string where, string key)
         {
             if (o.Scripts is not { } cache) { ReadAsm(p, img, where); return; }
-            var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(img));
             Party? seen;
             lock (cache)
             {
@@ -924,7 +930,7 @@ public static partial class ModConflicts
             Md m;
             try { m = ReadMd(img); }
             catch (Exception e) when (e is BadImageFormatException or InvalidDataException or InvalidOperationException) { p.Unknown.Add($"{where}: assembly not parsed ({e.Message})"); return; }
-            p.Asms.Add((m.Name, m.Mvid));
+            p.Asms.Add((m.Name, m.Mvid, "", "", 0));
             if (GameModules.IsMatch(m.Name)) // core mod: the game's own calls, no area scan
             {
                 if (gameMvid.GetValueOrDefault(m.Name) != m.Mvid) { p.Replaces.Add(m.Name); p.Kind.Add("core"); }
@@ -1014,7 +1020,7 @@ public static partial class ModConflicts
             foreach (var e in pkg.Entries.Where(e => e.Type == TypeS3sa))
                 try
                 {
-                    if (Image(pkg.Read(e)) is { } img) DoAsm(p, img, label);
+                    if (Image(pkg.Read(e)) is { } img) DoAsm(p, img, label, e.Key, LoadKey(dirs, rel) is { } at ? -at.Item1 : 0);
                     else p.Unknown.Add($"{label}: S3SA {e.Instance:x} without a PE image");
                 }
                 catch (Exception x) when (x is not (OutOfMemoryException or OperationCanceledException)) { p.Unknown.Add($"{label}: S3SA not read ({x.Message})"); } // (a damaged one fails in any of a dozen ways, and must not stop the check of the others)
@@ -1208,6 +1214,12 @@ public static partial class ModConflicts
                 report.Conflicts.Add(new("assembly", $"script assembly {grp.Key} twice in one package with {mv.Count} different builds: old or duplicate copies, keep one",
                     [ps[0].Name], mv.Select(x => $"MVID {x}").ToArray()) { Labels = [ps[0].File] });
             if (ps.Count < 2) continue;
+            // (identical copies, or one that overrides the others under the same key: the same code loads whichever it is)
+            if (!DuplicateAssembly.Differ(grp.Select(x => (x.a.Hash, x.a.Key, x.a.Priority)).ToList()))
+            {
+                report.Info.Add(new(string.Join(" + ", ps.Select(p => p.Name)), $"same script assembly {grp.Key} in {ps.Count} mods: identical, or one overrides the others") { Labels = ps.Select(p => p.File).ToArray() });
+                continue;
+            }
             if (mv.Count > 1) Add(new("assembly", $"script assembly {grp.Key} in {ps.Count} mods with {mv.Count} different builds: old or duplicate copies, keep one",
                 ps.Select(p => p.Name).ToArray(), mv.Select(x => $"MVID {x}").ToArray()), ps);
             else report.Info.Add(new(string.Join(" + ", ps.Select(p => p.Name)), $"duplicate copy: script assembly {grp.Key} (same build) in {ps.Count} mods") { Labels = ps.Select(p => p.File).ToArray() });
