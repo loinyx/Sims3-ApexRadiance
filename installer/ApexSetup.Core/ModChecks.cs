@@ -122,15 +122,23 @@ public sealed class TinyUiFixStale : IModCheck
         if (ModLibrary.LoadedBy(docs) is not { } loaded || ModLibrary.PriorityOf(docs) is not { } priority) yield break;
         static string Rel(ModFile m) => Path.GetRelativePath("Mods", m.Rel);
         var asms = MissingAssembly.Assemblies(mods).Where(a => loaded(Rel(a.Mod))).ToList();
-        foreach (var tiny in asms.Where(a => a.Name.Equals(Own, StringComparison.OrdinalIgnoreCase)).Select(a => a.Mod).Distinct())
+        var tinies = asms.Where(a => a.Name.Equals(Own, StringComparison.OrdinalIgnoreCase)).Select(a => a.Mod).ToHashSet();
+        foreach (var tiny in tinies)
         {
+            var top = priority(Rel(tiny));
+            // the copy the game would load without Tiny UI Fix, or none when another copy outranks the patched one (it never loads)
+            ModFile? Replaced(string name, string key, Guid mvid)
+            {
+                var others = asms.Where(o => o.Mod != tiny && o.Key == key && o.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (others.Any(o => priority(Rel(o.Mod)) > top)) return null;
+                var under = others.Where(o => !tinies.Contains(o.Mod) && priority(Rel(o.Mod)) < top).OrderByDescending(o => priority(Rel(o.Mod))).ToList();
+                return under.Count > 0 && under[0].Mvid != mvid ? under[0].Mod : null;
+            }
             var stale = asms.Where(a => a.Mod == tiny && !a.Name.Equals(Own, StringComparison.OrdinalIgnoreCase))
-                .Select(p => (p.Name, Updated: asms.Where(o => o.Mod != tiny && o.Key == p.Key && o.Name.Equals(p.Name, StringComparison.OrdinalIgnoreCase)
-                                                               && o.Mvid != p.Mvid && priority(Rel(o.Mod)) < priority(Rel(tiny))).Select(o => o.Mod).ToList()))
-                .Where(x => x.Updated.Count > 0).ToList();
+                .Select(p => (p.Name, Updated: Replaced(p.Name, p.Key, p.Mvid))).Where(x => x.Updated is not null).ToList();
             if (stale.Count > 0)
                 yield return new(new(Severity.Warning, Text, [string.Join(", ", stale.Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase))]),
-                    stale.SelectMany(x => x.Updated).Select(m => m.Path).Prepend(tiny.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+                    stale.Select(x => x.Updated!.Path).Prepend(tiny.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
         }
     }
 }

@@ -205,6 +205,16 @@ static class HealthTests
             "mod checks: Tiny UI Fix made for an older build of a mod it overrides is named with both files; for the same build it is not");
         var other = Pkg(Path.Combine(tinyDir, "override.package"), ("NRaasMC", 5, Guid.NewGuid(), true));
         check(!new TinyUiFixStale().Check([other, updated], null!, docs).Any(), "mod checks: another mod's override with another MVID is no stale Tiny UI Fix");
+        // only the copy the game would load without Tiny UI Fix counts: not an old loose copy below it, nor an older Tiny UI Fix package
+        File.WriteAllText(cfgPath, "Priority 300\nPackedFile Packages/Old/*.package\nPriority 500\nPackedFile Packages/*.package\nPriority 1200\nPackedFile Packages/TinyUIFix/*.package\n");
+        var oldDir = Path.Combine(docs, @"Mods\Packages\Old");
+        Directory.CreateDirectory(oldDir);
+        var oldLoose = Pkg(Path.Combine(oldDir, "NRaasOld.package"), ("NRaasMC", 5, Guid.NewGuid(), false));
+        var oldTiny = Pkg(Path.Combine(oldDir, "tiny-ui-fix old.package"), ("TinyUIFixForTS3", 1, Guid.NewGuid(), false), ("NRaasMC", 5, Guid.NewGuid(), true));
+        var current = Pkg(updated.Path, ("NRaasMC", 5, patchedMvid, false));
+        check(!new TinyUiFixStale().Check([tiny, current, oldLoose, oldTiny], null!, docs).Any(),
+            "mod checks: an old loose copy below the mod Tiny UI Fix matches, or an older Tiny UI Fix package, is no stale Tiny UI Fix");
+        Directory.Delete(oldDir, true);
         Directory.Delete(tinyDir, true);
         File.Delete(updated.Path);
         File.Delete(cfgPath);
