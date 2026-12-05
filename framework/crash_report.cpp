@@ -281,8 +281,9 @@ void WriteScriptStack(Out& o) {
     __try {
         const DWORD idx = *reinterpret_cast<const DWORD*>(tlsIndexAt);
         const BYTE* ctx = nullptr;
-        if (idx < 64) ctx = reinterpret_cast<const BYTE*>(__readfsdword(0xE10 + idx * 4));
-        else if (idx < 1088) {
+        // 0 until the interpreter starts (TlsAlloc not run yet): slot 0 belongs to someone else
+        if (idx && idx < 64) ctx = reinterpret_cast<const BYTE*>(__readfsdword(0xE10 + idx * 4));
+        else if (idx >= 64 && idx < 1088) {
             const auto* ext = reinterpret_cast<const DWORD*>(__readfsdword(0xF94));
             ctx = ext ? reinterpret_cast<const BYTE*>(ext[idx - 64]) : nullptr;
         }
