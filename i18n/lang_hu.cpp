@@ -180,6 +180,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Minden effekt kapcsolója az oldala címe mellett van, és az oldal kikapcsolva is olvasható marad"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Ami az Apexen kívül figyelmet igényel, az Áttekintésben látszik egy megjelenő és eltűnő oldal helyett"},
     {"Shaders is out of beta", "A Shaderek már nem béták"},
+    {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher: az egyesítéssel való ütközések megnevezik a benne lévő modokat"},
+    {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19: egy egyesített csomaggal való ütközés megnevezi a benne lévő érintett modokat"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: egy másikban már benne lévő mod a kikapcsolandóként jelenik meg"},
     {"Apex Launcher 2.5.18: a small mod whole inside a bigger one is the only copy offered to turn off", "Apex Launcher 2.5.18: egy nagyobban teljesen benne lévő kis mod az egyetlen másolat, amit kikapcsolásra ajánl"},
     {"Lot ground: night light carries on past the lot border with shader mods", "Telek talaja: az éjszakai fény a shader modokkal is túlér a telek szélén"},

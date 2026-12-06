@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "每个效果的开关都在页面标题旁，关闭时页面仍可阅读"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Apex 之外需要留意的事项显示在概览中，不再是时有时无的页面"},
     {"Shaders is out of beta", "着色器已结束测试版"},
+    {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher：与合并包的冲突会列出其中的模组"},
+    {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19：与合并包的冲突会列出其中相关的模组"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher：已包含在另一个模组里的模组会被标为应关闭的那个"},
     {"Apex Launcher 2.5.18: a small mod whole inside a bigger one is the only copy offered to turn off", "Apex Launcher 2.5.18：完整包含在更大模组里的小模组是唯一提供关闭的副本"},
     {"Lot ground: night light carries on past the lot border with shader mods", "地块地面：即使有着色器模组，夜间灯光也能越过地块边界"},

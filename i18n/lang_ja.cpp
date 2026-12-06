@@ -180,6 +180,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "各効果のスイッチはページのタイトル横にあり、オフでもページを読めます"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Apex の外で確認が必要なものは、出たり消えたりするページではなく概要に表示されます"},
     {"Shaders is out of beta", "シェーダーはベータ版を卒業しました"},
+    {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher：結合との競合で中の Mod 名を表示"},
+    {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19：結合パッケージとの競合で、関係する中の Mod 名を表示します"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher：別の Mod にすでに含まれている Mod が、オフにすべきものとして示されます"},
     {"Apex Launcher 2.5.18: a small mod whole inside a bigger one is the only copy offered to turn off", "Apex Launcher 2.5.18：大きな Mod に丸ごと含まれる小さな Mod だけがオフにする候補として表示されます"},
     {"Lot ground: night light carries on past the lot border with shader mods", "区画の地面: シェーダーMODがあっても夜の光が区画の境界を越えて届きます"},
