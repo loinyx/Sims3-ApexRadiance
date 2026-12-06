@@ -2417,6 +2417,13 @@ public static partial class Strings
         ["What the report server keeps"] = "Mit tárol a hibajelentő szerver",
         ["{0} h"] = "{0} óra",
         // test kits (Your reports)
+        ["This test fix changes nothing in this game."] = "Ez a tesztjavítás semmit sem változtat ebben a játékban.",
+        ["Did the test fix work?"] = "Működött a tesztjavítás?",
+        ["You played with the test fix for your report #{0}: {1}. Is the problem gone?"] = "Játszottál a #{0} jelentésedhez készült tesztjavítással: {1}. Megszűnt a hiba?",
+        ["What still happens, and when?"] = "Mi történik még, és mikor?",
+        ["Tell the developers what still goes wrong with the test fix in."] = "Írd meg a fejlesztőknek, mi romlik el még a tesztjavítással.",
+        ["Send"] = "Küldés",
+        ["Skip"] = "Kihagyás",
         ["This test fix has expired."] = "Ez a tesztjavítás lejárt.",
         ["This test fix is for another version of The Sims 3."] = "Ez a tesztjavítás a The Sims 3 egy másik verziójához készült.",
         ["This test fix needs Apex Radiance {0}."] = "Ehhez a tesztjavításhoz Apex Radiance {0} kell.",

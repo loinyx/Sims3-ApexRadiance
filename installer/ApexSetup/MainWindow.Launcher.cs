@@ -231,6 +231,7 @@ public sealed partial class MainWindow
 
     async Task StartChecked(Game g, string? save, bool update)
     {
+        await KitAskFirst(g);
         if (update && WelcomeUpdates() is { Count: > 0 } pending && await UpdatesFirst(pending) is var go && go != true)
         {
             if (go is null) return; // (Cancel)

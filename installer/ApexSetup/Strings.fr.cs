@@ -2415,6 +2415,13 @@ public static partial class Strings
         ["What the report server keeps"] = "Ce que garde le serveur de rapports",
         ["{0} h"] = "{0} h",
         // test kits (Your reports)
+        ["This test fix changes nothing in this game."] = "Ce correctif de test ne change rien dans ce jeu.",
+        ["Did the test fix work?"] = "La correction de test a-t-elle marché ?",
+        ["You played with the test fix for your report #{0}: {1}. Is the problem gone?"] = "Vous avez joué avec la correction de test de votre rapport n° {0} : {1}. Le problème a-t-il disparu ?",
+        ["What still happens, and when?"] = "Que se passe-t-il encore, et quand ?",
+        ["Tell the developers what still goes wrong with the test fix in."] = "Dites aux développeurs ce qui ne va toujours pas avec la correction de test.",
+        ["Send"] = "Envoyer",
+        ["Skip"] = "Passer",
         ["This test fix has expired."] = "Ce correctif de test a expiré.",
         ["This test fix is for another version of The Sims 3."] = "Ce correctif de test est pour une autre version des Sims 3.",
         ["This test fix needs Apex Radiance {0}."] = "Ce correctif de test nécessite Apex Radiance {0}.",

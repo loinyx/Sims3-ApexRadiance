@@ -2405,6 +2405,13 @@ public static partial class Strings
         ["What the report server keeps"] = "Mitä raporttipalvelin säilyttää",
         ["{0} h"] = "{0} t",
         // test kits (Your reports)
+        ["This test fix changes nothing in this game."] = "Tämä testikorjaus ei muuta mitään tässä pelissä.",
+        ["Did the test fix work?"] = "Toimiko testikorjaus?",
+        ["You played with the test fix for your report #{0}: {1}. Is the problem gone?"] = "Pelasit testikorjauksella raporttiisi #{0}: {1}. Katosiko ongelma?",
+        ["What still happens, and when?"] = "Mitä tapahtuu yhä, ja milloin?",
+        ["Tell the developers what still goes wrong with the test fix in."] = "Kerro kehittäjille, mikä menee yhä vikaan testikorjauksen kanssa.",
+        ["Send"] = "Lähetä",
+        ["Skip"] = "Ohita",
         ["This test fix has expired."] = "Tämä testikorjaus on vanhentunut.",
         ["This test fix is for another version of The Sims 3."] = "Tämä testikorjaus on The Sims 3:n toiselle versiolle.",
         ["This test fix needs Apex Radiance {0}."] = "Tämä testikorjaus tarvitsee Apex Radiancen {0}.",

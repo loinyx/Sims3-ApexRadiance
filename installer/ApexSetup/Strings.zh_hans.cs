@@ -2402,6 +2402,13 @@ public static partial class Strings
         ["What the report server keeps"] = "报告服务器保存的内容",
         ["{0} h"] = "{0} 小时",
         // test kits (Your reports)
+        ["This test fix changes nothing in this game."] = "此测试修复不会更改此游戏中的任何内容。",
+        ["Did the test fix work?"] = "测试修复有效吗？",
+        ["You played with the test fix for your report #{0}: {1}. Is the problem gone?"] = "你已用报告 #{0} 的测试修复玩过：{1}。问题解决了吗？",
+        ["What still happens, and when?"] = "还会发生什么，在什么时候？",
+        ["Tell the developers what still goes wrong with the test fix in."] = "告诉开发者装上测试修复后还有什么问题。",
+        ["Send"] = "发送",
+        ["Skip"] = "跳过",
         ["This test fix has expired."] = "此测试修复已过期。",
         ["This test fix is for another version of The Sims 3."] = "此测试修复适用于另一个版本的模拟人生 3。",
         ["This test fix needs Apex Radiance {0}."] = "此测试修复需要 Apex Radiance {0}。",
