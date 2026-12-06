@@ -11,6 +11,7 @@
 #include "map_view.h"
 #include "apex_log.h"
 #include <Windows.h>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <format>
@@ -61,6 +62,25 @@ bool LooksLikeGetter(const uint8_t* f) {
     return false;
 }
 
+// The getter in .text: a function start (E8 after int3 padding) that LooksLikeGetter accepts; 0 unless exactly one
+uintptr_t FindGetter(const Section& text) {
+    static const uint8_t kCast[] = {0x68, 0x89, 0xDD, 0x0F, 0x11};
+    uintptr_t hit = 0;
+    for (uintptr_t p = text.begin + 0x50; p + 0x60 <= text.end; p++) {
+        if (std::memcmp(reinterpret_cast<const void*>(p), kCast, sizeof kCast) != 0) continue;
+        for (uintptr_t f = p; f > p - 0x50; f--) {
+            const auto* b = reinterpret_cast<const uint8_t*>(f);
+            if (b[0] != 0xE8 || b[-1] != 0xCC) continue;
+            if (LooksLikeGetter(b)) {
+                if (hit && hit != f) return 0;
+                hit = f;
+            }
+            break;
+        }
+    }
+    return hit;
+}
+
 void Resolve() {
     HMODULE exe = GetModuleHandleW(nullptr);
     Section text, rdata;
@@ -84,10 +104,17 @@ void Resolve() {
         LOG_WARNING("[MapView] Script binding table entry not found");
         return;
     }
-    const uintptr_t fn = *reinterpret_cast<const uint32_t*>(entry - 4);
+    uintptr_t fn = *reinterpret_cast<const uint32_t*>(entry - 4);
     if (fn < text.begin || fn + 0x60 > text.end || !LooksLikeGetter(reinterpret_cast<const uint8_t*>(fn))) {
-        LOG_WARNING(std::format("[MapView] Unexpected function at {:#010x}, map view detection off", fn));
-        return;
+        // another mod replaced the binding with its own stub ("push id; jmp", seen with Sims3SettingsSetter): the game's
+        // getter is still in .text, the only function there that pushes the camera cast id and ends in the byte read
+        const uintptr_t found = FindGetter(text);
+        if (!found) {
+            LOG_WARNING(std::format("[MapView] Unexpected function at {:#010x} and no getter in the game's code, map view detection off", fn));
+            return;
+        }
+        LOG_INFO(std::format("[MapView] The binding points at {:#010x} (another mod's stub); using the game's getter", fn));
+        fn = found;
     }
     g_fn = reinterpret_cast<IsMapViewFn>(fn);
     LOG_INFO(std::format("[MapView] Camera_IsMapViewModeEnabled at {:#010x}", fn));
@@ -119,6 +146,8 @@ bool IsOpen() {
         g_fn = nullptr;
         return false;
     }
+    static std::atomic<int> s_last{-1}; // (a line when it changes: whether the map view is seen at all)
+    if (s_last.exchange(open ? 1 : 0, std::memory_order_relaxed) != (open ? 1 : 0)) LOG_INFO(open ? "[MapView] Map view opened" : "[MapView] Map view closed");
     return open;
 }
 
