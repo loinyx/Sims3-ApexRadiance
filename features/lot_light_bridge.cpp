@@ -268,6 +268,12 @@ float4 c4 : register(c4);
 float4 c5 : register(c5);
 float4 c6 : register(c6);
 #endif
+#ifdef TERM
+float4 c7 : register(c7);
+float4 c8 : register(c8);
+float4 cTermUv : register(c36);
+sampler2D sTerm : register(s15);
+#endif
 float4 cLotX : register(c28);
 float4 cLotZ : register(c29);
 float4 cEdge : register(c30);
@@ -323,6 +329,11 @@ float4 main(PSIn i) : COLOR0 {
     float shade2 = maskTex.a * maskTex.a;
     float3 lamps = lerp(terrain, max(own, terrain * saturate((1 - a) * 255)), w) * maskTex.a + ex * w + (k - 1) * own * w * shade2 * shade2;
     float3 col = sun * c0.rgb + lamps;
+#ifdef TERM
+    // kLotLightTermPs's own term on the game's terrain uv (c36 undoes the atlas mapping), faded to 0 over the soft edge
+    // band like the lot map, so it leaves no step at the lot border
+    col += tex2D(sTerm, (i.terrainUv.xy * cTermUv.xy + cTermUv.zw) * c7.xy + c7.zw).rgb * c8.x * w;
+#endif
     col = texCUBE(sSky, i.normal).rgb * c4.x + col;
 #ifdef WET
     col *= 1 + c5.x * (c6.x - 1); // the rain variant's wet darkening (kLotLightRainPs), with the game's c5.x / c6.x
@@ -386,6 +397,18 @@ const ShaderCache::Id kReplacementWetPsId = [] { // the same pass for the game's
     d.source = kReplacementHlsl;
     d.sourceName = "lot_light_bridge";
     d.macros = {{"WET", "1"}};
+    d.priority = 1;
+    return ShaderCache::Add(std::move(d));
+}();
+const ShaderCache::Id kReplacementTermPsId = [] { // the same pass for kLotLightTermPs (a replaced lot light pass with one more term)
+    ShaderCache::Desc d;
+    d.tag = "NightLighting lot light pass (replaced by another mod)";
+    d.source = kReplacementHlsl;
+    d.sourceName = "lot_light_bridge";
+    d.entry = "main";
+    d.target = "ps_3_0";
+    d.flags = 0;
+    d.macros = {{"TERM", "1"}};
     d.priority = 1;
     return ShaderCache::Add(std::move(d));
 }();
@@ -468,6 +491,8 @@ std::atomic<int> g_chunkStraySkipped{0};
 IDirect3DPixelShader9* g_replacementPs = nullptr;
 IDirect3DPixelShader9* g_replacementWetPs = nullptr;            // kReplacementWetPsId, for the rain lot light pass
 std::unordered_set<IDirect3DPixelShader9*> g_wetLotPs;          // game shaders classified LotLight that are kLotLightRainPs
+IDirect3DPixelShader9* g_replacementTermPs = nullptr;           // kReplacementTermPsId, for kLotLightTermPs
+std::unordered_set<IDirect3DPixelShader9*> g_termLotPs;         // shaders classified LotLight that are kLotLightTermPs
 IDirect3DPixelShader9* g_objectPs = nullptr;
 bool g_objectCompileTried = false;
 std::atomic<bool> g_objectFix{false};
@@ -551,6 +576,7 @@ struct TerrainConst {
 std::atomic<int> g_objectDrawn{0};
 bool g_compileTried = false;
 bool g_wetCompileTried = false;
+bool g_termCompileTried = false;
 std::string g_status = "Off";
 
 struct ChunkTex {
@@ -3562,6 +3588,12 @@ PsClass Classify(IDirect3DPixelShader9* ps) {
                 static bool logged = false;
                 if (!logged) { logged = true; LOG_INFO("[LotLightBridge] Rain: wet lot light pass seen (replaced with its wet darkening kept)"); }
             }
+            else if (IsShader(kLotLightTermPs, code.data(), size)) {
+                c = PsClass::LotLight;
+                g_termLotPs.insert(ps); // drawn with the TERM replacement
+                static bool logged = false;
+                if (!logged) { logged = true; LOG_INFO("[LotLightBridge] Lot light pass replaced by another mod seen (its extra s15 term kept)"); }
+            }
             else if (IsShader(kWorldMultiLightPs, code.data(), size) || IsShader(kWorldMultiLightRainPs, code.data(), size)) {
                 c = PsClass::WorldMultiLight; // the rain variant reads the lamp map and c3.x the same way; its wet tail uses only c5/c6
                 g_worldSamplers[ps] = 1u << 2; // only s2 is the lamp map; s1 is the normal map
@@ -5054,6 +5086,13 @@ void EnsureWetReplacement(IDirect3DDevice9* dev) {
     g_wetCompileTried = true;
     const std::string err = CompilePs(dev, kReplacementWetPsId, &g_replacementWetPs);
     if (!err.empty()) LOG_WARNING("[LotLightBridge] Rain lot light pass: " + err + " (left as the game draws it)");
+}
+
+void EnsureTermReplacement(IDirect3DDevice9* dev) {
+    if (g_replacementTermPs || g_termCompileTried) return;
+    g_termCompileTried = true;
+    const std::string err = CompilePs(dev, kReplacementTermPsId, &g_replacementTermPs);
+    if (!err.empty()) LOG_WARNING("[LotLightBridge] Lot light pass replaced by another mod: " + err + " (left as that mod draws it)");
 }
 
 void EnsureObjectReplacement(IDirect3DDevice9* dev) {
@@ -9882,8 +9921,10 @@ template <typename DrawFn> D3D9Hooks::HookAction OnDrawInnerCore(IDirect3DDevice
     EnsureReplacement(dev);
     if (!g_replacementPs) return D3D9Hooks::HookAction::Continue;
     const bool wet = g_wetLotPs.count(g_curPs) != 0;
+    const bool term = !wet && g_termLotPs.count(g_curPs) != 0;
     if (wet) EnsureWetReplacement(dev);
-    IDirect3DPixelShader9* const replacement = wet ? g_replacementWetPs : g_replacementPs;
+    if (term) EnsureTermReplacement(dev);
+    IDirect3DPixelShader9* const replacement = wet ? g_replacementWetPs : term ? g_replacementTermPs : g_replacementPs;
     if (!replacement) return D3D9Hooks::HookAction::Continue;
     float v[8];
     if (FAILED(dev->GetVertexShaderConstantF(14, v, 2)) || !Near(v[0], 1.0f / 256.0f) || !Near(v[1], 1.0f / 256.0f)) return D3D9Hooks::HookAction::Continue;
@@ -9966,6 +10007,19 @@ template <typename DrawFn> D3D9Hooks::HookAction OnDrawInnerCore(IDirect3DDevice
         const bool scaleSaved = SUCCEEDED(dev->GetPixelShaderConstantF(35, savedScale, 1));
         SetPsConst(dev, 35, scaleOn, 1);
         if (LightProbe::Capturing()) g_objDrawInfo += scale ? " | outdoor scale: on" : " | outdoor scale: off (no relit copy)";
+        // TERM: c36 maps the TEXCOORD1 the draw gets (atlas uv when c14 is rewritten) back to the game's chunk uv
+        float savedTermUv[4] = {};
+        const bool termUvSaved = term && SUCCEEDED(dev->GetPixelShaderConstantF(36, savedTermUv, 1));
+        if (termUvSaved) {
+            float termUv[4] = {1.0f, 1.0f, 0.0f, 0.0f};
+            if (atlas && atlasMap[0] != 0.0f && atlasMap[1] != 0.0f) {
+                termUv[0] = v[0] / atlasMap[0];
+                termUv[1] = v[1] / atlasMap[1];
+                termUv[2] = v[2] - atlasMap[2] * termUv[0];
+                termUv[3] = v[3] - atlasMap[3] * termUv[1];
+            }
+            SetPsConst(dev, 36, termUv, 1);
+        }
         SetPs(dev, replacement);
         if (atlas) SetVsConst(dev, 14, atlasMap, 1);
         SetPsConst(dev, 28, edge, 3);
@@ -9978,6 +10032,7 @@ template <typename DrawFn> D3D9Hooks::HookAction OnDrawInnerCore(IDirect3DDevice
         SetPsConst(dev, 28, savedEdge, 4);
         if (maskSaved) SetPsConst(dev, 32, savedMask, 3);
         if (scaleSaved) SetPsConst(dev, 35, savedScale, 1);
+        if (termUvSaved) SetPsConst(dev, 36, savedTermUv, 1);
     }
     g_objDrawInfo.clear();
     SetPs(dev, original);
@@ -12666,6 +12721,12 @@ void Shutdown(bool keepChunkMaps) {
     }
     g_wetCompileTried = false;
     g_wetLotPs.clear();
+    if (g_replacementTermPs) {
+        g_replacementTermPs->Release();
+        g_replacementTermPs = nullptr;
+    }
+    g_termCompileTried = false;
+    g_termLotPs.clear();
     g_classCache.clear();
     g_psFacts.clear();
     g_psFactsFront.Clear();
@@ -12756,7 +12817,7 @@ void MeasureMemoryImpl() {
     }
     Set(sPatched, patched, patchedItems);
     Set(sShaderFacts,
-        Hash(g_classCache) + Hash(g_basisPs) + Hash(g_psFacts) + Hash(g_roomMapPs) + Hash(g_worldSamplers) + Hash(g_worldMapSampler) + Hash(g_wetLotPs) + Hash(g_vsInfo) + Hash(g_roomUvVs) +
+        Hash(g_classCache) + Hash(g_basisPs) + Hash(g_psFacts) + Hash(g_roomMapPs) + Hash(g_worldSamplers) + Hash(g_worldMapSampler) + Hash(g_wetLotPs) + Hash(g_termLotPs) + Hash(g_vsInfo) + Hash(g_roomUvVs) +
             Hash(g_terrainLampConst) + Hash(g_rigPsInfo) + Hash(g_solidPs) + Hash(g_psIs3) + Hash(g_wallConst) + Hash(g_cinemaMarqueeDayPs) + Hash(g_cinemaMarqueePanelDayPs) + Vec(g_pinned),
         g_classCache.size() + g_psFacts.size() + g_vsInfo.size());
     Set(sLotMasks, Hash(g_lotMasks, [](const auto& kv) {
