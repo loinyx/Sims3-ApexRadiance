@@ -1,5 +1,5 @@
 // Floor draw guard (features/floor_draw_guard.cpp) offline checks, x86 only:
-//   1. PieceIsLive finds a piece in a floor's piece map (the game's layout) and refuses one that is not there;
+//   1. PieceIsLive finds a piece in either of a floor's piece maps (the game's layout) and refuses one that is not there;
 //   2. Rebuilt runs the game's function, then points every draw-list slot up to its capacity at the empty piece;
 //   3. Pass, called as the game calls the callback (cdecl, one argument), draws live pieces only, stack balanced;
 //   4. --exe <TS3W.exe>: every pattern matches once, the call site calls the free function and the draw pushes the
@@ -44,12 +44,15 @@ struct Node {
     uint8_t pad1[4] = {};
     Node* next = nullptr;
 };
-// The level floor object: piece map at +0x27C / +0x280, draw list vector at +0x2E0 / +0x2E4 / +0x2E8
+// The level floor object: piece maps at +0x27C / +0x280 and +0x29C / +0x2A0, draw list vector at +0x2E0 / +0x2E4 / +0x2E8
 struct Floor {
     uint8_t pad0[0x27C] = {};
     Node** buckets = nullptr;
     uint32_t bucketCount = 0;
-    uint8_t pad1[0x2E0 - 0x284] = {};
+    uint8_t pad1[0x29C - 0x284] = {};
+    Node** buckets2 = nullptr;
+    uint32_t bucketCount2 = 0;
+    uint8_t pad2[0x2E0 - 0x2A4] = {};
     const uint8_t** listBegin = nullptr;
     const uint8_t** listEnd = nullptr;
     const uint8_t** listCap = nullptr;
@@ -102,6 +105,7 @@ static void CheckExe(const char* path) {
 int main(int argc, char** argv) {
     using namespace FloorDrawGuard;
     static_assert(offsetof(Floor, buckets) == 0x27C && offsetof(Floor, bucketCount) == 0x280);
+    static_assert(offsetof(Floor, buckets2) == 0x29C && offsetof(Floor, bucketCount2) == 0x2A0);
     static_assert(offsetof(Floor, listBegin) == 0x2E0 && offsetof(Floor, listCap) == 0x2E8);
     static_assert(offsetof(Node, value) == 8 && offsetof(Node, next) == 0x10);
 
@@ -114,6 +118,13 @@ int main(int argc, char** argv) {
     const auto* f = reinterpret_cast<const uint8_t*>(&floor);
     Expect(PieceIsLive(f, pieceA) && PieceIsLive(f, pieceB), "pieces in the map are live");
     Expect(!PieceIsLive(f, freed), "a piece not in the map is not live");
+    uint8_t pieceC[0x80] = {};
+    Node nc;
+    nc.value = pieceC;
+    Node* buckets2[3] = {&nc, nullptr, &nc};
+    Expect(!PieceIsLive(f, pieceC), "a piece of the second map is not found while that map is empty");
+    floor.buckets2 = buckets2, floor.bucketCount2 = 2;
+    Expect(PieceIsLive(f, pieceC), "a piece of the second map (+0x29C) is live");
     Expect(PieceIsLive(f, g_emptyPiece), "the empty piece passes (the draw skips it)");
     Floor empty;
     Expect(!PieceIsLive(reinterpret_cast<const uint8_t*>(&empty), pieceA), "a floor without a map has no live piece");

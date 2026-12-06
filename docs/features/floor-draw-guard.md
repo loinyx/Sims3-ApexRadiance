@@ -8,7 +8,7 @@ and a floor piece is drawn only while its floor still owns it. Floors the game h
 
 | | |
 |---|---|
-| Availability | Coming in 4.3.9 |
+| Availability | Released in 4.3.9 |
 | Default | Always on; no menu row |
 | Menu | None |
 | Configuration | None |
@@ -16,16 +16,16 @@ and a floor piece is drawn only while its floor still owns it. Floors the game h
 
 ## The problem
 
-A level floor object (vtable `0x01062680`, Steam 1.67.2) keeps its pieces in a hash map (`+0x27C` buckets, `+0x280`
-bucket count; node `+8` value, `+0x10` next) and a draw list of pointers to them (vector `+0x2E0` / `+0x2E4` /
-`+0x2E8`). A piece is a 0x80-byte record (constructor `0x00A88020`): `+0x68` stride, `+0x6C` vertex declaration,
+A level floor object (vtable `0x01062680`, Steam 1.67.2) keeps its pieces in two hash maps (`+0x27C` buckets / `+0x280`
+bucket count, and `+0x29C` / `+0x2A0`; node `+8` value, `+0x10` next) and a draw list of pointers to them (vector
+`+0x2E0` / `+0x2E4` / `+0x2E8`), made from both maps by `0x00A8A490`. A piece is a 0x80-byte record (constructor `0x00A88020`): `+0x68` stride, `+0x6C` vertex declaration,
 `+0x70` vertex buffer, `+0x78` triangle count.
 
 - The floor's draw (vtable slot 6, `0x00A851F0`) takes `list[index]`, skips it when `+0x78` is 0, and hands it to the
   pass callback `0x00A84D00`, which calls `0x0060EFB0` (`SetVertexDeclaration` with `[+0x6C]+0x14`), sets the stream
   and draws.
 - `0x00A89CB0` (its only call is `0x00A9EE66`, in the lot's floor rebuild `0x00A9ECD0`) releases every piece's vertex
-  buffer, deletes every piece and makes new ones. It does not touch the draw list.
+  buffer, deletes every piece of the first map and makes new ones. It does not touch the draw list.
 - Only vtable slot 18 (`0x00A8AAF0` -> `0x00A8A490`) remakes the list; the floor update `0x00A8A820` does not.
 
 A draw in that window reads freed memory. Two crash reports show it: an access violation at `TS3W.exe+0x20EFB8`
@@ -42,7 +42,7 @@ after `0x0060EFDC` (a garbage declaration). Both on the main thread, with no scr
    the draw list, up to its capacity, at an empty piece in Apex (triangle count 0). The draw skips it, as it skips a
    new piece before its geometry is built, until slot 18 remakes the list.
 3. **Guard.** The four `push 0x00A84D00` in the draw push Apex's callback, which calls the game's callback only when
-   the piece is in its floor's piece map; any other piece is not drawn, and the first eight are logged.
+   the piece is in one of its floor's two piece maps; any other piece is not drawn, and the first eight are logged.
 
 ## Settings
 
@@ -58,16 +58,18 @@ None.
 ## Limitations
 
 - A piece freed by a path other than `0x00A89CB0` is caught by the guard only (not drawn, logged).
-- The guard walks the floor's piece map for every pass of a floor draw (a few dozen pieces per floor).
+- The guard walks the floor's piece maps for every pass of a floor draw (a few dozen pieces per floor).
 - EA app 1.69: patterns not checked yet; a build where one is not found once keeps the fix off and logs it.
 
 ## Technical reference
 
 - Log: `[FloorDrawGuard] On: ...`; `[FloorDrawGuard] Floor 0x... remade its pieces: N draw slots draw nothing ...`
-  (first four); `[FloorDrawGuard] Floor 0x...: piece 0x... is not in its piece map, not drawn` (first eight).
+  (first four); `[FloorDrawGuard] Floor 0x...: piece 0x... is in neither of its piece maps, not drawn` (first eight).
 - Installed in `InitBody` after the bone index guard (`apex_main.cpp`), with `MemPatch::WriteCodeBatchSuspended`.
 
 ## Rejected approaches
+
+- Checking the first piece map only: the second map's pieces (drawn in Build mode) were refused in game.
 
 - Remaking the list (`0x00A8A490`) right after the rebuild: the new pieces have no geometry yet, so it draws the same
   nothing and depends on more of the game's state.

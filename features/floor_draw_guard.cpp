@@ -24,7 +24,9 @@ constexpr const char* kDrawPattern = "83 EC 0C 56 8B F1 8B 86 E0 02 00 00 8B 4C 
 constexpr size_t kDrawLen = 0x1A0; // the draw ends at 0x00A85389
 constexpr int kPushes = 4;         // push 0x00A84D00 at 0x00A85244, 0x00A852E3, 0x00A85324, 0x00A8536F
 
-constexpr uint32_t kBuckets = 0x27C, kBucketCount = 0x280, kListBegin = 0x2E0, kListCap = 0x2E8;
+// The draw list is made (0x00A8A490) from two piece maps: +0x27C / +0x280 and +0x29C / +0x2A0 (buckets, bucket count)
+constexpr uint32_t kMaps[2][2] = {{0x27C, 0x280}, {0x29C, 0x2A0}};
+constexpr uint32_t kListBegin = 0x2E0, kListCap = 0x2E8;
 constexpr uint32_t kNodeValue = 8, kNodeNext = 0x10;
 constexpr uint32_t kMaxBuckets = 1u << 16, kMaxNodes = 1u << 16;
 constexpr unsigned kLoggedRebuilds = 4, kLoggedSkips = 8;
@@ -45,11 +47,10 @@ alignas(16) const uint8_t g_emptyPiece[0x80] = {};
 std::atomic<unsigned> g_rebuilds{0}, g_skips{0};
 
 // No C++ object in this function: SEH only
-bool PieceIsLive(const uint8_t* floor, const uint8_t* piece) {
-    if (piece == g_emptyPiece) return true;
+bool InMap(const uint8_t* floor, uint32_t bucketsOff, uint32_t countOff, const uint8_t* piece) {
     __try {
-        const auto* const* buckets = *reinterpret_cast<const uint8_t* const* const*>(floor + kBuckets);
-        const uint32_t n = *reinterpret_cast<const uint32_t*>(floor + kBucketCount);
+        const auto* const* buckets = *reinterpret_cast<const uint8_t* const* const*>(floor + bucketsOff);
+        const uint32_t n = *reinterpret_cast<const uint32_t*>(floor + countOff);
         if (!buckets || n > kMaxBuckets) return false;
         uint32_t nodes = 0;
         for (uint32_t i = 0; i < n; i++)
@@ -61,6 +62,13 @@ bool PieceIsLive(const uint8_t* floor, const uint8_t* piece) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
+}
+
+bool PieceIsLive(const uint8_t* floor, const uint8_t* piece) {
+    if (piece == g_emptyPiece) return true;
+    for (const auto& m : kMaps)
+        if (InMap(floor, m[0], m[1], piece)) return true;
+    return false;
 }
 
 // In place of the call at 0x00A9EE66 (thiscall, no argument): __fastcall takes ecx the same way
@@ -85,7 +93,7 @@ void __cdecl Pass(PassCtx* ctx) {
     }
     const unsigned k = g_skips.fetch_add(1, std::memory_order_relaxed) + 1;
     if (k <= kLoggedSkips)
-        LOG_WARNING(std::format("[FloorDrawGuard] Floor {:#010x}: piece {:#010x} is not in its piece map, not drawn{}",
+        LOG_WARNING(std::format("[FloorDrawGuard] Floor {:#010x}: piece {:#010x} is in neither of its piece maps, not drawn{}",
                                 reinterpret_cast<uintptr_t>(ctx->floor), reinterpret_cast<uintptr_t>(ctx->piece),
                                 k == kLoggedSkips ? "; further ones are not logged" : ""));
 }
