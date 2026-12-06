@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "L'interruttore di ogni effetto è accanto al titolo della sua pagina, e la pagina resta leggibile quando è spento"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Ciò che richiede attenzione fuori da Apex compare nella Panoramica, invece che in una pagina che va e viene"},
     {"Shaders is out of beta", "Shaders non è più in beta"},
+    {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: una mod già contenuta in un'altra è indicata come quella da disattivare"},
+    {"Apex Launcher 2.5.18: a small mod whole inside a bigger one is the only copy offered to turn off", "Apex Launcher 2.5.18: una piccola mod interamente contenuta in una più grande è l'unica copia proposta da disattivare"},
     {"Lot ground: night light carries on past the lot border with shader mods", "Terreno del lotto: la luce notturna prosegue oltre il bordo del lotto con le mod di shader"},
     {"Lot ground light carries on past the lot border when another mod replaces the game's lot shader", "La luce del terreno del lotto prosegue oltre il bordo quando un'altra mod sostituisce lo shader del lotto del gioco"},
     {"Apex Launcher 2.5.17: Send logs counts captures by their zipped size, so light captures fit", "Apex Launcher 2.5.17: Invia log conta le catture in base alla dimensione compressa, così le catture di luce rientrano"},

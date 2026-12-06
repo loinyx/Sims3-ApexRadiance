@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "각 효과의 스위치가 페이지 제목 옆에 있고, 꺼져 있어도 페이지를 읽을 수 있습니다"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Apex 밖에서 확인이 필요한 항목은 나타났다 사라지는 페이지 대신 개요에 표시됩니다"},
     {"Shaders is out of beta", "셰이더가 베타를 벗어났습니다"},
+    {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: 다른 모드에 이미 들어 있는 모드를 꺼야 할 모드로 알려 줍니다"},
+    {"Apex Launcher 2.5.18: a small mod whole inside a bigger one is the only copy offered to turn off", "Apex Launcher 2.5.18: 더 큰 모드에 통째로 들어 있는 작은 모드만 끄기 대상으로 제시합니다"},
     {"Lot ground: night light carries on past the lot border with shader mods", "부지 바닥: 셰이더 모드가 있어도 밤 조명이 부지 경계 너머로 이어집니다"},
     {"Lot ground light carries on past the lot border when another mod replaces the game's lot shader", "다른 모드가 게임의 부지 셰이더를 바꿔도 부지 바닥의 빛이 경계 너머로 이어집니다"},
     {"Apex Launcher 2.5.17: Send logs counts captures by their zipped size, so light captures fit", "Apex Launcher 2.5.17: 로그 보내기가 캡처를 압축된 크기로 계산해 조명 캡처도 보낼 수 있습니다"},

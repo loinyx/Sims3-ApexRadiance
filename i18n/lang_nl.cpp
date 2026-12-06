@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "De schakelaar van elk effect staat naast de paginatitel, en de pagina blijft leesbaar als die uit staat"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Wat buiten Apex aandacht nodig heeft, staat in het Overzicht in plaats van op een pagina die komt en gaat"},
     {"Shaders is out of beta", "Shaders is niet langer in bèta"},
+    {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: een mod die al in een andere zit, wordt genoemd als de mod om uit te zetten"},
+    {"Apex Launcher 2.5.18: a small mod whole inside a bigger one is the only copy offered to turn off", "Apex Launcher 2.5.18: een kleine mod die helemaal in een grotere zit, is de enige kopie die je kunt uitzetten"},
     {"Lot ground: night light carries on past the lot border with shader mods", "Kavelgrond: het nachtlicht loopt met shadermods door voorbij de kavelrand"},
     {"Lot ground light carries on past the lot border when another mod replaces the game's lot shader", "Het licht op de kavelgrond loopt door voorbij de rand wanneer een andere mod de kavelshader van het spel vervangt"},
     {"Apex Launcher 2.5.17: Send logs counts captures by their zipped size, so light captures fit", "Apex Launcher 2.5.17: Logs versturen telt opnamen op hun ingepakte grootte, zodat lichtopnamen passen"},

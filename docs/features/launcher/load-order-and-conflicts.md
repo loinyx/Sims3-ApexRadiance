@@ -9,7 +9,7 @@ mod wins over or loses to. Copies that mean the same to the game are not reporte
 
 | | |
 |---|---|
-| Availability | Conflicts compared by what the game reads, *Give priority*, ignore per conflict: Released in 4.1.1; *Load order* page: Released in 4.1.2; the same mod installed twice as a conflict, a scan that opens each package once and skips unreadable files, load order and priority moves that never strand or double a mod: Released in 4.3.5; identical and overriding script copies no longer a conflict: Released in 4.3.6 |
+| Availability | Conflicts compared by what the game reads, *Give priority*, ignore per conflict: Released in 4.1.1; *Load order* page: Released in 4.1.2; the same mod installed twice as a conflict, a scan that opens each package once and skips unreadable files, load order and priority moves that never strand or double a mod: Released in 4.3.5; identical and overriding script copies no longer a conflict: Released in 4.3.6; a copy inside a bigger mod named as the one to turn off: Released in 4.3.11 |
 | Default | Always available |
 | Menu | Mods > Tools > Load order; a mod's *Conflicts* tab; Health > Mods |
 | Configuration | `conflicts.json`, `hook-table.csv`, `settings.json` `IgnoredConflicts` ([data files](data-and-files.md)) |
@@ -55,7 +55,9 @@ scan that did not finish reads *Your mods were not checked* on the Mods page. A 
 - the same resource key in two or more mods with a different meaning;
 - the same mod installed twice: a package whole inside another (a merge next to its original) or one script build in
   two packages, tied to each copy's file so two copies with one name show their folders (*The same mod installed
-  twice*; a script build twice must be fixed, resources twice are one to look at);
+  twice*; a script build twice must be fixed, resources twice are one to look at). A small package whole inside a bigger
+  mod is *A mod already inside another*: only the small one does nothing, so only it has *Turn off*, and the bigger
+  one reads *Keep this one*;
 - two core mods replacing one game assembly, or one assembly name in different builds (scripts are grouped by their
   assembly name, as the game resolves them; two builds inside one package count too). Copies of one name in several
   mods are a conflict only when they differ in what loads (`DuplicateAssembly.Differ`, the rule the mod check uses):

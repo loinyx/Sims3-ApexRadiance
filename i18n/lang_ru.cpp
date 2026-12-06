@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Переключатель каждого эффекта находится рядом с заголовком страницы, и страница остаётся читаемой, когда он выключен"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "То, что требует внимания вне Apex, показывается в Обзоре, а не на странице, которая то появляется, то исчезает"},
     {"Shaders is out of beta", "Шейдеры вышли из беты"},
+    {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: мод, который уже есть внутри другого, указан как тот, что нужно отключить"},
+    {"Apex Launcher 2.5.18: a small mod whole inside a bigger one is the only copy offered to turn off", "Apex Launcher 2.5.18: маленький мод, целиком входящий в больший, — единственная копия, которую предлагается отключить"},
     {"Lot ground: night light carries on past the lot border with shader mods", "Земля участка: ночной свет выходит за границу участка и с модами шейдеров"},
     {"Lot ground light carries on past the lot border when another mod replaces the game's lot shader", "Свет на земле участка выходит за его границу, когда другой мод заменяет игровой шейдер участка"},
     {"Apex Launcher 2.5.17: Send logs counts captures by their zipped size, so light captures fit", "Apex Launcher 2.5.17: «Отправить логи» считает захваты по сжатому размеру, и захваты света помещаются"},

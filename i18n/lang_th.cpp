@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "สวิตช์ของแต่ละเอฟเฟกต์อยู่ข้างชื่อหน้า และหน้ายังอ่านได้แม้ปิดอยู่"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "สิ่งที่ต้องดูนอก Apex แสดงในภาพรวม แทนหน้าที่โผล่มาแล้วหายไป"},
     {"Shaders is out of beta", "เชดเดอร์ออกจากเบต้าแล้ว"},
+    {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: ม็อดที่อยู่ในม็อดอื่นแล้วถูกระบุว่าเป็นตัวที่ควรปิด"},
+    {"Apex Launcher 2.5.18: a small mod whole inside a bigger one is the only copy offered to turn off", "Apex Launcher 2.5.18: ม็อดเล็กที่อยู่ในม็อดใหญ่ทั้งหมดเป็นสำเนาเดียวที่เสนอให้ปิด"},
     {"Lot ground: night light carries on past the lot border with shader mods", "พื้นล็อต: แสงกลางคืนส่องเลยขอบล็อตได้แม้มีม็อดเชเดอร์"},
     {"Lot ground light carries on past the lot border when another mod replaces the game's lot shader", "แสงบนพื้นล็อตส่องเลยขอบล็อตได้ เมื่อม็อดอื่นแทนที่เชเดอร์ล็อตของเกม"},
     {"Apex Launcher 2.5.17: Send logs counts captures by their zipped size, so light captures fit", "Apex Launcher 2.5.17: ส่งบันทึกนับการจับภาพตามขนาดหลังบีบอัด จึงส่งการจับภาพแสงได้"},

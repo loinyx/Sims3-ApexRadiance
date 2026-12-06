@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Jokaisen tehosteen kytkin on sivun otsikon vieressä, ja sivu pysyy luettavana, kun se on pois päältä"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Apexin ulkopuoliset huomiota vaativat asiat näkyvät Yleiskatsauksessa eikä välillä katoavalla sivulla"},
     {"Shaders is out of beta", "Shaderit eivät ole enää beta"},
+    {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: toisen sisällä jo oleva modi nimetään poistettavaksi käytöstä"},
+    {"Apex Launcher 2.5.18: a small mod whole inside a bigger one is the only copy offered to turn off", "Apex Launcher 2.5.18: pieni modi, joka on kokonaan isomman sisällä, on ainoa kopio, jota tarjotaan poistettavaksi käytöstä"},
     {"Lot ground: night light carries on past the lot border with shader mods", "Tontin maa: yövalo jatkuu tontin rajan yli shader-modien kanssa"},
     {"Lot ground light carries on past the lot border when another mod replaces the game's lot shader", "Tontin maan valo jatkuu rajan yli, kun toinen modi korvaa pelin tonttishaderin"},
     {"Apex Launcher 2.5.17: Send logs counts captures by their zipped size, so light captures fit", "Apex Launcher 2.5.17: Lähetä lokit laskee tallenteet pakatun koon mukaan, joten valotallenteet mahtuvat"},

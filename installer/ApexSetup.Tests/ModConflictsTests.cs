@@ -260,6 +260,10 @@ static class ModConflictsTests
             check(dup is [{ } d] && d.Labels.Order(StringComparer.Ordinal).SequenceEqual(["Mods/Packages/Scripts/small.package", "Mods/Packages/big.package"])
                   && r.Info.Any(i => i.Text.StartsWith("identical resources: 1", StringComparison.Ordinal)),
                 "mod conflicts: a package whole inside another is a duplicate copy with both files; two mods that share one resource are not");
+            check(dup is [{ } dd] && dd.Text.EndsWith("; no effect: Mods/Packages/Scripts/small.package", StringComparison.Ordinal)
+                  && ModConflict.Of(new ConflictEntry("duplicate", dd.Text, ["big", "small"], null) { Labels = ["Mods/Packages/big.package", "Mods/Packages/Scripts/small.package"] }, ["a", "b"])
+                     is { Title: "A mod already inside another", SayArgs: ["small", "big"], Dead: ["Mods/Packages/Scripts/small.package"] },
+                "mod conflicts: of a copy inside a bigger mod, only the copy does nothing and is the one to turn off");
 
             void Deny(string path, bool dir)
             {
