@@ -1,4 +1,5 @@
-# Builds a test kit for one report: the public ApexRadiance.asi from a pushed commit, published as the prerelease
+# Builds a test kit for one report: the public ApexRadiance.asi and ts3wrap.exe from a pushed commit (and, when asked,
+# the RTX Remix bridge with its DXVK), published as the prerelease
 # kit-<issue>-<rev> of this repo with manifest.json, manifest.json.sig and kit.zip. The Apex Launcher shows it in Your reports
 # to the player whose report opened issue #<issue> here. Contract: docs/features/launcher/test-kits.md.
 #
@@ -31,6 +32,10 @@ on:
       pr:
         description: "Pull request number with the fix (empty: none)"
         default: ""
+      bridge:
+        description: "Also build the RTX Remix bridge and DXVK (installed only where the player has Apex's bridge)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -60,10 +65,36 @@ jobs:
       - name: Build public ASI
         shell: pwsh
         run: ./tools/development/build.ps1 -Flavor Public
+      - name: Install meson and ninja
+        if: ${{ inputs.bridge }}
+        shell: pwsh
+        run: python -m pip install --disable-pip-version-check meson ninja
+      - name: Build the RTX Remix bridge
+        if: ${{ inputs.bridge }}
+        shell: cmd
+        run: native\remix-bridge\build.cmd
+      - name: Package the bridge
+        if: ${{ inputs.bridge }}
+        shell: pwsh
+        run: ./native/remix-bridge/package.ps1
+      # the kit's files laid out as in Game\Bin
+      - name: Lay out the kit
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force kit | Out-Null
+          Copy-Item Public/ApexRadiance.asi, Public/ts3wrap.exe kit/
+          if ('${{ inputs.bridge }}' -eq 'true') {
+            $pkg = 'native/remix-bridge/out/package'
+            foreach ($f in 'd3d9.dll', 'bridge.conf', 'dxvk.conf', '.trex/NvRemixBridge.exe', '.trex/bridge.conf', '.trex/d3d9vk_x64.dll') {
+              New-Item -ItemType Directory -Force (Split-Path "kit/$f") | Out-Null
+              Copy-Item "$pkg/$f" "kit/$f"
+            }
+          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: kit-asi
-          path: Public/ApexRadiance.asi
+          name: kit-files
+          path: kit
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 3
 
@@ -86,7 +117,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: kit-asi
+          name: kit-files
           path: kit
       - name: Write, sign and publish the kit
         env:
@@ -101,7 +132,18 @@ jobs:
           import datetime, hashlib, json, os
           e = os.environ
           now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
-          asi = open("kit/ApexRadiance.asi", "rb").read()
+          # every file under kit/, with the part of Apex it belongs to (the launcher installs a part only where the game has it)
+          def part(rel):
+              return None if rel == "ApexRadiance.asi" else "restart-host" if rel == "ts3wrap.exe" else "bridge"
+          files = []
+          for root, _, names in os.walk("kit"):
+              for n in sorted(names):
+                  rel = os.path.relpath(os.path.join(root, n), "kit").replace(os.sep, "/")
+                  b = open(os.path.join(root, n), "rb").read()
+                  f = {"path": rel, "target": "bin", "sha256": hashlib.sha256(b).hexdigest(), "size": len(b)}
+                  if part(rel): f["part"] = part(rel)
+                  files.append(f)
+          files.sort(key=lambda f: f["path"])
           apex = {"repo": e["REPO"], "sha": e["SHA"]}
           if e["BASE"]: apex["baseRelease"] = e["BASE"]
           if e["PR"]: apex["pr"] = f'{e["REPO"]}#{e["PR"]}'
@@ -113,7 +155,7 @@ jobs:
               "expires": (now + datetime.timedelta(days=int(e["DAYS"]))).isoformat().replace("+00:00", "Z"),
               "game": {"editions": [x.strip() for x in e["EDITIONS"].split(",") if x.strip()]},
               "apex": apex,
-              "files": [{"path": "ApexRadiance.asi", "target": "bin", "sha256": hashlib.sha256(asi).hexdigest(), "size": len(asi)}],
+              "files": files,
               "containsFixes": [fix],
           }
           open("manifest.json", "w", encoding="utf-8").write(json.dumps(m, indent=2))
@@ -124,7 +166,7 @@ jobs:
           rm "$RUNNER_TEMP/k.der"
           openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/k.pem" -in manifest.json | base64 -w0 > manifest.json.sig
           rm "$RUNNER_TEMP/k.pem"
-          (cd kit && zip -X ../kit.zip ApexRadiance.asi)
+          (cd kit && zip -X -D -r ../kit.zip .)
           cat manifest.json
           gh release create "$TAG" --repo "$REPO" --target "$SHA" --prerelease --latest=false \
             --title "Test fix for #$ISSUE (rev $REV)" \

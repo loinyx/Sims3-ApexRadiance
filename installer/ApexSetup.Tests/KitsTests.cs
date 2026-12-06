@@ -41,7 +41,33 @@ static class KitsTests
         check(Kits.KeysOf(Releases.Apex).SequenceEqual(Kits.Keys) && !Kits.KeysOf(Releases.Modernization).Any(), "kits: Apex Radiance's key signs only its own repo's kits");
         check(Kits.EditionId(new Game("r", "b", "TS3W.exe", Edition.Steam, "1.67.2")) == "steam-1.67" && Kits.EditionId(new Game("r", "b", "TS3W.exe", Edition.EA, "1.69.47")) == "ea-1.69", "kits: edition ids");
 
+        Parts(check);
         Install(check);
+    }
+
+    // a kit carries every Apex file; the bridge's and ts3wrap.exe go only where the game already has that piece
+    static void Parts(Action<bool, string> check)
+    {
+        var bin = Path.Combine(Path.GetTempPath(), "KitsParts-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(bin, ".trex"));
+            var g = new Game(bin, bin, "TS3W.exe", Edition.Steam, "1.67.2");
+            var m = KitManifest.Parse(System.Text.Encoding.UTF8.GetBytes("""
+                {"schema":1,"kitId":"kit-1-1","report":1,"title":"t","created":"2026-12-01T00:00:00Z","expires":"2026-12-31T00:00:00Z",
+                 "files":[{"path":"ApexRadiance.asi","target":"bin","sha256":"00","size":1},
+                          {"path":"ts3wrap.exe","target":"bin","sha256":"00","size":1,"part":"restart-host"},
+                          {"path":".trex/d3d9vk_x64.dll","target":"bin","sha256":"00","size":1,"part":"bridge"},
+                          {"path":"x.dll","target":"bin","sha256":"00","size":1,"part":"unknown"}]}
+                """));
+            string Goes() => string.Join(",", m.Files.Where(f => Kits.Applies(f, g)).Select(f => f.Path));
+            check(m.Files[2].Part == "bridge" && m.Files[0].Part is null, "kits: a file's part is read from the manifest");
+            check(Goes() == "ApexRadiance.asi", "kits: without the bridge and the restart host only the ASI goes in; an unknown part never");
+            File.WriteAllText(Path.Combine(bin, "ts3wrap.exe"), "");
+            File.WriteAllText(Path.Combine(bin, ".trex", "d3d9vk_x64.dll"), "");
+            check(Goes() == "ApexRadiance.asi,ts3wrap.exe,.trex/d3d9vk_x64.dll", "kits: where the game has them, ts3wrap.exe and the bridge's files go in too");
+        }
+        finally { try { Directory.Delete(bin, true); } catch (IOException) { } }
     }
 
     static void Install(Action<bool, string> check)
