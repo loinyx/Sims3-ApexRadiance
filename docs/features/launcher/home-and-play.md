@@ -9,7 +9,7 @@ and the memory the game uses. After a crash or a session that ran out of memory,
 
 | | |
 |---|---|
-| Availability | Released in 4.1.0; one row of saves with their own Play: Released in 4.1.1; the health card over the picture: Released in 4.1.2; the start sketch, Playing only while the game is open: Released in 4.3.7 |
+| Availability | Released in 4.1.0; one row of saves with their own Play: Released in 4.1.1; the health card over the picture: Released in 4.1.2; the start sketch, Playing only while the game is open: Released in 4.3.7; Open this save again offering the updates: Released in 4.3.8 |
 | Default | Shown at start when a game is found |
 | Menu | Home |
 | Configuration | `settings.json` (`HideWhilePlaying`, `InstallUpdatesOnPlay`, `FixWithoutAsking`, `HomePicture*`), `sessions.json` ([data files](data-and-files.md)) |
@@ -34,8 +34,9 @@ menus after the main menu has loaded.
    *Apex Radiance can't start*), the first thing to look at, and a way into [Health](health.md).
 3. **Banners.** *Apex Radiance can't start* when Health is Blocked (Play becomes *Play anyway*, "The game starts without
    Apex Radiance"); *No internet* with *Try again*; *The game closed on its own* or *Ran out of memory* when the last
-   session ended so, with the time played, the memory peak and *Open this save again*; its close button hides that
-   session's note for good (`SessionDismissed` in `settings.json`).
+   session ended so, with the time played, the memory peak and *Open this save again* (which offers the ready updates
+   first, like Play, when *Install updates when I press Play* is on); its close button hides that session's note for
+   good (`SessionDismissed` in `settings.json`).
 4. **Your saves.** The 4 newest saves, each with its household picture, when it was saved and a round Play button; a
    line counts the shown saves without a backup and offers *Back up now* / *Back up all*
    ([Saves and backups](saves-and-backups.md)).

@@ -64,12 +64,18 @@ by zooming all the way out (UI hint in Depth Blur).
 4. Validate: inside `.text` with 0x60 bytes of room, first byte `E8`, and within the first 0x50 bytes the cast push
    `68 89 DD 0F 11` followed later by `8A 80 xx xx xx xx C3 32 C0 C3` (`LooksLikeGetter`). The displacement (0x8B9) is
    not checked, so a version with another offset would still pass.
+   When the pointer fails this (another mod replaced the binding: `Sims3SettingsSetter.asi` puts a `push <id>; jmp`
+   stub outside any module there), `FindGetter` scans `.text` for the cast push, walks back to the function start (an
+   `E8` after `CC` padding) and takes the one function that passes `LooksLikeGetter`; none or several leave detection
+   off. On Steam 1.67.2 it is `0x0073E060`.
 5. `MapView::IsOpen()` calls it under SEH (`CallGuarded`); a fault logs `[MapView] Call faulted, map view detection off`
    and disables it for the session.
 
-Log lines: `[MapView] Camera_IsMapViewModeEnabled at 0x0073e060`, or one of `Game sections not found`,
+Log lines: `[MapView] Camera_IsMapViewModeEnabled at 0x0073e060` (after `The binding points at 0x... (another mod's
+stub); using the game's getter` when step 4 found a stub), then `Map view opened` / `Map view closed` at each change (and
+`closed` at the first read), or one of `Game sections not found`,
 `Script binding name not found`, `Script binding table entry not found`,
-`Unexpected function at 0x..., map view detection off`.
+`Unexpected function at 0x... and no getter in the game's code, map view detection off`.
 
 S3SS's LSO resolves the same function differently: Steam address `0x0073E060` plus the pattern
 `E8 ?? ?? ?? ?? 85 C0 74 2F 8B C8 E8 ?? ?? ?? ?? 85 C0 74 24 8B C8 E8 ?? ?? ?? ?? 85 C0 74 19 8B 10 8B C8 8B 42 0C 68 89 DD 0F 11 FF D0 85 C0 74 ?? 8A 80 B9 08 00 00`.
