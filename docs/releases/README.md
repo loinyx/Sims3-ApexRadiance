@@ -5,6 +5,7 @@ One page per published version of Apex Radiance (`ApexRadiance.asi`, repository
 GitHub release text in a common layout. Unreleased work is described in the feature pages with the status
 "In development"; it gets a page here only when it is published.
 
+- [4.3.8](4.3.8.md): Ambient Occlusion shades the map view again when Sims3SettingsSetter wraps the game's map view check; Apex Launcher 2.5.16 offers the updates from Open this save again.
 - [4.3.7](4.3.7.md): with the RTX Remix bridge, a lot's floor no longer crashes the game in Build mode; Apex Launcher 2.5.15 shows changes made outside on Mods, Saves and the Gallery by themselves and splits script mods in a merge in parts.
 - [4.3.6](4.3.6.md): Apex Launcher 2.5.5 warns about a script mod installed twice only for a real conflict, never installs MonoPatcher's or Sims 3 Modernization's package a second time, and tells when Tiny UI Fix needs to run again.
 - [4.3.5](4.3.5.md): crash reports name the script methods running when the game crashed, Send report lists the player's mods with the ones installed twice first, and Apex Launcher 2.5.4 never loads a mod twice and keeps saves and their backups safe in every case an audit found.

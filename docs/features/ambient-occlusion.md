@@ -9,7 +9,7 @@ the shade on Sims and their hair separately.
 
 | | |
 |---|---|
-| Availability | Released in 2.1.0. Distance: Released in 2.6.0. Temporal smoothing, Half resolution, Thin object detail and the wait for the drawn world (never on the main menu or load screens): Released in 2.7.0. Temporal smoothing, Thin object detail and Object thickness are removed in 2.11.1; their legacy keys are ignored. The full-resolution colour copy shared with the other screen passes: Released in 2.15.3 |
+| Availability | Released in 2.1.0. Distance: Released in 2.6.0. Temporal smoothing, Half resolution, Thin object detail and the wait for the drawn world (never on the main menu or load screens): Released in 2.7.0. Temporal smoothing, Thin object detail and Object thickness are removed in 2.11.1; their legacy keys are ignored. The full-resolution colour copy shared with the other screen passes: Released in 2.15.3. Also in map view with a mod that wraps the map view check (Sims3SettingsSetter): Released in 4.3.8 |
 | Default | On for new configurations |
 | Menu | Image > Ambient Occlusion |
 | Configuration | `[patches.AmbientOcclusion]` in `ApexRadiance.toml` |
@@ -49,7 +49,7 @@ The six direction and smoothing options sit under *Advanced* in the card (Distan
 | Strength | `forca` | float | 158% | 0 to 200% | How dark the shade gets; 0 skips every pass |
 | Distance | `distance` | float | 752 m | 25 to 1000 m | View distance where the shade fades out (fade starts at 37.5% of it). Not used in map view |
 | Quality | `qualidade` | enum | High | Very Low, Low, Medium, High, Ultra | Directions per pixel: 2, 4, 6, 8, 12. Stored as 4, 0, 1, 2, 3 for compatibility with 2.1.0 |
-| Also in map view | `noMapa` | bool | on | | Shades the map view with radii sized for houses and trees (contact 4 m, large 15 m, no distance fade) |
+| Also in map view | `noMapa` | bool | on | | Shades the map view with radii sized for houses and trees (contact 4 m, large 15 m, no distance fade). Needs the map view detection ([camera-and-map-view.md](../engine/camera-and-map-view.md)), which also works when a mod such as Sims3SettingsSetter wraps it |
 | Fewer directions when far | `zoomSlices` | bool | on | | One direction count per frame, from the depth at the screen centre: the Quality's count closer than 60 m, 3/4 of it from 60 m, 1/2 from 120 m (at least 2) |
 | Steady direction count | `zoomHysteresis` | bool | on | | With Fewer directions when far: the count changes 10% past a threshold and changes back 10% before it (60 m: 66 and 54 m; 120 m: 132 and 108 m) |
 | Fewer directions in the open | `blockSlices` | bool | on | | One direction count per 4x4 block of pixels: half the Quality's count where the depth does not bend within reach, the full count elsewhere and one block around |
