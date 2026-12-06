@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Przełącznik każdego efektu jest obok tytułu strony, a strona pozostaje czytelna, gdy jest wyłączony"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "To, co wymaga uwagi poza Apexem, pojawia się w Przeglądzie zamiast na stronie, która znika i wraca"},
     {"Shaders is out of beta", "Shadery nie są już w becie"},
+    {"Lot floors: no more crash right after the game rebuilds them", "Podłogi parcel: koniec z awarią tuż po ich przebudowie"},
+    {"Lot floors are never drawn from pieces the game has already freed", "Podłogi parcel nigdy nie są rysowane z części, które gra już zwolniła"},
     {"Ambient Occlusion: the map view gets its soft shade back", "Ambient Occlusion: widok mapy odzyskuje miękki cień"},
     {"Ambient Occlusion and Depth Blur see the map view again with Sims3SettingsSetter", "Ambient Occlusion i Depth Blur znów rozpoznają widok mapy z Sims3SettingsSetter"},
     {"Apex Launcher 2.5.16: Open this save again offers the ready updates", "Apex Launcher 2.5.16: Otwórz ten zapis ponownie proponuje gotowe aktualizacje"},

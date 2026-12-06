@@ -19,6 +19,10 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
+constexpr const char* k439Fixed[] = {
+    "Lot floors are never drawn from pieces the game has already freed",
+    nullptr};
+
 constexpr const char* k438Fixed[] = {
     "Ambient Occlusion and Depth Blur see the map view again with Sims3SettingsSetter",
     "Apex Launcher 2.5.16: Open this save again offers the ready updates",
@@ -1067,6 +1071,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"4.3.9", "2026-12-06", nullptr, nullptr, k439Fixed, "Lot floors: no more crash right after the game rebuilds them"},
     {"4.3.8", "2026-12-05", nullptr, nullptr, k438Fixed, "Ambient Occlusion: the map view gets its soft shade back"},
     {"4.3.7", "2026-12-05", nullptr, k437Improved, k437Fixed, "RTX Remix bridge: no more crash on a lot's floor in Build mode"},
     {"4.3.6", "2026-12-05", nullptr, k436Improved, k436Fixed, "Apex Launcher 2.5.5: duplicate script warnings only for real conflicts"},

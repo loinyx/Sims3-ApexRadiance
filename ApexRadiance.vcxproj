@@ -117,6 +117,7 @@
     <ClCompile Include="features\edit_mode_guard.cpp" />
     <ClCompile Include="features\save_name_fix.cpp" />
     <ClCompile Include="features\bone_index_guard.cpp" />
+    <ClCompile Include="features\floor_draw_guard.cpp" />
     <ClCompile Include="features\window_repaint.cpp" />
     <ClCompile Include="features\screen_control.cpp" />
     <ClCompile Include="features\memory_meter.cpp" />
@@ -326,6 +327,7 @@
     <ClInclude Include="features\save_name_fix.h" />
     <ClInclude Include="features\save_name_patch.h" />
     <ClInclude Include="features\bone_index_guard.h" />
+    <ClInclude Include="features\floor_draw_guard.h" />
     <ClInclude Include="features\window_repaint.h" />
     <ClInclude Include="features\screen_control.h" />
     <ClInclude Include="features\memory_meter.h" />
