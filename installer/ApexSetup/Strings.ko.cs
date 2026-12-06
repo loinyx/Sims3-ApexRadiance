@@ -856,6 +856,7 @@ public static partial class Strings
         ["1 selected"] = "1개 선택됨",
         ["{0} mods inside"] = "안에 모드 {0}개",
         ["Merged"] = "병합됨",
+        ["In this merge: {0}"] = "이 병합 안: {0}",
         ["Merges"] = "병합",
         ["The same file is in two places. Keep one and remove the other."] = "같은 파일이 두 곳에 있어요. 하나는 두고 나머지는 제거하세요.",
         ["{0} is removed from the game. You can restore it from the Recycle Bin."] = "{0}이(가) 게임에서 제거돼요. 휴지통에서 복원할 수 있어요.",

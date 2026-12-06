@@ -866,6 +866,7 @@ public static partial class Strings
         ["1 selected"] = "1 sélectionné",
         ["{0} mods inside"] = "{0} mods à l'intérieur",
         ["Merged"] = "Fusionné",
+        ["In this merge: {0}"] = "Dans cette fusion : {0}",
         ["Merges"] = "Fusions",
         ["The same file is in two places. Keep one and remove the other."] = "Le même fichier est à deux endroits. Gardez-en un et retirez l'autre.",
         ["{0} is removed from the game. You can restore it from the Recycle Bin."] = "{0} sort du jeu. Vous pouvez le restaurer depuis la Corbeille.",

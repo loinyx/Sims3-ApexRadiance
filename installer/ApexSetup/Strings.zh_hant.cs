@@ -834,6 +834,7 @@ public static partial class Strings
         ["1 selected"] = "已選 1 個",
         ["{0} mods inside"] = "內含 {0} 個模組",
         ["Merged"] = "合併套件",
+        ["In this merge: {0}"] = "此合併中：{0}",
         ["Merges"] = "合併套件",
         ["The same file is in two places. Keep one and remove the other."] = "同一個檔案出現在兩個位置。請保留一個，移除另一個。",
         ["{0} is removed from the game. You can restore it from the Recycle Bin."] = "{0} 會從遊戲中移除。你可以從資源回收筒還原。",

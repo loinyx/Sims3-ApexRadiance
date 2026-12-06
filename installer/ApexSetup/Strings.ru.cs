@@ -854,6 +854,7 @@ public static partial class Strings
         ["1 selected"] = "Выбрано: 1",
         ["{0} mods inside"] = "Модов внутри: {0}",
         ["Merged"] = "Объединение",
+        ["In this merge: {0}"] = "В этом объединении: {0}",
         ["Merges"] = "Объединения",
         ["The same file is in two places. Keep one and remove the other."] = "Один и тот же файл лежит в двух местах. Оставьте один, а другой удалите.",
         ["{0} is removed from the game. You can restore it from the Recycle Bin."] = "{0} удалён из игры. Его можно вернуть из корзины.",

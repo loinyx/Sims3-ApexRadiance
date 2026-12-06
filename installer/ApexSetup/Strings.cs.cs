@@ -859,6 +859,7 @@ public static partial class Strings
         ["1 selected"] = "Vybráno: 1",
         ["{0} mods inside"] = "Modů uvnitř: {0}",
         ["Merged"] = "Sloučené",
+        ["In this merge: {0}"] = "V tomto sloučení: {0}",
         ["Merges"] = "Sloučení",
         ["The same file is in two places. Keep one and remove the other."] = "Stejný soubor je na dvou místech. Jeden ponechte a druhý odeberte.",
         ["{0} is removed from the game. You can restore it from the Recycle Bin."] = "{0} se odebere ze hry. Můžete ho obnovit z Koše.",

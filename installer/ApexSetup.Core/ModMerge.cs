@@ -910,6 +910,22 @@ public static partial class ModMerge
     // the mods in a merged file; null when it is not one (rel: from Documents\...\The Sims 3)
     public static IEnumerable<string>? OriginalsOf(string docs, string rel) => Records(docs).FirstOrDefault(r => r.Merged.Equals(rel, StringComparison.OrdinalIgnoreCase))?.Originals.Select(o => o.Rel);
 
+    // the mods in a merge that hold a resource one of the other files holds too: whom a conflict with the merge is about, in
+    // the merge's order (indexes only; an original or file that can't be read is left out)
+    public static List<string> Holding(MergeRecord r, IEnumerable<string> others)
+    {
+        static IEnumerable<(uint, uint, ulong)> Keys(string file) => ModConflicts.Package.Open(file).Entries
+            .Where(e => e.Type is not (ModConflicts.TypeKey or ModConflicts.TypeManifest)).Select(e => (e.Type, e.Group, e.Instance));
+        var keys = new HashSet<(uint, uint, ulong)>();
+        foreach (var f in others)
+            try { keys.UnionWith(Keys(f)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { }
+        var names = new List<string>();
+        foreach (var o in r.Originals)
+            try { if (Keys(KeptPath(r, o)).Any(keys.Contains)) names.Add(Path.GetFileNameWithoutExtension(o.Rel)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { }
+        return names;
+    }
+
     // the merged file moved or was renamed (a folder: every merged file under it); merge.json follows
     public static void Moved(string docs, string oldRel, string newRel, bool folder = false)
     {
