@@ -858,6 +858,7 @@ public static partial class Strings
         ["1 selected"] = "1 件を選択",
         ["{0} mods inside"] = "中に {0} 個の Mod",
         ["Merged"] = "結合済み",
+        ["In this merge: {0}"] = "この結合内：{0}",
         ["Merges"] = "結合",
         ["The same file is in two places. Keep one and remove the other."] = "同じファイルが 2 か所にあります。片方を残して、もう片方を削除してください。",
         ["{0} is removed from the game. You can restore it from the Recycle Bin."] = "{0} はゲームから削除されます。ごみ箱から元に戻せます。",

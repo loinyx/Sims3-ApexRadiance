@@ -853,6 +853,7 @@ public static partial class Strings
         ["1 selected"] = "已选 1 个",
         ["{0} mods inside"] = "内含 {0} 个模组",
         ["Merged"] = "合并包",
+        ["In this merge: {0}"] = "此合并中：{0}",
         ["Merges"] = "合并包",
         ["The same file is in two places. Keep one and remove the other."] = "同一个文件出现在两处。请保留一个，移除另一个。",
         ["{0} is removed from the game. You can restore it from the Recycle Bin."] = "{0} 会从游戏中移除。你可以从回收站还原。",

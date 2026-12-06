@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Jokaisen tehosteen kytkin on sivun otsikon vieressä, ja sivu pysyy luettavana, kun se on pois päältä"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Apexin ulkopuoliset huomiota vaativat asiat näkyvät Yleiskatsauksessa eikä välillä katoavalla sivulla"},
     {"Shaders is out of beta", "Shaderit eivät ole enää beta"},
+    {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher: yhdistelmän ristiriidat nimeävät sen sisältämät modit"},
+    {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19: ristiriita yhdistetyn paketin kanssa nimeää ne sen modit, joita ristiriita koskee"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: toisen sisällä jo oleva modi nimetään poistettavaksi käytöstä"},
     {"Apex Launcher 2.5.18: a small mod whole inside a bigger one is the only copy offered to turn off", "Apex Launcher 2.5.18: pieni modi, joka on kokonaan isomman sisällä, on ainoa kopio, jota tarjotaan poistettavaksi käytöstä"},
     {"Lot ground: night light carries on past the lot border with shader mods", "Tontin maa: yövalo jatkuu tontin rajan yli shader-modien kanssa"},

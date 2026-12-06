@@ -856,6 +856,7 @@ public static partial class Strings
         ["1 selected"] = "1 valgt",
         ["{0} mods inside"] = "{0} mods indeni",
         ["Merged"] = "Flettet",
+        ["In this merge: {0}"] = "I denne fletning: {0}",
         ["Merges"] = "Fletninger",
         ["The same file is in two places. Keep one and remove the other."] = "Den samme fil ligger to steder. Behold den ene, og fjern den anden.",
         ["{0} is removed from the game. You can restore it from the Recycle Bin."] = "{0} fjernes fra spillet. Du kan gendanne det fra papirkurven.",

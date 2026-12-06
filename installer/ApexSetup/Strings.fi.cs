@@ -856,6 +856,7 @@ public static partial class Strings
         ["1 selected"] = "1 valittu",
         ["{0} mods inside"] = "{0} modia sisällä",
         ["Merged"] = "Yhdistetty",
+        ["In this merge: {0}"] = "Tässä yhdistelmässä: {0}",
         ["Merges"] = "Yhdistelmät",
         ["The same file is in two places. Keep one and remove the other."] = "Sama tiedosto on kahdessa paikassa. Pidä toinen ja poista toinen.",
         ["{0} is removed from the game. You can restore it from the Recycle Bin."] = "{0} poistetaan pelistä. Voit palauttaa sen Roskakorista.",

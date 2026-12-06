@@ -708,8 +708,26 @@ static class ModMergeTests
         }
     }
 
+    // whom a conflict with a merge is about: the originals that share a resource with the other file, not the rest
+    static void RunHolding(Action<bool, string> check)
+    {
+        var dir = Directory.CreateTempSubdirectory("ApexMergeHolding-").FullName;
+        try
+        {
+            Pkg(Path.Combine(dir, "A.package"), Raw(1, 1, "a"), Raw(3, 3, "shared"));
+            Pkg(Path.Combine(dir, "B.package"), Raw(4, 4, "b"));
+            Pkg(Path.Combine(dir, "C.package"), Raw(3, 3, "other"));
+            Pkg(Path.Combine(dir, "Outside.package"), Raw(3, 3, "mine"), Raw(9, 9, "x"));
+            var rec = new MergeRecord { Dir = dir, Originals = new[] { "A", "B", "C", "Gone" }.Select(n => new MergeOriginal { Rel = $@"Mods\Packages\{n}.package", Stored = n + ".package" }).ToList() };
+            check(ModMerge.Holding(rec, [Path.Combine(dir, "Outside.package")]) is ["A", "C"],
+                "merge holding: the mods in a merge that share a resource with the other file are named, in the merge's order; one gone is left out");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     public static void Run(Action<bool, string> check)
     {
+        RunHolding(check);
         var root = Path.Combine(Path.GetTempPath(), "ApexMergeTest-" + Guid.NewGuid().ToString("N")[..8]);
         var oldLocal = Paths.LocalAppData;
         var oldRecycle = ModMerge.Recycle;

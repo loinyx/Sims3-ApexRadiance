@@ -855,6 +855,7 @@ public static partial class Strings
         ["1 selected"] = "1 geselecteerd",
         ["{0} mods inside"] = "{0} mods hierin",
         ["Merged"] = "Samengevoegd",
+        ["In this merge: {0}"] = "In deze samenvoeging: {0}",
         ["Merges"] = "Samenvoegingen",
         ["The same file is in two places. Keep one and remove the other."] = "Hetzelfde bestand staat op twee plaatsen. Houd er een en verwijder het andere.",
         ["{0} is removed from the game. You can restore it from the Recycle Bin."] = "{0} wordt uit het spel gehaald. Je kunt het terugzetten uit de Prullenbak.",

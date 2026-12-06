@@ -497,6 +497,19 @@ public sealed partial class MainWindow
             var words = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
             words.Children.Add(new TextBlock { Text = party, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
             if (info.Length > 0) words.Children.Add(new TextBlock { Text = info, FontSize = 12, Foreground = Res("ApexMutedBrush") });
+            // (a merge: the mods in it the conflict is about, read off the window's thread from the kept originals)
+            if (merged[i] && file is not null && ModMerge.Info(file) is { } rec)
+            {
+                var inside = new TextBlock { FontSize = 12, Foreground = Res("ApexMutedBrush"), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+                words.Children.Add(inside);
+                var otherFiles = c.Files.Where((_, n) => n != i).ToList();
+                _ = Task.Run(() => ModMerge.Holding(rec, otherFiles)).ContinueWith(t =>
+                {
+                    if (!t.IsCompletedSuccessfully || t.Result is not { Count: > 0 } held) return;
+                    inside.Text = T("In this merge: {0}", held.Count <= 4 ? string.Join(", ", held) : string.Join(", ", held.Take(3)) + " " + T("and {0} more", held.Count - 3));
+                    inside.Visibility = Visibility.Visible;
+                }, TaskScheduler.FromCurrentSynchronizationContext());
+            }
             g.Children.Add(words);
             var others = files.Where((_, n) => n != i).Select(f => f.File).OfType<ModFile>().ToList();
             if (c.CanOrder && file is not null && others.Count == files.Count - 1 && ModPriority.Moves(Docs, file, others) is { Count: > 0 } moves)

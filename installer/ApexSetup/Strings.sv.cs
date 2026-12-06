@@ -864,6 +864,7 @@ public static partial class Strings
         ["1 selected"] = "1 markerad",
         ["{0} mods inside"] = "{0} moddar inuti",
         ["Merged"] = "Sammanslagning",
+        ["In this merge: {0}"] = "I den här sammanslagningen: {0}",
         ["Merges"] = "Sammanslagningar",
         ["The same file is in two places. Keep one and remove the other."] = "Samma fil finns på två ställen. Behåll en och ta bort den andra.",
         ["{0} is removed from the game. You can restore it from the Recycle Bin."] = "{0} tas bort från spelet. Du kan återställa den från Papperskorgen.",

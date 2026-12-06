@@ -867,6 +867,7 @@ public static partial class Strings
         ["1 selected"] = "1 επιλεγμένο",
         ["{0} mods inside"] = "{0} mods μέσα",
         ["Merged"] = "Συγχωνευμένο",
+        ["In this merge: {0}"] = "Σε αυτή τη συγχώνευση: {0}",
         ["Merges"] = "Συγχωνεύσεις",
         ["The same file is in two places. Keep one and remove the other."] = "Το ίδιο αρχείο υπάρχει σε δύο θέσεις. Κράτα το ένα και αφαίρεσε το άλλο.",
         ["{0} is removed from the game. You can restore it from the Recycle Bin."] = "Το {0} αφαιρείται από το παιχνίδι. Μπορείς να το επαναφέρεις από τον Κάδο Ανακύκλωσης.",

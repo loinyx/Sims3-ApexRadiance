@@ -533,6 +533,7 @@ public static partial class Strings
         ["1 selected"] = "1 selecionado",
         ["{0} mods inside"] = "{0} mods dentro",
         ["Merged"] = "Mesclagem",
+        ["In this merge: {0}"] = "Nesta mesclagem: {0}",
         ["Merges"] = "Mesclagens",
         ["Remove filter {0}"] = "Remover filtro {0}",
         ["Untagged"] = "Sem tag",

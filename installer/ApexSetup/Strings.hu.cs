@@ -868,6 +868,7 @@ public static partial class Strings
         ["1 selected"] = "1 kijelölve",
         ["{0} mods inside"] = "{0} mod benne",
         ["Merged"] = "Egyesített",
+        ["In this merge: {0}"] = "Ebben az egyesítésben: {0}",
         ["Merges"] = "Egyesítések",
         ["The same file is in two places. Keep one and remove the other."] = "Ugyanaz a fájl két helyen van. Tartsd meg az egyiket, a másikat távolítsd el.",
         ["{0} is removed from the game. You can restore it from the Recycle Bin."] = "{0} eltávolításra kerül a játékból. A Lomtárból visszaállíthatod.",

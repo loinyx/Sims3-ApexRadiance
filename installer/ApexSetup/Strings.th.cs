@@ -834,6 +834,7 @@ public static partial class Strings
         ["1 selected"] = "เลือก 1 รายการ",
         ["{0} mods inside"] = "มี {0} ม็อดอยู่ข้างใน",
         ["Merged"] = "แพ็กเกจรวม",
+        ["In this merge: {0}"] = "ในไฟล์รวมนี้: {0}",
         ["Merges"] = "แพ็กเกจรวม",
         ["The same file is in two places. Keep one and remove the other."] = "ไฟล์เดียวกันอยู่ในสองที่ เก็บไว้หนึ่งแล้วลบอีกอัน",
         ["{0} is removed from the game. You can restore it from the Recycle Bin."] = "{0} จะถูกเอาออกจากเกม กู้คืนได้จากถังรีไซเคิล",

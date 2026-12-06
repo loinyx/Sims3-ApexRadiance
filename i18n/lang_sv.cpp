@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Varje effekts brytare sitter vid sidans titel, och sidan går att läsa när den är av"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Det som behöver ses över utanför Apex visas i Översikt i stället för på en sida som kommer och går"},
     {"Shaders is out of beta", "Shaders är inte längre i beta"},
+    {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher: konflikter med en sammanslagning nämner moddarna i den"},
+    {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19: en konflikt med ett sammanslaget paket nämner de moddar i det som konflikten gäller"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: en mod som redan finns i en annan visas som den som ska stängas av"},
     {"Apex Launcher 2.5.18: a small mod whole inside a bigger one is the only copy offered to turn off", "Apex Launcher 2.5.18: en liten mod som finns helt i en större är den enda kopian som erbjuds att stängas av"},
     {"Lot ground: night light carries on past the lot border with shader mods", "Tomtmark: nattljuset fortsätter förbi tomtgränsen med shader-moddar"},
