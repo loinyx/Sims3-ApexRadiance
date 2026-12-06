@@ -14,8 +14,10 @@ static class SendLogsTests
         check(!SendLogs.Described(null) && !SendLogs.Described("") && !SendLogs.Described(" \r\n\t ") && SendLogs.Described("the kitchen goes dark"),
             "send logs: a report needs a description that is not blank");
         var items = Enumerable.Range(0, 5).Select(i => new SendLogs.Item("p" + i, "f" + i, 10L * 1024 * 1024, DateTime.Now.AddMinutes(-i))).ToList();
-        var (kept, dropped) = SendLogs.Fit(items);
-        check(kept.Count == 4 && dropped.Count == 1 && dropped[0].Name == "f4", "send logs: the oldest file is dropped over 24 MB (each file counts at most its last 6 MB)");
+        var (kept, dropped) = SendLogs.Fit(items, 6L * 1024 * 1024);
+        check(kept.Count == 4 && dropped.Count == 1 && dropped[0].Name == "f4", "send logs: the oldest file is dropped past the cap (each log counts its last 6 MB, deflated: 1.5 MB)");
+        check(SendLogs.Packed("a/Screenshot.png", 9_000_000) == 9_000_000 && SendLogs.Packed("a/Light capture.txt", 40_000_000) == SendLogs.TextTail / 4,
+            "send logs: a picture counts whole, a text file its last 6 MB deflated");
         var url = SendLogs.IssueUrl("o/r", "title", new string('x', 20000) + "é &?", "bug");
         check(url.Length <= SendLogs.UrlCap && url.StartsWith("https://github.com/o/r/issues/new?title=title&body=") && url.EndsWith("&labels=bug"), $"send logs: URL capped ({url.Length})");
         Relay(check);

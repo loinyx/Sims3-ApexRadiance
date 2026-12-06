@@ -8,7 +8,8 @@ namespace ApexSetup;
 // state, read from each report's public GitHub issue (no sign-in, the relay unchanged).
 
 // One folder of Documents\...\The Sims 3\Apex Radiance\Captures (features/captures.cpp: "YYYY-MM-DD HH-MM-SS <kind>").
-public sealed record GameCapture(string Dir, string Title, string Kind, DateTime When, long Size, string? Shot);
+// Size: on disk; Packed: what it adds to a report's zip (SendLogs.Packed), which the 24 MB limit counts
+public sealed record GameCapture(string Dir, string Title, string Kind, DateTime When, long Size, string? Shot, long Packed = 0);
 
 public static partial class GameCaptures
 {
@@ -37,7 +38,7 @@ public static partial class GameCaptures
                 var notes = Path.Combine(dir, "User notes.txt");
                 var title = File.Exists(notes) ? File.ReadLines(notes).FirstOrDefault(l => l.StartsWith("Title:", StringComparison.Ordinal))?[6..].Trim() ?? "" : "";
                 var shot = files.Where(f => f.Name.Equals("Screenshot.png", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f.FullName.Length).FirstOrDefault()?.FullName;
-                found.Add(new(dir, title, m.Success ? m.Groups[5].Value : name, when, files.Sum(f => f.Length), shot));
+                found.Add(new(dir, title, m.Success ? m.Groups[5].Value : name, when, files.Sum(f => f.Length), shot, files.Sum(f => SendLogs.Packed(f.Name, f.Length))));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return [.. found.OrderByDescending(c => c.When)];

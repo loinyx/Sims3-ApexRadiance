@@ -448,7 +448,7 @@ public sealed partial class MainWindow
         if (picked is not null) ticked.UnionWith(captures.Where(c => picked.Contains(Path.TrimEndingDirectorySeparator(Path.GetFullPath(c.Dir)))));
         else
             foreach (var c in captures.Take(3).Where(c => DateTime.Now - c.When < TimeSpan.FromDays(3)))
-                if (ticked.Sum(t => t.Size) + c.Size <= 16L * 1024 * 1024) ticked.Add(c);
+                if (ticked.Sum(t => t.Packed) + c.Packed <= 16L * 1024 * 1024) ticked.Add(c);
         var culprit = await Task.Run(() => SendLogs.Culprit(items, DateTime.Now));
         var provider = "discord";
 
@@ -493,7 +493,7 @@ public sealed partial class MainWindow
 
         List<SendLogs.Item> kept = [], dropped = [];
         Action<bool>? canSend = null;
-        var tooBig = captures.Where(c => c.Size > SendLogs.CapBytes).ToHashSet(); // (one capture past the limit can never go)
+        var tooBig = captures.Where(c => c.Packed > SendLogs.CapBytes).ToHashSet(); // (one capture past the limit can never go)
         var room = new TextBlock { FontSize = Design.TextSize.Caption, Foreground = Res("ApexMutedBrush"), VerticalAlignment = VerticalAlignment.Center };
         var logsList = new StackPanel { Spacing = Design.Space.X1 };
 
@@ -570,11 +570,11 @@ public sealed partial class MainWindow
 
         void Fit()
         {
-            var picked = ticked.Sum(c => c.Size);
+            var picked = ticked.Sum(c => c.Packed);
             var too = picked > SendLogs.CapBytes;
             // (captures past the limit cannot go anyway: the logs are counted as without them, not as none)
             (kept, dropped) = SendLogs.Fit(items, too ? SendLogs.CapBytes : SendLogs.CapBytes - picked);
-            var total = picked + kept.Sum(i => Math.Min(i.Size, SendLogs.TextTail));
+            var total = picked + kept.Sum(i => SendLogs.Packed(i));
             room.Text = T("{0} of 24 MB", ModRow.SizeText(total));
             (overText.Text, over.Visibility) = (T("{0} with the logs. Remove a capture to send, the limit is 24 MB", ModRow.SizeText(total)), too ? Visibility.Visible : Visibility.Collapsed);
             logsTitle.Text = crash is null ? (kept.Count == 1 ? T("1 log") : T("{0} logs", kept.Count)) : kept.Count == 1 ? T("The crash and 1 log") : T("The crash and {0} logs", kept.Count);
@@ -583,7 +583,7 @@ public sealed partial class MainWindow
             foreach (var grp in kept.GroupBy(i => i.Name[..Math.Max(0, i.Name.LastIndexOf('/'))]).OrderByDescending(x => x.Count()))
             {
                 var n = grp.Count();
-                var f = Muted($"{grp.Key} · {(n == 1 ? T("1 log") : T("{0} logs", n))} · {ModRow.SizeText(grp.Sum(i => Math.Min(i.Size, SendLogs.TextTail)))}");
+                var f = Muted($"{grp.Key} · {(n == 1 ? T("1 log") : T("{0} logs", n))} · {ModRow.SizeText(grp.Sum(i => SendLogs.Packed(i)))}");
                 f.TextTrimming = TextTrimming.CharacterEllipsis;
                 logsList.Children.Add(f);
             }
@@ -620,7 +620,7 @@ public sealed partial class MainWindow
                 var words = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { name, line } };
                 Grid.SetColumn(words, 1);
                 g.Children.Add(words);
-                var weight = new TextBlock { Text = ModRow.SizeText(c.Size), FontSize = Design.TextSize.Caption, Foreground = Res("ApexMutedBrush"), VerticalAlignment = VerticalAlignment.Center };
+                var weight = new TextBlock { Text = ModRow.SizeText(c.Packed), FontSize = Design.TextSize.Caption, Foreground = Res("ApexMutedBrush"), VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(weight, 2);
                 g.Children.Add(weight);
                 var tick = new CheckBox { Content = g, IsChecked = on, IsEnabled = !big, MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
