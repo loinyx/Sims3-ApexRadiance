@@ -61,6 +61,13 @@ temp, followed only by arithmetic on temps and constants the body never reads, w
 rain tail (`c5`, `c6`) keeps it; one with another tail is drawn as the dry pass (logged). Only counts and hashes are
 kept, never the game's bytecode. The snowy and melting-snow lot passes are separate shaders ([snow.md](snow.md)).
 
+**Replaced by another mod.** A shader-replacing mod (issue 201: D3DShaderReplacer beside the game) ships the lot pass as
+`kLotLightTermPs` (648 bytes, `0xE2598876`, not in `Shaders_Win32.precomp`): the dry pass plus
+`tex2D(s15, TEXCOORD1 * c7.xy + c7.zw) * c8.x` before the sky. Left to that mod, the lot kept the game's formula and a
+straight cut at its border, lot bright and world dark. It is drawn with a third build of the replacement (`TERM`) that
+keeps the term on the game's chunk uv (PS c36 undoes the atlas mapping of c14) and fades it with the soft edge weight,
+so it adds nothing at the border.
+
 ## Settings
 
 | Menu label | TOML key | Type | Default | Range | Effect |

@@ -11,7 +11,9 @@ namespace ApexSetup;
 // docs/features/launcher/test-kits.md. A kit changes nothing until the player presses Install; it is checked against the
 // developers' keys, the files' hashes and the installed game, backed up file by file, and taken out again exactly.
 
-public sealed record KitFile(string Path, string Target, string Sha256, long Size);
+// Part: which piece of Apex Radiance a file belongs to (null or "apex": always; "bridge", "restart-host": only where the
+// game already has that piece, Kits.Applies), so a kit can carry every Apex file without adding a piece the player has not
+public sealed record KitFile(string Path, string Target, string Sha256, long Size, string? Part = null);
 public sealed record KitFix(string Repo, int? Pr, string? Sha);
 public sealed record KitCheck(string File, string Pattern, int Min, string Meaning);
 public sealed record KitPart(string Repo, string Sha, string? BaseRelease, string? Pr);
@@ -34,7 +36,7 @@ public sealed record KitManifest(int Schema, string KitId, int Report, string Ti
                 j["schema"]?.GetValue<int>() ?? 0, S(j, "kitId"), j["report"]?.GetValue<int>() ?? 0, S(j, "title"), When("created"), When("expires"),
                 (j["game"]?["editions"] as JsonArray ?? []).Select(e => e!.GetValue<string>()).ToList(),
                 Part("apex"), Part("ours"),
-                (j["files"] as JsonArray ?? []).Select(f => new KitFile(S(f, "path"), S(f, "target"), S(f, "sha256"), f!["size"]?.GetValue<long>() ?? -1)).ToList(),
+                (j["files"] as JsonArray ?? []).Select(f => new KitFile(S(f, "path"), S(f, "target"), S(f, "sha256"), f!["size"]?.GetValue<long>() ?? -1, O(f, "part"))).ToList(),
                 (j["containsFixes"] as JsonArray ?? []).Select(f => new KitFix(S(f, "repo"), f!["pr"]?.GetValue<int>(), O(f, "sha"))).ToList(),
                 (j["confirm"]?["logChecks"] as JsonArray ?? []).Select(c => new KitCheck(S(c, "file"), S(c, "pattern"), c!["min"]?.GetValue<int>() ?? 1, O(c, "meaning") ?? "")).ToList());
             if (m.Schema != 1) throw new InvalidDataException("manifest: schema " + m.Schema);
@@ -76,6 +78,7 @@ public sealed class KitState
     public bool HoldsApex { get; set; }
     public bool HoldsOurs { get; set; }
     public Dictionary<string, int> Counts { get; set; } = [];   // log check pattern -> matches over the sessions with the kit
+    public int Sessions { get; set; }         // game sessions that ended with the kit in: from 1, Play asks whether it fixed the problem
     public string? Answer { get; set; }       // works, broken (the player's buttons)
     public string? Note { get; set; }
     public bool AnswerSent { get; set; }
@@ -90,7 +93,8 @@ public static partial class Kits
 
     // The developers' public keys (Ed25519, 32 bytes, base64). A new key ships in a launcher release before the old one goes.
     // Apex Radiance's (secret KIT_SIGNING_KEY of loinyx/Sims3-ApexRadiance, environment kits); Sims 3 Modernization's joins once it exists.
-    public static readonly string[] Keys = ["otwJJjWaVv4vVqQQJ4DvBtkXhBVXQMzS6DavyE3/eog="];
+    // (launcher 2.5.17: the first key's seed never reached the secret and is gone, so it was replaced, not kept beside)
+    public static readonly string[] Keys = ["lpx/4lsJGkSbz8vhV78E/N56KV/cXXqyx0GCkjt7dN4="];
     // Each repo's own keys: a kit signed for one repo's issue numbers is never taken for the other's (the numbers collide).
     public static IEnumerable<string> KeysOf(string repo) => repo == Releases.Apex ? Keys : [];
 
@@ -164,6 +168,16 @@ public static partial class Kits
             catch (FormatException) { }
         return false;
     }
+
+    // whether this game gets the file: the bridge's files only where Apex's RTX Remix bridge is in (its d3d9vk_x64.dll; NVIDIA's
+    // own Remix has none), ts3wrap.exe only where the restart host is; an unknown part never
+    public static bool Applies(KitFile f, Game g) => f.Part switch
+    {
+        null or "apex" => true,
+        "bridge" => File.Exists(Path.Combine(g.Bin, ".trex", "d3d9vk_x64.dll")),
+        "restart-host" => File.Exists(Path.Combine(g.Bin, "ts3wrap.exe")),
+        _ => false,
+    };
 
     // the folder a file goes to: Game\Bin or Mods\Packages; null for any other
     public static string? TargetDir(string target, Game g, string docs) => target switch { "bin" => g.Bin, "mods" => Scan.Packages(docs), _ => null };
@@ -307,6 +321,8 @@ public static partial class Kits
         if (!Signed(bytes, sig, keys)) throw new KitException("This test fix is not signed by the developers.");
         var m = KitManifest.Parse(bytes);
         if (Problem(m, g, s, docs, now) is { } why) throw new KitException(why, m.Apex?.BaseRelease ?? "");
+        m = m with { Files = [.. m.Files.Where(f => Applies(f, g))] }; // (every file was checked above; only this game's go in)
+        if (m.Files.Count == 0) throw new KitException("This test fix changes nothing in this game.");
         var dests = Dests(m, g, docs);
         if (Active() is { } old && !string.Equals(old.Bin, g.Bin, StringComparison.OrdinalIgnoreCase)) Remove(old.Bin, Scan.DocumentsFor(Games.FromFolder(old.Bin) ?? g));
         Remove(g.Bin, docs);

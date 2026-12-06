@@ -2383,6 +2383,13 @@ public static partial class Strings
         ["What the report server keeps"] = "สิ่งที่เซิร์ฟเวอร์รายงานเก็บไว้",
         ["{0} h"] = "{0} ชม.",
         // test kits (Your reports)
+        ["This test fix changes nothing in this game."] = "การแก้ไขทดสอบนี้ไม่เปลี่ยนแปลงอะไรในเกมนี้",
+        ["Did the test fix work?"] = "การแก้ไขทดสอบได้ผลไหม",
+        ["You played with the test fix for your report #{0}: {1}. Is the problem gone?"] = "คุณเล่นกับการแก้ไขทดสอบสำหรับรายงาน #{0}: {1} ปัญหาหายไปหรือยัง",
+        ["What still happens, and when?"] = "ยังเกิดอะไรอยู่ และเกิดเมื่อไร",
+        ["Tell the developers what still goes wrong with the test fix in."] = "บอกนักพัฒนาว่ายังมีอะไรผิดพลาดเมื่อใส่การแก้ไขทดสอบ",
+        ["Send"] = "ส่ง",
+        ["Skip"] = "ข้าม",
         ["This test fix has expired."] = "การแก้ไขทดสอบนี้หมดอายุแล้ว",
         ["This test fix is for another version of The Sims 3."] = "การแก้ไขทดสอบนี้ใช้กับ The Sims 3 เวอร์ชันอื่น",
         ["This test fix needs Apex Radiance {0}."] = "การแก้ไขทดสอบนี้ต้องใช้ Apex Radiance {0}",

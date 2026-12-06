@@ -2407,6 +2407,13 @@ public static partial class Strings
         ["What the report server keeps"] = "レポートサーバーが保存するもの",
         ["{0} h"] = "{0} 時間",
         // test kits (Your reports)
+        ["This test fix changes nothing in this game."] = "このテスト修正はこのゲームでは何も変更しません。",
+        ["Did the test fix work?"] = "テスト修正で直りましたか？",
+        ["You played with the test fix for your report #{0}: {1}. Is the problem gone?"] = "レポート #{0} のテスト修正でプレイしました：{1}。問題は解消しましたか？",
+        ["What still happens, and when?"] = "まだ何が、いつ起きますか？",
+        ["Tell the developers what still goes wrong with the test fix in."] = "テスト修正を入れてもまだ起きる問題を開発者に伝えてください。",
+        ["Send"] = "送信",
+        ["Skip"] = "スキップ",
         ["This test fix has expired."] = "このテスト修正は期限切れです。",
         ["This test fix is for another version of The Sims 3."] = "このテスト修正は別のバージョンの The Sims 3 用です。",
         ["This test fix needs Apex Radiance {0}."] = "このテスト修正には Apex Radiance {0} が必要です。",

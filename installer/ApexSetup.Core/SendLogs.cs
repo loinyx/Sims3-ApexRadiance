@@ -7,8 +7,15 @@ namespace ApexSetup;
 // player's user name and PC name replaced, and a prefilled GitHub issue. The player signs in on github.com and drags the zip in.
 public static class SendLogs
 {
-    public const long CapBytes = 24L * 1024 * 1024;   // GitHub accepts 25 MB per attachment
+    public const long CapBytes = 24L * 1024 * 1024;   // of the zip, as the relay receives it
     public const long TextTail = 6L * 1024 * 1024;    // a longer log keeps its last 6 MB
+    const int TextRatio = 4;                          // logs deflate 8 to 15 times: 4 keeps the estimate on the safe side
+
+    // what a file adds to the zip, estimated high: text deflates (and a log keeps its last 6 MB), pictures and the rest count whole
+    public static long Packed(string name, long size) =>
+        TextKinds.Contains(Path.GetExtension(name).ToLowerInvariant()) ? Math.Min(size, TextTail) / TextRatio : size;
+    // a log (every Item goes in as scrubbed text, its last 6 MB at most)
+    public static long Packed(Item i) => Math.Min(i.Size, TextTail) / TextRatio;
     public const int UrlCap = 7000;
 
     public sealed record Item(string Path, string Name, long Size, DateTime Written);
@@ -96,7 +103,7 @@ public static class SendLogs
         var (kept, dropped, total) = (new List<Item>(), new List<Item>(), 0L);
         foreach (var i in items.OrderByDescending(i => i.Written))
         {
-            var size = Math.Min(i.Size, TextTail);
+            var size = Packed(i);
             if (total + size <= cap) { kept.Add(i); total += size; } else dropped.Add(i);
         }
         return (kept, dropped);

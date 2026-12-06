@@ -15,7 +15,7 @@ Mods with its folder, size and script assembly (names only, never the files), an
 often: one script assembly in two packages, byte-identical copies, one file name in two folders, and packages more
 than 5 folders deep in `Packages`, which `Resource.cfg` does not read.
 The user name, profile path and PC name become `<USER>` and `<PC>`; saves and mod files are never included; the newest files
-stay within 24 MB and `manifest.txt` names what was left out. The dialog says the logs go to the Apex Radiance / Sims 3
+stay within 24 MB of zip and `manifest.txt` names what was left out. The dialog says the logs go to the Apex Radiance / Sims 3
 Modernization developers and are kept 30 days. The player signs in first (Discord, or GitHub), the launcher uploads the zip
 to a relay and shows the report id and the issue link. The session token is kept encrypted with DPAPI (current Windows
 user) in `%LOCALAPPDATA%\Apex Launcher\relay-session.bin`; *Sign out* in the dialog deletes it and ends the session. The relay
@@ -24,9 +24,10 @@ private infrastructure run by the maintainer, not part of this repository.
 
 The dialog is one field for what happened with the attachments in its tray: the logs (always; their folders open from the
 chip), each ticked capture with its ×, and *Add capture*, which turns the dialog into *Choose captures* (newest first by day;
-a capture over 24 MB stays listed, faded, as too large to send). *Done* keeps the ticks, *Cancel* and Esc put back the
+a capture that would add over 24 MB to the zip stays listed, faded, as too large to send). *Done* keeps the ticks, *Cancel* and Esc put back the
 earlier ones. The field is required: *Send report* waits until it holds some text (`SendLogs.Described`), and its first
-line is the report's title. When the captures and logs pass 24 MB, a line in the field says so and *Send report* waits. A crash on
+line is the report's title. Sizes are what each part adds to the zip (`SendLogs.Packed`: a text file counts its last 6 MB divided by 4, which logs
+always beat; pictures and other files count whole). When the captures and logs pass 24 MB, a line in the field says so and *Send report* waits. A crash on
 Home (*The game closed on its own*) offers *Send report* there too. While it sends, the bar shows the upload in percent,
 then moves on its own with *Opening the report on GitHub*.
 

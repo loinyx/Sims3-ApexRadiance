@@ -95,6 +95,7 @@ public sealed partial class MainWindow
         {
             if (_kit is not { Phase: "installed" } st || KitManifestOf(st) is not { } m || (Games.FromFolder(st.Bin) ?? _game) is not { } g) return;
             var docs = Scan.DocumentsFor(g);
+            st.Sessions++;
             await Task.Run(() => Kits.Count(st, m, docs, started)); // (whole logs: off the window's thread)
             Kits.Store(st);
             await KitAfter();
@@ -150,6 +151,40 @@ public sealed partial class MainWindow
         RefreshGame();
         ReportsChanged();
         if (error is not null && !quiet) await Message(T("The test fix was not removed"), error);
+    }
+
+    // Play, once the game ran with a test fix and the player has not answered: before the start, as the updates ask, did it
+    // fix the problem; Still broken asks what still happens. The answer goes to the relay and the game starts; Ask me later
+    // asks again at the next start.
+    async Task<bool> KitAskFirst(Game g)
+    {
+        if (_kit is not { Phase: "installed", Answer: null, Sessions: > 0 } st || !string.Equals(st.Bin, g.Bin, StringComparison.OrdinalIgnoreCase)
+            || KitManifestOf(st) is not { } m) return true;
+        var r = await ShowDialog(new ContentDialog
+        {
+            Tag = "flask-conical", Title = T("Did the test fix work?"),
+            Content = T("You played with the test fix for your report #{0}: {1}. Is the problem gone?", st.Report, m.Title),
+            PrimaryButtonText = T("Works now"), SecondaryButtonText = T("Still broken"), CloseButtonText = T("Ask me later"),
+            DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot,
+        });
+        if (r == ContentDialogResult.None) return true;
+        var answer = r == ContentDialogResult.Primary ? "works" : "broken";
+        if (answer == "broken")
+        {
+            var what = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = Design.Space.X16 * 2, PlaceholderText = T("What still happens, and when?") };
+            AutomationProperties.SetName(what, T("What still happens, and when?"));
+            var body = new StackPanel { Spacing = Design.Space.HeadToBody, Width = Design.Dialogs.Medium,
+                Children = { new TextBlock { Text = T("Tell the developers what still goes wrong with the test fix in."), TextWrapping = TextWrapping.Wrap }, what } };
+            var d = new ContentDialog { Tag = "flask-conical", Title = T("Still broken"), Content = body, PrimaryButtonText = T("Send"), CloseButtonText = T("Skip"),
+                DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot };
+            what.Loaded += (_, _) => what.Focus(FocusState.Programmatic);
+            if (await ShowDialog(d) == ContentDialogResult.Primary) st.Note = what.Text.Trim();
+        }
+        (st.Answer, st.AnswerSent) = (answer, false);
+        try { Kits.Store(st); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
+        ReportsChanged();
+        _ = KitSend(st, m); // (the game starts meanwhile; kept for later when offline)
+        return true;
     }
 
     async Task KitAnswer(string answer)

@@ -2416,6 +2416,13 @@ public static partial class Strings
         ["What the report server keeps"] = "Τι κρατά ο διακομιστής αναφορών",
         ["{0} h"] = "{0} ώ.",
         // test kits (Your reports)
+        ["This test fix changes nothing in this game."] = "Αυτή η δοκιμαστική διόρθωση δεν αλλάζει τίποτα σε αυτό το παιχνίδι.",
+        ["Did the test fix work?"] = "Λειτούργησε η δοκιμαστική διόρθωση;",
+        ["You played with the test fix for your report #{0}: {1}. Is the problem gone?"] = "Έπαιξες με τη δοκιμαστική διόρθωση για την αναφορά σου #{0}: {1}. Έφυγε το πρόβλημα;",
+        ["What still happens, and when?"] = "Τι συμβαίνει ακόμα, και πότε;",
+        ["Tell the developers what still goes wrong with the test fix in."] = "Πες στους προγραμματιστές τι πάει ακόμα στραβά με τη δοκιμαστική διόρθωση.",
+        ["Send"] = "Αποστολή",
+        ["Skip"] = "Παράλειψη",
         ["This test fix has expired."] = "Αυτή η δοκιμαστική διόρθωση έληξε.",
         ["This test fix is for another version of The Sims 3."] = "Αυτή η δοκιμαστική διόρθωση είναι για άλλη έκδοση του The Sims 3.",
         ["This test fix needs Apex Radiance {0}."] = "Αυτή η δοκιμαστική διόρθωση χρειάζεται το Apex Radiance {0}.",

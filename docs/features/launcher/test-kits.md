@@ -8,7 +8,7 @@ A player who sent a report with Send report gets the test fix for that report in
 
 | | |
 |---|---|
-| Availability | Released in 4.3.0; a mod replaced where the player has it, kit files locked on the Mods screen, removal that keeps the player's changes: Released in 4.3.5; kits looked for in the report's own repo, signed per repo, built by Build test kit: Released in 4.3.7 |
+| Availability | Released in 4.3.0; a mod replaced where the player has it, kit files locked on the Mods screen, removal that keeps the player's changes: Released in 4.3.5; kits looked for in the report's own repo, signed per repo, built by Build test kit: Released in 4.3.7; Apex Radiance kits with the restart host and the RTX Remix bridge, the question before Play: Released in 4.3.10 |
 | Default | Nothing changes until the player presses Install on a kit |
 | Menu | Health > Your reports: a block in the report's card; a notice on Home |
 | Configuration | `Game\Bin\Apex Radiance backup\kit\` (the record, staged files and backups); `%LOCALAPPDATA%\Apex Launcher\kits\` (`active.json`, one folder per kit); `reports.json` (`Labels`, `Milestone`) |
@@ -30,7 +30,9 @@ new server: the existing report relay only receives the player's answer.
 1. A player sends a report. The relay opens GitHub issue `#N`.
 2. Apex Radiance: a maintainer runs **Actions > Build test kit** (`kit-build.yml`) with the issue number, the commit or
    branch, a title and the days until it expires (optional: the Apex Radiance release it needs, the game editions, the
-   fix's pull request). It builds the public `ApexRadiance.asi` on a hosted Windows runner, waits for a maintainer's
+   fix's pull request, and **bridge** when the fix touches the RTX Remix bridge). It builds the public `ApexRadiance.asi`
+   and `ts3wrap.exe` on a hosted Windows runner (with **bridge**, also the bridge and its DXVK: `d3d9.dll`, `bridge.conf`,
+   `dxvk.conf` and the `.trex` folder), waits for a maintainer's
    approval on the `kits` environment, signs `manifest.json` and publishes the prerelease `kit-<N>-<rev>` (rev: one above
    the highest `kit-<N>-*` tag), never marked latest. Sims 3 Modernization: a maintainer pushes `kit/<N>-<slug>` in
    their repo and their `kit-build.yml` does the same.
@@ -49,7 +51,9 @@ new server: the existing report relay only receives the player's answer.
    merged. Install writes what it added and replaced to the launcher log.
 6. After each session with the kit, the launcher counts the kit's log checks in the logs that session wrote. The card
    asks *Is the problem gone?* with **Works now** and **Still broken**; Still broken opens Send report with the kit's
-   name filled in. The answer, and the counters once they reach their minimum, go to the relay.
+   name filled in. Until the player answers, the next Play asks first, the way updates do: *Did the test fix work?* with
+   **Works now**, **Still broken** (a box for what still happens, and when) and **Ask me later**; the game starts
+   after it either way. The answer, and the counters once they reach their minimum, go to the relay.
 7. The kit comes out when the player removes it (the bin icon), when it expires, or when the latest releases hold every
    fix it carries. Removal puts every file back exactly; both survive a launcher restart. A file the player changed
    since, or a place that is gone (a folder renamed, another Documents folder), is left as it is, and the player's
@@ -91,6 +95,8 @@ Each `kit-<N>-<rev>` prerelease has:
   },
   "files": [
     { "path": "ApexRadiance.asi", "target": "bin", "sha256": "<hex>", "size": 15398912 },
+    { "path": "ts3wrap.exe", "target": "bin", "sha256": "<hex>", "size": 412160, "part": "restart-host" },
+    { "path": ".trex/d3d9vk_x64.dll", "target": "bin", "sha256": "<hex>", "size": 9123840, "part": "bridge" },
     { "path": "ts3fixes.package", "target": "mods", "sha256": "<hex>", "size": 123456 }
   ],
   "containsFixes": [
@@ -108,6 +114,10 @@ Each `kit-<N>-<rev>` prerelease has:
 
 - `apex` or `ours` may be absent: a kit can be Apex Radiance only, Sims 3 Modernization only, or both.
 - `target`: `bin` = `Game\Bin`, `mods` = `Mods\Packages`. No other value.
+- `part` (optional): which piece of Apex Radiance a `bin` file belongs to. Absent or `apex`: always installed;
+  `restart-host`: only where `Game\Bin\ts3wrap.exe` exists; `bridge`: only where the RTX Remix bridge is installed
+  (`Game\Bin\.trex\d3d9vk_x64.dll`). Files of other parts are skipped, so a kit never adds the bridge to a game
+  without it; an unknown part is skipped too. A kit left with no file for the game is refused.
 - `path` stays inside its target: absolute paths, drive letters, `..` and anything that resolves outside are refused.
 - `game.editions`: `<edition>-<major>.<minor>` of the installed game (`steam-1.67`, `ea-1.69`).
 - `containsFixes` is what "already in a release" is checked against: a `pr` merged into the latest release's history,
@@ -154,7 +164,7 @@ content leaves the PC.
 
 An Ed25519 key pair per repo. The private key (the 32-byte seed, base64) lives only as the GitHub Actions secret
 `KIT_SIGNING_KEY` of the `kits` environment, which needs a maintainer's approval to run; the job that builds the
-pushed code never sees it. The public keys are a list per repo (`Kits.KeysOf`; Apex Radiance's in `Kits.Keys` since launcher 2.5.7), so a kit signed for one repo is refused in the other; a new key
+pushed code never sees it. The public keys are a list per repo (`Kits.KeysOf`; Apex Radiance's in `Kits.Keys` since launcher 2.5.7, replaced in 2.5.17: the first seed never reached the secret), so a kit signed for one repo is refused in the other; a new key
 ships in a launcher release before the old one is dropped. The launcher verifies with its own RFC 8032 implementation (no extra library), checked against the RFC's test
 vectors.
 

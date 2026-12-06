@@ -13,6 +13,9 @@ struct ShaderId {
 
 // pixel shaders
 constexpr ShaderId kLotLightPs = {568, 0xFDAD274Bu};   // lot terrain light pass
+// kLotLightPs as a shader-replacing mod ships it (issue 201, D3DShaderReplacer beside the game): the same pass plus one term,
+// tex2D(s15, TEXCOORD1 * c7.xy + c7.zw) * c8.x, added before the sky; not in Shaders_Win32.precomp
+constexpr ShaderId kLotLightTermPs = {648, 0xE2598876u};
 constexpr ShaderId kWorldMultiLightPs = {756, 0xEC3141ABu}; // summer multi-pass WORLD terrain, F7 2026-10-02
 // Rain variants (F7 capture, raining at night): the shaders above with their c5/c6 moved to c7/c8 and a wet tail,
 // output * (1 + c5.x * (c6.x - 1)) (c5.x = wetness ~0.037, c6.x = 0.5: about 2% darker). Same vertex shaders, samplers and c0..c4.

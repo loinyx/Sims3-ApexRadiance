@@ -2405,6 +2405,13 @@ public static partial class Strings
         ["What the report server keeps"] = "보고 서버가 보관하는 것",
         ["{0} h"] = "{0}시간",
         // test kits (Your reports)
+        ["This test fix changes nothing in this game."] = "이 테스트 수정은 이 게임에서 아무것도 바꾸지 않습니다.",
+        ["Did the test fix work?"] = "테스트 수정이 효과가 있었나요?",
+        ["You played with the test fix for your report #{0}: {1}. Is the problem gone?"] = "보고서 #{0}의 테스트 수정으로 플레이했습니다: {1}. 문제가 사라졌나요?",
+        ["What still happens, and when?"] = "아직 무엇이, 언제 일어나나요?",
+        ["Tell the developers what still goes wrong with the test fix in."] = "테스트 수정을 넣어도 아직 잘못되는 점을 개발자에게 알려 주세요.",
+        ["Send"] = "보내기",
+        ["Skip"] = "건너뛰기",
         ["This test fix has expired."] = "이 테스트 수정은 만료되었습니다.",
         ["This test fix is for another version of The Sims 3."] = "이 테스트 수정은 다른 버전의 The Sims 3용입니다.",
         ["This test fix needs Apex Radiance {0}."] = "이 테스트 수정에는 Apex Radiance {0}이(가) 필요합니다.",

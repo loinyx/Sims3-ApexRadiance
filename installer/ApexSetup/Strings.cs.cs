@@ -2408,6 +2408,13 @@ public static partial class Strings
         ["What the report server keeps"] = "Co server hlášení uchovává",
         ["{0} h"] = "{0} h",
         // test kits (Your reports)
+        ["This test fix changes nothing in this game."] = "Tato testovací oprava v této hře nic nemění.",
+        ["Did the test fix work?"] = "Fungovala testovací oprava?",
+        ["You played with the test fix for your report #{0}: {1}. Is the problem gone?"] = "Hráli jste s testovací opravou pro váš hlášení #{0}: {1}. Zmizel problém?",
+        ["What still happens, and when?"] = "Co se stále děje a kdy?",
+        ["Tell the developers what still goes wrong with the test fix in."] = "Napište vývojářům, co se s testovací opravou stále pokazí.",
+        ["Send"] = "Odeslat",
+        ["Skip"] = "Přeskočit",
         ["This test fix has expired."] = "Platnost této testovací opravy vypršela.",
         ["This test fix is for another version of The Sims 3."] = "Tato testovací oprava je pro jinou verzi The Sims 3.",
         ["This test fix needs Apex Radiance {0}."] = "Tato testovací oprava potřebuje Apex Radiance {0}.",

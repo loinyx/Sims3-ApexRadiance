@@ -2404,6 +2404,13 @@ public static partial class Strings
         ["What the report server keeps"] = "Wat de meldingsserver bewaart",
         ["{0} h"] = "{0} u",
         // test kits (Your reports)
+        ["This test fix changes nothing in this game."] = "Deze testoplossing verandert niets in dit spel.",
+        ["Did the test fix work?"] = "Werkte de testoplossing?",
+        ["You played with the test fix for your report #{0}: {1}. Is the problem gone?"] = "Je hebt gespeeld met de testoplossing voor je melding #{0}: {1}. Is het probleem weg?",
+        ["What still happens, and when?"] = "Wat gebeurt er nog, en wanneer?",
+        ["Tell the developers what still goes wrong with the test fix in."] = "Vertel de ontwikkelaars wat er met de testoplossing nog misgaat.",
+        ["Send"] = "Versturen",
+        ["Skip"] = "Overslaan",
         ["This test fix has expired."] = "Deze testoplossing is verlopen.",
         ["This test fix is for another version of The Sims 3."] = "Deze testoplossing is voor een andere versie van De Sims 3.",
         ["This test fix needs Apex Radiance {0}."] = "Deze testoplossing heeft Apex Radiance {0} nodig.",
