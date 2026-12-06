@@ -1175,9 +1175,10 @@ public static partial class ModConflicts
             var types = string.Join(", ", g.Types.Select(t => $"{t.Key} {t.Value}"));
             var nl = g.NotLoaded.Count > 0 ? $"; not loaded by Resource.cfg: {string.Join(", ", g.NotLoaded)}" : "";
             if (g.Alt) report.Info.Add(new(g.Parties[0].Name, $"{total} keys in several packages of one {(g.Parties.Count == 1 ? "archive" : "mod")} (versions or alternatives: install one): {id}{nl}"));
-            // (a duplicate copy when one of them holds nothing else: two mods that only share a resource are no copy of each other)
-            else if (differ == 0) report.Info.Add(g.Recs.Any(r => r.Pkg.Entries.Count(e => e.Type is not (TypeKey or TypeManifest)) == total)
-                ? new(string.Join(" + ", g.Parties.Select(p => p.Name)), $"duplicate copy: {total} identical resources ({string.Join(", ", g.All.Select(t => $"{t.Key} {t.Value}"))}) in {id}") { Labels = g.Parties.Select(p => p.File).ToArray() }
+            // (a duplicate copy when one of them holds nothing else: two mods that only share a resource are no copy of each other;
+            // when the others hold more, only the copies with nothing else do nothing)
+            else if (differ == 0) report.Info.Add(g.Recs.Where(r => r.Pkg.Entries.Count(e => e.Type is not (TypeKey or TypeManifest)) == total).Select(r => r.Label).ToList() is { Count: > 0 } whole
+                ? new(string.Join(" + ", g.Parties.Select(p => p.Name)), $"duplicate copy: {total} identical resources ({string.Join(", ", g.All.Select(t => $"{t.Key} {t.Value}"))}) in {id}{(whole.Count < g.Recs.Count ? "; no effect: " + string.Join(" | ", whole) : "")}") { Labels = g.Parties.Select(p => p.File).ToArray() }
                 : new(string.Join(" + ", g.Parties.Select(p => p.Name)), $"identical resources: {total} ({string.Join(", ", g.All.Select(t => $"{t.Key} {t.Value}"))}) in {id}"));
             else if (g.Real == 0) report.Info.Add(new(string.Join(" + ", g.Parties.Select(p => p.Name)), $"the same fix twice: {differ} keys replaced by small placeholders in each ({types}) in {id}"));
             else

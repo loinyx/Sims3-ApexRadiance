@@ -69,6 +69,9 @@ public sealed record ModConflict(string Id, ConflictLevel Level, string Title, s
             if (level == ConflictLevel.Look) (title, say) = ("A mod that likely does nothing", "{0} likely does nothing: {1} replaces all of it.");
             else if (c.Kind == "decided") say = "{0} does nothing: {1} replaces all of it.";
         }
+        // (a copy whole inside a bigger mod: that one does nothing, and turning off the bigger one would lose the rest of it)
+        var inside = c.Kind == "duplicate" && dead.Length == 1 && c.Labels.Length == 2 && Array.IndexOf(c.Labels, dead[0]) is >= 0;
+        if (inside) (title, say, winner) = ("A mod already inside another", "{0} does nothing: {1} has all of it, the same. Turn off {0}.", names[1 - Array.IndexOf(c.Labels, dead[0])]);
         var idle = say.Contains("does nothing: {1}", StringComparison.Ordinal);
         string[] args = idle ? [names[Array.IndexOf(c.Labels, dead[0])], winner!] : c.Kind is "translation" or "add-on" ? names[..2]
             : say.StartsWith("Texts", StringComparison.Ordinal) ? (winner is { } first ? [first, texts!] : [texts!])
@@ -77,6 +80,7 @@ public sealed record ModConflict(string Id, ConflictLevel Level, string Title, s
         // (one id whatever the scan calls two mods with the same data, so one the player ignored stays ignored)
         var id = string.Join("|", c.Parties.Select(Plain).Order(StringComparer.Ordinal).Prepend(what).Prepend(c.Kind is "translation" or "add-on" or "decided" ? "resource key" : c.Kind));
         var finding = level == ConflictLevel.Small ? null
+            : inside ? new Finding(Severity.Warning, "{0} does nothing. {1} has all of it, the same.", args)
             : idle ? new Finding(Severity.Warning, "{0} likely does nothing. {1} replaces all of it.", args)
             : winner is { } win ? new Finding(Severity.Warning, "{0} change the same game data. {1} likely wins, and the others' changes are lost.", [string.Join(", ", names), win])
             : new Finding(Severity.Warning, title, []);
