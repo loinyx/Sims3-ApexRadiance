@@ -280,8 +280,9 @@ kept and refuse every rewind to it, before anything changes.
   the object still holds that slot's version, so slots share the objects nobody wrote. A rewind writes back only what
   differs from its slot, and the other slots keep what they still need first. A destroy stays deferred while any slot
   holds the object, and an object made after one slot's snapshot but alive at another's waits for that slot instead
-  of being released. `rewindMaxKeptMB` counts all slots together. A refusal while a snapshot is taken gives only that
-  slot up, and any later refusal gives every slot up. The client's cooperation block says version 2. A host sends slot
+  of being released. `rewindMaxKeptMB` counts all slots together. Past it the slot an Op named longest ago is let go
+  first, and every slot is given up only when the current one alone is past it. A refusal while a snapshot is taken
+  gives only that slot up, and any later refusal gives every slot up. The client's cooperation block says version 2. A host sends slot
   bits only to such a client, and an Op without them uses slot 0.
 
 Refused by design, with the reason in `bridge64.log`: a multisampled render target or depth surface (a copy may

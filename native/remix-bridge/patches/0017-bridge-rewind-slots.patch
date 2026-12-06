@@ -1,4 +1,4 @@
-0017: rewind mode holds one state per slot. Bits 8-15 of an Op name the slot (0 is the one state of a host that names none), so a test host can keep several snapshots of one game and rewind to any of them. A slot saves an object's contents before a write only while the object still holds that slot's contents (per-object versions), a rewind saves for the other slots before it writes back, destroys stay deferred while any slot holds the object, and a refusal while a snapshot is taken gives only that slot up. The client's cooperation block says version 2.
+0017: rewind mode holds one state per slot. Bits 8-15 of an Op name the slot (0 is the one state of a host that names none), so a test host can keep several snapshots of one game and rewind to any of them. A slot saves an object's contents before a write only while the object still holds that slot's contents (per-object versions), a rewind saves for the other slots before it writes back, destroys stay deferred while any slot holds the object, past rewindMaxKeptMB the slot used longest ago is let go first, and a refusal while a snapshot is taken gives only that slot up. The client's cooperation block says version 2.
 Applies after 0001-0016 on NVIDIAGameWorks/dxvk-remix f35b86a (bridge/ only).
 diff --git a/bridge/src/client/d3d9_swapchain.cpp b/bridge/src/client/d3d9_swapchain.cpp
 --- a/bridge/src/client/d3d9_swapchain.cpp
@@ -72,12 +72,14 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
      // What a buffer or surface held at the snapshot. Each entry holds a reference.
      // Render targets and depth surfaces are copied at the snapshot, the rest before the first write after it.
      std::unordered_map<IUnknown*, Saved> saved;
-@@ -130,12 +133,40 @@ namespace rewind_mode {
+@@ -130,12 +133,47 @@ namespace rewind_mode {
      std::unordered_set<IDirect3DBaseTexture9*> updateSources;
      std::unordered_map<IDirect3DQuery9*, std::vector<uint8_t>> queryAnswers;
      size_t savedBytes = 0;
 -    size_t tombstoneBytes = 0;
      size_t loggedBytes = 0;
++    // When an Op last named this slot. Past the memory limit the slot used longest ago is let go first.
++    uint64_t lastUse = 0;
      uint32_t notRestored = 0;
    };
  
@@ -87,6 +89,11 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
 +  inline uint32_t gSlot = 0;
 +  // True while take() copies the state: a refusal then is about the new snapshot only.
 +  inline bool gTaking = false;
++  inline uint64_t gUse = 0;
++  // Nonzero while eachSlot or eachShelved has swapped a shelved slot into gSnapshot. No slot may be let go then, so the
++  // memory limit is applied after the loop (gOverLimit).
++  inline int gSwapped = 0;
++  inline bool gOverLimit = false;
 +  inline std::map<uint32_t, Snapshot> gShelf;
 +
 +  // Deferred destroys and objects a rewind let go of that a slot still holds, with the size each keeps alive. Every slot
@@ -114,7 +121,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
  
    inline bool held() {
      return gSnapshot.state == State::Held;
-@@ -175,11 +206,74 @@ namespace rewind_mode {
+@@ -175,11 +213,77 @@ namespace rewind_mode {
          state.pDepthStencil->Release();
        }
      }
@@ -170,7 +177,9 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
 +        return;
 +      }
 +      std::swap(gSnapshot, it->second);
++      gSwapped++;
 +      fn();
++      gSwapped--;
 +      const auto back = gShelf.find(slot);
 +      if (back != gShelf.end()) {
 +        std::swap(gSnapshot, back->second);
@@ -188,10 +197,11 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
 +    gShelf.clear();
 +    release();
 +    collect();
++    gOverLimit = false;
    }
  
    // Runs when an object is destroyed for real.
-@@ -187,6 +281,12 @@ namespace rewind_mode {
+@@ -187,6 +291,12 @@ namespace rewind_mode {
      if (!gDiscardSurfaces.empty()) {
        gDiscardSurfaces.erase(pObj);
      }
@@ -204,7 +214,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
    }
  
    // Gives the snapshot up. Callers must not touch what the snapshot kept afterwards.
-@@ -194,7 +294,12 @@ namespace rewind_mode {
+@@ -194,7 +304,12 @@ namespace rewind_mode {
      if (!held()) {
        return;
      }
@@ -218,7 +228,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
      gSnapshot.state = State::Refused;
      gSnapshot.reason = reason;
      Logger::warn(format_string("[Rewind] The snapshot is given up, a rewind to it is refused: %s", reason.c_str()));
-@@ -202,7 +307,7 @@ namespace rewind_mode {
+@@ -202,7 +317,7 @@ namespace rewind_mode {
  
    // Ends rewind mode for this run: every later Op is answered with E_ABORT, and the host has to end the game.
    inline void fail(const std::string& reason) {
@@ -227,9 +237,14 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
      gSnapshot.state = State::Failed;
      gSnapshot.reason = reason;
      Logger::err(format_string("[Rewind] %s", reason.c_str()));
-@@ -305,20 +410,24 @@ namespace rewind_mode {
+@@ -303,22 +418,43 @@ namespace rewind_mode {
+     return size;
+   }
  
-   // Applies the memory limit after the kept bytes grew.
+-  // Applies the memory limit after the kept bytes grew.
++  inline void dropSlot(const uint32_t slot);
++
++  // Applies the memory limit after the kept bytes grew. Past it the slots used longest ago go first, then every slot.
    inline void account() {
 -    const size_t kept = gSnapshot.savedBytes + gSnapshot.tombstoneBytes;
 +    size_t saved = gSnapshot.savedBytes;
@@ -237,6 +252,21 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
 +      saved += snapshot.savedBytes;
 +    }
 +    const size_t kept = saved + gTombstoneBytes;
++    if (kept > gMaxKeptBytes && !gShelf.empty()) {
++      if (gSwapped || gTaking) {
++        gOverLimit = true;
++        return;
++      }
++      const auto oldest = std::min_element(gShelf.begin(), gShelf.end(), [](const auto& a, const auto& b) {
++        return a.second.lastUse < b.second.lastUse;
++      });
++      const uint32_t slot = oldest->first;
++      Logger::info(format_string("[Rewind] Slot %u, the one used longest ago, is let go: the slots keep %zu MB alive, the limit is %zu MB (rewindMaxKeptMB).",
++                                 slot, kept >> 20, gMaxKeptBytes >> 20));
++      dropSlot(slot);
++      account();
++      return;
++    }
      if (kept > gMaxKeptBytes) {
        refuse(format_string("it keeps %zu MB alive (%zu MB of contents, %zu MB of destroyed objects), the limit is %zu MB (rewindMaxKeptMB)",
 -                           kept >> 20, gSnapshot.savedBytes >> 20, gSnapshot.tombstoneBytes >> 20, gMaxKeptBytes >> 20));
@@ -256,7 +286,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
        return false;
      }
      size_t size = 0;
-@@ -326,8 +435,8 @@ namespace rewind_mode {
+@@ -326,8 +462,8 @@ namespace rewind_mode {
      if (resource != gpD3DResources.end() && resource->second == pObj) {
        size = approxSize(resource->second);
      }
@@ -267,7 +297,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
        account();
      }
      return true;
-@@ -470,8 +579,9 @@ namespace rewind_mode {
+@@ -470,8 +606,9 @@ namespace rewind_mode {
  
    // Keeps what a buffer holds before the first upload after the snapshot.
    template<typename BufferT, typename DescT>
@@ -279,7 +309,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
        return;
      }
      DescT desc;
-@@ -629,8 +739,9 @@ namespace rewind_mode {
+@@ -629,8 +766,9 @@ namespace rewind_mode {
  
    // Keeps what a surface holds before the first write after the snapshot.
    // A texture level counts as alive at the snapshot when its texture was.
@@ -291,7 +321,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
        return;
      }
      IUnknown* pOwner = pSurface;
-@@ -673,9 +784,11 @@ namespace rewind_mode {
+@@ -673,9 +811,11 @@ namespace rewind_mode {
      pSurface->UnlockRect();
    }
  
@@ -304,7 +334,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
        return;
      }
      const D3DRESOURCETYPE type = pTexture->GetType();
-@@ -704,9 +817,11 @@ namespace rewind_mode {
+@@ -704,9 +844,11 @@ namespace rewind_mode {
        return;
      }
      keepTexture(pDestination);
@@ -319,7 +349,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
    }
  
    // Volume contents are not kept, so a write into one from before the snapshot gives the snapshot up.
-@@ -724,21 +839,22 @@ namespace rewind_mode {
+@@ -724,21 +866,22 @@ namespace rewind_mode {
        }
        pVolume->Release();
      }
@@ -346,10 +376,18 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
      if (!held() || pQuery == nullptr) {
        return;
      }
-@@ -753,6 +869,42 @@ namespace rewind_mode {
+@@ -753,6 +896,52 @@ namespace rewind_mode {
      gSnapshot.queriesIssued.insert(pQuery);
    }
  
++  // Applies a memory limit that was passed inside a loop over the slots.
++  inline void applyLimit() {
++    if (gOverLimit && !gSwapped && !gTaking) {
++      gOverLimit = false;
++      account();
++    }
++  }
++
 +  // The hooks main.cpp calls before a write: each held slot saves what it needs, then the object gets a new version.
 +  template<typename BufferT, typename DescT>
 +  inline void keepBuffer(BufferT* pBuffer, const Kind kind) {
@@ -357,6 +395,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
 +      return;
 +    }
 +    eachSlot([&] { keepBufferIn<BufferT, DescT>(pBuffer, kind); });
++    applyLimit();
 +    if (held()) {
 +      gVersion[pBuffer] = ++gClock;
 +    }
@@ -367,6 +406,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
 +      return;
 +    }
 +    eachSlot([&] { keepSurfaceIn(pSurface); });
++    applyLimit();
 +    if (held()) {
 +      gVersion[pSurface] = ++gClock;
 +    }
@@ -389,7 +429,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
    // After a rewind a query that was issued again in the meantime answers with its result at the snapshot,
    // until the game issues it again.
    inline HRESULT queryData(IDirect3DQuery9* pQuery, void* pData, const DWORD size, const HRESULT hresult) {
-@@ -857,6 +1009,20 @@ namespace rewind_mode {
+@@ -857,6 +1046,20 @@ namespace rewind_mode {
          if (pObj == nullptr || gSnapshot.objects.count(pObj) != 0 || !seen.insert(pObj).second) {
            continue;
          }
@@ -410,7 +450,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
          forget(pObj);
          if (!isChild(pObj)) {
            owners.push_back(pObj);
-@@ -870,6 +1036,8 @@ namespace rewind_mode {
+@@ -870,6 +1073,8 @@ namespace rewind_mode {
    }
  
    inline void capture() {
@@ -419,7 +459,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
      forEachMap([](auto& live, auto& kept) {
        kept = live;
        for (const auto& [handle, pObj] : live) {
-@@ -961,6 +1129,8 @@ namespace rewind_mode {
+@@ -961,6 +1166,8 @@ namespace rewind_mode {
  
    inline void take() {
      release();
@@ -428,7 +468,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
      // A depth surface is only copied outside a scene, so an open scene is closed for the copies and opened again.
      std::vector<uint32_t> scenes;
      for (const auto& [handle, pDevice] : gpD3DDevices) {
-@@ -981,6 +1151,127 @@ namespace rewind_mode {
+@@ -981,6 +1188,129 @@ namespace rewind_mode {
        Logger::info(format_string("[Rewind] %zu depth surfaces made with Discard are not copied: D3D9 leaves their contents undefined after a Present. "
                                   "A draw that reads one before a Clear gives the snapshot up.", gSnapshot.discardedDepth.size()));
      }
@@ -448,7 +488,9 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
 +        continue;
 +      }
 +      std::swap(gSnapshot, it->second);
++      gSwapped++;
 +      fn();
++      gSwapped--;
 +      const auto back = gShelf.find(slot);
 +      if (back != gShelf.end()) {
 +        std::swap(gSnapshot, back->second);
@@ -556,7 +598,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
    }
  
    // Returns the D3D9 objects to the snapshot. Returns false when a step failed, which leaves the state undefined.
-@@ -991,7 +1282,14 @@ namespace rewind_mode {
+@@ -991,7 +1321,14 @@ namespace rewind_mode {
        gpD3DDevices[handle]->EndScene();
      }
      for (auto contents = gSnapshot.saved.begin(); contents != gSnapshot.saved.end();) {
@@ -572,7 +614,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
        // A copy taken at a write has done its work: the object holds the snapshot's contents again, and the next write keeps them anew.
        if (contents->second.kind == Kind::Target) {
          ++contents;
-@@ -1008,8 +1306,15 @@ namespace rewind_mode {
+@@ -1008,8 +1345,15 @@ namespace rewind_mode {
      forEachMap([](auto& live, auto& kept) {
        live = kept;
      });
@@ -590,7 +632,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
      for (const auto& [handle, state] : gSnapshot.deviceStates) {
        const auto pDevice = gpD3DDevices[handle];
        for (DWORD i = 0; i < state.targetCount; i++) {
-@@ -1031,8 +1336,13 @@ namespace rewind_mode {
+@@ -1031,8 +1375,13 @@ namespace rewind_mode {
      gSnapshot.depthBindingChanged = !gSnapshot.undefinedDepth.empty();
      gSnapshot.depthBoundUndefined = false;
      for (const auto& [pTexture, settings] : gSnapshot.textureSettings) {
@@ -604,7 +646,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
      }
      gSnapshot.textureSettings.clear();
      for (IDirect3DQuery9* pQuery : gSnapshot.queriesIssued) {
-@@ -1069,16 +1379,18 @@ namespace rewind_mode {
+@@ -1069,16 +1418,18 @@ namespace rewind_mode {
    // Returns S_OK when the Op is done.
    // Returns E_FAIL when it is refused: nothing was changed.
    // Returns E_ABORT when a rewind failed part-way: the D3D9 state is undefined and the host has to end the game.
@@ -626,7 +668,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
        return S_OK;
      }
      if (op != kSnapshot && op != kRewind && op != kPlan) {
-@@ -1090,8 +1402,20 @@ namespace rewind_mode {
+@@ -1090,8 +1441,23 @@ namespace rewind_mode {
        Logger::warn(format_string("[Rewind] Op %u is refused for now, nothing was changed: %s", op, pBusy));
        return E_FAIL;
      }
@@ -635,8 +677,11 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
 +      Logger::warn(format_string("[Rewind] Op %u is refused, nothing was changed: no snapshot is held in slot %u", op, slot));
 +      return E_FAIL;
 +    }
++    gSnapshot.lastUse = ++gUse;
      if (op == kSnapshot) {
        take();
++      gSnapshot.lastUse = gUse;
++      applyLimit();
 +      if (!held() && !gShelf.empty()) {
 +        // The other slots stay held, and one of them becomes the current one again.
 +        pStats[kStatRefused] = 1;
@@ -647,7 +692,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
      } else if (held()) {
        for (const auto& [handle, pDevice] : gpD3DDevices) {
          if (pDevice != nullptr && pDevice->TestCooperativeLevel() != D3D_OK) {
-@@ -1118,15 +1442,31 @@ namespace rewind_mode {
+@@ -1118,15 +1484,32 @@ namespace rewind_mode {
        buffers += saved.kind == Kind::VertexBuffer || saved.kind == Kind::IndexBuffer;
      }
      pStats[kStatKept] = static_cast<uint32_t>(gSnapshot.objects.size());
@@ -674,6 +719,7 @@ diff --git a/bridge/src/server/rewind_mode.h b/bridge/src/server/rewind_mode.h
                                 pStats[kStatSurfaces], pStats[kStatSavedKB], pStats[kStatNotRestored]));
 +    if (op == kRewind) {
 +      prepare();
++      applyLimit();
 +      if (!held()) {
 +        pStats[kStatRefused] = 1;
 +        Logger::warn(format_string("[Rewind] Op %u is refused, nothing was changed: %s", op, gSnapshot.reason.c_str()));
@@ -791,7 +837,7 @@ diff --git a/bridge/test/rtx/unit/test_rewind_server.cpp b/bridge/test/rtx/unit/
  
      clearTables();
      pLocked->Release();
-@@ -678,6 +684,102 @@ namespace {
+@@ -678,6 +684,123 @@ namespace {
      expect(pDevice->Release() == 0, "new owners: the device has no references left: nothing leaked");
    }
  
@@ -878,6 +924,27 @@ diff --git a/bridge/test/rtx/unit/test_rewind_server.cpp b/bridge/test/rtx/unit/
 +      }
 +    }
 +    expect(run(inSlot(kSnapshot, 4)) == S_OK && rewind_mode::gShelf.size() == 1, "slots: snapshot 4");
++    {
++      // Past the memory limit the slot used longest ago goes first: slot 2 here, while 4 keeps its copy.
++      expect(run(inSlot(kSnapshot, 6)) == S_OK && run(inSlot(kRewind, 4)) == S_OK && rewind_mode::gShelf.size() == 2, "slots: 2, 6 and 4 held, 4 used last");
++      const size_t limit = rewind_mode::gMaxKeptBytes;
++      // Room for what is kept now and two more copies of the buffer: the write below makes three, one per slot.
++      size_t kept = rewind_mode::gTombstoneBytes + rewind_mode::gSnapshot.savedBytes;
++      for (const auto& [slot, snapshot] : rewind_mode::gShelf) {
++        kept += snapshot.savedBytes;
++      }
++      rewind_mode::gMaxKeptBytes = kept + 512;
++      fill(pWritten, 0x46);
++      expect(rewind_mode::held() && rewind_mode::gSlot == 4 && rewind_mode::gShelf.size() == 1 && rewind_mode::gShelf.count(6) == 1,
++             "slots: past the limit the slot used longest ago (2) is let go, not the others");
++      expect(run(inSlot(kRewind, 2)) == E_FAIL && run(inSlot(kRewind, 4)) == S_OK && holds(pWritten, 0x22), "slots: slot 4 still rewinds");
++      rewind_mode::gMaxKeptBytes = 0;
++      fill(pUnchanged, 0x47);
++      expect(!rewind_mode::held() && rewind_mode::gShelf.empty(), "slots: when no slot can go any more, every slot is given up");
++      rewind_mode::gMaxKeptBytes = limit;
++      expect(run(inSlot(kSnapshot, 2)) == S_OK, "slots: snapshot 2 again");
++      expect(run(inSlot(kSnapshot, 4)) == S_OK && rewind_mode::gShelf.size() == 1, "slots: snapshot 4 again");
++    }
 +    rewind_mode::refuse("a refusal in one slot (test)");
 +    expect(!rewind_mode::held() && rewind_mode::gShelf.empty() && run(inSlot(kRewind, 2)) == E_FAIL && run(inSlot(kRewind, 4)) == E_FAIL,
 +           "slots: a refusal gives every slot up");
@@ -894,7 +961,7 @@ diff --git a/bridge/test/rtx/unit/test_rewind_server.cpp b/bridge/test/rtx/unit/
    // The server gives a held snapshot up when the client is not back after a rewind (finishRewind): every later Op
    // is answered with E_ABORT.
    void testFailedResume(IDirect3D9* pD3D, const HWND hWnd) {
-@@ -722,6 +824,7 @@ int main() {
+@@ -722,6 +845,7 @@ int main() {
    testDiscardedDepth(pD3D, hWnd);
    testDefaultPoolTexture(pD3D, hWnd);
    testNewOwners(pD3D, hWnd);
