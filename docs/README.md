@@ -89,7 +89,7 @@ Per-lot loading events (Released in 2.14.0, developer mode only) are described i
 | [Delegate signature fix](features/delegate-signature-fix.md): no simulator-thread crash when a script callback without arguments runs (always on) | Released in 3.1.1 |
 | [Save name fix](features/save-name-fix.md): a save opened from the launcher or the restart host keeps its name, so Save As shows (always on) | Released in 4.1.1 |
 | [Bone index guard](features/bone-index-guard.md): no crash when a Sim part names a bone it does not have (always on) | Released in 3.1.3 |
-| [Floor draw guard](features/floor-draw-guard.md): no crash when the game draws a lot floor it has just rebuilt (always on) | Coming in 4.3.9 |
+| [Floor draw guard](features/floor-draw-guard.md): no crash when the game draws a lot floor it has just rebuilt (always on) | Released in 4.3.9 |
 
 ### Reports and diagnostics
 

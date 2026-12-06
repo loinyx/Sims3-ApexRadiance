@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "每個效果的開關都在頁面標題旁，關閉時頁面仍可閱讀"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Apex 之外需要留意的事項顯示在概覽中，不再是時有時無的頁面"},
     {"Shaders is out of beta", "著色器已結束測試版"},
+    {"Lot floors: no more crash right after the game rebuilds them", "地段地板：重建後不再立即當機"},
+    {"Lot floors are never drawn from pieces the game has already freed", "地段地板絕不會再用遊戲已釋放的部件繪製"},
     {"Ambient Occlusion: the map view gets its soft shade back", "Ambient Occlusion：地圖檢視重新有了柔和陰影"},
     {"Ambient Occlusion and Depth Blur see the map view again with Sims3SettingsSetter", "安裝 Sims3SettingsSetter 時 Ambient Occlusion 和 Depth Blur 也能再次識別地圖檢視"},
     {"Apex Launcher 2.5.16: Open this save again offers the ready updates", "Apex Launcher 2.5.16: 重新開啟此存檔時會提供已就緒的更新"},

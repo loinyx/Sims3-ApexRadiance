@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "สวิตช์ของแต่ละเอฟเฟกต์อยู่ข้างชื่อหน้า และหน้ายังอ่านได้แม้ปิดอยู่"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "สิ่งที่ต้องดูนอก Apex แสดงในภาพรวม แทนหน้าที่โผล่มาแล้วหายไป"},
     {"Shaders is out of beta", "เชดเดอร์ออกจากเบต้าแล้ว"},
+    {"Lot floors: no more crash right after the game rebuilds them", "พื้นของล็อต: ไม่แครชอีกต่อไปหลังเกมสร้างพื้นใหม่"},
+    {"Lot floors are never drawn from pieces the game has already freed", "พื้นของล็อตจะไม่ถูกวาดด้วยชิ้นส่วนที่เกมปล่อยไปแล้ว"},
     {"Ambient Occlusion: the map view gets its soft shade back", "Ambient Occlusion: มุมมองแผนที่กลับมามีเงานุ่มอีกครั้ง"},
     {"Ambient Occlusion and Depth Blur see the map view again with Sims3SettingsSetter", "Ambient Occlusion และ Depth Blur รู้จักมุมมองแผนที่อีกครั้งเมื่อมี Sims3SettingsSetter"},
     {"Apex Launcher 2.5.16: Open this save again offers the ready updates", "Apex Launcher 2.5.16: การเปิดเซฟนี้อีกครั้งจะเสนออัปเดตที่พร้อมแล้ว"},

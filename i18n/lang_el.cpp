@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Ο διακόπτης κάθε εφέ βρίσκεται δίπλα στον τίτλο της σελίδας του, και η σελίδα διαβάζεται και όταν είναι ανενεργό"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Ό,τι χρειάζεται προσοχή εκτός Apex εμφανίζεται στην Επισκόπηση, αντί για μια σελίδα που εμφανίζεται και χάνεται"},
     {"Shaders is out of beta", "Τα Shaders δεν είναι πια σε beta"},
+    {"Lot floors: no more crash right after the game rebuilds them", "Δάπεδα οικοπέδων: τέλος το κρασάρισμα αμέσως μετά την ανακατασκευή τους"},
+    {"Lot floors are never drawn from pieces the game has already freed", "Τα δάπεδα των οικοπέδων δεν σχεδιάζονται ποτέ με κομμάτια που το παιχνίδι έχει ήδη αποδεσμεύσει"},
     {"Ambient Occlusion: the map view gets its soft shade back", "Ambient Occlusion: η προβολή χάρτη ξαναβρίσκει την απαλή σκιά της"},
     {"Ambient Occlusion and Depth Blur see the map view again with Sims3SettingsSetter", "Τα Ambient Occlusion και Depth Blur αναγνωρίζουν ξανά την προβολή χάρτη με το Sims3SettingsSetter"},
     {"Apex Launcher 2.5.16: Open this save again offers the ready updates", "Apex Launcher 2.5.16: το Άνοιγμα ξανά αυτής της αποθήκευσης προσφέρει τις έτοιμες ενημερώσεις"},

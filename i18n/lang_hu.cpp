@@ -180,6 +180,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Minden effekt kapcsolója az oldala címe mellett van, és az oldal kikapcsolva is olvasható marad"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Ami az Apexen kívül figyelmet igényel, az Áttekintésben látszik egy megjelenő és eltűnő oldal helyett"},
     {"Shaders is out of beta", "A Shaderek már nem béták"},
+    {"Lot floors: no more crash right after the game rebuilds them", "Telkek padlói: nincs több összeomlás közvetlenül az újraépítésük után"},
+    {"Lot floors are never drawn from pieces the game has already freed", "A telkek padlói soha nem rajzolódnak ki a játék által már felszabadított darabokból"},
     {"Ambient Occlusion: the map view gets its soft shade back", "Ambient Occlusion: a térképnézet visszakapja lágy árnyékát"},
     {"Ambient Occlusion and Depth Blur see the map view again with Sims3SettingsSetter", "Az Ambient Occlusion és a Depth Blur újra felismeri a térképnézetet a Sims3SettingsSetterrel"},
     {"Apex Launcher 2.5.16: Open this save again offers the ready updates", "Apex Launcher 2.5.16: a mentés újbóli megnyitása felajánlja a kész frissítéseket"},

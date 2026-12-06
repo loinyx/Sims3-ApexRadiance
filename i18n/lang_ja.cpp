@@ -180,6 +180,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "各効果のスイッチはページのタイトル横にあり、オフでもページを読めます"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Apex の外で確認が必要なものは、出たり消えたりするページではなく概要に表示されます"},
     {"Shaders is out of beta", "シェーダーはベータ版を卒業しました"},
+    {"Lot floors: no more crash right after the game rebuilds them", "区画の床: 再構築の直後にクラッシュしなくなりました"},
+    {"Lot floors are never drawn from pieces the game has already freed", "区画の床が、ゲームが解放済みのパーツで描画されることはなくなりました"},
     {"Ambient Occlusion: the map view gets its soft shade back", "Ambient Occlusion: マップビューにやわらかい影が戻りました"},
     {"Ambient Occlusion and Depth Blur see the map view again with Sims3SettingsSetter", "Sims3SettingsSetter があっても Ambient Occlusion と Depth Blur がマップビューを再び認識します"},
     {"Apex Launcher 2.5.16: Open this save again offers the ready updates", "Apex Launcher 2.5.16: このセーブをもう一度開くときに準備済みの更新を提案します"},
