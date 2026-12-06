@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Ο διακόπτης κάθε εφέ βρίσκεται δίπλα στον τίτλο της σελίδας του, και η σελίδα διαβάζεται και όταν είναι ανενεργό"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Ό,τι χρειάζεται προσοχή εκτός Apex εμφανίζεται στην Επισκόπηση, αντί για μια σελίδα που εμφανίζεται και χάνεται"},
     {"Shaders is out of beta", "Τα Shaders δεν είναι πια σε beta"},
+    {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: ένα mod που υπάρχει ήδη μέσα σε άλλο δείχνεται ως αυτό που πρέπει να απενεργοποιηθεί"},
+    {"Apex Launcher 2.5.18: a small mod whole inside a bigger one is the only copy offered to turn off", "Apex Launcher 2.5.18: ένα μικρό mod ολόκληρο μέσα σε μεγαλύτερο είναι το μόνο αντίγραφο που προτείνεται για απενεργοποίηση"},
     {"Lot ground: night light carries on past the lot border with shader mods", "Έδαφος οικοπέδου: το νυχτερινό φως συνεχίζει πέρα από το όριο του οικοπέδου με mods shaders"},
     {"Lot ground light carries on past the lot border when another mod replaces the game's lot shader", "Το φως στο έδαφος του οικοπέδου συνεχίζει πέρα από το όριό του όταν άλλο mod αντικαθιστά τον shader οικοπέδου του παιχνιδιού"},
     {"Apex Launcher 2.5.17: Send logs counts captures by their zipped size, so light captures fit", "Apex Launcher 2.5.17: η Αποστολή αρχείων καταγραφής μετρά τις καταγραφές με το συμπιεσμένο μέγεθος, έτσι οι καταγραφές φωτός χωρούν"},

@@ -19,6 +19,10 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
+constexpr const char* k4311Fixed[] = {
+    "Apex Launcher 2.5.18: a small mod whole inside a bigger one is the only copy offered to turn off",
+    nullptr};
+
 constexpr const char* k4310Fixed[] = {
     "Lot ground light carries on past the lot border when another mod replaces the game's lot shader",
     "Apex Launcher 2.5.17: Send logs counts captures by their zipped size, so light captures fit",
@@ -1076,6 +1080,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"4.3.11", "2026-12-06", nullptr, nullptr, k4311Fixed, "Apex Launcher: a mod already inside another is named as the one to turn off"},
     {"4.3.10", "2026-12-06", nullptr, nullptr, k4310Fixed, "Lot ground: night light carries on past the lot border with shader mods"},
     {"4.3.9", "2026-12-06", nullptr, nullptr, k439Fixed, "Lot floors: no more crash right after the game rebuilds them"},
     {"4.3.8", "2026-12-05", nullptr, nullptr, k438Fixed, "Ambient Occlusion: the map view gets its soft shade back"},

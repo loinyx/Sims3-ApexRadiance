@@ -5,6 +5,7 @@ One page per published version of Apex Radiance (`ApexRadiance.asi`, repository
 GitHub release text in a common layout. Unreleased work is described in the feature pages with the status
 "In development"; it gets a page here only when it is published.
 
+- [4.3.11](4.3.11.md): Apex Launcher 2.5.18 names a mod already inside another as the one to turn off, and offers Turn off only on it.
 - [4.3.10](4.3.10.md): lot ground light carries on past the lot border when a shader-replacing mod ships its own lot light pass; Apex Launcher 2.5.17 counts Send logs captures by their zipped size and signs test kits with a new key; test kits carry the restart host and the RTX Remix bridge and ask before Play whether they worked.
 - [4.3.9](4.3.9.md): a lot's floors no longer crash the game right after the game rebuilds them: the floor's draw list is cleared as its pieces are freed and a floor draws only pieces it still owns.
 - [4.3.8](4.3.8.md): Ambient Occlusion shades the map view again when Sims3SettingsSetter wraps the game's map view check; Apex Launcher 2.5.16 offers the updates from Open this save again.
