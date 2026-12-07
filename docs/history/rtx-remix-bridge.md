@@ -135,3 +135,17 @@ dead, `DrawPrimitive`, `DrawIndexedPrimitive` and the `UP` draws called from the
 so the floor piece is skipped for that frame instead of handing freed memory to the bridge. Each case is logged
 (`[CrashTrace]`, the first 4 and every 1000th). The 2026-12-02 dump, where the buffer was freed too, is covered by
 the `SetStreamSource` check. Checked offline (`tools/crash_trace_test`, `0xEEEFF0CF` is refused); not yet seen in game.
+
+### 2026-12-07: several rewind snapshots in slots
+
+A test host that runs jobs in more than one world, or from more than one start point, paid a world load for every
+change of start state, because the server held one snapshot. Patch 0017 names a slot in bits 8-15 of the rewind Op,
+so the host keeps one snapshot per start state and rewinds to any of them. Slots share unchanged objects through
+per-object versions instead of copying the whole device state per slot, and a destroy stays deferred while any slot
+holds the object. Past `rewindMaxKeptMB` the slot used longest ago goes first; an Op to a released slot fails and changes
+nothing, so the host falls back to a load.
+
+In game, two slots across a world load passed eight runs in a row. Three worlds held at once passed the limit at the
+third snapshot, and the server released the first slot as designed. The kept objects use both the server's memory and
+video memory (about 10 GB and 6.7 GB of an 8 GB card with three worlds), so the default limit stays at 4096 MB: in
+practice two worlds per game process.
