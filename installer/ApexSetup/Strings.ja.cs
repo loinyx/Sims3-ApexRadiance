@@ -1988,6 +1988,8 @@ public static partial class Strings
         ["The newest one you took"] = "最後に撮った画像",
         ["The one you chose in the gallery"] = "ギャラリーで選んだ画像",
         ["The game starts once they are installed"] = "インストールが終わるとゲームが起動します",
+        ["Beta versions of Apex Radiance"] = "Apex Radiance のベータ版",
+        ["Get new versions early. They may have bugs."] = "新しいバージョンをいち早く入手します。不具合がある場合があります。",
         ["You can undo them in Repair or remove"] = "「修復または削除」で元に戻せます",
         ["{0} used. Past the limit, the oldest backups the launcher made by itself go first."] = "{0} 使用中。上限を超えると、ランチャーが自動で作った古いバックアップから削除されます。",
         ["Apex Radiance by loinyx"] = "Apex Radiance (作者: loinyx)",

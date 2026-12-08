@@ -117,7 +117,8 @@ public static class Releases
     static string? Header(HttpResponseMessage r, string name) => r.Headers.TryGetValues(name, out var v) ? v.FirstOrDefault() : null;
 
     // The repo's recent published releases, newest first (drafts and prereleases left out); used when the latest one lacks
-    // a file another edition needs. experimental: also the prereleases tagged -exp. (Sims 3 Modernization's test channel)
+    // a file another edition needs. experimental: also the prereleases tagged -exp. (Sims 3 Modernization's test channel) and
+    // -beta. (Apex Radiance's beta channel)
     // (100: test kits, kit-<issue>-<rev> prereleases of the same repo, must not push the releases off the page)
     // (without the API: the latest release alone, from its page)
     public static async Task<IReadOnlyList<Release>> RecentAsync(string repo, CancellationToken ct = default, bool experimental = false)
@@ -134,7 +135,7 @@ public static class Releases
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.EnumerateArray()
             .Where(r => !r.GetProperty("draft").GetBoolean()
-                && (!r.GetProperty("prerelease").GetBoolean() || experimental && IsExperimental(r.GetProperty("tag_name").GetString()!)))
+                && (!r.GetProperty("prerelease").GetBoolean() || experimental && (IsExperimental(r.GetProperty("tag_name").GetString()!) || IsBeta(r.GetProperty("tag_name").GetString()!))))
             .Select(r => new Release(repo, r.GetProperty("tag_name").GetString()!, r.GetProperty("assets").EnumerateArray().Select(a => new Asset(
                 a.GetProperty("name").GetString()!,
                 a.GetProperty("browser_download_url").GetString()!,
@@ -145,6 +146,20 @@ public static class Releases
 
     // a test-channel tag: vX.Y.Z-exp.YYYYMMDD
     public static bool IsExperimental(string tagOrVersion) => tagOrVersion.Contains("-exp.", StringComparison.OrdinalIgnoreCase);
+
+    // Apex Radiance's beta channel: prereleases tagged vX.Y.Z-beta.N
+    public static bool IsBeta(string tagOrVersion) => tagOrVersion.Contains("-beta.", StringComparison.OrdinalIgnoreCase);
+
+    // The Apex release to offer: on the beta channel the newest -beta. release when it is newer than the stable one, else the
+    // stable one (recent null, the listing failed: the stable one)
+    public static Release? PickApex(Release? stable, IEnumerable<Release>? recent, bool beta)
+    {
+        if (!beta || recent is null) return stable;
+        var best = stable;
+        foreach (var r in recent)
+            if (IsBeta(r.Tag) && (best is null || Newer(r.Version, best.Version))) best = r;
+        return best;
+    }
 
     // a final release is newer than a prerelease of the same number (3.2.0 over 3.2.0-beta); of two -exp. builds of the same
     // number, the later date
@@ -159,9 +174,12 @@ public static class Releases
             var p = s[(s.IndexOf("-exp.", StringComparison.OrdinalIgnoreCase) + 5)..].Split('+')[0].Split('.');
             return long.TryParse(p[0], out var d) ? d * 1000 + (p.Length > 1 && int.TryParse(p[1], out var k) ? Math.Clamp(k, 0, 999) : 0) : -1;
         }
+        // a beta's build number (-beta.N; none = -1)
+        static long Beta(string s) => IsBeta(s) && long.TryParse(s[(s.IndexOf("-beta.", StringComparison.OrdinalIgnoreCase) + 6)..].Split('+', '.')[0], out var n) ? n : -1;
         if (installed is null || V(latest) is not { } l) return false;
         return V(installed) is not { } i || l > i || l == i && Pre(installed) && !Pre(latest!) // a copy without a version is older than any release
-            || l == i && Exp(latest!) > Exp(installed) && Exp(installed) >= 0;
+            || l == i && Exp(latest!) > Exp(installed) && Exp(installed) >= 0
+            || l == i && Beta(latest!) > Beta(installed) && Beta(installed) >= 0;
     }
 
     // The release page: /releases/latest redirects to the tag; expanded_assets lists each file with its SHA-256.

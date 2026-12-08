@@ -1996,6 +1996,8 @@ public static partial class Strings
         ["The newest one you took"] = "La plus récente que vous avez prise",
         ["The one you chose in the gallery"] = "Celle que vous avez choisie dans la galerie",
         ["The game starts once they are installed"] = "Le jeu démarre une fois ceux-ci installés",
+        ["Beta versions of Apex Radiance"] = "Versions bêta d'Apex Radiance",
+        ["Get new versions early. They may have bugs."] = "Recevez les nouvelles versions en avance. Elles peuvent contenir des bugs.",
         ["You can undo them in Repair or remove"] = "Vous pouvez les annuler dans Réparer ou retirer",
         ["{0} used. Past the limit, the oldest backups the launcher made by itself go first."] = "{0} utilisés. Au-delà de la limite, les plus anciennes copies faites par le launcher lui-même partent en premier.",
         ["Apex Radiance by loinyx"] = "Apex Radiance par loinyx",

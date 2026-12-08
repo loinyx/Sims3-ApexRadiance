@@ -293,7 +293,15 @@ public sealed partial class MainWindow : Window
         // each repo on its own: an optional mod's repo that fails only hides that mod's update (its install fetches it again)
         await Task.WhenAll(Repo.Values.Distinct().Select(async r =>
         {
-            try { _latest[r] = await Releases.LatestAsync(r); }
+            try
+            {
+                var latest = await Releases.LatestAsync(r);
+                // (beta channel: a failed listing keeps the stable release)
+                if (r == Releases.Apex && _settings.ApexBeta)
+                    try { latest = Releases.PickApex(latest, await Releases.RecentAsync(r, experimental: true), true)!; }
+                    catch (Exception e) { App.Log(e); }
+                _latest[r] = latest;
+            }
             catch (Exception e) { App.Log(e); _latest.Remove(r); if (e is SetupException se) _releaseError = se; }
         }).Append(Task.Run(async () =>
         {

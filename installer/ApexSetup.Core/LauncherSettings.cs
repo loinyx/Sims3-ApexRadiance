@@ -9,6 +9,7 @@ public sealed class LauncherSettings
     // (off by default: Play asks first. A new name, so the old FixSafeAutomatically, on for everyone, is not carried over)
     public bool FixWithoutAsking { get; set; }
     public bool InstallUpdatesOnPlay { get; set; } = true;
+    public bool ApexBeta { get; set; }                    // Apex Radiance (and the launcher) from the beta channel's -beta. releases
     public bool HideWhilePlaying { get; set; } = true;
     public string? BackupsDir { get; set; }               // the Backups folder the player chose (Backups.Root)
     public int? MergeScripts { get; set; }                // the last way chosen for script mods in a merge (MergeDialog)

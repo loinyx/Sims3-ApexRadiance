@@ -1984,6 +1984,8 @@ public static partial class Strings
         ["The newest one you took"] = "Самый новый из сделанных вами",
         ["The one you chose in the gallery"] = "Тот, что вы выбрали в галерее",
         ["The game starts once they are installed"] = "Игра запустится после их установки",
+        ["Beta versions of Apex Radiance"] = "Бета-версии Apex Radiance",
+        ["Get new versions early. They may have bugs."] = "Получайте новые версии раньше. В них могут быть ошибки.",
         ["You can undo them in Repair or remove"] = "Их можно отменить в «Восстановить или удалить»",
         ["{0} used. Past the limit, the oldest backups the launcher made by itself go first."] = "Занято: {0}. При превышении лимита первыми удаляются самые старые копии, сделанные лаунчером самостоятельно.",
         ["Apex Radiance by loinyx"] = "Apex Radiance от loinyx",

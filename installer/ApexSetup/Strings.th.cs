@@ -1964,6 +1964,8 @@ public static partial class Strings
         ["The newest one you took"] = "รูปล่าสุดที่คุณถ่าย",
         ["The one you chose in the gallery"] = "รูปที่คุณเลือกในแกลเลอรี",
         ["The game starts once they are installed"] = "เกมจะเริ่มได้เมื่อติดตั้งเสร็จ",
+        ["Beta versions of Apex Radiance"] = "Apex Radiance เวอร์ชันเบต้า",
+        ["Get new versions early. They may have bugs."] = "รับเวอร์ชันใหม่ก่อนใคร อาจมีข้อผิดพลาด",
         ["You can undo them in Repair or remove"] = "เลิกทำได้ใน ซ่อมแซมหรือลบ",
         ["{0} used. Past the limit, the oldest backups the launcher made by itself go first."] = "ใช้ไป {0} เมื่อเกินขีดจำกัด ข้อมูลสำรองที่เก่าที่สุดซึ่งตัวเปิดเกมสร้างเองจะถูกลบก่อน",
         ["Apex Radiance by loinyx"] = "Apex Radiance โดย loinyx",

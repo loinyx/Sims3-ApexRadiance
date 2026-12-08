@@ -1994,6 +1994,8 @@ public static partial class Strings
         ["The newest one you took"] = "Den nyaste du tog",
         ["The one you chose in the gallery"] = "Den du valde i galleriet",
         ["The game starts once they are installed"] = "Spelet startar när de är installerade",
+        ["Beta versions of Apex Radiance"] = "Betaversioner av Apex Radiance",
+        ["Get new versions early. They may have bugs."] = "Få nya versioner tidigt. De kan ha buggar.",
         ["You can undo them in Repair or remove"] = "Du kan ångra dem i Reparera eller ta bort",
         ["{0} used. Past the limit, the oldest backups the launcher made by itself go first."] = "{0} används. Över gränsen tas de äldsta säkerhetskopiorna som launchern gjort själv bort först.",
         ["Apex Radiance by loinyx"] = "Apex Radiance av loinyx",

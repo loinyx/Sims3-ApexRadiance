@@ -1023,6 +1023,18 @@ finally
     Check(Engine.PickModernization(steamOnly, new[] { exp17 }, Edition.EA, true) is null, "no build for the edition in any channel: none");
     Check(Engine.PickModernization(steamOnly, null, Edition.Steam, true) is null && Engine.PickModernization(steamOnly, null, Edition.Steam, false) == steamOnly,
           "a failed listing: experimental unknown (no update, no move to stable), stable still the latest release");
+    Check(Releases.Newer("4.4.0-beta.2", "4.4.0-beta.1") && Releases.Newer("4.4.0-beta.10", "4.4.0-beta.9") && !Releases.Newer("4.4.0-beta.1", "4.4.0-beta.2")
+          && Releases.Newer("4.4.0", "4.4.0-beta.3") && !Releases.Newer("4.4.0-beta.3", "4.4.0") && !Releases.Newer("4.3.12", "4.4.0-beta.1")
+          && Releases.Newer("4.4.0-beta.1", "4.3.12"),
+          "beta channel: a later -beta.N is newer, the final release beats its betas, no update back to an older stable one");
+    {
+        var stable = new Release(Releases.Apex, "v4.3.12", []);
+        var b1 = new Release(Releases.Apex, "v4.4.0-beta.1", []); var b2 = new Release(Releases.Apex, "v4.4.0-beta.2", []);
+        var oldBeta = new Release(Releases.Apex, "v4.3.0-beta.5", []); var kit = new Release(Releases.Apex, "kit-120-3", []);
+        Check(Releases.PickApex(stable, new[] { b1, b2, oldBeta, kit, stable }, true) == b2, "beta channel: the newest -beta. release, never a test kit");
+        Check(Releases.PickApex(stable, new[] { oldBeta, kit }, true) == stable && Releases.PickApex(stable, new[] { b2 }, false) == stable
+              && Releases.PickApex(stable, null, true) == stable, "beta channel: the stable release when it is newer, when off, or when the listing failed");
+    }
     Check(Releases.Newer("0.2.13-exp.20261117.2", "0.2.13-exp.20261117") && Releases.Newer("0.2.13-exp.20261117.3", "0.2.13-exp.20261117.2")
           && !Releases.Newer("0.2.13-exp.20261117", "0.2.13-exp.20261117.2") && Releases.Newer("0.2.13-exp.20261118", "0.2.13-exp.20261117.9"),
           "a second build on the same day is newer");

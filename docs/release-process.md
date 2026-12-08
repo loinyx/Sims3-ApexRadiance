@@ -119,3 +119,19 @@ The changelog opened from the version in the menu footer (`apex_changelog.cpp`):
    puns, Simlish, emoji, exclamation marks or marketing words; say what the player sees, not how it works.
 5. After publication, verify that the published asset matches the reviewed build (version and SHA-256) and that the
    Nexus workflow succeeded. Publication does not validate gameplay.
+
+## 5. Beta releases
+
+The beta channel gives players who turn on *Beta versions of Apex Radiance* in Apex Launcher's Settings the next
+version before everyone else; the launcher installs it like any update (on Play, when *Install updates when I press
+Play* is on), and the launcher's own update comes from the same release.
+
+1. Develop the next version on its release branch as usual; `main` keeps the last stable release.
+2. Set `APEX_BETA_BUILD` in `apex_version.h` to the beta's number (1, 2, …) for the version the beta leads to, and
+   build as in section 4. The ASI then reports `X.Y.Z-beta.N` in its menu footer and ProductVersion, which is how the
+   launcher tells one beta from the next.
+3. Publish a GitHub **prerelease** tagged `vX.Y.Z-beta.N` with the same assets as a release (`ApexLauncher.exe`,
+   `ApexRadianceSetup.exe`, the manual-install zip). Prereleases never become the repository's latest release, so
+   players on the stable channel do not see it; the Nexus workflow skips `-beta.` tags.
+4. The stable release of that version sets `APEX_BETA_BUILD` back to 0 and is published as in section 4: beta players
+   move to it, since a release is newer than its betas.
