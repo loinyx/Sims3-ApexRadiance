@@ -1985,6 +1985,7 @@ public static partial class Strings
         ["The game starts once they are installed"] = "安装完成后游戏即可启动",
         ["Beta versions of Apex Radiance"] = "Apex Radiance 测试版",
         ["Get new versions early. They may have bugs."] = "抢先获得新版本。可能存在错误。",
+        ["Beta"] = "测试版",
         ["You can undo them in Repair or remove"] = "你可以在“修复或移除”中撤销",
         ["{0} used. Past the limit, the oldest backups the launcher made by itself go first."] = "已用 {0}。超出上限时，启动器自动创建的最旧备份会先被移除。",
         ["Apex Radiance by loinyx"] = "Apex Radiance，作者 loinyx",

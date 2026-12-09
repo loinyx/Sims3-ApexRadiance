@@ -2000,6 +2000,7 @@ public static partial class Strings
         ["The game starts once they are installed"] = "O jogo abre assim que elas estiverem instaladas",
         ["Beta versions of Apex Radiance"] = "Versões beta do Apex Radiance",
         ["Get new versions early. They may have bugs."] = "Receba as novas versões antes. Elas podem ter bugs.",
+        ["Beta"] = "Beta",
         ["You can undo them in Repair or remove"] = "Dá para desfazer em Reparar ou remover",
         ["{0} used. Past the limit, the oldest backups the launcher made by itself go first."] = "{0} em uso. Passando do limite, os backups mais antigos que o launcher fez sozinho saem primeiro.",
         ["Apex Radiance by loinyx"] = "Apex Radiance, por loinyx",

@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Bryteren for hver effekt står ved sidetittelen, og siden er lesbar når den er av"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Det som trenger en titt utenfor Apex vises i Oversikt i stedet for på en side som kommer og går"},
     {"Shaders is out of beta", "Shadere er ikke lenger i beta"},
+    {"Apex Launcher: try new versions early with the beta channel", "Apex Launcher: prøv nye versjoner tidlig med betakanalen"},
+    {"Apex Launcher 2.6.0: Beta versions of Apex Radiance in Settings bring new versions early", "Apex Launcher 2.6.0: Betaversjoner av Apex Radiance i Innstillinger gir nye versjoner tidlig"},
     {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher: konflikter med en sammenslåing nevner modsene i den"},
     {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19: en konflikt med en sammenslått pakke nevner modsene i den som konflikten gjelder"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: en mod som allerede er inni en annen, vises som den som skal slås av"},

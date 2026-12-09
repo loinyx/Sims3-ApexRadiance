@@ -2000,6 +2000,7 @@ public static partial class Strings
         ["The game starts once they are installed"] = "A játék elindul, amint telepítve vannak",
         ["Beta versions of Apex Radiance"] = "Az Apex Radiance béta verziói",
         ["Get new versions early. They may have bugs."] = "Korábban megkapod az új verziókat. Hibásak lehetnek.",
+        ["Beta"] = "Béta",
         ["You can undo them in Repair or remove"] = "A Javítás vagy eltávolításban visszavonhatod őket",
         ["{0} used. Past the limit, the oldest backups the launcher made by itself go first."] = "{0} használatban. A korlát felett először a launcher által magától készített legrégebbi másolatok törlődnek.",
         ["Apex Radiance by loinyx"] = "Apex Radiance, készítette: loinyx",

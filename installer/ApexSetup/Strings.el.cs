@@ -1999,6 +1999,7 @@ public static partial class Strings
         ["The game starts once they are installed"] = "Το παιχνίδι ξεκινά μόλις εγκατασταθούν",
         ["Beta versions of Apex Radiance"] = "Δοκιμαστικές εκδόσεις του Apex Radiance",
         ["Get new versions early. They may have bugs."] = "Πάρε νέες εκδόσεις νωρίτερα. Μπορεί να έχουν σφάλματα.",
+        ["Beta"] = "Δοκιμαστική",
         ["You can undo them in Repair or remove"] = "Μπορείς να τα αναιρέσεις στην Επιδιόρθωση ή αφαίρεση",
         ["{0} used. Past the limit, the oldest backups the launcher made by itself go first."] = "{0} σε χρήση. Πέρα από το όριο, φεύγουν πρώτα τα παλαιότερα αντίγραφα που έφτιαξε μόνος του ο launcher.",
         ["Apex Radiance by loinyx"] = "Apex Radiance από τον loinyx",

@@ -118,7 +118,7 @@ public static class Releases
 
     // The repo's recent published releases, newest first (drafts and prereleases left out); used when the latest one lacks
     // a file another edition needs. experimental: also the prereleases tagged -exp. (Sims 3 Modernization's test channel) and
-    // -beta. (Apex Radiance's beta channel)
+    // -beta. (Apex Radiance's beta channel, that repo only)
     // (100: test kits, kit-<issue>-<rev> prereleases of the same repo, must not push the releases off the page)
     // (without the API: the latest release alone, from its page)
     public static async Task<IReadOnlyList<Release>> RecentAsync(string repo, CancellationToken ct = default, bool experimental = false)
@@ -135,7 +135,7 @@ public static class Releases
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.EnumerateArray()
             .Where(r => !r.GetProperty("draft").GetBoolean()
-                && (!r.GetProperty("prerelease").GetBoolean() || experimental && (IsExperimental(r.GetProperty("tag_name").GetString()!) || IsBeta(r.GetProperty("tag_name").GetString()!))))
+                && (!r.GetProperty("prerelease").GetBoolean() || experimental && (IsExperimental(r.GetProperty("tag_name").GetString()!) || repo == Apex && IsBeta(r.GetProperty("tag_name").GetString()!))))
             .Select(r => new Release(repo, r.GetProperty("tag_name").GetString()!, r.GetProperty("assets").EnumerateArray().Select(a => new Asset(
                 a.GetProperty("name").GetString()!,
                 a.GetProperty("browser_download_url").GetString()!,

@@ -129,9 +129,14 @@ Play* is on), and the launcher's own update comes from the same release.
 1. Develop the next version on its release branch as usual; `main` keeps the last stable release.
 2. Set `APEX_BETA_BUILD` in `apex_version.h` to the beta's number (1, 2, …) for the version the beta leads to, and
    build as in section 4. The ASI then reports `X.Y.Z-beta.N` in its menu footer and ProductVersion, which is how the
-   launcher tells one beta from the next.
+   launcher tells one beta from the next. Raise the launcher's `<Version>` for every beta and again for the stable
+   release: a launcher updates itself only to a higher version, so a stable build with a beta's number never reaches
+   beta players.
 3. Publish a GitHub **prerelease** tagged `vX.Y.Z-beta.N` with the same assets as a release (`ApexLauncher.exe`,
    `ApexRadianceSetup.exe`, the manual-install zip). Prereleases never become the repository's latest release, so
    players on the stable channel do not see it; the Nexus workflow skips `-beta.` tags.
 4. The stable release of that version sets `APEX_BETA_BUILD` back to 0 and is published as in section 4: beta players
    move to it, since a release is newer than its betas.
+5. Before publishing either, check that the ASI's ProductVersion in the manual-install zip matches the tag without its
+   `v` (`5.0.0-beta.1` for `v5.0.0-beta.1`, `5.0.0` for `v5.0.0`). A beta built with 0 would keep beta players from the
+   stable release; a stable build with a beta number would be offered again at every Play.

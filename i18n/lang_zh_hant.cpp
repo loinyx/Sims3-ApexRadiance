@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "每個效果的開關都在頁面標題旁，關閉時頁面仍可閱讀"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Apex 之外需要留意的事項顯示在概覽中，不再是時有時無的頁面"},
     {"Shaders is out of beta", "著色器已結束測試版"},
+    {"Apex Launcher: try new versions early with the beta channel", "Apex Launcher：透過測試版頻道搶先體驗新版本"},
+    {"Apex Launcher 2.6.0: Beta versions of Apex Radiance in Settings bring new versions early", "Apex Launcher 2.6.0：設定中的「Apex Radiance 測試版」可搶先取得新版本"},
     {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher：與合併包的衝突會列出其中的模組"},
     {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19：與合併包的衝突會列出其中相關的模組"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher：已包含在另一個模組裡的模組會被標為應關閉的那個"},

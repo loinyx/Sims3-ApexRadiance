@@ -298,7 +298,7 @@ public sealed partial class MainWindow : Window
                 var latest = await Releases.LatestAsync(r);
                 // (beta channel: a failed listing keeps the stable release)
                 if (r == Releases.Apex && _settings.ApexBeta)
-                    try { latest = Releases.PickApex(latest, await Releases.RecentAsync(r, experimental: true), true)!; }
+                    try { latest = Releases.PickApex(latest, await Releases.RecentAsync(r, experimental: true), _settings.ApexBeta)!; } // (read again: switched off meanwhile)
                     catch (Exception e) { App.Log(e); }
                 _latest[r] = latest;
             }
@@ -904,12 +904,20 @@ public sealed partial class MainWindow : Window
             words.Children.Add(new TextBlock { Text = T("Lighting, picture and performance for The Sims 3"), FontSize = 13, Foreground = Res("ApexMutedBrush"), TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
             Grid.SetColumn(words, 1); g.Children.Add(words);
             var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+            // Apex's channel, as Modernization's menu in its row (the same choice as Settings > Updates); the right margin is the
+            // space that row's switch takes, so the two menus line up
+            var channel = new ComboBox { Width = 136, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 52, 0) };
+            channel.Items.Add(T("Stable")); channel.Items.Add(T("Beta"));
+            channel.SelectedIndex = _settings.ApexBeta ? 1 : 0;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(channel, T("Channel"));
+            ToolTipService.SetToolTip(channel, T("Get new versions early. They may have bugs."));
+            // (later: the rows are built again while the menu is still closing)
+            channel.SelectionChanged += (_, _) => { var beta = channel.SelectedIndex == 1; Later(() => { _settings.ApexBeta = beta; _settings.Save(); _ = LoadReleasesAsync(); }); };
             var version = apexUpdate && have is not null && latest is not null ? have + " \u2192 " + latest : have;
+            if (apexUpdate)
+                right.Children.Add(new Border { Child = new TextBlock { Text = T("Update ready"), FontSize = 12, Foreground = Res("ApexSoftTextBrush") }, Background = Res("ApexPillBrush"), CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 4, 10, 5), VerticalAlignment = VerticalAlignment.Center });
             if (version is { Length: > 0 }) right.Children.Add(new TextBlock { Text = version, FontSize = 13, Foreground = Res("ApexMutedBrush"), VerticalAlignment = VerticalAlignment.Center });
-            var chip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            if (!apexUpdate) chip.Children.Add(Lucide.Icon("check", 13, Res("ApexSoftTextBrush")));
-            chip.Children.Add(new TextBlock { Text = apexUpdate ? T("Update ready") : T("Up to date"), FontSize = 12, Foreground = Res("ApexSoftTextBrush") });
-            right.Children.Add(new Border { Child = chip, Background = Res("ApexPillBrush"), CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 4, 10, 5), VerticalAlignment = VerticalAlignment.Center });
+            right.Children.Add(channel);
             Grid.SetColumn(right, 2); g.Children.Add(right);
             var hero = Card(g, 20);
             hero.MinHeight = 88;

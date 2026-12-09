@@ -1991,6 +1991,7 @@ public static partial class Strings
         ["The game starts once they are installed"] = "Hra se spustí, jakmile se nainstalují",
         ["Beta versions of Apex Radiance"] = "Beta verze Apex Radiance",
         ["Get new versions early. They may have bugs."] = "Nové verze získáte dříve. Mohou obsahovat chyby.",
+        ["Beta"] = "Beta",
         ["You can undo them in Repair or remove"] = "Můžete je vrátit v Opravit nebo odebrat",
         ["{0} used. Past the limit, the oldest backups the launcher made by itself go first."] = "Využito: {0}. Po dosažení limitu odcházejí nejdřív nejstarší zálohy, které launcher vytvořil sám.",
         ["Apex Radiance by loinyx"] = "Apex Radiance od loinyx",

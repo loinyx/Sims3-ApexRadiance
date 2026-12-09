@@ -1988,6 +1988,7 @@ public static partial class Strings
         ["The game starts once they are installed"] = "설치가 끝나면 게임이 시작돼요",
         ["Beta versions of Apex Radiance"] = "Apex Radiance 베타 버전",
         ["Get new versions early. They may have bugs."] = "새 버전을 먼저 받아요. 버그가 있을 수 있어요.",
+        ["Beta"] = "베타",
         ["You can undo them in Repair or remove"] = "[복구 또는 제거]에서 되돌릴 수 있어요",
         ["{0} used. Past the limit, the oldest backups the launcher made by itself go first."] = "{0} 사용 중. 한도를 넘으면 런처가 스스로 만든 가장 오래된 백업부터 지워져요.",
         ["Apex Radiance by loinyx"] = "Apex Radiance, 제작: loinyx",

@@ -1994,6 +1994,7 @@ public static partial class Strings
         ["The game starts once they are installed"] = "Spillet starter når de er installert",
         ["Beta versions of Apex Radiance"] = "Betaversjoner av Apex Radiance",
         ["Get new versions early. They may have bugs."] = "Få nye versjoner tidlig. De kan ha feil.",
+        ["Beta"] = "Beta",
         ["You can undo them in Repair or remove"] = "Du kan angre dem under Reparer eller fjern",
         ["{0} used. Past the limit, the oldest backups the launcher made by itself go first."] = "{0} brukt. Over grensen går de eldste sikkerhetskopiene launcheren laget selv, først.",
         ["Apex Radiance by loinyx"] = "Apex Radiance av loinyx",
