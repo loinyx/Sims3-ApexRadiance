@@ -480,6 +480,7 @@ try
     File.WriteAllText(B("ts3native.ini"), "player switches");
     await Engine.InstallAsync(g, new[] { Components.Modernization }, src, null, docs);
     Check(Read(B("ts3native.ini")) == "player switches", "ts3native.ini edits kept on repair");
+    Check(Read(B("ts3native.ini.shipped")) == "ini 0.2.10", "the release's ts3native.ini kept as ts3native.ini.shipped for the next update's merge");
     // the experimental channel: a channel change copies the player's ini next to it with the time and writes the channel's;
     // an update within the channel keeps it; back to stable copies and replaces it again
     var expSrc = new FakeSource(payload) { ModVersion = "0.2.13-exp.20261117", ModernizationExperimental = true };
@@ -520,7 +521,7 @@ try
         await Engine.InstallAsync(g, new[] { Components.Modernization }, src, null, docs);
     }
     Engine.Remove(g, Components.Modernization, docs);
-    Check(!File.Exists(B("ts3native.ini")), "ts3native.ini removed with Modernization");
+    Check(!File.Exists(B("ts3native.ini")) && !File.Exists(B("ts3native.ini.shipped")), "ts3native.ini removed with Modernization");
 
     // 16. a read-only file does not stop a compatibility fix
     File.WriteAllText(B("ts3native.asi"), "ts3native");
@@ -2027,6 +2028,7 @@ ModMergeBreakTests.Run(Check);
 MergeDraftTests.Run(Check);
 ModKindsTests.Run(Check);
 GameSettingsTests.Run(Check);
+IniMergeTests.Run(Check);
 HealthTests.Run(Check);
 ModToolsTests.Run(Check);
 ModLoadOrderTests.Run(Check);
