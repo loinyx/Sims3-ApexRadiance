@@ -5,6 +5,7 @@ One page per published version of Apex Radiance (`ApexRadiance.asi`, repository
 GitHub release text in a common layout. Unreleased work is described in the feature pages with the status
 "In development"; it gets a page here only when it is published.
 
+- [4.3.14](4.3.14.md): Apex Launcher 2.5.20 merges a Sims 3 Modernization update's new settings into ts3native.ini and keeps the ones the player changed.
 - [4.3.12](4.3.12.md): Apex Launcher 2.5.19 names the mods inside a merge that a conflict is about.
 - [4.3.11](4.3.11.md): Apex Launcher 2.5.18 names a mod already inside another as the one to turn off, and offers Turn off only on it.
 - [4.3.10](4.3.10.md): lot ground light carries on past the lot border when a shader-replacing mod ships its own lot light pass; Apex Launcher 2.5.17 counts Send logs captures by their zipped size and signs test kits with a new key; test kits carry the restart host and the RTX Remix bridge and ask before Play whether they worked.

@@ -180,6 +180,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "各効果のスイッチはページのタイトル横にあり、オフでもページを読めます"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Apex の外で確認が必要なものは、出たり消えたりするページではなく概要に表示されます"},
     {"Shaders is out of beta", "シェーダーはベータ版を卒業しました"},
+    {"Apex Launcher: Sims 3 Modernization updates bring new settings and keep yours", "Apex Launcher: Sims 3 Modernization の更新で新しい設定が加わり、あなたの設定はそのまま残ります"},
+    {"Apex Launcher 2.5.20: a Sims 3 Modernization update adds its new settings and keeps the ones you changed", "Apex Launcher 2.5.20: Sims 3 Modernization の更新で新しい設定が追加され、変更した設定はそのまま残ります"},
     {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher：結合との競合で中の Mod 名を表示"},
     {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19：結合パッケージとの競合で、関係する中の Mod 名を表示します"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher：別の Mod にすでに含まれている Mod が、オフにすべきものとして示されます"},
