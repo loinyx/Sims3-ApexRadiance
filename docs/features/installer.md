@@ -209,7 +209,11 @@ Choices on the Components screen. They are pending changes until *Apply*. The la
   GitHub prereleases tagged `vX.Y.Z-exp.YYYYMMDD`. Experimental takes the newest of them with the game's build
   (`Engine.PickModernization`); on an edition with no experimental build (the EA app for now) *Experimental* is off in
   the menu, which says why. Changing the channel always shows *Apply*: when the experimental builds were not listed at
-  start, choosing *Experimental* lists them again. The log names the release and channel. The choice is kept in `setup.json`. An update within a channel keeps `ts3native.ini`; a channel
+  start, choosing *Experimental* lists them again. The log names the release and channel. The choice is kept in `setup.json`. An update within a channel merges the release's `ts3native.ini` into the player's (`IniMerge`):
+  new sections and keys are added with their comments, a value still equal to the previous release's is set to the new
+  default, a key the release dropped goes only when unchanged, and every other value the player set is kept. The
+  release's own copy is kept as `ts3native.ini.shipped` to tell those apart (the first update after this change only adds
+  missing keys), and the file as it was as `ts3native.ini.bak`. A channel
   change copies it to `ts3native.ini.<left channel>.bak` (`stable` or `experimental`, the last one kept) next to itself
   and writes the channel's own, since the switches differ between channels. When the release listing fails, the
   experimental channel shows no update and no channel change. Same-day builds (`-exp.YYYYMMDD.N`) count as newer by

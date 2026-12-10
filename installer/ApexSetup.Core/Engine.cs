@@ -671,18 +671,22 @@ public static class Engine
     static void Place(Manifest m, string c, string from, string to, bool own = false, string? channelLeft = null)
     {
         var owned = m.Files.FirstOrDefault(f => Same(f.Path, to));
-        // the player's ts3native.ini holds their feature switches: kept, only a missing one is written; on a channel change
-        // it is copied next to itself as the left channel's copy (one per channel, the last one kept), and the channel's own
-        // ini written
-        if (Path.GetFileName(to).Equals("ts3native.ini", StringComparison.OrdinalIgnoreCase) && File.Exists(to))
+        // the player's ts3native.ini holds their feature switches: on an update the release's ini is merged into it (new keys
+        // added, values the player kept at the shipped default updated: IniMerge); on a channel change it is copied next to
+        // itself as the left channel's copy (one per channel, the last one kept), and the channel's own ini written. The
+        // release's ini is kept as <ini>.shipped for the next update's merge.
+        var ini = Path.GetFileName(to).Equals("ts3native.ini", StringComparison.OrdinalIgnoreCase);
+        if (ini && File.Exists(to))
         {
             if (channelLeft is not null)
             {
                 Fs.Copy(to, $"{to}.{channelLeft}.bak");
                 Fs.Copy(from, to);
             }
+            else IniMerge.Update(to, from);
             if (owned is null) m.Files.Add(new ManifestFile { Component = c, Path = to });
             else owned.Component = c;
+            Shipped(m, c, from, to);
             return;
         }
         string? backup = owned?.Backup;
@@ -704,6 +708,15 @@ public static class Engine
         Fs.CreateDir(Path.GetDirectoryName(to)!);
         Fs.Copy(from, to);
         Placed(to);
+        if (ini) Shipped(m, c, from, to);
+    }
+
+    // the release's own copy of an ini the player edits, for the next update's merge (removed with the component)
+    static void Shipped(Manifest m, string c, string from, string to)
+    {
+        var p = to + ".shipped";
+        Fs.Copy(from, p);
+        if (!m.Files.Any(f => Same(f.Path, p))) m.Files.Add(new ManifestFile { Component = c, Path = p });
     }
 
     // An older combined build or a second copy of the ASI would load Apex twice.
