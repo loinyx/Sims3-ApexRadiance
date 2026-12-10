@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Przełącznik każdego efektu jest obok tytułu strony, a strona pozostaje czytelna, gdy jest wyłączony"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "To, co wymaga uwagi poza Apexem, pojawia się w Przeglądzie zamiast na stronie, która znika i wraca"},
     {"Shaders is out of beta", "Shadery nie są już w becie"},
+    {"Apex Launcher: try new versions early with the beta channel", "Apex Launcher: wypróbuj nowe wersje wcześniej dzięki kanałowi beta"},
+    {"Apex Launcher 2.6.0: Beta versions of Apex Radiance in Settings bring new versions early", "Apex Launcher 2.6.0: Wersje beta Apex Radiance w Ustawieniach dają nowe wersje wcześniej"},
     {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher: konflikty ze scaleniem podają mody w nim"},
     {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19: konflikt ze scalonym pakietem podaje mody w nim, których dotyczy"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: mod, który jest już w innym, jest wskazany jako ten do wyłączenia"},

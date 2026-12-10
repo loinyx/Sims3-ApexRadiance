@@ -19,6 +19,10 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
+constexpr const char* k4313Added[] = {
+    "Apex Launcher 2.6.0: Beta versions of Apex Radiance in Settings bring new versions early",
+    nullptr};
+
 constexpr const char* k4312Fixed[] = {
     "Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about",
     nullptr};
@@ -1084,6 +1088,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"4.3.13", "2026-12-08", k4313Added, nullptr, nullptr, "Apex Launcher: try new versions early with the beta channel"},
     {"4.3.12", "2026-12-06", nullptr, nullptr, k4312Fixed, "Apex Launcher: conflicts with a merge name the mods inside it"},
     {"4.3.11", "2026-12-06", nullptr, nullptr, k4311Fixed, "Apex Launcher: a mod already inside another is named as the one to turn off"},
     {"4.3.10", "2026-12-06", nullptr, nullptr, k4310Fixed, "Lot ground: night light carries on past the lot border with shader mods"},

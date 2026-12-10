@@ -38,7 +38,7 @@ public static class Launch
     }
 
     // the Apex Radiance that turns the switch off in the game's lookups for -apexDirect: an older one leaves worlds in edit-in-game mode
-    public static bool CanStartDirect(string? apexVersion) => Version.TryParse(apexVersion, out var v) && v >= new Version(4, 2, 2);
+    public static bool CanStartDirect(string? apexVersion) => Version.TryParse(apexVersion?.Split('-', '+')[0], out var v) && v >= new Version(4, 2, 2);
 
     // the game's id for the EA app: the first content id in its installer data (sims3_dd for The Sims 3)
     public static string? EaContentId(Game g)

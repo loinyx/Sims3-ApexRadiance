@@ -9,7 +9,7 @@ components it works with, read from their GitHub releases.
 
 | | |
 |---|---|
-| Availability | Released in 4.1.0; colour themes and *Light or dark*: Released in 4.1.1 |
+| Availability | Released in 4.1.0; colour themes and *Light or dark*: Released in 4.1.1; *Beta versions of Apex Radiance*: Released in 4.3.13 |
 | Default | See the table |
 | Menu | Settings and What's new, at the foot of the sidebar |
 | Configuration | `settings.json`, `language.txt`, `gallery.json` `HomePicture`; Windows' `Run` key ([data files](data-and-files.md)) |
@@ -45,6 +45,7 @@ on its own, and the release notes of five projects live on five GitHub pages.
 | Hide while playing | `settings.json` `HideWhilePlaying` | switch | On | | The launcher goes to the notification area while the game runs |
 | Apply safe fixes without asking | `settings.json` `FixWithoutAsking` | switch | Off | | Play fixes the fixable compatibility findings without asking; off, it asks first ([Health](health.md)) |
 | Install updates when I press Play | `settings.json` `InstallUpdatesOnPlay` | switch | On | | The ready updates go in before the game starts; off, Play starts the game as it is |
+| Beta versions of Apex Radiance | `settings.json` `ApexBeta` | switch, and the *Stable* / *Beta* menu on Apex Radiance's card in Components | Off | | Apex Radiance, its files and the launcher come from the newest `vX.Y.Z-beta.N` prerelease when it is newer than the latest release, and update like any release. Turned off, the beta stays until a release is newer (no downgrade) and is listed as a test build meanwhile. The launcher's own update from the other channel comes at its next start |
 | Theme | `settings.json` `Theme` | choice | Amethyst | Amethyst, Orchid, Aurora, Lagoon, Emerald, Honey, Sunset, Cherry, Sakura, Graphite, Moonlight, or Windows' accent colour (`windows`) | The colour of the main button, switches, links and the selected place |
 | Light or dark | `settings.json` `Mode` | choice | Same as Windows (`system`) | Same as Windows, Dark, Light | The launcher's light or dark look |
 | Picture at the top of Home | `settings.json` `HomePicture` | choice | A picture from the gallery (`gallery`) | A picture from the gallery, The household's photo (`household`), No picture (`none`) | What shows behind the game's name on Home |

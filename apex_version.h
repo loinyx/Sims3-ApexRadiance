@@ -2,11 +2,13 @@
 // Version of Apex Radiance for The Sims 3 (ApexRadiance.asi).
 #define APEX_VERSION_MAJOR 4
 #define APEX_VERSION_MINOR 3
-#define APEX_VERSION_PATCH 12
+#define APEX_VERSION_PATCH 13
 #define APEX_STRINGIZE_INNER(x) #x
 #define APEX_STRINGIZE(x) APEX_STRINGIZE_INNER(x)
 #define APEX_VERSION_NUMBER APEX_STRINGIZE(APEX_VERSION_MAJOR) "." APEX_STRINGIZE(APEX_VERSION_MINOR) "." APEX_STRINGIZE(APEX_VERSION_PATCH)
-// A stable release is the bare number; for a pre-release write e.g. APEX_VERSION_NUMBER "-beta"
+// A stable release is the bare number. APEX_BETA_BUILD N > 0 makes the beta channel's build N of this version (released as
+// the prerelease vX.Y.Z-beta.N; Apex Launcher reads the version from the ASI's ProductVersion); 0 for a stable release
+#define APEX_BETA_BUILD 0
 #define APEX_DEVELOPMENT_BUILD 15
 #define APEX_PUBLIC_TEST_BUILD 11
 #define APEX_PUBLIC_TEST_SLUG "ram-gameplay"
@@ -16,6 +18,8 @@
 #define APEX_VERSION_STRING APEX_VERSION_NUMBER "-dev." APEX_STRINGIZE(APEX_DEVELOPMENT_BUILD) "-loading"
 #elif defined(APEX_DEVELOPMENT_BUILD_FLAVOR) || defined(APEX_NUMBERED_TEST_BUILD)
 #define APEX_VERSION_STRING APEX_VERSION_NUMBER "-dev." APEX_STRINGIZE(APEX_DEVELOPMENT_BUILD)
+#elif APEX_BETA_BUILD > 0
+#define APEX_VERSION_STRING APEX_VERSION_NUMBER "-beta." APEX_STRINGIZE(APEX_BETA_BUILD)
 #else
 #define APEX_VERSION_STRING APEX_VERSION_NUMBER
 #endif

@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "각 효과의 스위치가 페이지 제목 옆에 있고, 꺼져 있어도 페이지를 읽을 수 있습니다"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Apex 밖에서 확인이 필요한 항목은 나타났다 사라지는 페이지 대신 개요에 표시됩니다"},
     {"Shaders is out of beta", "셰이더가 베타를 벗어났습니다"},
+    {"Apex Launcher: try new versions early with the beta channel", "Apex Launcher: 베타 채널로 새 버전을 먼저 써 보세요"},
+    {"Apex Launcher 2.6.0: Beta versions of Apex Radiance in Settings bring new versions early", "Apex Launcher 2.6.0: 설정의 Apex Radiance 베타 버전으로 새 버전을 먼저 받아요"},
     {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher: 병합과의 충돌에 그 안의 모드 이름을 표시"},
     {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19: 병합 패키지와의 충돌에서 관련된 안쪽 모드 이름을 표시합니다"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: 다른 모드에 이미 들어 있는 모드를 꺼야 할 모드로 알려 줍니다"},

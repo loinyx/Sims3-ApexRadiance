@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Vypínač každého efektu je u názvu jeho stránky a stránka zůstává čitelná, i když je vypnutý"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Co potřebuje pozornost mimo Apex, se zobrazuje v Přehledu místo stránky, která se objevuje a mizí"},
     {"Shaders is out of beta", "Shadery už nejsou v betě"},
+    {"Apex Launcher: try new versions early with the beta channel", "Apex Launcher: vyzkoušejte nové verze dříve díky beta kanálu"},
+    {"Apex Launcher 2.6.0: Beta versions of Apex Radiance in Settings bring new versions early", "Apex Launcher 2.6.0: Beta verze Apex Radiance v Nastavení přinášejí nové verze dříve"},
     {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher: konflikty se sloučením jmenují mody v něm"},
     {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19: konflikt se sloučeným balíčkem jmenuje mody v něm, kterých se konflikt týká"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: mod, který už je uvnitř jiného, je označen jako ten k vypnutí"},
