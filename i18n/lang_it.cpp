@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "L'interruttore di ogni effetto è accanto al titolo della sua pagina, e la pagina resta leggibile quando è spento"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Ciò che richiede attenzione fuori da Apex compare nella Panoramica, invece che in una pagina che va e viene"},
     {"Shaders is out of beta", "Shaders non è più in beta"},
+    {"Apex Launcher: Sims 3 Modernization updates bring new settings and keep yours", "Apex Launcher: gli aggiornamenti di Sims 3 Modernization portano nuove impostazioni e mantengono le tue"},
+    {"Apex Launcher 2.5.20: a Sims 3 Modernization update adds its new settings and keeps the ones you changed", "Apex Launcher 2.5.20: un aggiornamento di Sims 3 Modernization aggiunge le sue nuove impostazioni e mantiene quelle che hai cambiato"},
     {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher: i conflitti con un'unione indicano le mod al suo interno"},
     {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19: un conflitto con un pacchetto unito indica le mod al suo interno coinvolte"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: una mod già contenuta in un'altra è indicata come quella da disattivare"},

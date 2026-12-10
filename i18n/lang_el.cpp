@@ -181,6 +181,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Ο διακόπτης κάθε εφέ βρίσκεται δίπλα στον τίτλο της σελίδας του, και η σελίδα διαβάζεται και όταν είναι ανενεργό"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Ό,τι χρειάζεται προσοχή εκτός Apex εμφανίζεται στην Επισκόπηση, αντί για μια σελίδα που εμφανίζεται και χάνεται"},
     {"Shaders is out of beta", "Τα Shaders δεν είναι πια σε beta"},
+    {"Apex Launcher: Sims 3 Modernization updates bring new settings and keep yours", "Apex Launcher: οι ενημερώσεις του Sims 3 Modernization φέρνουν νέες ρυθμίσεις και κρατούν τις δικές σας"},
+    {"Apex Launcher 2.5.20: a Sims 3 Modernization update adds its new settings and keeps the ones you changed", "Apex Launcher 2.5.20: μια ενημέρωση του Sims 3 Modernization προσθέτει τις νέες ρυθμίσεις της και κρατά όσες αλλάξατε"},
     {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher: οι συγκρούσεις με μια συγχώνευση ονομάζουν τα mods μέσα της"},
     {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19: μια σύγκρουση με συγχωνευμένο πακέτο ονομάζει τα mods μέσα του που αφορά"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: ένα mod που υπάρχει ήδη μέσα σε άλλο δείχνεται ως αυτό που πρέπει να απενεργοποιηθεί"},

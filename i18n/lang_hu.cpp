@@ -180,6 +180,8 @@ const I18n::Pair kPairs[] = {
     {"Each effect's switch sits beside its page title, and the page stays readable while it is off", "Minden effekt kapcsolója az oldala címe mellett van, és az oldal kikapcsolva is olvasható marad"},
     {"What needs a look outside Apex shows on Overview, instead of a page that comes and goes", "Ami az Apexen kívül figyelmet igényel, az Áttekintésben látszik egy megjelenő és eltűnő oldal helyett"},
     {"Shaders is out of beta", "A Shaderek már nem béták"},
+    {"Apex Launcher: Sims 3 Modernization updates bring new settings and keep yours", "Apex Launcher: a Sims 3 Modernization frissítései új beállításokat hoznak, és megtartják a tieidet"},
+    {"Apex Launcher 2.5.20: a Sims 3 Modernization update adds its new settings and keeps the ones you changed", "Apex Launcher 2.5.20: a Sims 3 Modernization frissítése hozzáadja az új beállításait, és megtartja azokat, amelyeket módosítottál"},
     {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher: az egyesítéssel való ütközések megnevezik a benne lévő modokat"},
     {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19: egy egyesített csomaggal való ütközés megnevezi a benne lévő érintett modokat"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: egy másikban már benne lévő mod a kikapcsolandóként jelenik meg"},
