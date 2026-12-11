@@ -225,6 +225,9 @@ enum class Id : uint16_t {
     LotDetailRequest,          // FUN_00ac20e0: applies Detailed View on/off to one lot
     // ---- Lot visibility override (features/lot_visibility_override.cpp; group "LotVisibilityOverride") ----
     LotVisibilityCameraBiasJZ, // JZ in the lot visibility/distance camera-bias metric; 0x74 -> 0xEB
+    // ---- Clouded lot skip (features/lot_clouded_skip.cpp; group "LotCloudedSkip") ----
+    LotMetricCall,             // 0x00C6C5D7 in FUN_00c6c290: call FUN_00c62d80, the lot metric (its only caller)
+    LotMetric,                 // FUN_00c62d80 thiscall(worldManager; point*, lot, float* raw), ret 0xC, ranked value in st0
     // ---- Local terrain relight (features/terrain_chunk_relight.cpp; optional part of Night Lights: without them lamp
     //      changes keep the full terrain rebuild) ----
     WorldManagerPtr,          // the WorldManager global 0x011ECBC4 (FUN_00c6cf80 stores the manager there at 0x00C6D0CC)

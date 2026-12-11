@@ -162,6 +162,7 @@
     <ClCompile Include="features\lot_lod_streaming.cpp" />
     <ClCompile Include="features\lot_detail_range.cpp" />
     <ClCompile Include="features\lot_visibility_override.cpp" />
+    <ClCompile Include="features\lot_clouded_skip.cpp" />
     <ClCompile Include="features\room_map_padding.cpp" />
     <ClCompile Include="features\unlit_rooms.cpp" />
     <ClCompile Include="features\probe_neutral.cpp" />
@@ -408,6 +409,7 @@
     <ClInclude Include="features\lot_lod_streaming.h" />
     <ClInclude Include="features\lot_detail_range.h" />
     <ClInclude Include="features\lot_visibility_override.h" />
+    <ClInclude Include="features\lot_clouded_skip.h" />
     <ClInclude Include="features\room_map_padding.h" />
     <ClInclude Include="features\unlit_rooms.h" />
     <ClInclude Include="features\probe_neutral.h" />
