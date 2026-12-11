@@ -6,6 +6,7 @@
 #include "lot_build_share_policy.h"
 #include "deadline_slicing.h"
 #include "lot_visibility_override.h"
+#include "lot_clouded_skip.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -352,6 +353,7 @@ static void ExeChecks(const std::string& exe) {
         {0x00C7CEDF, "lot pass: call 0x00AEB2E0 (renderer update)", {0xE8, 0xFC, 0xE3, 0xE6, 0xFF}},
         {0x00AEB2E0, "renderer update: push esi only before the load stages call", {0x56, 0x8B, 0xF1, 0xE8}},
         {0x00AEA6D8, "load stages: mov eax,[0x011ECBC4] after the slice is chosen", {0xA1, 0xC4, 0xCB, 0x1E, 0x01}},
+        {0x00C6C5D6, "scoring: the only call of 0x00C62D80 (lot metric) at 0x00C6C5D7", {0x4C, 0xE8, 0xA4, 0x67, 0xFF, 0xFF}},
     };
     for (const Site& s : sites) {
         const size_t o = fileOf(s.va);
@@ -360,6 +362,17 @@ static void ExeChecks(const std::string& exe) {
         CHECK(ok, "exe bytes at %08X: %s", s.va, s.what);
         if (ok) std::printf("exe: %08X ok (%s)\n", s.va, s.what);
     }
+}
+
+// Clouded lot skip: only a lot not yet detailed that the module reports clouded (1) is skipped; -1 / 0 keep the game's
+// answer; a page-in is asked only inside the detail distance (squared metric)
+static void CloudedSkipChecks() {
+    namespace C = LotCloudedSkip;
+    CHECK(C::ShouldSkip(false, 1), "a clouded lot not detailed is skipped");
+    CHECK(!C::ShouldSkip(true, 1), "a detailed lot keeps the game's answer");
+    CHECK(!C::ShouldSkip(false, 0) && !C::ShouldSkip(false, -1), "not clouded or unknown: the game's answer");
+    CHECK(C::ShouldRequest(299.0f * 299.0f, 300.0f) && !C::ShouldRequest(300.0f * 300.0f, 300.0f), "page-in only inside the distance");
+    CHECK(!C::ShouldRequest(0.0f, 0.0f), "no distance, no request");
 }
 
 // Frame deadline while moving: its log lines carry the counters (the Off line printed "Off (Off)"), every 10 s while on
@@ -386,6 +399,7 @@ int main(int argc, char** argv) {
     SyntheticReplay();
     WaitBound();
     HysteresisChecks();
+    CloudedSkipChecks();
     if (!csvDir.empty()) ReplayChecks(csvDir);
     if (!exe.empty()) ExeChecks(exe);
     std::printf(g_fail ? "Lot Streaming checks: %d failure(s)\n" : "Lot Streaming checks passed\n", g_fail);

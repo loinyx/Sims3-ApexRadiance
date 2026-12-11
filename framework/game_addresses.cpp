@@ -250,6 +250,8 @@ constexpr Info kInfo[] = {
     {"LotLodScoring", 0x00C6C290},
     {"LotDetailRequest", 0x00AC20E0},
     {"LotVisibilityCameraBiasJZ", 0x00C63015},
+    {"LotMetricCall", 0x00C6C5D7},
+    {"LotMetric", 0x00C62D80},
     {"WorldManagerPtr", 0x011ECBC4},
     {"TerrainUpdateCall", 0x00C6D68C},
     {"BakeColourSite", 0x00C2950F},
@@ -666,6 +668,9 @@ const Entry kTable[] = {
     // ---- Lot visibility override: camera-view distance bias JZ -> JMP ----
     {Id::LotVisibilityCameraBiasJZ, K::Sig, W::Text, None, 0,
      {{"74 ?? F3 0F 10 44 24 08 F3 0F 5C 87 E0 00 00 00 F3 0F 11 44 24 08 D9 44 24 08 5F 5E 8B E5 5D C2 0C 00", 0, M::At}, NOSIG}},
+    // ---- Clouded lot skip: the lot scoring's only CALL of the lot metric (push &raw, lot, point; ecx = WorldManager) ----
+    {Id::LotMetricCall, K::Sig, W::Text, None, 0, {{"8B 45 0C 0F 57 C0 8D 54 24 40 52 57 50 8B CB F3 0F 11 44 24 4C E8", 21, M::At}, NOSIG}},
+    {Id::LotMetric, K::Target, W::Text, Id::LotMetricCall, 0, {NOSIG, NOSIG}},
     // ---- Local terrain relight (docs/features/night-lighting/terrain-relight.md): the WorldManager global from the store in
     //      FUN_00c6cf80 ("lea ecx,[ebp+9Ch]; mov [global],ebp; call"), alternate: the clear in FUN_00c6b500; the terrain link ----
     {Id::WorldManagerPtr, K::Sig, W::Image, None, 0, {{"8D 8D 9C 00 00 00 89 2D ?? ?? ?? ?? E8", 8, M::Dword}, {"51 53 56 33 DB 8B F1 89 1D ?? ?? ?? ?? 8B 8E 6C 01 00 00", 9, M::Dword}}},
@@ -856,6 +861,7 @@ const Group kGroups[] = {
     {"RoomSolveShare", {Id::RoomSolveCall, Id::RoomSolve, Id::LotPassRendererCall, Id::LotRendererUpdate, Id::WorldManagerPtr, Id::PriorityLotObject, Id::PriorityLotTest}},
     {"LotLodDistanceProbe", {Id::LotLodScoring, Id::LotDetailRequest}},
     {"LotVisibilityOverride", {Id::LotVisibilityCameraBiasJZ}},
+    {"LotCloudedSkip", {Id::LotMetricCall, Id::LotMetric}},
     {"FastCasSort", {Id::CasTriSort}},
     {"FastMemory", {Id::AllocGlobal, Id::AllocMmapFreeCall}},
     {"FastRecordCrc", {Id::RecordCrc, Id::RecordCrcTable}},
