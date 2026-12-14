@@ -163,16 +163,37 @@ struct Shot { const char* name; SkyLight::Page page; };
 const Shot kShots[] = {
     {"hub", SkyLight::Page::Hub},         {"overall", SkyLight::Page::Overall}, {"sun", SkyLight::Page::Sun},     {"sky-clouds", SkyLight::Page::SkyClouds},
     {"weather", SkyLight::Page::Weather}, {"fog", SkyLight::Page::Fog},         {"water", SkyLight::Page::Water}, {"night", SkyLight::Page::Night},
-    {"lamps", SkyLight::Page::Lamps},     {"shadows", SkyLight::Page::Shadows}, {"through-the-day", SkyLight::Page::Hours},
+    {"lamps", SkyLight::Page::Lamps},     {"shadows", SkyLight::Page::Shadows}, {"studio", SkyLight::Page::Hours},
 };
 const char* const kStates[] = {"default", "changed", "off", "noworld", "style", "game"}; // (style: Lamps only; game: Sun and Overall look only)
-// By hour and weather's views: a subject, a moment and Fine-tune's part (-1: closed); the first is the page as it opens
-// with a point picked or none, and the mouse resting at a spot of the 560-wide window (only that width is drawn then)
-struct HoursShot { const char* name; int subject, moment, part; bool pick = true; float mouseX = -1.0f, mouseY = -1.0f; bool sparse = false; };
+// The Hour & weather studio's views: a part (StudioParts' index), a weather (0..3, 4 Any), a moment zoomed to (-1: the
+// whole day), the point nearest a clock hour picked (-1: none), menu 1 its ⋯, 2 / 3 the copy dialogs, Put back's
+// question, the mouse resting at a spot of the 560-wide window (only that width is drawn then), the fixture's few water
+// points, no Seasons. The first is the studio as the hub opens it
+struct HoursShot {
+    const char* name;
+    int part = 7, weather = 4, moment = -1;
+    float pick = -1.0f;
+    int menu = 0;
+    bool confirm = false;
+    float mouseX = -1.0f, mouseY = -1.0f;
+    bool sparse = false, noSeasons = false;
+};
 const HoursShot kHoursShots[] = {
-    {"", 0, 3, -1},          {"-sky-sunset", 1, 4, -1}, {"-sky-sunset-fine", 1, 4, 4}, {"-sky-sunset-fine-none", 1, 4, 4, false}, {"-light-fine", 0, 3, 0},
-    {"-light-fine-none", 0, 3, 0, false}, {"-water-sunset-fine", 3, 4, 0}, {"-water-sunset-few", 3, 4, 0, true, -1.0f, -1.0f, true}, {"-clouds-dawn-fine", 2, 1, 0},
-    {"-sky-sunset-hover", 1, 4, -1, true, 300.0f, 365.0f}, {"-sky-sunset-fine-hover", 1, 4, 4, true, 430.0f, 860.0f}, {"-clouds-dawn", 2, 1, -1}, {"-water-sunset", 3, 4, -1}, {"-sky-night", 1, 0, -1}, {"-light-night", 0, 0, -1},
+    {""},
+    {"-point", 7, 4, -1, 18.4f},
+    {"-zoomed", 7, 4, 4, 18.4f},
+    {"-clear-noon", 7, 0, -1, 12.0f},
+    {"-sunlight-night", 0, 4, 0, 2.0f},
+    {"-clouds", 9, 2, -1, 9.0f},
+    {"-water-few", 17, 0, -1, 12.0f, 0, false, -1.0f, -1.0f, true},
+    {"-water-few-confirm", 17, 0, -1, 12.0f, 0, true, -1.0f, -1.0f, true},
+    {"-menu", 7, 4, -1, 18.4f, 1},
+    {"-copy", 7, 0, -1, -1.0f, 2},
+    {"-copy-moment", 7, 0, -1, -1.0f, 3},
+    {"-hover", 7, 4, -1, -1.0f, 0, false, 330.0f, 330.0f},
+    {"-zoomed-hover", 7, 4, 4, 18.4f, 0, false, 420.0f, 330.0f},
+    {"-noseasons", 7, 0, -1, 18.4f, 0, false, -1.0f, -1.0f, false, true},
 };
 // Fog's Advanced: opened (FocusRow on its first row, which stores it open) and with a weather and a part picked
 struct OpenShot { SkyLight::Page page; const char* name; int weather, part; };
@@ -212,6 +233,7 @@ int main(int argc, char** argv) {
                     if (state == 5 && shot.page != SkyLight::Page::Sun && shot.page != SkyLight::Page::Overall) continue;
                     // By hour and weather's other views: default and changed only
                     if (*view.name && (shot.page != SkyLight::Page::Hours || state > 1)) continue;
+                    if (view.sparse && state == 0) continue; // (the few water points are an edit)
                     if (view.mouseX >= 0.0f && units != 560) continue;
                     const OpenShot* opened = open < 0 ? nullptr : &kOpenShots[open];
                     if (opened && (*view.name || opened->page != shot.page || state > 1)) continue;
@@ -219,14 +241,16 @@ int main(int argc, char** argv) {
                     if (!only.empty() && name.find(only) == std::string::npos) continue;
                     I18n::SetChoice(lang);
                     VioletTheme::UpdateFonts(io); // the language's script merged, as the menu does between frames
+                    SkyLight::OverrideSeasons(view.noSeasons ? 0 : -1);
                     Fixture::SetState(state, view.sparse);
                     g_page = PageSkyLight;
                     g_skyPage = SkyAt(shot.page);
                     if (shot.page == SkyLight::Page::Hours) {
-                        SkyLight::OpenHours(SkyLight::Page::Sun, 0);
-                        SkyLight::ShowHours(view.subject, view.moment, view.part, view.pick);
+                        SkyLight::OpenStudio(SkyLight::Page::Hub, view.part);
+                        SkyLight::ShowStudio(view.part, view.weather, view.moment, view.pick, view.menu, view.confirm);
                     }
                     for (ImGuiWindow* w : ImGui::GetCurrentContext()->Windows) w->StateStorage.Clear(); // nothing stays open from the shot before
+                    if (ImGui::GetCurrentContext()->OpenPopupStack.Size > 0) ImGui::ClosePopupToLevel(0, true);
                     SkyLight::ShowPick(opened ? opened->weather : 0, opened ? opened->part : 0);
                     if (opened) ApexUi::FocusRow("Edit weather");
                     float height = 640.0f;
@@ -234,12 +258,18 @@ int main(int argc, char** argv) {
                     ImGuiContext& g = *ImGui::GetCurrentContext();
                     // frames until the toggles' and fades' animations settle (40 at 30 fps) and the window fits the page
                     bool done = false, warned = false;
+                    std::vector<double> ms; // each frame's menu time (NewFrame to Render), for the TIME line
                     for (int frame = 0; frame < 90 && !done; ++frame) {
                         io.DisplaySize = ImVec2(static_cast<float>(units), height);
                         io.DeltaTime = 1.0f / 30.0f;
+                        LARGE_INTEGER t0, t1, f;
+                        QueryPerformanceCounter(&t0);
                         ImGui::NewFrame();
                         Window(static_cast<float>(units), height);
                         ImGui::Render();
+                        QueryPerformanceCounter(&t1);
+                        QueryPerformanceFrequency(&f);
+                        ms.push_back(static_cast<double>(t1.QuadPart - t0.QuadPart) * 1000.0 / static_cast<double>(f.QuadPart));
                         SettleTextures();
                         // an ImGui error is the production code's (as the game's log would show it): the page is still drawn
                         const char* e = std::strstr(g.DebugLogBuf.c_str(), "[imgui-error] ");
@@ -265,7 +295,10 @@ int main(int argc, char** argv) {
                         const auto file = out / (name + ".png");
                         if (WritePng(file, Rasterize(units, h), units, h)) {
                             ++written;
-                            std::printf("%s\n", file.filename().string().c_str());
+                            std::vector<double> warm(ms.begin() + std::min<size_t>(5, ms.size()), ms.end());
+                            std::sort(warm.begin(), warm.end());
+                            std::printf("%s  TIME first %.3f ms, median %.3f ms, max %.3f ms\n", file.filename().string().c_str(), ms.front(),
+                                        warm.empty() ? 0.0 : warm[warm.size() / 2], warm.empty() ? 0.0 : warm.back());
                         } else
                             std::printf("FAIL %s: the PNG could not be written\n", name.c_str());
                     }

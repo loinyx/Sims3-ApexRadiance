@@ -23,7 +23,7 @@ try {
     $vi = Join-Path $repo 'vcpkg_installed\x86-windows-static'
     $t = $PSScriptRoot
     $sources = @("$t\snapshot.cpp", "$t\fixture.cpp", "$t\stubs.cpp") +
-        (@('features\sky_light.cpp', 'features\sky_style.cpp', 'features\sky_style_files.cpp', 'features\sky_style_import.cpp', 'features\sky_light_lamps.cpp',
+        (@('features\sky_light.cpp', 'features\sky_style.cpp', 'features\sky_style_files.cpp', 'features\sky_style_import.cpp', 'features\sky_hours.cpp', 'features\sky_light_lamps.cpp',
            'features\refpack_codec.cpp', 'features\sun_shadows.cpp', 'patches\night_terrain_relight_patch.cpp', 'framework\patch_base.cpp',
            'framework\apex_util.cpp', 'ui\widgets.cpp', 'ui\violet_theme.cpp', 'ui\icons.cpp', 'ui\i18n.cpp') | ForEach-Object { Join-Path $repo $_ }) +
         (Get-ChildItem -Path (Join-Path $repo 'i18n') -Filter '*.cpp' | Where-Object { $_.Name -like 'tr_*.cpp' -or $_.Name -like 'lang_*.cpp' } | ForEach-Object FullName)
