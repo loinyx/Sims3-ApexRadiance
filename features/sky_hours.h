@@ -99,6 +99,12 @@ int ChangedHours(const Edits& e, const Edits& saved, const std::string& style, i
 int ChangedParts(const Edits& e, const Edits& saved);
 bool PartChanged(const Edits& e, const Edits& saved, const HourPart& part, int weather); // weather kAnyWeather: any
 
+// A change made by item `id` (0: none, a key or a menu) pressed at `start` belongs to the step of the last change (item
+// lastId pressed at lastStart): the same press (a drag), or a second press of a double-click (a row's double-click Reset)
+inline bool SameGesture(unsigned id, double start, unsigned lastId, double lastStart, double doubleClick) {
+    return id != 0 && id == lastId && start - lastStart > -0.05 && start - lastStart < doubleClick;
+}
+
 // Undo and redo of one value (the studio's style state): Push the state before a change, Undo / Redo swap it with the
 // current one. At most kMax steps are kept
 template <class T> class History {

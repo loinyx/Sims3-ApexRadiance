@@ -14,6 +14,7 @@
 #include "sky_light_data.h"
 #include "sky_style.h"
 #include "sky_style_import.h"
+#include "sky_hours.h"
 #include "../ui/color_math.h"
 #include <bit>
 #include <cmath>
@@ -36,6 +37,7 @@ void StyleFileChecks();
 void DeleteUndoChecks();
 void ImportChecks();
 void ByHourChecks();
+void HistoryChecks();
 
 namespace {
 
@@ -968,6 +970,7 @@ int main() {
     DeleteUndoChecks();
     ImportChecks();
     ByHourChecks();
+    HistoryChecks();
     ColorFieldChecks();
     std::printf("%d checks, %d failed\n", g_checks, g_fails);
     return g_fails ? 1 : 0;
@@ -1530,4 +1533,39 @@ void ByHourChecks() {
         ApplyMoment(black, sb, 1, b0, b2);
         Check(black[0][0] == 0.0f && std::isfinite(black[0][1]), "a black part stays black and finite");
     }
+}
+
+// Atmosphere's undo history (SkyLight::Undo, the toast's Undo): one step per gesture, a new change clears redo, at
+// most kMax steps, Truncate drops a cancelled drag's step
+void HistoryChecks() {
+    // gestures (SetState's SameGesture): a drag is one press; a double-click's second press joins the first
+    Check(SameGesture(7, 1.0, 7, 1.0, 0.3), "a drag's frames are one step");
+    Check(SameGesture(7, 1.2, 7, 1.0, 0.3), "a double-click's second press joins the first");
+    Check(!SameGesture(7, 1.5, 7, 1.0, 0.3), "a later press is a new step");
+    Check(!SameGesture(8, 1.0, 7, 1.0, 0.3), "another item is a new step");
+    Check(!SameGesture(0, 1.0, 0, 1.0, 0.3), "a key or a menu (no item held) is a step each");
+    Check(!SameGesture(7, 0.5, 7, 1.0, 0.3), "an older press is never the last step's");
+    History<int> h;
+    int cur = 0;
+    Check(!h.Undo(cur) && !h.Redo(cur) && cur == 0, "nothing to undo or redo at first");
+    for (int v = 1; v <= 3; v++) h.Push(cur), cur = v; // 0 -> 1 -> 2 -> 3
+    Check(h.Depth() == 3 && h.Undo(cur) && cur == 2 && h.Undo(cur) && cur == 1, "undo walks back one step at a time");
+    Check(h.CanRedo() && h.Redo(cur) && cur == 2, "redo walks forward again");
+    h.Push(cur), cur = 9; // a new change after an undo
+    Check(!h.CanRedo() && !h.Redo(cur) && cur == 9, "a new change clears redo");
+    Check(h.Undo(cur) && cur == 2 && h.Undo(cur) && cur == 1 && h.Undo(cur) && cur == 0 && !h.Undo(cur), "undo reaches the first state and stops");
+    History<int> big;
+    int b = 0;
+    for (int v = 1; v <= static_cast<int>(History<int>::kMax) + 20; v++) big.Push(b), b = v;
+    Check(big.Depth() == History<int>::kMax, "at most kMax steps are kept");
+    while (big.Undo(b)) {
+    }
+    Check(b == 20, "the oldest steps are the ones dropped");
+    History<int> drag;
+    int d = 5;
+    drag.Push(d), d = 6;
+    const size_t before = drag.Depth();
+    drag.Push(d), d = 7; // a drag Esc cancels: its state back, its step gone
+    d = 6, drag.Truncate(before);
+    Check(drag.Depth() == 1 && drag.Undo(d) && d == 5, "a cancelled drag leaves no step");
 }

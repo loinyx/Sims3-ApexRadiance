@@ -5612,7 +5612,8 @@ void MainWindow() {
     std::string change, changeEnglish, changeGroup;
     const bool changed = ApexUi::TakeChange(change, &changeEnglish, &changeGroup);
     size_t skyDepth = 0;
-    const bool skyStep = SkyLight::TakeHistoryMark(skyDepth); // (every frame: a step nobody reported is no toast's)
+    // (a drag steps on its first frame and reports on release: its step waits; one nobody reported is no toast's)
+    const bool skyStep = (changed || !ImGui::IsAnyItemActive()) && SkyLight::TakeHistoryMark(skyDepth);
     if (changed) LOG_INFO("[Menu] Changed: " + changeEnglish); // with the Undo lines, the log shows what the player did
     if (changed && !changeGroup.empty() && g_toast.active && g_toast.group == changeGroup) {
         // one more of the toast's group: same Undo (the state before its first change), new text, the time again
