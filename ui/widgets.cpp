@@ -4010,7 +4010,8 @@ int BreadcrumbHeader(const char* const* parents, int count, const char* page, co
     }
     ImGui::SetCursorPos(ImVec2(titleX, titleY + titleBlockH + 2.0f * u));
     if (hasSub) {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::fmax(clusterRight - titleX, 1.0f)); // (short of the buttons)
+        // (short of the buttons, its lines even as every page subtitle's: as many lines, so subH holds)
+        ImGui::PushTextWrapPos(EvenWrapX(T(subtitle), ImGui::GetCursorPosX() + std::fmax(clusterRight - titleX, 1.0f)));
         ImGui::PushStyleColor(ImGuiCol_Text, Col(VioletTheme::kTextMuted));
         ImGui::TextWrapped("%s", T(subtitle));
         ImGui::PopStyleColor();
