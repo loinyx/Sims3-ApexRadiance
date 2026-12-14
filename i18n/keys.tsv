@@ -26,6 +26,8 @@ Open this page	tr_widgets.cpp:kEntries	Abrir esta página	Abrir esta página	Ouv
 Changed from the default	tr_widgets.cpp:kEntries	Diferente do padrão	Distinto del valor predeterminado	Modifié par rapport à la valeur par défaut	
 100% is the style as it came	tr_widgets.cpp:kEntries	100% é o estilo original	100% es el estilo original	100 % correspond au style d'origine	
 Reset to default	tr_widgets.cpp:kEntries	Voltar ao padrão	Restablecer valor predeterminado	Rétablir la valeur par défaut	
+Put back the style's value	tr_widgets.cpp:kEntries	Voltar ao valor do estilo	Volver al valor del estilo	Rétablir la valeur du style	
+Put back the default	tr_widgets.cpp:kEntries	Voltar ao padrão	Volver al predeterminado	Rétablir la valeur par défaut	
 Measured cost on your GPU per frame	tr_widgets.cpp:kEntries	Custo medido na sua GPU por quadro	Costo medido en tu GPU por fotograma	Coût mesuré sur votre GPU par image	
 {} turned on	tr_widgets.cpp:kEntries	{} ligado	{} activado	{} activé	{}
 {} turned off	tr_widgets.cpp:kEntries	{} desligado	{} desactivado	{} désactivé	{}

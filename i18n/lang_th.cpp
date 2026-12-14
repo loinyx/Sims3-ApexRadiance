@@ -715,6 +715,8 @@ const I18n::Pair kPairs[] = {
     {"Changed from the default", "เปลี่ยนจากค่าเริ่มต้น"},
     {"100% is the style as it came", "100% คือสไตล์ตามต้นฉบับ"},
     {"Reset to default", "รีเซ็ตเป็นค่าเริ่มต้น"},
+    {"Put back the style's value", "คืนค่าของสไตล์"},
+    {"Put back the default", "คืนค่าเริ่มต้น"},
     {"Measured cost on your GPU per frame", "ต้นทุนที่วัดได้บน GPU ของคุณต่อเฟรม"},
     {"{} turned on", "เปิด {} แล้ว"},
     {"{} turned off", "ปิด {} แล้ว"},

@@ -715,6 +715,8 @@ const I18n::Pair kPairs[] = {
     {"Changed from the default", "Endret fra standard"},
     {"100% is the style as it came", "100 % er stilen slik den kom"},
     {"Reset to default", "Tilbakestill til standard"},
+    {"Put back the style's value", "Sett stilens verdi tilbake"},
+    {"Put back the default", "Sett standard tilbake"},
     {"Measured cost on your GPU per frame", "Målt kostnad på skjermkortet ditt per bilde"},
     {"{} turned on", "{} slått på"},
     {"{} turned off", "{} slått av"},

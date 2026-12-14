@@ -715,6 +715,8 @@ const I18n::Pair kPairs[] = {
     {"Changed from the default", "Muutettu oletuksesta"},
     {"100% is the style as it came", "100 % on tyyli sellaisenaan"},
     {"Reset to default", "Palauta oletus"},
+    {"Put back the style's value", "Palauta tyylin arvo"},
+    {"Put back the default", "Palauta oletus"},
     {"Measured cost on your GPU per frame", "Mitattu kustannus näytönohjaimellasi ruutua kohden"},
     {"{} turned on", "{} otettu käyttöön"},
     {"{} turned off", "{} poistettu käytöstä"},

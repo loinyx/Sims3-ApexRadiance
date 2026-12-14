@@ -34,6 +34,8 @@ const I18n::Entry kEntries[] = {
     {"Changed from the default", "Diferente do padrão", "Distinto del valor predeterminado", "Modifié par rapport à la valeur par défaut"},
     {"100% is the style as it came", "100% é o estilo original", "100% es el estilo original", "100 % correspond au style d'origine"},
     {"Reset to default", "Voltar ao padrão", "Restablecer valor predeterminado", "Rétablir la valeur par défaut"},
+    {"Put back the style's value", "Voltar ao valor do estilo", "Volver al valor del estilo", "Rétablir la valeur du style"},
+    {"Put back the default", "Voltar ao padrão", "Volver al predeterminado", "Rétablir la valeur par défaut"},
     {"Measured cost on your GPU per frame", "Custo medido na sua GPU por quadro", "Costo medido en tu GPU por fotograma", "Coût mesuré sur votre GPU par image"},
     {"{} turned on", "{} ligado", "{} activado", "{} activé"},
     {"{} turned off", "{} desligado", "{} desactivado", "{} désactivé"},

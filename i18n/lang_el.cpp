@@ -715,6 +715,8 @@ const I18n::Pair kPairs[] = {
     {"Changed from the default", "Άλλαξε από την προεπιλογή"},
     {"100% is the style as it came", "100% είναι το ύφος όπως ήρθε"},
     {"Reset to default", "Επαναφορά προεπιλογής"},
+    {"Put back the style's value", "Επαναφορά της τιμής του στυλ"},
+    {"Put back the default", "Επαναφορά προεπιλογής"},
     {"Measured cost on your GPU per frame", "Μετρημένο κόστος στην GPU σου ανά καρέ"},
     {"{} turned on", "{} ενεργοποιήθηκε"},
     {"{} turned off", "{} απενεργοποιήθηκε"},
