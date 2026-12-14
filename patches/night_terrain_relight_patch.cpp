@@ -2665,14 +2665,12 @@ class NightTerrainRelightPatch : public ApexPatch {
             RegisterBoolSetting(&g_outdoorDeltaCheck, "outdoorLampDeltaCheck", false,
                 "Developer: each room 0 brought up to date by an outdoor lamp edit is solved in full once more a moment later, and the log "
                 "gives the largest texel difference between the two.");
-        if (!kPublicBuild) // developer only
-            RegisterBoolSetting(&g_roomLampProbe, "roomLampProbe", false,
-                "Developer: each solve of the active lot's rooms other than room 0 is compared with the law the GPU would draw its lamps with "
-                "(no shadow), and the log gives per room and lamp how they differ. Nothing is drawn.");
+        // roomLampProbe is not saved (menu switch only, off at each start): left on, it added up to 280 ms to each room solve
+        // on the render thread plus a GPU read-back per relit map, the stutters of a whole play session
         if (!kPublicBuild) // developer only
             RegisterBoolSetting(&g_gpuRoomLampsCapture, "gpuRoomLamps", true,
                 "Developer: off compares with the game's solves. Each solve of the active lot's rooms other than room 0 is kept for the GPU (the light without the lot's lamps, and each "
-                "lamp's share per texel), within a memory budget. With roomLampProbe on too, each kept solve is recomposed and compared. The kept solves' maps are drawn on the GPU.");
+                "lamp's share per texel), within a memory budget. With Compare indoor lamps with GPU on too, each kept solve is recomposed and compared. The kept solves' maps are drawn on the GPU.");
         if (!kPublicBuild) // developer only
             RegisterNamedEnumSetting(&g_roomLampModel, "roomLampModel", 1,
                 "Developer, with gpuRoomLamps and Lamp lighting instant: replica keeps each lamp's share per texel as the room's solve gave it; "
