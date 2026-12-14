@@ -364,4 +364,8 @@ std::shared_ptr<const CompiledStyle> Compile(std::string_view style, const Edits
 // The same style and edits again with `game` (a file style from the data it was compiled with: no file is read)
 std::shared_ptr<const CompiledStyle> Recompile(const CompiledStyle& c, const GameCurve& game);
 
+// A duplicate's name: `first` ("<name> copy", translated) while free, else the first free "<first> (2)", "(3)"…; `first`
+// when every one up to 999 is taken
+std::string FreeCopyName(const std::string& first, const std::function<bool(const std::string&)>& taken);
+
 } // namespace SkyLight

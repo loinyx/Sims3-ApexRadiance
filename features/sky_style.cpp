@@ -1510,4 +1510,11 @@ std::shared_ptr<const CompiledStyle> Recompile(const CompiledStyle& c, const Gam
     return CompileFrom(c.style, c.file ? nullptr : FindBuiltin(c.style), c.file, c.edits, game);
 }
 
+std::string FreeCopyName(const std::string& first, const std::function<bool(const std::string&)>& taken) {
+    if (!taken(first)) return first;
+    for (int n = 2; n < 1000; ++n)
+        if (std::string name = first + " (" + std::to_string(n) + ")"; !taken(name)) return name;
+    return first;
+}
+
 } // namespace SkyLight

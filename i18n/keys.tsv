@@ -3544,6 +3544,11 @@ Moonlight and Night color are on the Atmosphere page	tr_lighting.cpp:kEntries	Lu
 Sky style	tr_lighting.cpp:kEntries	Estilo de céu	Estilo de cielo	Style de ciel	
 Built in	tr_lighting.cpp:kEntries	Incluídos	Integrados	Intégrés	
 Export…	tr_lighting.cpp:kEntries	Exportar…	Exportar…	Exporter…	
+Duplicate	tr_lighting.cpp:kEntries	Duplicar	Duplicar	Dupliquer	
+Save a copy…	tr_lighting.cpp:kEntries	Salvar uma cópia…	Guardar una copia…	Enregistrer une copie…	
+Import a lighting mod or style file…	tr_lighting.cpp:kEntries	Importar um mod de iluminação ou arquivo de estilo…	Importar un mod de iluminación o archivo de estilo…	Importer un mod d'éclairage ou un fichier de style…	
+Put back all changes	tr_lighting.cpp:kEntries	Desfazer todas as mudanças	Restablecer todos los cambios	Rétablir toutes les modifications	
+{} copy	tr_lighting.cpp:kEntries	{} cópia	{} copia	{} copie	{}
 Your changes, on top of the style	tr_lighting.cpp:kEntries	Suas mudanças, por cima do estilo	Tus cambios, sobre el estilo	Vos modifications, par-dessus le style	
 Turn Atmosphere on to save or put back your changes	tr_lighting.cpp:kEntries	Ligue a Atmosfera para salvar ou desfazer suas mudanças	Activa Atmósfera para guardar o deshacer tus cambios	Activez Atmosphère pour enregistrer ou annuler vos modifications	
 Pick one, or import a lighting mod	tr_lighting.cpp:kEntries	Escolha um, ou importe um mod de iluminação	Elige uno o importa un mod de iluminación	Choisissez-en un, ou importez un mod d'éclairage	
@@ -3653,6 +3658,7 @@ Changed · {}	tr_lighting.cpp:kEntries	Alterado · {}	Cambiado · {}	Modifié ·
 {} and {} more	tr_lighting.cpp:kEntries	{} e mais {}	{} y {} más	{} et {} autres	{} {}
 Off · your changes are kept	tr_lighting.cpp:kEntries	Desligado · suas mudanças ficam guardadas	Desactivado · tus cambios se conservan	Désactivé · vos modifications sont conservées	
 Put back {}	tr_lighting.cpp:kEntries	Desfazer {}	Restablecer {}	Rétablir {}	{}
+Adjust by hour in the studio	tr_lighting.cpp:kEntries	Ajustar por hora no estúdio	Ajustar por hora en el estudio	Régler heure par heure dans le studio	
 Atmosphere is off, so these rows change nothing yet	tr_lighting.cpp:kEntries	Atmosfera está desligada, então estas linhas ainda não mudam nada	Atmósfera está desactivada, así que estas filas aún no cambian nada	Atmosphère est désactivée, ces lignes ne changent donc rien pour l'instant	
 Atmosphere turned on	tr_lighting.cpp:kEntries	Atmosfera ligada	Atmósfera activada	Atmosphère activée	
 Load a save to see your changes; they are kept	tr_lighting.cpp:kEntries	Carregue um jogo salvo para ver suas mudanças; elas ficam guardadas	Carga una partida para ver tus cambios; se conservan	Chargez une partie pour voir vos modifications ; elles sont conservées	
@@ -4018,7 +4024,6 @@ Change any color at any hour	tr_lighting.cpp:kEntries	Mude qualquer cor em qualq
 Pick a part, then click an hour on the graph.	tr_lighting.cpp:kEntries	Escolha uma parte e clique numa hora do gráfico.	Elige una parte y haz clic en una hora del gráfico.	Choisissez une partie, puis cliquez sur une heure du graphique.	
 1 part changes at certain hours	tr_lighting.cpp:kEntries	1 parte muda em certas horas	1 parte cambia a ciertas horas	1 partie change à certaines heures	
 {} parts change at certain hours	tr_lighting.cpp:kEntries	{} partes mudam em certas horas	{} partes cambian a ciertas horas	{} parties changent à certaines heures	{}
-Adjust by hour in the studio	tr_lighting.cpp:kEntries	Ajustar por hora no estúdio	Ajustar por hora en el estudio	Régler par heure dans le studio	
 Adjust daylight by hour in the studio	tr_lighting.cpp:kEntries	Ajustar a luz do dia por hora no estúdio	Ajustar la luz del día por hora en el estudio	Régler la lumière du jour par heure dans le studio	
 Adjust the sky by hour in the studio	tr_lighting.cpp:kEntries	Ajustar o céu por hora no estúdio	Ajustar el cielo por hora en el estudio	Régler le ciel par heure dans le studio	
 Adjust the clouds by hour in the studio	tr_lighting.cpp:kEntries	Ajustar as nuvens por hora no estúdio	Ajustar las nubes por hora en el estudio	Régler les nuages par heure dans le studio	

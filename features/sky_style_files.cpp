@@ -290,6 +290,14 @@ bool Rename(const std::string& id, const std::string& newName, std::string& newI
     return true;
 }
 
+bool Copy(const std::string& id, const std::string& newName, std::string& newId) {
+    const std::string to = FileNameFor(newName);
+    const std::wstring a = PathOf(FileOf(id)), b = PathOf(to);
+    if (a.empty() || b.empty() || !CopyFileW(a.c_str(), b.c_str(), TRUE)) return false; // (TRUE: a taken name fails)
+    newId = "file:" + to;
+    return true;
+}
+
 void Recycle(const std::string& id) {
     const std::wstring path = PathOf(FileOf(id));
     if (path.empty()) return;

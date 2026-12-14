@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -886,6 +887,16 @@ int main() {
             for (int L = 0; L < 2; L++) Check((0x10 + w * 0x1A0 + L * 0x10 + j * 0x20) >> 4 == 1 + w * 26 + 2 * j + L, "cloud slot");
     }
     Check(11 + 4 * 26 + 11 == 126 && 126 < kSlotCount, "highest slot");
+    { // Duplicate's names: "<name> copy", then " (2)", " (3)"…, past the taken ones only
+        std::set<std::string> taken;
+        const auto isTaken = [&](const std::string& n) { return taken.count(n) > 0; };
+        Check(FreeCopyName("Dusk copy", isTaken) == "Dusk copy", "copy name: free");
+        taken = {"Dusk copy"};
+        Check(FreeCopyName("Dusk copy", isTaken) == "Dusk copy (2)", "copy name: (2)");
+        taken = {"Dusk copy", "Dusk copy (2)", "Dusk copy (4)"};
+        Check(FreeCopyName("Dusk copy", isTaken) == "Dusk copy (3)", "copy name: first free number");
+        Check(FreeCopyName("Dusk copy", [](const std::string&) { return true; }) == "Dusk copy", "copy name: none free");
+    }
     Check(kLooks[0].slots == nullptr && kLooks[0].weatherCount == 0 && kLooks[0].skyCount == 0 && !kLooks[0].lighting, "Game writes nothing");
 
     const Look& e = kLooks[1];

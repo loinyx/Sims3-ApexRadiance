@@ -40,6 +40,8 @@ bool Store(const std::string& fileName, const StyleFile& s, std::string& stored,
 bool StoreBytes(const std::string& fileName, const std::string& bytes, std::string& stored, std::wstring* created, std::string* error);
 // Renames the file only (a taken name fails; the text inside is kept as it is); newId = "file:<new name>"
 bool Rename(const std::string& id, const std::string& newName, std::string& newId);
+// Copies the file as it is to a new name (a taken name fails); newId = "file:<new name>"
+bool Copy(const std::string& id, const std::string& newName, std::string& newId);
 // The file to the Recycle Bin (a short-lived thread); the result comes back through TakeResult
 void Recycle(const std::string& id);
 // The Windows save dialog (a short-lived thread), then a copy of the file (a file style) or the text given (a built-in)

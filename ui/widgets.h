@@ -130,6 +130,7 @@ inline constexpr float kGroupGap = kSpace4 + kSpace3; // from a row or note to t
 // Type scale (x the base font size)
 inline constexpr float kPageTitleScale = 1.3f;
 inline constexpr float kHeaderButton = 36.0f; // a drill-in header's square buttons (back, hold, more)
+inline constexpr float kMenuRow = 36.0f;      // an action menu's or a picker list's row (a wrapped label grows it)
 inline constexpr float kCardTitleScale = 1.05f;
 inline constexpr float kSmallScale = 0.87f; // descriptions, values, end labels, pills, chips, group labels inside a card
 
@@ -144,8 +145,11 @@ bool ReduceMotion();
 // ---- text ----
 // Wrapped tooltip on the last item (also when it is disabled)
 void Tooltip(const char* text);
-// Before ImGui::BeginTooltip: keeps it inside the menu window (see Tooltip); returns the width to wrap its text at
+// Before ImGui::BeginTooltip: keeps it inside the menu window (see Tooltip), also when placed with SetNextWindowPos;
+// returns the width to wrap its text at
 float PlaceTooltip();
+// The same wrapped tooltip now, whatever is hovered (a drawn dot, a focused row)
+void ShowTooltip(const char* text);
 // The last item is hovered, or has the keyboard focus with the focus ring shown (a cut text shows its full text then too)
 bool HoverOrFocus();
 // Large bold page title and its muted subtitle, then the gap before the first card
@@ -515,6 +519,10 @@ namespace ApexUi {
 // next item gets the keyboard focus when it opens (the search field). While it returns true, fill the list and call
 // ImGui::EndCombo().
 bool BeginPickerField(const char* id, const std::string& current, float fieldW, IconId lead = IconId::None, unsigned leadRgb = VioletTheme::kWarning);
+// The next BeginPickerField opens its list this frame, as if clicked (a menu's Rename shows the field in the list)
+void OpenNextPicker();
+// The next PickerRow that has a menu opens it this frame (the offline snapshot's view of a list item's ⋯)
+void OpenNextPickerRowMenu();
 // A quiet group label of the list (translated here), a line between groups; groups counts the labels drawn
 void PickerGroup(const char* label, int& groups);
 // The list's empty line (translated here)
@@ -541,10 +549,32 @@ int SaveChangesFooter(const char* saveLabel);
 void SameLineIfFits(float w, float gap, float right);
 
 bool ProfileChoiceRow(const char* id, IconId icon, const char* name, const char* description, bool selected);
-// Identified action popup. Title is already translated (or a player-entered name).
+// Identified action popup. Title is already translated (or a player-entered name). Opened by OpenActionMenu (or a header
+// square's click) it hangs under that button, its edge on the button's nearer side, above it when there is no room below;
+// else where it was opened. Always inside the menu window, at most its width less kSpace4 a side (longer labels wrap).
 bool BeginActionMenu(const char* id, const char* title, float minimumWidth = 210.0f);
+// ImGui::OpenPopup(id) with the last item (the button clicked) as the menu's anchor
+void OpenActionMenu(const char* id);
+// One action: the accent icon in the menu's icon column, the label beside it (translated here), kMenuRow high; disabled
+// greys both and ignores the click
 bool ActionMenuItem(const char* label, IconId icon, bool enabled = true);
 // A line between groups of an action menu's items
 void MenuSeparator();
 void EndActionMenu();
+
+// Where the last frame drew the drill-in header's parts and the open action menu's items, in screen pixels: the offline
+// snapshot's rect checks (tools/atmosphere_snapshot)
+struct ProbeRect {
+    ImVec2 min, max;
+};
+struct LayoutProbe {
+    ProbeRect back, hold, more, title, block; // block: the title with its sentence
+    bool hasHold = false, hasMore = false;
+    float contentRight = 0.0f;             // the header's right edge (the cards')
+    ProbeRect menu;                         // the open action menu's window (empty: none)
+    ProbeRect anchor;                       // the button it hangs from (empty: placed where it was opened)
+    int items = 0;                         // its items (up to 16): rows, icons, the label's first-line box
+    ProbeRect item[16], icon[16], text[16];
+};
+LayoutProbe& Probe();
 }

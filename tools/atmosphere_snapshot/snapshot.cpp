@@ -14,6 +14,7 @@
 #include <cstring>
 #include <filesystem>
 #include <string>
+#include <tuple>
 #include <vector>
 #include <toml++/toml.hpp>
 #include "imgui.h"
@@ -23,6 +24,7 @@
 #include "apex_version.h"
 #include "build_flavor.h"
 #include "sky_light.h"
+#include "sky_style_files.h"
 #include "sun_shadows.h"
 #include "picture.h"
 #include "patches/night_lighting.h"
@@ -195,6 +197,91 @@ const HoursShot kHoursShots[] = {
     {"-zoomed-hover", 7, 4, 4, 18.4f, 0, false, 420.0f, 330.0f},
     {"-noseasons", 7, 0, -1, 18.4f, 0, false, -1.0f, -1.0f, false, true},
 };
+// The header and the menus as the player opens them (default and changed only): the header's ⋯ clicked (every drill-in
+// page), the hold eye held down and the mouse resting on the ⋯ (its tooltip) (changed only); on the hub the Style card's ⋯
+// and a style's ⋯ in the open list (a style of the player's put in Sky styles for the picture)
+struct UiShot { const char* name; int kind; }; // 1 click the ⋯, 2 hold the eye, 3 rest on the ⋯, 4 the Style ⋯, 5 a list item's ⋯
+const UiShot kUiShots[] = {{"-more", 1}, {"-held", 2}, {"-tip", 3}, {"-stylemenu", 4}, {"-itemmenu", 5}};
+
+// ---- rect checks: the header's squares and the open menu, measured (screen pixels, half a pixel of slack) ----
+int g_rectFails = 0;
+void Expect(bool ok, const std::string& shot, const char* what, float got, float want) {
+    if (ok) return;
+    ++g_rectFails;
+    std::printf("RECT %s: %s (%.2f, want %.2f)\n", shot.c_str(), what, got, want);
+}
+void Near(const std::string& shot, const char* what, float got, float want, float slack = 0.5f) { Expect(std::fabs(got - want) <= slack, shot, what, got, want); }
+float Cy(const ApexUi::ProbeRect& r) { return (r.min.y + r.max.y) * 0.5f; }
+// The drill-in header: three equal squares centred on the title block, the last on the cards' right edge, kSpace2 apart,
+// kSpace3 at least from the text
+void CheckHeader(const std::string& shot) {
+    const ApexUi::LayoutProbe& p = ApexUi::Probe();
+    if (p.back.max.x <= 0.0f) return; // (the hub: no drill-in header)
+    const float u = ApexUi::Unit(), side = ApexUi::kHeaderButton * u;
+    Near(shot, "back width", p.back.max.x - p.back.min.x, side);
+    Near(shot, "back height", p.back.max.y - p.back.min.y, side);
+    Near(shot, "back centred on the title block", Cy(p.back), Cy(p.block));
+    const ApexUi::ProbeRect* last = nullptr;
+    for (const auto& [on, r, name] : {std::tuple{p.hasHold, &p.hold, "hold"}, std::tuple{p.hasMore, &p.more, "more"}}) {
+        if (!on) continue;
+        Near(shot, (std::string(name) + " width").c_str(), r->max.x - r->min.x, side);
+        Near(shot, (std::string(name) + " height").c_str(), r->max.y - r->min.y, side);
+        Near(shot, (std::string(name) + " centred with back").c_str(), Cy(*r), Cy(p.back));
+        if (last) Near(shot, "gap between the squares", r->min.x - last->max.x, ApexUi::kSpace2 * u);
+        last = r;
+    }
+    if (!last) return;
+    Near(shot, "right-most square on the header's right edge", last->max.x, p.contentRight);
+    const ApexUi::ProbeRect& first = p.hasHold ? p.hold : p.more;
+    Expect(p.title.max.x <= first.min.x - ApexUi::kSpace3 * u + 0.5f, shot, "title clear of the squares", p.title.max.x, first.min.x - ApexUi::kSpace3 * u);
+    Expect(p.block.max.x <= first.min.x - ApexUi::kSpace3 * u + 0.5f, shot, "sentence clear of the squares", p.block.max.x, first.min.x - ApexUi::kSpace3 * u);
+    // the cards' right edge: every card of the page (children of the content area)
+    const ImGuiWindow* content = nullptr;
+    for (ImGuiWindow* w : ImGui::GetCurrentContext()->Windows)
+        if (w->Active && w->ParentWindow && !w->ParentWindow->ParentWindow && std::strstr(w->Name, "/##Content_")) content = w;
+    for (ImGuiWindow* w : ImGui::GetCurrentContext()->Windows)
+        if (w->Active && content && w->ParentWindow == content && (w->ChildFlags & ImGuiChildFlags_Borders))
+            Near(shot, (std::string("card right edge ") + std::strrchr(w->Name, '/')).c_str(), w->Pos.x + w->Size.x, last->max.x);
+}
+// Every tooltip, menu, list and popover shown stays inside the window, kSpace2 from its edges (a tooltip by the mouse)
+void CheckFloating(const std::string& shot, float winW, float winH) {
+    const float m = ApexUi::kSpace2 * ApexUi::Unit();
+    for (ImGuiWindow* w : ImGui::GetCurrentContext()->Windows) {
+        if (!w->Active || w->Hidden || !(w->Flags & (ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_Popup))) continue;
+        const std::string what = std::string(w->Flags & ImGuiWindowFlags_Tooltip ? "tooltip" : "popup") + " inside the window";
+        Expect(w->Pos.x >= m - 0.5f && w->Pos.y >= m - 0.5f, shot, (what + " (top left)").c_str(), std::fmin(w->Pos.x, w->Pos.y), m);
+        Expect(w->Pos.x + w->Size.x <= winW - m + 0.5f, shot, (what + " (right)").c_str(), w->Pos.x + w->Size.x, winW - m);
+        Expect(w->Pos.y + w->Size.y <= winH - m + 0.5f, shot, (what + " (bottom)").c_str(), w->Pos.y + w->Size.y, winH - m);
+    }
+}
+// The open action menu: inside the window, one icon and text column, equal rows of at least kMenuRow, the icon on the
+// text's line; hung under (or over) the button that opened it, on its side
+void CheckMenu(const std::string& shot, float winW, float winH, const ApexUi::ProbeRect* anchor) {
+    const ApexUi::LayoutProbe& p = ApexUi::Probe();
+    const float u = ApexUi::Unit(), m = ApexUi::kSpace2 * u;
+    if (p.items == 0 || p.menu.max.x <= 0.0f) return Expect(false, shot, "a menu is open", 0.0f, 1.0f);
+    Expect(p.menu.min.x >= m - 0.5f && p.menu.min.y >= m - 0.5f, shot, "menu inside the window (top left)", std::fmin(p.menu.min.x, p.menu.min.y), m);
+    Expect(p.menu.max.x <= winW - m + 0.5f, shot, "menu inside the window (right)", p.menu.max.x, winW - m);
+    Expect(p.menu.max.y <= winH - m + 0.5f, shot, "menu inside the window (bottom)", p.menu.max.y, winH - m);
+    for (int k = 0; k < p.items; ++k) {
+        Near(shot, "item left edge", p.item[k].min.x, p.item[0].min.x);
+        Near(shot, "item right edge", p.item[k].max.x, p.item[0].max.x);
+        Near(shot, "item inside the menu (right)", std::fmin(p.item[k].max.x, p.menu.max.x - m), p.item[k].max.x);
+        Near(shot, "icon column", p.icon[k].min.x, p.icon[0].min.x);
+        Near(shot, "text column", p.text[k].min.x, p.text[0].min.x);
+        Expect(p.item[k].max.y - p.item[k].min.y >= ApexUi::kMenuRow * u - 0.5f, shot, "item height", p.item[k].max.y - p.item[k].min.y, ApexUi::kMenuRow * u);
+        // (one line: the icon and the capitals centred on the row; wrapped: the icon on the first line)
+        const bool oneLine = p.text[k].max.y - p.text[k].min.y < ImGui::GetTextLineHeight() * 1.5f && p.item[k].max.y - p.item[k].min.y < ApexUi::kMenuRow * u + 0.5f;
+        Near(shot, "icon centred on its row or first line", Cy(p.icon[k]), oneLine ? Cy(p.item[k]) : Cy(p.text[k]), 0.5f);
+        Expect(p.text[k].max.x <= p.item[k].max.x - ApexUi::kSpace3 * u + 0.5f, shot, "text inside its row", p.text[k].max.x, p.item[k].max.x - ApexUi::kSpace3 * u);
+    }
+    if (!anchor) return;
+    const bool right = (anchor->min.x + anchor->max.x) * 0.5f > winW * 0.5f;
+    Near(shot, "menu on the button's side", right ? p.menu.max.x : p.menu.min.x, right ? anchor->max.x : anchor->min.x);
+    const bool below = p.menu.min.y >= anchor->max.y;
+    Near(shot, "menu kSpace1 from its button", below ? p.menu.min.y - anchor->max.y : anchor->min.y - p.menu.max.y, ApexUi::kSpace1 * u);
+}
+
 // Fog's Advanced: opened (FocusRow on its first row, which stores it open) and with a weather and a part picked
 struct OpenShot { SkyLight::Page page; const char* name; int weather, part; };
 const OpenShot kOpenShots[] = {{SkyLight::Page::Fog, "-advanced", 0, 0}, {SkyLight::Page::Fog, "-picked", 2, 2}, {SkyLight::Page::Fog, "-picked-night", 4, 4},
@@ -227,6 +314,7 @@ int main(int argc, char** argv) {
         for (const Shot& shot : kShots)
             for (const HoursShot& view : kHoursShots) // (the first view only on the other pages)
             for (int open = -1; open < static_cast<int>(IM_COUNTOF(kOpenShots)); ++open)
+            for (int uiAt = -1; uiAt < static_cast<int>(IM_COUNTOF(kUiShots)); ++uiAt)
             for (int state = 0; state < 6; ++state)
                 for (const int units : {560, 400}) {
                     if (state == 4 && shot.page != SkyLight::Page::Lamps) continue;
@@ -234,10 +322,13 @@ int main(int argc, char** argv) {
                     // By hour and weather's other views: default and changed only
                     if (*view.name && (shot.page != SkyLight::Page::Hours || state > 1)) continue;
                     if (view.sparse && state == 0) continue; // (the few water points are an edit)
-                    if (view.mouseX >= 0.0f && units != 560) continue;
                     const OpenShot* opened = open < 0 ? nullptr : &kOpenShots[open];
                     if (opened && (*view.name || opened->page != shot.page || state > 1)) continue;
-                    const std::string name = std::string(shot.name) + view.name + (opened ? opened->name : "") + "-" + kStates[state] + "-" + (lang ? "pt" : "en") + "-" + std::to_string(units);
+                    const UiShot* ui = uiAt < 0 ? nullptr : &kUiShots[uiAt];
+                    const bool hub = shot.page == SkyLight::Page::Hub, holdless = shot.page == SkyLight::Page::Shadows || shot.page == SkyLight::Page::Lamps;
+                    if (ui && (*view.name || opened || state > 1 || (ui->kind >= 4) != hub || (ui->kind == 2 && holdless) || ((ui->kind == 2 || ui->kind == 3) && state != 1)))
+                        continue;
+                    const std::string name = std::string(shot.name) + view.name + (opened ? opened->name : "") + (ui ? ui->name : "") + "-" + kStates[state] + "-" + (lang ? "pt" : "en") + "-" + std::to_string(units);
                     if (!only.empty() && name.find(only) == std::string::npos) continue;
                     I18n::SetChoice(lang);
                     VioletTheme::UpdateFonts(io); // the language's script merged, as the menu does between frames
@@ -253,8 +344,19 @@ int main(int argc, char** argv) {
                     if (ImGui::GetCurrentContext()->OpenPopupStack.Size > 0) ImGui::ClosePopupToLevel(0, true);
                     SkyLight::ShowPick(opened ? opened->weather : 0, opened ? opened->part : 0);
                     if (opened) ApexUi::FocusRow("Edit weather");
+                    if (ui && ui->kind == 5) { // a style of the player's, for its ⋯ in the list (gone after the picture)
+                        SkyLight::StyleFile mine;
+                        mine.name = "Golden hour", mine.origin = "mine";
+                        std::string stored, why;
+                        if (!SkyLight::Files::Store("Golden hour.apexsky", mine, stored, &why)) std::printf("FAIL %s: no style file (%s)\n", name.c_str(), why.c_str());
+                    }
                     float height = 640.0f;
-                    io.MousePos = view.mouseX >= 0.0f ? ImVec2(view.mouseX, view.mouseY) : ImVec2(-FLT_MAX, -FLT_MAX);
+                    // (a spot of the 560-wide page: at 400 the same place of the page, whose content runs from 73 to 376 there,
+                    // 201 to 536 at 560, and starts one wrapped sentence line lower)
+                    const ImVec2 spot = units == 560 ? ImVec2(view.mouseX, view.mouseY) : ImVec2(73.0f + (view.mouseX - 201.0f) * 303.0f / 335.0f, view.mouseY + 17.0f);
+                    io.MousePos = view.mouseX >= 0.0f ? spot : ImVec2(-FLT_MAX, -FLT_MAX);
+                    io.MouseDown[0] = false;
+                    ApexUi::ProbeRect anchor{};
                     ImGuiContext& g = *ImGui::GetCurrentContext();
                     // frames until the toggles' and fades' animations settle (40 at 30 fps) and the window fits the page
                     bool done = false, warned = false;
@@ -262,6 +364,16 @@ int main(int argc, char** argv) {
                     for (int frame = 0; frame < 90 && !done; ++frame) {
                         io.DisplaySize = ImVec2(static_cast<float>(units), height);
                         io.DeltaTime = 1.0f / 30.0f;
+                        if (ui) { // the player's hand: on the button from frame 20, pressed on 21, released on 22 (held: never)
+                            const ApexUi::LayoutProbe& pr = ApexUi::Probe();
+                            const ApexUi::ProbeRect& target = ui->kind == 2 ? pr.hold : pr.more;
+                            if (frame == 20 && ui->kind <= 3) anchor = target, io.MousePos = ImVec2((target.min.x + target.max.x) * 0.5f, Cy(target));
+                            if (frame == 20 && ui->kind >= 4) SkyLight::ShowStyleMenu(ui->kind - 3);
+                            if (frame == 25 && ui->kind == 5) SkyLight::ShowStyleMenu(3); // (the list in place first)
+                            if ((ui->kind == 1 && frame == 21) || (ui->kind == 2 && frame >= 21)) io.MouseDown[0] = true;
+                            if (ui->kind == 1 && frame == 22) io.MouseDown[0] = false;
+                        }
+                        ApexUi::Probe().back = ApexUi::Probe().hold = ApexUi::Probe().more = {}; // (what this frame's header draws)
                         LARGE_INTEGER t0, t1, f;
                         QueryPerformanceCounter(&t0);
                         ImGui::NewFrame();
@@ -292,6 +404,14 @@ int main(int argc, char** argv) {
                         }
                         done = true;
                         const int h = static_cast<int>(height);
+                        CheckHeader(name);
+                        CheckFloating(name, static_cast<float>(units), height);
+                        if (ui && (ui->kind == 1 || ui->kind >= 4)) {
+                            const ApexUi::ProbeRect& by = ApexUi::Probe().anchor; // (the header's ⋯: the square clicked)
+                            if (ui->kind == 1) Near(name, "menu hangs from the clicked square", by.min.x + by.max.y, anchor.min.x + anchor.max.y);
+                            CheckMenu(name, static_cast<float>(units), height, by.max.x > 0.0f ? &by : nullptr);
+                            if (by.max.x <= 0.0f) Expect(false, name, "menu hangs from its button", 0.0f, 1.0f);
+                        }
                         const auto file = out / (name + ".png");
                         if (WritePng(file, Rasterize(units, h), units, h)) {
                             ++written;
@@ -303,8 +423,13 @@ int main(int argc, char** argv) {
                             std::printf("FAIL %s: the PNG could not be written\n", name.c_str());
                     }
                     if (!done) ++failed;
+                    if (ui && ui->kind == 5) {
+                        DeleteFileW((SkyLight::Files::Folder() + L"Golden hour.apexsky").c_str());
+                        SkyLight::ShowStyleMenu(0); // (the list is read again)
+                    }
+                    io.MouseDown[0] = false;
                 }
     ImGui::DestroyContext();
-    std::printf("%d PNG written to %s, %d failed, %d with an ImGui error\n", written, out.string().c_str(), failed, warnings);
-    return failed ? 1 : 0;
+    std::printf("%d PNG written to %s, %d failed, %d with an ImGui error, %d rect checks failed\n", written, out.string().c_str(), failed, warnings, g_rectFails);
+    return failed || g_rectFails ? 1 : 0;
 }
