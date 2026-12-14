@@ -1302,6 +1302,7 @@ void SkyHubContent() {
 }
 
 void SkyLightPage() {
+    const ApexUi::PageMotionScope motion; // (a switch between its pages below starts it: the new page slides and fades in)
     ApexPatch* p = Find(SkyLight::kName);
     // a page's own link or row (Weather)
     if (SkyPage want; SkyLight::TakePageRequest(want)) g_skyPage = SkyAt(want);
@@ -1324,9 +1325,13 @@ void SkyLightPage() {
         int child = shown; // going up: the page under g_skyPage on the way from `shown`
         while (child >= 0 && child != SkyAt(SkyPage::Hub) && SkyParent(child) != g_skyPage) child = SkyParent(child);
         const bool up = child >= 0 && child != SkyAt(SkyPage::Hub);
+        if (shown >= 0 && !ApexUi::FilterActive()) ApexUi::StartPageMotion(up ? -1 : 1); // (back: from the left)
         if (up || shown < 0) {
             if (!ApexUi::FocusPending()) ImGui::SetScrollY(g_skyPage == SkyAt(SkyPage::Hub) || up ? scroll[g_skyPage] : 0.0f);
             if (up && g.NavCursorVisible && openedFrom[child] && openedIn[child]) ImGui::SetFocusID(openedFrom[child], openedIn[child]);
+            // back on the hub: the row it came from lights up for a moment (the studio's row reads "Hour studio" without Seasons)
+            if (up && g_skyPage == SkyAt(SkyPage::Hub) && !ApexUi::FilterActive())
+                ApexUi::FocusRow(child == SkyAt(SkyPage::Hours) && !SkyLight::SeasonsInstalled() ? "Hour studio" : FindSkyPart(child)->name, true);
         } else {
             ImGui::SetScrollY(0.0f);
             // a link from another branch (Fog's Night haze → Night) is not on the page Back returns to

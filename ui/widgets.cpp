@@ -157,6 +157,8 @@ double g_focusAsked = 0.0, g_focusStart = -1.0; // when FocusRow was called; whe
 int g_focusFrame = 0;               // the frame FocusRow was called
 int g_focusFrames = 0;              // frames the focused row has been drawn (its scroll is set again on the first few)
 constexpr double kFocusPulse = 1.6; // seconds: two soft pulses
+constexpr double kFocusBrief = 1.0; // seconds: FocusRow(brief)'s one highlight fading out
+bool g_focusBrief = false;
 constexpr double kFocusWait = 1.5;  // seconds the row is looked for before the request is dropped (its row may be hidden)
 
 bool IsNewRow(const char* label) {
@@ -547,11 +549,13 @@ void FocusPulse(float startX, float bottom) {
     if (g_focusFrames++ < 6) { // (one frame per nested auto-fit child, with room to spare)
         ImGuiWindow* s = w;
         while ((s->Flags & ImGuiWindowFlags_ChildWindow) && (s->Flags & ImGuiWindowFlags_NoScrollbar) && s->ParentWindow) s = s->ParentWindow;
-        ImGui::SetScrollFromPosY(s, (a.y + b.y) * 0.5f - s->Pos.y, 0.4f);
+        // (brief: the page kept its scroll; once it settled, only a row out of sight is brought in)
+        if (!g_focusBrief || (g_focusFrames == 3 && (a.y < s->InnerRect.Min.y || b.y > s->InnerRect.Max.y)))
+            ImGui::SetScrollFromPosY(s, (a.y + b.y) * 0.5f - s->Pos.y, 0.4f);
     }
-    const float t = static_cast<float>((now - g_focusStart) / kFocusPulse);
+    const float t = static_cast<float>((now - g_focusStart) / (g_focusBrief ? kFocusBrief : kFocusPulse));
     if (t >= 1.0f) { g_focus.clear(); return; }
-    const float k = ReduceMotion() ? 1.0f : 0.5f - 0.5f * std::cos(t * 4.0f * IM_PI); // 0 -> 1 -> 0, twice
+    const float k = ReduceMotion() ? 1.0f : g_focusBrief ? 1.0f - t * t : 0.5f - 0.5f * std::cos(t * 4.0f * IM_PI); // 0 -> 1 -> 0, twice
     w->DrawList->AddRectFilled(a, b, U32(VioletTheme::kAccent, 0.10f * k), 10.0f * u);
     w->DrawList->AddRect(a, b, U32(VioletTheme::kAccent, 0.6f * k), 10.0f * u, 0, 1.5f * u);
 }
@@ -936,7 +940,8 @@ float Unit() {
 // ---- badges, search filter, change reports, slider drag state ----
 
 void SetNewRows(std::vector<std::string> labels) { g_newRows = std::move(labels); }
-void FocusRow(const char* label) {
+void FocusRow(const char* label, bool brief) {
+    g_focusBrief = brief;
     g_focus = label ? label : "";
     g_focusAsked = ImGui::GetTime();
     g_focusFrame = ImGui::GetFrameCount();
@@ -1042,6 +1047,52 @@ bool ReduceMotion() {
     }
     lastFrame = frame;
     return reduce;
+}
+
+// ---- drill-in motion (PageMotionScope) ----
+constexpr double kPageMotion = 0.22; // seconds
+double g_motionStart = -1.0;
+float g_motionDir = 0.0f;
+ImGuiWindow* g_motionWindow = nullptr;
+int g_motionVtx = 0, g_motionCmd = 0; // the scope's first vertex and command in its window's draw list
+
+void StartPageMotion(int dir) {
+    if (ReduceMotion()) return;
+    g_motionStart = ImGui::GetTime();
+    g_motionDir = static_cast<float>(dir);
+}
+// Moves dx and fades to alpha a list's vertices from vtx and its commands from cmd (their clip rects too, kept inside clip)
+void MoveDrawn(ImDrawList* dl, int vtx, int cmd, float dx, float a, const ImRect& clip) {
+    for (ImDrawVert* v = dl->VtxBuffer.Data + vtx; v < dl->VtxBuffer.Data + dl->VtxBuffer.Size; ++v) {
+        v->pos.x += dx;
+        v->col = (v->col & ~IM_COL32_A_MASK) | (static_cast<ImU32>(static_cast<float>(v->col >> IM_COL32_A_SHIFT) * a + 0.5f) << IM_COL32_A_SHIFT);
+    }
+    for (ImDrawCmd* c = dl->CmdBuffer.Data + cmd; c < dl->CmdBuffer.Data + dl->CmdBuffer.Size; ++c) {
+        c->ClipRect.x = std::fmax(c->ClipRect.x + dx, clip.Min.x);
+        c->ClipRect.z = std::fmin(c->ClipRect.z + dx, clip.Max.x);
+    }
+}
+void MoveChildren(const ImGuiWindow* w, float dx, float a, const ImRect& clip) {
+    for (ImGuiWindow* c : w->DC.ChildWindows)
+        if (c->Active && !c->Hidden) {
+            MoveDrawn(c->DrawList, 0, 0, dx, a, clip);
+            MoveChildren(c, dx, a, clip);
+        }
+}
+PageMotionScope::PageMotionScope() {
+    g_motionWindow = ImGui::GetCurrentWindow();
+    ImDrawList* dl = g_motionWindow->DrawList;
+    dl->AddDrawCmd(); // (the page's own command from here: the window's scrollbar and what came before stay)
+    g_motionVtx = dl->VtxBuffer.Size, g_motionCmd = dl->CmdBuffer.Size - 1;
+}
+PageMotionScope::~PageMotionScope() {
+    if (g_motionStart < 0.0 || ImGui::GetCurrentWindow() != g_motionWindow) return;
+    const double t = (ImGui::GetTime() - g_motionStart) / kPageMotion;
+    if (t >= 1.0 || ReduceMotion()) { g_motionStart = -1.0; return; }
+    const float e = 1.0f - std::exp2(-10.0f * static_cast<float>(std::fmax(t, 0.0))); // expo-out
+    const float dx = std::round(g_motionDir * (kSpace4 + kSpace2) * Unit() * (1.0f - e));
+    MoveDrawn(g_motionWindow->DrawList, g_motionVtx, g_motionCmd, dx, e, g_motionWindow->ClipRect);
+    MoveChildren(g_motionWindow, dx, e, g_motionWindow->ClipRect);
 }
 
 bool HoverOrFocus() {

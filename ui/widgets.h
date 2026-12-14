@@ -73,8 +73,9 @@ inline constexpr float kRowIconBox = 22.0f; // the leading icon's box of a contr
 void SetNewRows(std::vector<std::string> labels);
 // The row with this English label scrolls into view on its first frame and pulses twice (1.6 s). Dropped when no such
 // row is drawn within 1.5 s (a hidden row). One at a time; the label is copied. When the row is not drawn on the first
-// frames, collapsed Advanced sections and groups open so a row inside one can be found.
-void FocusRow(const char* label);
+// frames, collapsed Advanced sections and groups open so a row inside one can be found. brief: one highlight fading out
+// over 1 s, and the page scrolls only when the row is out of sight (a page gone back to, its scroll kept)
+void FocusRow(const char* label, bool brief = false);
 // A row drawn without the row widgets (a list row): the FocusRow with this label scrolls to and pulses it as it does a
 // control row. Call right after drawing it, with its window-local top-left and bottom (GetCursorPos space)
 void FocusCustomRow(const char* label, ImVec2 localTopLeft, float localBottom);
@@ -140,6 +141,18 @@ inline constexpr float kIconMedium = 18.0f; // card headers, sidebar, overview r
 // The system's "Show animations in Windows" is off: pulses stand still, switches jump, spinners stop, the menu shows at once.
 // Read when the menu opens.
 bool ReduceMotion();
+
+// Drill-in motion (Atmosphere's pages): what the current window and its child windows draw while a PageMotionScope
+// lives slides in 24 units (kSpace4 + kSpace2) from the side StartPageMotion named and fades in, 220 ms, expo-out. The finished draw lists
+// move, never the layout. Nothing with ReduceMotion
+void StartPageMotion(int dir); // +1 from the right (a page opened), -1 from the left (back)
+class PageMotionScope {
+public:
+    PageMotionScope();
+    ~PageMotionScope();
+    PageMotionScope(const PageMotionScope&) = delete;
+    PageMotionScope& operator=(const PageMotionScope&) = delete;
+};
 
 // ---- text ----
 // Wrapped tooltip on the last item (also when it is disabled)
