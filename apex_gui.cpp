@@ -1280,15 +1280,16 @@ void SkyHubContent() {
     }
     ApexUi::EndCard();
     if (ApexUi::BeginCard("##Studio")) {
-        // the studio: how many parts change at certain hours (its dot), else what it is for
-        ImGui::BeginDisabled(off);
+        // the studio: how many parts change at certain hours (its dot), else what it is for; greyed while the page is off,
+        // and it still opens (the studio says so, with its Turn on)
+        if (off) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * ImGui::GetStyle().DisabledAlpha);
         const SkyPart& hours = *FindSkyPart(SkyAt(SkyPage::Hours));
         const int n = SkyLight::StudioChangedParts();
         const std::string studioLine = n == 1 ? std::string(I18n::Tr("1 part changes at certain hours")) : I18n::Trf("{} parts change at certain hours", n);
         const char* hoursName = SkyLight::SeasonsInstalled() ? hours.name : "Hour studio";
         if (ApexUi::NavRow(hoursName, hours.icon, hoursName, n > 0 ? studioLine.c_str() : hours.line, n > 0 ? "*" : nullptr, true, nullptr, "Changed from the style", false))
             SkyLight::OpenStudio(SkyLight::Page::Hub, 7);
-        ImGui::EndDisabled();
+        if (off) ImGui::PopStyleVar();
         const SkyPart& shadows = *FindSkyPart(SkyAt(SkyPage::Shadows));
         const std::string shadowsChanged = ShadowsChanges();
         if (ApexUi::NavRow(shadows.name, shadows.icon, shadows.name, "The same in every style", shadowsChanged.c_str(), true, nullptr, "Changed from its default"))
@@ -1407,7 +1408,7 @@ void SkyLightPage() {
                 } else SkyLight::PutBackPage(part.page, I18n::Tr(part.name));
                 ImGui::CloseCurrentPopup();
             }
-            if (SkyLight::PageHasStudio(part.page) && ApexUi::ActionMenuItem("Adjust by hour in the studio", IconId::Clock, live)) {
+            if (SkyLight::PageHasStudio(part.page) && ApexUi::ActionMenuItem("Adjust by hour in the studio", IconId::Clock)) { // (off too: the studio has its Turn on)
                 SkyLight::OpenStudioFor(part.page);
                 ImGui::CloseCurrentPopup();
             }
@@ -4027,7 +4028,7 @@ const SearchPart* SearchParts(int& count) {
         {"Atmosphere", "Night", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Night), [] { SkyPartContent(SkyAt(SkyPage::Night)); }},
         {"Atmosphere", "Lamps", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Lamps), [] { SkyPartContent(SkyAt(SkyPage::Lamps)); }},
         {"Atmosphere", "Shadows", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Shadows), [] { SkyPartContent(SkyAt(SkyPage::Shadows)); }},
-        {"Atmosphere", "By hour and weather", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Hours), [] { SkyPartContent(SkyAt(SkyPage::Hours)); }},
+        {"Atmosphere", "Hour & weather studio", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Hours), [] { SkyPartContent(SkyAt(SkyPage::Hours)); }},
         {"Water & Snow", nullptr, PageWaterSnow, nullptr, 0, WaterSnowContent},
         {"Color", "Overview", PageColor, &g_colorTab, Picture::TabOverview, ColorOverview},
         {"Color", "Basic", PageColor, &g_colorTab, Picture::TabBasic, [] { PictureRows(Picture::TabBasic); }},
@@ -4078,6 +4079,7 @@ void SearchResults() {
         }
         if (clicked >= 0 && clicked < count) { // the page, its row scrolled to and pulsed
             Go(parts[clicked].page, parts[clicked].tab, parts[clicked].tabIndex);
+            if (parts[clicked].tab == &g_skyPage && parts[clicked].tabIndex == SkyAt(SkyPage::Hours)) SkyLight::OpenStudio(SkyLight::Page::Hub, 7); // (its view from the start; Back: the hub)
             if (!row.empty()) ApexUi::FocusRow(row.c_str());
             g_search[0] = '\0';
         }
