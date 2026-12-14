@@ -34,6 +34,7 @@ constexpr const char* k500Improved[] = {
     "Shadows: sun glints stay dark in shade",
     "Nights: moon shadows never darken lamps",
     "What's new: simpler, with a version picker",
+    "Apex Launcher goes back from a beta when you choose Stable and apply",
     nullptr};
 
 constexpr const char* k500Fixed[] = {

@@ -245,6 +245,7 @@ const I18n::Pair kPairs[] = {
     {"Shadows: sun glints stay dark in shade", "เงา: แสงสะท้อนของดวงอาทิตย์ยังมืดในที่ร่ม"},
     {"Nights: moon shadows never darken lamps", "กลางคืน: เงาจากดวงจันทร์ไม่ทำให้โคมไฟมืดลง"},
     {"What's new: simpler, with a version picker", "มีอะไรใหม่: เรียบง่ายขึ้น พร้อมตัวเลือกเวอร์ชัน"},
+    {"Apex Launcher goes back from a beta when you choose Stable and apply", "Apex Launcher จะกลับจากเบต้าเมื่อคุณเลือกเวอร์ชันเสถียรแล้วกดใช้"},
     {"Shadows: no flicker as day turns to night", "เงา: ไม่กะพริบเมื่อกลางวันเปลี่ยนเป็นกลางคืน"},
     {"Build mode: no night sky at midday", "โหมดก่อสร้าง: ไม่มีท้องฟ้ากลางคืนตอนเที่ยงวัน"},
     {"Game: no crash while finding a free spot", "เกม: ไม่แครชขณะหาจุดว่าง"},

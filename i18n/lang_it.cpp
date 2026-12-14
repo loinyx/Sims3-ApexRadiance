@@ -245,6 +245,7 @@ const I18n::Pair kPairs[] = {
     {"Shadows: sun glints stay dark in shade", "Ombre: i riflessi del sole restano scuri all'ombra"},
     {"Nights: moon shadows never darken lamps", "Notti: le ombre della luna non scuriscono mai le lampade"},
     {"What's new: simpler, with a version picker", "Novità: più semplice, con un selettore di versione"},
+    {"Apex Launcher goes back from a beta when you choose Stable and apply", "Apex Launcher torna indietro da una beta quando scegli Stabile e applichi"},
     {"Shadows: no flicker as day turns to night", "Ombre: niente sfarfallio quando il giorno diventa notte"},
     {"Build mode: no night sky at midday", "Modalità Costruisci: niente cielo notturno a mezzogiorno"},
     {"Game: no crash while finding a free spot", "Gioco: nessun crash cercando un posto libero"},

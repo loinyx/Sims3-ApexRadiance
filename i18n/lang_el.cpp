@@ -245,6 +245,7 @@ const I18n::Pair kPairs[] = {
     {"Shadows: sun glints stay dark in shade", "Σκιές: οι λάμψεις του ήλιου μένουν σκοτεινές στη σκιά"},
     {"Nights: moon shadows never darken lamps", "Νύχτες: οι σκιές της σελήνης δεν σκουραίνουν ποτέ τις λάμπες"},
     {"What's new: simpler, with a version picker", "Τι νέο υπάρχει: πιο απλό, με επιλογή έκδοσης"},
+    {"Apex Launcher goes back from a beta when you choose Stable and apply", "Το Apex Launcher επιστρέφει από μια beta όταν επιλέγετε Σταθερή και Εφαρμογή"},
     {"Shadows: no flicker as day turns to night", "Σκιές: κανένα τρεμόπαιγμα καθώς η μέρα γίνεται νύχτα"},
     {"Build mode: no night sky at midday", "Λειτουργία Κατασκευής: όχι νυχτερινός ουρανός το μεσημέρι"},
     {"Game: no crash while finding a free spot", "Παιχνίδι: καμία κατάρρευση κατά την εύρεση ελεύθερης θέσης"},

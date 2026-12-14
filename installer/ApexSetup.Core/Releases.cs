@@ -161,6 +161,10 @@ public static class Releases
         return best;
     }
 
+    // Stable chosen with a beta installed that is ahead of the stable release: applying goes back to that release
+    public static bool LeavingBeta(string? installed, string? latest, bool beta) =>
+        !beta && installed is not null && latest is not null && IsBeta(installed) && !IsBeta(latest) && Newer(installed, latest);
+
     // a final release is newer than a prerelease of the same number (3.2.0 over 3.2.0-beta); of two -exp. builds of the same
     // number, the later date
     public static bool Newer(string? latest, string? installed)
