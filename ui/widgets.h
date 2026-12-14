@@ -129,6 +129,7 @@ inline constexpr float kGroupGap = kSpace4 + kSpace3; // from a row or note to t
 
 // Type scale (x the base font size)
 inline constexpr float kPageTitleScale = 1.3f;
+inline constexpr float kHeaderButton = 36.0f; // a drill-in header's square buttons (back, hold, more)
 inline constexpr float kCardTitleScale = 1.05f;
 inline constexpr float kSmallScale = 0.87f; // descriptions, values, end labels, pills, chips, group labels inside a card
 
@@ -143,6 +144,8 @@ bool ReduceMotion();
 // ---- text ----
 // Wrapped tooltip on the last item (also when it is disabled)
 void Tooltip(const char* text);
+// Before ImGui::BeginTooltip: keeps it inside the menu window (see Tooltip); returns the width to wrap its text at
+float PlaceTooltip();
 // The last item is hovered, or has the keyboard focus with the focus ring shown (a cut text shows its full text then too)
 bool HoverOrFocus();
 // Large bold page title and its muted subtitle, then the gap before the first card
@@ -272,6 +275,8 @@ struct ColorFieldSpec {
 bool ColorField(const char* label, const char* description, float value[3], const ColorFieldSpec& spec);
 // ColorField's swatch on its own, size in pixels (a colour bar in a list); the same popover, label its title and toast
 bool ColorBar(const char* label, ImVec2 size, float value[3], const ColorFieldSpec& spec);
+// The next ColorField or ColorBar opens its popover this frame, as if its swatch was clicked (a keyboard shortcut)
+void OpenNextColorBar();
 // A long list draws only the rows it shows: a row outside the view advances the layout exactly as BeginControlRow +
 // EndControlRow did with the same label and description, by its height measured then (ControlRowHeight, read before
 // EndControlRow), without drawing it.
@@ -487,9 +492,9 @@ bool OverviewRow(const char* id, IconId icon, const char* name, const char* phra
 // translated, may be empty): the line reads "Changed · <changed>", the word in the light accent. Draws nothing in the
 // search results. FocusRow(name) pulses it. True when clicked. link false: the same row with nothing to open (no
 // chevron, no hover fill, not focusable). tooltip: shown over a link row (a cut text shows its full text instead).
-// changedTip: the changed dot's tooltip
+// changedTip: the changed dot's tooltip. changedLine false: the dot only, the line stays `line`
 bool NavRow(const char* id, IconId icon, const char* name, const char* line, const char* changed = nullptr, bool link = true,
-            const char* tooltip = nullptr, const char* changedTip = "Changed from the style");
+            const char* tooltip = nullptr, const char* changedTip = "Changed from the style", bool changedLine = true);
 // A drill-in page's title line: a 36-unit soft square back button (quiet fill and outline, the accent on hover), centred on the title and subtitle, (tooltip "Back to <direct parent> (Esc)"), then the page's
 // name in the page title's bold, cut with "…" when it does not fit; on the right HeaderExtra's hold and extra buttons
 // (no switch). All names are already translated. The subtitle (one sentence) goes under the name. Returns count-1 when
@@ -539,5 +544,7 @@ bool ProfileChoiceRow(const char* id, IconId icon, const char* name, const char*
 // Identified action popup. Title is already translated (or a player-entered name).
 bool BeginActionMenu(const char* id, const char* title, float minimumWidth = 210.0f);
 bool ActionMenuItem(const char* label, IconId icon, bool enabled = true);
+// A line between groups of an action menu's items
+void MenuSeparator();
 void EndActionMenu();
 }
