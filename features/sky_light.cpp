@@ -4179,10 +4179,20 @@ void WeatherTabs(const HourCtx& x) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p, ImVec2(p.x + W, p.y + h), U32(VioletTheme::kPopupBg), 9.0f * u);
     dl->AddRect(p, ImVec2(p.x + W, p.y + h), U32(VioletTheme::kCardBorder), 9.0f * u, 0, 1.0f);
-    const float sw = (W - 2.0f * pad) / 5.0f;
+    // each segment its label's room and an equal share of what is left (too narrow for that: five equal ones, cut with "…")
+    float need[5], sum = 0.0f;
     for (int i = 0; i < 5; i++) {
         const int w = i ? i - 1 : kAnyWeather;
-        const ImVec2 a(p.x + pad + sw * static_cast<float>(i), p.y + pad), b(a.x + sw, p.y + h - pad);
+        need[i] = SmallText(I18n::Tr(kWeatherTab[i])).x + 10.0f * u + (w < 4 && PartChanged(x.cur.edits, x.saved, *x.part, w) ? 9.0f * u : 0.0f);
+        sum += need[i];
+    }
+    const float slack = (W - 2.0f * pad - sum) / 5.0f;
+    float sx = p.x + pad;
+    for (int i = 0; i < 5; i++) {
+        const int w = i ? i - 1 : kAnyWeather;
+        const float sw = slack >= 0.0f ? need[i] + slack : (W - 2.0f * pad) / 5.0f;
+        const ImVec2 a(sx, p.y + pad), b(a.x + sw, p.y + h - pad);
+        sx += sw;
         ImGui::SetCursorScreenPos(a);
         ImGui::PushID(i);
         if (ImGui::InvisibleButton("##Weather", ImVec2(sw, b.y - a.y), ImGuiButtonFlags_EnableNav)) SwitchWeather(w);
@@ -4245,7 +4255,7 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
     // a part or weather switch: the point nearest the hour picked before
     if (g_sv.wantHour >= 0.0f && g_sv.picked < 0.0f && !t->pts.empty()) {
         const int n = NearPoint(t->pts, g_sv.wantHour, 24.0f);
-        if (n >= 0) g_sv.picked = t->pts[static_cast<size_t>(n)].t;
+        if (n >= 0) g_sv.picked = t->pts[static_cast<size_t>(n)].t, g_sv.scrollList = true;
     }
     g_sv.wantHour = -1.0f;
     int sel = g_sv.picked >= 0.0f ? NearPoint(t->pts, g_sv.picked, 1e-3f) : -1;
@@ -4275,31 +4285,77 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
         const char* whole = I18n::Tr("Whole day");
         const float ww = LinkWidth(whole, false);
         const float stripR = zoomed ? top.x + g.W - ww - ApexUi::kSpace2 * u : top.x + g.W;
+        // each band in view: tinted in the plot (the picked one, the others alternating), its name centred over it
+        struct Band {
+            int i, id;
+            float xa, xb, cx;
+            ImVec2 ts;
+            bool placed = false;
+        };
+        Band bands[kMomentCount * 3];
+        int count = 0;
+        const float hiR = std::min(g.px0 + g.pw, stripR);
         for (int i = 0; i < kMomentCount; i++) {
             float a, b;
             MomentClock(x, i, a, b);
             for (const float shift : {-24.0f, 0.0f, 24.0f}) {
                 const float xa = std::max(g.px0, g.XOf(a + shift)), xb = std::min(g.px0 + g.pw, g.XOf(b + shift));
                 if (xb - xa < 2.0f) continue;
-                // the band in the plot: the picked one tinted, the others alternating
                 const float alpha = i == bandPicked ? 0.16f : i % 2 ? 0.05f : 0.0f;
                 if (alpha > 0.0f) dl->AddRectFilled(ImVec2(xa, g.p.y), ImVec2(xb, g.p.y + g.GH), U32(VioletTheme::kAccent, alpha));
-                const char* name = I18n::Tr(kMoments[i].name);
-                const ImVec2 ts = SmallText(name);
-                const float cx = std::clamp(0.5f * (xa + xb), xa + ts.x * 0.5f, xb - ts.x * 0.5f);
-                if (ts.x + 4.0f * u > xb - xa || cx + ts.x * 0.5f > stripR) continue;
-                ImGui::SetCursorScreenPos(ImVec2(cx - ts.x * 0.5f - 2.0f * u, top.y));
-                ImGui::PushID(i * 4 + static_cast<int>(shift / 24.0f) + 1);
-                if (ImGui::InvisibleButton("##Band", ImVec2(ts.x + 4.0f * u, strip), ImGuiButtonFlags_EnableNav)) ZoomToMoment(x, i);
+                const ImVec2 ts = SmallText(I18n::Tr(kMoments[i].name));
+                const float cx = std::clamp(0.5f * (xa + xb), g.px0 + ts.x * 0.5f, hiR - ts.x * 0.5f);
+                bands[count++] = {i, i * 4 + static_cast<int>(shift / 24.0f) + 1, xa, xb, cx, ts};
+            }
+        }
+        // the names placed by priority (the picked one, then the widest bands), each kSpace2 clear of those placed; a band
+        // whose name has no room keeps its click (and its name as a tooltip)
+        int order[kMomentCount * 3];
+        for (int k = 0; k < count; k++) order[k] = k;
+        std::stable_sort(order, order + count, [&](int p, int q) {
+            const bool pp = bands[p].i == bandPicked, qp = bands[q].i == bandPicked;
+            return pp != qp ? pp : bands[p].xb - bands[p].xa > bands[q].xb - bands[q].xa;
+        });
+        // (a name slides within its band, when the band is wider, to clear those placed)
+        const float space = ApexUi::kSpace2 * u;
+        for (int k = 0; k < count; k++) {
+            Band& bd = bands[order[k]];
+            const float half = bd.ts.x * 0.5f + 2.0f * u;
+            const float lo = std::max(bd.xa, g.px0) + bd.ts.x * 0.5f, hi = std::min(bd.xb, hiR) - bd.ts.x * 0.5f;
+            const auto hit = [&](float cx) {
+                return std::find_if(bands, bands + count, [&](const Band& o) {
+                    return o.placed && cx - half < o.cx + o.ts.x * 0.5f + 2.0f * u + space && cx + half > o.cx - o.ts.x * 0.5f - 2.0f * u - space;
+                });
+            };
+            float cx = bd.cx;
+            for (int pass = 0; pass < 2; pass++)
+                if (const Band* o = hit(cx); o != bands + count)
+                    cx = o->cx > cx ? o->cx - o->ts.x * 0.5f - 2.0f * u - space - half : o->cx + o->ts.x * 0.5f + 2.0f * u + space + half;
+            if (cx - bd.ts.x * 0.5f < g.px0 - 0.5f || cx + bd.ts.x * 0.5f > hiR + 0.5f || hit(cx) != bands + count) continue; // (out of the strip, or no room)
+            if (cx != bd.cx && (lo > hi || cx < lo - 0.5f || cx > hi + 0.5f)) continue; // (slid off its own band)
+            bd.cx = cx, bd.placed = true;
+        }
+        // (the names first: where a name reaches over a neighbour's band, the name takes the click)
+        for (const bool named : {true, false})
+            for (int k = 0; k < count; k++) {
+                const Band& bd = bands[k];
+                if (bd.placed != named) continue;
+                const char* name = I18n::Tr(kMoments[bd.i].name);
+                const float l = named ? bd.cx - bd.ts.x * 0.5f - 2.0f * u : bd.xa, r = named ? bd.cx + bd.ts.x * 0.5f + 2.0f * u : std::min(bd.xb, hiR);
+                if (r - l < 2.0f) continue;
+                ImGui::SetCursorScreenPos(ImVec2(l, top.y));
+                ImGui::PushID(bd.id);
+                if (ImGui::InvisibleButton("##Band", ImVec2(r - l, strip), ImGuiButtonFlags_EnableNav)) ZoomToMoment(x, bd.i);
                 ImGui::PopID();
                 const bool hovered = ImGui::IsItemHovered();
                 if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                ApexUi::Tooltip("Zoom to this part of the day");
-                DrawSmall(dl, ImVec2(cx - ts.x * 0.5f, top.y + (strip - ts.y) * 0.5f - 1.0f * u),
-                          U32(i == bandPicked || hovered ? VioletTheme::kText : VioletTheme::kTextMuted), name);
+                ApexUi::Tooltip(named ? "Zoom to this part of the day" : kMoments[bd.i].name);
+                if (named)
+                    DrawSmall(dl, ImVec2(bd.cx - bd.ts.x * 0.5f, top.y + (strip - bd.ts.y) * 0.5f - 1.0f * u),
+                              U32(bd.i == bandPicked || hovered ? VioletTheme::kText : VioletTheme::kTextMuted), name);
+                else if (hovered) dl->AddRectFilled(ImVec2(bd.xa, g.p.y), ImVec2(bd.xb, g.p.y + g.GH), U32(VioletTheme::kAccent, 0.08f));
                 ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
             }
-        }
         if (zoomed) {
             ImGui::SetCursorScreenPos(ImVec2(top.x + g.W - ww, top.y + (strip - ImGui::GetTextLineHeight()) * 0.5f - 1.0f * u));
             ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
@@ -4349,8 +4405,8 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
         rows = RowsOf(*t, x, g_sv.v0, g_sv.v1);
         sample();
     };
-    const auto select = [&](float c) {
-        g_sv.picked = c, g_sv.timeAt = -1.0f;
+    const auto select = [&](float c) { // (the list shows its row)
+        g_sv.picked = c, g_sv.timeAt = -1.0f, g_sv.scrollList = true;
         sel = NearPoint(t->pts, c, 1e-3f);
     };
     const char* weatherName = I18n::Tr(kHourWeather[g_sv.weather]);
@@ -4553,15 +4609,23 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
     // the points: all of them when few are in view, else small muted ones, whole near the cursor; the one under the mouse
     // grows; the selected one larger, in the accent
     const ImU32 card = U32(VioletTheme::kCardBg);
+    // (near the cursor on a dense curve, a dot too close to the last one drawn is left out; the one pointed at and the
+    // ringed one come last, on top)
     const bool allDots = rows.size() <= 12;
-    for (const Row& r : rows) {
-        if (static_cast<int>(r.i) == sel) continue;
-        const ImVec2 q = pointPos(r);
-        const bool ringed = std::fabs(t->pts[r.i].t - g_sv.listHover) < 1e-3f; // (its row is hovered)
-        if (!allDots && !ringed && !(hovered && std::fabs(q.x - mouse.x) < 24.0f * u)) continue;
-        const float rr = (static_cast<int>(r.i) == over || ringed ? 6.0f : 4.5f) * u;
-        dl->AddCircleFilled(q, rr, card);
-        dl->AddCircle(q, rr, t->changed[r.i] ? U32(VioletTheme::kAccentLight) : U32(VioletTheme::kText), 0, 1.5f * u);
+    for (const bool front : {false, true}) {
+        float lastX = -FLT_MAX;
+        for (const Row& r : rows) {
+            if (static_cast<int>(r.i) == sel) continue;
+            const ImVec2 q = pointPos(r);
+            const bool ringed = std::fabs(t->pts[r.i].t - g_sv.listHover) < 1e-3f; // (its row is hovered)
+            if ((static_cast<int>(r.i) == over || ringed) != front) continue;
+            if (!allDots && !ringed && !(hovered && std::fabs(q.x - mouse.x) < 24.0f * u)) continue;
+            const float rr = (front ? 6.0f : 4.5f) * u;
+            if (!allDots && !front && q.x - lastX < 2.0f * rr + 2.0f * u) continue;
+            lastX = q.x;
+            dl->AddCircleFilled(q, rr, card);
+            dl->AddCircle(q, rr, t->changed[r.i] ? U32(VioletTheme::kAccentLight) : U32(VioletTheme::kText), 0, 1.5f * u);
+        }
     }
     for (const Row& r : rows)
         if (static_cast<int>(r.i) == sel) {
@@ -4655,7 +4719,7 @@ int TimeKeys(ImGuiInputTextCallbackData* d) {
 // hovered rings its point on the graph and a point hovered lights its row. Eight rows, then the list scrolls; points
 // outside a zoomed view are counted on a muted link that zooms out ----
 constexpr float kListLead = 14.0f; // the list's room left of the card's column: the changed dot (units)
-void PointRow(HourCtx& x, StyleSetting::State& st, bool& put, const DayTable& t, const Row& r, size_t index, float rowW, float rowH) {
+void PointRow(HourCtx& x, StyleSetting::State& st, bool& put, const DayTable& t, const Row& r, float rowW, float rowH) {
     const float u = ApexUi::Unit();
     const Key k = t.pts[r.i];
     const float clock = ClockOf(k.t, x.rise, x.set), gap = ApexUi::kSpace2 * u;
@@ -4663,7 +4727,7 @@ void PointRow(HourCtx& x, StyleSetting::State& st, bool& put, const DayTable& t,
     const float barW = std::max(24.0f * u, rowW - 2.0f * fieldW - bw - 3.0f * gap);
     const char* weatherName = I18n::Tr(kHourWeather[g_sv.weather]);
     const bool selected = std::fabs(k.t - g_sv.picked) < 1e-3f;
-    ImGui::PushID(static_cast<int>(index));
+    ImGui::PushID(static_cast<int>(r.i)); // (the point's, not the row's place: a time stepped past midnight keeps its field)
     ImGui::SetCursorPosX(kListLead * u); // (the fields on the card's column; the changed dot and the fill in the lead)
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -4791,13 +4855,13 @@ void PointList(HourCtx& x, StyleSetting::State& st, bool& put) {
         int sel = -1;
         for (size_t k = 0; k < rows.size(); k++)
             if (std::fabs(t.pts[rows[k].i].t - g_sv.picked) < 1e-3f) sel = static_cast<int>(k);
-        if (sel >= 0 && std::exchange(g_sv.scrollList, false) && scrolls)
-            ImGui::SetScrollY(std::clamp(static_cast<float>(sel) * step - 0.5f * (listH - rowH), 0.0f, ImGui::GetScrollMaxY()));
+        // (ImGui clamps the target at the next frame's Begin with this frame's rows: the list's first frame scrolls too)
+        if (sel >= 0 && std::exchange(g_sv.scrollList, false) && scrolls) ImGui::SetScrollY(std::max(0.0f, static_cast<float>(sel) * step - 0.5f * (listH - rowH)));
         ImGuiListClipper clip;
         clip.Begin(static_cast<int>(rows.size()), step);
         if (sel >= 0) clip.IncludeItemByIndex(sel);
         while (clip.Step())
-            for (int k = clip.DisplayStart; k < clip.DisplayEnd; k++) PointRow(x, st, put, t, rows[static_cast<size_t>(k)], static_cast<size_t>(k), W, rowH);
+            for (int k = clip.DisplayStart; k < clip.DisplayEnd; k++) PointRow(x, st, put, t, rows[static_cast<size_t>(k)], W, rowH);
     }
     if (shown > 0) ImGui::EndChild();
     ImGui::PopStyleVar(2);
@@ -4826,7 +4890,7 @@ void Footer(HourCtx& x, StyleSetting::State& st, bool& put) {
         if (const int n = NearPoint(t.pts, c); n >= 0) c = NewPointTime(t.pts, static_cast<size_t>(n), t.wrap);
         if (c >= 0.0f && KeepHour(st.edits, x, x.Slots(), c)) {
             put = true;
-            g_sv.picked = c;
+            g_sv.picked = c, g_sv.scrollList = true;
             ApexUi::ReportChange(I18n::Trf("Hour added at {} \xC2\xB7 {}", ClockText(ClockOf(c, x.rise, x.set)), I18n::Tr(kHourWeather[g_sv.weather])).c_str());
         }
     }
