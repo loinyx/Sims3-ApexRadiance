@@ -6,7 +6,7 @@ is the whole menu window (header, sidebar, page, footer), as tall as the page, s
     powershell -ExecutionPolicy Bypass -File tools/atmosphere_snapshot/run.ps1 [-OutDir <folder>] [-Only <name part>]
 
 `-OutDir` defaults to `%USERPROFILE%\Projetos\Apex Radiance\Backups\design-5.0.0\renders`; `-Only sun-` (or `-pt-`,
-`hub-changed-en-560`) draws only the pictures whose names contain it. A full run builds and draws 316 pictures in
+`hub-changed-en-560`) draws only the pictures whose names contain it. A full run builds and draws 344 pictures in
 about 20 seconds. It needs Python 3, the static x86 vcpkg packages (`vcpkg_installed`) and Visual Studio 2022 with C++.
 
 ## Pictures
@@ -43,6 +43,13 @@ inside the window by `kSpace2`, one icon and one text column, equal rows of at l
 row (a wrapped label: on its first line), each label inside its row, the menu `kSpace1` under (or over) the button it
 hangs from and on that button's side. Every tooltip, menu, list and popover shown in any picture stays inside the
 window by `kSpace2`. A failed check prints a `RECT` line and the run ends with exit code 1.
+- The micro-interactions, `changed` only, after the page settled: `sun-hover-…` and `lamps-hover-…` (the mouse on a
+  changed row: its "↺ Style"), `sun-snap-…` and `lamps-snap-…` (a drag let 2 % from the style's value: it sits on it,
+  the value amber), `sun-toast-…` (a drag let go: the toast with Undo), `lamps-twice-…` and `sun-twice-track-…` (a
+  double-click on the label, or two clicks on the track), `sun-keys-…` (Right, Shift+Left, Home) and `hub-back-…` (Back
+  from Sun: its hub row lit). Each checks what it shows through `ApexUi::ProbeSlider`: the Reset on the label's line
+  inside the row, no row or track moved by the hover or the drag, the value on the style's and tinted, one undo step per
+  gesture with its toast, the steps of the keys; a failed check is a `FAIL` line and the run's exit code
 
 A `WARN` line names a picture whose frame raised an ImGui error (the production code's, as the game's log would
 show it); the picture is still written.
@@ -66,5 +73,5 @@ the Report fixture's (`tools/report_check/menu_253_check.cpp`), on ImGui 1.92 te
   autostub (`run.ps1` writes `autostubs.cpp`): calling one stops the run with its name and the call stack, so a new
   dependency of the pages shows instead of drawing wrong. Give it an answer in `stubs.cpp`.
 - No D3D9 device: the style's sky pictures are not drawn; the logo samples `ui/logo_data.h` directly.
-- No mouse but the hover and header views, no focus; the open popups are the views above; By hour and weather's other weathers are not drawn.
+- No mouse or keys but the hover, header and micro-interaction views, no focus; the open popups are the views above; the drill-in slide and the hub row's light are drawn once settled (the `hub-back` view: the light still on); By hour and weather's other weathers are not drawn.
 - The run's Documents and Apex folders are `<BuildDir>\home`, made fresh each run; the player's are never read.

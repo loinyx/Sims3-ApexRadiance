@@ -714,6 +714,8 @@ const I18n::Pair kPairs[] = {
     {"Changed from the default", "Eltér az alapértelmezettől"},
     {"100% is the style as it came", "100% a stílus eredeti állapota"},
     {"Reset to default", "Alapértékre állítás"},
+    {"Put back the style's value", "A stílus értékének visszaállítása"},
+    {"Put back the default", "Alapérték visszaállítása"},
     {"Measured cost on your GPU per frame", "Mért költség a GPU-don képkockánként"},
     {"{} turned on", "{} bekapcsolva"},
     {"{} turned off", "{} kikapcsolva"},

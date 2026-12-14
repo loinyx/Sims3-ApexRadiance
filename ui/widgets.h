@@ -73,8 +73,9 @@ inline constexpr float kRowIconBox = 22.0f; // the leading icon's box of a contr
 void SetNewRows(std::vector<std::string> labels);
 // The row with this English label scrolls into view on its first frame and pulses twice (1.6 s). Dropped when no such
 // row is drawn within 1.5 s (a hidden row). One at a time; the label is copied. When the row is not drawn on the first
-// frames, collapsed Advanced sections and groups open so a row inside one can be found.
-void FocusRow(const char* label);
+// frames, collapsed Advanced sections and groups open so a row inside one can be found. brief: one highlight fading out
+// over 1 s, and the page scrolls only when the row is out of sight (a page gone back to, its scroll kept)
+void FocusRow(const char* label, bool brief = false);
 // A row drawn without the row widgets (a list row): the FocusRow with this label scrolls to and pulses it as it does a
 // control row. Call right after drawing it, with its window-local top-left and bottom (GetCursorPos space)
 void FocusCustomRow(const char* label, ImVec2 localTopLeft, float localBottom);
@@ -141,6 +142,18 @@ inline constexpr float kIconMedium = 18.0f; // card headers, sidebar, overview r
 // The system's "Show animations in Windows" is off: pulses stand still, switches jump, spinners stop, the menu shows at once.
 // Read when the menu opens.
 bool ReduceMotion();
+
+// Drill-in motion (Atmosphere's pages): what the current window and its child windows draw while a PageMotionScope
+// lives slides in 24 units (kSpace4 + kSpace2) from the side StartPageMotion named and fades in, 220 ms, expo-out. The finished draw lists
+// move, never the layout. Nothing with ReduceMotion
+void StartPageMotion(int dir); // +1 from the right (a page opened), -1 from the left (back)
+class PageMotionScope {
+public:
+    PageMotionScope();
+    ~PageMotionScope();
+    PageMotionScope(const PageMotionScope&) = delete;
+    PageMotionScope& operator=(const PageMotionScope&) = delete;
+};
 
 // ---- text ----
 // Wrapped tooltip on the last item (also when it is disabled)
@@ -404,20 +417,35 @@ struct SliderOptions {
     // > 0: the track takes the column of a SelectRow with this controlWidth (aligned with the select above or below
     // it) and the value moves to the track's left
     float alignWidth = 0.0f;
+    // MarkDefaultsScope's Left / Right step (Shift x10); 0: one shown unit for a "%.0f" format, else 1 % of the range
+    float step = 0.0f;
 };
 bool Slider(const char* label, float* v, float min, float max, const SliderOptions& options = {});
 // While one lives, every Slider with a default draws a quiet tick on its track at that value (Atmosphere: where the
-// style's own value sits, whatever the range)
+// style's own value sits, whatever the range); a drag within 3 % of the range sits on it (its value amber for a moment),
+// a double-click on the row or Home puts it back, Left / Right step (SliderOptions::step, Shift x10), and every changed
+// row's hover Reset comes last, as "↺ <resetText>" (translated) where its label's line has room
 class MarkDefaultsScope {
 public:
-    MarkDefaultsScope();
+    explicit MarkDefaultsScope(const char* resetText = "Style");
     ~MarkDefaultsScope();
     MarkDefaultsScope(const MarkDefaultsScope&) = delete;
     MarkDefaultsScope& operator=(const MarkDefaultsScope&) = delete;
 
 private:
     bool was_;
+    const char* wasText_;
 };
+// The snapshot's measurements (tools/atmosphere_snapshot): the last Slider drawn with this English label, screen rects,
+// the grab's x range, its range, value, default, value colour and Reset (zero while hidden). "" stops
+struct SliderProbe {
+    ImVec2 rowMin, rowMax, trackMin, trackMax, resetMin, resetMax;
+    float x0 = 0.0f, x1 = 0.0f, min = 0.0f, max = 0.0f, value = 0.0f, def = 0.0f;
+    ImU32 valueColor = 0;
+    int frame = -1;
+};
+void ProbeSlider(const char* label);
+const SliderProbe& ProbedSlider();
 bool SliderCommitted();
 // The last Slider changed through its hover Reset (to defaultValue)
 bool SliderWasReset();

@@ -1566,10 +1566,12 @@ void SetState(StyleSetting::State s) {
         ImGuiContext* g = ImGui::GetCurrentContext();
         const ImGuiID id = g ? g->ActiveId : 0;
         const double start = id ? ImGui::GetTime() - static_cast<double>(g->ActiveIdTimer) : -1.0;
-        if (!(id && id == g_gestureId && std::fabs(start - g_gestureStart) < 0.05)) {
+        if (!SameGesture(id, start, g_gestureId, g_gestureStart, g ? g->IO.MouseDoubleClickTime : 0.0)) {
             if (!g_stepped) g_markDepth = g_history.Depth();
             g_history.Push(before);
             g_stepped = true;
+        } else if (!g_stepped && g_history.Depth() > 0) {
+            g_markDepth = g_history.Depth() - 1, g_stepped = true; // (a double-click's reset: the toast undoes the whole gesture)
         }
         g_gestureId = id, g_gestureStart = start;
     }
@@ -1606,6 +1608,7 @@ void WarmthLook(ApexUi::SliderOptions& o) {
     o.rightLabel = "Warm";
     o.trackFrom = IM_COL32(0xBF, 0xD8, 0xFF, 0xFF);
     o.trackTo = IM_COL32(0xFF, 0xB2, 0x5C, 0xFF);
+    o.step = 0.01f; // (one shown point of -100 .. +100)
 }
 
 // ---- My styles: the picker's style files, their actions and the dialogs (copies of the Shaders look list) ----
@@ -3177,6 +3180,7 @@ struct SkyRows {
         o.tooltip = help;
         o.valueText = text;
         o.defaultValue = SkyValue(sv, key, base);
+        o.step = 1.0f / 6.0f; // (its 10 minutes)
         if (ApexUi::Slider(label, &v, lo, hi, o)) {
             const float q = std::clamp(std::round(v * 6.0f) / 6.0f, lo, hi);
             Put(key, std::fabs(q - base) < 1.0f / 12.0f ? base : q, base); // an off-grid base (6:15) is still reachable
@@ -3196,6 +3200,7 @@ struct SkyRows {
         o.leftLabel = "Low";
         o.rightLabel = "High";
         o.defaultValue = SkyValue(sv, "sky.sunHeight", base);
+        o.step = 1.0f;
         ApexUi::SetNextRowInfo("Angle of the sun at noon, 40 to 85°", "SunDegreeOffset");
         if (ApexUi::Slider("Sun height", &v, 40.0f, 85.0f, o)) Put("sky.sunHeight", std::clamp(std::round(v), 40.0f, 85.0f), base);
     }
@@ -3512,6 +3517,7 @@ void SkyLight::DrawWeatherPage() {
         o.tooltip = "The shortest time one weather stays";
         o.valueText = text.c_str();
         o.defaultValue = SkyValue(r.sv, "weatherEvery", hoursBase);
+        o.step = 1.0f;
         ApexUi::SetNextRowInfo("Hours before the game picks the next weather, 1 to 24 hours", "WeatherRandomizeInterval");
         if (ApexUi::Slider("Weather changes every", &hours, 1.0f, 24.0f, o)) SkyRows::Put("weatherEvery", std::clamp(std::round(hours), 1.0f, 24.0f), hoursBase);
         if (!r.filter) ApexUi::IconNote(IconId::Info, "Changes show at the next weather change");

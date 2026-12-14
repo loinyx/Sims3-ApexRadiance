@@ -715,6 +715,8 @@ const I18n::Pair kPairs[] = {
     {"Changed from the default", "已更改（非默认）"},
     {"100% is the style as it came", "100% 为风格的原始值"},
     {"Reset to default", "恢复默认"},
+    {"Put back the style's value", "恢复风格的值"},
+    {"Put back the default", "恢复默认"},
     {"Measured cost on your GPU per frame", "在你的 GPU 上每帧的实测开销"},
     {"{} turned on", "{} 已开启"},
     {"{} turned off", "{} 已关闭"},

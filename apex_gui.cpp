@@ -1191,7 +1191,8 @@ void SkyPartContent(int page) {
     ApexPatch* p = Find(SkyLight::kName);
     const SkyPart* part = FindSkyPart(page);
     if (!p || !part) return;
-    const ApexUi::MarkDefaultsScope ticks; // every slider's style (or default) value as a quiet tick
+    // every slider's style (or default) value as a quiet tick, snapped to, and the changed rows' "↺ Style"
+    const ApexUi::MarkDefaultsScope ticks(part->page == SkyPage::Shadows ? "Default" : "Style");
     if (part->page == SkyPage::Shadows) {
         part->draw();
         return;
@@ -1301,6 +1302,7 @@ void SkyHubContent() {
 }
 
 void SkyLightPage() {
+    const ApexUi::PageMotionScope motion; // (a switch between its pages below starts it: the new page slides and fades in)
     ApexPatch* p = Find(SkyLight::kName);
     // a page's own link or row (Weather)
     if (SkyPage want; SkyLight::TakePageRequest(want)) g_skyPage = SkyAt(want);
@@ -1323,9 +1325,13 @@ void SkyLightPage() {
         int child = shown; // going up: the page under g_skyPage on the way from `shown`
         while (child >= 0 && child != SkyAt(SkyPage::Hub) && SkyParent(child) != g_skyPage) child = SkyParent(child);
         const bool up = child >= 0 && child != SkyAt(SkyPage::Hub);
+        if (shown >= 0 && !ApexUi::FilterActive()) ApexUi::StartPageMotion(up ? -1 : 1); // (back: from the left)
         if (up || shown < 0) {
             if (!ApexUi::FocusPending()) ImGui::SetScrollY(g_skyPage == SkyAt(SkyPage::Hub) || up ? scroll[g_skyPage] : 0.0f);
             if (up && g.NavCursorVisible && openedFrom[child] && openedIn[child]) ImGui::SetFocusID(openedFrom[child], openedIn[child]);
+            // back on the hub: the row it came from lights up for a moment (the studio's row reads "Hour studio" without Seasons)
+            if (up && g_skyPage == SkyAt(SkyPage::Hub) && !ApexUi::FilterActive())
+                ApexUi::FocusRow(child == SkyAt(SkyPage::Hours) && !SkyLight::SeasonsInstalled() ? "Hour studio" : FindSkyPart(child)->name, true);
         } else {
             ImGui::SetScrollY(0.0f);
             // a link from another branch (Fog's Night haze → Night) is not on the page Back returns to
@@ -5612,7 +5618,8 @@ void MainWindow() {
     std::string change, changeEnglish, changeGroup;
     const bool changed = ApexUi::TakeChange(change, &changeEnglish, &changeGroup);
     size_t skyDepth = 0;
-    const bool skyStep = SkyLight::TakeHistoryMark(skyDepth); // (every frame: a step nobody reported is no toast's)
+    // (a drag steps on its first frame and reports on release: its step waits; one nobody reported is no toast's)
+    const bool skyStep = (changed || !ImGui::IsAnyItemActive()) && SkyLight::TakeHistoryMark(skyDepth);
     if (changed) LOG_INFO("[Menu] Changed: " + changeEnglish); // with the Undo lines, the log shows what the player did
     if (changed && !changeGroup.empty() && g_toast.active && g_toast.group == changeGroup) {
         // one more of the toast's group: same Undo (the state before its first change), new text, the time again
