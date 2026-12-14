@@ -182,6 +182,8 @@ const I18n::Pair kPairs[] = {
     {"Shaders is out of beta", "A Shaderek már nem béták"},
     {"Apex Launcher: Sims 3 Modernization updates bring new settings and keep yours", "Apex Launcher: a Sims 3 Modernization frissítései új beállításokat hoznak, és megtartják a tieidet"},
     {"Apex Launcher 2.5.20: a Sims 3 Modernization update adds its new settings and keeps the ones you changed", "Apex Launcher 2.5.20: a Sims 3 Modernization frissítése hozzáadja az új beállításait, és megtartja azokat, amelyeket módosítottál"},
+    {"Lots that Sims 3 Modernization unloads can keep their distant look", "A Sims 3 Modernization által kirakott telkek megtarthatják a távoli megjelenésüket"},
+    {"Lot detail leaves lots unloaded by a newer Sims 3 Modernization as distant models", "A telekrészletesség a frissebb Sims 3 Modernization által kirakott telkeket távoli modellként hagyja"},
     {"Apex Launcher: keep your .package files as they are", "Apex Launcher: a .package fájljaid maradnak, ahogy voltak"},
     {"Apex Launcher 2.6.1: Open mod files with Apex Launcher can be turned off in Settings", "Apex Launcher 2.6.1: A modfájlok Apex Launcherrel való megnyitása kikapcsolható a Beállításokban"},
     {"Apex Launcher: try new versions early with the beta channel", "Apex Launcher: próbáld ki korábban az új verziókat a béta csatornával"},

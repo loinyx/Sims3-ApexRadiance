@@ -13,6 +13,7 @@
 #include "lot_lod_streaming.h"
 #include "lot_detail_range.h"
 #include "lot_visibility_override.h"
+#include "lot_clouded_skip.h"
 #include "fast_dxt.h"
 #include "fast_refpack.h"
 #include "fast_cas.h"
@@ -281,12 +282,14 @@ class LotDetailRangePatch : public ApexPatch {
         if (!isEnabled) return true;
         LotDetailRange::Stop();
         isEnabled = false;
+        LotCloudedSkip::Sync(LotVisibilityOverride::Running());
         return true;
     }
 
     void Update() override {
         ApexPatch::Update();
         if (isEnabled) LotDetailRange::Tick();
+        LotCloudedSkip::Sync(LotDetailRange::Running() || LotVisibilityOverride::Running());
     }
 
     int Distance() const { return distance_; }
@@ -350,12 +353,14 @@ class LotVisibilityOverridePatch : public ApexPatch {
         LotVisibilityOverride::Stop();
         isEnabled = false;
         lastError.clear();
+        LotCloudedSkip::Sync(LotDetailRange::Running());
         return true;
     }
 
     void Update() override {
         pendingReinstall = false;
         LotVisibilityOverride::Tick();
+        LotCloudedSkip::Sync(LotDetailRange::Running() || LotVisibilityOverride::Running());
     }
 
     void RenderCustomUI() override {}

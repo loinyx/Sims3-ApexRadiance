@@ -19,6 +19,10 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
+constexpr const char* k4317Added[] = {
+    "Lot detail leaves lots unloaded by a newer Sims 3 Modernization as distant models",
+    nullptr};
+
 constexpr const char* k4316Added[] = {
     "Apex Launcher 2.6.1: Open mod files with Apex Launcher can be turned off in Settings",
     nullptr};
@@ -1096,6 +1100,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"4.3.17", "2026-12-14", k4317Added, nullptr, nullptr, "Lots that Sims 3 Modernization unloads can keep their distant look"},
     {"4.3.16", "2026-12-14", k4316Added, nullptr, nullptr, "Apex Launcher: keep your .package files as they are"},
     {"4.3.15", "2026-12-14", k4315Added, nullptr, nullptr, "Apex Launcher: try new versions early with the beta channel"},
     {"4.3.14", "2026-12-10", nullptr, nullptr, k4314Fixed, "Apex Launcher: Sims 3 Modernization updates bring new settings and keep yours"},
