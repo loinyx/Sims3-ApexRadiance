@@ -97,11 +97,17 @@ std::string ClockText(float h) {
 }
 float ParseClock(const char* s) {
     while (*s == ' ') s++;
-    int h = 0, m = 0, n = 0;
-    char sep = 0;
-    if (std::sscanf(s, "%d%c%d%n", &h, &sep, &m, &n) == 3 && (sep == ':' || sep == '.' || sep == 'h' || sep == 'H') && s[n] == '\0' && h >= 0 && h < 24 && m >= 0 &&
-        m < 60)
-        return static_cast<float>(h) + static_cast<float>(m) / 60.0f;
+    int h = 0, m = 0;
+    // hours, a separator (: . h), minutes
+    size_t i = 0, j = 0;
+    while (s[i] >= '0' && s[i] <= '9' && i < 3) h = h * 10 + (s[i] - '0'), i++;
+    if (i > 0 && i <= 2 && (s[i] == ':' || s[i] == '.' || s[i] == 'h' || s[i] == 'H')) {
+        j = i + 1;
+        while (s[j] >= '0' && s[j] <= '9' && j - i <= 2) m = m * 10 + (s[j] - '0'), j++;
+        if (j > i + 1 && s[j] == '\0' && h < 24 && m < 60) return static_cast<float>(h) + static_cast<float>(m) / 60.0f;
+        return -1.0f;
+    }
+    h = 0;
     // digits only: "18" is an hour, "924" and "1824" hours and minutes
     size_t len = 0;
     while (s[len] >= '0' && s[len] <= '9') len++;

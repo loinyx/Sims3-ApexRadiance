@@ -14,6 +14,7 @@
 #include "sky_light_data.h"
 #include "sky_style.h"
 #include "sky_style_import.h"
+#include "sky_hours.h"
 #include "../ui/color_math.h"
 #include <bit>
 #include <cmath>
@@ -36,6 +37,7 @@ void StyleFileChecks();
 void DeleteUndoChecks();
 void ImportChecks();
 void ByHourChecks();
+void StudioChecks();
 
 namespace {
 
@@ -968,6 +970,7 @@ int main() {
     DeleteUndoChecks();
     ImportChecks();
     ByHourChecks();
+    StudioChecks();
     ColorFieldChecks();
     std::printf("%d checks, %d failed\n", g_checks, g_fails);
     return g_fails ? 1 : 0;
@@ -1529,5 +1532,159 @@ void ByHourChecks() {
         b2.brightness = 2.0f;
         ApplyMoment(black, sb, 1, b0, b2);
         Check(black[0][0] == 0.0f && std::isfinite(black[0][1]), "a black part stays black and finite");
+    }
+}
+
+// ---- the Hour & weather studio's edits (features/sky_hours.cpp) ----
+void StudioChecks() {
+    const std::string style = "builtin:etherealGlow";
+    const int s = 15; // Horizon
+    // the world's curves where the style has none (the other weathers): its Clear ones, as a loaded world gives
+    SetHourWorld([](int slot, std::vector<Key>& out) {
+        const Look* l = FindBuiltin("builtin:etherealGlow");
+        const CurveRef& c = l->slots[1 + (slot - 1) % 26];
+        if (!c.begin) return false;
+        out.assign(c.begin, c.end);
+        return true;
+    });
+    const int slots[] = {s};
+    const auto points = [&](const Edits& e, int w) {
+        std::vector<Key> p;
+        bool wrap = false;
+        PointsOf(e, style, w, s, p, wrap);
+        return p;
+    };
+    const float red[3] = {0.9f, 0.1f, 0.1f};
+    // Any writes all four weathers, one weather only itself; a value equal to the style's writes nothing
+    {
+        Edits e;
+        const HourScope any = MakeScope(style, {}, kAnyWeather);
+        Check(points(e, 0).size() >= 2, "the style's Horizon has points");
+        Check(SetAt(e, any, 0, s, 10.25f, red), "a colour in the morning is stored");
+        for (int w : any.edit)
+            if (w) SetAt(e, any, w, s, 10.25f, red);
+        bool all = true;
+        for (int w = 0; w < 4; w++) all = all && FindCurve(e, w, s) != nullptr;
+        Check(all, "Any: every weather gets the colour");
+        Edits one;
+        const HourScope stormy = MakeScope(style, {}, 3);
+        SetPartAt(one, stormy, StudioParts()[7], 10.25f, red, false);
+        Check(FindCurve(one, 3, s) && !FindCurve(one, 0, s) && !FindCurve(one, 1, s) && !FindCurve(one, 2, s), "one weather writes only itself");
+        Edits all4;
+        SetPartAt(all4, any, StudioParts()[7], 10.25f, red, false);
+        bool four = true;
+        for (int w = 0; w < 4; w++) four = four && FindCurve(all4, w, s);
+        Check(four, "SetPartAt with Any writes all four weathers");
+        Edits same;
+        float v[3];
+        const std::vector<Key> p = points(same, 0);
+        std::copy(p[1].rgba, p[1].rgba + 3, v);
+        SetAt(same, any, 0, s, p[1].t, v);
+        Check(same.curves.empty(), "a point set to the style's own colour leaves no edit");
+    }
+    // add (no jump), move (kept between its neighbours), remove (two stay), put back
+    {
+        Edits e;
+        const HourScope x = MakeScope(style, {}, 0);
+        const std::vector<Key> before = points(e, 0);
+        float a[3], b[3];
+        ValueAt(e, style, 0, s, 9.1f, a);
+        Check(KeepHour(e, x, slots, 9.1f), "Add a point in the morning");
+        ValueAt(e, style, 0, s, 9.1f, b);
+        Check(std::fabs(a[0] - b[0]) + std::fabs(a[1] - b[1]) + std::fabs(a[2] - b[2]) < 1e-4f, "the added point keeps the curve's colour");
+        std::vector<Key> p;
+        bool wrap = false;
+        PointsOf(e, style, 0, s, p, wrap);
+        Check(p.size() == before.size() + 1 && NearPoint(p, 9.1f, 1e-3f) >= 0, "one more point, at its time");
+        Edits few;
+        few.curves.push_back({0, s, {{{0.1f, 0.1f, 0.1f, 1.0f}, 3.0f, {}}, {{0.5f, 0.5f, 0.5f, 1.0f}, 9.0f, {}}, {{0.6f, 0.5f, 0.5f, 1.0f}, 15.0f, {}}, {{0.2f, 0.2f, 0.3f, 1.0f}, 20.0f, {}}}, false});
+        const float late = MoveHour(few, x, slots, 9.0f, 17.0f), early = MoveHour(few, x, slots, late, 2.0f); // (past each neighbour)
+        Check(std::fabs(late - (15.0f - kPointGap)) < 1e-4f && std::fabs(early - (3.0f + kPointGap)) < 1e-4f, "a moved point stays between its neighbours");
+        const float moved = 9.1f;
+        p = points(e, 0);
+        const size_t n = p.size();
+        Check(RemoveHour(e, x, slots, moved) && points(e, 0).size() == n - 1, "Remove takes one point");
+        Edits two;
+        two.curves.push_back({0, s, {{{0.1f, 0.1f, 0.1f, 1.0f}, 3.0f, {}}, {{0.5f, 0.5f, 0.5f, 1.0f}, 15.0f, {}}}, false});
+        Check(!RemoveHour(two, x, slots, 3.0f) && points(two, 0).size() == 2, "a curve keeps two points");
+        static constexpr int kClear[] = {0};
+        PutBackSlots(e, {}, slots, kClear);
+        Check(e.curves.empty(), "Put back the style: no edit left");
+    }
+    // copy a weather, make like Clear, copy a moment, put back a part and everything
+    {
+        Edits e;
+        const HourScope clear = MakeScope(style, {}, 0);
+        SetAt(e, clear, 0, s, 12.0f, red);
+        const bool toStormy[4] = {false, false, false, true};
+        CopyWeather(e, clear, 0, toStormy, slots);
+        Check(FindCurve(e, 3, s) && FindCurve(e, 3, s)->keys == FindCurve(e, 0, s)->keys, "Copy this part: Stormy has Clear's points");
+        Check(!FindCurve(e, 1, s) && !FindCurve(e, 2, s), "the weathers not ticked stay as they were");
+        Edits m;
+        SetAt(m, clear, 0, s, 12.0f, red);
+        const bool toCloudy[4] = {false, true, false, false};
+        CopyMoment(m, clear, 0, toCloudy, slots, 12.0f, 18.0f);
+        float c0[3], c1[3], d0[3], d1[3];
+        ValueAt(m, style, 0, s, 12.0f, c0);
+        ValueAt(m, style, 1, s, 12.0f, c1);
+        Check(std::fabs(c0[0] - c1[0]) < 1e-4f && std::fabs(c0[1] - c1[1]) < 1e-4f, "Copy one moment: the colour at its start");
+        ValueAt(m, style, 0, s, 3.0f, d0);
+        ValueAt({}, style, 1, s, 3.0f, d1);
+        float e1[3];
+        ValueAt(m, style, 1, s, 3.0f, e1);
+        Check(std::fabs(e1[0] - d1[0]) < 1e-4f && std::fabs(e1[2] - d1[2]) < 1e-4f, "outside the moment Cloudy keeps its own colours");
+        static constexpr int kAll[] = {0, 1, 2, 3};
+        Edits saved;
+        PutBackSlots(e, saved, slots, kAll);
+        Check(e.curves.empty(), "Put back this part (every weather)");
+        SetAt(m, clear, 0, 16, 12.0f, red);
+        PutBackAllHours(m, saved);
+        Check(m.curves == saved.curves, "Put back everything by hour");
+        Edits ch;
+        SetAt(ch, clear, 0, s, 12.0f, red);
+        SetAt(ch, clear, 0, 2, 12.0f, red); // a cloud part (Lit side, both layers count once)
+        SetAt(ch, clear, 0, 3, 12.0f, red);
+        Check(ChangedParts(ch, {}) == 2, "the hub counts two parts by hour");
+        Check(PartChanged(ch, {}, StudioParts()[7], kAnyWeather) && !PartChanged(ch, {}, StudioParts()[7], 2), "a part's changed dot per weather");
+    }
+    // midnight: rows in view a day away, the list in time order, the neighbour picked after a remove
+    {
+        const std::vector<Key> p = {{{0, 0, 0, 1}, 23.5f, {}}, {{0, 0, 0, 1}, 0.5f, {}}, {{0, 0, 0, 1}, 12.0f, {}}, {{0, 0, 0, 1}, 6.0f, {}}};
+        const std::vector<PointRow> near = PointRows(p, 6.0f, 18.0f, -2.0f, 2.0f);
+        Check(near.size() == 2 && near[0].i == 0 && std::fabs(near[0].clock + 0.5f) < 1e-4f && near[1].i == 1, "a view across midnight lists 23:30 first");
+        const std::vector<PointRow> day = PointRows(p, 6.0f, 18.0f, 0.0f, 24.0f - 1e-3f);
+        bool order = day.size() == 4;
+        for (size_t k = 1; k < day.size(); k++) order = order && day[k - 1].clock < day[k].clock;
+        Check(order && day[0].i == 1 && day[3].i == 0, "the list is in time order");
+        Check(NeighbourOf(p, 6.0f, 18.0f, 6.0f) == 12.0f && NeighbourOf(p, 6.0f, 18.0f, 23.5f) == 12.0f && NeighbourOf(p, 6.0f, 18.0f, 7.0f) == -1.0f,
+              "a removed point's next one, else the one before");
+        float h = 0;
+        Check(ClockInView(22.0f, 26.0f, 1.0f, h) && h == 25.0f && !ClockInView(2.0f, 4.0f, 12.0f, h), "a clock hour a day away is in view");
+        const float gap = LargestGap({23.0f, 1.0f}, 22.0f, 26.0f);
+        Check(gap > 23.0f && gap < 25.0f, "Add a point goes in the largest gap of the view");
+        Check(HourGap(23.9f, 0.1f) < 0.21f && WrapHour(-0.5f) == 23.5f, "hours wrap at midnight");
+    }
+    // the time field: 18:24, 1824, 18.24, 18; nonsense refused
+    {
+        const auto near = [](float a, float b) { return std::fabs(a - b) < 1e-4f; };
+        Check(near(ParseClock("18:24"), 18.4f) && near(ParseClock("1824"), 18.4f) && near(ParseClock("18.24"), 18.4f) && near(ParseClock("18"), 18.0f),
+              "the time field reads 18:24, 1824, 18.24 and 18");
+        Check(ParseClock("25:00") < 0.0f && ParseClock("ab") < 0.0f && ParseClock("") < 0.0f && ParseClock("12:61") < 0.0f, "a time that can't be read is refused");
+        Check(ClockText(18.4f) == "18:24" && ClockText(0.0f) == "0:00", "clock text");
+    }
+    // undo and redo: one step per push, redo cleared by a new change, a drag put back forgets its step
+    {
+        History<int> h;
+        int cur = 1;
+        h.Push(cur), cur = 2;
+        h.Push(cur), cur = 3;
+        Check(h.Undo(cur) && cur == 2 && h.Undo(cur) && cur == 1 && !h.Undo(cur), "undo steps back");
+        Check(h.Redo(cur) && cur == 2 && h.CanRedo(), "redo steps forward");
+        h.Push(cur), cur = 9;
+        Check(!h.CanRedo() && h.Depth() == 2, "a new change clears redo");
+        h.Truncate(1);
+        Check(h.Depth() == 1, "a drag put back forgets its step");
+        for (int i = 0; i < 150; i++) h.Push(i);
+        Check(h.Depth() == History<int>::kMax, "the history keeps at most kMax steps");
     }
 }
