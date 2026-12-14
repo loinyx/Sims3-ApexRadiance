@@ -3849,7 +3849,9 @@ struct DayTable {
     std::string style;
     double at = -10.0;
     bool ok = false, wrap = false, styled = false;
-    std::vector<Key> pts, spts; // the points, and the style's
+    std::vector<Key> pts, spts, skeys; // the points, the style's, and the style's keys (each row's default colour)
+    float maxValue = 2.0f;             // the colour popover's top for this curve
+    std::vector<char> changed; // per point: not one of the style's (its dot, its row's dot)
     float cur[kTableN + 1] = {}, sty[kTableN + 1] = {};
     ImU32 col[kTableN + 1] = {};
 };
@@ -3863,7 +3865,18 @@ const DayTable& Table(const HourCtx& x, const Edits& edits, bool force) {
     t.ok = PointsOf(edits, x.style, x.shown, s0, t.pts, t.wrap);
     bool sw = false;
     t.styled = PointsOf(x.saved, x.style, x.shown, s0, t.spts, sw);
-    const std::vector<Key> keys = HourBase(edits, x.style, x.shown, s0), skeys = HourBase(x.saved, x.style, x.shown, s0);
+    const std::vector<Key> keys = HourBase(edits, x.style, x.shown, s0);
+    t.skeys = HourBase(x.saved, x.style, x.shown, s0);
+    const std::vector<Key>& skeys = t.skeys;
+    float m = 1.0f;
+    for (const Key& q : skeys) m = std::max({m, q.rgba[0], q.rgba[1], q.rgba[2]});
+    for (const Key& q : t.pts) m = std::max(m, HourScale(q.rgba));
+    t.maxValue = std::min(16.0f, std::max(2.0f, 2.0f * m));
+    t.changed.assign(t.pts.size(), 1);
+    for (size_t i = 0; i < t.pts.size(); i++) {
+        const int j = t.styled ? NearPoint(t.spts, t.pts[i].t, 1e-3f) : -1;
+        t.changed[i] = j < 0 || std::memcmp(t.spts[static_cast<size_t>(j)].rgba, t.pts[i].rgba, 3 * sizeof(float)) != 0;
+    }
     for (int i = 0; i <= kTableN; i++) {
         const float c = CurveTimeOf(24.0f * static_cast<float>(i) / kTableN, x.rise, x.set);
         float v[4] = {}, s[4] = {};
@@ -4421,10 +4434,6 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
     // grows; the selected one larger, in the accent
     const ImU32 card = U32(VioletTheme::kCardBg);
     const bool allDots = rows.size() <= 12;
-    const auto changedPoint = [&](const Key& k) {
-        const int j = t->styled ? NearPoint(t->spts, k.t, 1e-3f) : -1;
-        return j < 0 || std::memcmp(t->spts[static_cast<size_t>(j)].rgba, k.rgba, 3 * sizeof(float)) != 0;
-    };
     for (const Row& r : rows) {
         if (static_cast<int>(r.i) == sel) continue;
         const ImVec2 q = pointPos(r);
@@ -4432,7 +4441,7 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
         if (!allDots && !ringed && !(hovered && std::fabs(q.x - mouse.x) < 24.0f * u)) continue;
         const float rr = (static_cast<int>(r.i) == over || ringed ? 6.0f : 4.5f) * u;
         dl->AddCircleFilled(q, rr, card);
-        dl->AddCircle(q, rr, changedPoint(t->pts[r.i]) ? U32(VioletTheme::kAccentLight) : U32(VioletTheme::kText), 0, 1.5f * u);
+        dl->AddCircle(q, rr, t->changed[r.i] ? U32(VioletTheme::kAccentLight) : U32(VioletTheme::kText), 0, 1.5f * u);
     }
     for (const Row& r : rows)
         if (static_cast<int>(r.i) == sel) {
@@ -4546,13 +4555,9 @@ void PointRow(HourCtx& x, StyleSetting::State& st, bool& put, const DayTable& t,
     const bool lit = selected || std::fabs(k.t - g_sv.graphHover) < 1e-3f;
     if (selected) dl->AddRectFilled(a, b, U32(VioletTheme::kAccent, 0.14f), 8.0f * u);
     else if (lit || hovered) dl->AddRectFilled(a, b, U32(0xFFFFFF, 0.04f), 8.0f * u);
-    if (selected && std::exchange(g_sv.scrollList, false)) ImGui::SetScrollHereY(0.5f);
     // changed from the style's: the small dot before the hour
-    {
-        const int j = t.styled ? NearPoint(t.spts, k.t, 1e-3f) : -1;
-        if (j < 0 || std::memcmp(t.spts[static_cast<size_t>(j)].rgba, k.rgba, 3 * sizeof(float)) != 0)
-            dl->AddCircleFilled(ImVec2(p.x - kListLead * 0.5f * u, p.y + rowH * 0.5f), 3.0f * u, U32(VioletTheme::kAccentLight));
-    }
+    if (t.changed[r.i])
+        dl->AddCircleFilled(ImVec2(p.x - kListLead * 0.5f * u, p.y + rowH * 0.5f), 3.0f * u, U32(VioletTheme::kAccentLight));
     float x0 = p.x;
     // the hour: typed ("18:24", "1824", "18.24"), Up and Down 5 minutes; a time that can't be read puts the old one back
     ImGui::SetCursorScreenPos(ImVec2(x0, p.y));
@@ -4587,16 +4592,14 @@ void PointRow(HourCtx& x, StyleSetting::State& st, bool& put, const DayTable& t,
     x0 += fieldW + gap;
     // the colour: the shared colour field's popover (hue, strength and brightness; R, G and B under Exact)
     {
-        float rgb[3], def[3];
+        float rgb[3], def[4] = {};
         std::copy(k.rgba, k.rgba + 3, rgb);
-        ValueAt(x.saved, x.style, x.shown, x.slot[0], k.t, def);
+        if (t.skeys.size() >= 2) EvalKeys(t.skeys.data(), t.skeys.data() + t.skeys.size(), k.t, def);
         ApexUi::ColorFieldSpec spec;
         spec.kind = ApexUi::ColorKind::Surface;
         spec.def = def;
         spec.style = def;
-        float m = std::max({1.0f, def[0], def[1], def[2]});
-        for (const Key& q : t.pts) m = std::max(m, HourScale(q.rgba));
-        spec.maxValue = std::min(16.0f, std::max(2.0f, 2.0f * m));
+        spec.maxValue = t.maxValue;
         for (float& v : rgb) v = std::clamp(v, 0.0f, spec.maxValue);
         ImGui::SetCursorScreenPos(ImVec2(x0, p.y));
         if (selected && std::exchange(g_sv.openColour, false)) ApexUi::OpenNextColorBar();
@@ -4628,7 +4631,7 @@ void PointRow(HourCtx& x, StyleSetting::State& st, bool& put, const DayTable& t,
     }
     ImGui::SetCursorScreenPos(ImVec2(p.x + rowW - bw, p.y));
     ImGui::BeginDisabled(t.pts.size() <= 2);
-    if (ApexUi::IconButton("##Remove", IconId::X, t.pts.size() <= 2 ? "A curve needs two points" : "Remove this point", false, rowH / u)) {
+    if (ApexUi::IconButton("##Remove", IconId::X, t.pts.size() <= 2 ? "A curve needs two hours" : "Remove this point", false, rowH / u)) {
         const float next = NeighbourOf(t.pts, x.rise, x.set, k.t);
         if (RemoveHour(st.edits, x, x.Slots(), k.t)) {
             if (selected || g_sv.picked < 0.0f) g_sv.picked = next;
@@ -4664,7 +4667,17 @@ void PointList(HourCtx& x, StyleSetting::State& st, bool& put) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, ApexUi::kSpace2 * u));
     if (shown > 0 && ImGui::BeginChild("##Points", ImVec2(lead + W + ApexUi::kSpace1 * u + bar, listH), ImGuiChildFlags_AlwaysUseWindowPadding,
                                        scrolls ? 0 : ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
-        for (size_t k = 0; k < rows.size(); k++) PointRow(x, st, put, t, rows[k], k, W, rowH);
+        // only the rows in sight are drawn (the picked one always: its colour popover may be open)
+        int sel = -1;
+        for (size_t k = 0; k < rows.size(); k++)
+            if (std::fabs(t.pts[rows[k].i].t - g_sv.picked) < 1e-3f) sel = static_cast<int>(k);
+        if (sel >= 0 && std::exchange(g_sv.scrollList, false) && scrolls)
+            ImGui::SetScrollY(std::clamp(static_cast<float>(sel) * step - 0.5f * (listH - rowH), 0.0f, ImGui::GetScrollMaxY()));
+        ImGuiListClipper clip;
+        clip.Begin(static_cast<int>(rows.size()), step);
+        if (sel >= 0) clip.IncludeItemByIndex(sel);
+        while (clip.Step())
+            for (int k = clip.DisplayStart; k < clip.DisplayEnd; k++) PointRow(x, st, put, t, rows[static_cast<size_t>(k)], static_cast<size_t>(k), W, rowH);
     }
     if (shown > 0) ImGui::EndChild();
     ImGui::PopStyleVar(2);
@@ -4697,7 +4710,7 @@ void Footer(HourCtx& x, StyleSetting::State& st, bool& put) {
             ApexUi::ReportChange(I18n::Trf("Hour added at {} \xC2\xB7 {}", ClockText(ClockOf(c, x.rise, x.set)), I18n::Tr(kHourWeather[g_sv.weather])).c_str());
         }
     }
-    ApexUi::Tooltip("Adds a point in the widest gap of the hours shown, keeping the curve's look (or double-click the graph)");
+    ApexUi::Tooltip("Adds a point keeping the curve's look (or double-click the graph)");
     bool changed = false;
     for (int w : x.edit) changed = changed || PartChanged(st.edits, x.saved, *x.part, w);
     const double now = ImGui::GetTime();
@@ -4885,7 +4898,7 @@ void SkyLight::DrawHoursPage() {
     if (!g_self) return;
     ImGui::PushID("SkyHours");
     if (ApexUi::FilterActive()) { // the page is a picture: the search finds its title
-        if (ApexUi::BeginControlRow("Hour & weather studio", "Change any color at any hour, in any weather", 0.0f)) ApexUi::EndControlRow();
+        if (ApexUi::BeginControlRow("Hour & weather studio", "Change any color at any hour", 0.0f)) ApexUi::EndControlRow();
         ImGui::PopID();
         return;
     }
