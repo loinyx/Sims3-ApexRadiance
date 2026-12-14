@@ -1275,6 +1275,14 @@ void SkyHubContent() {
             const std::string changed = SkyLight::PageChanges(part.page);
             const std::string weather = part.page == SkyPage::Weather ? SkyLight::WeatherSummary() : std::string();
             if (ApexUi::NavRow(part.name, part.icon, part.name, part.line ? part.line : weather.c_str(), changed.c_str())) g_skyPage = SkyAt(part.page);
+            if (part.page != SkyPage::Overall) continue;
+            // Shadows second: its own feature, so never greyed with Atmosphere off
+            if (off) ImGui::PopStyleVar();
+            const SkyPart& shadows = *FindSkyPart(SkyAt(SkyPage::Shadows));
+            const std::string shadowsChanged = ShadowsChanges();
+            if (ApexUi::NavRow(shadows.name, shadows.icon, shadows.name, shadows.line, shadowsChanged.c_str(), true, nullptr, "Changed from its default"))
+                g_skyPage = SkyAt(SkyPage::Shadows);
+            if (off) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * ImGui::GetStyle().DisabledAlpha);
         }
         if (off) ImGui::PopStyleVar();
     }
@@ -1290,10 +1298,6 @@ void SkyHubContent() {
         if (ApexUi::NavRow(hoursName, hours.icon, hoursName, n > 0 ? studioLine.c_str() : hours.line, n > 0 ? "*" : nullptr, true, nullptr, "Changed from the style", false))
             SkyLight::OpenStudio(SkyLight::Page::Hub, 7);
         if (off) ImGui::PopStyleVar();
-        const SkyPart& shadows = *FindSkyPart(SkyAt(SkyPage::Shadows));
-        const std::string shadowsChanged = ShadowsChanges();
-        if (ApexUi::NavRow(shadows.name, shadows.icon, shadows.name, "The same in every style", shadowsChanged.c_str(), true, nullptr, "Changed from its default"))
-            g_skyPage = SkyAt(SkyPage::Shadows);
         if (const std::string colorChanged = ColorChanges(); !colorChanged.empty() &&
             ApexUi::NavRow("Color", IconId::Palette, "Color", "How the game's picture looks", colorChanged.c_str(), true, nullptr, "Changed from its default"))
             Go(PageColor);
