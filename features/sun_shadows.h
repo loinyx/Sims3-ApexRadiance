@@ -42,12 +42,12 @@ struct Settings {
     float softness = 0.0f; // 0 = the game's edge, 1 = a disc of 8 texels (of a 2048 map) around each fetch
     float darkness = 1.0f; // 1 = the game's shadow, 0 = none
     float nightDarkness = 1.0f; // the same at night (the sky's smooth night blends the two)
-    bool hairShadows = false;   // Sim hair casts shadows (alpha-tested caster, else solid)
-    bool followMoon = false;    // night shadows point away from the drawn moon (else the game's mirrored sun)
+    bool hairShadows = true;   // Sim hair casts shadows (alpha-tested caster, else solid)
+    bool followMoon = true;    // night shadows point away from the drawn moon (else the game's mirrored sun)
     bool mapViewTrees = false;
-    bool treeCasters = false;   // trees the sun shadow pass holds only at low detail, and the camera's, are added to it (plants under them get their shadow)
-    bool bushCasters = false;   // shrub models (SpeedTree type 2) cast into the sun and moon map, as trees do (0x00710C01)
-    bool treeReceive = false;   // large trees and trunks receive the sun and moon shadow (FoliageVertexLamps::PatchTreeShadowVs/Ps)
+    bool treeCasters = true;   // trees the sun shadow pass holds only at low detail, and the camera's, are added to it (plants under them get their shadow)
+    bool bushCasters = true;   // shrub models (SpeedTree type 2) cast into the sun and moon map, as trees do (0x00710C01)
+    bool treeReceive = true;   // large trees and trunks receive the sun and moon shadow (FoliageVertexLamps::PatchTreeShadowVs/Ps)
 };
 
 // After GameAddr::Resolve (game code readable). False with the reason when the shadow code was not found.

@@ -2160,12 +2160,12 @@ class SunShadowsPatch : public ApexPatch {
         RegisterFloatSetting(&darkness_, "darkness", SettingWidget::Slider, 1.0f, 0.0f, 1.0f, "How dark shadows are; 1 = the game's");
         RegisterFloatSetting(&nightDarkness_, "nightDarkness", SettingWidget::Slider, 1.0f, 0.0f, 1.0f, "How dark moonlit shadows are; 1 = the game's");
         RegisterFloatSetting(&shadowLength_, "shadowLength", SettingWidget::Slider, 1.0f, 1.0f, 3.0f, "How long sun shadows are; 1 = the game's");
-        RegisterBoolSetting(&followMoon_, "followMoon", false, "Night shadows point away from the moon in the sky");
-        RegisterBoolSetting(&hairShadows_, "hairShadows", false, "Sims' hair casts sun and moon shadows");
+        RegisterBoolSetting(&followMoon_, "followMoon", true, "Night shadows point away from the moon in the sky");
+        RegisterBoolSetting(&hairShadows_, "hairShadows", true, "Sims' hair casts sun and moon shadows");
         RegisterBoolSetting(&mapViewTrees_, "mapViewTrees", true, "Trees cast shadows in map view");
-        RegisterBoolSetting(&treeCasters_, "treeCasters", false, "Trees cast their shadows onto bushes and plants");
-        RegisterBoolSetting(&bushCasters_, "bushCasters", false, "Bushes cast shadows in sunlight and moonlight, like trees");
-        RegisterBoolSetting(&treeReceive_, "treeReceive", false, "Trees and trunks receive sun and moon shadows");
+        RegisterBoolSetting(&treeCasters_, "treeCasters", true, "Trees cast their shadows onto bushes and plants");
+        RegisterBoolSetting(&bushCasters_, "bushCasters", true, "Bushes cast shadows in sunlight and moonlight, like trees");
+        RegisterBoolSetting(&treeReceive_, "treeReceive", true, "Trees and trunks receive sun and moon shadows");
     }
 
     bool Install() override {
@@ -2257,20 +2257,20 @@ class SunShadowsPatch : public ApexPatch {
             ApexUi::SetNextRowInfo("Moon shadow strength, 0 to 100%, at night; the shaded side: Night › Shaded side at night", "nightDarkness");
             changed |= ApexUi::SliderPercent("Moon shadow darkness", &nightDarkness_, 0.0f, 1.0f, "How dark moon shadows are at night", 1.0f);
             changed |= partSwitch(Part::FollowMoon, "Follow the moon", &followMoon_, "Night shadows point away from the moon in the sky",
-                                  "Direction of moon shadows: from the moon you see instead of the game's mirrored sun", "followMoon", false);
+                                  "Direction of moon shadows: from the moon you see instead of the game's mirrored sun", "followMoon", true);
             // Moonlight is Night Lights' setting (Atmosphere > Night)
             if (NightLighting::NoMoonlight() && SunShadows::g_moonLink &&
                 ApexUi::NoteAction(ApexUi::IconId::Moon, "Moonlight is off: night shadows show only at dusk and dawn", "Open##Moonlight", ApexUi::IconId::ArrowRight))
                 SunShadows::g_moonLink();
         } else {
             changed |= partSwitch(Part::TreeReceive, "Shadows on trees", &treeReceive_, "Large trees and trunks receive sun and moon shadows",
-                                  "Large trees and trunks get the sun and moon shadow; the game always draws them lit", "treeReceive", false);
+                                  "Large trees and trunks get the sun and moon shadow; the game always draws them lit", "treeReceive", true);
             changed |= partSwitch(Part::TreeCasters, "Tree shadows on plants", &treeCasters_, "Trees cast their shadows onto bushes and plants",
-                                  "Adds the trees the game leaves out of the shadow, so plants under them get shade", "treeCasters", false);
+                                  "Adds the trees the game leaves out of the shadow, so plants under them get shade", "treeCasters", true);
             changed |= partSwitch(Part::BushCasters, "Bush shadows", &bushCasters_, "Bushes cast shadows in sunlight and moonlight, like trees",
-                                  "Adds bushes to the sun and moon shadow, drawn with the trees' own shapes", "bushCasters", false);
+                                  "Adds bushes to the sun and moon shadow, drawn with the trees' own shapes", "bushCasters", true);
             changed |= partSwitch(Part::Hair, "Hair shadows", &hairShadows_, "Sims' hair casts a shadow that follows its strands",
-                                  "Hair casts sun and moon shadows cut out by its strands; Sims already loaded change at once", "hairShadows", false);
+                                  "Hair casts sun and moon shadows cut out by its strands; Sims already loaded change at once", "hairShadows", true);
             if (partSwitch(Part::MapView, "Tree shadows in map view", &mapViewTrees_, "Trees keep their shadows when you zoom out to the map",
                            "Every tree casts its shadow in the map view", "mapViewTrees", true)) {
                 SunShadows::g_mapPending = 1;
@@ -2319,12 +2319,12 @@ class SunShadowsPatch : public ApexPatch {
     float softness_ = 0.5f;
     float darkness_ = 1.0f;
     float nightDarkness_ = 1.0f;
-    bool followMoon_ = false;
-    bool hairShadows_ = false;
+    bool followMoon_ = true;
+    bool hairShadows_ = true;
     bool mapViewTrees_ = true;
-    bool treeCasters_ = false;
-    bool bushCasters_ = false;
-    bool treeReceive_ = false;
+    bool treeCasters_ = true;
+    bool bushCasters_ = true;
+    bool treeReceive_ = true;
 };
 
 } // namespace
@@ -2344,7 +2344,7 @@ APEX_REGISTER_FEATURE(SunShadowsPatch,
                                       "Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",
                        .category = "Graphics",
                        .experimental = false,
-                       .enabledByDefault = false,
+                       .enabledByDefault = true,
                        .supportedVersions = VERSION_ALL,
                        .technicalDetails = {"Reach: the far end of the shadow camera's distance law (0x0115B8C4 = 0.8) is scaled by the reach and the near end "
                                             "(0x0115B8C0 = 2) by a quarter of that gain, for the sun's fit only: the law's two reads return the scaled pair on the "

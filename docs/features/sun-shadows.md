@@ -235,7 +235,7 @@ missing, the feature stays off and says why.
   Night Lights.
 - **Map view.** For the default MapViewShadowMode 1, the map view's caster mask (`0x009638B0`) leaves out one group:
   0x7BFFF000 instead of 0x7FFFF000. Apex writes the full mask. The change shows the next time the map view opens.
-- **Tree shadows on plants** (off by default). The sun shadow pass (`0x006EC0C0`) draws trees through the SpeedTree
+- **Tree shadows on plants** (on by default). The sun shadow pass (`0x006EC0C0`) draws trees through the SpeedTree
   renderer's own list: the getter `0x00712BD0`, then the renderer's vtable+8 (`0x007135B0`) on the pass's drawlist
   +0x120 (the bit-0x10 bucket; 8-byte entries pointing at a gather record {drawable, sub-item}). A tree draws its shadow
   geometry for sub-item 0 only, and the game leaves shrub and cover models out (`+0x537`, set from the model's type:
@@ -253,7 +253,7 @@ missing, the feature stays off and says why.
   switch is turned on logs how many full-detail trees the game's list held and how many Apex added from each source;
   development builds repeat it every 30 s with the range of trees added. `tools/tree_casters_test` checks the
   selection offline. Off, the pass gets the game's renderer and draws exactly the game's list.
-- **Bush shadows** (off by default). In the SpeedTree draw's slot 6 the game skips shrub and cover models in the shadow
+- **Bush shadows** (on by default). In the SpeedTree draw's slot 6 the game skips shrub and cover models in the shadow
   pass only (ctx flag 8, `0x00710BFD`): `cmp [esi+0x537], dl` / `jne 0x00711F8B` at `0x00710C01`; `+0x537` is set from the
   model's type (`[[drawable+0x4B0]+0x17C]` 2 or 3, `0x007121FC`). Those models also never build the baked projected
   shadow (`0x0070E5F5`), so an `s5` bush shadow cannot double one on the terrain. At start Apex writes only that jne's
@@ -270,7 +270,7 @@ missing, the feature stays off and says why.
   cast; camera-list shrubs are not added. Stop and Turn off Apex write the game's target back. Half a minute into each
   world the log counts the shrub casts drawn and cover casts skipped, the shrubs and cover in the sun list and the
   camera's, and the first model addresses of each type.
-- **Shadows on trees** (off by default). The game's large-tree shaders (the `tree` set with TREETYPE 0: trunk, frond,
+- **Shadows on trees** (on by default). The game's large-tree shaders (the `tree` set with TREETYPE 0: trunk, frond,
   leafcard and leafmesh) never read the shadow map: none of their pixel shaders samples `s5` in any shadow-map variant
   (only the snow layer does), and their vertex shaders write no shadow position. Shrubs, cover and bushes already read it
   and keep the game's shaders. Apex draws each large-tree draw with two copies:
@@ -302,19 +302,19 @@ missing, the feature stays off and says why.
 
 | Menu label | TOML key | Type | Default | Values | Effect |
 |---|---|---|---|---|---|
-| Sun Shadows (card switch) | `enabled` | bool | off | | Turns the feature on |
+| Sun Shadows (card switch) | `enabled` | bool | on | | Turns the feature on |
 | Reach | `reach` | enum | `far` | `game`, `far`, `veryFar` | Distance from the camera at which shadows still show (×1, ×2, ×3) |
 | Shadow length | `shadowLength` | float | 100% | 100 to 300% | Sun shadows on flat ground are this many times the game's: the day light is held lower, as from a lower sun (never under the 12° twilight floor where it is whole). The moon is untouched; nothing changes at 100% |
 | Detail | `mapSize` | enum | `game` | `game`, `2048`, `4096`, `8192`, `16384` | Shadow map size. The game's own default is 2048. 8192 uses 256 MB of video memory, 16384 about 1 GB (8192 where the card does not take it) |
 | Softness | `softness` | float | 50% | 0 to 100% | Edge width: 0% is the game's edge, 100% is 0.2 m on the ground (at most 10 texels of the map). Live, also when Sun Shadows is turned on after the game made its shaders |
 | Shadow darkness | `darkness` | float | 100% | 0 to 100% | How dark shadows are; 100% is the game's. Like Softness it works through the rewrite, live |
 | Moon shadow darkness | `nightDarkness` | float | 100% | 0 to 100% | How dark moonlit shadows are; 100% is the game's. Needs moonlight: with Night Lighting's `luar` at 0 (its default) it shows only at dusk and dawn |
-| Hair shadows | `hairShadows` | bool | off | | Sims' hair casts sun and moon shadows |
-| Follow the moon | `followMoon` | bool | off | | Shadows at night point away from the moon in the sky (needs moonlight, as Moon shadow darkness) |
+| Hair shadows | `hairShadows` | bool | on | | Sims' hair casts sun and moon shadows |
+| Follow the moon | `followMoon` | bool | on | | Shadows at night point away from the moon in the sky (needs moonlight, as Moon shadow darkness) |
 | Tree shadows in map view | `mapViewTrees` | bool | on | | Trees cast shadows in map view |
-| Tree shadows on plants | `treeCasters` | bool | off | | Trees cast their shadows onto bushes and plants (trees the sun shadow pass holds only at low detail, and the camera's, are added to it) |
-| Bush shadows | `bushCasters` | bool | off | | Bushes cast shadows in sunlight and moonlight, like trees (shrub models, SpeedTree type 2) |
-| Shadows on trees | `treeReceive` | bool | off | | Trees and trunks receive sun and moon shadows (large trees; with Tree shadows on plants they also shade each other) |
+| Tree shadows on plants | `treeCasters` | bool | on | | Trees cast their shadows onto bushes and plants (trees the sun shadow pass holds only at low detail, and the camera's, are added to it) |
+| Bush shadows | `bushCasters` | bool | on | | Bushes cast shadows in sunlight and moonlight, like trees (shrub models, SpeedTree type 2) |
+| Shadows on trees | `treeReceive` | bool | on | | Trees and trunks receive sun and moon shadows (large trees; with Tree shadows on plants they also shade each other) |
 
 The developer build shows the found parts, the shadow map's current size and the soft-edge counters (shaders
 rewritten, left as the game's, baked shadows darkened, lifted by lamps, specular shadowed, walls widened, own depth
