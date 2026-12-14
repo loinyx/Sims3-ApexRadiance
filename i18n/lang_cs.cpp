@@ -245,6 +245,7 @@ const I18n::Pair kPairs[] = {
     {"Shadows: sun glints stay dark in shade", "Stíny: sluneční odlesky zůstávají ve stínu tmavé"},
     {"Nights: moon shadows never darken lamps", "Noci: stíny od měsíce nikdy neztmaví lampy"},
     {"What's new: simpler, with a version picker", "Novinky: jednodušší, s výběrem verze"},
+    {"Apex Launcher goes back from a beta when you choose Stable and apply", "Apex Launcher se vrátí z beta verze, když zvolíte Stabilní a použijete změny"},
     {"Shadows: no flicker as day turns to night", "Stíny: žádné blikání při přechodu dne v noc"},
     {"Build mode: no night sky at midday", "Režim stavby: žádná noční obloha v poledne"},
     {"Game: no crash while finding a free spot", "Hra: žádný pád při hledání volného místa"},

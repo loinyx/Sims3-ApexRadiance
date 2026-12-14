@@ -244,6 +244,7 @@ const I18n::Pair kPairs[] = {
     {"Shadows: sun glints stay dark in shade", "Árnyékok: a napfény csillogása árnyékban sötét marad"},
     {"Nights: moon shadows never darken lamps", "Éjszakák: a holdárnyékok sosem sötétítik el a lámpákat"},
     {"What's new: simpler, with a version picker", "Újdonságok: egyszerűbb, verzióválasztóval"},
+    {"Apex Launcher goes back from a beta when you choose Stable and apply", "Az Apex Launcher visszatér a bétáról, ha a Stabil csatornát választod és alkalmazod"},
     {"Shadows: no flicker as day turns to night", "Árnyékok: nincs villódzás, amikor a nappal éjszakába fordul"},
     {"Build mode: no night sky at midday", "Építés mód: nincs éjszakai égbolt délben"},
     {"Game: no crash while finding a free spot", "Játék: nincs összeomlás szabad hely keresésekor"},

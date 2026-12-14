@@ -8,7 +8,7 @@
 #define APEX_VERSION_NUMBER APEX_STRINGIZE(APEX_VERSION_MAJOR) "." APEX_STRINGIZE(APEX_VERSION_MINOR) "." APEX_STRINGIZE(APEX_VERSION_PATCH)
 // A stable release is the bare number. APEX_BETA_BUILD N > 0 makes the beta channel's build N of this version (released as
 // the prerelease vX.Y.Z-beta.N; Apex Launcher reads the version from the ASI's ProductVersion); 0 for a stable release
-#define APEX_BETA_BUILD 1
+#define APEX_BETA_BUILD 2
 #define APEX_DEVELOPMENT_BUILD 15
 #define APEX_PUBLIC_TEST_BUILD 11
 #define APEX_PUBLIC_TEST_SLUG "ram-gameplay"
