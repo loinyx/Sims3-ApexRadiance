@@ -183,6 +183,8 @@ const I18n::Pair kPairs[] = {
     {"Shaders is out of beta", "Τα Shaders δεν είναι πια σε beta"},
     {"Apex Launcher: Sims 3 Modernization updates bring new settings and keep yours", "Apex Launcher: οι ενημερώσεις του Sims 3 Modernization φέρνουν νέες ρυθμίσεις και κρατούν τις δικές σας"},
     {"Apex Launcher 2.5.20: a Sims 3 Modernization update adds its new settings and keeps the ones you changed", "Apex Launcher 2.5.20: μια ενημέρωση του Sims 3 Modernization προσθέτει τις νέες ρυθμίσεις της και κρατά όσες αλλάξατε"},
+    {"Apex Launcher: try new versions early with the beta channel", "Apex Launcher: δοκίμασε νέες εκδόσεις νωρίτερα με το δοκιμαστικό κανάλι"},
+    {"Apex Launcher 2.6.0: Beta versions of Apex Radiance in Settings bring new versions early", "Apex Launcher 2.6.0: Οι δοκιμαστικές εκδόσεις του Apex Radiance στις Ρυθμίσεις φέρνουν νέες εκδόσεις νωρίτερα"},
     {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher: οι συγκρούσεις με μια συγχώνευση ονομάζουν τα mods μέσα της"},
     {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19: μια σύγκρουση με συγχωνευμένο πακέτο ονομάζει τα mods μέσα του που αφορά"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: ένα mod που υπάρχει ήδη μέσα σε άλλο δείχνεται ως αυτό που πρέπει να απενεργοποιηθεί"},

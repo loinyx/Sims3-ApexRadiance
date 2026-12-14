@@ -183,6 +183,8 @@ const I18n::Pair kPairs[] = {
     {"Shaders is out of beta", "เชดเดอร์ออกจากเบต้าแล้ว"},
     {"Apex Launcher: Sims 3 Modernization updates bring new settings and keep yours", "Apex Launcher: การอัปเดต Sims 3 Modernization เพิ่มการตั้งค่าใหม่และเก็บการตั้งค่าของคุณไว้"},
     {"Apex Launcher 2.5.20: a Sims 3 Modernization update adds its new settings and keeps the ones you changed", "Apex Launcher 2.5.20: การอัปเดต Sims 3 Modernization เพิ่มการตั้งค่าใหม่ และเก็บการตั้งค่าที่คุณเปลี่ยนไว้"},
+    {"Apex Launcher: try new versions early with the beta channel", "Apex Launcher: ลองเวอร์ชันใหม่ก่อนใครด้วยช่องทางเบต้า"},
+    {"Apex Launcher 2.6.0: Beta versions of Apex Radiance in Settings bring new versions early", "Apex Launcher 2.6.0: Apex Radiance เวอร์ชันเบต้าในการตั้งค่า ให้คุณได้เวอร์ชันใหม่ก่อนใคร"},
     {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher: ความขัดแย้งกับไฟล์รวมจะบอกชื่อม็อดข้างใน"},
     {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19: ความขัดแย้งกับแพ็กเกจรวมจะบอกชื่อม็อดข้างในที่เกี่ยวข้อง"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: ม็อดที่อยู่ในม็อดอื่นแล้วถูกระบุว่าเป็นตัวที่ควรปิด"},
