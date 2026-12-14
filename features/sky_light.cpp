@@ -1644,6 +1644,9 @@ char g_renameBuf[256] = {}; // (a long UTF-8 name whole: the cut would rename on
 bool g_renameFocus = false;
 const char* g_renameError = nullptr; // shown under the rename field (the open list covers the card's line)
 bool g_wantNew = false;              // New style was clicked in the list (the modal opens outside the list)
+std::string g_newFrom;               // New style opened by Save a copy…: its name is "<this style> copy"
+std::string g_renameNext;            // the Style ⋯'s Rename: the list opens with this style's rename field
+int g_styleMenuView = 0;             // ShowStyleMenu: the snapshot's views of the Style ⋯ (1) and a list item's ⋯ (2)
 // The card's one message (translated): a result ("Saved to <Style>"), a problem the player can fix (amber) or a failure
 // (red), with at most one action
 enum class LineKind { Info, Fixable, Failure };
@@ -1669,6 +1672,26 @@ std::string DeletedText(const std::string& name) {
     g_deletedNames.push_back(name);
     const auto& n = g_deletedNames;
     return n.size() == 1 ? I18n::Trf("{} deleted", n[0]) : n.size() == 2 ? I18n::Trf("{} and {} deleted", n[0], n[1]) : I18n::Trf("{} styles deleted", n.size());
+}
+
+// A style of the player's leaves the list at once and reaches the Recycle Bin when its toast is gone (Undo brings it back
+// before that); the style in use goes to the game's sky
+void DeleteStyle(const StyleSetting::State& cur, const std::string& id, const std::string& name) {
+    g_renaming.clear();
+    StyleSetting::State s = cur;
+    s.deleting.push_back(id);
+    if (s.style == id) s.style = kGameStyle, s.edits = {};
+    SetState(std::move(s));
+    g_deleteFrame = ImGui::GetFrameCount();
+    ApexUi::ReportChange(DeletedText(name).c_str(), kDeleteGroup);
+}
+
+// A free "<name> copy" (then numbered) in the Sky styles folder
+std::string CopyNameOf(const std::string& name) {
+    return FreeCopyName(I18n::Trf("{} copy", name), [](const std::string& n) {
+        const std::string f = Files::FileNameFor(n);
+        return f.empty() || Files::Exists(f);
+    });
 }
 
 // A free name for a new style in the folder: base, then "base 2", "base 3"... (numbered: "base 1" first)
@@ -1734,6 +1757,29 @@ bool SaveStyle(const StyleSetting::State& cur) {
     SetLine(partial ? I18n::Trf("Saved as {}: the original keeps parts this version can't read", StyleName("file:" + stored))
                     : I18n::Trf("Saved to {}", StyleName("file:" + stored)));
     return true;
+}
+
+// Duplicate: a file style's file copied as it is (what this build cannot read in it stays), a built-in's data written as a
+// new file of the player's; to "<name> copy" (then numbered). The copy is not chosen; the card's line names it
+void DuplicateStyle(const std::string& style) {
+    const std::string name = CopyNameOf(StyleName(style));
+    std::string newId, why;
+    bool ok = false;
+    if (IsFileStyle(style)) ok = Files::Copy(style, name, newId);
+    else if (StyleFile data; Files::Snapshot(style, data)) {
+        data.name = name;
+        data.origin = "mine";
+        std::string stored;
+        ok = Files::Store(Files::FileNameFor(name), data, stored, &why);
+        newId = "file:" + stored;
+    }
+    if (!ok) {
+        LOG_ERROR("[SkyLight] duplicating " + style + " failed: " + why);
+        return SetLine(I18n::Trf("Could not save {}", name), LineKind::Failure, LineFix::OpenFolder);
+    }
+    LOG_INFO("[SkyLight] duplicated " + style + " as " + newId);
+    g_filesDirty = true;
+    SetLine(I18n::Trf("{} created", StyleName(newId)));
 }
 
 // Export... of a style: a file as it is on disk; a built-in (or a file with unsaved changes, from the card) as its text
@@ -2081,7 +2127,7 @@ void NewStyleModal(const StyleSetting::State& cur) {
     static char name[256] = {};
     static int from = 0;
     if (g_wantNew) {
-        const std::string base = FreeStyleName(I18n::Tr("My style"), true);
+        const std::string base = g_newFrom.empty() ? FreeStyleName(I18n::Tr("My style"), true) : CopyNameOf(std::exchange(g_newFrom, {}));
         std::snprintf(name, sizeof(name), "%s", base.c_str());
         from = cur.style != kGameStyle || Edited(cur) ? 0 : 1;
         g_wantNew = false;
@@ -2421,7 +2467,7 @@ void StyleRow(const StyleSetting::State& cur, const StyleFacts& x, bool off) {
     const bool open = ApexUi::BeginPickerField("##StylePick", ShownStyle(cur.style), pickW, gone ? IconId::TriangleAlert : IconId::None);
     if (open) {
         if (!wasOpen) ListFiles(), ModsScan::Start(60000); // (on open: the folder may have changed)
-        if (!wasOpen) query[0] = 0, g_renaming.clear(), g_renameError = nullptr;
+        if (!wasOpen) query[0] = 0, g_renaming = std::exchange(g_renameNext, {}), g_renameError = nullptr; // (the Style ⋯'s Rename)
         ApexUi::SearchField("##StyleSearch", "Search styles", query, sizeof(query));
         int shown = 0, groups = 0;
         const auto group = [&](const char* label, bool& header) {
@@ -2445,9 +2491,9 @@ void StyleRow(const StyleSetting::State& cur, const StyleFacts& x, bool off) {
             if (selected && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
             if (ApexUi::PickerRow(kLooks[i].id, name, I18n::Tr(kBuiltinLine[i]), selected) == 0) pick(id);
         }
-        static const char* const kMenu[] = {"Rename", "Export\xE2\x80\xA6", "Delete"};
-        static const IconId kMenuIcons[] = {IconId::Pencil, IconId::ExternalLink, IconId::Trash2};
-        const bool menuOn[] = {true, !Files::ExportBusy(), true};
+        static const char* const kMenu[] = {"Rename", "Duplicate", "Export\xE2\x80\xA6", "Delete"};
+        static const IconId kMenuIcons[] = {IconId::Pencil, IconId::Copy, IconId::ExternalLink, IconId::Trash2};
+        const bool menuOn[] = {true, true, !Files::ExportBusy(), true};
         for (const bool mods : {false, true}) { // My styles, then From mods
             bool header = false;
             for (const Files::Item& item : g_files) {
@@ -2461,7 +2507,7 @@ void StyleRow(const StyleSetting::State& cur, const StyleFacts& x, bool off) {
                 }
                 const bool selected = item.id == cur.style;
                 if (selected && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
-                switch (ApexUi::PickerRow(item.id.c_str(), item.name, mods ? item.sourceFile : std::string(), selected, kMenu, kMenuIcons, 3, menuOn)) {
+                switch (ApexUi::PickerRow(item.id.c_str(), item.name, mods ? item.sourceFile : std::string(), selected, kMenu, kMenuIcons, 4, menuOn)) {
                 case 0: pick(item.id); break;
                 case 1:
                     std::snprintf(g_renameBuf, sizeof(g_renameBuf), "%s", item.name.c_str());
@@ -2469,18 +2515,9 @@ void StyleRow(const StyleSetting::State& cur, const StyleFacts& x, bool off) {
                     g_renameFocus = true;
                     g_renameError = nullptr;
                     break;
-                case 2: ExportStyle(item.id, nullptr); break;
-                case 3: {
-                    // gone from the list now, in the Recycle Bin when the toast is (Undo brings it back before that)
-                    g_renaming.clear();
-                    StyleSetting::State s = cur;
-                    s.deleting.push_back(item.id);
-                    if (s.style == item.id) s.style = kGameStyle, s.edits = {}; // the style in use goes: the game's sky
-                    SetState(std::move(s));
-                    g_deleteFrame = ImGui::GetFrameCount();
-                    ApexUi::ReportChange(DeletedText(item.name).c_str(), kDeleteGroup);
-                    break;
-                }
+                case 2: DuplicateStyle(item.id); break;
+                case 3: ExportStyle(item.id, nullptr); break;
+                case 4: DeleteStyle(cur, item.id, item.name); break;
                 default: break;
                 }
             }
@@ -2641,27 +2678,63 @@ bool SkyLight::DrawPageState(Page page) {
 // Released on the eye's mouse-up; the 2 s only ends a hold whose page stopped drawing (menu closed while held)
 void SkyLight::HoldGameSky(bool held) { g_holdUntil = held ? GetTickCount64() + 2000 : 0; }
 
-// The Style card header's ⋯
+// The Style card's ⋯: keep (Save as my style, or Save a copy… for a style that saves in place), Duplicate, Rename and
+// Delete (a style of the player's: a second click deletes); Import…, Export… and the folder; Put back all changes while
+// there are some. Every item stays in its place, greyed where it does not apply
 void SkyLight::DrawStyleActions(bool openNow) {
     if (!g_self) return;
     const StyleSetting::State cur = g_self->Style()->Get();
-    const bool edited = Edited(cur);
+    const StyleFacts x = Facts(cur);
+    const bool file = IsFileStyle(cur.style) && !x.missing, there = x.known && !x.missing;
+    static std::string armed; // Delete clicked once: the style it asks about
     ImGui::PushID("SkyStyle");
+    if (g_styleMenuView == 1) openNow = true, g_styleMenuView = 0;
+    if (openNow) ApexUi::OpenActionMenu("StyleActions"); // (hanging from the ⋯ just drawn)
+    if (!ApexUi::BeginActionMenu("StyleActions", I18n::Tr("Style"))) {
+        armed.clear();
+        ImGui::PopID();
+        return;
+    }
     {
-        if (openNow) ImGui::OpenPopup("StyleActions");
-        if (ApexUi::BeginActionMenu("StyleActions", I18n::Tr("Style"))) {
-            {
-                const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-                if (ApexUi::ActionMenuItem("Export\xE2\x80\xA6", IconId::ExternalLink, (cur.style != kGameStyle || edited) && !Files::ExportBusy())) {
-                    ExportStyle(cur.style, &cur.edits);
-                    ImGui::CloseCurrentPopup();
-                }
-                if (ApexUi::ActionMenuItem("Open the Sky styles folder", IconId::FolderOpen)) Files::ShowFolder(), ImGui::CloseCurrentPopup();
-            }
-            ApexUi::EndActionMenu();
+        const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
+        const bool live = g_self->IsEnabled();
+        const auto done = [] { ImGui::CloseCurrentPopup(); };
+        if (SavesInPlace(cur.style)) {
+            if (ApexUi::ActionMenuItem("Save a copy\xE2\x80\xA6", IconId::Save, live)) g_newFrom = StyleName(cur.style), g_wantNew = true, done();
+        } else if (ApexUi::ActionMenuItem("Save as my style", IconId::Save, live && there && (cur.style != kGameStyle || x.edited)))
+            SaveStyle(cur), done();
+        if (ApexUi::ActionMenuItem("Duplicate", IconId::Copy, there && cur.style != kGameStyle)) DuplicateStyle(cur.style), done();
+        if (ApexUi::ActionMenuItem("Rename", IconId::Pencil, file)) {
+            g_renameNext = cur.style;
+            std::snprintf(g_renameBuf, sizeof(g_renameBuf), "%s", StyleName(cur.style).c_str());
+            g_renameFocus = true;
+            ApexUi::OpenNextPicker();
+            done();
+        }
+        const bool asking = file && armed == cur.style;
+        if (ApexUi::ActionMenuItem(asking ? "Click again to delete" : "Delete", IconId::Trash2, file && live)) {
+            if (!asking) armed = cur.style; // (the menu stays open for the second click)
+            else DeleteStyle(cur, cur.style, StyleName(cur.style)), armed.clear(), done();
+        }
+        ApexUi::MenuSeparator();
+        if (ApexUi::ActionMenuItem("Import a lighting mod or style file\xE2\x80\xA6", IconId::Download, live && !g_importBusy.load())) StartImport(), done();
+        if (ApexUi::ActionMenuItem("Export\xE2\x80\xA6", IconId::ExternalLink, (cur.style != kGameStyle || x.edited) && there && !Files::ExportBusy()))
+            ExportStyle(cur.style, &cur.edits), done();
+        if (ApexUi::ActionMenuItem("Open the Sky styles folder", IconId::FolderOpen)) Files::ShowFolder(), done();
+        if (x.edited) {
+            ApexUi::MenuSeparator();
+            if (ApexUi::ActionMenuItem("Put back all changes", IconId::Undo2, live)) PutBackStyle(cur, x), done();
         }
     }
+    ApexUi::EndActionMenu();
     ImGui::PopID();
+}
+
+void SkyLight::ShowStyleMenu(int view) {
+    g_styleMenuView = view == 1 ? 1 : 0;
+    g_filesDirty = true; // (the snapshot puts a style in the folder for the list's view, then takes it away)
+    if (view == 2) ApexUi::OpenNextPicker();
+    if (view == 3) ApexUi::OpenNextPickerRowMenu();
 }
 
 // The hub's Style card: the Style row (its ⋯ beside the list, where the style comes from under it), the amber row while the

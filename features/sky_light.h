@@ -40,8 +40,10 @@ void OverrideSeasons(int on);
 // message, Import a lighting mod… on the first run and the footer (Put back, Save or Save as my style) while there is
 // something to commit
 void DrawStyleCard();
-// The Style card's ⋯ menu (open: it was clicked this frame): save, rename, delete, duplicate, import, export, put back, folder
+// The Style card's ⋯ menu (open: it was clicked this frame): save, duplicate, rename, delete, import, export, folder, put back
 void DrawStyleActions(bool open);
+// The snapshot's views: the Style ⋯ open (1), the style list open (2), then its first own style's ⋯ open (3); 0 none
+void ShowStyleMenu(int view);
 // The Style card's dialogs; after the card, outside anything that greys it
 void DrawStyleDialogs();
 // A drill-in page has rows off the style as saved (its header's ⋯ Put back <page> is enabled)
