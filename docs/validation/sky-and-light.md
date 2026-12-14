@@ -46,15 +46,17 @@ On the automated test save only, with nobody playing:
    with the last change; a moved slider's grey tick sits where the style's value is.
 5. The states of every page: Atmosphere off (the off line with *Turn on*; Night's first card and Shadows stay live), the
    main menu with no world ("Load a save to see your changes; they are kept"), Sun at night, Night and Lamps by day (the
-   time-of-day lines), Seasons on and off (*Edit weather*, the Weather page, By hour and weather's weather segments), a style
+   time-of-day lines), Seasons on and off (*Edit weather*, the Weather page, the studio's weather tabs, the hub's Weather row), a style
    whose grade differs by weather (*Mixed*), 400-unit rail, a 1000-unit-wide menu, 200 % text, German, Finnish and Greek.
    **Expected:** one state line at a time, nothing cut without its full text on hover or focus, no overlap.
 6. Advanced on Sun, Sky & clouds, Fog and Night: pick a weather and a part, move each "…, as picked" row. **Expected:**
    only that weather and those hours change; the main row then shows *Mixed*; moving the main row sets them all again.
-7. By hour and weather from Sun, Sky & clouds and Water: pick each moment, drag Warmth, Brightness and Color strength, pick
-   a colour, keep, move and remove an added hour (mouse and keys), *Only this* on one curve, the page ⋯ (Copy to, Make
-   like Clear, Put back the style's <weather>). **Expected:** the sky follows at the next update; back returns to the
-   page that opened it; Undo restores each change.
+7. The Hour & weather studio from the hub and from the links on Sun, Sky & clouds, Water and Night: each part and
+   weather tab, zoom by a moment's name and the wheel, *Whole day*, pan; pick, drag (hour and brightness, Esc puts it
+   back), add (double-click, Insert, *+ Add a point*) and remove (×, Delete) points; type an hour in the list; a point's
+   colour (Exact); *Put back the style* (Yes / No); the ⋯ (both copies, Make like Clear, both put backs); Ctrl+Z / Ctrl+Y
+   and the toast's Undo. **Expected:** the sky follows at the next update; the list and the graph pick the same point;
+   back returns to the page that opened it; each gesture is one undo step.
 8. Water: Waves, Reflection blur, Ripples on the sea and a pond; the links to and from Water & Snow. **Expected:** next
    frame; lakes take WaterDepthFactor at the next load.
 9. Director's Cut lamps: turn *Use the style's lamps* off and on in a lit neighbourhood at night. **Expected:** lamps
@@ -69,7 +71,7 @@ On the automated test save only, with nobody playing:
 12. Turn off Apex, Settings > Reset all, and a preset with an Atmosphere part. **Expected:** the game's sky, water,
     pictures and lamps come back live.
 13. Keyboard: Tab and arrows through every page, Enter into a drill-in and Esc back (focus on the row it came from),
-    Delete on a changed slider, By hour and weather's keys.
+    Delete on a changed slider, the studio's graph and list keys.
 
 ## Confirmed in game
 
@@ -82,8 +84,8 @@ Everything in the feature page's [Not verified](../features/sky-and-light.md#not
 
 - The curve thunk, the live style switch and fade, and the hold eye have never run in game.
 - Lamps placed again live, the Lamp light card, and saved single-lamp edits applied.
-- The redesigned hub, drill-in pages and By hour and weather (steps 4 to 7 and 13): not seen in game, and no render of
-  them is recorded yet.
+- The redesigned hub, drill-in pages and the Hour & weather studio (steps 4 to 7 and 13): not seen in game; offline
+  renders only (`tools/atmosphere_snapshot`).
 - Import of a package other than the two shipped sources; style files applied in a world.
 - Other game editions (retail, EA app): the signature-scan addresses.
 - Frame cost of the page and of the lamps' re-solves.

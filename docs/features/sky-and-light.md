@@ -16,7 +16,7 @@ for bit where the game would have read them (see [Deliberate deviations](#delibe
 |---|---|
 | Availability | Released in 5.0.0 |
 | Default | Game (nothing is patched or written) |
-| Menu | World > Atmosphere (a "Beta" chip on the sidebar item and the hub's title): a hub with the *Style* card and two groups of part rows, each opening a drill-in page: *This style* (Overall look, Sun, Sky & clouds with Weather, Fog, Water, Night, Lamps) and *All styles* (Shadows, and Color while it is on and off its defaults); *By hour and weather* opens from Sun, Sky & clouds and Water. See [Menu](#menu); widgets and spacing in [ui.md](../ui.md) |
+| Menu | World > Atmosphere (a "Beta" chip on the sidebar item and the hub's title): a hub with the *Style* card and a parts card (Overall look, Sun, Sky & clouds, Weather with Seasons, Fog, Water, Night, Lamps) and a second card (the Hour & weather studio, Shadows, and Color while it is on and off its defaults), each row opening a drill-in page; the studio also opens from links on Sun, Sky & clouds, Water and Night. See [Menu](#menu); widgets and spacing in [ui.md](../ui.md) |
 | Configuration | `[patches.SkyLight]` `enabled`, `style`, `edits` in `ApexRadiance.toml` (Settings below) |
 | Source | [`features/sky_light.cpp`](../../features/sky_light.cpp), [`features/sky_light_data.h`](../../features/sky_light_data.h), [`features/sky_style.cpp`](../../features/sky_style.cpp) (styles, edits, `Compile`), the generated [`sky_light_look_ethereal_glow.h`](../../features/sky_light_look_ethereal_glow.h) and [`sky_light_look_directors_cut.h`](../../features/sky_light_look_directors_cut.h), the lamps [`features/sky_light_lamps.cpp`](../../features/sky_light_lamps.cpp) / [`.h`](../../features/sky_light_lamps.h) and the generated [`sky_light_lamps_directors_cut.h`](../../features/sky_light_lamps_directors_cut.h), [`tools/sky_light/`](../../tools/sky_light) |
 | Game versions | Steam 1.67.2: every site below is byte-checked, otherwise the page's header switch is disabled and the reason shows under the page title. Other builds (retail, EA app; unverified): the addresses come from the signature scan, groups `SkyLight` / `SkyTextures` / `SkyWater` / `SkyLamps` ([game-versions.md](../engine/game-versions.md#sky--light-addresses)) |
@@ -30,7 +30,7 @@ these timings has been seen in game yet ([Not verified](#not-verified)).
 |---|---|---|
 | Style, page switch, Turn off Apex | Next sky update; the lighting fades over 5 s; paused too (one forced sky pass) | The exterior probe is captured again (one capture a frame, once more at the fade end); room probes, lot ambient and light maps keep the old sky until the game makes them again |
 | Hold eye | Next sky update, 0.25 s fade both ways | The sea mesh is not rebuilt for a hold |
-| Day and night (Night brightness too), Fog's "…, as picked" row, the pages' colour rows, By hour and weather | Next sky update (a drag at most once per update); lighting rows through a 0.25 s fade | |
+| Day and night (Night brightness too), Fog's "…, as picked" row, the pages' colour rows, the Hour & weather studio | Next sky update (a drag at most once per update); lighting rows through a 0.25 s fade | |
 | *Full moon nights* off | Next sky update | On Game only once the game has parsed a `[Lighting]` section (a load or a full-moon switch); before that, from the next night's switch |
 | *Sunrise* / *Sunset* | Next sky update for the sky, the sun and shadows | Scripts keep the game's sun times (`World_GetSunriseTime`), so gameplay never depends on them |
 | *Weather chances*, *Weather changes every* | The game's next weather pick | The weather already picked stays |
@@ -68,15 +68,19 @@ Every page follows one anatomy, the Shaders page's:
   to commit: *Put back* on the left (*Back to the game's light* on Game or for a missing style), and on the right the
   primary *Save* (the player's own file) or *Save as my style* (a built-in or an import: a copy with the edits goes to
   My styles). The Save your changes and New style dialogs are drawn after the card, never greyed with it.
-- **Parts card.** `NavRow`s under two group labels. *This style* (greyed while the area is off): *Overall look*
-  "Brightness, color and glow of all light", *Sun* "Sunlight, shaded side, the sun and day hours", *Sky & clouds* "Sky color, sunsets, clouds, wind and weather" (without Seasons "Sky color, clouds and wind"), *Fog* "Fog and haze in the distance", *Water*
-  "Color and waves of the sea and lakes", *Night* "How dark it gets, moon and stars", *Lamps* "Street lamps and lamps on
-  lots". *All styles* (live while the area is off): *Shadows* "Reach, length, softness and darkness"
-  ([sun-shadows.md](sun-shadows.md)) and, only while Color is on and off its defaults, *Color* "How the game's picture
-  looks" (it opens Image > Color). A row with changes gets the changed dot and "Changed · <up to three rows>" in sentence case ("Reach, softness,
-  darkness"; German keeps its capitals).
+- **Parts card.** `NavRow`s with no group labels (greyed while the area is off): *Overall look* "Brightness, color and
+  glow of all light", *Sun* "Sunlight, shaded side, the sun and day hours", *Sky & clouds* "Sky color, clouds and wind",
+  *Weather* (Seasons only; line "<weather> most often · a new weather every <n> h", "All four equally often · …" or
+  "<weather> every time · …"), *Fog* "Fog and haze in the distance", *Water* "Color and waves of the sea and lakes",
+  *Night* "How dark it gets, moon and stars", *Lamps* "Street lamps and lamps on lots".
+- **Second card.** *Hour & weather studio* ("Hour studio" without Seasons; line "Change any color at any hour", changed
+  "<n> parts change at certain hours" / "1 part changes at certain hours" with the changed dot), then *Shadows* "The same
+  in every style" ([sun-shadows.md](sun-shadows.md); live while the area is off) and, only while Color is on and off its
+  defaults, *Color* "How the game's picture looks" (it opens Image > Color). A row with changes gets the changed dot and
+  "Changed · <up to three rows>" in sentence case ("Reach, softness, darkness"; German keeps its capitals).
 - **Drill-in pages.** `BreadcrumbHeader`: the back arrow ("Back to Atmosphere (Esc)"; Esc, Backspace and the mouse's back
-  button go up), the page name, the hold eye (not on Lamps and Shadows), **no ⋯** (only By hour and weather keeps one, below). Under it the
+  button go up), the page name, the hold eye (not on Lamps and Shadows) and the page's ⋯ (*Put back <Page>*, greyed while unchanged or off, and on
+  Sun, Sky & clouds, Water and Night *Adjust by hour in the studio*; the studio's own ⋯ is below). Under it the
   page's one sentence, then one state line, first that applies: off "Atmosphere is off, so these rows change nothing yet"
   with *Turn on* (not on Shadows; on Night above its second card), no world "Load a save to see your changes; they are kept",
   then the time of day (Sun at night "It is night in your game: these show at dawn"; Night by day "It is day in your game:
@@ -88,25 +92,23 @@ Every page follows one anatomy, the Shaders page's:
   too), once moved, has a quiet grey tick on its track at the style's value, or the default (`ApexUi::MarkDefaultsScope`; kept inside the track's round ends), so
   100% reads the same wherever its range puts it. A grade row
   whose style differs by weather or part of the day shows the value "Mixed" (muted, no dot); its info says so and that
-  moving it sets them all. While the page has changes, the header has *Put back <Page>* (pt "Desfazer <Page>"; an undo-2
-  icon button right of the eye, its tooltip the name and "Every row of this page goes back to the style as saved; Save is
-  on the Style card"; greyed while off; toast "<Page> put back as saved"). Shadows' puts Sun Shadows' rows back to their
-  defaults; By hour and weather has none (its ⋯ holds its put backs). No page has a footer. Each page keeps its own scroll when you come back up, and
+  moving it sets them all. *Put back <Page>* is in the page's ⋯ (toast "<Page> put back as saved"). Shadows' puts Sun Shadows' rows back to their
+  defaults; the studio has none (its ⋯ and footer hold its put backs). No page has a footer. Each page keeps its own scroll when you come back up, and
   the keyboard focus goes to the back button going down and to the row you came from going up.
-- **Change by hour and weather** (without Seasons *Change by the hour*): a nav row that opens By hour and weather on the
-  page's subject, its line the subject (changed: the weathers whose curves of that subject changed). It
-  ends the Daylight card on Sun (Daylight), the Sky and Clouds cards on Sky & clouds (Sky, Clouds), the Color card on
-  Water (Water) and the Darkness card on Night (line "Night light", opening the light at the Night
-  moment; its changed weathers are only those whose light differs between 19:30 and 6:00 curve hours). By hour and weather
-  holds every colour and brightness by hour and by weather, so these pages have no Advanced. The curve edits count as
-  "By hour and weather" in the card statuses (Daylight, Sky, Clouds, Color) and in "Changed · …"; the light's belong to Sun,
-  so *Put back Sun* (not Night) puts back light edits made from Night's row. In search the row is found through
-  By hour and weather's search rows.
+- **Studio links.** An accent text link with an arrow opens the studio on the page's part: "Adjust daylight by hour in
+  the studio" ends Sun's Daylight card (Sunlight), "Adjust the sky by hour in the studio" Sky & clouds' Sky card
+  (Horizon), "Adjust the clouds by hour in the studio" its Clouds card (Lit side), "Adjust the water by hour in the
+  studio" Water's Color card (Water) and "Adjust night light by hour in the studio" Night's Darkness card (Sunlight, zoomed
+  to Night). The studio's back arrow returns to the page that opened it. A colour row whose curves were changed in the
+  studio says so in a muted line under it ("Changes at <n> hours in the studio"). The studio holds every colour and
+  brightness by hour and by weather, so these pages have no Advanced. The curve edits count as "Changes by hour" in
+  the card statuses and in "Changed · …"; the light's belong to Sun, so *Put back Sun* (not Night) puts back light
+  edits made from Night's link.
 - **Day warmth:** older menus could set Warmth for the Day hours alone. No row sets it now; a style or preset that holds
   it still applies it, counted as "Warmth" on the Dawn and dusk card's status and on Sun's "Changed · …"; *Put back Sun*
   clears it.
 - **Advanced** is only on Fog, the last row of the Fog and haze card: haze is a value per part of the day and weather
-  (`day.haze.*`), not a curve's colour, so By hour and weather has no subject for it. Its summary is "Haze by weather and
+  (`day.haze.*`), not a curve's colour, so the studio has no part for it. Its summary is "Haze by weather and
   hour" ("Haze by the hour" without Seasons) or "Changed · <rows>" in the light accent (the haze's own per-weather and
   per-hour values, the night's included). It holds *Edit weather* (Seasons only; a dropdown under its label: All
   weathers, Clear sky, Partly cloudy, Overcast, Stormy; "Every weather; pick one to change it alone" / "The haze below
@@ -124,77 +126,55 @@ Pages, card by card (icon · title: rows):
 | Page | Sentence | Cards |
 |---|---|---|
 | Overall look | "Brightness, color and glow of all light; the same at every hour and in every weather" | **All light** (sun-medium): Brightness (Darker / Brighter), Light contrast, Colorful light (Grey / Vivid), Washed out (Less / More), Light tint (colour field, white is none). **Glow** (sparkles): Light glow, What glows, Glow in daytime (left out where the style has none, the status then "Only at dawn, dusk and night in this style"; found by search there, it is greyed and off: "This style has no glow by day to turn off"). Light glow at 0 %: status "Light glow is at 0%, so nothing glows", the other two greyed. While Color is on and off its defaults, "The Color page is also changing brightness and color" with *Open* in the state slot |
-| Sun | "Sunlight, the shaded side and the sun itself; you see them from dawn to dusk" | **Daylight** (contrast): Sunlight, Sun color, Shaded side, Shaded side color, *Change by hour and weather*. **The sun in the sky** (sun; status "<style> · sun and glow pictures", "· no glow", or the picture problem): Sun height, Sun size, Sun glow (left out where the style has none: the status says "· no glow"; found by search there, it is greyed: "This style has no sun glow to change"), for a style with pictures the group *The style's sun pictures* (Style's sun picture, Style's glow picture; "Off: the game's own sun / glow"; a picture problem replaces the group label and greys both; an older save's `pictures.all` off shows both off, and turning one on clears it while the other keeps its own key off). **Dawn and dusk** (sunset): Dawn and dusk warmth (Cool / Warm gradient), Dusk speed (Slow / Fast); its status also counts an older Day warmth. **Day hours** (clock; status "Sun up <rise> to <set> · <n> hours"): Sunrise, Sunset, and while the hours in effect are not 6:00 / 18:00 a street-lamp note worded by direction |
-| Sky & clouds | "The sky above you and the clouds crossing it, at every hour and in every weather" | **Sky** (rainbow): Sky color, Horizon color, Sunset sky, Sky brightness, then *Change by hour and weather* (Sky). **Clouds** (cloud): Cloud color, Cloud cover, Cloud softness, Wind, with Seasons the nav row *Weather* (line "<weather> most often · a new weather every <n> h", "All four equally often · …" or "<weather> every time · …"), then *Change by hour and weather* (Clouds) |
-| Weather | "How often each weather comes, and how long it stays" | **Weather mix** (cloud-rain; status, accented when changed: "All four equally often", "<weather> most often" or "<weather> every time"): Clear sky, Partly cloudy, Overcast, Stormy (value "1 in <n>", "Always" or "Never"; "Raising one makes the others rarer"; the last weather above 0 stops just above Never: "The last weather left can't go to Never"). **How long it stays** (hourglass; status "A new weather every <n> h"): Weather changes every (1–24 h), "Changes show at the next weather change". Without Seasons only "Needs the Seasons expansion; without it the style's own weather is used". Its header's undo is *Put back Weather*; Sky & clouds' puts back the Weather rows too |
+| Sun | "Sunlight, the shaded side and the sun itself; you see them from dawn to dusk" | **Daylight** (contrast): Sunlight, Sun color, Shaded side, Shaded side color, the studio link. **The sun in the sky** (sun; status "<style> · sun and glow pictures", "· no glow", or the picture problem): Sun height, Sun size, Sun glow (left out where the style has none: the status says "· no glow"; found by search there, it is greyed: "This style has no sun glow to change"), for a style with pictures the group *The style's sun pictures* (Style's sun picture, Style's glow picture; "Off: the game's own sun / glow"; a picture problem replaces the group label and greys both; an older save's `pictures.all` off shows both off, and turning one on clears it while the other keeps its own key off). **Dawn and dusk** (sunset): Dawn and dusk warmth (Cool / Warm gradient), Dusk speed (Slow / Fast); its status also counts an older Day warmth. **Day hours** (clock; status "Sun up <rise> to <set> · <n> hours"): Sunrise, Sunset, and while the hours in effect are not 6:00 / 18:00 a street-lamp note worded by direction |
+| Sky & clouds | "The sky above you and the clouds crossing it, at every hour and in every weather" | **Sky** (rainbow): Sky color, Horizon color, Sunset sky, Sky brightness, then the studio link (Sky). **Clouds** (cloud): Cloud color, Cloud cover, Cloud softness, Wind, then the studio link (Clouds). Weather is its own hub row |
+| Weather | "How often each weather comes, and how long it stays" | **Weather mix** (cloud-rain; status, accented when changed: "All four equally often", "<weather> most often" or "<weather> every time"): Clear sky, Partly cloudy, Overcast, Stormy (value "1 in <n>", "Always" or "Never"; "Raising one makes the others rarer"; the last weather above 0 stops just above Never: "The last weather left can't go to Never"). **How long it stays** (hourglass; status "A new weather every <n> h"): Weather changes every (1–24 h), "Changes show at the next weather change". Without Seasons only "Needs the Seasons expansion; without it the style's own weather is used". Its ⋯ has *Put back Weather* |
 | Fog | "Fog and haze soften the distance; how much depends on the hour and the weather" | **Fog and haze** (cloud-fog): Fog thickness, Fog distance (a ratio scale: 100 % in the middle, 25 % and 400 % at the ends), Haze, then "Night haze is on the Night page" with *Night*, then Advanced: only the weather and hours dropdowns (hours with Night) and "Haze, as picked" (none for Night in All weathers) (no group of its own, no inset); **Under water** (fish): Underwater fog |
-| Water | "The sea, lakes and ponds; their color shows by day, their waves all the time" | **Color** (droplet): Water color, Water glint, then the nav row *Change by hour and weather*. **Water surface** (waves): the busy line when it applies and the status does not already say it (amber "Another mod already changes the water surface, so these three stay as they are", or muted "Waves and ripples can't be changed on this game version"; the status says it when nothing is changed), Waves, Reflection blur (Sharp / Soft), Ripples (Coarse / Fine, 100% in the middle: 25 to 100% on the left half, 100 to 200% on the right), "Water reflections are on Water & Snow" with *Open*. Water & Snow has the reverse note "Water color and waves are on Atmosphere" with *Open* |
-| Night | "How dark nights get, the moon and the stars; you see them from dusk to dawn" | Only while the area is off, its off line first. **Darkness** (moon): Night brightness ("How dark streets and lots get"; a dropdown, Darkest … Brightest, under its label when narrow), Night sky brightness, Night warmth (Cool / Warm gradient), Shaded side at night, Night haze, then *Change by hour and weather* (line "Night light"). **Moon and stars** (star): Stars, Moon size, Full moon nights. Last, **Moonlight and night color** (moon-star; Night Lights' rows, live whatever this area's switch says; status "The same in every style" or "Night Lights · off" with "Moonlight and Night color need Night Lights" and *Turn on*): Moonlight ("Raise for moonlit nights"), Night color, then the rooms line with *Lighting* (Lighting > Inside & floors, *Follow Night color* pulsed) |
+| Water | "The sea, lakes and ponds; their color shows by day, their waves all the time" | **Color** (droplet): Water color, Water glint, then the studio link. **Water surface** (waves): the busy line when it applies and the status does not already say it (amber "Another mod already changes the water surface, so these three stay as they are", or muted "Waves and ripples can't be changed on this game version"; the status says it when nothing is changed), Waves, Reflection blur (Sharp / Soft), Ripples (Coarse / Fine, 100% in the middle: 25 to 100% on the left half, 100 to 200% on the right), "Water reflections are on Water & Snow" with *Open*. Water & Snow has the reverse note "Water color and waves are on Atmosphere" with *Open* |
+| Night | "How dark nights get, the moon and the stars; you see them from dusk to dawn" | Only while the area is off, its off line first. **Darkness** (moon): Night brightness ("How dark streets and lots get"; a dropdown, Darkest … Brightest, under its label when narrow), Night sky brightness, Night warmth (Cool / Warm gradient), Shaded side at night, Night haze, then the studio link (night light). **Moon and stars** (star): Stars, Moon size, Full moon nights. Last, **Moonlight and night color** (moon-star; Night Lights' rows, live whatever this area's switch says; status "The same in every style" or "Night Lights · off" with "Moonlight and Night color need Night Lights" and *Turn on*): Moonlight ("Raise for moonlit nights"), Night color, then the rooms line with *Lighting* (Lighting > Inside & floors, *Follow Night color* pulsed) |
 | Lamps | "Lot lamps and street lamps; you see them most after dark" | **Lamp light** (lamp): Lamp warmth (Cool / Warm gradient; "Some kinds of lamp keep this style's own color, so warmth skips them" when the saved style colours some lamps), Lot lamp brightness, Street lamp glow, Use the style's lamps (only on a style with lamps: "This style has its own light for <n> kinds of lamp; off uses the game's"; the clock note "Some lamps change after you load a save again" when they cannot change live), and while the edits hold single-lamp changes that differ from the saved style the info line "<n> kinds of lamp were changed on their own; Put back Lamps clears them" (no button of its own: the header's *Put back Lamps*, shown while they differ, returns them with the rows). On a build without the lamp addresses "Lamps can't be changed on this game version" and the rows greyed. No hold eye (it never held lamps) |
 | Shadows | "The sun's and moon's shadows; they are the same in every style" | **Sun shadows** with its switch in the header, then Sun and moon, and Trees, plants and hair ([sun-shadows.md](sun-shadows.md#status)). A card's status is "Changed · <its rows>" in the accent, else empty; while off only the first card says "Off · the game's own shadows". Footer *Put back Shadows* while a row is off its default (greyed while off): every row back to its default, the switch as it is (toast "Shadows put back to their defaults"). No eye, no off line |
-| By hour and weather | "Pick what to change, and when." | See [By hour and weather](#by-hour-and-weather) |
+| Hour & weather studio | "Pick a part, then click an hour on the graph." | See [Hour & weather studio](#hour--weather-studio) |
 
 Per-lamp editing is no longer in the menu; saved single-lamp edits still apply ([Each lamp](#each-lamp)).
 
-### By hour and weather
+### Hour & weather studio
 
-One page for the colour curves of a weather (`Page::Hours`; it replaces the old Exact colors editor of Sun, Sky & clouds
-and Water). Without Seasons its title is "By the hour". It opens from *Change by hour and weather* on Sun (subject
-Daylight), Sky & clouds (Sky, or Clouds), Water (Water) or Night (Night light, at Night), in Clear; its back arrow returns to the page that opened it. In search it is two
-rows, "By hour and weather" and "Change by hour and weather" (*Change by the hour* without Seasons), both "Colors of the sky,
-light and water at every hour" (the page is a picture, so its body is not searched).
+One page for every colour curve (`Page::Hours`, drawn by `SkyLight::DrawHoursPage`; the edits are
+[`features/sky_hours.cpp`](../../features/sky_hours.cpp), checked offline by `StudioChecks`). Without Seasons its title
+is "Hour studio" and it has no weather tabs. It opens from the hub's second card (on the Horizon), from the studio links
+and from a page's ⋯. In search it is one row, "Hour & weather studio" (the page is a picture, so its body is not
+searched). Picking a part, a weather, a moment or a point is a view: no toast, nothing stored.
 
-- **Title line:** the hold eye and ⋯: with Seasons and one weather shown "Copy <weather> to" (a checkbox per other
-  weather, then Copy; toast "<weather> copied to <list>") and "Copy this moment to…" (the same checkboxes, only the
-  moment's hour), "Make <weather> like Clear" (not on Clear), and "Put back the style's <weather>" ("Put back the style's
-  colors" without Seasons or on Any weather; greyed while unchanged).
-- **One card**, top to bottom. A sentence of pills: muted "Change" [subject ▾] "at" [moment ▾], then (Seasons only)
-  "in" [weather ▾] ("for" [Any weather ▾]; pt "com tempo" [Limpo ▾], "para" [Qualquer clima ▾]). While the moment is
-  changed, a light-accent link *Put back <moment>* (undo-2, "Put back sunset") ends the last line, right-aligned, or goes
-  under it when it does not fit. Pills are
-  28 units, full round, a step above the card, a light-accent Lucide icon (Daylight contrast, Afternoon sun-dim, Clear
-  sun: no two alike), white words, a chevron; each word stays with
-  its pill when the line wraps. Their lists (`BeginActionMenu`; the moments' titled "Time of day") tick the current item
-  and dot the changed ones. Subjects Daylight (named Night light at Night and in the Evening, with the sun down) · Sky ·
-  Clouds · Water; moments Night (curve hour 0), Dawn (6), Morning (8), Afternoon (12), Sunset (18), Evening
-  (19.5), each running to the next one's start; weathers Any weather · Clear · Cloudy · Overcast · Stormy. Any weather
-  writes each change into the four weathers on their own keys; where they differ the card says "Weathers differ here; a
-  change sets all four". Picking is a view: no toast.
-- **The day:** a 26-unit round band over 0:00–24:00 in the main part's colour (Sunlight, Horizon, Lit side, Water), the
-  moment's range as a light-accent handle over it, the now line (read only), and the sunrise and sunset icons with their
-  live times under it. A click picks the moment there; Left / Right, Home / End while focused.
-- **The sentence:** "At sunset the horizon by the sun glows *deep orange*, warmer and a little brighter than the style."
-  (at Night and in the Evening, with the sun down, "… the horizon glows …" and "… the light is …"). The colour word (a hue name with dark / pale / deep; a colourless light is "white" or "neutral", never "grey",
-  which stays for the sky, clouds and water) is painted in its colour, kept readable on the card; the
-  comparison comes from the Warmth, Brightness and Color strength views. Under it the range's clock times.
-- **The parts:** a muted line "Changing: all parts" ("Changing: <part>" once one is picked), then one rounded chip per
-  part of the subject (Daylight: Sunlight, Shade from the sky, Shade from the ground;
-  the sky's six; the clouds' lit and dark sides, high and low apart when asked; the water and its glint), each with a dot
-  of its colour at the moment and its description as a tooltip; they wrap on narrow widths. A click (or Enter) picks
-  that part: the sliders below change only it and Fine-tune opens on it; its chip has the accent fill and outline. A
-  click on the picked chip goes back to every part and closes Fine-tune. Fine-tune opened from its own row shows the subject's main part and picks no chip: the sliders stay on every part. (No drawn picture: a drawing never matched the
-  game, which the hold eye and the world already show.)
-- **Warmth** (−100..+100, Cool / Warm, the warmth rows' gradient), **Brightness** and **Color strength** (Grey / Vivid) of every part at the
-  moment together (their info says so), or of the picked part alone (info "…, this part only"), each with the style's tick and changed dot; nothing extra is stored: a drag rewrites the points.
-- **Fine-tune by the hour** (a hairline, then the disclosure): on Clouds first the view switch "Low and high clouds
-  apart" (no toast; until it is on, cloud parts edit both layers), then the part's name and, on the right, *Done*
-  (back to every part, closes it; so does Esc). A 116-unit graph over the moment's hours with at least
-  half an hour each side: the range shaded with the moment's name, "Brightness" muted at the top right (the height), the style's brightness dashed only where the line
-  leaves it by more than 2 units, the part's as one continuous line, the now and mouse lines one pixel wide; its points
-  (light when changed) all shown when 12 or fewer are in view, else small muted dots with the full ones within 24 units
-  of the mouse; the picked one larger, its chip "20:24 · 74 %" (brightness over the style's at that hour) only while it
-  is dragged, pointed at or the graph has keyboard focus, placed where it keeps off the line and the moment's name. A
-  click on a point (or on the line, within 6 units: its nearest point) picks it, elsewhere drops the pick. Dragging a
-  point moves its hour (10-minute steps, Ctrl every minute: Alt is the menu's peek key) or its brightness, whichever way
-  it moves first; a double-click adds a point. Keys: Left / Right the next point, Shift moves it 10 minutes, Up / Down
-  ±5 % brightness, Delete removes, Insert or + adds, F2 types its hour; Up, Down, Delete and F2 stay the menu's while no
-  point is picked. The keys show in a two-line tooltip only while the graph has keyboard focus. Under it the part's
-  colour band and whole hours. Then one editor for the picked point, small muted names (Hour, Color, Brightness) above
-  one line of equal-height controls: its hour and its
-  brightness (% over the style's) as fields (Enter or leaving the field applies what was typed, to the point it was typed
-  for), a colour bar opening the shared colour popover (Exact: R, G, B), + (a point beside it) and × ("A curve needs two
-  hours" at two). With no point picked: muted "Pick a point to change it" and, on the right (under it when narrow),
-  "+ Add a point" (mid-moment; Insert and a double-click add beside the picked one or where clicked).
+- **Header:** back arrow, title, the hold eye and ⋯ (`BeginActionMenu`, titled with the part): *Copy this part to other
+  weathers…*, *Copy one moment to other weathers…*, *Make <weather> like Clear* (greyed on Clear and Any), then *Put back
+  this part (every weather)* and *Put back everything by hour*. The copies open a dialog ("Copy <part> to other
+  weathers", "From <weather>", for a moment a *Moment* dropdown, a checkbox per other weather, Cancel / Copy).
+- **Part:** one dropdown, "<group> · <part>" with the group muted; its list grouped Light (Sunlight, Shade from the
+  sky, Shade from the ground), Sky (Sun, Glow, Sky overhead, Overhead away, Horizon, Horizon away), Clouds (lit and dark
+  sides, low and high) and Water (Water, Sun on water), a dot on changed parts; Up / Down step it.
+- **Weather tabs** (Seasons only): Any · Clear · Cloudy · Overcast · Stormy, a dot on a changed weather. Any shows
+  Clear's curve and writes each change into the four weathers on their own keys. Switching part or weather keeps the
+  picked hour and crossfades the line.
+- **The graph card:** the moments' names over their bands (Night 0, Dawn 6, Morning 8, Afternoon 12, Sunset 18, Evening
+  19.5 curve hours, drawn at clock hours from the live sunrise and sunset), a click zooms to one, and while zoomed a
+  muted *Whole day* link. The plot: the now hairline, the style's line dashed, the part's line, its points (all when 12
+  or fewer are in view, else the picked one, the ones near the mouse and the one whose row is pointed at), the picked
+  one's chip "20:24 · 74 %" (brightness over the style's at that hour), then the hours. Mouse: a click picks a point,
+  a drag moves its hour (5-minute steps) or its brightness, whichever way it moves first, Esc during a drag puts it back;
+  a double-click adds a point or opens a point's colour; the wheel zooms around the mouse; a drag on empty space pans.
+  Keys while focused: Left / Right pick, with Shift or Ctrl move, Up / Down brightness, Delete removes (the next point
+  is picked), Insert adds, Enter opens the colour. The keys show in a tooltip under the card, never over the graph.
+  With no world: "Load a save to see the game's colors".
+- **Points:** one compact row per point in view, in time order: a changed dot, the hour field ("18:24", "1824" or
+  "18.24"; Up / Down move it 5 minutes), the colour bar (the shared colour popover, Exact: R, G, B), the brightness %
+  over the style's, ×. The picked row has the accent fill; pointing at a row rings its dot and pointing at a dot lights
+  its row; picking with the keys scrolls its row into view. About 8 rows show, then the list scrolls. Zoomed, a muted
+  link "<n> more outside <moment>" zooms out. A curve keeps two points ("A curve needs two hours").
+- **Footer:** *+ Add a point* (in the widest gap of the hours shown, keeping the curve's look) and *Put back the
+  style* (this part in this weather; asks "Put back? Yes / No" for 4 s).
+- **Undo:** every gesture is one step (a drag, a typed value, a menu action); Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z while no
+  field is being typed in, and the change toast's *Undo*.
 
 The edits are the same `[[curve]]` points as before ([By hour](#how-it-works)); no format changed.
 
@@ -265,7 +245,7 @@ time `+0x144`).
   weights over their parts: *Sun color* k6 and *Shaded side color* k7 at dawn, day and dusk; *Sunset sky* k4 / k5 at dusk;
   *Sky color* k2 / k3, *Horizon color* k4 / k5, *Cloud color* the eight ColorWRTSun / ColorWRTHorizon curves, *Water
   color* k9, *Water glint* k10, at every hour. The row's swatch is the curve's Clear colour at noon for every row that covers the day (at dawn the curves pass through the night's dark colours, the glint's through black), *Sunset sky*'s at sunset (18:00)
-  (By hour and weather's edits included), S, at the curve's scale m there; a pick stores it as the row's target P (`sky.<row>Target`,
+  (the studio's edits included), S, at the curve's scale m there; a pick stores it as the row's target P (`sky.<row>Target`,
   dropping the factors), which every key of the row's curves takes as c + (P − S) × luma(c) ÷ luma(S), no channel below
   0, blended by the part weights after the factors: exactly P × m at that hour, any hue (also one S lacks), the other
   hours keep their own variation. P's luma is held to 4× S's; a black S (luma below 0.001) is left alone. Older factors
@@ -278,8 +258,8 @@ time `+0x144`).
   window lights and k3 / k6 feed the game's light change probes (`FUN_00C17260`, `FUN_00C17300`): a strong Sky
   brightness or Sunlight change makes those react as they would to a mod's curves. A drag recompiles and republishes
   through the same request path (at most once per sky update).
-- **By hour** (the [By hour and weather](#by-hour-and-weather) page; before it, the Exact colors rows of Sun, Sky & clouds
-  and Water). One curve of one weather (Clear sky, Partly cloudy, Overcast, Stormy;
+- **By hour** (the [Hour & weather studio](#hour--weather-studio); before it, By hour and weather and the Exact colors
+  rows of Sun, Sky & clouds and Water). One curve of one weather (Clear sky, Partly cloudy, Overcast, Stormy;
   Custom is never edited) as points: `[[curve]]` edits whose keys are the base keys of the Day and night bake (so the
   sliders apply on top). A curve is only drawn until its first edit, from its exact keys (the style's, else the world's
   own); the first edit stores its points, taken from those keys by Ramer-Douglas-Peucker on all four channels with a
@@ -809,8 +789,8 @@ non-finite values, and gamma other than the game's defaults.
 |---|---|---|---|---|---|
 | Page switch | `enabled` | bool | `true` | | Off restores the game's sky; Game writes nothing either way |
 | Style | `style` | string | `builtin:game` | `builtin:game`, `builtin:etherealGlow`, `builtin:directorsCut`, `file:<name>.apexsky` | The sky and light the game shows. A file style that is missing or does not read shows the game's sky and keeps the id (the row shows the file's name, "This style's file is missing"; Reset goes back to Game); an unknown id is ignored, and its edits with it |
-| | `edits` | table | `{}` | `sky` (sky rows: `sunrise`, `sunset` hours; `sunHeight` degrees; `duskSpeed`, `stars`, `sunSize`, `sunGlow`, `moonSize`, `cloudCover`, `fogDistance`, `fogThickness`, `wind`, `cloudSoftness`, `underwaterFog`, `colorful`, `contrast`, `glow`, `greyTone`, `waves`, `reflectionBlur`, `ripples`, `brightness` factors of the style's value; `sunColor`, `shadeColor`, `sunsetSky`, `skyColor`, `horizonColor`, `cloudColor`, `waterColor`, `waterGlint` [r, g, b] factors 0..4 (white not stored; older saves and style files); `<row>Target` for those eight rows (`sunColorTarget` … `waterGlintTarget`) [r, g, b] 0..4: the row's colour in Clear at noon (*Sunset sky*: 18:00), at the curve's own scale, any hue, its luma at most 4× the style's colour; it replaces the row's factors and shifts every hour by (target − style's colour) × that hour's luma ÷ the style colour's luma, no channel below 0; `whatGlows` −1..1; `nightBrightness` −2..2 (Darkest .. Brightest, 0 not stored); `tint` [r, g, b]; `dayGlow` bool), `weatherChance` (`clear` / `partlyCloudy` / `overcast` / `stormy`, 0..4 of the style's largest weight), `weatherEvery` (hours), `day` (`"<slider>.<part>.<weather>" = factor`: slider `sunlight` / `warmth` / `shade` / `sky` / `haze`, part `dawn` / `day` / `dusk` / `night`, weather `all` / `clear` / `partlyCloudy` / `overcast` / `stormy`; gains 0..2, warmth −1..1; the style's value is not stored; Custom follows `all`), `fullMoon` (false = Full moon nights off), `pictures` (`all`, `sun`, `glow`, `clouds`, `stars`: false = that switch off; on is not stored), `lamps` (`useStyle` false = the game's lamps; `warmth` −1..1, `brightness` and `glow` 0..2; neutral not stored), `[[curve]]` (By hour, By hour and weather: `weather`, `curve`, `keys = [[t, r, g, b, a], ...]`, `wrap = true` when the keys are points of a curve wrapped across midnight, then in [0, 24) and at most 254), `[[lamp]]` (single lamps, saved by earlier menus; no row sets them now: `inst`, `group` as hex text, `color` [r, g, b] 0..1 only when picked, `brightness` 0..2, `reach` 0.1..2; a lamp with none is not stored) | The player's changes to the style (a file style: its sliders, starting from the file's saved `[edits]`); bounded on load (512 entries, 256 keys a curve, finite values), a bad entry is left out alone |
-| Colour rows: *Sun color*, *Shaded side color*, *Sunset sky*, *Sky color*, *Horizon color*, *Cloud color*, *Water color*, *Water glint*; *Light tint*; a single lamp's *Color* (saved edits only); By hour and weather's part colours | in `edits` (`sky.<row>Target`, `sky.tint`, `[[lamp]] color`, the curve's points) | [r, g, b] | the style's colour (nothing stored) | any colour; a target 0..4 per channel, its luma at most 4× the style colour's; *Light tint* 0..1; Point color 0..the curve's scale | Picked in the colour popover (`ApexUi::ColorField`, [ui.md](../ui.md) "Color field"): ideas with the style's colour first, then Hue, Strength and Brightness (luma over the style colour's, 0–400 %; not on Sun color and Shaded side color, whose sliders above own it, nor on Light tint and lamp Color, whose brightness the game drops), and Exact (hex, and Brightness where the row owns it; R, G, B for Point color). *Light tint*'s Strength greys past its ×2 cap. Opening the popover writes nothing; the style's colour idea stores nothing |
+| | `edits` | table | `{}` | `sky` (sky rows: `sunrise`, `sunset` hours; `sunHeight` degrees; `duskSpeed`, `stars`, `sunSize`, `sunGlow`, `moonSize`, `cloudCover`, `fogDistance`, `fogThickness`, `wind`, `cloudSoftness`, `underwaterFog`, `colorful`, `contrast`, `glow`, `greyTone`, `waves`, `reflectionBlur`, `ripples`, `brightness` factors of the style's value; `sunColor`, `shadeColor`, `sunsetSky`, `skyColor`, `horizonColor`, `cloudColor`, `waterColor`, `waterGlint` [r, g, b] factors 0..4 (white not stored; older saves and style files); `<row>Target` for those eight rows (`sunColorTarget` … `waterGlintTarget`) [r, g, b] 0..4: the row's colour in Clear at noon (*Sunset sky*: 18:00), at the curve's own scale, any hue, its luma at most 4× the style's colour; it replaces the row's factors and shifts every hour by (target − style's colour) × that hour's luma ÷ the style colour's luma, no channel below 0; `whatGlows` −1..1; `nightBrightness` −2..2 (Darkest .. Brightest, 0 not stored); `tint` [r, g, b]; `dayGlow` bool), `weatherChance` (`clear` / `partlyCloudy` / `overcast` / `stormy`, 0..4 of the style's largest weight), `weatherEvery` (hours), `day` (`"<slider>.<part>.<weather>" = factor`: slider `sunlight` / `warmth` / `shade` / `sky` / `haze`, part `dawn` / `day` / `dusk` / `night`, weather `all` / `clear` / `partlyCloudy` / `overcast` / `stormy`; gains 0..2, warmth −1..1; the style's value is not stored; Custom follows `all`), `fullMoon` (false = Full moon nights off), `pictures` (`all`, `sun`, `glow`, `clouds`, `stars`: false = that switch off; on is not stored), `lamps` (`useStyle` false = the game's lamps; `warmth` −1..1, `brightness` and `glow` 0..2; neutral not stored), `[[curve]]` (the Hour & weather studio: `weather`, `curve`, `keys = [[t, r, g, b, a], ...]`, `wrap = true` when the keys are points of a curve wrapped across midnight, then in [0, 24) and at most 254), `[[lamp]]` (single lamps, saved by earlier menus; no row sets them now: `inst`, `group` as hex text, `color` [r, g, b] 0..1 only when picked, `brightness` 0..2, `reach` 0.1..2; a lamp with none is not stored) | The player's changes to the style (a file style: its sliders, starting from the file's saved `[edits]`); bounded on load (512 entries, 256 keys a curve, finite values), a bad entry is left out alone |
+| Colour rows: *Sun color*, *Shaded side color*, *Sunset sky*, *Sky color*, *Horizon color*, *Cloud color*, *Water color*, *Water glint*; *Light tint*; a single lamp's *Color* (saved edits only); the studio's point colours | in `edits` (`sky.<row>Target`, `sky.tint`, `[[lamp]] color`, the curve's points) | [r, g, b] | the style's colour (nothing stored) | any colour; a target 0..4 per channel, its luma at most 4× the style colour's; *Light tint* 0..1; Point color 0..the curve's scale | Picked in the colour popover (`ApexUi::ColorField`, [ui.md](../ui.md) "Color field"): ideas with the style's colour first, then Hue, Strength and Brightness (luma over the style colour's, 0–400 %; not on Sun color and Shaded side color, whose sliders above own it, nor on Light tint and lamp Color, whose brightness the game drops), and Exact (hex, and Brightness where the row owns it; R, G, B for Point color). *Light tint*'s Strength greys past its ×2 cap. Opening the popover writes nothing; the style's colour idea stores nothing |
 | | `deleting` | string array | absent | style ids | Style files waiting for their undo toast to close (then moved to the Recycle Bin); always written in the settings, an empty list too; never in presets (KeepProfileParts drops it) |
 
 Before 5.0.0 the choice was `look` (`game`, `etherealGlow` or Director's Cut's old saved value): it loads, in the settings, presets and
@@ -871,10 +851,9 @@ Nothing here has been seen in game yet:
 - sky = `[WM+0x64]` at live switches against the SkyCommon hook's ECX (development builds log both).
 - Mods-versus-world precedence of WorldEnvt, SkyCommon and LightingCommon.
 - Whether any code reads the curve keys at T+0xB0.. without `FUN_00C16DD0`.
-- By hour and weather has never run in game: the day band's and the picture's colours against the sky seen, the now line from
-  [T+0] and the clock hours from the live sunrise / sunset with a season or a Sunrise / Sunset edit, scrubbing, adding,
-  moving and removing hours with the mouse and the keys, the Warmth / Brightness / Color strength views on near-black
-  night parts, the cost of a drag that rewrites every point of a moment in four weathers (All), the world-key copy read
+- The Hour & weather studio has never run in game: the graph's colours against the sky seen, the now line from
+  [T+0] and the clock hours from the live sunrise / sunset with a season or a Sunrise / Sunset edit, zoom, pan, adding,
+  moving and removing points with the mouse, the keys and the list, the zoom animation, undo during a drag, the cost of a drag that rewrites every point of a moment in four weathers (All), the world-key copy read
   from the menu thread for an untouched Game curve (copied under SEH; a weather load at that moment shows wrong colours
   for one frame, never stored unless edited in that frame), and how a 0.5/255 simplification of a texture curve reads
   (checked offline only).
@@ -894,8 +873,8 @@ Nothing here has been seen in game yet:
   with their landings, and the scroll and keyboard focus kept per page.
 - Night brightness: how each step reads at night on every style (Darkest with Night color low may be near black), the
   five-choice row's width in long languages, and Game's own night keys (only keys whose Night weight is 1 change).
-- Seasons is detected as `<root>\EP8\GameData` beside `Game\Bin` (the Steam layout); Fog's *Edit weather*, the weather pill of
-  By hour and weather and the Weather page's chances show only then.
+- Seasons is detected as `<root>\EP8\GameData` beside `Game\Bin` (the Steam layout); Fog's *Edit weather*, the studio's weather
+  tabs, the hub's Weather row and the Weather page's chances show only then.
 - Sky rows: every row's look in game; Cloud cover's direction (that a lower +0x160 threshold means more clouds); the
   meaning of fog .w as thickness; that the Seasons weather manager uses ProbabilityWeight (+0x198) at its pick and
   WeatherRandomizeInterval (`0x9DC`) for the next interval; the 0.25 s fade for lighting rows; Dusk speed's look at

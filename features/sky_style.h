@@ -261,7 +261,7 @@ void SetNightStep(Edits& e, int step);
 // One key of weather w (0..4), curve k (7 or 8; any other is left as it is)
 void NightBrightness(Key& key, int w, int k, int step);
 
-// ---- By hour and weather: a curve's points ----
+// ---- The Hour & weather studio: a curve's points ----
 // A CurveEdit with wrap holds points in canonical hours [0, 24); its keys are made as FUN_00C178B0 wraps an INI curve: a copy
 // of the last point at t - 24 first, a copy of the first at t + 24 last. Without wrap the keys are used as they are (a
 // texture curve's 120 keys clamp past 23.8 h).
@@ -284,7 +284,7 @@ float ClockOf(float c, float rise, float set);
 // The curve time point t moves to when put at a clock hour: CurveTimeOf unwrapped toward [lo, hi] (PointRange), clamped there
 float PointTimeOf(float hour, float rise, float set, float t, float lo, float hi);
 
-// ---- By hour and weather: a moment's Warmth, Brightness and Color strength ----
+// ---- A moment's Warmth, Brightness and Color strength (offline checks only since the studio) ----
 // Views over the parts' colours at one hour (y: the player's, s: the style's, n parts), nothing stored. Warmth is -100..+100
 // (+-100 = the red / blue ratio x e^+-0.8), Brightness and Strength are factors of the style's (1). Parts darker than a
 // luma of 0.02 in the style are left out of the reading, and a Brightness change adds to them instead of multiplying, so
