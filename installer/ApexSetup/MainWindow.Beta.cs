@@ -13,11 +13,16 @@ public sealed partial class MainWindow
         var body = new StackPanel { Spacing = 16, Width = Design.Dialogs.Small };
         body.Children.Add(new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/apex_logo.png")), Width = 64, Height = 64, HorizontalAlignment = HorizontalAlignment.Center });
         body.Children.Add(new TextBlock { Text = T("You get new Apex Radiance features before everyone else. They may have bugs."), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center });
-        var answer = await ShowDialog(new ContentDialog
+        var d = new ContentDialog
         {
             Tag = "flask-conical", Title = T("Try the beta versions?"), Content = body,
             PrimaryButtonText = T("Get the betas"), CloseButtonText = T("Stay on stable"), DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot,
-        });
+        };
+        // (answered only by a button: Esc, or another dialog taking its place, asks again next time)
+        var stable = false;
+        d.CloseButtonClick += (_, _) => stable = true;
+        var answer = await ShowDialog(d);
+        if (answer != ContentDialogResult.Primary && !stable) return;
         _settings.BetaAsked = true;
         _settings.ApexBeta = answer == ContentDialogResult.Primary;
         _settings.Save();
