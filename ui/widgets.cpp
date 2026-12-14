@@ -699,7 +699,7 @@ float ResetTextWidth() {
     }
     return w;
 }
-bool ResetText(const char* id, float cy) {
+bool ResetText(const char* id, float cy, float labelTop) {
     const float u = Unit(), is = kIconSmall * u, h = kResetButton * u, w = ResetTextWidth();
     const ImVec2 p(ImGui::GetCursorScreenPos().x, cy - h * 0.5f);
     ImGui::SetCursorScreenPos(p);
@@ -710,9 +710,10 @@ bool ResetText(const char* id, float cy) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImU32 col = U32(hovered ? VioletTheme::kText : VioletTheme::kAccentLight);
     DrawIcon(dl, IconId::RotateCcw, ImVec2(p.x, std::round(cy - is * 0.5f)), is, col); // (on whole pixels: a crisp glyph)
+    const float ascent = ImGui::GetFontBaked()->Ascent; // (on the label's baseline: the smaller word reads as one line with it)
     PushSized(nullptr, kSmallScale);
     const char* text = T(g_resetText);
-    dl->AddText(ImVec2(p.x + is + kSpace1 * u, CenteredTextY(text, cy)), col, text);
+    dl->AddText(ImVec2(p.x + is + kSpace1 * u, std::round(labelTop + ascent - ImGui::GetFontBaked()->Ascent)), col, text);
     ImGui::PopFont();
     return clicked;
 }
@@ -782,7 +783,7 @@ bool RowDecorations(const RowDecor& d, const LabelInfo& li, ImVec2 rowMin, ImVec
         if (!resettable) return;
         if (rowHovered || rowFocused) {
             ImGui::SetCursorScreenPos(ImVec2(x, cy - kResetButton * u * 0.5f));
-            if (text ? ResetText("##ResetRow", cy) : IconButtonImpl("##ResetRow", IconId::RotateCcw, "Reset to default", false, kResetButton)) reset = true;
+            if (text ? ResetText("##ResetRow", cy, li.top) : IconButtonImpl("##ResetRow", IconId::RotateCcw, "Reset to default", false, kResetButton)) reset = true;
             if (Probed(d.label)) g_probe.resetMin = ImGui::GetItemRectMin(), g_probe.resetMax = ImGui::GetItemRectMax();
         }
         x += kResetButton * u + 6.0f * u;
