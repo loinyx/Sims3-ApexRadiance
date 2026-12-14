@@ -147,6 +147,7 @@ patches in order and builds x86 and x64 with meson; `package.ps1` makes the zip.
 | 0014 | A new client copy starts zeroed: the client made a texture level's CPU copy under 64 KB with `new[]` and left it uninitialized, while a new d3d9 or DXVK texture starts zeroed. The game writes part of a lot's terrain overlay weights (64x64 A8R8G8B8) and uploads the rest as it is, so the rest held heap leftovers and some lots drew their ground black on some loads (painting the terrain there painted black). Measured with the in-game runner on the save that opens on such a lot: black on 4 of 4 loads before, right on 4 of 4 after |
 | 0015 | `rewindMode` (off): rewind mode for test harnesses, see below |
 | 0016 | The server's DXVK reads the `dxvk.conf` next to the client `d3d9.dll`: the client sets `DXVK_CONFIG_FILE` to it before starting the server, unless the variable is already set. DXVK looks for `dxvk.conf` in the working folder, and the server inherits the folder the game was started from, so a start from another folder (a shortcut, a launcher or a command line elsewhere) reported the real card's id, and the game reset `Options.ini` for the new `lastdevice` |
+| 0017 | Rewind mode slots: several snapshots held at once, see Rewind mode below |
 
 ### Diagnostics
 
@@ -272,6 +273,17 @@ kept and refuse every rewind to it, before anything changes.
   failed part-way: the D3D9 state is undefined, the host ends the game, and every later Op answers the same). Each
   answer carries eight numbers: objects kept, to revive, to drop, buffers and surfaces with kept contents, the memory
   kept alive in KB, cursor commands since the snapshot, and whether the server refuses a rewind.
+- **Slots (patch 0017).** Bits 8-15 of an Op name a slot, so a host can hold several snapshots of one game and rewind
+  to any of them, in any order. Op 1 into a new slot keeps the others, and into a held slot it replaces that slot.
+  Op 4 lets one slot go. Each slot has its own handle tables, device state, render target copies, query results and
+  data queue positions. Each write gives its object a new version, and a slot keeps a copy of the contents only while
+  the object still holds that slot's version, so slots share the objects nobody wrote. A rewind writes back only what
+  differs from its slot, and the other slots keep what they still need first. A destroy stays deferred while any slot
+  holds the object, and an object made after one slot's snapshot but alive at another's waits for that slot instead
+  of being released. `rewindMaxKeptMB` counts all slots together. Past it the slot an Op named longest ago is let go
+  first, and every slot is given up only when the current one alone is past it. A refusal while a snapshot is taken
+  gives only that slot up, and any later refusal gives every slot up. The client's cooperation block says version 2. A host sends slot
+  bits only to such a client, and an Op without them uses slot 0.
 
 Refused by design, with the reason in `bridge64.log`: a multisampled render target or depth surface (a copy may
 resolve its samples), a depth surface the D3D9 library does not copy, a draw that reads a depth surface made with

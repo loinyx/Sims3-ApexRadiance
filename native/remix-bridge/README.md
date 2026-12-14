@@ -31,6 +31,7 @@ Patches. Each applies after the ones before it. "Internal" is the name the #40 r
 | 0014 | | a surface's new client copy starts zeroed, as a new d3d9 or DXVK texture does (some lots drew their ground black: the game uploads part of a terrain overlay map it never wrote) | always |
 | 0015 | | `rewindMode`: rewind mode for test harnesses. A test host snapshots the game process and later puts its memory back, and the server returns to the D3D9 state of the snapshot exactly or refuses. `rewindMaxKeptMB` (1024) limits what a snapshot keeps alive. Offline tests: `test-rewind.cmd` | off |
 | 0016 | | the server's DXVK reads the `dxvk.conf` next to the client `d3d9.dll` (`DXVK_CONFIG_FILE`, unless already set), not one in the folder the game was started from | always |
+| 0017 | | `rewindMode` slots: bits 8-15 of an Op name one of several snapshots the server holds at once, which share unchanged objects; the cooperation block says version 2 | with `rewindMode` |
 
 The TS3-only options patch the game's code in memory only when the bytes there match TS3W 1.67. Otherwise they change
 nothing.
