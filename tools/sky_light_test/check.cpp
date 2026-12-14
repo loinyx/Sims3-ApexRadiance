@@ -1695,10 +1695,10 @@ void StudioChecks() {
         Check(h.Redo(cur) && cur == 2 && h.CanRedo(), "redo steps forward");
         h.Push(cur), cur = 9;
         Check(!h.CanRedo() && h.Depth() == 2, "a new change clears redo");
-        h.Truncate(1);
+        h.PutBack({1, {}});
         Check(h.Depth() == 1, "a drag put back forgets its step");
         for (int i = 0; i < 150; i++) h.Push(i);
-        Check(h.Depth() == History<int>::kMax, "the history keeps at most kMax steps");
+        Check(h.Kept() == History<int>::kMax && h.Depth() == 151, "the history keeps at most kMax steps (its depth counts them all)");
     }
 }
 
@@ -1724,15 +1724,34 @@ void HistoryChecks() {
     History<int> big;
     int b = 0;
     for (int v = 1; v <= static_cast<int>(History<int>::kMax) + 20; v++) big.Push(b), b = v;
-    Check(big.Depth() == History<int>::kMax, "at most kMax steps are kept");
+    Check(big.Kept() == History<int>::kMax, "at most kMax steps are kept");
+    // the toast's Undo with a full history: the depth read before the change still names the state before it
+    const size_t mark = big.Depth();
+    big.Push(b), b = 999;
+    Check(big.Kept() == History<int>::kMax && big.Depth() == mark + 1, "a step on a full history still deepens it");
+    while (big.Depth() > mark && big.Undo(b)) {
+    }
+    Check(b == static_cast<int>(History<int>::kMax) + 20, "undo to a mark taken on a full history undoes the change");
     while (big.Undo(b)) {
     }
-    Check(b == 20, "the oldest steps are the ones dropped");
+    Check(b == 21, "the oldest steps are the ones dropped");
     History<int> drag;
     int d = 5;
     drag.Push(d), d = 6;
-    const size_t before = drag.Depth();
+    History<int>::Mark before = drag.Here();
     drag.Push(d), d = 7; // a drag Esc cancels: its state back, its step gone
-    d = 6, drag.Truncate(before);
+    d = 6, drag.PutBack(std::move(before));
     Check(drag.Depth() == 1 && drag.Undo(d) && d == 5, "a cancelled drag leaves no step");
+    // a drag cancelled after an undo: the redo step is back, as if the drag never happened
+    Check(drag.Redo(d) && d == 6 && drag.Undo(d) && d == 5, "redo before the drag");
+    before = drag.Here();
+    drag.Push(d), d = 8;
+    d = 5, drag.PutBack(std::move(before));
+    Check(drag.CanRedo() && drag.Redo(d) && d == 6, "a cancelled drag keeps the redo steps");
+    // a style file renamed: its steps follow it
+    History<int> follow;
+    int f = 1;
+    follow.Push(f), f = 2;
+    follow.Each([](int& v) { v = v == 1 ? 7 : v; });
+    Check(follow.Undo(f) && f == 7, "every kept state can be rewritten");
 }

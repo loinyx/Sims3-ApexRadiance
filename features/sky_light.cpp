@@ -1591,11 +1591,21 @@ void SetQuietly(StyleSetting::State s) {
     g_historyMuted = false;
     g_gestureId = 0;
 }
-// Esc during a drag: the state before it, and its step gone
-void PutBackDrag(const StyleSetting::State& before, size_t depth) {
+// Esc during a drag: the state before it, its step gone and the redo steps of its press back
+void PutBackDrag(const StyleSetting::State& before, History<StyleSetting::State>::Mark mark) {
+    const size_t depth = mark.depth;
     SetQuietly(before);
-    g_history.Truncate(depth);
+    g_history.PutBack(std::move(mark));
     if (g_stepped && g_markDepth >= depth) g_stepped = false;
+}
+// A style file renamed (to: its new id) or recycled (to empty: the game's sky, as deleting it in use leaves): the undo
+// steps follow it, never back to a file that is gone
+void FollowStyleFile(const std::string& from, const std::string& to) {
+    g_history.Each([&](StyleSetting::State& s) {
+        if (s.style != from) return;
+        s.style = to.empty() ? std::string(kGameStyle) : to;
+        if (to.empty()) s.edits = {};
+    });
 }
 
 // Lamps in use differ from the world's and are not being placed again (the recorder off, or Present on another thread)
@@ -1664,6 +1674,7 @@ LineKind g_lineKind = LineKind::Info;
 LineFix g_lineFix = LineFix::None;
 bool g_lineKeep = false; // the line stays while the style is edited
 std::vector<std::string> g_deletedNames;
+std::vector<std::string> g_deletedIds; // the files of the delete toast on screen (its Undo brings back every one)
 const char* const kDeleteGroup = "sky.styles.delete";
 int g_deleteFrame = -1; // the frame of the last delete: its toast's group opens only at the end of that frame
 
@@ -1686,6 +1697,8 @@ std::string DeletedText(const std::string& name) {
 // before that); the style in use goes to the game's sky
 void DeleteStyle(const StyleSetting::State& cur, const std::string& id, const std::string& name) {
     g_renaming.clear();
+    if (!ApexUi::ChangeGroupOpen(kDeleteGroup)) g_deletedIds.clear();
+    g_deletedIds.push_back(id);
     StyleSetting::State s = cur;
     s.deleting.push_back(id);
     if (s.style == id) s.style = kGameStyle, s.edits = {};
@@ -2106,10 +2119,11 @@ void RenameRow(const Files::Item& item) {
         return;
     }
     LOG_INFO("[SkyLight] renamed " + item.id + " to " + newId);
+    FollowStyleFile(item.id, newId); // (no step: Undo would point at the old name, gone)
     StyleSetting::State s = g_self->Style()->Get();
     if (s.style == item.id) { // the changes made here stay with it
         s.style = newId;
-        SetState(std::move(s));
+        SetQuietly(std::move(s));
     }
     g_renaming.clear();
     g_filesDirty = true;
@@ -2123,7 +2137,7 @@ void FlushDeletes() {
     StyleSetting::State s = g_self->Style()->Get();
     if (s.deleting.empty()) return;
     for (const std::string& id : s.deleting)
-        if (id != s.style) Files::Recycle(id); // (the style in use came back while its toast was open)
+        if (id != s.style) Files::Recycle(id), FollowStyleFile(id, {}); // (the style in use came back while its toast was open)
     s.deleting.clear();
     SetState(std::move(s));
     g_filesDirty = true;
@@ -3877,7 +3891,7 @@ struct StudioView {
     bool moveX = false, moveY = false;
     ImVec2 press;
     float pressLum = 0.0f, pressMax = 1.0f, pressV0 = 0.0f;
-    size_t pressDepth = 0; // the undo depth at the press: Esc puts the drag back without a step
+    History<StyleSetting::State>::Mark pressMark; // the undo history at the press: Esc puts the drag back without a step
     StyleSetting::State pressState;
     std::vector<float> line, fade; // the line's y per column (screen, from the plot's top), and the one fading out
     double fadeAt = -1.0;
@@ -4371,7 +4385,7 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
             else {
                 g_sv.drag = 1, g_sv.moveX = g_sv.moveY = false, g_sv.press = mouse;
                 g_sv.pressLum = Luma(t->pts[static_cast<size_t>(over)].rgba), g_sv.pressMax = g.yMax;
-                g_sv.pressDepth = g_history.Depth(), g_sv.pressState = st;
+                g_sv.pressMark = g_history.Here(), g_sv.pressState = st;
             }
         } else if (twice) addAt(std::round(g.HourAt(mouse.x) / kSnap) * kSnap);
         else {
@@ -4379,10 +4393,12 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
             if (Zoomed()) g_sv.drag = 2, g_sv.press = mouse, g_sv.pressV0 = g_sv.v0;
         }
     }
+    // (the keyboard nav's Esc would let go of the graph before this runs: a drag owns Esc until it is let go)
+    if (g_sv.drag == 1) ImGui::SetKeyOwner(ImGuiKey_Escape, gid, ImGuiInputFlags_LockUntilRelease);
     if (active && g_sv.drag == 1 && sel >= 0) {
-        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) { // the drag put back, as if it never happened (no undo step)
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, ImGuiInputFlags_None, gid)) { // the drag put back, as if it never happened (no undo step)
             st = g_sv.pressState;
-            PutBackDrag(g_sv.pressState, g_sv.pressDepth);
+            PutBackDrag(g_sv.pressState, std::move(g_sv.pressMark));
             put = false;
             g_sv.drag = 0;
             ImGui::ClearActiveID();
@@ -5046,10 +5062,18 @@ bool SkyLight::Redo() {
 void SkyLight::UndoTo(size_t depth) {
     while (g_history.Depth() > depth && Undo()) {
     }
+    // a delete toast: the deletes that joined it made no step (the style in use stayed), its Undo brings them back too
+    if (g_self && ApexUi::ChangeGroupOpen(kDeleteGroup)) {
+        StyleSetting::State s = g_self->Style()->Get();
+        std::erase_if(s.deleting, [](const std::string& id) { return std::find(g_deletedIds.begin(), g_deletedIds.end(), id) != g_deletedIds.end(); });
+        SetState(std::move(s)); // (only the files waiting change: no step)
+        g_deletedIds.clear();
+    }
 }
 bool SkyLight::HistoryKeys() {
     const ImGuiIO& io = ImGui::GetIO();
-    if (io.WantTextInput || ImGui::GetActiveID()) return false;
+    // (not while Atmosphere is off, its pages greyed, nor under a menu, a popover or a dialog working on the state)
+    if (io.WantTextInput || ImGui::GetActiveID() || !g_self || !g_self->IsEnabled() || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) return false;
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z, ImGuiInputFlags_Repeat)) return Undo();
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y, ImGuiInputFlags_Repeat) || ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, ImGuiInputFlags_Repeat))
         return Redo();

@@ -110,20 +110,35 @@ inline bool SameGesture(unsigned id, double start, unsigned lastId, double lastS
 template <class T> class History {
 public:
     static constexpr size_t kMax = 100;
+    // Where a gesture started: its depth and the redo steps then (a drag put back gets both back)
+    struct Mark {
+        size_t depth = 0;
+        std::vector<T> redo;
+    };
     void Push(T before) {
         undo_.push_back(std::move(before));
-        if (undo_.size() > kMax) undo_.erase(undo_.begin());
+        if (undo_.size() > kMax) undo_.erase(undo_.begin()), dropped_++;
         redo_.clear();
     }
     bool Undo(T& cur) { return Swap(undo_, redo_, cur); }
     bool Redo(T& cur) { return Swap(redo_, undo_, cur); }
-    // Forgets the steps past depth (a gesture put back as if it never happened)
-    void Truncate(size_t depth) {
-        while (undo_.size() > depth) undo_.pop_back();
+    Mark Here() const { return {Depth(), redo_}; }
+    // Forgets the steps past the mark and brings its redo steps back (a gesture put back as if it never happened)
+    void PutBack(Mark m) {
+        while (Depth() > m.depth && !undo_.empty()) undo_.pop_back();
+        redo_ = std::move(m.redo);
     }
-    size_t Depth() const { return undo_.size(); }
+    // The steps taken, the ones dropped past kMax counted too: a depth read before a change still names the state before
+    // it once the history is full
+    size_t Depth() const { return dropped_ + undo_.size(); }
+    size_t Kept() const { return undo_.size(); }
     bool CanUndo() const { return !undo_.empty(); }
     bool CanRedo() const { return !redo_.empty(); }
+    // Every kept state, undo and redo (a style file renamed or gone: its steps follow it)
+    template <class F> void Each(F f) {
+        for (T& t : undo_) f(t);
+        for (T& t : redo_) f(t);
+    }
 
 private:
     static bool Swap(std::vector<T>& from, std::vector<T>& to, T& cur) {
@@ -134,6 +149,7 @@ private:
         return true;
     }
     std::vector<T> undo_, redo_;
+    size_t dropped_ = 0;
 };
 
 } // namespace SkyLight
