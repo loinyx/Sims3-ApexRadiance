@@ -696,6 +696,7 @@ float DecorWidth(const RowDecor& d) {
 
 bool IconButtonImpl(const char* id, IconId icon, const char* tooltip, bool active, float sizeUnits);
 void ChipImpl(const char* text, unsigned rgb);
+bool MenuOpenFromLastItem();
 
 // The keyboard focus (with its ring shown) is on an item of this window inside rowMin..rowMax (screen): the row's control,
 // its info icon or a button of a control row
@@ -2303,7 +2304,7 @@ bool IconButtonImpl(const char* id, IconId icon, const char* tooltip, bool activ
     const ImVec2 p = ImGui::GetCursorScreenPos();
     // The small in-row Reset buttons (under 20 units) appear on hover only: kept out of keyboard navigation
     const bool clicked = ImGui::InvisibleButton(id, ImVec2(s, s), sizeUnits >= 20.0f ? ImGuiButtonFlags_EnableNav : ImGuiButtonFlags_None);
-    const bool hovered = ImGui::IsItemHovered(), held = ImGui::IsItemActive();
+    const bool hovered = ImGui::IsItemHovered() || MenuOpenFromLastItem(), held = ImGui::IsItemActive(); // (lit while its menu is open)
     Tooltip(tooltip);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (hovered || held) dl->AddRectFilled(p, ImVec2(p.x + s, p.y + s), U32(held ? VioletTheme::kToggleOff : VioletTheme::kSelectedBg), 8.0f * u);
@@ -2456,71 +2457,142 @@ bool DrawButton(const char* label, IconId icon, const char* tooltip, ButtonKind 
 
 namespace {
 float g_actionMenuMost = 4096.0f; // the open action menu's widest (BeginActionMenu): longer items wrap
+ImRect g_menuAnchor;              // the button that opened the next action menu (OpenActionMenu, a header square)
+int g_menuAnchorFrame = -100;
+ImGuiID g_anchoredMenu = 0;       // the open menu hangs from g_menuAnchor
+bool g_anchoredBelow = true;
+LayoutProbe g_probe;
+ProbeRect ToProbe(const ImRect& r) { return {r.Min, r.Max}; }
+// The last item opened the action menu that is open now (it stays lit while it is)
+bool MenuOpenFromLastItem() {
+    const ImRect& r = ImGui::GetCurrentContext()->LastItemData.Rect;
+    if (!g_anchoredMenu || r.Min.x != g_menuAnchor.Min.x || r.Min.y != g_menuAnchor.Min.y || r.Max.x != g_menuAnchor.Max.x || r.Max.y != g_menuAnchor.Max.y) return false;
+    for (const ImGuiPopupData& d : ImGui::GetCurrentContext()->OpenPopupStack)
+        if (d.PopupId == g_anchoredMenu) return true;
+    return false;
+}
+void NoteMenuAnchor() {
+    g_menuAnchor = ImGui::GetCurrentContext()->LastItemData.Rect;
+    g_menuAnchorFrame = ImGui::GetFrameCount();
+}
+} // namespace
+
+LayoutProbe& Probe() { return g_probe; }
+
+void OpenActionMenu(const char* id) {
+    NoteMenuAnchor();
+    ImGui::OpenPopup(id);
 }
 
 bool BeginActionMenu(const char* id, const char* title, float minimumWidth) {
-    // where it opened (the click, or the focused item by keyboard), growing away from the window's nearer edges so it stays
-    // inside the menu; at most the window's width less a margin, long labels wrap
-    ImGuiContext& g=*ImGui::GetCurrentContext();
-    const ImGuiID pid=ImGui::GetID(id);
-    const ImGuiWindow* root=ImGui::GetCurrentWindow()->RootWindow;
-    for(const ImGuiPopupData& d:g.OpenPopupStack)
-        if(d.PopupId==pid && root) {
-            const ImVec2 at=d.OpenPopupPos, c(root->Pos.x+root->Size.x*.5f,root->Pos.y+root->Size.y*.5f);
-            const float m=kSpace2*Unit();
-            const ImVec2 pos(std::clamp(at.x,root->Pos.x+m,root->Pos.x+root->Size.x-m),std::clamp(at.y,root->Pos.y+m,root->Pos.y+root->Size.y-m));
-            ImGui::SetNextWindowPos(pos,ImGuiCond_Appearing,ImVec2(at.x>c.x?1.0f:0.0f,at.y>c.y+root->Size.y*.25f?1.0f:0.0f));
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    const float u = Unit();
+    const ImGuiID pid = ImGui::GetID(id);
+    const ImGuiWindow* root = ImGui::FindWindowByName("###ApexWindow"); // (the menu window, also from inside a list's popup)
+    if (!root || !root->WasActive) root = ImGui::GetCurrentWindow()->RootWindow;
+    const float most = root ? std::max(minimumWidth * u, root->Size.x - 2 * kSpace4 * u) : 4096.0f;
+    g_actionMenuMost = most;
+    if (root && ImGui::IsPopupOpen(pid, ImGuiPopupFlags_None)) {
+        // inside the menu window, kSpace2 from its edges
+        const ImVec2 lo(root->Pos.x + kSpace2 * u, root->Pos.y + kSpace2 * u), hi(root->Pos.x + root->Size.x - kSpace2 * u, root->Pos.y + root->Size.y - kSpace2 * u);
+        const ImVec2 c(root->Pos.x + root->Size.x * .5f, root->Pos.y + root->Size.y * .75f); // (in the lowest quarter it opens upwards)
+        char name[20];
+        ImFormatString(name, IM_COUNTOF(name), "##Popup_%08x", pid);
+        const ImGuiWindow* w = ImGui::FindWindowByName(name);
+        if (!w || !w->WasActive) { // opening: by the button that opened it, else where it was opened (the click, the focused item)
+            g_anchoredMenu = g.FrameCount - g_menuAnchorFrame <= 2 ? pid : 0; // (a menu may open the frame after the click)
+            ImVec2 at, pivot;
+            if (g_anchoredMenu) {
+                const ImRect& a = g_menuAnchor;
+                const bool right = a.GetCenter().x > root->Pos.x + root->Size.x * .5f;
+                g_anchoredBelow = a.GetCenter().y < c.y;
+                at = ImVec2(right ? a.Max.x : a.Min.x, g_anchoredBelow ? a.Max.y + kSpace1 * u : a.Min.y - kSpace1 * u);
+                pivot = ImVec2(right ? 1.0f : 0.0f, g_anchoredBelow ? 0.0f : 1.0f);
+            } else
+                for (const ImGuiPopupData& d : g.OpenPopupStack)
+                    if (d.PopupId == pid) at = d.OpenPopupPos, pivot = ImVec2(at.x > root->Pos.x + root->Size.x * .5f ? 1.0f : 0.0f, at.y > c.y ? 1.0f : 0.0f);
+            ImGui::SetNextWindowPos(ImVec2(std::clamp(at.x, lo.x, hi.x), std::clamp(at.y, lo.y, hi.y)), ImGuiCond_Always, pivot);
+        } else { // its size known (from the first, hidden frame): placed again by its button (no room under it: above it); never
+                 // out of the window
+            ImVec2 pos = w->Pos;
+            if (g_anchoredMenu == pid) {
+                const ImRect& a = g_menuAnchor;
+                const bool right = a.GetCenter().x > root->Pos.x + root->Size.x * .5f;
+                const float under = a.Max.y + kSpace1 * u, over = a.Min.y - kSpace1 * u - w->Size.y;
+                pos.x = right ? a.Max.x - w->Size.x : a.Min.x;
+                pos.y = (g_anchoredBelow && (under + w->Size.y <= hi.y || over < lo.y)) || (!g_anchoredBelow && over < lo.y && under + w->Size.y <= hi.y) ? under : over;
+            }
+            pos.x = std::clamp(pos.x, lo.x, std::max(lo.x, hi.x - w->Size.x));
+            pos.y = std::clamp(pos.y, lo.y, std::max(lo.y, hi.y - w->Size.y));
+            if (pos.x != w->Pos.x || pos.y != w->Pos.y) ImGui::SetNextWindowPos(pos);
         }
-    const float most=root?std::max(minimumWidth*Unit(),root->Size.x-2*kSpace4*Unit()):4096.0f;
-    g_actionMenuMost=most;
-    ImGui::SetNextWindowSizeConstraints(ImVec2(minimumWidth*Unit(),0),ImVec2(most,FLT_MAX));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(kSpace2*Unit(),kSpace2*Unit()));
-    const bool open=ImGui::BeginPopup(id,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse); // (sized to its items: it never scrolls)
+    }
+    ImGui::SetNextWindowSizeConstraints(ImVec2(minimumWidth * u, 0), ImVec2(most, FLT_MAX));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(kSpace2 * u, kSpace2 * u));
+    const bool open = ImGui::BeginPopup(id, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse); // (sized to its items: it never scrolls)
     ImGui::PopStyleVar();
-    if(open) {
+    if (open) {
+        const ImGuiWindow* w = ImGui::GetCurrentWindow();
+        g_probe.menu = {w->Pos, ImVec2(w->Pos.x + w->Size.x, w->Pos.y + w->Size.y)};
+        g_probe.anchor = g_anchoredMenu == pid ? ToProbe(g_menuAnchor) : ProbeRect{};
+        g_probe.items = 0;
         // Keep spacing scoped to the popup body, rather than restoring the
         // page's row spacing immediately after BeginPopup.
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(0,0));
-        const float u=Unit(), inset=10*u;
-        const float width=ImGui::GetContentRegionAvail().x;
-        const float wrap=std::max(1.0f,width-2*inset);
-        const auto textSize=ImGui::CalcTextSize(title,nullptr,false,wrap);
-        const float height=std::max(36*u,textSize.y+16*u);
-        const ImVec2 p=ImGui::GetCursorScreenPos();
-        ImGui::Dummy(ImVec2(width,height));
-        const float y=textSize.y>ImGui::GetTextLineHeight()+1 ? p.y+(height-textSize.y)*.5f : CenteredTextY(title,p.y+height*.5f);
-        ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(),ImGui::GetFontSize(),ImVec2(p.x+inset,y),U32(VioletTheme::kTextMuted),title,nullptr,wrap);
-        ImGui::Separator();
-        Gap(kSpace1);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+        // the title: muted, on the items' text column's left edge less the icon (the menu's inset), one row high
+        const float inset = kSpace3 * u;
+        const float width = ImGui::GetContentRegionAvail().x;
+        const float wrap = std::max(1.0f, width - 2 * inset);
+        const auto textSize = ImGui::CalcTextSize(title, nullptr, false, wrap);
+        const float height = std::max(kMenuRow * u, textSize.y + 2 * kSpace2 * u);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImGui::Dummy(ImVec2(width, height));
+        const float y = textSize.y > ImGui::GetTextLineHeight() + 1 ? p.y + (height - textSize.y) * .5f : CenteredTextY(title, p.y + height * .5f);
+        ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p.x + inset, y), U32(VioletTheme::kTextMuted), title, nullptr, wrap);
+        MenuSeparator();
     }
     return open;
 }
 
 bool ActionMenuItem(const char* label, IconId icon, bool enabled) {
-    const auto shown=I18n::TrLabel(label);
-    const float u=Unit(), is=VioletTheme::kControlIcon*u, gap=VioletTheme::kControlIconGap*u, left=10*u+is+gap;
+    const auto shown = I18n::TrLabel(label);
+    const float u = Unit(), is = VioletTheme::kControlIcon * u, gap = VioletTheme::kControlIconGap * u, inset = kSpace3 * u, left = inset + is + gap;
     // (a label longer than the menu can grow wraps under itself; the icon stays on its first line's centre)
-    const float textMax=std::max(40*u,g_actionMenuMost-2*kSpace2*u-left-10*u);
-    const ImVec2 ts=ImGui::CalcTextSize(shown.data(),shown.data()+shown.size(),false,textMax);
-    const float lineH=ImGui::GetTextLineHeight();
-    const float width=std::max(ImGui::GetContentRegionAvail().x,std::min(ts.x,textMax)+left+10*u);
-    const float height=std::max(36*u,ts.y+12*u);
-    const ImVec2 p=ImGui::GetCursorScreenPos();
+    const float textMax = std::max(kSpace4 * u, g_actionMenuMost - 2 * kSpace2 * u - left - inset);
+    const ImVec2 ts = ImGui::CalcTextSize(shown.data(), shown.data() + shown.size(), false, textMax);
+    const float lineH = ImGui::GetTextLineHeight();
+    const float width = std::max(ImGui::GetContentRegionAvail().x, std::min(ts.x, textMax) + left + inset);
+    const float height = std::max(kMenuRow * u, ts.y + kSpace3 * u);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::PushID(label);
     ImGui::BeginDisabled(!enabled);
-    const bool clicked=ImGui::Selectable("##Action",false,ImGuiSelectableFlags_None,ImVec2(width,height));
-    const float cy=(ImGui::GetItemRectMin().y+ImGui::GetItemRectMax().y)*0.5f;
-    auto* draw=ImGui::GetWindowDrawList();
-    const bool wrapped=ts.y>lineH*1.5f;
-    const float firstY=wrapped?cy-ts.y*.5f:0.0f;
-    DrawIcon(draw,icon,ImVec2(p.x+10*u,wrapped?firstY+(lineH-is)*.5f:cy-is*.5f),is,U32(VioletTheme::kAccent));
-    bool latin=true;
-    for(const char* at=shown.data(),*end=at+shown.size();at<end;) {
-        unsigned cp=0;const int bytes=ImTextCharFromUtf8(&cp,at,end);if(bytes<=0)break;at+=bytes;
-        if(cp>=0x370 && cp!=0x2026){latin=false;break;}
+    const bool clicked = ImGui::Selectable("##Action", false, ImGuiSelectableFlags_None, ImVec2(width, height));
+    const ImRect row = ImGui::GetCurrentContext()->LastItemData.Rect;
+    const float cy = (row.Min.y + row.Max.y) * 0.5f;
+    auto* draw = ImGui::GetWindowDrawList();
+    const bool wrapped = ts.y > lineH * 1.5f;
+    const float firstY = wrapped ? cy - ts.y * .5f : 0.0f;
+    const ImVec2 iconAt(p.x + inset, wrapped ? firstY + (lineH - is) * .5f : cy - is * .5f);
+    DrawIcon(draw, icon, iconAt, is, U32(VioletTheme::kAccent));
+    bool latin = true;
+    for (const char *at = shown.data(), *end = at + shown.size(); at < end;) {
+        unsigned cp = 0;
+        const int bytes = ImTextCharFromUtf8(&cp, at, end);
+        if (bytes <= 0) break;
+        at += bytes;
+        if (cp >= 0x370 && cp != 0x2026) {
+            latin = false;
+            break;
+        }
     }
-    const float ty=wrapped?firstY:CenteredTextY(latin?std::string_view("H"):shown,cy);
-    draw->AddText(ImGui::GetFont(),ImGui::GetFontSize(),ImVec2(p.x+left,ty),ImGui::GetColorU32(ImGuiCol_Text),shown.data(),shown.data()+shown.size(),textMax);
+    const float ty = wrapped ? firstY : CenteredTextY(latin ? std::string_view("H") : shown, cy);
+    draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p.x + left, ty), ImGui::GetColorU32(ImGuiCol_Text), shown.data(), shown.data() + shown.size(), textMax);
+    if (g_probe.items < static_cast<int>(IM_COUNTOF(g_probe.item))) {
+        const int k = g_probe.items++;
+        g_probe.item[k] = ToProbe(row);
+        g_probe.icon[k] = {iconAt, ImVec2(iconAt.x + is, iconAt.y + is)};
+        g_probe.text[k] = {ImVec2(p.x + left, ty), ImVec2(p.x + left + std::min(ts.x, textMax), ty + lineH)};
+    }
     ImGui::EndDisabled();
     ImGui::PopID();
     return clicked;
@@ -3703,10 +3775,11 @@ bool HeaderSquare(const char* id, IconId icon, const char* tooltip, bool on, boo
     const float u = Unit(), side = kHeaderButton * u, r = 10.0f * u, is = kIconMedium * u;
     const ImVec2 p = ImGui::GetCursorScreenPos(), q(p.x + side, p.y + side);
     const bool clicked = ImGui::InvisibleButton(id, ImVec2(side, side), ImGuiButtonFlags_EnableNav);
+    if (clicked) NoteMenuAnchor(); // (a menu it opens hangs from it)
     const bool disabled = (ImGui::GetItemFlags() & ImGuiItemFlags_Disabled) != 0;
-    const bool hovered = ImGui::IsItemHovered() && !disabled, down = ImGui::IsItemActive() && !disabled;
+    const bool hovered = (ImGui::IsItemHovered() || MenuOpenFromLastItem()) && !disabled, down = ImGui::IsItemActive() && !disabled;
     if (held) *held = down;
-    Tooltip(tooltip);
+    if (!down) Tooltip(tooltip); // (pressed, it only shows what it does)
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const bool lit = hovered || down || on;
     dl->AddRectFilled(p, q, lit ? U32(VioletTheme::kAccent, down || on ? 0.32f : 0.22f) : U32(VioletTheme::kSelectedBg), r);
@@ -3752,17 +3825,23 @@ int BreadcrumbHeader(const char* const* parents, int count, const char* page, co
     ImGui::SetCursorPos(ImVec2(startX, buttonY));
     if (HeaderSquare("##Back", IconId::ArrowLeft, nullptr, false)) result = count - 1;
     Tooltip(backTip.c_str());
+    g_probe.back = ToProbe(ImGui::GetCurrentContext()->LastItemData.Rect);
+    g_probe.hasHold = hasHold, g_probe.hasMore = hasExtra;
+    g_probe.contentRight = ToScreen(startX + width, 0.0f).x;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     PushSized(VioletTheme::BoldFont(), kPageTitleScale);
     const ImVec2 pp = ToScreen(titleX, titleY);
     if (wrap) dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), pp, U32(VioletTheme::kText), page, nullptr, pageRoom);
     else if (DrawFitted(dl, pp, U32(VioletTheme::kText), page, pageRoom)) FullTextTooltipAt(pp, pageRoom, page);
+    g_probe.title = {pp, ImVec2(pp.x + std::fmin(wrapped.x, pageRoom), pp.y + titleBlockH)};
     ImGui::PopFont();
+    g_probe.block = {pp, ImVec2(pp.x + std::fmax(clusterRight - titleX, 1.0f), pp.y + blockH)};
     if (hasHold) {
         ImGui::SetCursorPos(ImVec2(holdX, buttonY));
         ImGui::BeginDisabled(!extra->enabled || !extra->holdEnabled);
         bool held = false;
         HeaderSquare("##PageHold", extra->holdIcon, extra->holdTooltip, false, &held);
+        g_probe.hold = ToProbe(ImGui::GetCurrentContext()->LastItemData.Rect);
         extra->held = extra->enabled && extra->holdEnabled && held;
         ImGui::EndDisabled();
     }
@@ -3770,6 +3849,7 @@ int BreadcrumbHeader(const char* const* parents, int count, const char* page, co
         ImGui::SetCursorPos(ImVec2(extraX, buttonY));
         ImGui::BeginDisabled(!extra->enabled);
         extra->clicked = HeaderSquare("##PageExtra", *extra->value ? extra->iconOn : extra->iconOff, extra->tooltip, *extra->value);
+        g_probe.more = ToProbe(ImGui::GetCurrentContext()->LastItemData.Rect);
         if (extra->clicked) *extra->value = !*extra->value;
         ImGui::EndDisabled();
     }
@@ -3788,6 +3868,12 @@ int BreadcrumbHeader(const char* const* parents, int count, const char* page, co
 
 // ---- pickers ----
 
+namespace {
+bool g_openNextPicker = false, g_openNextRowMenu = false; // OpenNextPicker, OpenNextPickerRowMenu
+}
+void OpenNextPicker() { g_openNextPicker = true; }
+void OpenNextPickerRowMenu() { g_openNextRowMenu = true; }
+
 bool BeginPickerField(const char* id, const std::string& current, float fieldW, IconId lead, unsigned leadRgb) {
     const float u = Unit(), arrow = 12.0f * u, padX = ImGui::GetStyle().FramePadding.x;
     const bool hasLead = lead != IconId::None;
@@ -3803,6 +3889,7 @@ bool BeginPickerField(const char* id, const std::string& current, float fieldW, 
     ImGui::SetNextWindowSizeConstraints(ImVec2(listW, 0.0f), ImVec2(listW, std::fmax(200.0f * u, std::fmin(520.0f * u, ImGui::GetIO().DisplaySize.y * 0.6f))));
     ImGui::SetNextItemWidth(fieldW);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f * u, 8.0f * u));
+    if (std::exchange(g_openNextPicker, false)) ImGui::OpenPopupEx(ImHashStr("##ComboPopup", 0, ImGui::GetID(id))); // (BeginCombo's popup)
     const bool open = ImGui::BeginCombo(id, hasLead ? "" : fitted.c_str(), ImGuiComboFlags_NoArrowButton | ImGuiComboFlags_PopupAlignLeft);
     ImGui::PopStyleVar();
     const bool hovered = ImGui::IsItemHovered();
@@ -3825,7 +3912,7 @@ void PickerGroup(const char* label, int& groups) {
         ImGui::Separator();
     }
     ImGui::Spacing();
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10.0f * Unit());
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + kSpace3 * Unit()); // (on the rows' text, as an action menu's title)
     ImGui::TextDisabled("%s", T(label));
 }
 
@@ -3839,8 +3926,8 @@ int PickerRow(const char* id, const std::string& name, const std::string& detail
     if (leadClicked) *leadClicked = false;
     const float u = Unit(), fh = ImGui::GetFrameHeight();
     const float smallH = ImGui::GetFontSize() * (13.0f / 15.0f), line = ImGui::GetTextLineHeight();
-    const float rowH = std::max(36.0f * u, line + (detail.empty() ? 0.0f : smallH + 2.0f * u) + 12.0f * u); // (as ActionMenuItem)
-    const float icon = VioletTheme::kControlIcon * u, pad = 10.0f * u;
+    const float rowH = std::max(kMenuRow * u, line + (detail.empty() ? 0.0f : smallH + 2.0f * u) + kSpace3 * u); // (as ActionMenuItem)
+    const float icon = VioletTheme::kControlIcon * u, pad = kSpace3 * u;
     const bool more = menu && menuCount > 0, hasLead = lead != IconId::None;
     const float w = ImGui::GetContentRegionAvail().x, moreW = more ? fh + kSpace1 * u : 0.0f, leadW = hasLead ? pad * 1.5f + icon : 0.0f;
     const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -3878,7 +3965,7 @@ int PickerRow(const char* id, const std::string& name, const std::string& detail
     if (more) {
         // no box of its own inside the row's background: the icon brightens under the mouse
         ImGui::SetCursorScreenPos(ImVec2(p.x + w - fh, p.y));
-        if (ImGui::InvisibleButton("##More", ImVec2(fh, rowH), ImGuiButtonFlags_EnableNav)) ImGui::OpenPopup("##PickerMenu");
+        if (ImGui::InvisibleButton("##More", ImVec2(fh, rowH), ImGuiButtonFlags_EnableNav) || std::exchange(g_openNextRowMenu, false)) OpenActionMenu("##PickerMenu");
         ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
         const bool moreHovered = ImGui::IsItemHovered() || ImGui::IsPopupOpen("##PickerMenu");
         if (ImGui::IsItemHovered()) Tooltip("More options");
@@ -3902,7 +3989,7 @@ int PickerRow(const char* id, const std::string& name, const std::string& detail
 int PickerRenameRow(char* buf, size_t size, bool& focus, bool* edited) {
     const float u = Unit(), gap = kSpace2 * u, fh = ImGui::GetFrameHeight();
     const float cw = ButtonWidth("Cancel", false), rw = ButtonWidth("Rename", false);
-    const float rowH = std::max(36.0f * u, ImGui::GetTextLineHeight() + 12.0f * u); // as tall as the list's other rows
+    const float rowH = std::max(kMenuRow * u, ImGui::GetTextLineHeight() + kSpace3 * u); // as tall as the list's other rows
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + (rowH - fh) * 0.5f));
     ImGui::PushID("##Rename");
