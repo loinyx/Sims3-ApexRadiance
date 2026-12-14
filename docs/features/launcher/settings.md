@@ -9,7 +9,7 @@ components it works with, read from their GitHub releases.
 
 | | |
 |---|---|
-| Availability | Released in 4.1.0; colour themes and *Light or dark*: Released in 4.1.1; *Beta versions of Apex Radiance*: Released in 4.3.13 |
+| Availability | Released in 4.1.0; colour themes and *Light or dark*: Released in 4.1.1; *Beta versions of Apex Radiance*: Released in 4.3.15 |
 | Default | See the table |
 | Menu | Settings and What's new, at the foot of the sidebar |
 | Configuration | `settings.json`, `language.txt`, `gallery.json` `HomePicture`; Windows' `Run` key ([data files](data-and-files.md)) |

@@ -19,8 +19,8 @@ constexpr const char* k407Improved[] = {
     "RTX Remix bridge: the game keeps its graphics settings on every start",
     nullptr};
 
-constexpr const char* k4313Added[] = {
-    "Apex Launcher 2.6.0: Beta versions of Apex Radiance in Settings bring new versions early",
+constexpr const char* k4314Fixed[] = {
+    "Apex Launcher 2.5.20: a Sims 3 Modernization update adds its new settings and keeps the ones you changed",
     nullptr};
 
 constexpr const char* k4312Fixed[] = {
@@ -1088,7 +1088,7 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
-    {"4.3.13", "2026-12-08", k4313Added, nullptr, nullptr, "Apex Launcher: try new versions early with the beta channel"},
+    {"4.3.14", "2026-12-10", nullptr, nullptr, k4314Fixed, "Apex Launcher: Sims 3 Modernization updates bring new settings and keep yours"},
     {"4.3.12", "2026-12-06", nullptr, nullptr, k4312Fixed, "Apex Launcher: conflicts with a merge name the mods inside it"},
     {"4.3.11", "2026-12-06", nullptr, nullptr, k4311Fixed, "Apex Launcher: a mod already inside another is named as the one to turn off"},
     {"4.3.10", "2026-12-06", nullptr, nullptr, k4310Fixed, "Lot ground: night light carries on past the lot border with shader mods"},
