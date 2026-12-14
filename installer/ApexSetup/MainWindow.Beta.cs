@@ -9,7 +9,7 @@ public sealed partial class MainWindow
 {
     async Task BetaInviteAsync()
     {
-        if (_settings.BetaAsked || _settings.ApexBeta || _dialog is not null || _busy) return;
+        if (_settings.BetaAsked || _settings.ApexBeta || _dialog is not null || _busy || UpgradeRun.Visibility == Visibility.Visible) return;
         var body = new StackPanel { Spacing = 16, Width = Design.Dialogs.Small };
         body.Children.Add(new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/apex_logo.png")), Width = 64, Height = 64, HorizontalAlignment = HorizontalAlignment.Center });
         body.Children.Add(new TextBlock { Text = T("You get new Apex Radiance features before everyone else. They may have bugs."), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center });
@@ -34,8 +34,11 @@ public sealed partial class MainWindow
     {
         try
         {
-            if (_game is not { } g || _dialog is not null || Scan.Run(g).ApexVersion is not { } v || !Releases.IsBeta(v) || v == _settings.BetaNewsSeen) return;
-            var notes = _latest.GetValueOrDefault(Releases.Apex) is { Body: { Length: > 0 } b } r && r.Version == v ? b : T("The notes didn't load. You can read them on GitHub.");
+            if (_game is not { } g || _dialog is not null || UpgradeRun.Visibility == Visibility.Visible || Scan.Run(g).ApexVersion is not { } v || !Releases.IsBeta(v) || v == _settings.BetaNewsSeen) return;
+            // (without its notes nothing is shown or marked seen: the next start asks again)
+            var r = _latest.GetValueOrDefault(Releases.Apex) is { } known && known.Version == v ? known
+                : (await Releases.RecentAsync(Releases.Apex, experimental: true)).FirstOrDefault(x => x.Version == v);
+            if (r?.Body is not { Length: > 0 } notes) return;
             var lines = new StackPanel { Spacing = 8 };
             foreach (var l in NotesLines(notes, v)) lines.Children.Add(l);
             var d = new ContentDialog
@@ -49,7 +52,7 @@ public sealed partial class MainWindow
             if (answer == ContentDialogResult.None) return; // (replaced by another dialog: shown again next time)
             _settings.BetaNewsSeen = v;
             _settings.Save();
-            if (answer == ContentDialogResult.Secondary) SendReport();
+            if (answer == ContentDialogResult.Secondary) await SendLogsDialog();
         }
         catch (Exception e) { App.Log(e); } // (a notice that cannot be shown must not fail an install or the start)
     }

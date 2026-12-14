@@ -938,7 +938,7 @@ public sealed partial class MainWindow : Window
             // Apex's channel (the same choice as Settings > Updates)
             var channel = Channels(T("Stable"), T("Beta"), _settings.ApexBeta ? 1 : 0, T("Channel") + " Apex Radiance",
                 i => { _settings.ApexBeta = i == 1; _settings.Save(); _ = LoadReleasesAsync(); });
-            ToolTipService.SetToolTip(channel, T("Get new versions early. They may have bugs."));
+            foreach (var b in channel.Children.OfType<Button>()) ToolTipService.SetToolTip(b, T("Get new versions early. They may have bugs."));
             Row(mark, "Apex Radiance", T("Lighting, picture and performance for The Sims 3"), null,
                 version is { Length: > 0 } ? new TextBlock { Text = version, FontSize = 13, Foreground = Res("ApexMutedBrush") } : null, apexUpdate, channel);
             Renderer(); // (part of the mod: in Apex Radiance's block)

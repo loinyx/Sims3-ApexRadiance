@@ -402,6 +402,7 @@ public sealed partial class MainWindow
         AppWindow.Hide();
         try { await _maintenance.WaitForExitAsync(); } catch (Exception e) { App.Log(e); }
         _maintenance = null;
+        _settings.BetaNewsSeen = LauncherSettings.Load().BetaNewsSeen; // (a beta's news read there)
         AppWindow.Show();
         Activate();
         _defaultsFor = null;
