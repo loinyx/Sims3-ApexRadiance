@@ -74,7 +74,7 @@ void Sync(bool lotDetailActive) {
         g_on.store(false, std::memory_order_release); // the hook passes through from now on
         if (!CallChain::Remove(CallChain::Site::LotMetric, CallChain::Layer::CloudedLotSkip))
             LOG_ERROR("[LotCloudedSkip] The lot metric call could not be put back; the layer stays and passes every call through");
-        LOG_INFO(std::format("[LotCloudedSkip] Off ({} clouded lots kept as impostors, {} page-ins requested)", c_skipped.load(), c_requested.load()));
+        LOG_INFO(std::format("[LotCloudedSkip] Off ({} skips of clouded lots, {} page-ins requested)", c_skipped.load(), c_requested.load()));
         return;
     }
     if (g_failed) return;
@@ -104,7 +104,7 @@ bool Running() { return g_on.load(std::memory_order_acquire); }
 
 std::string StatusText() {
     if (!Running()) return "Off";
-    return std::format("On: {} clouded lots kept as impostors, {} page-ins requested", c_skipped.load(), c_requested.load());
+    return std::format("On: {} skips of clouded lots, {} page-ins requested", c_skipped.load(), c_requested.load());
 }
 
 } // namespace LotCloudedSkip

@@ -183,6 +183,8 @@ const I18n::Pair kPairs[] = {
     {"Shaders is out of beta", "เชดเดอร์ออกจากเบต้าแล้ว"},
     {"Apex Launcher: Sims 3 Modernization updates bring new settings and keep yours", "Apex Launcher: การอัปเดต Sims 3 Modernization เพิ่มการตั้งค่าใหม่และเก็บการตั้งค่าของคุณไว้"},
     {"Apex Launcher 2.5.20: a Sims 3 Modernization update adds its new settings and keeps the ones you changed", "Apex Launcher 2.5.20: การอัปเดต Sims 3 Modernization เพิ่มการตั้งค่าใหม่ และเก็บการตั้งค่าที่คุณเปลี่ยนไว้"},
+    {"Lots that Sims 3 Modernization unloads can keep their distant look", "ล็อตที่ Sims 3 Modernization ปลดออกจะคงรูปแบบระยะไกลได้"},
+    {"Lot detail leaves lots unloaded by a newer Sims 3 Modernization as distant models", "รายละเอียดล็อตจะคงล็อตที่ Sims 3 Modernization รุ่นใหม่ปลดออกไว้เป็นโมเดลระยะไกล"},
     {"Apex Launcher: keep your .package files as they are", "Apex Launcher: ไฟล์ .package ของคุณคงไว้แบบเดิม"},
     {"Apex Launcher 2.6.1: Open mod files with Apex Launcher can be turned off in Settings", "Apex Launcher 2.6.1: ปิดการเปิดไฟล์ม็อดด้วย Apex Launcher ได้ในการตั้งค่า"},
     {"Apex Launcher: try new versions early with the beta channel", "Apex Launcher: ลองเวอร์ชันใหม่ก่อนใครด้วยช่องทางเบต้า"},

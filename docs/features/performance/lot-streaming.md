@@ -93,6 +93,7 @@ the player set them. The keys of the removed parts (`[patches.LotLodStreaming]`,
   skipped lot inside the detail distance asks the module to page it in. It needs the exports
   `ts3native_lot_query_version()` (1 or higher), `ts3native_lot_clouded` and `ts3native_lot_pagein_request`; without them
   nothing is installed. It has no setting of its own and the game's metric is untouched for lots that are not clouded.
+  Lots the game gives priority (such as the one under the camera target) are detailed anyway, clouded or not.
 - **Memory:** a longer distance keeps more lots detailed, up to the game's Max Active Lots, and uses more of the 32-bit
   game's address space; see *Room to save* ([room-to-save.md](room-to-save.md)). Keep lot visibility stable changes
   only which lots are detailed, never how many or how far.

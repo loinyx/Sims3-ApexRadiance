@@ -183,6 +183,8 @@ const I18n::Pair kPairs[] = {
     {"Shaders is out of beta", "Shaders non è più in beta"},
     {"Apex Launcher: Sims 3 Modernization updates bring new settings and keep yours", "Apex Launcher: gli aggiornamenti di Sims 3 Modernization portano nuove impostazioni e mantengono le tue"},
     {"Apex Launcher 2.5.20: a Sims 3 Modernization update adds its new settings and keeps the ones you changed", "Apex Launcher 2.5.20: un aggiornamento di Sims 3 Modernization aggiunge le sue nuove impostazioni e mantiene quelle che hai cambiato"},
+    {"Lots that Sims 3 Modernization unloads can keep their distant look", "I lotti che Sims 3 Modernization scarica possono mantenere l'aspetto da lontano"},
+    {"Lot detail leaves lots unloaded by a newer Sims 3 Modernization as distant models", "Il dettaglio dei lotti lascia come modelli lontani i lotti scaricati da un Sims 3 Modernization più recente"},
     {"Apex Launcher: keep your .package files as they are", "Apex Launcher: i file .package restano come erano"},
     {"Apex Launcher 2.6.1: Open mod files with Apex Launcher can be turned off in Settings", "Apex Launcher 2.6.1: Apri i file delle mod con Apex Launcher si può disattivare nelle Impostazioni"},
     {"Apex Launcher: try new versions early with the beta channel", "Apex Launcher: prova le nuove versioni in anticipo con il canale beta"},
