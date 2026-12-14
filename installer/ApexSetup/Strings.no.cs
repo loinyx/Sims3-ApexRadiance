@@ -1995,6 +1995,8 @@ public static partial class Strings
         ["Beta versions of Apex Radiance"] = "Betaversjoner av Apex Radiance",
         ["Get new versions early. They may have bugs."] = "Få nye versjoner tidlig. De kan ha feil.",
         ["Beta"] = "Beta",
+        ["Open mod files with Apex Launcher"] = "Åpne modfiler med Apex Launcher",
+        [".package and .sims3pack files may take its icon"] = ".package- og .sims3pack-filer kan få ikonet til programmet",
         ["Try the beta versions?"] = "Prøve betaversjonene?",
         ["You get new Apex Radiance features before everyone else. They may have bugs."] = "Du får nye funksjoner i Apex Radiance før alle andre. De kan ha feil.",
         ["Get the betas"] = "Få betaene",

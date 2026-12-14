@@ -5,6 +5,7 @@ One page per published version of Apex Radiance (`ApexRadiance.asi`, repository
 GitHub release text in a common layout. Unreleased work is described in the feature pages with the status
 "In development"; it gets a page here only when it is published.
 
+- [4.3.16](4.3.16.md): Apex Launcher 2.6.1 lets you leave `.package` files out of Apex Launcher.
 - [4.3.15](4.3.15.md): Apex Launcher 2.6.0 adds the beta channel, *Beta versions of Apex Radiance*.
 - [4.3.14](4.3.14.md): Apex Launcher 2.5.20 merges a Sims 3 Modernization update's new settings into ts3native.ini and keeps the ones the player changed.
 - [4.3.12](4.3.12.md): Apex Launcher 2.5.19 names the mods inside a merge that a conflict is about.

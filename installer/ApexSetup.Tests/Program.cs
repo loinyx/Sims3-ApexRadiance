@@ -1856,6 +1856,10 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
         Check(LauncherInstall.Registered() && LauncherInstall.RunsAtStartup() && File.Exists(LauncherInstall.StartMenuLink) && File.Exists(LauncherInstall.DesktopLink),
             "Installed apps entry, Start menu and desktop shortcuts, start with Windows");
         Check(LauncherInstall.OffersOpenWith(), "the launcher is offered in Open with for .package");
+        LauncherInstall.Register(Paths.InstalledExe, "2.0.0", desktop: true, openFiles: false);
+        Check(!LauncherInstall.OffersOpenWith() && LauncherInstall.Registered(), "open with turned off: taken back at the next registration, the rest stays");
+        LauncherInstall.SetOpenWith(Paths.InstalledExe, true);
+        Check(LauncherInstall.OffersOpenWith(), "open with turned on again");
         LauncherInstall.RemoveTraces();
         Check(!LauncherInstall.Registered() && !LauncherInstall.RunsAtStartup() && !File.Exists(LauncherInstall.StartMenuLink) && !File.Exists(LauncherInstall.DesktopLink)
             && !LauncherInstall.OffersOpenWith(), "uninstall removes the entry, the shortcuts, the Run value and Open with");

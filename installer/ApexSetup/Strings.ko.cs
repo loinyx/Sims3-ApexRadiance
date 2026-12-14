@@ -1989,6 +1989,8 @@ public static partial class Strings
         ["Beta versions of Apex Radiance"] = "Apex Radiance 베타 버전",
         ["Get new versions early. They may have bugs."] = "새 버전을 먼저 받아요. 버그가 있을 수 있어요.",
         ["Beta"] = "베타",
+        ["Open mod files with Apex Launcher"] = "모드 파일을 Apex Launcher로 열기",
+        [".package and .sims3pack files may take its icon"] = ".package와 .sims3pack 파일에 런처 아이콘이 표시될 수 있어요",
         ["Try the beta versions?"] = "베타 버전을 써 볼까요?",
         ["You get new Apex Radiance features before everyone else. They may have bugs."] = "Apex Radiance의 새 기능을 누구보다 먼저 받아요. 버그가 있을 수 있어요.",
         ["Get the betas"] = "베타 받기",

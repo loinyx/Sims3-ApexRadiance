@@ -20,6 +20,7 @@ public sealed class LauncherSettings
     public double? HealthLevel { get; set; }               // the crystal's colour after the last full check, shown at start until the new one is done
     public bool WelcomedBack { get; set; }
     public bool DesktopShortcut { get; set; } = true;
+    public bool OpenModFiles { get; set; } = true;        // offered in "Open with" for .package and .sims3pack
     public string HomePicture { get; set; } = "gallery"; // the picture on top of Home: "gallery", "household" or "none"
     public int HomePictureStrength { get; set; } = 100;   // how strongly it shows, 30 to 100 (%)
     public string Backdrop { get; set; } = "mica";        // the window's background: "mica", "micaalt", "acrylic" or "solid"
