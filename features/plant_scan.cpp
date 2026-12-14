@@ -6,7 +6,7 @@
 #include "apex_paths.h"
 #include "hook_guard.h"
 #endif
-#include "refpack_codec.h"
+#include "dbpf_read.h"
 #include <windows.h>
 #include <algorithm>
 #include <array>
@@ -22,7 +22,7 @@
 
 namespace {
 
-constexpr uint32_t kModl = 0x01661233, kLite = 0x03B4C61D, kVpxy = 0x736884F1, kMlod = 0x01D10F34, kNmap = 0x0166038C;
+constexpr uint32_t kModl = 0x01661233, kLite = 0x03B4C61D, kVpxy = 0x736884F1, kMlod = 0x01D10F34;
 constexpr uint32_t kOptScale = 0x487648E5, kOptOffset = 0x790EBF2C; // the shadow mesh's scale-offset material parameters
 constexpr uint32_t kShadowLods[] = {0x10001, 0x10000};
 constexpr double kSample = 0.004, kAreaPerPuff = 0.06, kRadius = 1.29, kTauMin = 0.1, kTauMax = 2.5, kDensity = 0.6;
@@ -36,107 +36,14 @@ const char* const kWords[] = {"plant", "palm", "fern", "ficus", "bonsai", "flowe
                               "daffodil", "tulip", "grass", "reed", "cattail", "succulent", "leafy", "tree"};
 const char* const kNot[] = {"food", "painting", "bookshelf", "sign", "yearbook", "decal", "frames", "holographic"};
 
-struct Key {
-    uint32_t t, g;
-    uint64_t i;
-    bool operator<(const Key& o) const { return t != o.t ? t < o.t : g != o.g ? g < o.g : i < o.i; }
-};
-struct Entry {
-    size_t file;
-    uint32_t off, size, mem;
-    bool comp;
-};
-using Bytes = std::vector<uint8_t>;
-
-template <class T> bool Get(const Bytes& b, size_t at, T& v) {
-    if (at > b.size() || b.size() - at < sizeof(T)) return false; // (an offset from the file can be near SIZE_MAX)
-    std::memcpy(&v, b.data() + at, sizeof(T));
-    return true;
-}
-template <class T> T At(const Bytes& b, size_t at) { // (0 past the end: every caller's structure check then fails)
-    T v{};
-    Get(b, at, v);
-    return v;
-}
-
-struct Packs {
-    std::vector<std::wstring> files;
-    std::map<Key, Entry> index;
-    std::unordered_map<uint64_t, std::string>* names = nullptr;
-
-    void Read(const std::vector<std::wstring>& paths) {
-        for (const std::wstring& path : paths) try {
-            FILE* f = _wfopen(path.c_str(), L"rb");
-            if (!f) continue;
-            uint8_t head[96] = {};
-            long long length = -1;
-            if (fread(head, 1, sizeof head, f) != sizeof head || std::memcmp(head, "DBPF", 4) != 0 || _fseeki64(f, 0, SEEK_END) != 0 ||
-                (length = _ftelli64(f)) < 0) {
-                fclose(f);
-                continue;
-            }
-            uint32_t count, size, pos, pos2;
-            std::memcpy(&count, head + 36, 4), std::memcpy(&size, head + 44, 4), std::memcpy(&pos, head + 64, 4), std::memcpy(&pos2, head + 40, 4);
-            if (!pos) pos = pos2;
-            // an index row is at most 32 bytes after a 36-byte head: a bigger size, or one past the file, is not an index
-            if (size < 4 || count > 4000000 || size > 36ull + 32ull * count || static_cast<unsigned long long>(pos) + size > static_cast<unsigned long long>(length)) {
-                fclose(f);
-                continue;
-            }
-            Bytes data(size);
-            if (_fseeki64(f, pos, SEEK_SET) != 0 || fread(data.data(), 1, size, f) != size) {
-                fclose(f);
-                continue;
-            }
-            fclose(f);
-            const size_t file = files.size();
-            files.push_back(path);
-            const uint32_t flags = At<uint32_t>(data, 0);
-            size_t at = 4;
-            uint32_t fixed[8] = {};
-            for (int i = 0; i < 8; i++)
-                if (flags >> i & 1) fixed[i] = At<uint32_t>(data, at), at += 4;
-            for (uint32_t r = 0; r < count && at <= data.size(); r++) {
-                uint32_t v[8];
-                for (int i = 0; i < 8; i++) v[i] = (flags >> i & 1) ? fixed[i] : (at += 4, At<uint32_t>(data, at - 4));
-                const Key k{v[0], v[1], static_cast<uint64_t>(v[2]) << 32 | v[3]};
-                const Entry e{file, v[4], v[5] & 0x7FFFFFFFu, v[6], (v[7] & 0xFFFF) == 0xFFFF};
-                if (k.t == kModl || k.t == kLite || k.t == kVpxy || k.t == kMlod) index[k] = e;
-                else if (k.t == kNmap && names) ReadNames(e);
-            }
-        } catch (...) { // (a file the checks above let through: the rest are read)
-        }
-    }
-    bool Has(const Key& k) const { return index.count(k) != 0; }
-    Bytes Load(const Entry& e) const {
-        if (e.size > kMaxResource || (e.comp && e.mem > kMaxResource)) return {};
-        Bytes raw(e.size);
-        FILE* f = _wfopen(files[e.file].c_str(), L"rb");
-        if (!f) return {};
-        const bool ok = _fseeki64(f, e.off, SEEK_SET) == 0 && fread(raw.data(), 1, raw.size(), f) == raw.size();
-        fclose(f);
-        if (!ok) return {};
-        if (!e.comp) return raw;
-        Bytes out(e.mem);
-        return RefPackCodec::Decompress(out.data(), e.mem, raw.data(), e.size) == e.mem ? out : Bytes{};
-    }
-    Bytes Load(const Key& k) const {
-        const auto it = index.find(k);
-        return it == index.end() ? Bytes{} : Load(it->second);
-    }
-    void ReadNames(const Entry& e) {
-        const Bytes d = Load(e);
-        uint32_t n = 0;
-        if (!Get(d, 4, n)) return;
-        size_t o = 8;
-        for (uint32_t i = 0; i < n; i++) {
-            uint64_t inst;
-            uint32_t len;
-            if (!Get(d, o, inst) || !Get(d, o + 8, len) || len > d.size() - o - 12) return; // (Get: o + 12 <= size)
-            (*names)[inst] = std::string(reinterpret_cast<const char*>(d.data() + o + 12), len);
-            o += 12 + len;
-        }
-    }
+using Dbpf::At;
+using Dbpf::Bytes;
+using Dbpf::Entry;
+using Dbpf::Get;
+using Dbpf::Key;
+// Custom content's models, lamps and their links (a later file's copy wins, as the game's Mods order)
+struct Packs : Dbpf::Packs {
+    Packs() { want = [](uint32_t t) { return t == kModl || t == kLite || t == kVpxy || t == kMlod; }; maxResource = kMaxResource; }
 };
 
 // An RCOL resource: its chunks (bytes), the public count, its external references
@@ -413,21 +320,7 @@ std::mutex g_mx;
 std::shared_ptr<const std::unordered_map<uint64_t, std::vector<ObjectLegs::Puff>>> g_found; // (under g_mx) set once, when the scan ends
 std::atomic<bool> g_started{false}, g_done{false};
 
-// (as the game's Resource.cfg reads Mods\Packages: a few folders deep; a junction or link is not followed, so a loop cannot run away)
-void Collect(const std::wstring& dir, const wchar_t* pattern, int depth, std::vector<std::wstring>& out) {
-    WIN32_FIND_DATAW fd;
-    HANDLE h = FindFirstFileW((dir + L"*").c_str(), &fd);
-    if (h == INVALID_HANDLE_VALUE) return;
-    do {
-        const std::wstring name = fd.cFileName;
-        if (name == L"." || name == L"..") continue;
-        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-            if (depth > 0 && !(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) Collect(dir + name + L"\\", pattern, depth - 1, out);
-        } else if (name.size() > wcslen(pattern) && _wcsicmp(name.c_str() + name.size() - wcslen(pattern), pattern) == 0)
-            out.push_back(dir + name);
-    } while (FindNextFileW(h, &fd));
-    FindClose(h);
-}
+using Dbpf::Collect;
 
 #endif
 } // namespace

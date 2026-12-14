@@ -23,6 +23,7 @@
 #include <mutex>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 namespace D3D9Hooks {
 
@@ -181,6 +182,23 @@ HRESULT CallOriginalSetVertexShaderConstantF(IDirect3DDevice9* device, UINT star
 HRESULT CallOriginalSetPixelShaderConstantF(IDirect3DDevice9* device, UINT start, const float* data, UINT count);
 HRESULT CallOriginalSetPixelShader(IDirect3DDevice9* device, IDirect3DPixelShader9* shader);
 HRESULT CallOriginalCreatePixelShader(IDirect3DDevice9* device, const DWORD* function, IDirect3DPixelShader9** shader);
+
+// One bytecode rewrite of every pixel shader created through the device, before the CreatePixelShader callbacks see it:
+// rewrite fills `out` and returns true to create from it; made is told of every shader created (rewritten or not).
+using PixelShaderRewrite = bool (*)(const DWORD* function, std::vector<DWORD>& out);
+using PixelShaderMade = void (*)(IDirect3DPixelShader9* shader, const DWORD* original, bool rewritten);
+// firstBind: a shader made before Apex's hooks (no CreatePixelShader of it was seen), at its first SetPixelShader on the
+// render thread, once per pointer; returns the shader to bind in its place (itself to leave it)
+using PixelShaderFirstBind = IDirect3DPixelShader9* (*)(IDirect3DDevice9* device, IDirect3DPixelShader9* shader);
+void SetPixelShaderRewrite(PixelShaderRewrite rewrite, PixelShaderMade made, PixelShaderFirstBind firstBind = nullptr);
+// The rewrite's rules changed: every shader made (or first bound) under the old ones goes through firstBind again at its next
+// SetPixelShader, a few per frame; Apex's own copies (CallOriginalCreatePixelShader) are left
+void NewPixelShaderGeneration();
+// The same rewrite for a copy a feature builds from a game shader's code (GetFunction hands back the game's own code, and
+// CallOriginalCreatePixelShader skips the hook): true when `code` was replaced
+bool RewritePixelShaderCode(std::vector<DWORD>& code);
+// True inside the rewrite when the CreatePixelShader call came from outside Apex (the game), not from Apex's own copies
+bool RewritingGameShader();
 HRESULT CallOriginalCreateVertexShader(IDirect3DDevice9* device, const DWORD* function, IDirect3DVertexShader9** shader);
 HRESULT CallOriginalSetVertexShader(IDirect3DDevice9* device, IDirect3DVertexShader9* shader);
 HRESULT CallOriginalSetTexture(IDirect3DDevice9* device, DWORD stage, IDirect3DBaseTexture9* texture);

@@ -12,6 +12,8 @@ void SetNightLevel(float level); // the lamp terms' level, 0 = day, 1 = night (t
 void SetSkyLevel(float level);   // the sky's own level (NightLevel::Read): what follows the daylight and not the lamps
 void SetRigNightLevel(float level); // the light manager's level in its steps (the rigs' reach law, ObjectReachLawScale)
 void SetRoofFix(bool on, float strength);
+void ForgetSunShadowMap();         // render thread: the game rebuilt its render targets (SunShadows), the sun map seen is gone
+int LightMatrixLayout();          // render thread: the store's light matrix layout, 0 not known yet, 1 rows, 2 transposed (a shadowed bush draw says)
 void OnPresent();                  // render thread, every frame (refreshes the nearby lamp list for roofs)
 // Counts changes of outdoor lot lamps that change the terrain bake (a lamp of the bake added, removed or moved; a lamp
 // entering or leaving it: lit / enabled / intensity 0; its colour x intensity x range changed by more than 5 %), e.g. in

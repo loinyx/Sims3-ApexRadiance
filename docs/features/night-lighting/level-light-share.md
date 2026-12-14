@@ -135,7 +135,7 @@ patch.
 - **Sims3SettingsSetter Lighting Quality** (detour of `LightPointWithAllLights` at `0x0069FD60`, original called N times
   on jittered samples): no byte overlap (Apex redirects the call sites, and the return address `0x0069FE19` still
   matches inside the re-entered body), but the cross-story wall tests then run N times.
-- **Refresh the lighting** (Lighting > Inside & floors > Rooms at Night, shortcut) and the automatic refresh after any lighting setting relight
+- **Refresh lights** (Lighting > Inside & floors > Rooms at Night, shortcut) and the automatic refresh after any lighting setting relight
   every room of every loaded lot, basements included.
 - **Daytime curve** (2.12.3, [day-bloom-fixes.md](day-bloom-fixes.md)): in the solves of a roofed room (id > 0,
   `room+0x18` = 0), an outdoor lamp (a street lamp, type 11, or a lot lamp of room 0 with flag `0x04`) takes

@@ -42,21 +42,31 @@ switches in [workflow.md](workflow.md#development-switches-dev_build) is updated
 
 ## 3. In-game What's new
 
-The changelog opened from the version in the menu footer (`apex_changelog.cpp`):
+The What's new sidebar page, also opened from the version in the menu footer (`apex_changelog.cpp`):
 
 - The new version goes at the top of `kReleases` with its release date; older versions live on the GitHub releases page.
 - Lines come from `docs/releases/<version>.md`, sorted into `added`, `improved` and `fixed`; empty sections are left out.
 - Each line is one short sentence in the player's words (about 5 to 15 words), present tense, naming the feature by its
   menu name, with no ending period, internal names, addresses, test counts, marketing adjectives or emoji. A fix line
   states what now works ("Depth Blur waits until the world has loaded"), never "Fixed an issue where…".
-- A version players will notice gets a `headline`: one sentence (about 110 characters at most) on what they will see.
-  With it, the first menu after updating shows a small card with the headline, What's new and OK; a small fix leaves it
-  out and shows only the version's dot. When the version moves saved settings, `settingsNote` says what moved, on that card.
-- Up to four `highlights`: short titles of the main changes, the open version's first lines.
-- At most about 15 lines: merge lines on one subject ("doors, arches and glass" in one line). Write each as "Area: what
-  changed"; the area becomes a heading, so never repeat it in the text. Numbers of performance work and internal detail
-  stay in the GitHub notes. A line under `fixed` may name what was wrong ("lamp light leaking through floors"): the menu
-  tags it "Fix".
+- `headline` (optional): one sentence (about 110 characters at most) on what players will see; the version picker shows
+  an x.y.0's `headline` when it has no `seriesHeadline`. Nothing pops up after an update: the footer's version and the
+  sidebar item show a dot until What's new is opened.
+- A series' x.y.0 carries the page: `highlights`, short titles (about 30 characters) of the main changes, the "Also in
+  x.y" rows, with `highlightLines` (one muted line each) and `highlightIcons` (a Lucide name each); `seriesHeadline`, the
+  series' line in the version picker (else its `headline`); `featured = true` draws the featured Atmosphere card. A
+  patch (x.y.1...) gets only its lines, shown in an "In x.y.z" card above the x.y.0's.
+- `targets`, one per highlight in the same order: `"<tour stop>|<row label>"` (`"lighting-fixes|Body hair fix"`; the tour
+  stop names are `kTour` in `apex_gui.cpp`, the label is the row's English label), `""` for a highlight with nothing to
+  open (that row gets no chevron).
+  The target rows get a "New" chip and their sidebar page a dot until the player opens that page and tab (for the whole
+  series: a patch keeps the x.y.0's), so fill them for every highlight that has a menu row; check each row lands on its
+  setting in the menu.
+- Short lines (43 English characters at most, one line on the page): merge lines on one subject ("doors, arches and glass" in one
+  line). Write each as "Area: what changed"; the area is shown muted before the text, so never repeat it in the text.
+  Numbers of performance work and internal detail stay in the GitHub notes. A line under `fixed` may name what was wrong
+  ("lamp light leaking through floors"): the menu lists it under Fixed. Apex Launcher lines start with "Apex Launcher"
+  (an older series' page groups them in their own folded card).
 - Every line is translated into all 21 menu languages (`i18n/tr_menu.cpp` and the `lang_<code>.cpp` tables).
 - `APEX_VERSION_NUMBER` in `apex_version.h` matches the newest entry; the footer shows it once.
 

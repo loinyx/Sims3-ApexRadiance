@@ -714,16 +714,20 @@ SimMaskCopy* SimCopy(IDirect3DDevice9* dev, IDirect3DVertexShader9* vs, IDirect3
     for (auto& copy : simMask.copies)
         if (copy.originalVs == vs && copy.originalPs == ps && copy.transparent == transparent) return &copy;
     if (!vs || simMask.copies.size() >= 512) return nullptr;
-    auto v = ReadSimShader(vs), p = ReadSimShader(ps);
+    const auto gameVs = ReadSimShader(vs), gamePs = ReadSimShader(ps);
     SimMaskCopy copy;
     copy.originalVs = vs; copy.originalPs = ps;
     copy.transparent = transparent;
-    if (ShaderPatches::MakeAoReceiverMask(v, p, hair, transparent)) {
+    auto make = [&](std::vector<DWORD> v, std::vector<DWORD> p) {
+        if (!ShaderPatches::MakeAoReceiverMask(v, p, hair, transparent)) return;
         if (FAILED(D3D9Hooks::CallOriginalCreateVertexShader(dev, v.data(), &copy.vs)) ||
             FAILED(D3D9Hooks::CallOriginalCreatePixelShader(dev, p.data(), &copy.ps))) {
             SafeRelease(copy.vs); SafeRelease(copy.ps);
         }
-    }
+    };
+    std::vector<DWORD> rewrittenPs = gamePs; // Sun Shadows' soft edge and darkness, as the game's own shader has them
+    if (D3D9Hooks::RewritePixelShaderCode(rewrittenPs)) make(gameVs, std::move(rewrittenPs));
+    if (!copy.ps) make(gameVs, gamePs); // not rewritten, or the driver refused the rewritten copy: the game's code
     if (!copy.ps) ++simMask.refused;
     try { simMask.copies.push_back(copy); }
     catch (...) { SafeRelease(copy.vs); SafeRelease(copy.ps); throw; }

@@ -700,6 +700,7 @@ void ListModes() {
 } // namespace
 
 Settings Get() { return Current(); }
+bool DeviceWindowed() { return g_deviceWindowed.load(); }
 
 void Set(const Settings& in) {
     EnsureLoaded();

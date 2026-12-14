@@ -6,6 +6,56 @@ namespace ApexChangelog {
 
 namespace {
 
+constexpr const char* k500Added[] = {
+    "Atmosphere (Beta): replaces lighting mods, no restart",
+    "Atmosphere: Ethereal Glow, Director's Cut",
+    "Atmosphere: edit sun, clouds, fog and more",
+    "Atmosphere: colors for each hour",
+    "Atmosphere: water for sea, lakes and ponds",
+    "Atmosphere: keep, export or import a style",
+    "Atmosphere: Night brightness, Day hours",
+    "Shadows: Shadow length for a low sun",
+    "Shadows: bushes cast shadows (off at first)",
+    "Shadows: night shadows follow the moon",
+    "Shadows: Sims' hair casts a shadow",
+    "Shadows: trees shade bushes and plants",
+    "Nights: Night color, how blue nights look",
+    "Nights: Moonlight, how bright the moon is",
+    "Nights: rooms can follow Night color",
+    "Sims: Natural Sim lighting",
+    "Sims: lamp light fades in as Sims come near",
+    nullptr};
+
+constexpr const char* k500Improved[] = {
+    "Shadows: reach farther, with softer edges",
+    "Shadows: outside walls get soft edges too",
+    "Shadows: Softness works without a restart",
+    "Shadows: steady tree shadows on plants",
+    "Shadows: sun glints stay dark in shade",
+    "Nights: moon shadows never darken lamps",
+    "What's new: simpler, with a version picker",
+    nullptr};
+
+constexpr const char* k500Fixed[] = {
+    "Shadows: no flicker as day turns to night",
+    "Build mode: no night sky at midday",
+    "Game: no crash while finding a free spot",
+    "Sims: faint body hair and skin show again",
+    "Sims: eyes keep their catch light",
+    nullptr};
+
+constexpr const char* k500Highlights[] = {
+    "Longer, softer shadows", "Nights you can tune", "Sims lit more naturally", "Steady light at dawn and dusk", nullptr};
+
+constexpr const char* k500HighlightLines[] = {
+    "Shadow length, softer walls, bushes", "Night color, Moonlight, moon shadows", "Natural Sim lighting, hair shadows",
+    "No more flicker as day turns to night", nullptr};
+
+constexpr const char* k500HighlightIcons[] = {"sun", "moon", "person-standing", "sunset", nullptr};
+
+constexpr const char* k500Targets[] = {
+    "shadows|Shadow length", "sky-night|Night color", "lighting-lamps|Natural Sim lighting", "", nullptr};
+
 constexpr const char* k407Added[] = {
     "Performance: Fewer mouse picks when still and Frame deadline while moving, on by default",
     "Ambient Occlusion: six options under Advanced for smoother, lighter shade, on by default",
@@ -53,7 +103,7 @@ constexpr const char* k439Fixed[] = {
     nullptr};
 
 constexpr const char* k438Fixed[] = {
-    "Ambient Occlusion and Depth Blur see the map view again with Sims3SettingsSetter",
+    "Ambient Occlusion and Depth Blur see the map view again",
     "Apex Launcher 2.5.16: Open this save again offers the ready updates",
     nullptr};
 
@@ -163,7 +213,7 @@ constexpr const char* k430Improved[] = {
     nullptr};
 
 constexpr const char* k430Fixed[] = {
-    "The S3SS uncompressed textures question shows once, and again after a change",
+    "The uncompressed textures question shows once, and again after a change",
     "Apex Launcher: the tray icon comes back after Windows Explorer restarts",
     "Game speed and pause work after starting a world from Apex Launcher",
     "Some lots no longer crash the game while their lights load",
@@ -1080,7 +1130,6 @@ constexpr const char* k260Improved[] = {
     "Profiles: the built-in ones are always listed, with 30 new icons",
     "Profiles: choose which settings to apply from a clear selection card",
     "Clearer Lighting page, with fine tuning moved under Advanced",
-    "Rooms at Night takes a room color saved in Sims3SettingsSetter into account",
     "Indoor lamps light several stories through stairwells and open floors",
     "Indoor light updates sooner after adding a story, a roof or closing a room",
     "The Optimize rendering switch is gone: Apex renders as it did before 2.5.6",
@@ -1100,6 +1149,8 @@ constexpr const char* k256Improved[] = {"Rendering optimizations are on by defau
 constexpr const char* k256Fixed[] = {"Street lamps outside lots update the lighting after their color changes", nullptr};
 
 constexpr Release kReleases[] = {
+    {"5.0.0", "", k500Added, k500Improved, k500Fixed, nullptr, k500Highlights, k500Targets, k500HighlightLines,
+     "Atmosphere, longer shadows", true, k500HighlightIcons},
     {"4.3.17", "2026-12-14", k4317Added, nullptr, nullptr, "Lots that Sims 3 Modernization unloads can keep their distant look"},
     {"4.3.16", "2026-12-14", k4316Added, nullptr, nullptr, "Apex Launcher: keep your .package files as they are"},
     {"4.3.15", "2026-12-14", k4315Added, nullptr, nullptr, "Apex Launcher: try new versions early with the beta channel"},
@@ -1116,11 +1167,11 @@ constexpr Release kReleases[] = {
     {"4.3.3", "2026-12-03", nullptr, k433Improved, k433Fixed, "Shaders: presets look as they do in ReShade, and stay on in Edit Town"},
     {"4.3.2", "2026-12-03", nullptr, k432Improved, k432Fixed, "Apex Launcher 2.5.2: mod priority you can switch back and forth"},
     {"4.3.1", "2026-12-02", k431Added, k431Improved, k431Fixed, "Apex Launcher 2.5.1: a report that fills itself while you play"},
-    {"4.3.0", "2026-12-02", k430Added, k430Improved, k430Fixed, "Apex Launcher 2.5.0: report a problem without leaving the launcher"},
+    {"4.3.0", "2026-12-02", k430Added, k430Improved, k430Fixed, "Apex Launcher 2.5.0: report a problem without leaving the launcher", nullptr, nullptr, nullptr, "Shaders as in ReShade, steadier lots"},
     {"4.2.3", "2026-12-01", nullptr, k423Improved, k423Fixed, "Apex Launcher 2.4.2: Add mods in a merge's details, and a list that scrolls to the end"},
     {"4.2.2", "2026-12-01", nullptr, nullptr, k422Fixed, "The EA app version always opens your worlds ready to play"},
     {"4.2.1", "2026-11-30", nullptr, nullptr, k421Fixed, "Apex Launcher 2.4.1: merge backups without folders inside folders"},
-    {"4.2.0", "2026-11-30", k420Added, k420Improved, k420Fixed, "Apex Launcher 2.4.0: each save with its own experience, and every backup in one place"},
+    {"4.2.0", "2026-11-30", k420Added, k420Improved, k420Fixed, "Apex Launcher 2.4.0: each save with its own experience, and every backup in one place", nullptr, nullptr, nullptr, "EA app worlds open ready to play"},
     {"4.1.9", "2026-11-30", k419Added, k419Improved, k419Fixed, "Apex Launcher 2.3.8: worlds without administrator, and a camera that turns at once"},
     {"4.1.8", "2026-11-30", nullptr, k418Improved, k418Fixed, "Apex Launcher 2.3.7: names what is still open when the game has to be closed"},
     {"4.1.7", "2026-11-26", nullptr, k417Improved, nullptr, "Apex Launcher 2.3.6: its own update sits with the others beside Play"},
@@ -1130,7 +1181,7 @@ constexpr Release kReleases[] = {
     {"4.1.3", "2026-11-26", k413Added, k413Improved, k413Fixed, "Apex Launcher 2.3.2: game caches in Saves, Sims3Packs as mods and your theme in this menu"},
     {"4.1.2", "2026-11-26", k412Added, k412Improved, k412Fixed, "Apex Launcher 2.3.1: load order, a health card on Home and new scrapbook frames"},
     {"4.1.1", "2026-11-25", k411Added, k411Improved, k411Fixed, "Apex Launcher 2.3: a new look, Game settings, backups of your saves and faster merges"},
-    {"4.1.0", "2026-11-24", k410Added, nullptr, nullptr, "Apex Radiance Setup becomes Apex Launcher, your home for playing The Sims 3"},
+    {"4.1.0", "2026-11-24", k410Added, nullptr, nullptr, "Apex Radiance Setup becomes Apex Launcher, your home for playing The Sims 3", nullptr, nullptr, nullptr, "Apex Launcher replaces Setup"},
     {"4.0.14", "2026-11-23", nullptr, k4014Improved, k4014Fixed},
     {"4.0.13", "2026-11-20", k4013Added, k4013Improved, k4013Fixed, "4K videos, and ReShade looks that leave Sims' hair alone"},
     {"4.0.12", "2026-11-20", nullptr, k4012Improved, k4012Fixed},
@@ -1148,7 +1199,8 @@ constexpr Release kReleases[] = {
     {"4.0.2", "2026-11-16", nullptr, k402Improved, k402Fixed, "Steadier lot lighting when the camera moves, and a smoother game"},
     {"4.0.1", "2026-11-15", nullptr, k401Improved, nullptr},
     {"4.0.0", "2026-11-14", k400Added, k400Improved, k400Fixed,
-     "ReShade looks inside Apex, and screenshots and videos with your effects", k400Highlights},
+     "ReShade looks inside Apex, and screenshots and videos with your effects", k400Highlights, nullptr, nullptr,
+     "ReShade looks inside Apex, 4K videos"},
     {"3.2.3", "2026-11-14", nullptr, k323Improved, k323Fixed},
     {"3.2.2", "2026-11-13", nullptr, nullptr, k322Fixed},
     {"3.2.1", "2026-11-13", nullptr, nullptr, k321Fixed},

@@ -1,0 +1,147 @@
+{
+  "id": "sun-shadows",
+  "description": "Sun Shadows off, default and maximum: the same paused daytime views (near, far, very far) photographed with F8.",
+  "save": "ApexTest-Town",
+  "toml": {
+    "ui": {
+      "screenshot_key": "F8"
+    }
+  },
+  "variants": {
+    "off": {
+      "toml": {
+        "patches.SunShadows": {
+          "enabled": false
+        }
+      },
+      "fail": [
+        "\\[SunShadows\\] On"
+      ]
+    },
+    "on": {
+      "toml": {
+        "patches.SunShadows": {
+          "enabled": true
+        }
+      },
+      "expect": [
+        "\\[SunShadows\\] On \\(",
+        "\\[SunShadows\\] Soft edges: the shadow shaders are rewritten"
+      ]
+    },
+    "max": {
+      "toml": {
+        "patches.SunShadows": {
+          "enabled": true,
+          "mapSize": "8192",
+          "reach": "veryFar",
+          "softness": 1.0
+        }
+      },
+      "expect": [
+        "\\[SunShadows\\] On \\(",
+        "Shadow map .* -> 8192",
+        "\\[SunShadows\\] Soft edges: the shadow shaders are rewritten"
+      ]
+    }
+  },
+  "order": [
+    "off",
+    "on",
+    "max"
+  ],
+  "steps": [
+    {
+      "do": "speed",
+      "speed": "pause"
+    },
+    {
+      "do": "wait",
+      "minutes": 1.5
+    },
+    {
+      "do": "mode",
+      "mode": "live"
+    },
+    {
+      "do": "camera",
+      "pos": {
+        "x": 946.3,
+        "y": 69.16,
+        "z": 1084
+      },
+      "target": {
+        "x": 987.41,
+        "y": 43.09,
+        "z": 1066.18
+      }
+    },
+    {
+      "do": "wait",
+      "minutes": 0.3
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "wait",
+      "minutes": 0.1
+    },
+    {
+      "do": "camera",
+      "pos": {
+        "x": 880,
+        "y": 160,
+        "z": 1130
+      },
+      "target": {
+        "x": 987.41,
+        "y": 43.09,
+        "z": 1066.18
+      }
+    },
+    {
+      "do": "wait",
+      "minutes": 0.3
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "wait",
+      "minutes": 0.1
+    },
+    {
+      "do": "camera",
+      "pos": {
+        "x": 800,
+        "y": 400,
+        "z": 1200
+      },
+      "target": {
+        "x": 987.41,
+        "y": 43.09,
+        "z": 1066.18
+      }
+    },
+    {
+      "do": "wait",
+      "minutes": 0.3
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "wait",
+      "minutes": 0.1
+    },
+    {
+      "do": "check_files",
+      "pattern": "*.png",
+      "min": 3
+    }
+  ]
+}

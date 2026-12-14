@@ -18,7 +18,11 @@
 #include <format>
 #include <memory>
 #include <mutex>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
+
+EXTERN_C IMAGE_DOS_HEADER __ImageBase; // this module, for telling Apex's own shader creations apart
 
 namespace D3D9Hooks {
 namespace {
@@ -669,9 +673,11 @@ HRESULT STDMETHODCALLTYPE H_SetRenderTarget(IDirect3DDevice9* d, DWORD i, IDirec
     if (const Trace* tr = CurrentTrace(); tr && tr->setRenderTarget) tr->setRenderTarget(d, i, s, bound);
     return o_srt(d, i, bound);
 }
+IDirect3DPixelShader9* BindAs(IDirect3DDevice9* d, IDirect3DPixelShader9* s);
 HRESULT STDMETHODCALLTYPE H_SetPixelShader(IDirect3DDevice9* d, IDirect3DPixelShader9* s) {
     CountCall(kCallSetPS);
     HRESULT hr = S_OK;
+    s = BindAs(d, s); // (before the callbacks: they see what is bound)
     if (!Run(g_sps, d, hr, s)) return hr; // (a callback that skipped it and set one itself did so through CallOriginal*: followed there)
     hr = o_sps(d, s);
     if (SUCCEEDED(hr)) NoteBoundPs(d, s);
@@ -695,9 +701,11 @@ HRESULT STDMETHODCALLTYPE H_SetTexture(IDirect3DDevice9* d, DWORD st, IDirect3DB
     else ForgetBoundTex(st);
     return hr;
 }
+void EndRedoFrame();
 HRESULT STDMETHODCALLTYPE H_Present(IDirect3DDevice9* d, const RECT* sr, const RECT* dr, HWND w, const RGNDATA* rg) {
     HRESULT hr = S_OK;
     FlushDeferredShaders(d);
+    if (OnRenderThread()) EndRedoFrame();
     ForgetBoundShaders(); // (the menu overlay's state block restored them at EndScene; a Reset may follow)
     ReclaimRetired();
     if (!kPublicBuild && ThreadId() == g_renderTid.load(std::memory_order_relaxed)) LogDispatchCost();
@@ -737,11 +745,87 @@ HRESULT STDMETHODCALLTYPE H_SetViewport(IDirect3DDevice9* d, const D3DVIEWPORT9*
     if (const Trace* tr = CurrentTrace(); tr && tr->setViewport) tr->setViewport(d, v);
     return o_svp(d, v);
 }
+std::atomic<PixelShaderRewrite> g_psRewrite{nullptr};
+std::atomic<PixelShaderMade> g_psMade{nullptr};
+thread_local bool t_gameShader = false; // the rewrite runs for a CreatePixelShader call from outside Apex
+// Shaders made before Install never passed H_CreatePixelShader: each one goes to the first-bind callback once
+std::atomic<PixelShaderFirstBind> g_psFirstBind{nullptr};
+std::mutex g_madeMutex;
+// every pixel shader created through the hook or CallOriginalCreatePixelShader, with the shader generation it was made under
+std::unordered_map<IDirect3DPixelShader9*, uint32_t> g_madeHere;
+constexpr uint32_t kOwnCopy = 0xFFFFFFFFu; // made by CallOriginalCreatePixelShader alone: an Apex copy, never redone
+std::atomic<uint32_t> g_shaderGen{0};      // bumped when the rewrite's rules change (NewPixelShaderGeneration)
+struct Bound { IDirect3DPixelShader9* to; uint32_t gen; };
+std::unordered_map<IDirect3DPixelShader9*, Bound> g_bindAs; // render thread: what each pointer is bound as, and under which generation
+constexpr int kRedoPerFrame = 16; // shader creates for a new generation per frame, so the switch spreads instead of a hitch
+int g_redoThisFrame = 0;          // render thread
+uint32_t g_redone = 0, g_redoneLogged = 0; // render thread: copies made for newer generations
+void NoteMadeHere(IDirect3DPixelShader9* s, uint32_t gen) {
+    std::lock_guard<std::mutex> lock(g_madeMutex);
+    g_madeHere[s] = gen;
+}
+IDirect3DPixelShader9* BindAs(IDirect3DDevice9* d, IDirect3DPixelShader9* s) {
+    const PixelShaderFirstBind first = g_psFirstBind.load(std::memory_order_acquire);
+    if (!s || !first || !OnRenderThread()) return s;
+    const uint32_t gen = g_shaderGen.load();
+    const auto it = g_bindAs.find(s);
+    if (it != g_bindAs.end() && it->second.gen == gen) return it->second.to;
+    const bool pinned = it != g_bindAs.end() && it->second.to != s;
+    uint32_t madeGen = 0;
+    bool made;
+    {
+        std::lock_guard<std::mutex> lock(g_madeMutex);
+        const auto m = g_madeHere.find(s);
+        made = m != g_madeHere.end();
+        if (made) madeGen = m->second;
+    }
+    IDirect3DPixelShader9* to = s;
+    // generation 0: a shader made before the hooks, once; later ones: also any shader made (or first bound) under older rules
+    if (!made || (gen != 0 && madeGen != kOwnCopy && madeGen != gen)) {
+        if (gen != 0 && g_redoThisFrame >= kRedoPerFrame) return pinned ? it->second.to : s; // its turn comes in a later frame
+        t_gameShader = true; // (the rewrite's tallies take it as the game's)
+        to = first(d, s);
+        t_gameShader = false;
+        if (gen != 0 && to != s) ++g_redoThisFrame, ++g_redone;
+        if (to == s && pinned) to = it->second.to; // the new copy was refused: keep the one it had
+    }
+    if (to != s && !pinned) s->AddRef(); // pinned: its address is never reused by a new shader, which would then be bound as this copy
+    g_bindAs[s] = {to, gen};
+    return to;
+}
+// Present (render thread): the frame's budget starts again; development builds say how many shaders a new generation redid
+void EndRedoFrame() {
+    if (!kPublicBuild && g_redoThisFrame == 0 && g_redone != g_redoneLogged) {
+        LOG_INFO(std::format("[D3D9Hooks] Shader generation {}: {} pixel shaders made again with the new rewrite so far", g_shaderGen.load(), g_redone));
+        g_redoneLogged = g_redone;
+    }
+    g_redoThisFrame = 0;
+}
+bool FromApex(void* ret) {
+    HMODULE mod = nullptr;
+    return GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCWSTR>(ret), &mod) &&
+           mod == reinterpret_cast<HMODULE>(&__ImageBase);
+}
 HRESULT STDMETHODCALLTYPE H_CreatePixelShader(IDirect3DDevice9* d, const DWORD* fn, IDirect3DPixelShader9** s) {
     HRESULT hr = S_OK;
-    if (!Run(g_cps, d, hr, fn, s)) return hr;
-    hr = o_cps(d, fn, s);
-    if (DevSwitches::kCompiled && SUCCEEDED(hr)) ApexMemory::NoteShader(_ReturnAddress(), fn, true);
+    std::vector<DWORD> rewritten;
+    const PixelShaderRewrite rewrite = g_psRewrite.load(std::memory_order_acquire);
+    const uint32_t gen = g_shaderGen.load(); // (read before the rewrite: a generation bumped meanwhile redoes this one at its bind)
+    t_gameShader = rewrite && !FromApex(_ReturnAddress());
+    const DWORD* use = rewrite && fn && rewrite(fn, rewritten) ? rewritten.data() : fn;
+    t_gameShader = false;
+    if (Run(g_cps, d, hr, use, s)) {
+        hr = o_cps(d, use, s);
+        if (DevSwitches::kCompiled && SUCCEEDED(hr)) ApexMemory::NoteShader(_ReturnAddress(), fn, true);
+    }
+    if (FAILED(hr) && use != fn) { // the driver refused the rewrite: the game's own shader
+        use = fn;
+        hr = S_OK;
+        if (Run(g_cps, d, hr, use, s)) hr = o_cps(d, use, s);
+        LOG_WARNING("[D3D9Hooks] A rewritten pixel shader was refused; the original was created instead");
+    }
+    if (SUCCEEDED(hr) && s && *s) NoteMadeHere(*s, gen);
+    if (const PixelShaderMade made = g_psMade.load(std::memory_order_acquire); made && SUCCEEDED(hr) && s && *s) made(*s, fn, use != fn);
     return hr;
 }
 HRESULT STDMETHODCALLTYPE H_CreateVertexShader(IDirect3DDevice9* d, const DWORD* fn, IDirect3DVertexShader9** s) {
@@ -810,6 +894,20 @@ bool RegisterCreateTexture(const std::string& n, CreateTextureHook h, Priority p
 bool RegisterCreateRenderTarget(const std::string& n, CreateRenderTargetHook h, Priority p) { return Add(g_crt, n, std::move(h), p); }
 bool RegisterSetViewport(const std::string& n, SetViewportHook h, Priority p) { return Add(g_svp, n, std::move(h), p); }
 bool RegisterCreatePixelShader(const std::string& n, CreatePixelShaderHook h, Priority p) { return Add(g_cps, n, std::move(h), p); }
+bool RewritePixelShaderCode(std::vector<DWORD>& code) {
+    const PixelShaderRewrite rewrite = g_psRewrite.load(std::memory_order_acquire);
+    std::vector<DWORD> out;
+    if (!rewrite || code.empty() || !rewrite(code.data(), out)) return false;
+    code.swap(out);
+    return true;
+}
+bool RewritingGameShader() { return t_gameShader; }
+void NewPixelShaderGeneration() { g_shaderGen.fetch_add(1); }
+void SetPixelShaderRewrite(PixelShaderRewrite rewrite, PixelShaderMade made, PixelShaderFirstBind firstBind) {
+    g_psMade.store(made, std::memory_order_release);
+    g_psFirstBind.store(firstBind, std::memory_order_release);
+    g_psRewrite.store(rewrite, std::memory_order_release);
+}
 bool RegisterCreateVertexShader(const std::string& n, CreateVertexShaderHook h, Priority p) { return Add(g_cvs, n, std::move(h), p); }
 bool RegisterSetPixelShaderConstantF(const std::string& n, SetPixelShaderConstantFHook h, Priority p) { return Add(g_psc, n, std::move(h), p); }
 bool RegisterSetVertexShaderConstantF(const std::string& n, SetVertexShaderConstantFHook h, Priority p) { return Add(g_vsc, n, std::move(h), p); }
@@ -912,7 +1010,9 @@ HRESULT CallOriginalSetPixelShader(IDirect3DDevice9* d, IDirect3DPixelShader9* s
 }
 HRESULT CallOriginalCreatePixelShader(IDirect3DDevice9* d, const DWORD* fn, IDirect3DPixelShader9** s) {
     ++t_origCalls[kOrigCPS];
-    return o_cps ? o_cps(d, fn, s) : d->CreatePixelShader(fn, s);
+    const HRESULT hr = o_cps ? o_cps(d, fn, s) : d->CreatePixelShader(fn, s);
+    if (SUCCEEDED(hr) && s && *s) NoteMadeHere(*s, kOwnCopy);
+    return hr;
 }
 HRESULT CallOriginalCreateVertexShader(IDirect3DDevice9* d, const DWORD* fn, IDirect3DVertexShader9** s) {
     ++t_origCalls[kOrigCVS];

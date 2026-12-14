@@ -813,6 +813,25 @@ inline constexpr Element kRefreshCw[] = {
     {Kind::Path, "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", {}, false},
     {Kind::Path, "M8 16H3v5", {}, false},
 };
+// sun-dim.svg (Lucide, ISC)
+inline constexpr Element kSunDim[] = {
+    {Kind::Circle, nullptr, {12.0f, 12.0f, 4.0f}, false},
+    {Kind::Path, "M12 4h.01", {}, false},
+    {Kind::Path, "M20 12h.01", {}, false},
+    {Kind::Path, "M12 20h.01", {}, false},
+    {Kind::Path, "M4 12h.01", {}, false},
+    {Kind::Path, "M17.657 6.343h.01", {}, false},
+    {Kind::Path, "M17.657 17.657h.01", {}, false},
+    {Kind::Path, "M6.343 17.657h.01", {}, false},
+    {Kind::Path, "M6.343 6.343h.01", {}, false},
+};
+// person-standing.svg (Lucide, ISC)
+inline constexpr Element kPersonStanding[] = {
+    {Kind::Circle, nullptr, {12.0f, 5.0f, 1.0f}, false},
+    {Kind::Path, "m9 20 3-6 3 6", {}, false},
+    {Kind::Path, "m6 8 6 2 6-2", {}, false},
+    {Kind::Path, "M12 10v4", {}, false},
+};
 // send.svg (Lucide, ISC)
 inline constexpr Element kSend[] = {
     {Kind::Path, "M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z", {}, false},
@@ -843,6 +862,94 @@ inline constexpr Element kGripVertical[] = {
 inline constexpr Element kPencil[] = {
     {Kind::Path, "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z", {}, false},
     {Kind::Path, "m15 5 4 4", {}, false},
+};
+
+// cloud-sun.svg (Lucide, ISC)
+inline constexpr Element kCloudSun[] = {
+    {Kind::Path, "M12 2v2", {}, false},
+    {Kind::Path, "m4.93 4.93 1.41 1.41", {}, false},
+    {Kind::Path, "M20 12h2", {}, false},
+    {Kind::Path, "m19.07 4.93-1.41 1.41", {}, false},
+    {Kind::Path, "M15.947 12.65a4 4 0 0 0-5.925-4.128", {}, false},
+    {Kind::Path, "M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z", {}, false},
+};
+
+// arrow-right.svg (Lucide, ISC)
+inline constexpr Element kArrowRight[] = {
+    {Kind::Path, "M5 12h14", {}, false},
+    {Kind::Path, "m12 5 7 7-7 7", {}, false},
+};
+
+// sun-moon.svg (Lucide, ISC)
+inline constexpr Element kSunMoon[] = {
+    {Kind::Path, "M12 8a2.83 2.83 0 0 0 4 4 4 4 0 1 1-4-4", {}, false},
+    {Kind::Path, "M12 2v2", {}, false},
+    {Kind::Path, "M12 20v2", {}, false},
+    {Kind::Path, "m4.9 4.9 1.4 1.4", {}, false},
+    {Kind::Path, "m17.7 17.7 1.4 1.4", {}, false},
+    {Kind::Path, "M2 12h2", {}, false},
+    {Kind::Path, "M20 12h2", {}, false},
+    {Kind::Path, "m6.3 17.7-1.4 1.4", {}, false},
+    {Kind::Path, "m19.1 4.9-1.4 1.4", {}, false},
+};
+
+// pipette.svg (Lucide, ISC)
+inline constexpr Element kPipette[] = {
+    {Kind::Path, "m2 22 1-1h3l9-9", {}, false},
+    {Kind::Path, "M3 21v-3l9-9", {}, false},
+    {Kind::Path, "m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z", {}, false},
+};
+
+// waves.svg (Lucide, ISC)
+inline constexpr Element kWaves[] = {
+    {Kind::Path, "M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1", {}, false},
+    {Kind::Path, "M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1", {}, false},
+    {Kind::Path, "M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1", {}, false},
+};
+// list-filter.svg
+inline constexpr Element kListFilter[] = {
+    {Kind::Path, "M3 6h18", {}, false},
+    {Kind::Path, "M7 12h10", {}, false},
+    {Kind::Path, "M10 18h4", {}, false},
+};
+// clock.svg
+inline constexpr Element kClock[] = {
+    {Kind::Circle, nullptr, {12.0f, 12.0f, 10.0f}, false},
+    {Kind::Path, "M12 6v6l4 2", {}, false},
+};
+// copy.svg
+inline constexpr Element kCopy[] = {
+    {Kind::Rect, nullptr, {8.0f, 8.0f, 14.0f, 14.0f, 2.0f}, false},
+    {Kind::Path, "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", {}, false},
+};
+// arrow-left.svg (Lucide, ISC)
+inline constexpr Element kArrowLeft[] = {
+    {Kind::Path, "m12 19-7-7 7-7", {}, false},
+    {Kind::Path, "M19 12H5", {}, false},
+};
+// sunrise.svg (Lucide, ISC)
+inline constexpr Element kSunrise[] = {
+    {Kind::Path, "M12 2v8", {}, false},
+    {Kind::Path, "m4.93 10.93 1.41 1.41", {}, false},
+    {Kind::Path, "M2 18h2", {}, false},
+    {Kind::Path, "M20 18h2", {}, false},
+    {Kind::Path, "m19.07 10.93-1.41 1.41", {}, false},
+    {Kind::Path, "M22 22H2", {}, false},
+    {Kind::Path, "m8 6 4-4 4 4", {}, false},
+    {Kind::Path, "M16 18a4 4 0 0 0-8 0", {}, false},
+};
+// hourglass.svg (Lucide, ISC)
+inline constexpr Element kHourglass[] = {
+    {Kind::Path, "M5 22h14", {}, false},
+    {Kind::Path, "M5 2h14", {}, false},
+    {Kind::Path, "M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22", {}, false},
+    {Kind::Path, "M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2", {}, false},
+};
+// cloud-fog.svg (Lucide, ISC)
+inline constexpr Element kCloudFog[] = {
+    {Kind::Path, "M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242", {}, false},
+    {Kind::Path, "M16 17H7", {}, false},
+    {Kind::Path, "M17 21H9", {}, false},
 };
 
 inline constexpr IconData kIcons[] = {
@@ -976,6 +1083,20 @@ inline constexpr IconData kIcons[] = {
     {"minus", kMinus, static_cast<int>(sizeof(kMinus) / sizeof(kMinus[0]))},
     {"refresh-cw", kRefreshCw, static_cast<int>(sizeof(kRefreshCw) / sizeof(kRefreshCw[0]))},
     {"send", kSend, static_cast<int>(sizeof(kSend) / sizeof(kSend[0]))},
+    {"sun-dim", kSunDim, static_cast<int>(sizeof(kSunDim) / sizeof(kSunDim[0]))},
+    {"person-standing", kPersonStanding, static_cast<int>(sizeof(kPersonStanding) / sizeof(kPersonStanding[0]))},
+    {"cloud-sun", kCloudSun, static_cast<int>(sizeof(kCloudSun) / sizeof(kCloudSun[0]))},
+    {"arrow-right", kArrowRight, static_cast<int>(sizeof(kArrowRight) / sizeof(kArrowRight[0]))},
+    {"sun-moon", kSunMoon, static_cast<int>(sizeof(kSunMoon) / sizeof(kSunMoon[0]))},
+    {"pipette", kPipette, static_cast<int>(sizeof(kPipette) / sizeof(kPipette[0]))},
+    {"waves", kWaves, static_cast<int>(sizeof(kWaves) / sizeof(kWaves[0]))},
+    {"list-filter", kListFilter, static_cast<int>(sizeof(kListFilter) / sizeof(kListFilter[0]))},
+    {"clock", kClock, static_cast<int>(sizeof(kClock) / sizeof(kClock[0]))},
+    {"copy", kCopy, static_cast<int>(sizeof(kCopy) / sizeof(kCopy[0]))},
+    {"arrow-left", kArrowLeft, static_cast<int>(sizeof(kArrowLeft) / sizeof(kArrowLeft[0]))},
+    {"cloud-fog", kCloudFog, static_cast<int>(sizeof(kCloudFog) / sizeof(kCloudFog[0]))},
+    {"sunrise", kSunrise, static_cast<int>(sizeof(kSunrise) / sizeof(kSunrise[0]))},
+    {"hourglass", kHourglass, static_cast<int>(sizeof(kHourglass) / sizeof(kHourglass[0]))},
 };
 
 } // namespace ApexUi::LucideData

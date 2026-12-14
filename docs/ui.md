@@ -23,10 +23,12 @@ Sims 3"); internal names keep "Apex". Visible text uses `APEX_PRODUCT_NAME`, nev
   at most 280 units wide), a Night/Day pill (moon or sun), a frame-time pill (`ms · fps`, as wide as "88.8 ms · 888 fps" at least, so a changing frame rate moves nothing) and Close (tooltip "Close
   (Esc); <key> opens it again"). Narrow windows drop the Night/Day pill, then the frame-time pill, to keep the search
   field at least 120 units wide; below 60 units the field is not drawn.
-- **Sidebar:** as wide as its longest name in the menu's language needs (`SidebarItemWidth`), 184 units at least and a third of the window at most, so no name is cut, or a 56-unit icon rail when collapsed (`[ui] sidebar_collapsed`); group labels. The
+- **Sidebar:** as wide as its longest name in the menu's language needs (`SidebarItemWidth`), 184 units at least and a third of the window at most, so no name is cut, or a 56-unit icon rail when collapsed (`[ui] sidebar_collapsed`, or whenever the open sidebar would leave the page under 320 units: `SidebarCompact`, the footer button greyed then); group labels. The
   collapse button and the version are in the footer. Collapsed items show their name as a tooltip and group labels become
-  short hairlines. An item can carry a small violet chip at its right (`SidebarItem`'s `badge`) (no item uses it at the
-  moment); collapsed, the chip joins the tooltip.
+  short hairlines. An item can carry a small violet chip at its right (`SidebarItem`'s `badge`, `BadgeChip`; Atmosphere's
+  "Beta"); collapsed, the chip joins the tooltip. An item can also carry a small accent dot at its right (`dot`; on the
+  icon's corner when collapsed): What's new while unread, and a page holding a setting new in this version until that
+  page is opened ([What's new](#whats-new)).
 - **Page:** a scrolling child with the page title, an optional underline tab bar and cards. The selected page and each
   page's tab live while the game runs and are not saved (`Go(page, &tab, n)` opens a page on a tab).
 - **Footer:** "All changes saved" (CircleCheck, muted green) or "Saving…" (Save icon) while `ApexConfig::SavePending()`,
@@ -38,8 +40,9 @@ Sims 3"); internal names keep "Apex". Visible text uses `APEX_PRODUCT_NAME`, nev
 - **Header first.** Nothing is drawn above a page's title. A feature page uses `ApexUi::PageHeader`: the title and
   subtitle with the feature's own controls on the title line, right-aligned with the cards' switches below ([GPU cost
   chip] [hold to compare] [before / after] [switch]). While the switch is off the subtitle reads "Off · your settings
-  are kept". The switch never lives in a card or only on Overview. Pages of independent options (Performance, Display,
-  Capture, Report a problem, Settings) have a plain `PageTitle`.
+  are kept" (not while it cannot be switched: an unsupported game keeps the subtitle, with the reason under it). The
+  switch never lives in a card or only on Overview. Pages of independent options (Performance, Display, Capture, Report
+  a problem, Settings) have a plain `PageTitle`.
 - **Tabs only split a page.** No card title repeats its page or tab name (exceptions: a card whose header is its tab's
   own switch, as Color's group tabs, and Capture's status headers): such a card has no header and opens on its
   first group label (Ambient Occlusion, Depth Blur, Edge Smoothing, Banding Fix, Display, Performance, Lot Streaming, Settings' Menu, Shortcuts and Compatibility tabs).
@@ -59,10 +62,12 @@ Sims 3"); internal names keep "Apex". Visible text uses `APEX_PRODUCT_NAME`, nev
 
 | Page (sidebar icon) | Content |
 |---|---|
-| Presets (bookmark; below Overview) | My presets, then Apex presets; a toolbar with Save current, Import, Export and Open the presets folder ([Presets](#presets)) |
-| Overview (layout-dashboard) | Title "Overview", subtitle "How the game is running and what is in use" ("Apex is off; your settings are kept" while turned off); Refresh lighting and Turn off Apex / Turn Apex on beside the title (under it when narrow); the recommendation card when something is missing. **Status** card, two halves split by a hairline, vertical side by side and horizontal when stacked (below 560 units), drawn by the shared `ApexUi::Status*` rows so they line up: *Frame rate* (limit at the right, the rate large with a sparkline of the last 4 minutes, "1% low · varies · hitches in 4 min") and *Game memory* (health state with a dot, the game's use large in GB with two decimals "of 4.00 GB" (refreshed every second while shown), one thin bar in the state colour (violet, amber, red) with Room to save's reserve as a light grey hatched part and the session peak as a tick; "Largest free block · peak" in GB; clicking the half opens Performance). **Effects** card: All effects' switch in the header ("n of m on"), then one row per page in sidebar order, two columns (one when narrow): icon, name (opens the page) over its detail (cost or state; the page's phrase when off or nothing is measured), the page switch. A page switch is on while anything on its page is on; off remembers what was on, on restores exactly that ([overview_restore]). With the menu closed, a card "Memory is getting low: save your game soon" (or "almost full") stays until OK; its switch is in Performance > Memory handling |
-| WORLD > Lighting (moon-star) | Night Lights switch and cost on the title line (`PageHeader`); tabs greyed while it is off. Tabs **Overview** (lighting balance Subtle / Soft / Natural / Custom with Undo choice, then *Realistic lamp reach*; Refresh lighting card), **Outside** (Ground & Lots card: group *Where the light goes* with *Lot lamps light the street* and *Walls shade lamp light near the ground*, group *Brightness* with *Ground light* (a note while *Street lamps light lots* is off); Buildings card: groups *Walls* and *Roofs*, each a switch and its brightness; Objects card: *Lamps light objects* and its brightness, *Buildings block lamp light on trees and objects*), **Inside & floors** (Stories card first: *Upper floors light the ground*, *Outdoor light between floors*, then *Indoor light between floors*, *Walls block light on floors* and *Light through doors and windows* (the last also needs *Walls block light on floors*), disabled with a note while *Outdoor light between floors* is off; Rooms at Night card: group *Background light*, group *Lamp light* with *Outdoor light through openings*, *Indoor light through openings*, *Indoor light adds to the ground* (disabled while the option above or *Walls block light on floors* is off), *Doors block light*, *Light bounces between rooms*, disabled with a note while *Outdoor light between floors* is off, then *Shadow softness* (cm) and Refresh the lighting; Light detail card, no badge), **Game fixes** (a muted line, then one card per area: Ground & Lots with *Street lamps light lots*, *Lamp colors stay near lamps*, *Smooth ground light*, *Update at dusk* and its delay; Objects with *Light stairs, railings, columns*, *Doors and windows stay lit*, *Windows take outdoor light*, *Seamless light on pieces* with *Seamless light brightness*, *Fences and stairs catch light* with *Fence brightness*, and *Smooth indoor light*; Stories with *Wall lamps at the right height*, *Seamless walls between floors*, *Every floor in full detail* and *Smooth light maps*, disabled with a note while *Outdoor light between floors* is off). The Game fixes correct game bugs: they are on by default and still switchable, so the other tabs show only the choices that change the look. While Night Lights is off, the other tabs show a note and "Turn on Night Lights". See [Night Lighting](features/night-lighting/README.md) |
-| WORLD > Water & Snow (waves-horizontal) | A page with no switch of its own: while Night Lights is off, one note under the title ("Lamp Glow, Water Reflections and Snow need Night Lights", Turn on Night Lights) and the cards greyed. Lamp Glow, Water Reflections (its own switch; "Needs Depth Blur or Ambient Occlusion" with Turn on Depth Blur) and Snow. See [night-lighting](features/night-lighting/README.md) |
+| What's new (gift; right under Overview) | "What's new in 5.0" with a version picker, the featured card, the series' highlights as rows that open their setting, all of its lines folded; older series as pages of their own ([What's new](#whats-new)) |
+| Presets (bookmark; below What's new) | My presets, then Apex presets; a toolbar with Save current, Import, Export and Open the presets folder ([Presets](#presets)) |
+| Overview (layout-dashboard) | Title "Overview", subtitle "How the game is running and what is in use" ("Apex is off; your settings are kept" while turned off); Refresh lights and Turn off Apex / Turn Apex on beside the title (under it when narrow); the recommendation card when something is missing. **Status** card, two halves split by a hairline, vertical side by side and horizontal when stacked (below 560 units), drawn by the shared `ApexUi::Status*` rows so they line up: *Frame rate* (limit at the right, the rate large with a sparkline of the last 4 minutes, "1% low · varies · hitches in 4 min") and *Game memory* (health state with a dot, the game's use large in GB with two decimals "of 4.00 GB" (refreshed every second while shown), one thin bar in the state colour (violet, amber, red) with Room to save's reserve as a light grey hatched part and the session peak as a tick; "Largest free block · peak" in GB; clicking the half opens Performance). **Effects** card: All effects' switch in the header ("n of m on"), then one row per page in sidebar order, two columns (one when narrow): icon, name (opens the page) over its detail (cost or state; the page's phrase when off or nothing is measured), the page switch. A page switch is on while anything on its page is on; off remembers what was on, on restores exactly that ([overview_restore]). While Turn off Apex is remembered, a feature new in an update (on by default, not yet saved) starts off and comes on with Turn Apex on. With the menu closed, a card "Memory is getting low: save your game soon" (or "almost full") stays until OK; its switch is in Performance > Memory handling |
+| WORLD > Lighting (moon-star) | Night Lights switch and cost on the title line (`PageHeader`); tabs greyed while it is off. Tabs **Overview** (lighting balance Subtle / Soft / Natural / Custom with Undo choice, then *Realistic lamp reach* and, inside that card, the note "Moonlight and Night color are on the Atmosphere page" with *Open* (Atmosphere > Night, the Moonlight row pulsed); Refresh lighting card; last a **Sims** card (person-standing) with *Natural Sim lighting*, a restart note while it waits for one and, while Night Lights is off, "Indoors, the room's color on Sims needs Night Lights"), **Outside** (Ground & Lots card: group *Where the light goes* with *Lot lamps light the street* and *Walls shade lamp light near the ground*, group *Brightness* with *Ground light* (a note while *Street lamps light lots* is off); Buildings card: groups *Walls* and *Roofs*, each a switch and its brightness; Objects card: *Lamps light objects* and its brightness, *Buildings block lamp light on trees and objects*), **Inside & floors** (Stories card first: *Upper floors light the ground*, *Outdoor light between floors*, then *Indoor light between floors*, *Walls block light on floors* and *Light through doors and windows* (the last also needs *Walls block light on floors*), disabled with a note while *Outdoor light between floors* is off; Rooms at Night card: group *Background light* (*Adjust the background light*, *Brightness*, *Follow Night color* (off: "Rooms take the night's tone from Night color; their brightness stays their own"), then *Blue tint*, or while following the note "Blue tint follows Night color, on the Atmosphere page" with *Open* (Atmosphere > Night, the Night color row pulsed); `DrawRoomToneRows`, callable from any layout), group *Lamp light* with *Outdoor light through openings*, *Indoor light through openings*, *Indoor light adds to the ground* (disabled while the option above or *Walls block light on floors* is off), *Doors block light*, *Light bounces between rooms*, disabled with a note while *Outdoor light between floors* is off, then *Shadow softness* (cm) and Refresh lights; Light detail card, no badge), **Game fixes** (a muted line, then one card per area: Ground & Lots with *Street lamps light lots*, *Lamp colors stay near lamps*, *Smooth ground light*, *Update at dusk* and its delay; Objects with *Light stairs, railings, columns*, *Doors and windows stay lit*, *Windows take outdoor light*, *Seamless light on pieces* with *Seamless light brightness*, *Fences and stairs catch light* with *Fence brightness*, and *Smooth indoor light*; Stories with *Wall lamps at the right height*, *Seamless walls between floors*, *Every floor in full detail* and *Smooth light maps*, disabled with a note while *Outdoor light between floors* is off; last a **Sims** card (users) with *Body hair fix* and its restart note, then *Smooth lamp light on Sims* with "Needs Night Lights" while Night Lights is off, else "Needs Lamps light objects" or "Needs Doors and windows stay lit" while that switch is off). The two Sims cards are never greyed with the tabs: the Sim shader fixes work without Night Lights. The Game fixes correct game bugs: they are on by default and still switchable, so the other tabs show only the choices that change the look. While Night Lights is off, the other tabs show a note and "Turn on Night Lights". See [Night Lighting](features/night-lighting/README.md) |
+| WORLD > Atmosphere (cloud-sun; after Lighting; the accent "Beta" chip on the sidebar item and after the hub's title) | A **hub** and one **drill-in page** per part of the world (`SkyLight::Page`, routed by `g_skyPage`; each page opens at its top going down and keeps its own scroll coming back up). **Hub**: title "Atmosphere", subtitle "Replaces lighting mods: change sun, sky, water and nights live, with no restart" (the same on the Overview row and in search); on the title line the cost chip (when measured), the hold eye ("Hold to see the game's own sky": the game's sky while held, a 0.25 s fade) and the page switch; no ⋯. Then the **Style** card, no header: the *Style* row on the shared picker widgets (`BeginPickerField`, `PickerGroup`, `PickerRow`, `PickerRenameRow`; groups Built in, My styles, From mods, Found in Sky styles) with the card's ⋯ (*Export…*, *Open the Sky styles folder*) as a field-high `IconButton` beside the field, its description saying the state (off: "Turn Atmosphere on to save or put back your changes"), a muted line under it ("Built-in · 2 style changes"); on a first run an *Import a lighting mod…* button; an amber "<file> is still in Mods" row with *Show the file*; one message slot (busy, then the last result or problem with one fix); and a footer only while there is something to commit: *Put back* (or *Back to the game's light*) left, the primary *Save* / *Save as my style* right (`SaveChangesFooter` in the Save your changes dialog). Then the parts card: group *This style* (Overall look, Sun, Sky & clouds, Fog, Water, Night, Lamps; greyed while off) and group *All styles* (Shadows, and Color only while it is on and off its defaults; live while off), each a `NavRow` with "Changed · <up to three rows>" in sentence case (`SkyLight::LowerInList`). Off, the hub's subtitle is "Off · your changes are kept", the drill-in pages' phrase. **Drill-in pages** (`ApexUi::BreadcrumbHeader`): the 36-unit soft square back button centred on the title and sentence ("Back to <parent> (Esc)"; Esc, Backspace and the mouse's back button go up), the page's name, the hold eye (not on Lamps and Shadows), **no ⋯** (only By hour and weather keeps one: it holds several live actions), and right of the eye while the page has changes *Put back <Page>* as an undo-2 icon button (tooltip the name and what it does; faint grey and inactive while off; Shadows' puts Sun Shadows' rows back to their defaults); under it the page's sentence and at most one state line (off with *Turn on*, no world, or the time of day). Card anatomy on every drill-in: `CardStatusHeader` (18-unit icon, a title naming the thing, a status only when there is something to say: "Changed · <rows>" in the light accent or the card's own fact; none while as the style has it or while off) and `CardDivider`; `CardGroup` labels only when a card has two groups or more; every row has `SetNextRowInfo` (percent rows with "100% is the style as it came"); every slider moved off the style's value (or its default) shows a quiet grey tick there, inside the track's round ends (`MarkDefaultsScope`); every warmth row has the Cool / Warm gradient track, no swatch; a grade row whose style differs by weather or part of the day shows "Mixed" (`SliderPercent`'s value text). **Change by hour and weather** (*Change by the hour* without Seasons; line: the subject) is a `NavRow` that opens By hour and weather on the page's subject: it ends Sun's Daylight card (Daylight), Sky & clouds' Sky and Clouds cards (Sky, Clouds), Water's Color card (Water) and Night's Darkness card (line "Night light"); those pages have no Advanced, and in search the row is found as a second By hour and weather row. **Advanced** is only on Fog, the last row of the Fog and haze card (haze has no By hour and weather subject): the pickers *Edit weather* (Seasons only) and *Edit hours* (Dawn to dusk, Dawn, Day, Dusk, Night), both dropdowns stacked under their labels, views with no toast; once one is picked "Haze, as picked" ("Night haze, as picked" for Night in one weather) follows as a plain row (no inset), with "Only in: <where>" in its info; Night in All weathers adds no row, its hint asking for Dawn, Day or Dusk (the card's "Night haze is on the Night page" note has the *Night* button). **By hour and weather** (`SkyLight::DrawHoursPage`, a picture page: in search its title row and a *Change by hour and weather* row): title "By the hour" without Seasons; one card, "Change [subject] at [moment] in [weather]" as 28-unit pills (weather with Seasons only; "for [Any weather]"; subject Daylight, Night light with the sun down) and, while the moment is changed, a right-aligned *Put back <moment>* link ending the last line, the day band (the moment's range, now, sunrise and sunset), a sentence naming the colour, a muted "Changing: all parts" / "Changing: <part>", the parts as chips with their colour (click one: the sliders change only it and Fine-tune opens on it; click it again: every part; Fine-tune opened from its row shows the main part and leaves the sliders on every part), Warmth, Brightness and Color strength, then *Fine-tune by the hour* (Clouds' layer view switch first, the part's points on a graph, *Done* back to every part, "Brightness" naming the graph's height, the keys in a tooltip only with keyboard focus, and one editor for the picked point on one line of equal-height compact controls under small names (Hour, Color, Brightness): hour field, `ApexUi::ColorBar`, brightness % field, add beside, remove). Pages, rows, strings and states: [sky-and-light.md](features/sky-and-light.md#menu). Overview: the Atmosphere row (style name, " · changed" while edited) and the Shadows row, which opens Atmosphere > Shadows |
+| WORLD > Water & Snow (waves-horizontal) | A page with no switch of its own: while Night Lights is off, one note under the title ("Lamp Glow, Water Reflections and Snow need Night Lights", Turn on Night Lights) and the cards greyed. Lamp Glow, Water Reflections (its own switch; "Needs Depth Blur or Ambient Occlusion" with Turn on Depth Blur; its pond reflections also follow Atmosphere > Water's *Reflection blur*, which scales the same ripple normals) and Snow; the note "Water color and waves are on Atmosphere" with *Open* (Atmosphere > Water). See [night-lighting](features/night-lighting/README.md) |
 | IMAGE > Color (palette) | The master switch, GPU cost, hold to compare and before / after are on the title line (`PageHeader`); Overview: clickable overview rows lead to Basic, Tones, Color, Detail, Filters and LUTs, each with an independent group switch. Basic, Tones, Color and Detail are one card each: the group switch in its header, the rows under it (Color: Tint, Vibrance, then groups *Film tones* and *Color mixer*; Detail: *Vignette size* only while *Vignette* is above 0%). While Color is off, a note "Color is off; your adjustments are kept" and "Turn on Color". Filters: an **In use** card ("<n> of 24 on" or "No filter is on", the names as chips), then six family panels (Film looks, Color and mood, Light and detail, Camera, Retro and style, Accessibility; the label adds "(<n> on)") with down/up adjustment disclosures and switches; filters whose Advanced held one control show it directly. Master off disables and visually turns off dependent switches without clearing saved group preferences; shortcuts belong to presets. See [picture-filters.md](features/picture-filters.md). |
 | IMAGE > Shaders (swatch-book; after Color) | Page "Shaders", subtitle "ReShade looks and shaders on the game's picture", the Looks switch at the right of the title line (tooltip: the feature description; reports "Shaders turned on/off"); tabs **Look** and **Installed shaders** (`g_shadersTab`, `Looks::Tab`). **Look**: the look card (Lucide `wand-sparkles`; the title is the look's name, or "ReShade look" when none is chosen; subtitle "<n> shaders · ~<cost> ms", or "Off", "No look chosen", "This look can't be read"; a hold-to-compare eye "Hold to see the game without the look"; no switch of its own; rows *Look* (a dropdown opening leftwards, 420 units: search field, *Favorites*, *My looks*, *GShade*; 34-unit rows with a star, the name and a check on the chosen look; the player's own looks have a ⋯ menu with *Rename* (a name field in the row) and *Delete* (the look leaves the list with a grouped undo toast; the file reaches the Recycle Bin when the toast is gone); *New look*, *Import* and the Looks folder button last; *New look* opens a modal with a name, *Start from* (Start empty / Copy this look) and *Create*), *Strength*, *Interface without shaders* (on by default), Advanced *Order*, and while a LUT is also on an amber row "A LUT is on too" with *Turn off the LUT*), after an import a note card "Imported: <look>" with *Download <pack>* / *Download both* / *Download all* and *Not now*, then **Shaders in this look** (Lucide `sliders-horizontal`; "<on> of <total> on", an ellipsis menu with Put back the look as saved, Open the Shaders folder and Check again; one row per shader with a chevron, name and description (a pack's or the player's .fx names its source: "qUINT · qUINT_mxao.fx", "Your shaders · Mine.fx"; a shader that doubles an Apex effect that is on gets an amber line instead, with *Turn off Apex's*), a ⋯ menu (titled with its name: Put back the look's values, Remove from the look) and its switch, the drag grip on its left for the run order, opening to its parameters (as below). Remove takes the row away at once with a grouped undo toast ("<a> and <b> removed", "<n> shaders removed"); the shader leaves the file at the next save, and until then *Add shaders* lists it under "Removed from this look" with *Restore*. Everything changed here (switches, added, removed, order, values, quality settings) lives in Apex's settings until saved: the *Look* row then shows the changed dot, "Changed here, not saved in the look yet" and, on hover, Reset (= Put back the look as saved); picking another look or Import first asks "Save your changes to <look>?" (Discard them, Cancel, Save; a modal listing the changes). The list's footer has *Save to this look* (Primary, while something changed: a look of the Looks folder is written over; a GShade look is saved in the Looks folder under its name, as Apex writes nowhere else). A shader switched off is saved listed off (`ApexOff=`, ignored by ReShade, not in `Techniques=`). A shader's parameters: each with the control its .fx asks for, in its groups; a player's .fx adds
 Advanced *Quality settings (<n>)*, its preprocessor definitions; then the shader's ⋯ menu has the values reset; a shader that cannot run keeps its place in the list as a row with an amber alert icon in the grip's column, an amber line saying what is missing, the ⋯ menu in the other rows' column and *Download*, *Add .fx files…* or a spinner at the row's end, and *Download both* / *Download all* under the list when two packs or more are missing; *Add shaders* at the left and *Save* at the right end the card, *Save as a new look…* is in its ellipsis menu. *Add shaders* opens a modal (search, Kind, groups by source with collapsible headers, "Removed from this look" with *Restore*, then "Downloaded when you add one": a closed group per pack not on this PC, its shaders' *Add* downloading the pack, the group showing the progress; the list's height is what the screen leaves; footer: the online line, *Import .fx…* and *Done*; it stays open for several adds). **Download bar** (`Looks::PacksBar`, drawn by `MainWindow` above the footer on any page, with its height kept free at the page's end and the undo toast above it, right edges aligned): "Downloading <i> of <n> · <pack>" with *Stop* and a progress line, then "<n> downloaded" (or "<i> of <n> downloaded" with the first failure in amber, *Try again*) and *OK*; it clears after 4 s only when nothing failed; its buttons wrap one per line when narrow. **Installed shaders**: **Installed packs** (Lucide `package`; "<n> packs · <size>", *Check again* in the header with its result under it; per pack its name, "<x> of <y> run here · <size>", ⋯ and a trash button; a last quiet row "<n> shaders built into Apex, always available"), then **Your shaders** (`user-round`; the folder button; one row per .fx with what runs or what it needs, *Download* when a pack has the missing header, a trash button; *Import .fx…*). A trash button turns the row into "Remove <name>?" with what the look loses (amber), *Cancel* and a red *Remove* (closed while that pack downloads); the result is the card's quiet line, not the undo toast. Last, **Get more packs** (Lucide `download`; "<n> packs on ReShade's list", a "Search packs" field, per pack its name, "<author> · <n> shaders · <size>", *Download* and ⋯ (Open on GitHub), "Waiting" / "Downloading <n>%" with a spinner while it downloads; left out of the menu search). Developer mode adds *Live counters* to the look card. On the Overview it is the Shaders row (detail: the look's name and cost, "Off" while off). See [looks.md](features/looks.md) |
@@ -70,7 +75,7 @@ Advanced *Quality settings (<n>)*, its preprocessor definitions; then the shader
 | IMAGE > Ambient Occlusion (contrast) | Scene AO card (groups *How the shade looks*: Strength, Reach, Keep lamp light; *Distance and quality*: Distance, Quality; *Map view*: Also in map view; then Advanced: Fewer directions when far, Steady direction count, Fewer directions in the open) and Sim Occlusion card. Scene AO runs at full resolution; the reduced-resolution and reconstruction controls were removed. See [ambient-occlusion.md](features/ambient-occlusion.md), [sim-occlusion.md](features/sim-occlusion.md) |
 | IMAGE > Depth Blur (aperture) | Depth Blur card; mode-specific rows are drawn and searchable only in their mode. See [depth-blur.md](features/depth-blur.md) |
 | IMAGE > Edge Smoothing (spline) | FXAA / SMAA controls in two groups, *Method and quality* (Method, its Quality, FXAA Softness and Sensitivity) and *Edges and textures* (Edges from depth, Sharpen textures), and the game-MSAA notice. See [edge-smoothing.md](features/edge-smoothing.md) |
-| SYSTEM > Performance (gauge) | One card, no header (the page is its title): groups Camera and lighting, Files and objects, Textures and Sims, Game and scripts. The Lamp lighting card (Classic / Instant (GPU)) is on Lighting > Overview |
+| SYSTEM > Performance (gauge) | One card, no header (the page is its title): groups Camera and lighting, Files and objects, Textures and Sims, Memory handling, Game and scripts. The Lamp lighting card (Classic / Instant (GPU)) is on Lighting > Overview |
 | SYSTEM > Lot Streaming (layers) | One card (no header; the page is its title) with *Extended lot detail* (+ *Lot detail distance*), *Keep lot visibility stable* and *Pause lot streaming in map view*, each with the Experimental badge |
 | Overview > attention cards | The former Attention page: the game's Edge Smoothing warning card and the old-copy notice, first on Overview while one applies; the welcome's "Fix later" opens Overview |
 | TOOLS > Report a problem (bug) | Capture session, Save a capture, Your captures, How to report a problem. See [bug-reports.md](features/bug-reports.md) |
@@ -84,11 +89,11 @@ Advanced *Quality settings (<n>)*, its preprocessor definitions; then the shader
 | Tab | Cards |
 |---|---|
 | Menu | **Menu**: Language (select, 220 units), Text size (- / value / + / Reset; 80, 90, 100, 115, 130, 150, 175, 200%), Startup menu hint (`[ui] start_note`). **Settings and maintenance** ("Saving, reset and recovery"): Save now ("Changes also save by themselves after a second"), Enable developer mode, Reset all settings (inline confirmation and Undo; restores features, Picture and every `[ui]` preference; captures, reports and presets stay), Restart Apex ([Graphics recovery](#graphics-recovery)) |
-| Shortcuts | **Shortcuts**: Shortcut preset (Letters / Numbers / F keys / Custom, 180 units), Open the menu, Compare with the game, Refresh the lighting, Take a filtered screenshot, Record a video (`[capture.video] record_key`, not in the shortcut presets), Looks on or off (`looks_key`), The other app's key (`[capture.video] external_key`, the only key that may use Win, e.g. Win+Alt+R), note "F10 always hides the game interface"; the capture options themselves are on Image > Capture. **Report a problem**: Recording, Light capture, Lighting snapshot, and Frame Capture in developer mode. **While Apex is open**: Search the settings, Peek at the game behind the menu, Compare the picture without its filters. |
+| Shortcuts | **Shortcuts**: Shortcut preset (Letters / Numbers / F keys / Custom, 180 units), Open the menu, Compare with the game, Refresh lights, Take a filtered screenshot, Record a video (`[capture.video] record_key`, not in the shortcut presets), Looks on or off (`looks_key`), The other app's key (`[capture.video] external_key`, the only key that may use Win, e.g. Win+Alt+R), note "F10 always hides the game interface"; the capture options themselves are on Image > Capture. **Report a problem**: Recording, Light capture, Lighting snapshot, and Frame Capture in developer mode. **While Apex is open**: Search the settings, Peek at the game behind the menu, Compare the picture without its filters. |
 | Compatibility | **Compatibility** card: Game version; Platform (Windows, Steam Deck (Proton), Linux (Proton), macOS (Wine) or Wine); Sims3SettingsSetter Installed / Not installed; DXVK Installed / Not in use (WineD3D) (under Wine without DXVK) / Not installed; Sims 3 Modernization Installed and Sims 3 Performance Patch Installed / Settings to change / Restart the game to apply, each only when loaded (see **Other performance mods** below); RTX Remix bridge Installed (only under the bridge); Features Running / Starting… / Off (old combined build found); on a Steam Deck, a *Steam Deck* group with a note and **Load Performance**, which loads the Performance preset without its lighting part; *Recommended* group while one is missing or the Sims 3 Performance Patch settings should change; an *Optional* group with the RTX Remix bridge (what it does and Download) while DXVK runs inside the game; on Windows, a folded *RTX Remix bridge: how to install* (the steps, the EA app step only under `TS3.exe`, Download and Open Game\Bin) or, once installed, *RTX Remix bridge: how to remove* (removal and where its logs are); Details (the raw S3SS summary and the settings migration note) |
 | About | "Apex Radiance for The Sims 3", "Version X" (or "Version X - Developer mode"), a *Credits* group, including the scene update safety contribution by @rodneypantonial, and the folded *Third-party licenses* section |
 
-There is no per-page or per-card reset. Each row with a default shows a changed dot and, on hover, its own Reset
+There is no per-page or per-card reset, except Atmosphere's *Put back <Page>* (an undo icon in each drill-in page's header) and its Style card's *Put back* (a style's unsaved edits). Each row with a default shows a changed dot and, on hover, its own Reset
 button; Settings > Menu has the whole-mod reset.
 
 ## Widgets and conventions
@@ -123,17 +128,17 @@ the overlay scales the style by `0.9 * pow(h / 1080, 0.8)` and the text size). N
 | Token | Value |
 |---|---|
 | Palette (`violet_theme.h`) | The accent follows Apex Launcher's colour theme: the launcher writes accent, accent dark, accent light, the chosen segment and the main button's gradient and ink to `[ui] theme_*` (lightness 0.62, 0.47, 0.86 and 0.29 in OKLCH, the theme's hue and strength), read before the menu is made; without them Amethyst's #7F77DD, #534AB7, #CECBF6, #2A2650 and a plain #534AB7 main button. The main button is the theme's gradient left to right, its words and icon in the theme's ink, a step lighter under the pointer and darker while held. Surfaces are the launcher's neutral greys: window #050505, sidebar #040404, card #111111, border #1F1F1F, selected #1D1D1D, hover #0F0F0F, switch off #2A2A2A, text #FFFFFF, muted #959595; warning #E0A84F, error #E8716B, success #7DBE9A in every theme |
-| Disabled | Style alpha 0.5 on the whole row |
+| Disabled | Style alpha 0.65 on the whole row |
 | Focus ring | ImGui's nav cursor in accent light, 2 px, rounded like the frame; custom widgets use `InvisibleButton` with `ImGuiButtonFlags_EnableNav` and repaint the cursor above their fills |
 | Control heights | Compact 30 (`kControlCompact`), primary 36 (`kControlPrimary`) for profile saving, capture completion, session start/end and the developer confirmation |
 | Button geometry | Icon 16 (`kControlIcon`), icon-text gap 6, padding 10 (primary 14); checkboxes 20 |
-| Spacing (`kSpace1..4`) | 4 / 8 / 12 / 16; rows `kRowGap` 16 apart with a hairline in the middle; non-row elements keep 8 below a row (12 for a group label) |
-| Window and cards | Window padding 12; content 8 x 4; card padding 16 x 12, rounding 16, 12 between cards; window rounding 18, controls 10, popups 12; `CardDivider()` 12 above and below, only when a body follows; 12 under the page title and tab bar |
-| Typography | Segoe UI 15 (Bold for titles; ImGui default if missing). Page title 1.3x bold, card title 1.05x bold; descriptions, values, end labels and pills 0.87x muted (`kSmallScale`); group labels 0.8x (`kGroupScale`); sidebar group labels in the regular font, muted, without letter spacing |
+| Spacing (`kSpace1..4`) | 4 / 8 / 12 / 16; rows `kRowGap` 16 apart with a hairline in the middle; a group label or "Advanced" after a row or note starts `kGroupGap` (28) below it, the hairline 12 under the row, and sits 8 over its first row; other non-row elements (a note, a button) keep 8 below a row; a row under a note keeps 12 from it, or under a card's note with its button (`NoteAction`) `kRowGap` with the hairline, as under a row; an open Advanced indents its contents by 16 and starts them 8 under its row |
+| Window and cards | Window padding 10; item spacing 12 x 5; card padding 16 x 12, rounding 16, 16 between cards; window rounding 18, controls 10, popups 12; `CardDivider()` 12 above and below, only when a body follows; 12 under the page title and tab bar |
+| Typography | Segoe UI 15 (Bold for titles; ImGui default if missing). Page title 1.3x bold, card title 1.05x bold; descriptions, values, end labels, pills and chips 0.87x muted (`kSmallScale`); group labels inside a card 0.87x bold in the text colour, wrapped; sidebar group labels in the regular font, muted, without letter spacing |
 | Icons | `kIconSmall` 14 (notes, pills), `kIconMedium` 18 (card headers, sidebar, overview rows); setting rows have no icons |
-| Chips | 0.8x text, 6 side padding, 14% fill: muted for GPU cost ("~0.4 ms", tooltip "Measured cost on your GPU per frame"), amber for "Reload save" |
-| Changed dot | 3 radius, accent, 6 after the label (after the badge when there is one) |
-| Control rows | Sliders and segmented rows put the control on the right of the label in a column of 42% of the row (180 to 280 units), the slider value right of its track in a column at least as wide as "100%" (so every track of a card ends at the same place), when at least 160 units stay for the text; otherwise the control goes under the label. Measure the label/description block before vertical centring; if fewer than 120 units remain for text, the controls move below with an 8-unit gap. Optional measured control height for small chips |
+| Chips | 0.87x text, 6 side padding, 14% fill: muted for GPU cost ("~0.4 ms", tooltip "Measured cost on your GPU per frame"), amber for "Reload save" |
+| Changed dot | 3 radius, accent, 6 after the label (after the badge when there is one); then the hover Reset, then the info icon, so the dot never moves |
+| Control rows | Sliders and segmented rows put the control on the right of the label in a column of 42% of the row (180 to 280 units), the slider value right of its track in a column at least as wide as "100%" (so every track of a card ends at the same place), when at least 160 units stay for the text; otherwise the control goes under the label, the slider's track 14 below the text in a 24-unit target and its end labels 3 under the grab. Measure the label/description block before vertical centring; if fewer than 120 units remain for text, the controls move below with an 8-unit gap. Optional measured control height for small chips |
 
 ### Components (`ApexUi`, `ui/widgets.h`)
 
@@ -146,24 +151,57 @@ the overlay scales the style by `0.9 * pow(h / 1080, 0.8)` and the text size). N
   160-unit text column; returns 1 for the button, 2 for the link.
 - Rows: `SwitchRow(label, v, description, default)`; `Slider(label, v, min, max, SliderOptions)` (format, scale, offset,
   fixed value text, end labels, colour swatch, `defaultValue`, gradient track `trackFrom`/`trackTo` or hue circle
-  `hueTrack`); `SliderPercent`; `SegmentedRow(...)`; `SelectRow(label, description, id, current, labels, count, width,
-  defaultIndex)` (compact Lucide chevron inside the field); `BeginControlRow(label, description, controlsWidth, icon,
+  `hueTrack`, `markDefault`: an amber tick at `defaultValue`; inside a `MarkDefaultsScope` every slider moved off its default
+  gets a quiet grey one instead, Atmosphere's style ticks); `SliderPercent` (an optional value text replaces the number: Atmosphere's "Mixed"); `SegmentedRow(...)` (choices
+  that do not fit the control column, and four or more text choices, become a dropdown unless `SetNextRowSegments()` keeps
+  them as segments under the label, each as wide as its words); `SelectRow(label, description, id, current, labels, count, width,
+  defaultIndex)` (compact Lucide chevron inside the field; in the shared control column, under its label when the row is
+  too narrow for it); `BeginControlRow(label, description, controlsWidth, icon,
   controlHeight)` / `EndControlRow()` (returns false when search hides it: draw nothing and skip `EndControlRow`);
-  `OverviewRow(...)`. Descriptions are always visible. `SliderCommitted()` = released after an edit or its Reset.
+  `OverviewRow(...)`. Descriptions are always visible. `SliderCommitted()` = released after an edit or its Reset;
+  `SliderWasReset()` = the last `Slider` changed through its hover Reset.
   `SetNextRowBadge(text, tooltip, rgb)` puts a chip (amber by default) after the next label, also on control rows;
   `SetNextRowChangedDot(tooltip)` the changed dot without Reset; `SetNextRowUntranslated()` for user data;
   `SetNextRowWarning()` draws the next row's description in amber (Shaders: a doubled effect, a missing shader, a LUT on too).
+  `SetNewRows(labels)` gives the rows with those English labels a "New" chip (What's new); `FocusRow(label)` scrolls
+  that row into view and pulses it twice; collapsed Advanced sections and card groups open while it is looked for, and
+  only the ones around the row stay open. `FocusCustomRow(label, topLeft, bottom)`, right after a row drawn without the
+  row widgets (a list row), lets `FocusRow` find and pulse it the same way.
+  `BeginInsetPanel(id)` ... `ImGui::EndChild()` (always, whatever it returned): a rounded block set into the card (an
+  open shader's values), window background, hairline border, as tall as its contents.
   `SetNextRowAction(icon, tooltip)` gives the next `SegmentedRow` a one-frame square icon button right of its choices
   (also beside the first line of a vertical list); `RowActionClicked()` reads it. `SetNextRowDefault(changed)` gives the
   next control row the changed dot and the hover Reset; `ControlRowReset()` (between Begin and End) says it was clicked.
   `ColorRow(label, description, rgba, comps, def)`: a control row with a colour swatch and its 0..255 values (widest
   values measured, so the width stays); the swatch opens a colour picker (alpha bar for 4 components) (Shaders: a .fx
   colour).
+  `ColorField(label, description, value, ColorFieldSpec)` (**Color field**, every Atmosphere colour row): the swatch
+  alone (44 × 30, r7; HDR values show their hue at full brightness; `ColorBar(label, size, value, spec)` is the same swatch
+  and popover at any size, its corners at most half its height, for a list), tooltip "Pick a color"; it opens a 280-unit popover
+  (at most the menu's width) under the swatch, right edges lined up, flipped above it when it would cross the page's
+  bottom (the footer), kept inside the menu window. Inside: the row's label as title (card-title type) and the chosen
+  idea's name on its right; up to 7 idea chips (30 × 30, r8), the style's colour first with an amber tick under it, the
+  selected one ringed in the light accent; then strips of one look: 16 high, round ends, the colour at each point (Hue
+  and Strength at full brightness, so a dark style's hues stay readable); a white ring grab that grows with an accent
+  halo while dragged; the style's value as an amber tick under the strip; the value in muted small type, light accent
+  while dragged. The strips are Hue, Strength and, where the row owns its brightness (`ColorKind::Surface`),
+  Brightness (luma over the style's, 0–400 %). `Held` rows (Sun and Shaded side color) and `Light`
+  rows (a lamp's Color) show a muted line naming the slider that owns the brightness instead; `Tint` (Light tint) greys
+  Strength past its ×2 cap (the grab stops there) with the note "The grey end is more color than light can take".
+  Under a hairline, the **Exact** disclosure (closed: the hex and, on Surface rows, the brightness as a summary) puts a
+  hex field with a chip of the colour (and Brightness on Surface rows) in the strips' place. `ColorKind::Exact` (Point
+  color) shows R, G and B strips (0..the curve's scale), a typed **Exact** row of the three values and no ideas. With
+  no style colour (`style` null, a curve the menu cannot read) there is no style chip, no amber tick and no Brightness %.
+  Strips, chips and the Exact row take the nav focus (arrows / D-pad move a focused strip 1 %, Shift 10 %); Esc or a
+  click outside closes it (Esc does not undo).
+  No animation, so nothing moves under reduced motion. The arithmetic is `ui/color_math.h` (checked by
+  tools/sky_light_test). Other pages keep `ColorRow`.
 - `Segmented(id, current, labels, count, tooltips, compact, icons)`: shared width (a vertical list when they do not
   fit); `current = -1` = none selected. The chosen option is a very dark violet (`kSegmentOn`) with white text.
 - `BeginDropdown(id, preview, width)`: SelectRow's closed dropdown on its own, for lists built by hand (Shortcuts'
   Key set, the generic setting combos): the preview cut with "…" before the Lucide chevron; ImGui's own arrow is never
-  used.
+  used. Every dropdown-like button (the Look and Style pickers, What's new's version picker, a preset's icon picker)
+  draws the same chevron: 12 units (9 from the right edge after a text preview), muted, accent while hovered or open.
 - `BulletLine(text, translate)`: one line of a list, a small muted dot centred on the first line (credits, the game's
   Edge Smoothing notice, a look's unsaved changes); ImGui's bullet is never used.
 - `NumberedSteps(steps, count)`: steps as numbered bubbles joined by a thin line (the capture session, How to report a
@@ -171,22 +209,52 @@ the overlay scales the style by `0.9 * pow(h / 1080, 0.8)` and the text size). N
 - Icon-only buttons: `IconTextButton("##id", icon, tooltip)` puts the icon in the middle with no text gap (Text size's
   minus and plus).
 - `Advanced` is always a card's last row.
-- `BeginAdvanced(id, label, summary)` / `EndAdvanced`: hairline (reused when right after `CardDivider`), accent chevron and "Advanced",
-  collapsed by default, contents not indented; an optional `summary` (already translated) follows the label, muted
-  ("Advanced  ·  MP4, H.264" on Capture). `AdvancedNode` stays for the frame profiler.
+- `BeginAdvanced(id, label, summary)` / `EndAdvanced`: hairline (reused when right after `CardDivider`), muted chevron and "Advanced",
+  collapsed by default, `kGroupGap` under a row; the open contents are indented by 16 and start 8 under it; an optional
+  `summary` (already translated) follows the label, muted ("Advanced  ·  MP4, H.264" on Capture), cut with "…" when it
+  does not fit (whole on hover or focus); `summaryChanged` draws it in the light accent (Atmosphere's "Changed · <rows>"). `AdvancedNode` stays for the frame profiler.
 - `SectionLabel` and `GroupLabel` share the Overview Lighting heading style above cards: regular Segoe UI at the
   base size, muted text color, no tracking, and identical shared spacing above/below. Card titles retain their hierarchy.
-- `CardGroup(text)`: a quiet small muted label that opens a group of rows inside a card (Depth Blur: What stays sharp, How the blur looks, Map view), with the row divider above it.
-  `CardGroupToggle(id, text, openByDefault)`: the same label with a small chevron that collapses its group (Shaders: a
+- `CardGroup(text)`: a small bold label (0.87x, text colour, wrapped) that opens a group of rows inside a card (Depth Blur: What stays sharp, How the blur looks, Map view), with the row divider above it.
+  `CardGroupToggle(id, text, openByDefault)`: the same label with a small chevron after it (light accent on hover or focus, a 24-unit target) that collapses its group (Shaders: a
   .fx's `ui_category`); in the search results it draws nothing and the group's rows are searched.
 - `GroupLabel("Lighting")` (above cards); `IconNote(icon, text, rgb)`: info (Info, muted), warning (TriangleAlert, amber), error
   (TriangleAlert, red), in a 10% tinted box.
 - Buttons: `IconTextButton(label, icon, tooltip, ButtonKind)`, `TextButton(label, tooltip, kind, minWidth)`;
-  `ButtonKind::Secondary` (neutral, accent border on hover) and `Primary` (accent dark fill). `ControlSizeScope`
+  `ButtonKind::Secondary` (neutral, accent border on hover), `Accent` (the same with a light accent label: the featured
+  card's *Open* in What's new), `Primary` (accent dark fill) and `Danger` (red, trash icon: the confirming Delete or Remove of
+  something that has no Undo, as a preset or a shader pack). Inline confirmations put Cancel first and the committing
+  action last (Reset all settings, a preset's Delete and Update, a pack's Remove); a confirming button that appears
+  where the arming one was ignores clicks for a double-click time. `ControlSizeScope`
   sets compact or primary frame padding for a group and restores it before `EndPopup`. `ButtonWidth` for control
   rows. "Don't show again" stays a text link.
-- `IconButton`, `Pill`, `Chip`, `SidebarItem`, `SidebarGroup`, `ToggleSwitch`, `Tooltip`, `MutedText`, `Gap`.
-- Search filter `BeginFilter` / `SetFilterCrumb` / `EndFilter` / `FilterActive`; change reports `ReportChange`,
+- `IconButton`, `Pill`, `Chip`, `SidebarItem`, `SidebarGroup`, `ToggleSwitch`, `Tooltip`, `MutedText` (keeps a note's
+  spacing), `Gap`. `NoteAction(..., busy)` turns its icon into a spinner while work runs; its button is Primary in a page's tinted box and Secondary as a line of a card. `HoverOrFocus()`: hovered, or
+  focused with the focus ring shown; a cut text shows whole then too. `ReduceMotion()`: the system's "Show animations in
+  Windows" is off, so pulses stand still, switches jump, spinners stop and the menu shows at once.
+- Pickers (a dropdown of named files: Shaders' Look, Atmosphere's Style): `BeginPickerField(id, current, width, lead)`
+  (the closed field, an optional warning icon before the name; the list opens leftwards from its right edge, 420 units
+  at most), `PickerGroup`, `PickerEmpty`, `PickerRow` (36 units, the chosen one with the accent veil and a check, an
+  optional lead button and ⋯ menu), `PickerRenameRow` (Cancel / Rename, Esc cancels), `SaveChangesFooter` (the "Save
+  your changes to …?" dialog: Discard them left, Cancel and the save right) and `SameLineIfFits` (a wrapping button
+  pair).
+- `NavRow(id, icon, name, line, changed, link, tooltip, changedTip)`: a hub list row (Atmosphere, What's new): icon, name, one muted line and a chevron,
+  hover fill into the row gap, the whole row a button; with `changed` the name gets the changed dot (tooltip "Changed
+  from the style") and the line reads "Changed · <what>" with *Changed* in the light accent; a cut line shows in full
+  as a tooltip, else `tooltip`; `FocusRow` pulses it. `link` false: the same row with nothing to open (no chevron, no
+  hover fill, no hand cursor, no tooltip, not focusable).
+- `BreadcrumbHeader(parents, count, page, subtitle, extra)`: a drill-in page's title line: a 36-unit soft square back
+  button (arrow-left, a quiet fill and outline at rest, the accent on hover, tooltip "Back to <direct parent> (Esc)"; "Back" without parents) centred on the
+  title and subtitle together, then the page's name in bold, 12 units after it (cut with "…", whole on hover); no parent links. The
+  subtitle, the page's one explanatory sentence, starts under the name; `extra` puts hold to compare on the right as on
+  `PageHeader` (24-unit buttons centred on the title line). Returns `count - 1` when the back button is clicked, else -1. `PageHeader`'s
+  `HeaderExtra` also takes `titleBadge` (a chip after a one-line title) and `holdEnabled` (greys hold alone).
+- `SetNextRowInfo(effect, key, styleScale)`: the next control row gets a small info icon (24-unit target) after its label and changed dot (shown while the row is
+  hovered or the icon focused); its tooltip, under the label, gives the effect and, in small muted text, the setting's
+  key; search also matches the key. `styleScale` adds the muted line "100% is the style as it came" (Atmosphere's percent
+  rows).
+- Search filter `BeginFilter` / `SetFilterCrumb` / `EndFilter` (returns the clicked crumb and the row's English label,
+  which the menu scrolls to and pulses with `FocusRow`) / `FilterActive`; change reports `ReportChange`,
   `SetChangeReporting`, `TakeChange`; drag fade `SliderDragging`, `SetKeepActiveSliderOpaque`.
 
 ## Menu behaviour
@@ -199,14 +267,14 @@ autosave works as usual.
   has keyboard focus. Every word of the query (case-insensitive) must appear in a row's label or description, in
   English or the shown language. Results are the live controls, each after a breadcrumb link ("Lighting › Ground");
   card headers with a switch become searchable switch rows; collapsed Advanced content is searched; feature bodies are
-  searched while the feature is off. Searched, in order (`SearchParts`): the four Lighting tabs, Water & Snow, Banding
+  searched while the feature is off. Searched, in order (`SearchParts`): the four Lighting tabs (with their Sims cards), the Atmosphere hub (its switch row first, then the Style row), then each Atmosphere page: Sun, Sky & clouds, Weather (Weather chances only with Seasons), Fog, Water, Night (Moonlight and Night color included), Lamps, Overall look, Shadows (the Sun Shadows switch and its rows) and By hour and weather (its title row and its *Change by hour and weather* row), every row, Advanced included, the conditional ones too; card headers, state lines, links, footers and the as-picked panel draw nothing in search; a result's breadcrumb names its page ("Atmosphere › Night"; a click opens it with the row scrolled to and pulsed, its collapsed Advanced and groups opened when the row is inside one), Water & Snow, Banding
   Fix, Color Overview, Color LUTs, Presets, Color Filters, Basic, Tones, Color, Detail, Shaders › Look (the look card's header is the searchable Shaders switch, "ReShade looks and shaders on the game's picture", so "reshade" finds it; shader names and their sliders are searched too), Shaders › Installed shaders, Ambient Occlusion, Depth
   Blur, Edge Smoothing, Display, Capture (Screenshots, Video), Performance, Lot Streaming, Settings > Menu and
   Settings > Shortcuts. Not searched: Overview,
   Developer, Compatibility, About, Report a problem.
 - **Changed markers and per-setting Reset:** a dot after the label while the value differs from its default ("Changed
   from the default"); hovering shows a Reset button that restores that one setting through the row's normal change
-  path. Sliders compare with a tolerance of 1/10000 of their range. Reset buttons are not keyboard stops.
+  path. Sliders compare with a tolerance of 1/10000 of their range. Reset buttons are not keyboard stops: a row with the keyboard focus shows its Reset and the changed dot's tooltip, and Delete resets it.
 - **Undo toast:** at the first click or Space / Enter of an interaction, the menu takes
   `ApexConfig::CaptureFeatureState`. Rows, header and overview switches, Reset and "Turn on" buttons report
   "<Label> turned on/off", "<Label> changed" or "<Label> reset" (sliders once, on release). The last report becomes a
@@ -248,7 +316,7 @@ switches the preset to Custom, which keeps the previous preset (`[ui] mine_base`
 |---|---|---|---|---|
 | Open the menu | `toggle_key` | Ctrl+Shift+R | Ctrl+Shift+1 | Ctrl+Shift+F11 |
 | Compare with the game | `compare_key` | Ctrl+Shift+T | Ctrl+Shift+2 | Ctrl+Shift+F10 |
-| Refresh the lighting | `refresh_key` | Ctrl+Shift+G | Ctrl+Shift+3 | Ctrl+Shift+F9 |
+| Refresh lights | `refresh_key` | Ctrl+Shift+G | Ctrl+Shift+3 | Ctrl+Shift+F9 |
 | Light capture | `probe_key` | Ctrl+Shift+V | Ctrl+Shift+4 | Ctrl+Shift+F7 |
 | Lighting snapshot | `diagnostics_key` | Ctrl+Shift+B | Ctrl+Shift+5 | Ctrl+Shift+F8 |
 | Recording | `recorder_key` | Ctrl+Shift+X | Ctrl+Shift+6 | Ctrl+Shift+F6 |
@@ -280,7 +348,7 @@ when the Apex menu opens, on a world change or after 30 s without typing. The ga
 
 ## Presets
 
-The Presets sidebar page ("Save your setup and switch between them") sits immediately below Overview. My presets
+The Presets sidebar page ("Save your setup and switch between them") sits below What's new, under Overview. My presets
 (saved by the player) precede Apex presets (built in, `apex_presets.cpp`; no file, no Delete). The menu says
 "preset" everywhere; the folder, the files, the `[ui] profile_shortcuts` key, the log lines
 and the code (`SaveProfile`, `ReadProfile`) keep the older name "profile". A preset holds parts of the setup in
@@ -288,7 +356,7 @@ and the code (`SaveProfile`, `ReadProfile`) keep the older name "profile". A pre
 
 | Bit | Part | Contents | Default when saving |
 |---|---|---|---|
-| 0 | Lighting | `NightTerrainRelight`, `SplitLevelGroundLight` (Night Lights, Every-Story Ground Light, Water & Snow) | Checked |
+| 0 | Lighting | `NightTerrainRelight`, `SplitLevelGroundLight` (Night Lights with Moonlight, Night color and the Sims switches, Every-Story Ground Light, Water & Snow) | Checked |
 | 1 | Color | `[qol]` Picture and `SceneDither` (Banding Fix) | Checked |
 | 2 | Depth Blur | `DepthBlur` | Checked |
 | 3 | Edge Smoothing | `EdgeSmoothing` | Checked |
@@ -299,8 +367,9 @@ and the code (`SaveProfile`, `ReadProfile`) keep the older name "profile". A pre
 | 8 | Developer | `[developer]` ([developer-mode.md](features/developer-mode.md#profiles)) | Unchecked; shown only when developer mode is requested or active |
 | 9 | Capture | `[capture]` (Image > Capture: screenshot and video options), without the custom video folder and the file counter, which keep their current values when applied | Unchecked |
 | 10 | Shaders | `Looks` (Image > Shaders: the look, its strength and your changes) plus `packs`, the names of the packs the look needs (written by `CaptureProfileState` from `Looks::NeededPacks`). A `Looks` table without `packs` comes from a 3.3.0 development build, whose Color part carried it: it is kept when Color or Shaders is applied | Checked |
+| 11 | Atmosphere | `SkyLight` (World > Atmosphere: the page switch, the style id and its unsaved edits; Lucide `cloud-sun`; a style file goes in the preset ZIP as `Sky styles/<file>` and is stored on import, identical bytes reusing the file). A preset carries it when it has a `SkyLight` table, so older presets, whose Lighting part held that table, show it with no migration | Checked |
 
-Parts are shown in the order Lighting, Color, Shaders (Lucide `swatch-book`), Ambient Occlusion, Depth Blur, Edge Smoothing, Performance, Shortcuts,
+Parts are shown in the order Lighting, Atmosphere, Color, Shaders (Lucide `swatch-book`), Ambient Occlusion, Depth Blur, Edge Smoothing, Performance, Shortcuts,
 Capture (Lucide `camera`), Developer, in a two-column grid (icon and label left, 20-unit checkbox right) that falls back to one column when
 translated labels do not fit.
 
@@ -447,25 +516,55 @@ separator, a 14-unit gap and an 18-unit right inset. They enter over 140 ms with
 
 ## What's new
 
-Click the version in the menu footer to open the latest eight releases, newest first, in a scrollable list. The popover
-has a header (gift badge, "What's new", "You have version X, released DATE"); the newest release is open on a card and
-marked Installed, each older one is a row with its headline (cut with an ellipsis at the row's end), or for a version
-without one a coloured dot and a count per kind ("2 fixed"), that opens on a click.
-Every release is a box with a soft outline (around its whole card while open); hovered, a closed one fills a step
-lighter, the outline strengthens and the chevron lights (the popover's background is the menu's hover colour, so the
-usual hover fill would not show). The popover is as tall as its content, up to the room above the button (at most
-560 units), and its bottom stays put, so opening a release grows it upwards; past that only the release list scrolls,
-with the menu's thin scrollbar inside the padding, clear of the rounded corners and of the cards; the popover itself
-never scrolls. Its height is the header, the list's content and the footer measured apart on the frame before (not
-its own content, which depends on its height), so it is laid out unseen for its first three frames (at alpha 0.001:
-ImGui skips a window whose alpha is 0) and then rises in over 0.16 s at its final height; a release opens and closes
-with a 0.22 s height change while its text fades in. An open release shows its headline, then its highlights as bold
-bullets, then "All N changes", folded when it has highlights: every line grouped under its area's name in violet (the
-text before ": ", or a full-width colon in CJK; lines without an area last), each line led by a small tinted tag, New,
-Better or Fix. The footer reads "The last 8 versions" beside See all versions.
+A sidebar page right under Overview (gift icon); clicking the version in the menu footer opens it too (the public test
+build's version opens its welcome note instead). The page shows one series ("5.0": every version 5.0.x), the newest
+when it opens (`WhatsNewPage` in `apex_gui.cpp`; the series are cut from `apex_changelog.cpp`, grouped by "major.minor").
 
-**After an update** nothing pops up over the game: the version in the footer shows a dot until What's new is opened,
-which sets `[ui] changelog_seen` (a new installation marks the newest version as seen: no dot).
+- **Title line**: "What's new in 5.0" (the page title), subtitle "Released DATE" ("December 9, 2026" in the menu language's words; "Version 5.0.0" while the newest entry
+  has no date). On the right of the title line the version field (compact, "5.0" and a chevron, an accent ring while
+  open) opens the picker: a popup as wide as the page column, one 48-unit row per series for the last five (the series
+  in bold, its `seriesHeadline`, else its x.y.0's headline, cut with "…", and a muted line: "This version · DATE" on the
+  newest, "DATE – DATE · N updates" on the others, dates as "Dec 2" in the menu language's own order (the Windows
+  pattern of its locale); the series shown has a 3-unit accent bar and the selected fill), then
+  a hairline and *Every version on GitHub*.
+- **In 5.0.1** (only when the newest is a patch): one quiet card per patch after the x.y.0, its lines as in All changes.
+- **Featured card** (only an x.y.0 with `featured`, 5.0.0): the Lucide cloud-sun in a 22-unit box, "Atmosphere" in bold,
+  the menu's Beta chip (tooltip "Still being finished: your feedback helps") and a compact *Open* on the right (tooltip
+  "Open Atmosphere", opens the Atmosphere hub; `ButtonKind::Accent`, its label in the light accent), all centred on one 30-unit line; under it one muted line, "Edit the
+  sun, sky, water, nights and lamps", starting at the title's column and cut with "…" when it does not fit.
+- **Also in 5.0**: a group label, then one card of `NavRow`s, one per highlight of the x.y.0 (a patch's own entry
+  carries none: the page always reads the x.y.0's): its icon
+  (`highlightIcons`), title and muted line (`highlightLines`), a chevron. A row with a target is one button (tooltip
+  "Opens the page and points to the setting"): it opens that page and tab (`Go`) and `ApexUi::FocusRow` scrolls the row
+  with that English label into view on its first six frames
+  (the nearest window that scrolls; a card never does; on a page not drawn before, auto-fit cards settle their height
+  over a few frames, so a scroll set once lands short) and pulses it twice over 1.6 s: an accent outline and a faint fill
+  6 units outside the row, clear of the dividers. A row that is not drawn within 1.5 s (Night Lights off hides
+  Moonlight) drops the request. A highlight without a target is the same row with no chevron, no hover and no focus
+  (`NavRow(..., link = false)`).
+- **All changes**: a card with "All changes  N" (a `CardGroupToggle`, folded; open when the x.y.0 has no highlights);
+  open, the muted labels New, Improved and Fixed (each only when it has lines), each line a muted dash in a hanging
+  indent, its area ("Shadows:", the text before ": " or a CJK full-width colon, up to 48 bytes) muted, then the rest.
+- *Every version on GitHub* (GitHub releases), centred under the cards.
+- **An older series** (picked in the picker): the drill-in title line (`BreadcrumbHeader`: the back button, "Back to What's new
+  (Esc)", and "4.3" in bold) with the version field on the right, subtitle "N updates · Dec 2 – Dec 6, 2026". Card 1: every
+  update with lines about the mod, its muted "4.3.10 · December 6" then those lines, hairlines between updates. Card 2: "Apex
+  Launcher · N changes" (folded; each series keeps its own folds): per update its meta and its lines that start with "Apex Launcher", small and muted,
+  without their "Apex Launcher 2.5.x:". The back arrow, the crumb or "5.0" in the picker return; leaving the page (or
+  the menu) brings it back to the newest series next time.
+
+The highlight targets are `ApexChangelog::Release::targets` of the newest series' x.y.0, one per highlight: "<tour stop>|<row label>"
+("lighting-fixes|Body hair fix"). While the player has not opened the target's page and tab, its sidebar item shows a
+dot, and on the first visit those rows show a small "New" chip after their label (`ApexUi::SetNewRows`, set by
+`DrawPage` for the page and tab it draws and cleared after; a row with another badge keeps it; none in the search
+results). Opening the page and tab records the targets on it in `[ui] new_rows_seen` ("5.0.0 shadows sky-night
+lighting-lamps", keyed to the x.y.0, so a patch keeps the list; another series' list counts as nothing seen), so the chips stay for that visit and are gone on the
+next: a visit ends when the page or tab changes, or when the page is not drawn for a frame (menu closed, search shown). A new installation marks every
+target seen, and Reset all settings keeps the list.
+
+**After an update** nothing pops up over the game: the version in the footer and the sidebar item show a dot until the
+What's new page is opened, which sets `[ui] changelog_seen` (a new installation marks the newest version as seen: no
+dot).
 The release heading comes from `apex_changelog.cpp`; the footer comes from `apex_version.h`. Keep the newest
 release entry aligned with the build version, and include intervening releases rather than skipping their history.
 Each player-facing bullet must be translated in all 21 languages, including the seventeen single-language tables.
@@ -540,7 +639,7 @@ credited in Settings > About.
 - `ui/lucide_data.h`: each icon's SVG elements as data (path `d` strings, circles, rects, lines, `filled` dots). No
   build step: to add one, copy its elements from the `.svg`, append it to `kIcons` and to `ApexUi::IconId` in the same
   order (a `static_assert` checks the count). Ten icons (search, undo-2, chevron-left, chevrons-left, chevrons-right,
-  check, gauge, eye, bookmark, trash-2), and later package and library (Image > Shaders), were entered by hand from Lucide's published icons; if one looks off, replace
+  check, gauge, eye, bookmark, trash-2), and later package and library (Image > Shaders), cloud-sun (World > Atmosphere), sun-moon (no longer drawn), pipette, waves (Atmosphere > Water), arrow-left (the back button of a drill-in page's title line), cloud-fog (Atmosphere > Fog) and arrow-right (the Open of the moved-rows note on Lighting > Overview), were entered by hand from Lucide's published icons; if one looks off, replace
   its data from the downloaded `.svg`.
 - `ui/icons.cpp`: paths are parsed on first use (M L H V C S Q T A Z, absolute and relative; arcs by the SVG
   endpoint-to-centre conversion), flattened to polylines in the 24x24 viewBox and cached. Drawing uses

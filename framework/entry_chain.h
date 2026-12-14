@@ -18,7 +18,8 @@
 // package database's direct record write, and by the Frame Profiler and the object lookup index (features/object_index.h)
 // on the object-by-ID lookup, and by the scene node budget (features/scene_budget.h) on the scene node destructor, AddNode
 // and the holder teardown, and by the room light queue and the lamp mark filter (features/lamp_mark_filter.h) on the light object
-// removal. Thread-safe (Install / Remove serialise on one mutex; Next is lock-free).
+// removal, and by Sky & Light's lamps (features/sky_light_lamps.cpp: the recorder on the light object attach, move and removal, the
+// style's lamp table on the attach). Thread-safe (Install / Remove serialise on one mutex; Next is lock-free).
 #include <atomic>
 #include <cstdint>
 #include <string>
@@ -57,7 +58,7 @@ enum class Site : int {
 };
 // lower = outer. FastDxt: the DXT sites only; ResourceCache: the DpfWriteDirect site only; ObjectIndex: the ObjectById
 // site only; SceneBudget: the three scene node sites only (features/scene_budget.h).
-enum class Layer : int { FrameProfiler, FastDxt, ResourceCache, ObjectIndex, SceneBudget, LevelLightShare, FastCas, FastCrc, ScriptMath, ObjectIdMap, RoomLightQueue, ProbeNeutral, RenderObjectMap, TreeLightRig, LampMarkFilter, Count };
+enum class Layer : int { FrameProfiler, FastDxt, ResourceCache, ObjectIndex, SceneBudget, LevelLightShare, FastCas, FastCrc, ScriptMath, ObjectIdMap, RoomLightQueue, ProbeNeutral, RenderObjectMap, TreeLightRig, LampMarkFilter, SkyLightRecorder, SkyLightLamps, Count };
 
 // Installs `hook` as `layer` of `site` (true when installed, or already installed). error: why not.
 bool Install(Site site, Layer layer, void* hook, std::string* error);

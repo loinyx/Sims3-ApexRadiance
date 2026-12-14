@@ -1,6 +1,6 @@
 #pragma once
 // Game-code addresses used by Night Lights (and its parts), Every-Story Ground Light, the Performance features
-// (resource lookup cache, lot lighting while moving) and the Frame Profiler's counters, for every game build.
+// (resource lookup cache, lot lighting while moving), Sky & Light and the Frame Profiler's counters, for every game build.
 //
 // Steam 1.67.2 (TS3W.exe 0x52DEC247): the fixed addresses the features were written for (each feature still checks the
 // bytes it patches, exactly as before). Any other build (EA app 1.69.47 TS3.exe 0x6707155C, 1.69.43, retail, unknown):
@@ -392,6 +392,68 @@ enum class Id : uint16_t {
     StblRebuild,        // FUN_0059bde0 thiscall(service): the list from every database's STBL keys (start, locale change)
     // ---- Crash report (framework/crash_report.cpp) ----
     MonoInterpTls,      // dword 0x011F4160: TLS index of the Mono interpreter's ThreadContext (set by TlsAlloc at 0x00E5A6AC)
+    // ---- Sky & Light (features/sky_light.cpp; group "SkyLight", the feature itself) ----
+    SkyCurveCall,       // 0x00C170F0: the key evaluator's CALL in the 5-weather blend FUN_00c170a0
+    SkyCloudCall,       // 0x00C1719F: the key evaluator's CALL in the cloud colours FUN_00c17140
+    CurveEval,          // FUN_00c16dd0 thiscall(keys {begin, end}; out*, float time), ret 8
+    CurveBlendEbx,      // 0x00C170AC: "push ebx; mov ebx,ecx" of the blend (EBX = the timeline the thunk reads)
+    CurveCloudsEbx,     // 0x00C1714F: the same in the cloud colours
+    WeatherReloadCall,  // 0x00C6D7EB: the weather loader's CALL in the reload
+    WeatherLoadCall,    // 0x00D6D876: the weather loader's CALL at the world load
+    WeatherLoad,        // FUN_00c18880 thiscall(timeline): the five Sky_*.ini weathers
+    SkyCommonCall,      // 0x00C1609D: the SkyCommon parser's CALL at the sky's creation
+    SkyCommonReloadCall, // 0x00C6D828: the same in the reload
+    SkyCommon,          // FUN_00c128c0 thiscall(sky): SkyCommon.ini
+    LightingParseCall,  // 0x006C34D1: the LightingCommon parser's CALL
+    LightingParse,      // FUN_006c3080 thiscall(blocks; file, section, out*), ret 0xC
+    SunTimesCall,       // 0x00C6248B: the sunrise / sunset copy for scripts (world +0x12C / +0x130)
+    SunTimes,           // FUN_00c10cd0 thiscall(sky; float* rise, float* set), ret 8
+    LightSwitchCall,    // 0x00786BE3: the full-moon lighting switch's CALL (its thunk starts 0x13 before)
+    LightSwitch,        // FUN_006c4770 thiscall(blocks; n), ret 4
+    LightBlocks,        // 0x011D08D0: the LightingCommon blocks (current, fade start, target, saved; 0x50 each) = SunlightScale - 0x48
+    SunScaleK,          // float 0x00FF4634 (0.35): the parser's ExteriorLightData sun factor
+    AmbientScaleK,      // float 0x00FF4638 (0.75): its ambient factor
+    QueueCapture,       // FUN_006ae990 thiscall(light manager; probe, float hour), ret 8: queues a light probe capture
+    SkyPassAnyway,      // byte 0x01183F70: the sky's keyframe pass runs while paused when set (read at 0x00C15D9F)
+    // ---- Sky & Light: sky pictures (group "SkyTextures") ----
+    SkyDtor,            // FUN_00c12790 thiscall(sky): the sky's destructor
+    SkyDtorCall,        // 0x00C14843: its one caller, in the sky's release (vtable[2] 0x00C14840, the CALL at +3)
+    // ---- Sky & Light: water (group "SkyWater") ----
+    SeaParseCall,       // 0x00C0DC75: the Sea.ini parser's CALL at the sea's creation
+    SeaReloadCall,      // 0x00C6D80D: the same in the reload
+    SeaParse,           // FUN_00c0c1e0 thiscall(sea)
+    SeaTickCall,        // 0x00C6D73A: the sea's tick in WorldManager::Update
+    SeaTick,            // FUN_00c0dd60 thiscall(sea; float step, out*), ret 8
+    BodyParseCall,      // 0x00B632A2: a water body's settings parser CALL
+    BodyParse,          // FUN_00b5f530 thiscall(body)
+    PondParse,          // FUN_00afacd0 cdecl(): Pond.ini into the lot pond globals
+    PondParseCall0,     // its three callers by address: 0x00AFB581, 0x00AFB598 (no world), 0x00C6D819 (reload)
+    PondParseCall1,
+    PondReloadCall,
+    PondInitFlag,       // byte 0x011EB7E4: the lot pond globals are ready
+    PondBlock,          // 0x011EB810: the lot pond globals (Sky & Light's offsets count from this - 0x10)
+    PondScales,         // 0x011EB820 = PondBlock + 0x10 (cross-check)
+    PondTimeRate,       // 0x011EB870 = PondBlock + 0x60 (cross-check)
+    // ---- Sky & Light: lamps (features/sky_light_lamps.cpp; group "SkyLamps") ----
+    LiteBuildCall,      // 0x006B1539: the light build's CALL in LightObjectAttach
+    LiteBuild,          // FUN_006b0ef0 thiscall(manager; res, rec+0x10, idLo, idHi), ret 0x10
+    OccluderAddCall,    // 0x006B14FA: the blocker build's CALL (its signature holds the "+0x34 != 0" test before it)
+    OccluderAdd,        // FUN_006b1190 thiscall(manager; res, rec), ret 8
+    LightRecord,        // FUN_006b0860 thiscall(manager; idLo, idHi), ret 8: an object's lighting record
+    LampColourCall,     // the light message handler's CALLs: colour 0x006B1A10, light flag 0x006B1A49, on / off 0x006B1A69,
+    LampFlagCall,       //   intensity 0x006B1A88
+    LampOnCall,
+    LampIntensityCall,
+    LampSetColour,      // FUN_006b0b50 thiscall(manager; idLo, idHi, r, g, b)
+    LampSetFlag,        // FUN_006b0940 thiscall(manager; idLo, idHi, int)
+    LampSetOn,          // FUN_006b0c20 thiscall(manager; idLo, idHi, on)
+    LampSetIntensity,   // FUN_006b0ab0 thiscall(manager; idLo, idHi, float)
+    LightDetach,        // FUN_006b1610 thiscall(manager; idLo, idHi), ret 8: the Buy-mode delete of an object's lights
+    ReachSetTransform3, // vtable +0x14 of light types 3..6: the SetTransform functions whose reach Apex may write
+    ReachSetTransform4,
+    ReachSetTransform5,
+    ReachSetTransform6,
+    ReachBounds,        // vtable +0x50 of light type 3: the bounds function those share
     Count
 };
 
@@ -418,7 +480,8 @@ std::string NotAvailable(const std::string& missing);
 
 // Feature groups (FeatureInfo::gameCodeGroup): "NightLights" (core of Night Lights), "SplitLevel", "ResourceCache",
 // "LotLightingMotion", "FastTextureCompression", "FastCacheCompression", "WallShadingWhileMoving", "FileListCache",
-// "SceneNodeBudget", "ObjectIndex", "MemoryGuard", "LotLodStreaming", "LotVisibilityOverride"
+// "SceneNodeBudget", "ObjectIndex", "MemoryGuard", "LotLodStreaming", "LotVisibilityOverride", "SkyLight", "SkyTextures",
+// "SkyWater", "SkyLamps"
 bool GroupAvailable(const char* group, std::string* missing = nullptr);
 
 // Light type (3..11) of a light vtable, or -1

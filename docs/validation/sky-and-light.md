@@ -1,0 +1,89 @@
+# Atmosphere: validation
+
+The feature is described in [features/sky-and-light.md](../features/sky-and-light.md). It must:
+
+- Write nothing with the default style, Game (the lamp recorder's pass-through hooks are the only code written).
+- Give the built-in styles' curves and values bit for bit as the game would read them from their source packages,
+  except the [deliberate deviations](../features/sky-and-light.md#deliberate-deviations).
+- Put the game's sky, water, pictures and lamps back live when the page is switched off, Apex is turned off, Settings >
+  Reset all runs or a preset's Atmosphere part says so.
+- Read style files and imported packages as untrusted input, within the stated bounds.
+- Never write `sky+0x9B8`, a released sky or a water list that is still loading.
+
+## Automated tests
+
+| Harness | Covers | Run | Needs |
+|---|---|---|---|
+| `tools/sky_light_test/` | Look data alignment, counts, sorted finite times, slot math, samples, never-written fields; the curve evaluator over 0..24 h for every slot; `sky_style.cpp` (styles, edits, `Compile`, file parse and writer); `sky_style_import.cpp` (bounded package reads, and with the two source packages the import against the built-ins bit for bit) | `run.ps1 [-EtherealGlowPackage <path> -DirectorsCutPackage <path>]` | MSVC x86, the Visual Studio Installer folder on PATH; the packages for the import parity |
+| `tools/settings_migration_test/` | The old `look` value loading as `style` in settings, presets and Undo | `run.ps1` | MSVC x86 |
+| `tools/night_colour_test/` | Night color (`features/night_colour.h`) | `run.ps1` | MSVC x86 |
+| `tools/sky_clock_guard_test/` | The sky's clock read ([sky-clock-guard.md](sky-clock-guard.md)) | `run.ps1 [-Exe <TS3W.exe>]` | MSVC x86 |
+
+## Latest results
+
+| Date | Commit | Harness | Result | Backend |
+|---|---|---|---|---|
+| 2026-12-08 | `f4ee63b7` (`release/5.0.0`, after the Atmosphere redesign) | `tools/sky_light_test` | 230,113 checks, 0 failed; the import parity was skipped (source packages not on the machine) | CPU |
+| 2026-12-08 | `f4ee63b7` | `perl tools/menu_audit.pl .` | No new findings; no settings key missing from docs/ | None |
+| 2026-12-08 | `faedecbd` (`release/5.0.0`) | `tools/sky_light_test` | 230,072 checks, 0 failed; the import parity was skipped (source packages not on the machine) | CPU |
+| 2026-12-08 | `faedecbd` | `tools/settings_migration_test` | 33 passed, 0 failed | CPU |
+| 2026-12-08 | `faedecbd` | `tools/night_colour_test` | ok | CPU |
+| 2026-12-08 | `faedecbd` | `perl tools/menu_audit.pl .`, `tools/i18n_keys.pl` | No new findings against the branch's previous audit; keys current | None |
+| Earlier on the branch | Development builds | `tools/sky_light_test` with both source packages | Both packages give the built-ins bit for bit (see [Evidence](../features/sky-and-light.md#evidence)) | CPU |
+
+## In-game test plan
+
+On the automated test save only, with nobody playing:
+
+1. Start with the defaults: Atmosphere on, style Game. **Expected:** the sky, water and lamps are the game's; the log
+   has no write from the page.
+2. Choose Ethereal Glow, then Director's Cut, in Live mode and while paused. **Expected:** the lighting fades over 5 s;
+   no frame with two styles mixed beyond one; no crash; the Style card's status names the source and its line.
+3. Hold the eye on the hub and on each drill-in page that has one. **Expected:** 0.25 s fade to the game's sky and back;
+   no eye on Lamps and Shadows.
+4. Each drill-in page: move each row, then *Put back <Page>* (the undo icon beside the eye). **Expected:** the change shows
+   at the next sky update; the card status reads "Changed · <rows>" and goes back to no status; the undo icon leaves
+   with the last change; a moved slider's grey tick sits where the style's value is.
+5. The states of every page: Atmosphere off (the off line with *Turn on*; Night's first card and Shadows stay live), the
+   main menu with no world ("Load a save to see your changes; they are kept"), Sun at night, Night and Lamps by day (the
+   time-of-day lines), Seasons on and off (*Edit weather*, the Weather page, By hour and weather's weather segments), a style
+   whose grade differs by weather (*Mixed*), 400-unit rail, a 1000-unit-wide menu, 200 % text, German, Finnish and Greek.
+   **Expected:** one state line at a time, nothing cut without its full text on hover or focus, no overlap.
+6. Advanced on Sun, Sky & clouds, Fog and Night: pick a weather and a part, move each "…, as picked" row. **Expected:**
+   only that weather and those hours change; the main row then shows *Mixed*; moving the main row sets them all again.
+7. By hour and weather from Sun, Sky & clouds and Water: pick each moment, drag Warmth, Brightness and Color strength, pick
+   a colour, keep, move and remove an added hour (mouse and keys), *Only this* on one curve, the page ⋯ (Copy to, Make
+   like Clear, Put back the style's <weather>). **Expected:** the sky follows at the next update; back returns to the
+   page that opened it; Undo restores each change.
+8. Water: Waves, Reflection blur, Ripples on the sea and a pond; the links to and from Water & Snow. **Expected:** next
+   frame; lakes take WaterDepthFactor at the next load.
+9. Director's Cut lamps: turn *Use the style's lamps* off and on in a lit neighbourhood at night. **Expected:** lamps
+   placed again live, 16 a frame; the Style row's Reload save chip and the Lamps page's clock note only when that cannot
+   be done. A settings file with old `[[lamp]]` edits: the leftover line and its *Put back*.
+10. Shadows from the hub and from Overview: each group's rows, Detail on a card below 16384 with a 16384 preset (*Use
+    8192*), Tree shadows in map view's clock note, *Set moonlight*. **Expected:** each row applies as
+    [sun-shadows.md](../features/sun-shadows.md#settings) describes.
+11. The Style card: *Save* / *Save as my style*, *Put back*, Export, Import a lighting package (the message slot while busy
+    and after), a package put in Sky styles by hand (Found in Sky styles), rename and delete a style file with Undo, the
+    still-in-Mods row.
+12. Turn off Apex, Settings > Reset all, and a preset with an Atmosphere part. **Expected:** the game's sky, water,
+    pictures and lamps come back live.
+13. Keyboard: Tab and arrows through every page, Enter into a drill-in and Esc back (focus on the row it came from),
+    Delete on a changed slider, By hour and weather's keys.
+
+## Confirmed in game
+
+- None yet on the release commit. The scripted in-game run prepared for this release (job `skylight-manual`, the test
+  save, the developer build of `faedecbd` installed) has no recorded results.
+
+## Open checks
+
+Everything in the feature page's [Not verified](../features/sky-and-light.md#not-verified) list, in particular:
+
+- The curve thunk, the live style switch and fade, and the hold eye have never run in game.
+- Lamps placed again live, the Lamp light card, and saved single-lamp edits applied.
+- The redesigned hub, drill-in pages and By hour and weather (steps 4 to 7 and 13): not seen in game, and no render of
+  them is recorded yet.
+- Import of a package other than the two shipped sources; style files applied in a world.
+- Other game editions (retail, EA app): the signature-scan addresses.
+- Frame cost of the page and of the lamps' re-solves.
