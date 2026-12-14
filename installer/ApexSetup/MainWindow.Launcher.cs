@@ -402,6 +402,7 @@ public sealed partial class MainWindow
         AppWindow.Hide();
         try { await _maintenance.WaitForExitAsync(); } catch (Exception e) { App.Log(e); }
         _maintenance = null;
+        _settings.BetaNewsSeen = LauncherSettings.Load().BetaNewsSeen; // (a beta's news read there)
         AppWindow.Show();
         Activate();
         _defaultsFor = null;
@@ -839,6 +840,9 @@ public sealed partial class MainWindow
         host.Children.Add(Section(T("Updates")));
         host.Children.Add(Toggle("wand-sparkles", T("Install updates when I press Play"), T("The game starts once they are installed"), _settings.InstallUpdatesOnPlay,
             on => { _settings.InstallUpdatesOnPlay = on; _settings.Save(); }));
+        // (back to stable: the beta stays until a stable release is newer, never a downgrade)
+        host.Children.Add(Toggle("flask-conical", T("Beta versions of Apex Radiance"), T("Get new versions early. They may have bugs."), _settings.ApexBeta,
+            on => { _settings.ApexBeta = on; _settings.Save(); _ = LoadReleasesAsync(); }));
         host.Children.Add(Section(T("Appearance")));
         host.Children.Add(ThemeCard());
         string[] modes = ["system", "dark", "light"];

@@ -183,6 +183,7 @@ public sealed partial class MainWindow : Window
         if (!tour) MenuTheme();
         if (tour) _ = AuditTourAsync();
         await pending; // (before the dialogs below: a newer one would close theirs)
+        if (!tour && !Maintenance && AuditFile is null) { await BetaNewsAsync(); await BetaInviteAsync(); }
         // (the launcher's choices, applied as if Apply was clicked: the player already did, before Windows asked)
         if (Maintenance && TakeChoices()) OnNext(NextButton, new RoutedEventArgs());
         await CheckSetupUpdateAsync();
@@ -293,7 +294,15 @@ public sealed partial class MainWindow : Window
         // each repo on its own: an optional mod's repo that fails only hides that mod's update (its install fetches it again)
         await Task.WhenAll(Repo.Values.Distinct().Select(async r =>
         {
-            try { _latest[r] = await Releases.LatestAsync(r); }
+            try
+            {
+                var latest = await Releases.LatestAsync(r);
+                // (beta channel: a failed listing keeps the stable release)
+                if (r == Releases.Apex && _settings.ApexBeta)
+                    try { latest = Releases.PickApex(latest, await Releases.RecentAsync(r, experimental: true), _settings.ApexBeta)!; } // (read again: switched off meanwhile)
+                    catch (Exception e) { App.Log(e); }
+                _latest[r] = latest;
+            }
             catch (Exception e) { App.Log(e); _latest.Remove(r); if (e is SetupException se) _releaseError = se; }
         }).Append(Task.Run(async () =>
         {
@@ -757,17 +766,27 @@ public sealed partial class MainWindow : Window
             b.Click += (_, _) => click();
             return b;
         }
-        // Modernization's channel as a small menu in its row (the radio buttons stay the source of truth)
+        // two channels side by side (Apex's and Modernization's), 200 wide as the menus below them
+        Design.Segmented Channels(string first, string second, int on, string name, Action<int> pick)
+        {
+            var s = new Design.Segmented([(null, first), (null, second)], on, i =>
+            {
+                _refocus = (name, FocusState.Programmatic);
+                Later(() => pick(i)); // (later: the rows are built again, this control included)
+            }, fill: true) { Width = 200 };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(s, name);
+            if (_refocus is { } f && f.Name == name) { _refocus = null; s.FocusWhenShown(); }
+            return s;
+        }
+        // Modernization's channel in its row (the radio buttons stay the source of truth)
         FrameworkElement Channel()
         {
             var none = NoExperimentalBuild();
-            var c = new ComboBox { Width = 136, IsEnabled = ModStable.IsEnabled };
-            c.Items.Add(T("Stable")); c.Items.Add(new ComboBoxItem { Content = T("Experimental"), IsEnabled = !none });
-            c.SelectedIndex = ModExperimental.IsChecked == true && !none ? 1 : 0;
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(c, T("Channel"));
-            if (none) ToolTipService.SetToolTip(c, T("No experimental build for this version of the game yet."));
-            // (later: the rows are built again while the menu is still closing)
-            c.SelectionChanged += (_, _) => { var pick = c.SelectedIndex == 1 ? ModExperimental : ModStable; Later(() => pick.IsChecked = true); };
+            var c = Channels(T("Stable"), T("Experimental"), ModExperimental.IsChecked == true && !none ? 1 : 0, T("Channel") + " Sims 3 Modernization",
+                i => (i == 1 ? ModExperimental : ModStable).IsChecked = true);
+            var buttons = c.Children.OfType<Button>().ToList();
+            foreach (var b in buttons) b.IsEnabled = ModStable.IsEnabled;
+            if (none) { buttons[1].IsEnabled = false; ToolTipService.SetToolTip(c, T("No experimental build for this version of the game yet.")); }
             return c;
         }
         // (the install draws its rows as one list per group, as its prototype; Components keeps a card per row)
@@ -799,11 +818,12 @@ public sealed partial class MainWindow : Window
             if (other.Child is Grid row && _tight.TryAdd(row, row)) Tight(row);
         }
         // a narrow window: the words of a row get the room its state and control can spare
+        const double EndsWidth = 252; // (a menu 200 wide and a switch beside it)
         static void Tight(Grid g) => g.SizeChanged += (_, e) =>
         {
             var tight = e.NewSize.Width < 700;
             g.ColumnDefinitions[2].Width = new GridLength(tight ? 128 : 152);
-            g.ColumnDefinitions[3].Width = tight ? GridLength.Auto : new GridLength(200);
+            g.ColumnDefinitions[3].Width = tight ? GridLength.Auto : new GridLength(EndsWidth);
         };
         Border Card(UIElement child, double pad)
         {
@@ -819,7 +839,7 @@ public sealed partial class MainWindow : Window
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.ColumnDefinitions.Add(new ColumnDefinition());
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(wizard ? 0 : 152) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = wizard ? GridLength.Auto : new GridLength(200) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = wizard ? GridLength.Auto : new GridLength(EndsWidth) });
             icon.VerticalAlignment = VerticalAlignment.Center;
             g.Children.Add(icon);
             var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
@@ -874,6 +894,33 @@ public sealed partial class MainWindow : Window
             }
             return t;
         }
+        // what draws the game: under Apex Radiance in Components, after Modernization in the install
+        void Renderer()
+        {
+            if (wizard) Row(IconBox("monitor"), RendererShort(_renderer),
+                _renderer == RBridge ? T("About 600 MB more memory for big worlds") : _renderer == RDxvk ? T("Vulkan, fewer stutters") : RendererState.Text,
+                null, null, false, Button(T("Change"), () => OnChangeRenderer(this, new RoutedEventArgs())));
+            else
+            {
+                var choices = _rendererCards.Keys.ToList();
+                if (!choices.Contains(_renderer)) choices.Add(_renderer);
+                var menu = new ComboBox { Width = 200, SelectedIndex = choices.IndexOf(_renderer) };
+                foreach (var c in choices) menu.Items.Add(RendererShort(c));
+                menu.SelectedIndex = choices.IndexOf(_renderer);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(menu, T("Graphics"));
+                menu.SelectionChanged += (_, _) =>
+                {
+                    if (menu.SelectedIndex < 0 || choices[menu.SelectedIndex] == _renderer) return;
+                    var pick = choices[menu.SelectedIndex];
+                    Later(() => { _renderer = pick; RefreshComponents(); });
+                };
+                // (a choice missing from the menu says why: the card or driver cannot run it; a change chosen keeps its own line)
+                var blocked = BridgeDetail.Text.Length > 0 && _state is { } rs && _renderer == RendererOf(rs);
+                Row(IconBox("monitor"), T("Graphics"), T("What draws the game on your screen"), null,
+                    blocked ? Tip(StateText(BridgeDetail.Text, Res("ApexWarningBrush"))!) : StateText(RendererState.Text, RendererState.Foreground),
+                    Changes(Components.Bridge, Components.Dxvk), menu);
+            }
+        }
         // Apex Radiance on top: the first row of the install's list; in Components a card of its own with its version and state
         if (wizard)
         {
@@ -886,27 +933,15 @@ public sealed partial class MainWindow : Window
             var have = _state?.ApexVersion;
             var latest = Latest(Components.Apex);
             var apexUpdate = planAdd.Contains(Components.Apex); // (what Apply does: a test build is kept, so it is no update)
-            var g = new Grid { ColumnSpacing = 16, VerticalAlignment = VerticalAlignment.Center };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            g.ColumnDefinitions.Add(new ColumnDefinition());
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            g.Children.Add(new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/apex_logo.png")), Width = 48, Height = 48, VerticalAlignment = VerticalAlignment.Center });
-            var words = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-            words.Children.Add(new TextBlock { Text = "Apex Radiance", FontSize = 20, FontWeight = FontWeights.SemiBold });
-            words.Children.Add(new TextBlock { Text = T("Lighting, picture and performance for The Sims 3"), FontSize = 13, Foreground = Res("ApexMutedBrush"), TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
-            Grid.SetColumn(words, 1); g.Children.Add(words);
-            var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
             var version = apexUpdate && have is not null && latest is not null ? have + " \u2192 " + latest : have;
-            if (version is { Length: > 0 }) right.Children.Add(new TextBlock { Text = version, FontSize = 13, Foreground = Res("ApexMutedBrush"), VerticalAlignment = VerticalAlignment.Center });
-            var chip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            if (!apexUpdate) chip.Children.Add(Lucide.Icon("check", 13, Res("ApexSoftTextBrush")));
-            chip.Children.Add(new TextBlock { Text = apexUpdate ? T("Update ready") : T("Up to date"), FontSize = 12, Foreground = Res("ApexSoftTextBrush") });
-            right.Children.Add(new Border { Child = chip, Background = Res("ApexPillBrush"), CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 4, 10, 5), VerticalAlignment = VerticalAlignment.Center });
-            Grid.SetColumn(right, 2); g.Children.Add(right);
-            var hero = Card(g, 20);
-            hero.MinHeight = 88;
-            hero.CornerRadius = new CornerRadius(12);
-            WizardRows.Children.Add(hero);
+            var mark = new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/apex_logo.png")), Width = Design.Size.Tile, Height = Design.Size.Tile };
+            // Apex's channel (the same choice as Settings > Updates)
+            var channel = Channels(T("Stable"), T("Beta"), _settings.ApexBeta ? 1 : 0, T("Channel") + " Apex Radiance",
+                i => { _settings.ApexBeta = i == 1; _settings.Save(); _ = LoadReleasesAsync(); });
+            foreach (var b in channel.Children.OfType<Button>()) ToolTipService.SetToolTip(b, T("Get new versions early. They may have bugs."));
+            Row(mark, "Apex Radiance", T("Lighting, picture and performance for The Sims 3"), null,
+                version is { Length: > 0 } ? new TextBlock { Text = version, FontSize = 13, Foreground = Res("ApexMutedBrush") } : null, apexUpdate, channel);
+            Renderer(); // (part of the mod: in Apex Radiance's block)
         }
         S3ssDot.Visibility = Changes(Components.S3ss) ? Visibility.Visible : Visibility.Collapsed;
         S3ppDot.Visibility = Changes(Components.S3pp) ? Visibility.Visible : Visibility.Collapsed;
@@ -914,30 +949,8 @@ public sealed partial class MainWindow : Window
         if (!wizard) Label(T("Parts of Apex Radiance"));
         if (CoreModernization.Visibility == Visibility.Visible)
             Row(IconBox("wrench"), "Sims 3 Modernization", ModDesc.Text, null, State(ModPill), Changes(Components.Modernization),
-                wizard || ModChannel.Visibility != Visibility.Visible ? null : Channel(), Mirror(ModToggle, "Sims 3 Modernization"));
-        if (wizard) Row(IconBox("monitor"), RendererShort(_renderer),
-            _renderer == RBridge ? T("About 600 MB more memory for big worlds") : _renderer == RDxvk ? T("Vulkan, fewer stutters") : RendererState.Text,
-            null, null, false, Button(T("Change"), () => OnChangeRenderer(this, new RoutedEventArgs())));
-        else
-        {
-            var choices = _rendererCards.Keys.ToList();
-            if (!choices.Contains(_renderer)) choices.Add(_renderer);
-            var menu = new ComboBox { Width = 200, SelectedIndex = choices.IndexOf(_renderer) };
-            foreach (var c in choices) menu.Items.Add(RendererShort(c));
-            menu.SelectedIndex = choices.IndexOf(_renderer);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(menu, T("Graphics"));
-            menu.SelectionChanged += (_, _) =>
-            {
-                if (menu.SelectedIndex < 0 || choices[menu.SelectedIndex] == _renderer) return;
-                var pick = choices[menu.SelectedIndex];
-                Later(() => { _renderer = pick; RefreshComponents(); });
-            };
-            // (a choice missing from the menu says why: the card or driver cannot run it; a change chosen keeps its own line)
-            var blocked = BridgeDetail.Text.Length > 0 && _state is { } rs && _renderer == RendererOf(rs);
-            Row(IconBox("monitor"), T("Graphics"), T("What draws the game on your screen"), null,
-                blocked ? Tip(StateText(BridgeDetail.Text, Res("ApexWarningBrush"))!) : StateText(RendererState.Text, RendererState.Foreground),
-                Changes(Components.Bridge, Components.Dxvk), menu);
-        }
+                Mirror(ModToggle, "Sims 3 Modernization"), wizard ? null : ModChannel.Visibility == Visibility.Visible ? Channel() : new Border { Width = 200 });
+        if (wizard) Renderer();
         Row(IconBox("rotate-ccw"), T("TS3Wrap"), Why(RestartToggle, RestartPill, T("Opens your last save again with free memory when the game is running out")), null, State(RestartPill), Changes(Components.RestartHost), Mirror(RestartToggle, "TS3Wrap"));
         if (SmoothSection.Visibility == Visibility.Visible && SmoothCard.Visibility == Visibility.Visible && (!wizard || SmoothToggle.IsEnabled))
         {
@@ -2338,6 +2351,7 @@ public sealed partial class MainWindow : Window
                 RefreshAll();
             }
             else if (!_updatingForPlay) Show(DoneStep);
+            await BetaNewsAsync(); // (before Play goes on to start the game)
         }
         catch (Exception ex)
         {

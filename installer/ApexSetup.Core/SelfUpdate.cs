@@ -18,11 +18,21 @@ public static class SelfUpdate
     {
         if (AssetNames.Select(n => apex.Assets.FirstOrDefault(a => a.Name == n)).FirstOrDefault(a => a is not null) is not { } asset) return null;
         if (asset.Sha256 is null) return null; // never run an exe that cannot be checked
-        if (Hash(self).Equals(asset.Sha256, StringComparison.OrdinalIgnoreCase)) return null; // this very exe
+        var selfHash = Hash(self);
+        if (selfHash.Equals(asset.Sha256, StringComparison.OrdinalIgnoreCase)) return null; // this very exe
+        // an exe already found not newer than this one (a channel's same or lower version) is not downloaded again
+        var pair = asset.Sha256 + " " + selfHash;
+        try { if (File.Exists(NotNewerFile) && File.ReadAllText(NotNewerFile).Trim().Equals(pair, StringComparison.OrdinalIgnoreCase)) return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         // (a folder of its own: an install empties %TEMP%\ApexRadianceSetup when it finishes)
         var file = await Releases.DownloadAsync(asset, Path.Combine(Path.GetTempPath(), "ApexLauncher-update", Guid.NewGuid().ToString("N")), ct);
-        return IsNewer(file, self) ? file : null;
+        if (IsNewer(file, self)) return file;
+        try { Directory.CreateDirectory(Paths.Data); Fs.WriteAtomic(NotNewerFile, pair); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+        return null;
     }
+
+    static string NotNewerFile => Path.Combine(Paths.Data, "launcher-not-newer.txt");
 
     // Apex Launcher (or Setup) with a higher version than self: a different digest alone could be an older or a test build.
     public static bool IsNewer(string file, string self)

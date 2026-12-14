@@ -4,6 +4,12 @@
 #include "apex_version.h"
 
 #define APEX_RC_VERSION APEX_STRINGIZE(APEX_VERSION_MAJOR.APEX_VERSION_MINOR.APEX_VERSION_PATCH)
+// (the beta channel's -beta.N in the product version: Apex Launcher tells beta builds apart by it)
+#if APEX_BETA_BUILD > 0
+#define APEX_RC_PRODUCT_VERSION APEX_STRINGIZE(APEX_VERSION_MAJOR.APEX_VERSION_MINOR.APEX_VERSION_PATCH-beta.APEX_BETA_BUILD)
+#else
+#define APEX_RC_PRODUCT_VERSION APEX_RC_VERSION
+#endif
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION APEX_VERSION_MAJOR,APEX_VERSION_MINOR,APEX_VERSION_PATCH,0
@@ -25,7 +31,7 @@ BEGIN
             VALUE "LegalCopyright", "Copyright (C) 2026 loinyx. Open source: github.com/loinyx/Sims3-ApexRadiance"
             VALUE "OriginalFilename", "ApexRadiance.asi"
             VALUE "ProductName", "Apex Radiance"
-            VALUE "ProductVersion", APEX_RC_VERSION
+            VALUE "ProductVersion", APEX_RC_PRODUCT_VERSION
         END
     END
     BLOCK "VarFileInfo"

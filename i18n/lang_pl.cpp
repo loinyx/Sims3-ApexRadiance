@@ -183,6 +183,8 @@ const I18n::Pair kPairs[] = {
     {"Shaders is out of beta", "Shadery nie są już w becie"},
     {"Apex Launcher: Sims 3 Modernization updates bring new settings and keep yours", "Apex Launcher: aktualizacje Sims 3 Modernization dodają nowe ustawienia i zachowują Twoje"},
     {"Apex Launcher 2.5.20: a Sims 3 Modernization update adds its new settings and keeps the ones you changed", "Apex Launcher 2.5.20: aktualizacja Sims 3 Modernization dodaje swoje nowe ustawienia i zachowuje te, które zmieniłeś"},
+    {"Apex Launcher: try new versions early with the beta channel", "Apex Launcher: wypróbuj nowe wersje wcześniej dzięki kanałowi beta"},
+    {"Apex Launcher 2.6.0: Beta versions of Apex Radiance in Settings bring new versions early", "Apex Launcher 2.6.0: Wersje beta Apex Radiance w Ustawieniach dają nowe wersje wcześniej"},
     {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher: konflikty ze scaleniem podają mody w nim"},
     {"Apex Launcher 2.5.19: a conflict with a merged package names the mods in it that the conflict is about", "Apex Launcher 2.5.19: konflikt ze scalonym pakietem podaje mody w nim, których dotyczy"},
     {"Apex Launcher: a mod already inside another is named as the one to turn off", "Apex Launcher: mod, który jest już w innym, jest wskazany jako ten do wyłączenia"},

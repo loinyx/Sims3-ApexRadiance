@@ -26,8 +26,8 @@ permissions:
 jobs:
   upload:
     runs-on: ubuntu-latest
-    # (test kits, kit-<issue>-<rev> from kit-build.yml, are never uploaded)
-    if: ${{ vars.NEXUS_FILE_ID != '' && !startsWith(github.event_name == 'release' && github.event.release.tag_name || inputs.tag, 'kit-') }}
+    # (test kits, kit-<issue>-<rev> from kit-build.yml, and beta releases, vX.Y.Z-beta.N, are never uploaded)
+    if: ${{ vars.NEXUS_FILE_ID != '' && !startsWith(github.event_name == 'release' && github.event.release.tag_name || inputs.tag, 'kit-') && !contains(github.event_name == 'release' && github.event.release.tag_name || inputs.tag, '-beta.') }}
     env:
       TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
     steps:

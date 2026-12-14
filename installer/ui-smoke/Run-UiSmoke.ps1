@@ -195,7 +195,7 @@ function OneRun([int]$run) {
     for ($i = 0; $i -lt 60 -and $script:hwnd -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $script:proc.Refresh(); $script:hwnd = $script:proc.MainWindowHandle }
     Start-Sleep -Seconds 8 # (the release check and the drivers' first read)
     try {
-        Step "run ${run}: start" { }
+        Step "run ${run}: start" { $s = ByName 'Stay on stable'; if ($s) { Invoke $s; Start-Sleep -Seconds 1 } } # (the beta invitation)
         # the launcher's own screens: each one, Play (refused by the dry run), a mod search, Health's Check now and its tabs
         foreach ($n in 'Home', 'Game settings', 'Mods', 'Saves', 'Health', "What's new", 'Settings') {
             Nav $n
