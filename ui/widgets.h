@@ -144,8 +144,11 @@ bool ReduceMotion();
 // ---- text ----
 // Wrapped tooltip on the last item (also when it is disabled)
 void Tooltip(const char* text);
-// Before ImGui::BeginTooltip: keeps it inside the menu window (see Tooltip); returns the width to wrap its text at
+// Before ImGui::BeginTooltip: keeps it inside the menu window (see Tooltip), also when placed with SetNextWindowPos;
+// returns the width to wrap its text at
 float PlaceTooltip();
+// The same wrapped tooltip now, whatever is hovered (a drawn dot, a focused row)
+void ShowTooltip(const char* text);
 // The last item is hovered, or has the keyboard focus with the focus ring shown (a cut text shows its full text then too)
 bool HoverOrFocus();
 // Large bold page title and its muted subtitle, then the gap before the first card

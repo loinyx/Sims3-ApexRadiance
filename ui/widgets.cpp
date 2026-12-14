@@ -435,27 +435,43 @@ bool DrawFitted(ImDrawList* dl, ImVec2 pos, ImU32 col, std::string_view text, fl
 // The full text of a cut label, as a tooltip (appended to the item's own tooltip when it has one)
 } // namespace
 // A tooltip stays inside the menu window: it wraps at the window's width less a margin and, placed by the mouse as ImGui
-// does, moves in from the window's edges (by its size of the last frame: one frame late at worst). Returns the wrap width
+// does (or where the caller put it with SetNextWindowPos), moves in from the window's edges (by its size of the last
+// frame: one frame late at worst). Returns the wrap width
 float PlaceTooltip() {
     const float u = Unit(), m = kSpace2 * u, wrap = ImGui::GetFontSize() * 28.0f;
     const ImGuiWindow* menu = ImGui::FindWindowByName("###ApexWindow");
     if (!menu || !menu->WasActive || menu->Hidden) return wrap;
     const ImVec2 pad = ImGui::GetStyle().WindowPadding, lo(menu->Pos.x + m, menu->Pos.y + m), hi(menu->Pos.x + menu->Size.x - m, menu->Pos.y + menu->Size.y - m);
-    const float fits = std::max(40.0f * u, hi.x - lo.x - 2.0f * pad.x);
+    const float fits = std::max(kSpace4 * u, hi.x - lo.x - 2.0f * pad.x);
     ImGuiContext& g = *ImGui::GetCurrentContext();
-    if (g.NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasPos) return std::min(wrap, fits); // (the caller placed it)
     char name[32];
     ImFormatString(name, IM_COUNTOF(name), "##Tooltip_%02d", g.TooltipOverrideCount);
     const ImGuiWindow* last = ImGui::FindWindowByName(name);
     const ImVec2 size = last ? last->Size : ImVec2(0.0f, 0.0f), mouse = ImGui::GetIO().MousePos;
-    if (!(mouse.x > -FLT_MAX * 0.5f)) return std::min(wrap, fits);
-    ImVec2 pos(mouse.x + 16.0f * u, mouse.y + 10.0f * u);
-    if (pos.x + size.x > hi.x) pos.x = mouse.x - size.x - 4.0f * u;
-    if (pos.y + size.y > hi.y) pos.y = mouse.y - size.y - 4.0f * u;
+    ImVec2 pos;
+    if (g.NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasPos) { // (the caller's spot, its pivot applied)
+        const ImGuiNextWindowData& n = g.NextWindowData;
+        pos = ImVec2(n.PosVal.x - n.PosPivotVal.x * size.x, n.PosVal.y - n.PosPivotVal.y * size.y);
+    } else {
+        if (!(mouse.x > -FLT_MAX * 0.5f)) return std::min(wrap, fits);
+        pos = ImVec2(mouse.x + kSpace4 * u, mouse.y + kSpace3 * u);
+        if (pos.x + size.x > hi.x) pos.x = mouse.x - size.x - kSpace1 * u;
+        if (pos.y + size.y > hi.y) pos.y = mouse.y - size.y - kSpace1 * u;
+    }
     pos.x = std::clamp(pos.x, lo.x, std::max(lo.x, hi.x - size.x));
     pos.y = std::clamp(pos.y, lo.y, std::max(lo.y, hi.y - size.y));
     ImGui::SetNextWindowPos(pos);
     return std::min(wrap, fits);
+}
+
+void ShowTooltip(const char* text) {
+    if (!text || !*text) return;
+    const float wrap = PlaceTooltip();
+    if (!ImGui::BeginTooltip()) return;
+    ImGui::PushTextWrapPos(wrap);
+    ImGui::TextUnformatted(T(text));
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
 }
 namespace {
 
@@ -722,7 +738,7 @@ bool RowDecorations(const RowDecor& d, const LabelInfo& li, ImVec2 rowMin, ImVec
         ImGui::SetCursorScreenPos(ImVec2(x, cy - r));
         ImGui::Dummy(ImVec2(2.0f * r, 2.0f * r));
         const char* dotTip = resettable ? "Changed from the default" : d.dotTip;
-        if (rowFocused && !infoFocused && !ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T(dotTip));
+        if (rowFocused && !infoFocused && !ImGui::IsItemHovered()) ShowTooltip(dotTip);
         else Tooltip(dotTip);
         x += 2.0f * r + 4.0f * u;
         if (resettable) {
@@ -751,8 +767,9 @@ bool RowDecorations(const RowDecor& d, const LabelInfo& li, ImVec2 rowMin, ImVec
         if (over || focused) {
             // below the label line, so it never covers the rows above
             ImGui::SetNextWindowPos(ImVec2(rowMin.x, li.top + li.lineH + kSpace1 * u));
+            const float wrap = std::min(PlaceTooltip(), ImGui::GetStyle().WindowPadding.x + 250.0f * u);
             if (ImGui::BeginTooltip()) {
-                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 250.0f * u);
+                ImGui::PushTextWrapPos(wrap);
                 ImGui::TextUnformatted(T(d.info));
                 if (d.infoScale || (d.infoKey && *d.infoKey)) {
                     PushSized(nullptr, kSmallScale);
@@ -1001,12 +1018,7 @@ void SetNextRowSegments() { g_nextSegments = true; }
 
 void Tooltip(const char* text) {
     if (!text || !*text || !ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_ForTooltip)) return;
-    const float wrap = PlaceTooltip();
-    if (!ImGui::BeginTooltip()) return;
-    ImGui::PushTextWrapPos(wrap);
-    ImGui::TextUnformatted(T(text));
-    ImGui::PopTextWrapPos();
-    ImGui::EndTooltip();
+    ShowTooltip(text);
 }
 
 void PageSubtitle(const char* text);
@@ -2550,7 +2562,7 @@ bool SidebarItem(IconId icon, const char* label, bool selected, bool collapsed, 
         // Icon-only rail: the label is the tooltip (with its badge)
         if (badge && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
             const std::string tip = std::string(T(label)) + "  \xC2\xB7  " + T(badge);
-            ImGui::SetTooltip("%s", tip.c_str());
+            ShowTooltip(tip.c_str());
         } else Tooltip(label);
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 q(p.x + size.x, p.y + size.y);
@@ -3658,7 +3670,7 @@ bool NavRow(const char* id, IconId icon, const char* name, const char* line, con
     if (hasChange) {
         const ImVec2 c(x + std::fmin(ImGui::CalcTextSize(shown).x, textW - dotW) + 9.0f * u, y + lineH * 0.5f);
         dl->AddCircleFilled(c, 3.0f * u, U32(VioletTheme::kAccentLight));
-        if (ImGui::IsMouseHoveringRect(ImVec2(c.x - 6.0f * u, c.y - 6.0f * u), ImVec2(c.x + 6.0f * u, c.y + 6.0f * u)) && hovered) ImGui::SetTooltip("%s", T(changedTip));
+        if (ImGui::IsMouseHoveringRect(ImVec2(c.x - 6.0f * u, c.y - 6.0f * u), ImVec2(c.x + 6.0f * u, c.y + 6.0f * u)) && hovered) ShowTooltip(changedTip);
     }
     std::string full = shown;
     if (hasLine) {
