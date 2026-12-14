@@ -14,7 +14,7 @@ by **idavidveiga**; detailed-lot hysteresis and shared build time by @loinyx.
 | Default | Off (every switch); the shared lot build time is part of Lot Lighting While Moving, on by default |
 | Menu | System > Lot Streaming (card *Lot streaming*, group *Lot detail*) |
 | Configuration | `[patches.LotDetailRange]`, `[patches.LotVisibilityOverride]`, `[patches.MapViewStreamingBlocker]` in `ApexRadiance.toml` |
-| Source | [`features/lot_detail_range.{h,cpp}`](../../../features/lot_detail_range.cpp), [`features/lot_lod_streaming.{h,cpp}`](../../../features/lot_lod_streaming.cpp) (the map-view pause), [`features/lot_visibility_override.{h,cpp}`](../../../features/lot_visibility_override.cpp), [`features/lot_build_share.{h,cpp}`](../../../features/lot_build_share.cpp) with [`lot_build_share_policy.h`](../../../features/lot_build_share_policy.h), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) |
+| Source | [`features/lot_detail_range.{h,cpp}`](../../../features/lot_detail_range.cpp), [`features/lot_lod_streaming.{h,cpp}`](../../../features/lot_lod_streaming.cpp) (the map-view pause), [`features/lot_visibility_override.{h,cpp}`](../../../features/lot_visibility_override.cpp), [`features/lot_clouded_skip.{h,cpp}`](../../../features/lot_clouded_skip.cpp), [`features/lot_build_share.{h,cpp}`](../../../features/lot_build_share.cpp) with [`lot_build_share_policy.h`](../../../features/lot_build_share_policy.h), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) |
 
 ## The problem
 
@@ -88,6 +88,11 @@ the player set them. The keys of the removed parts (`[patches.LotLodStreaming]`,
   branch already patched by another mod is left alone ("Already applied by another patch").
 - **The game's graphics option for detailed lots:** it sets Max Active Lots and the camera-speed threshold together, and
   the game applies it at the end of each world load. Apex never writes either value.
+- **Clouded lots (Sims 3 Modernization):** while Extended lot detail or Keep lot visibility stable is on, a lot that the
+  module `ts3native.asi` keeps unloaded is skipped for detailed view, so its impostor stays instead of an empty lot. A
+  skipped lot inside the detail distance asks the module to page it in. It needs the exports
+  `ts3native_lot_query_version()` (1 or higher), `ts3native_lot_clouded` and `ts3native_lot_pagein_request`; without them
+  nothing is installed. It has no setting of its own and the game's metric is untouched for lots that are not clouded.
 - **Memory:** a longer distance keeps more lots detailed, up to the game's Max Active Lots, and uses more of the 32-bit
   game's address space; see *Room to save* ([room-to-save.md](room-to-save.md)). Keep lot visibility stable changes
   only which lots are detailed, never how many or how far.
@@ -115,6 +120,7 @@ the player set them. The keys of the removed parts (`[patches.LotLodStreaming]`,
 | Extended lot detail | WorldManager `[0x011ECBC4]`: `+0xDC` Lot LOD distance (70.0 from the constructor). `+0xE4` Max Active Lots, `+0xEC` camera-speed threshold (both from the game's option at load end, 0x00C60C00), `+0xE0` Active Lot Bias (8.0) and `+0xE8` terrain-height threshold (600) are left alone | `+0xDC` per live WorldManager, captured first and maintained by `Tick` while still owned |
 | Keep lot visibility stable | `JZ` (0x74) at 0x00C63015 in the lot metric 0x00C62D80, then `subss xmm0,[edi+0E0h]` (8 bytes at 0x00C6301D) on the value it returns (entry `+0xC`, ranked by 0x00C64050); the raw value goes to its out pointer (entry `+4`, read by the distance test `comiss xmm0,[edi+4]` at 0x00C6C706) | That instruction becomes `mulss xmm0,[factor]` (0.5), only when the JZ reads 0x74 and the 8 bytes match; the distance test stays native |
 | Shared lot build time | CALL 0x00AEB306 (renderer update 0x00AEB2E0 -> load stages 0x00AEA680, result unused); lot pass CALL 0x00C7CEDF; slice load 0x00AEA6D8 | `CallChain` layer `LotBuildGate` on 0x00AEB306 (the gate) and on 0x00C7CEDF (the lot pass marker); the slice cap through Lot Lighting While Moving's stub at 0x00AEA6D8 |
+| Clouded lot skip | CALL 0x00C6C5D7 in the lot scoring 0x00C6C290 (the only caller of the lot metric 0x00C62D80); Lot object `+0x48` lot id, a detailed flag, WorldManager `+0xDC` Lot LOD distance | `CallChain` layer `CloudedLotSkip` on 0x00C6C5D7: a lot not yet detailed that `ts3native_lot_clouded` reports as `1` gets a metric past any distance (raw and ranked). Installed only while Extended lot detail or Keep lot visibility stable is on and the module exports are present |
 | Pause in map view | `+0x258` "skip lot streaming"; map view from `Camera_IsMapViewModeEnabled` | The gate while the map is open and 1000 ms after |
 
 Address groups `LotLodStreaming` (the scoring and the WorldManager), `LotVisibilityOverride` and `LotBuildShare` (the
