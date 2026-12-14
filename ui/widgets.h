@@ -400,20 +400,35 @@ struct SliderOptions {
     // > 0: the track takes the column of a SelectRow with this controlWidth (aligned with the select above or below
     // it) and the value moves to the track's left
     float alignWidth = 0.0f;
+    // MarkDefaultsScope's Left / Right step (Shift x10); 0: one shown unit for a "%.0f" format, else 1 % of the range
+    float step = 0.0f;
 };
 bool Slider(const char* label, float* v, float min, float max, const SliderOptions& options = {});
 // While one lives, every Slider with a default draws a quiet tick on its track at that value (Atmosphere: where the
-// style's own value sits, whatever the range)
+// style's own value sits, whatever the range); a drag within 3 % of the range sits on it (its value amber for a moment),
+// a double-click on the row or Home puts it back, Left / Right step (SliderOptions::step, Shift x10), and every changed
+// row's hover Reset comes last, as "↺ <resetText>" (translated) where its label's line has room
 class MarkDefaultsScope {
 public:
-    MarkDefaultsScope();
+    explicit MarkDefaultsScope(const char* resetText = "Style");
     ~MarkDefaultsScope();
     MarkDefaultsScope(const MarkDefaultsScope&) = delete;
     MarkDefaultsScope& operator=(const MarkDefaultsScope&) = delete;
 
 private:
     bool was_;
+    const char* wasText_;
 };
+// The snapshot's measurements (tools/atmosphere_snapshot): the last Slider drawn with this English label, screen rects,
+// the grab's x range, its range, value, default, value colour and Reset (zero while hidden). "" stops
+struct SliderProbe {
+    ImVec2 rowMin, rowMax, trackMin, trackMax, resetMin, resetMax;
+    float x0 = 0.0f, x1 = 0.0f, min = 0.0f, max = 0.0f, value = 0.0f, def = 0.0f;
+    ImU32 valueColor = 0;
+    int frame = -1;
+};
+void ProbeSlider(const char* label);
+const SliderProbe& ProbedSlider();
 bool SliderCommitted();
 // The last Slider changed through its hover Reset (to defaultValue)
 bool SliderWasReset();

@@ -1191,7 +1191,8 @@ void SkyPartContent(int page) {
     ApexPatch* p = Find(SkyLight::kName);
     const SkyPart* part = FindSkyPart(page);
     if (!p || !part) return;
-    const ApexUi::MarkDefaultsScope ticks; // every slider's style (or default) value as a quiet tick
+    // every slider's style (or default) value as a quiet tick, snapped to, and the changed rows' "↺ Style"
+    const ApexUi::MarkDefaultsScope ticks(part->page == SkyPage::Shadows ? "Default" : "Style");
     if (part->page == SkyPage::Shadows) {
         part->draw();
         return;

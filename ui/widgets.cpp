@@ -201,7 +201,19 @@ constexpr float kSwitchW = 32.0f, kSwitchH = 18.0f;
 
 bool g_lastSliderCommitted = false;
 bool g_markDefaults = false; // MarkDefaultsScope
+const char* g_resetText = "Style"; // MarkDefaultsScope: what a changed row's text Reset puts back ("Style", "Default")
 bool g_lastSliderReset = false; // the last Slider's hover Reset was clicked (SliderWasReset)
+// The dragged slider: the widest value it showed (its value column and label never narrow mid-drag), and when it last
+// sat snapped on its default (MarkDefaultsScope: the value fades from amber after)
+ImGuiID g_dragSlider = 0;
+float g_dragValueW = 0.0f;
+ImGuiID g_snapSlider = 0;
+double g_snapTime = -1.0;
+constexpr float kSnapShare = 0.03f;   // MarkDefaultsScope: a drag this close to the default (share of the range) sits on it
+constexpr double kSnapFade = 0.4;     // seconds the amber value takes to fade once off the default
+std::string g_probeLabel; // ProbeSlider
+SliderProbe g_probe;
+bool Probed(const char* label) { return !g_probeLabel.empty() && label && std::string_view(label, VisibleEnd(label) - label) == g_probeLabel; }
 
 // ---- row stacking ----
 // Rows (switch, slider, segmented, control and overview rows) that follow each other directly are kRowGap apart with a
@@ -359,6 +371,7 @@ struct LabelInfo {
     float right = 0.0f;
     float top = 0.0f;
     float lineH = 0.0f;
+    float limit = 0.0f; // screen x the decorations after the label may reach (0: not given)
 };
 
 // Single-line action text is centred by its visible glyph bounds, including translated accents.
@@ -474,6 +487,7 @@ void FullTextTooltipAt(ImVec2 pos, float width, std::string_view text) {
         FullTextTooltip(text);
 }
 
+ImVec2 ToScreen(float localX, float localY);
 float RowText(const char* label, const char* description, float wrapX, float labelWrapX = -1.0f, LabelInfo* info = nullptr, float minimumHeight = 0.0f) {
     const float top = ImGui::GetCursorScreenPos().y;
     const std::string_view shown = g_rowRaw ? std::string_view(label, VisibleEnd(label) - label) : I18n::TrLabel(label);
@@ -497,6 +511,7 @@ float RowText(const char* label, const char* description, float wrapX, float lab
         info->right = ImGui::GetItemRectMax().x;
         info->top = ImGui::GetItemRectMin().y;
         info->lineH = ImGui::GetTextLineHeight();
+        info->limit = ToScreen(wrapX, 0.0f).x;
     }
     RowDescription(description, wrapX);
     g_nextDescRgb = 0;
@@ -667,6 +682,37 @@ RowDecor TakeDecor(const char* label = nullptr) {
 
 constexpr float kResetButton = 18.0f; // units
 
+// MarkDefaultsScope's Reset: "↺ Style" as a small accent text (the icon, kSpace1, the word), kResetButton tall (pixels)
+float ResetTextWidth() {
+    static float w = 0.0f; // (once a frame and text: every row with a default asks)
+    static int frame = -1;
+    static const char* text = nullptr;
+    if (frame != ImGui::GetFrameCount() || text != g_resetText) {
+        PushSized(nullptr, kSmallScale);
+        w = kIconSmall * Unit() + kSpace1 * Unit() + ImGui::CalcTextSize(T(g_resetText)).x;
+        ImGui::PopFont();
+        frame = ImGui::GetFrameCount(), text = g_resetText;
+    }
+    return w;
+}
+bool ResetText(const char* id, float cy) {
+    const float u = Unit(), is = kIconSmall * u, h = kResetButton * u, w = ResetTextWidth();
+    const ImVec2 p(ImGui::GetCursorScreenPos().x, cy - h * 0.5f);
+    ImGui::SetCursorScreenPos(p);
+    const bool clicked = ImGui::InvisibleButton(id, ImVec2(w, h)); // (hover only: out of keyboard navigation, Delete does it)
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    Tooltip(std::strcmp(g_resetText, "Style") ? "Put back the default" : "Put back the style's value");
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImU32 col = U32(hovered ? VioletTheme::kText : VioletTheme::kAccentLight);
+    DrawIcon(dl, IconId::RotateCcw, ImVec2(p.x, std::round(cy - is * 0.5f)), is, col); // (on whole pixels: a crisp glyph)
+    PushSized(nullptr, kSmallScale);
+    const char* text = T(g_resetText);
+    dl->AddText(ImVec2(p.x + is + kSpace1 * u, CenteredTextY(text, cy)), col, text);
+    ImGui::PopFont();
+    return clicked;
+}
+
 // Room the decorations need after the label (pixels)
 float DecorWidth(const RowDecor& d) {
     const float u = Unit();
@@ -707,6 +753,7 @@ bool RowDecorations(const RowDecor& d, const LabelInfo& li, ImVec2 rowMin, ImVec
     const bool infoFocused = d.info && GImGui->NavId == infoId && GImGui->NavCursorVisible;
     // In order after the label: the badge, the changed dot, Reset (while the row is hovered or focused), the info icon.
     // What is always shown comes first, so the dot sits right after the label and nothing moves while it is hidden.
+    // MarkDefaultsScope: Reset comes last, as "↺ Style" where the label's line has room for it (else its icon alone)
     if (d.badge) {
         const ImVec2 cs = ChipSize(d.badge);
         ImGui::SetCursorScreenPos(ImVec2(x, cy - cs.y * 0.5f));
@@ -725,16 +772,18 @@ bool RowDecorations(const RowDecor& d, const LabelInfo& li, ImVec2 rowMin, ImVec
         if (rowFocused && !infoFocused && !ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T(dotTip));
         else Tooltip(dotTip);
         x += 2.0f * r + 4.0f * u;
-        if (resettable) {
-            if (rowFocused && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Delete, false)) reset = true;
-            const float s = kResetButton * u;
-            if (rowHovered || rowFocused) {
-                ImGui::SetCursorScreenPos(ImVec2(x, cy - s * 0.5f));
-                if (IconButtonImpl("##ResetRow", IconId::RotateCcw, "Reset to default", false, kResetButton)) reset = true;
-            }
-            x += s + 6.0f * u;
-        }
+        if (resettable && rowFocused && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Delete, false)) reset = true;
     }
+    auto resetButton = [&](bool text) {
+        if (!resettable) return;
+        if (rowHovered || rowFocused) {
+            ImGui::SetCursorScreenPos(ImVec2(x, cy - kResetButton * u * 0.5f));
+            if (text ? ResetText("##ResetRow", cy) : IconButtonImpl("##ResetRow", IconId::RotateCcw, "Reset to default", false, kResetButton)) reset = true;
+            if (Probed(d.label)) g_probe.resetMin = ImGui::GetItemRectMin(), g_probe.resetMax = ImGui::GetItemRectMax();
+        }
+        x += kResetButton * u + 6.0f * u;
+    };
+    if (!g_markDefaults) resetButton(false);
     if (d.info) {
         // the info icon: always an item (a keyboard stop) with a 24-unit target, drawn only while the row is hovered or it
         // has focus
@@ -766,7 +815,9 @@ bool RowDecorations(const RowDecor& d, const LabelInfo& li, ImVec2 rowMin, ImVec
                 ImGui::EndTooltip();
             }
         }
+        x += s + off + kSpace1 * u; // (past its target)
     }
+    if (g_markDefaults) resetButton(li.limit > 0.0f && x + ResetTextWidth() <= li.limit);
     return reset;
 }
 
@@ -3077,9 +3128,16 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
     }
     const char* value = o.valueText ? T(o.valueText) : number;
     const float valueW = ImGui::CalcTextSize(value).x;
+    // while dragged, the widest value it showed: the track and the label never move under the pointer
+    const ImGuiID sliderId = ImGui::GetID("##Slider");
+    if (ImGui::GetActiveID() == sliderId) {
+        if (g_dragSlider != sliderId) g_dragSlider = sliderId, g_dragValueW = 0.0f;
+        g_dragValueW = std::fmax(g_dragValueW, valueW);
+    }
+    const float roomW = g_dragSlider == sliderId && ImGui::GetActiveID() == sliderId ? g_dragValueW : valueW;
     // (the value's column, one width for every slider: tracks end at the same place on every page; a longer value only
     // takes more room for itself)
-    const float slotW = std::fmax(valueW, ImGui::CalcTextSize("0000 ms").x);
+    const float slotW = std::fmax(roomW, ImGui::CalcTextSize("0000 ms").x);
     const float swatchS = o.swatch ? lineH * 0.7f : 0.0f;
     const float swatchW = o.swatch ? swatchS + 6.0f * u : 0.0f;
     const float right = lineP.x + width;
@@ -3091,13 +3149,13 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
                                                             : std::fmin(o.alignWidth * u, std::fmax(120.0f * u, width * 0.5f));
     const float ctrlW = alignW > 0.0f && InlineControlWidth(width) > 0.0f ? alignW + slotW + swatchW + kSpace3 * u : InlineControlWidth(width);
     const bool inl = ctrlW > 0.0f;
+    ImU32 valueCol = U32(VioletTheme::kTextMuted);
     auto drawValue = [&](float y, float at) { // at: the value's right edge
         if (o.swatch)
             dl->AddRectFilled(ImVec2(at - valueW - swatchW, y + (lineH - swatchS) * 0.5f), ImVec2(at - valueW - swatchW + swatchS, y + (lineH + swatchS) * 0.5f),
                               WithStyleAlpha(o.swatch), 3.0f * u);
-        dl->AddText(ImVec2(at - valueW, y), U32(VioletTheme::kTextMuted), value);
+        dl->AddText(ImVec2(at - valueW, y), valueCol, value);
     };
-    if (!inl) drawValue(lineP.y, right);
     const float textRight = inl ? startX + width - ctrlW - kSpace4 * u : startX + width;
 
     // Label (after the optional icon), the description under it
@@ -3121,11 +3179,12 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
         }
         ImGui::BeginGroup();
         ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 2.0f * u);
-        ImGui::PushTextWrapPos(std::fmax(inl ? textRight - DecorWidth(d) : startX + width - valueW - swatchW - kSpace3 * u - DecorWidth(d), textX + 40.0f * u));
+        ImGui::PushTextWrapPos(std::fmax(inl ? textRight - DecorWidth(d) : startX + width - roomW - swatchW - kSpace3 * u - DecorWidth(d), textX + 40.0f * u));
         ImGui::TextWrapped("%.*s", static_cast<int>(shown.size()), shown.data());
         li.right = ImGui::GetItemRectMax().x;
         li.top = ImGui::GetItemRectMin().y;
         li.lineH = lineH;
+        li.limit = ToScreen(inl ? textRight : startX + width - roomW - swatchW - kSpace3 * u, 0.0f).x;
         ImGui::PopTextWrapPos();
         RowDescription(o.tooltip, textRight);
         ImGui::PopStyleVar();
@@ -3161,6 +3220,34 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
     g_lastSliderCommitted = ImGui::IsItemDeactivatedAfterEdit();
     const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
     if (active) g_sliderActiveFrame = ImGui::GetFrameCount();
+    // MarkDefaultsScope (Atmosphere): a drag near the default sits on it (its value amber, fading once off it); when
+    // focused, Left / Right step (Shift x10) and Home puts the default back
+    const bool defaultOnTrack = d.hasDefault && max > min && o.defaultValue >= min && o.defaultValue <= max;
+    if (g_markDefaults && defaultOnTrack && active && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        if (*v != o.defaultValue && std::fabs(*v - o.defaultValue) <= (max - min) * kSnapShare) *v = o.defaultValue, changed = true;
+        if (*v == o.defaultValue) g_snapSlider = sliderId, g_snapTime = ImGui::GetTime();
+    }
+    if (g_markDefaults && !active && ImGui::IsItemFocused() && max > min) {
+        const float step = o.step > 0.0f ? o.step : o.format && std::strstr(o.format, ".0f") ? 1.0f / o.displayScale : (max - min) / 100.0f;
+        const float steps = ImGui::GetIO().KeyShift ? 10.0f : 1.0f;
+        float nv = *v;
+        for (const ImGuiKey k : {ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadRight}) {
+            ImGui::SetKeyOwner(k, sliderId);
+            if (ImGui::IsKeyPressed(k, ImGuiInputFlags_Repeat, sliderId)) // (on the step's grid from min: 1.034 + 1 % is 1.04)
+                nv = min + (std::round((nv - min) / step) + (k == ImGuiKey_LeftArrow || k == ImGuiKey_GamepadDpadLeft ? -steps : steps)) * step;
+        }
+        ImGui::SetKeyOwner(ImGuiKey_Home, sliderId);
+        if (defaultOnTrack && ImGui::IsKeyPressed(ImGuiKey_Home, ImGuiInputFlags_None, sliderId)) nv = o.defaultValue;
+        nv = std::clamp(nv, min, max);
+        if (nv != *v) *v = nv, changed = true, g_lastSliderCommitted = true;
+    }
+    if (g_snapSlider == sliderId) {
+        const double since = ImGui::GetTime() - g_snapTime;
+        const float k = ReduceMotion() && since > 0.0 ? 0.0f : static_cast<float>(std::clamp(1.0 - since / kSnapFade, 0.0, 1.0));
+        if (k > 0.0f) valueCol = ImGui::GetColorU32(ImLerp(Col(VioletTheme::kTextMuted), Col(VioletTheme::kWarning), k));
+        else g_snapSlider = 0;
+    }
+    if (!inl) drawValue(lineP.y, right);
 
     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
     const float cy = (a.y + b.y) * 0.5f;
@@ -3245,13 +3332,23 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
     }
     const float bottom = std::fmax(LocalY(ImGui::GetItemRectMax().y), rowBottom);
     if (g_lastSliderCommitted) ReportLabel(label, "{} changed");
-    const ImVec2 rowMin = ToScreen(startX, top);
-    if (RowDecorations(d, li, rowMin, ImVec2(rowMin.x + width, ToScreen(startX, bottom).y))) {
+    const ImVec2 rowMin = ToScreen(startX, top), rowMax(rowMin.x + width, ToScreen(startX, bottom).y);
+    // MarkDefaultsScope: a double-click on the row (not on its info icon) puts the default back too
+    const bool twice = g_markDefaults && d.hasDefault && d.changed && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) &&
+                       ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(rowMin, rowMax, false) &&
+                       (!ImGui::IsAnyItemHovered() || ImGui::GetHoveredID() == sliderId);
+    if (Probed(label)) g_probe.resetMin = g_probe.resetMax = ImVec2(0.0f, 0.0f);
+    if (RowDecorations(d, li, rowMin, rowMax) || twice) {
         *v = o.defaultValue;
         changed = true;
         g_lastSliderCommitted = true; // callers that save on release save now
         g_lastSliderReset = true;
         ReportLabel(label, "{} reset");
+    }
+    if (Probed(label)) {
+        g_probe.rowMin = rowMin, g_probe.rowMax = rowMax, g_probe.trackMin = a, g_probe.trackMax = b;
+        g_probe.x0 = x0, g_probe.x1 = x1, g_probe.min = min, g_probe.max = max, g_probe.value = *v, g_probe.def = o.defaultValue;
+        g_probe.valueColor = valueCol, g_probe.frame = ImGui::GetFrameCount();
     }
     RowFinish(startX, bottom);
     if (opaque) ImGui::PopStyleVar();
@@ -3259,11 +3356,17 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
     return changed;
 }
 
+void ProbeSlider(const char* label) { g_probeLabel = label ? label : "", g_probe = {}; }
+const SliderProbe& ProbedSlider() { return g_probe; }
+
 bool SliderCommitted() { return g_lastSliderCommitted; }
 bool SliderWasReset() { return g_lastSliderReset; }
 
-MarkDefaultsScope::MarkDefaultsScope() : was_(g_markDefaults) { g_markDefaults = true; }
-MarkDefaultsScope::~MarkDefaultsScope() { g_markDefaults = was_; }
+MarkDefaultsScope::MarkDefaultsScope(const char* resetText) : was_(g_markDefaults), wasText_(g_resetText) {
+    g_markDefaults = true;
+    g_resetText = resetText;
+}
+MarkDefaultsScope::~MarkDefaultsScope() { g_markDefaults = was_, g_resetText = wasText_; }
 
 bool SliderPercent(const char* label, float* v, float min, float max, const char* tooltip, float def, IconId icon, const char* valueText) {
     SliderOptions o;
