@@ -1462,6 +1462,11 @@ class SkyLightPatch : public ApexPatch {
   public:
     SkyLightPatch() : ApexPatch(SkyLight::kName, nullptr) {
         SetStyleSource(&Files::Load); // file styles ("file:<name>") read from Sky styles\, cached
+        SetHourWorld([](int slot, std::vector<Key>& out) { // the studio's keys of a slot the style leaves to the game: the world's, live
+            uintptr_t t = 0, sky = 0;
+            ResolveWorld(t, sky);
+            return t && WorldCurves(t)(slot, out);
+        });
         auto s = std::make_unique<StyleSetting>();
         style_ = s.get();
         settings.push_back(std::move(s));
