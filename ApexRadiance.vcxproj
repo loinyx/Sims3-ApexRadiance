@@ -124,6 +124,7 @@
     <ClCompile Include="features\sky_light_lamps.cpp" />
     <ClCompile Include="features\sky_style.cpp" />
     <ClCompile Include="features\sky_style_files.cpp" />
+    <ClCompile Include="features\sky_hours.cpp" />
     <ClCompile Include="features\sky_style_import.cpp" />
     <ClCompile Include="features\sun_shadows.cpp" />
     <ClCompile Include="features\window_repaint.cpp" />
@@ -343,6 +344,7 @@
     <ClInclude Include="features\sky_light_data.h" />
     <ClInclude Include="features\sky_style.h" />
     <ClInclude Include="features\sky_style_files.h" />
+    <ClInclude Include="features\sky_hours.h" />
     <ClInclude Include="features\sky_style_import.h" />
     <ClInclude Include="features\dbpf_read.h" />
     <ClInclude Include="features\sky_light_look_ethereal_glow.h" />

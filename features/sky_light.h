@@ -19,8 +19,8 @@ namespace SkyLight {
 inline constexpr const char* kName = "SkyLight";
 
 // The menu's pages of Sky & Light (render thread): a hub (the Style card and one row per part of the world) and
-// one drill-in page per part; Weather (under Sky & clouds) is a sub-page. Shadows (Sun Shadows' own setting, the same in
-// every style) and Hours (By hour and weather, opened from Sun, Sky & clouds or Water) are drill-ins of the menu too. The index is never saved.
+// one drill-in page per part (Weather its own with Seasons). Shadows (Sun Shadows' own setting, the same in every style)
+// and Hours (the Hour & weather studio, from the hub or a page's link) are drill-ins of the menu too. The index is never saved.
 // Every page draws its own cards; the menu draws the title line (hub header or breadcrumb) and greys a page while off.
 enum class Page : int { Hub, Sun, SkyClouds, Fog, Water, Night, Lamps, Overall, Weather, Shadows, Hours, Count };
 // The page a page's own link or row asked for (the Weather row): once true, then cleared
@@ -33,16 +33,18 @@ std::string PageChanges(Page page);
 std::string LowerInList(std::string name);
 // Seasons (EP8) is installed: it brings the weathers other than clear (the Weather page, Edit weather)
 bool SeasonsInstalled();
+// The snapshot's views without Seasons (0), with it (1), or as installed (-1)
+void OverrideSeasons(int on);
 
 // The hub's Style card: Style (the list of styles, its ⋯ beside it: DrawStyleActions), the "still in Mods" row, one
 // message, Import a lighting mod… on the first run and the footer (Put back, Save or Save as my style) while there is
 // something to commit
 void DrawStyleCard();
-// The Style card's ⋯ menu (open: it was clicked this frame): Export…, Open the Sky styles folder
+// The Style card's ⋯ menu (open: it was clicked this frame): save, rename, delete, duplicate, import, export, put back, folder
 void DrawStyleActions(bool open);
 // The Style card's dialogs; after the card, outside anything that greys it
 void DrawStyleDialogs();
-// A drill-in page has rows off the style as saved (its header's Put back <page> shows)
+// A drill-in page has rows off the style as saved (its header's ⋯ Put back <page> is enabled)
 bool PageChanged(Page page);
 // Every row of the page and its sub-pages back to the style as saved (name: the page's title, translated, for the toast)
 void PutBackPage(Page page, const char* name);
@@ -50,34 +52,51 @@ void PutBackPage(Page page, const char* name);
 // time of day when their rows do not show now. Nothing in the search results. True when it drew a line
 bool DrawPageState(Page page);
 // Every page row has a description and an info tooltip (the exact effect and the game's INI key); the main rows edit every
-// weather and hour; Sun, Sky & clouds, Water and Night open By hour and weather for one weather or hour ("Change by hour and
-// weather"), Fog's Advanced edits haze for one weather or one part of the day ("<row>, as picked")
+// weather and hour; Sun, Sky & clouds, Water and Night link to the studio for one weather or hour ("Adjust … by hour in the
+// studio"), Fog's Advanced edits haze for one weather or one part of the day ("<row>, as picked")
 void DrawSunPage();      // Daylight, Dawn and dusk, Day hours, The sun in the sky (the disc, the style's pictures)
-void DrawSkyCloudsPage(); // Sky (with the Sunset sky and its hour-by-hour link), Clouds with the Weather row, each with its By hour and weather row
+void DrawSkyCloudsPage(); // Sky (with the Sunset sky), Clouds, each ending with its link to the studio
 void DrawWeatherPage();  // One card: how often each weather comes, how long it stays (with Seasons)
 void DrawFogPage();      // Fog, haze, under water, Advanced (weather and hours)
 // Waves, reflections, ripples, the Water & Snow note (openWaterSnow: its Open), the row to its colors through the day
 void DrawWaterPage(void (*openWaterSnow)());
 // Night Lights' card (moonCard: drawn as it is, never greyed with this page), then Darkness, moon and stars (night
-// brightness, night sky brightness, warmth, shade, haze, stars, moon size, full moon nights; a row to By hour and weather).
+// brightness, night sky brightness, warmth, shade, haze, stars, moon size, full moon nights; a link to the studio).
 // skyOff: the style's card greyed, offNote (Atmosphere is off) drawn above it
 void DrawNightPage(bool skyOff, void (*moonCard)(), void (*offNote)());
 void DrawLampsPage();    // the style's lamps, warmth, brightness, street glow, and a put back for single lamps' old edits
 void DrawOverallPage();  // two cards: All light (brightness, contrast, color, grey tone, tint) and Glow (strength, what glows, by day)
-// By hour and weather: the light, sky, clouds or water of one weather at six moments and any added hour, with their colors and
-// three views over every part (warmth, brightness, color strength); Only this shows one curve's every point
+// The Hour & weather studio (docs/features/sky-and-light.md): one part's colour through the day in one weather or all
+// four, as a graph of points the player adds, moves, recolours and removes
 void DrawHoursPage();
-// Opens By hour and weather from a page's row on a subject (0 Daylight, 1 Sky, 2 Clouds, 3 Water) and, moment >= 0, on that
-// moment (0 Night .. 5 Evening; else the last one shown), in Clear; Back returns to that page
-void OpenHours(Page from, int subject, int moment = -1);
+// Opens the studio from a page on a part (StudioParts' index) and, moment >= 0, zoomed to that moment (0 Night ..
+// 5 Evening), in Any weather; Back returns to that page
+void OpenStudio(Page from, int part, int moment = -1);
+// Pages with hourly parts (Sun, Sky & clouds, Water, Night) and the studio on their first part
+bool PageHasStudio(Page page);
+void OpenStudioFor(Page page);
+// The parts with any hour changed (the hub's Studio row)
+int StudioChangedParts();
+// The Weather row's line: the weather that comes most often and how often the weather changes
+std::string WeatherSummary();
 Page HoursFrom();
-// The title line's ⋯ was clicked: the page opens its menu
+// The title line's ⋯ was clicked: the studio opens its menu
 void OpenHoursMenu();
-// Esc or Back on By hour and weather: closes Fine-tune by the hour; false when it was closed
+// Esc on the studio: closes Put back's question, else lets the selected point go; false when there was neither
 bool HoursBack();
-// By hour and weather on a subject and a moment (0 Night .. 5 Evening), Fine-tune open on a part (-1: closed) with a
-// point picked or none: the snapshot's views
-void ShowHours(int subject, int moment, int part, bool pickPoint = true);
+// The studio on a part, a weather (0..3, 4 Any), zoomed to a moment (-1: the whole day), the point nearest pickHour
+// (clock hour at 6/18 sun times; -1: none), menu 1 its ⋯, 2 Copy this part, 3 Copy one moment; confirm: Put back's
+// question. The snapshot's views
+void ShowStudio(int part, int weather, int moment, float pickHour, int menu = 0, bool confirm = false);
+// Undo and redo of every Atmosphere change (the style and its edits): a step per gesture, Ctrl+Z / Ctrl+Y on its pages
+size_t HistoryDepth();
+// The depth before this frame's change; false when the frame changed nothing (the toast's Undo goes back to it)
+bool TakeHistoryMark(size_t& depthBefore);
+void UndoTo(size_t depth);
+bool Undo();
+bool Redo();
+// Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z while no text field is typed in; true when one was applied
+bool HistoryKeys();
 // Fog's Advanced on a weather (0 every weather, 1 + w) and a part of the day (0 dawn to dusk, 1 + kDawn..): the snapshot's views
 void ShowPick(int weather, int part);
 // The Night brightness row (Darkest .. Brightest, one value for every weather): a row inside a card, any layout can call it

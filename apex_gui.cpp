@@ -183,10 +183,13 @@ struct Toast {
     double start = 0.0;
     std::string group;  // ApexUi::ReportChange's group: later reports of it join this toast (one Undo for all)
     double seconds = 4.0;
+    bool sky = false;    // an Atmosphere change: Undo goes back to skyDepth of SkyLight's history (Ctrl+Z steps through it)
+    size_t skyDepth = 0;
 };
 Toast g_toast;
 constexpr double kToastSeconds = 4.0;
 constexpr double kGroupToastSeconds = 6.0; // a group (removals) stays longer: more to read, more to undo
+constexpr double kSkyToastSeconds = 5.0;
 
 void ShowToast(const std::string& text, toml::table undo, const std::string& logText = {}) {
     g_toast.active = true;
@@ -197,6 +200,7 @@ void ShowToast(const std::string& text, toml::table undo, const std::string& log
     g_toast.start = ImGui::GetTime();
     g_toast.group.clear();
     g_toast.seconds = kToastSeconds;
+    g_toast.sky = false;
 }
 
 // Opens a page (and one of its tabs)
@@ -1113,8 +1117,10 @@ const SkyPart kSkyParts[] = {
     {SkyPage::Sun, IconId::Sun, "Sun", "Sunlight, shaded side, the sun and day hours",
      "Sunlight, the shaded side and the sun itself; you see them from dawn to dusk",
      SkyPage::Hub, SkyLight::DrawSunPage},
-    {SkyPage::SkyClouds, IconId::Cloud, "Sky & clouds", "Sky color, sunsets, clouds, wind and weather",
+    {SkyPage::SkyClouds, IconId::Cloud, "Sky & clouds", "Sky color, clouds and wind",
      "The sky above you and the clouds crossing it, at every hour and in every weather", SkyPage::Hub, SkyLight::DrawSkyCloudsPage},
+    {SkyPage::Weather, IconId::CloudRain, "Weather", nullptr, // (its line: SkyLight::WeatherSummary; only with Seasons)
+     "How often each weather comes, and how long it stays", SkyPage::Hub, SkyLight::DrawWeatherPage},
     {SkyPage::Fog, IconId::CloudFog, "Fog", "Fog and haze in the distance",
      "Fog and haze soften the distance; how much depends on the hour and the weather", SkyPage::Hub, SkyLight::DrawFogPage},
     {SkyPage::Water, IconId::Waves, "Water", "Color and waves of the sea and lakes",
@@ -1123,12 +1129,11 @@ const SkyPart kSkyParts[] = {
      SkyPage::Hub, SkyNightContent},
     {SkyPage::Lamps, IconId::Lamp, "Lamps", "Street lamps and lamps on lots",
      "Lot lamps and street lamps; you see them most after dark", SkyPage::Hub, SkyLight::DrawLampsPage},
-    {SkyPage::Weather, IconId::CloudRain, "Weather", nullptr,
-     "How often each weather comes, and how long it stays", SkyPage::SkyClouds, SkyLight::DrawWeatherPage},
     {SkyPage::Shadows, IconId::SunDim, "Shadows", "Reach, length, softness and darkness", "The sun's and moon's shadows; they are the same in every style",
      SkyPage::Hub, ShadowsContent},
     // (its parent is the page that opened it: SkyParent)
-    {SkyPage::Hours, IconId::Clock, "By hour and weather", nullptr, "Pick what to change, and when.", SkyPage::Sun, SkyLight::DrawHoursPage},
+    {SkyPage::Hours, IconId::Clock, "Hour & weather studio", "Change any color at any hour", "Pick a part, then click an hour on the graph.", SkyPage::Hub,
+     SkyLight::DrawHoursPage},
 };
 const SkyPart* FindSkyPart(int page) {
     for (const SkyPart& p : kSkyParts)
@@ -1246,9 +1251,9 @@ std::string ColorChanges() {
     return SkyChangedList(rows);
 }
 
-// The hub: the Style card, then the parts in two groups: those saved in the style (their line reads "Changed · <what>"
-// while that page has changes; greyed while the page is off) and those the same in every style (Shadows, and Color while
-// it changes the look), live while the page is off
+// The hub: the Style card, then two cards: the style's pages (their line reads "Changed · <what>" while that page has
+// changes; greyed while the page is off), and the Hour & weather studio with what is the same in every style (Shadows,
+// and Color while it changes the look), live while the page is off
 void SkyHubContent() {
     ApexPatch* p = Find(SkyLight::kName);
     if (!p) return;
@@ -1263,19 +1268,29 @@ void SkyHubContent() {
     ImGui::PushID("SkyParts");
     if (ApexUi::BeginCard("##Card")) {
         if (off) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * ImGui::GetStyle().DisabledAlpha);
-        ApexUi::CardGroup("This style");
         for (const SkyPart& part : kSkyParts) {
-            if (part.parent != SkyPage::Hub || part.page == SkyPage::Shadows) continue;
+            if (part.parent != SkyPage::Hub || part.page == SkyPage::Shadows || part.page == SkyPage::Hours) continue;
+            if (part.page == SkyPage::Weather && !SkyLight::SeasonsInstalled()) continue; // (the game's one weather has nothing to set)
             const std::string changed = SkyLight::PageChanges(part.page);
-            // without Seasons there is no Weather row to promise
-            const char* line = part.page == SkyPage::SkyClouds && !SkyLight::SeasonsInstalled() ? "Sky color, clouds and wind" : part.line;
-            if (ApexUi::NavRow(part.name, part.icon, part.name, line, changed.c_str())) g_skyPage = SkyAt(part.page);
+            const std::string weather = part.page == SkyPage::Weather ? SkyLight::WeatherSummary() : std::string();
+            if (ApexUi::NavRow(part.name, part.icon, part.name, part.line ? part.line : weather.c_str(), changed.c_str())) g_skyPage = SkyAt(part.page);
         }
         if (off) ImGui::PopStyleVar();
-        ApexUi::CardGroup("All styles");
+    }
+    ApexUi::EndCard();
+    if (ApexUi::BeginCard("##Studio")) {
+        // the studio: how many parts change at certain hours (its dot), else what it is for
+        ImGui::BeginDisabled(off);
+        const SkyPart& hours = *FindSkyPart(SkyAt(SkyPage::Hours));
+        const int n = SkyLight::StudioChangedParts();
+        const std::string studioLine = n == 1 ? std::string(I18n::Tr("1 part changes at certain hours")) : I18n::Trf("{} parts change at certain hours", n);
+        const char* hoursName = SkyLight::SeasonsInstalled() ? hours.name : "Hour studio";
+        if (ApexUi::NavRow(hoursName, hours.icon, hoursName, n > 0 ? studioLine.c_str() : hours.line, n > 0 ? "*" : nullptr, true, nullptr, "Changed from the style", false))
+            SkyLight::OpenStudio(SkyLight::Page::Hub, 7);
+        ImGui::EndDisabled();
         const SkyPart& shadows = *FindSkyPart(SkyAt(SkyPage::Shadows));
         const std::string shadowsChanged = ShadowsChanges();
-        if (ApexUi::NavRow(shadows.name, shadows.icon, shadows.name, shadows.line, shadowsChanged.c_str(), true, nullptr, "Changed from its default"))
+        if (ApexUi::NavRow(shadows.name, shadows.icon, shadows.name, "The same in every style", shadowsChanged.c_str(), true, nullptr, "Changed from its default"))
             g_skyPage = SkyAt(SkyPage::Shadows);
         if (const std::string colorChanged = ColorChanges(); !colorChanged.empty() &&
             ApexUi::NavRow("Color", IconId::Palette, "Color", "How the game's picture looks", colorChanged.c_str(), true, nullptr, "Changed from its default"))
@@ -1289,6 +1304,7 @@ void SkyLightPage() {
     ApexPatch* p = Find(SkyLight::kName);
     // a page's own link or row (Weather)
     if (SkyPage want; SkyLight::TakePageRequest(want)) g_skyPage = SkyAt(want);
+    if (g_skyPage != SkyAt(SkyPage::Shadows)) SkyLight::HistoryKeys(); // Ctrl+Z / Ctrl+Y: the style's changes
     if (!FindSkyPart(g_skyPage)) g_skyPage = SkyAt(SkyPage::Hub);
     // a page opens at its top going down and where it was going back up (from another menu page: the hub where it was).
     // The keyboard focus follows: the back button going down, the row the page was opened from going up
@@ -1303,6 +1319,7 @@ void SkyLightPage() {
     if (shown >= 0) scroll[shown] = ImGui::GetScrollY(); // (every frame: a sidebar click leaves with no frame to save on)
     if (shown != g_skyPage) {
         ImGuiContext& g = *ImGui::GetCurrentContext();
+        if (shown >= 0 && g.OpenPopupStack.Size > 0) ImGui::ClosePopupToLevel(0, true); // (a page's menu or dialog stays with it)
         int child = shown; // going up: the page under g_skyPage on the way from `shown`
         while (child >= 0 && child != SkyAt(SkyPage::Hub) && SkyParent(child) != g_skyPage) child = SkyParent(child);
         const bool up = child >= 0 && child != SkyAt(SkyPage::Hub);
@@ -1351,40 +1368,46 @@ void SkyLightPage() {
         names[i] = I18n::Tr(at == SkyAt(SkyPage::Hub) ? "Atmosphere" : FindSkyPart(at)->name);
         parents[i] = names[i].c_str();
     }
-    // (without Seasons the game has one weather: By the hour, as the rows that open it say)
-    const std::string title = I18n::Tr(part.page == SkyPage::Hours && !SkyLight::SeasonsInstalled() ? "By the hour" : part.name);
-    // Shadows is Sun Shadows' own setting, not the style's: no eye, no Atmosphere notes. Put back sits beside the eye.
-    // Lamps has no eye either: holding it never touched the lamps
+    // (without Seasons the game has one weather: the Hour studio)
+    const std::string title = I18n::Tr(part.page == SkyPage::Hours && !SkyLight::SeasonsInstalled() ? "Hour studio" : part.name);
+    // Shadows is Sun Shadows' own setting, not the style's: no eye, no Atmosphere notes. Lamps has no eye either: holding
+    // it never touched the lamps
     const bool shadows = part.page == SkyPage::Shadows;
     if (shadows || part.page == SkyPage::Lamps) extra.holdIcon = IconId::None;
-    bool hoursMenu = false; // By hour and weather keeps a ⋯: copy, make like Clear and put back a weather
-    if (part.page == SkyPage::Hours) {
-        extra.iconOff = extra.iconOn = IconId::Ellipsis;
-        extra.value = &hoursMenu;
-        extra.tooltip = "More options";
-    }
-    // Put back <page>, beside the eye, while the page has changes (greyed while off): the style's rows back as saved,
-    // Shadows' back to their defaults (Sun Shadows' own switch says whether it is on)
-    const ApexPatch* sun = shadows ? Find(SunShadows::kName) : nullptr;
-    bool putBack = false;
-    std::string putBackTip;
-    if (part.page != SkyPage::Hours && (shadows ? sun && !ShadowsChanges(-1).empty() : p && SkyLight::PageChanged(part.page))) {
-        extra.iconOff = extra.iconOn = IconId::Undo2;
-        extra.value = &putBack;
-        putBackTip = I18n::Trf("Put back {}", I18n::Tr(part.name)) + "\n" +
-                     I18n::Tr(shadows ? "Every row of this page goes back to its default; the switch stays as it is"
-                                      : "Every row of this page goes back to the style as saved; Save is on the Style card");
-        extra.tooltip = putBackTip.c_str();
-        extra.enabled = shadows ? sun->IsEnabled() : p->IsEnabled();
-    }
+    // the ⋯ beside the eye, on every page (never an icon that comes and goes): the studio's own menu, else Put back
+    // <page> (greyed while nothing changed) and, on pages with hourly parts, the studio
+    bool menu = false;
+    extra.iconOff = extra.iconOn = IconId::Ellipsis;
+    extra.value = &menu;
+    extra.tooltip = "More options";
     if (focusBack) ImGui::SetKeyboardFocusHere(); // (the back button is the header's first item)
     const int level = ApexUi::BreadcrumbHeader(parents, count, title.c_str(), I18n::Tr(part.sentence), p ? &extra : nullptr);
     if (p) SkyLight::HoldGameSky(extra.held);
-    if (part.page == SkyPage::Hours && extra.clicked) SkyLight::OpenHoursMenu();
-    if (putBack && shadows) {
-        SunShadows::PutBack();
-        ApexUi::ReportChange("Shadows put back to their defaults", "SkyPutBack");
-    } else if (putBack) SkyLight::PutBackPage(part.page, I18n::Tr(part.name));
+    if (extra.clicked) {
+        if (part.page == SkyPage::Hours) SkyLight::OpenHoursMenu();
+        else ImGui::OpenPopup("SkyPageMenu");
+    }
+    {
+        const ApexPatch* sun = shadows ? Find(SunShadows::kName) : nullptr;
+        const bool live = shadows ? sun && sun->IsEnabled() : p && p->IsEnabled();
+        const bool changed = shadows ? sun && !ShadowsChanges(-1).empty() : p && SkyLight::PageChanged(part.page);
+        const ApexUi::ControlSizeScope compact(ApexUi::ControlSize::Compact);
+        if (ApexUi::BeginActionMenu("SkyPageMenu", title.c_str())) {
+            const std::string putBack = I18n::Trf("Put back {}", I18n::Tr(part.name));
+            if (ApexUi::ActionMenuItem(putBack.c_str(), IconId::Undo2, changed && live)) {
+                if (shadows) {
+                    SunShadows::PutBack();
+                    ApexUi::ReportChange("Shadows put back to their defaults", "SkyPutBack");
+                } else SkyLight::PutBackPage(part.page, I18n::Tr(part.name));
+                ImGui::CloseCurrentPopup();
+            }
+            if (SkyLight::PageHasStudio(part.page) && ApexUi::ActionMenuItem("Adjust by hour in the studio", IconId::Clock, live)) {
+                SkyLight::OpenStudioFor(part.page);
+                ImGui::CloseCurrentPopup();
+            }
+            ApexUi::EndActionMenu();
+        }
+    }
     if (level >= 0) {
         g_skyPage = chain[count - 1 - level];
         return;
@@ -5409,7 +5432,11 @@ void DrawToast(float bottomY, float right = 0.0f) {
         ApexUi::DrawIcon(dl, IconId::Undo2, ImVec2(up.x, up.y + (lineH - is) * 0.5f), is, col);
         dl->AddText(ImVec2(up.x + is + ig, up.y), col, undoText);
         if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) g_toast.start = now - std::fmin(elapsed, 1.0); // wait while pointed at
-        if (undo) {
+        if (undo && g_toast.sky) {
+            SkyLight::UndoTo(g_toast.skyDepth);
+            LOG_INFO("[Menu] Undo: " + g_toast.logText);
+            g_toast.active = false;
+        } else if (undo) {
             ApplyFeatureStateForgetting(g_toast.undo);
             if (g_toast.restoreUi) ApexConfig::SetUi(g_toast.undoUi);
             LOG_INFO("[Menu] Undo: " + g_toast.logText);
@@ -5584,12 +5611,20 @@ void MainWindow() {
     // The last change of the frame becomes the undo toast (with the state from before the click)
     std::string change, changeEnglish, changeGroup;
     const bool changed = ApexUi::TakeChange(change, &changeEnglish, &changeGroup);
+    size_t skyDepth = 0;
+    const bool skyStep = SkyLight::TakeHistoryMark(skyDepth); // (every frame: a step nobody reported is no toast's)
     if (changed) LOG_INFO("[Menu] Changed: " + changeEnglish); // with the Undo lines, the log shows what the player did
     if (changed && !changeGroup.empty() && g_toast.active && g_toast.group == changeGroup) {
         // one more of the toast's group: same Undo (the state before its first change), new text, the time again
         g_toast.text = change;
         g_toast.logText = changeEnglish;
         g_toast.start = ImGui::GetTime();
+        g_haveClickSnapshot = false;
+    } else if (changed && skyStep) {
+        // an Atmosphere change (keys and drags too): its Undo is the history's, 5 s
+        ShowToast(change, {}, changeEnglish);
+        g_toast.sky = true, g_toast.skyDepth = skyDepth, g_toast.seconds = kSkyToastSeconds;
+        if (!changeGroup.empty()) g_toast.group = changeGroup;
         g_haveClickSnapshot = false;
     } else if (changed && g_haveClickSnapshot) {
         ShowToast(change, g_clickSnapshot, changeEnglish);

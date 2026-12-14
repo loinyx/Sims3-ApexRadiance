@@ -8,6 +8,7 @@
 // - FUN_00C16DD0 (thiscall: [ecx] begin, [ecx+4] end; out*, float time; ret 8): count <= 1 gives red, clamps at both
 //   ends, binary search, else a single-precision lerp (FUN_00C165E0). Touches eax, edx, xmm0..3 only.
 #include "sky_light.h"
+#include "sky_hours.h"
 #include "sky_light_data.h"
 #include "sky_style.h"
 #include "sky_style_files.h"
@@ -1378,7 +1379,12 @@ int PartNow() {
 } // namespace
 // Seasons (EP8) is what brings the other weathers: Edit for one weather shows only with it.
 // shortcut: the Steam layout (<root>\Game\Bin\TS3W.exe beside <root>\EP8), the only game the feature supports
+namespace {
+int g_seasonsOverride = -1;
+}
+void OverrideSeasons(int on) { g_seasonsOverride = on; }
 bool SeasonsInstalled() {
+    if (g_seasonsOverride >= 0) return g_seasonsOverride != 0;
     static const bool has = [] {
         wchar_t p[MAX_PATH];
         const DWORD n = GetModuleFileNameW(nullptr, p, MAX_PATH);
@@ -1543,9 +1549,46 @@ class SkyLightPatch : public ApexPatch {
 // ---- menu: Atmosphere > Style, the Sky style card (docs/ui.md) ----
 
 // Edits dropped or the style changed: saved, and carried out live by the pump
+// Undo and redo (SkyLight::Undo): the state before each gesture's first change. A gesture is the ImGui item held while
+// it changes things (a slider drag, a point dragged), else one change; a change equal to the state writes nothing
+History<StyleSetting::State> g_history;
+bool g_historyMuted = false;     // Undo, Redo and a put-back drag set the state without a step
+ImGuiID g_gestureId = 0;         // the item of the last step's gesture, and when it was pressed
+double g_gestureStart = -1.0;
+bool g_stepped = false;          // a step since TakeHistoryMark, and the depth before the first of them
+size_t g_markDepth = 0;
+bool SameState(const StyleSetting::State& a, const StyleSetting::State& b) { return a.style == b.style && a.edits == b.edits; }
+
 void SetState(StyleSetting::State s) {
+    const StyleSetting::State before = g_self->Style()->Get();
+    if (SameState(before, s) && before.deleting == s.deleting) return;
+    if (!g_historyMuted && !SameState(before, s)) {
+        ImGuiContext* g = ImGui::GetCurrentContext();
+        const ImGuiID id = g ? g->ActiveId : 0;
+        const double start = id ? ImGui::GetTime() - static_cast<double>(g->ActiveIdTimer) : -1.0;
+        if (!(id && id == g_gestureId && std::fabs(start - g_gestureStart) < 0.05)) {
+            if (!g_stepped) g_markDepth = g_history.Depth();
+            g_history.Push(before);
+            g_stepped = true;
+        }
+        g_gestureId = id, g_gestureStart = start;
+    }
     g_self->Style()->Set(std::move(s));
     g_self->NotifySettingChanged();
+}
+// The state set again without a step (the files waiting for their delete stay as they are now)
+void SetQuietly(StyleSetting::State s) {
+    s.deleting = g_self->Style()->Get().deleting;
+    g_historyMuted = true;
+    SetState(std::move(s));
+    g_historyMuted = false;
+    g_gestureId = 0;
+}
+// Esc during a drag: the state before it, and its step gone
+void PutBackDrag(const StyleSetting::State& before, size_t depth) {
+    SetQuietly(before);
+    g_history.Truncate(depth);
+    if (g_stepped && g_markDepth >= depth) g_stepped = false;
 }
 
 // Lamps in use differ from the world's and are not being placed again (the recorder off, or Present on another thread)
@@ -2164,13 +2207,13 @@ bool RowOfKey(const std::string& k, std::string& label, Page& page) {
     else return false;
     return true;
 }
-// The page whose colors through the day a curve slot is: light on Sun, water on Water
-Page PageOfCurve(int slot) { return slot == 19 || slot == 20 ? Page::Water : slot >= 16 ? Page::Sun : Page::SkyClouds; }
-// A row on `on` belongs to `page` (Page::Count: every page); Sky & clouds counts its Weather sub-page
-bool OnPage(Page on, Page page) { return page == Page::Count || on == page || (page == Page::SkyClouds && on == Page::Weather); }
+// Every colour through the day is the studio's (Page::Hours); the pages change the whole day only
+Page PageOfCurve(int) { return Page::Hours; }
+// A row on `on` belongs to `page` (Page::Count: every page)
+bool OnPage(Page on, Page page) { return page == Page::Count || on == page; }
 
 // What the unsaved changes touch, as row names ("Sunlight", "Shaded side at night") and the page each is on: the keys in
-// order, then By hour and weather, then Each lamp; one entry per name and page
+// order, then the Hour & weather studio, then Each lamp; one entry per name and page
 struct Change {
     std::string label;
     Page page;
@@ -2192,7 +2235,7 @@ std::vector<Change> AllChanges(const Edits& e, const Edits& saved) {
         if (RowOfKey(k, label, on)) add(std::move(label), on);
     }
     if (e.curves != saved.curves) {
-        const std::string hours = I18n::Tr("By hour and weather");
+        const std::string hours = I18n::Tr("Changes by hour");
         const auto curves = [&](const std::vector<CurveEdit>& from, const std::vector<CurveEdit>& other) {
             for (const CurveEdit& c : from) // (a page already named needs no search)
                 if (!has(hours, PageOfCurve(c.curve)) && std::find(other.begin(), other.end(), c) == other.end()) add(hours, PageOfCurve(c.curve));
@@ -3136,40 +3179,32 @@ void HazeByWeather() {
                              I18n::Trf("{} for this weather and these hours only. Moving the main {} row sets every weather again", name, name);
     PartsRow(kHazeRow, g_herePart ? 1u << (g_herePart - 1) : kHazeRow.mask, g_dayPick, label.c_str(), row.help, info.c_str());
 }
-// The row that opens By hour and weather on a subject (0 Daylight, 1 Sky, 2 Clouds, 3 Water) and, night: on Night light's Night
-// moment; its line names the weathers whose curves of that subject changed (night: only in the hours after dark)
-std::vector<int> SlotsOf(int subject);
-void ValueAt(const Edits& e, const std::string& style, int w, int s, float t, float out[3]);
-float WrapHour(float t);
-void HoursRow(Page page, int subject, bool night = false) {
-    static constexpr const char* kSubject[] = {"Daylight", "Sky", "Clouds", "Water"};
-    const StyleSetting::State cur = g_self->Style()->Get();
-    const Edits sv = SavedEdits(cur.style);
-    static constexpr const char* kName[] = {"Clear sky", "Partly cloudy", "Overcast", "Stormy", "Custom"};
-    const std::vector<int> slots = SlotsOf(subject);
-    const auto mine = [&](const CurveEdit& c, int w) { return c.weather == w && std::find(slots.begin(), slots.end(), c.curve) != slots.end(); };
-    const auto darkChanged = [&](int w) { // the Evening and Night moments' curve hours, 19:30 to 6:00, every quarter hour
-        for (int s : slots)
-            for (float t = 19.5f; t < 30.0f; t += 0.25f) {
-                float a[3], b[3];
-                ValueAt(cur.edits, cur.style, w, s, WrapHour(t), a);
-                ValueAt(sv, cur.style, w, s, WrapHour(t), b);
-                for (int c = 0; c < 3; c++)
-                    if (std::fabs(a[c] - b[c]) > 1e-4f) return true;
-            }
-        return false;
-    };
-    std::string changed;
-    for (int w = 0; w < 5; w++) {
-        bool on = false;
-        for (const CurveEdit& c : cur.edits.curves) on = on || (mine(c, w) && std::find(sv.curves.begin(), sv.curves.end(), c) == sv.curves.end());
-        for (const CurveEdit& c : sv.curves) on = on || (mine(c, w) && std::find(cur.edits.curves.begin(), cur.edits.curves.end(), c) == cur.edits.curves.end());
-        if (on && night && w < 4) on = darkChanged(w);
-        if (on) changed += (changed.empty() ? "" : ", ") + std::string(I18n::Tr(kName[w]));
-    }
-    const char* label = SeasonsInstalled() ? "Change by hour and weather" : "Change by the hour";
-    const char* line = night ? "Night light" : kSubject[subject]; // (what the page opens on: the row names the page)
-    if (ApexUi::NavRow(label, IconId::None, label, line, changed.c_str())) OpenHours(page, subject, night ? 0 : -1);
+// The accent link that ends a card with hourly parts, "Adjust … by hour in the studio →": opens the studio on the card's
+// part (night: zoomed to the night); Back returns here
+void StudioLink(Page page, const char* text, int part, bool night = false) {
+    ApexUi::Gap(ApexUi::kSpace2);
+    const float u = ApexUi::Unit(), is = ApexUi::kIconSmall * u, gap = 6.0f * u, pad = ApexUi::kSpace1 * u;
+    const char* shown = I18n::Tr(text);
+    const float w = ImGui::GetContentRegionAvail().x, wrap = std::max(1.0f, w - is - gap);
+    const ImVec2 ts = ImGui::CalcTextSize(shown, nullptr, false, wrap), p = ImGui::GetCursorScreenPos();
+    const float lineH = ImGui::GetTextLineHeight(), h = ts.y + 2.0f * pad;
+    ImGui::PushID(text);
+    const bool clicked = ImGui::InvisibleButton("##Studio", ImVec2(std::min(w, ts.x + gap + is), h), ImGuiButtonFlags_EnableNav);
+    ImGui::PopID();
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    const ImU32 col = ImGui::GetColorU32(VioletTheme::Col(hovered ? VioletTheme::kText : VioletTheme::kAccentLight));
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p.x, p.y + pad), col, shown, nullptr, wrap);
+    // the arrow after the text's last line
+    const char* last = shown;
+    for (const char* c = shown; *c; c++)
+        if (*c == '\n') last = c + 1;
+    const float lastW = ts.y > lineH * 1.5f ? ts.x : ImGui::CalcTextSize(last).x;
+    ApexUi::DrawIcon(dl, IconId::ArrowRight, ImVec2(p.x + lastW + gap, p.y + pad + ts.y - lineH + (lineH - is) * 0.5f), is, col);
+    ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
+    ApexUi::Tooltip("Opens the Hour & weather studio on this part");
+    if (clicked) OpenStudio(page, part, night ? 0 : -1);
 }
 // Fog's Advanced summary: "Haze by weather and hour" (without Seasons "Haze by the hour"), or "Changed · <rows>" (changed: true)
 // from the haze's own per-weather and per-hour values (an edit for some hours of every weather shows as "Mixed" on its
@@ -3247,14 +3282,14 @@ void SkyLight::DrawSunPage() {
     const SkyRows r;
     ImGui::PushID("SkySun");
     if (ApexUi::BeginCard("##Daylight")) {
-        CardTop(IconId::Contrast, "Daylight", Page::Sun, {"Sunlight", "Sun color", "Shaded side", "Shaded side color", "By hour and weather"});
+        CardTop(IconId::Contrast, "Daylight", Page::Sun, {"Sunlight", "Sun color", "Shaded side", "Shaded side color"});
         PartsRow(kSunlightRow);
         TintRow(0, "Sun color", "The color sunlit sides of things take", "Color of direct sunlight from dawn to dusk, in every weather; its strength is Sunlight",
                 "SunMoonLight");
         PartsRow(kShadeRow);
         TintRow(1, "Shaded side color", "The color of the shaded side outdoors", "Color of the sky light on the shaded side, dawn to dusk; its strength is Shaded side",
                 "AmbientSkyTop");
-        if (!r.filter) HoursRow(Page::Sun, 0);
+        if (!r.filter) StudioLink(Page::Sun, "Adjust daylight by hour in the studio", 0);
     }
     ApexUi::EndCard();
     if (ApexUi::BeginCard("##Disc")) {
@@ -3316,18 +3351,18 @@ void SkyLight::DrawSkyCloudsPage() {
     const SkyRows r;
     ImGui::PushID("SkyClouds");
     if (ApexUi::BeginCard("##Sky")) {
-        CardTop(IconId::Rainbow, "Sky", Page::SkyClouds, {"Sky color", "Horizon color", "Sunset sky", "Sky brightness", "By hour and weather"});
+        CardTop(IconId::Rainbow, "Sky", Page::SkyClouds, {"Sky color", "Horizon color", "Sunset sky", "Sky brightness"});
         TintRow(3, "Sky color", "The top of the sky, at every hour", "Color of the top of the sky, at every hour, in every weather", "SkyLight, SkyDark");
         TintRow(4, "Horizon color", "The sky near the ground, at every hour", "Color of the horizon, at every hour, in every weather",
                 "HorizonLight, HorizonDark");
         TintRow(2, "Sunset sky", "The sky around the setting sun, at dusk", "Color of the horizon in the Dusk hours, in every weather",
                 "HorizonLight, HorizonDark");
         PartsRow(kSkyRow);
-        if (!r.filter) HoursRow(Page::SkyClouds, 1);
+        if (!r.filter) StudioLink(Page::SkyClouds, "Adjust the sky by hour in the studio", 7);
     }
     ApexUi::EndCard();
     if (ApexUi::BeginCard("##Card")) {
-        CardTop(IconId::Cloud, "Clouds", Page::SkyClouds, {"Cloud color", "Cloud cover", "Cloud softness", "Wind", "By hour and weather"});
+        CardTop(IconId::Cloud, "Clouds", Page::SkyClouds, {"Cloud color", "Cloud cover", "Cloud softness", "Wind"});
         // the color first, as the Sky card
         TintRow(5, "Cloud color", "The color of the clouds, at every hour", "Color of both cloud layers, lit and shaded sides, at every hour, in every weather",
                 "clouds1, clouds2 ColorWRTSun, ColorWRTHorizon");
@@ -3337,15 +3372,7 @@ void SkyLight::DrawSkyCloudsPage() {
         r.Factor("cloudSoftness", "Cloud softness", "How soft the cloud edges look");
         ApexUi::SetNextRowInfo("Speed of both cloud layers, 0 to 200%, in every weather; only the clouds move faster", "clouds1, clouds2 scrollU, scrollV", true);
         r.Factor("wind", "Wind", "How fast the clouds drift across the sky");
-        // The weathers other than clear come with Seasons (EP8)
-        if (SeasonsInstalled()) {
-            std::string changed;
-            for (const std::string& l : LinesOn(FrameChanges(), 3, Page::Weather)) changed += (changed.empty() ? "" : ", ") + l;
-            const std::string line = WeatherLine(r);
-            if (ApexUi::NavRow("Weather", IconId::None, "Weather", line.c_str(), changed.c_str(), true, "How often each weather comes, and how long it stays"))
-                g_pageRequest = static_cast<int>(Page::Weather);
-        }
-        if (!r.filter) HoursRow(Page::SkyClouds, 2);
+        if (!r.filter) StudioLink(Page::SkyClouds, "Adjust the clouds by hour in the studio", 9);
     }
     ApexUi::EndCard();
     ImGui::PopID();
@@ -3476,10 +3503,10 @@ void SkyLight::DrawWaterPage(void (*openWaterSnow)()) {
     const SkyRows r;
     ImGui::PushID("SkyWater");
     if (ApexUi::BeginCard("##Color")) {
-        CardTop(IconId::Droplet, "Color", Page::Water, {"Water color", "Water glint", "By hour and weather"});
+        CardTop(IconId::Droplet, "Color", Page::Water, {"Water color", "Water glint"});
         TintRow(6, "Water color", "Tint for the water, all day", "Tints the water's color at every hour, in every weather", "WaterColor");
         TintRow(7, "Water glint", "Tint for the sun sparkling on the water, all day", "Tints the sun's light on the water at every hour, in every weather", "SunMoonColor");
-        if (!r.filter) HoursRow(Page::Water, 3);
+        if (!r.filter) StudioLink(Page::Water, "Adjust the water by hour in the studio", 17);
     }
     ApexUi::EndCard();
     if (ApexUi::BeginCard("##Surface")) {
@@ -3539,7 +3566,7 @@ void SkyLight::DrawNightPage(bool skyOff, void (*moonCard)(), void (*offNote)())
         PartsRow(kNightWarmthRow);
         PartsRow(kNightShadeRow);
         PartsRow(kNightHazeRow);
-        if (!r.filter) HoursRow(Page::Night, 0, true);
+        if (!r.filter) StudioLink(Page::Night, "Adjust night light by hour in the studio", 0, true);
     }
     ApexUi::EndCard();
     if (ApexUi::BeginCard("##MoonStars")) {
@@ -3649,42 +3676,10 @@ void SkyLight::DrawOverallPage() {
     ImGui::PopID();
 }
 
-// ---- A curve's keys (By hour and weather, the colour rows) ----
+// ---- A curve value's colour (the studio, the colour rows) ----
 namespace {
 
-const CurveEdit* FindCurve(const Edits& e, int w, int s) {
-    const CurveEdit* found = nullptr; // (the last one wins, as in Compile)
-    for (const CurveEdit& c : e.curves)
-        if (c.weather == w && c.curve == s && ValidCurve(c)) found = &c;
-    return found;
-}
-// A slot's keys under By hour: the style's own (a built-in's or a file's), else the world's (empty: no world)
-std::vector<Key> StyleKeys(const std::string& style, int slot) {
-    if (const Look* l = FindBuiltin(style)) {
-        if (l->slots && l->slots[slot].begin) return {l->slots[slot].begin, l->slots[slot].end};
-    } else if (const auto f = FileStyle(style)) {
-        if (const auto it = f->curves.find(slot); it != f->curves.end() && it->second.size() >= 2) return it->second;
-    }
-    std::vector<Key> out;
-    uintptr_t t = 0, sky = 0;
-    ResolveWorld(t, sky);
-    if (!t || !WorldCurves(t)(slot, out)) out.clear();
-    return out;
-}
-// The keys a slot has under the sliders with these edits: their By hour points, else the style's
-std::vector<Key> HourBase(const Edits& e, const std::string& style, int w, int s) {
-    const CurveEdit* c = FindCurve(e, w, s);
-    return c ? CurveKeys(*c) : StyleKeys(style, 1 + w * 26 + s);
-}
-void PutCurve(CurveEdit c) {
-    if (!ValidCurve(c)) return;
-    StyleSetting::State st = g_self->Style()->Get();
-    std::erase_if(st.edits.curves, [&](const CurveEdit& x) { return x.weather == c.weather && x.curve == c.curve; });
-    st.edits.curves.push_back(std::move(c));
-    SetState(std::move(st));
-}
 // A curve value as a colour: its hue at the curve's own scale (values above 1 brought down by their largest channel)
-float HourScale(const float* v) { return std::max({1.0f, v[0], v[1], v[2]}); }
 ImU32 HourColour(const float* v) {
     const float m = HourScale(v);
     return ImGui::GetColorU32(ImVec4(std::clamp(v[0] / m, 0.0f, 1.0f), std::clamp(v[1] / m, 0.0f, 1.0f), std::clamp(v[2] / m, 0.0f, 1.0f), 1.0f));
@@ -3746,8 +3741,16 @@ void TintRow(int tint, const char* label, const char* help, const char* info, co
     spec.ideaCount = 6;
     spec.heldBy = tint == 0 ? "How strong it shines: Sunlight, above" : tint == 1 ? "How bright it is: Shade, above" : nullptr;
     spec.maxValue = kMaxTint;
+    // the muted line says when the studio changes this colour at some hours (counted once per change of the edits)
+    static unsigned seen[std::size(kCurveTints)] = {};
+    static int hours[std::size(kCurveTints)] = {};
+    if (const unsigned rev = g_self->Style()->Rev() + 1; seen[tint] != rev) {
+        seen[tint] = rev, hours[tint] = 0;
+        for (int slot = t.first; slot <= t.last; slot++) hours[tint] = std::max(hours[tint], ChangedHours(cur.edits, sv, cur.style, slot));
+    }
+    const std::string line = hours[tint] == 1 ? std::string(I18n::Tr("Changes at 1 hour in the studio")) : I18n::Trf("Changes at {} hours in the studio", hours[tint]);
     ApexUi::SetNextRowInfo(info, key);
-    if (!ApexUi::ColorField(label, help, rgb, spec)) return;
+    if (!ApexUi::ColorField(label, hours[tint] > 0 ? line.c_str() : help, rgb, spec)) return;
     StyleSetting::State s = g_self->Style()->Get();
     if (std::memcmp(rgb, def, sizeof rgb) == 0) // Reset: the row's keys as saved
         for (const std::string k : {std::string("sky.") + t.key, std::string("sky.") + t.key + "Target"}) {
@@ -3759,304 +3762,141 @@ void TintRow(int tint, const char* label, const char* help, const char* info, co
 }
 } // namespace
 
-// By hour and weather (Page::Hours): the colours of the light, the sky, the clouds and the water at every hour of one weather,
-// as six moments, a picture of the whole day and the hours the player adds. Every edit is a curve's points (CurveEdit, the
-// base keys Compile grades with the page rows); an untouched curve is only drawn, its first edit stores its points.
+// The Hour & weather studio (Page::Hours): one part's colour through the day, in one weather or in all four, as a graph
+// whose points the player adds, moves, recolours and removes; the six moments of the day are bands on it. The edit logic
+// is sky_hours.cpp's (tools/sky_light_test checks it); this draws it and keeps the view (render thread, never saved).
 // Times are canonical curve hours (6 = sunrise, 18 = sunset), drawn in clock hours with the live sun times.
 namespace {
 
-struct HourPart {
-    const char* name;
-    const char* help;
-    int s[2]; // the curve slots it edits; s[1] < 0: one (a cloud row edits both layers)
-};
-constexpr HourPart kLightParts[] = {{"Sunlight", "The light where the sun reaches", {16, -1}},
-                                    {"Shade from the sky", "Shadows, lit by the sky", {17, -1}},
-                                    {"Shade from the ground", "Shadows, lit from below", {18, -1}}};
-constexpr HourPart kSkyHourParts[] = {{"Sun", "The disc", {10, -1}},
-                                      {"Glow around the sun", "Around the disc", {11, -1}},
-                                      {"Sky overhead", "High up, toward the sun", {13, -1}},
-                                      {"Overhead, away from the sun", "High up, the other side", {12, -1}},
-                                      {"Horizon", "The sky low down, toward the sun", {15, -1}},
-                                      {"Horizon, away from the sun", "Low down, the other side", {14, -1}}};
-constexpr HourPart kCloudParts[] = {{"Lit side", "Clouds where the sun hits", {2, 3}},
-                                    {"Dark side", "Clouds facing away", {0, 1}},
-                                    {"Horizon lit", "Clouds near the horizon", {6, 7}},
-                                    {"Horizon dark", "Clouds near the horizon", {4, 5}}};
-constexpr HourPart kCloudLayers[] = {{"Lit side", "Clouds where the sun hits", {2, -1}},
-                                     {"Dark side", "Clouds facing away", {0, -1}},
-                                     {"Horizon lit", "Clouds near the horizon", {6, -1}},
-                                     {"Horizon dark", "Clouds near the horizon", {4, -1}},
-                                     {"Lit side, second layer", "Clouds where the sun hits", {3, -1}},
-                                     {"Dark side, second layer", "Clouds facing away", {1, -1}},
-                                     {"Horizon lit, second layer", "Clouds near the horizon", {7, -1}},
-                                     {"Horizon dark, second layer", "Clouds near the horizon", {5, -1}}};
-constexpr HourPart kWaterParts[] = {{"Water", "Sea, lakes and ponds", {19, -1}}, {"Sun on water", "The glitter path", {20, -1}}};
-constexpr const char* kSubjects[] = {"Daylight", "Sky", "Clouds", "Water"};
-constexpr const char* kHourWeather[] = {"Clear", "Cloudy", "Overcast", "Stormy", "Any weather"};
-constexpr int kAll = 4;
-
-// The six moments: where their edits go and their range starts (curve time; the next moment's ends it), the sentence's
-// opening words, and where the picture puts the sun (fractions of it; sunY 0: down, the moon at moonX / moonY instead)
 struct Moment {
     const char* name;
-    const char* phrase;
-    float c;
-    IconId icon;
-    float sunX, sunY, moonX, moonY;
+    float c; // where its range starts (curve time; the next one's ends it)
 };
-constexpr Moment kMoments[] = {{"Night", "At night", 0.0f, IconId::MoonStar, 0.5f, 0.0f, 0.74f, 0.24f},
-                               {"Dawn", "At dawn", 6.0f, IconId::Sunrise, 0.14f, 0.58f, 0.0f, 0.0f},
-                               {"Morning", "In the morning", 8.0f, IconId::SunMedium, 0.3f, 0.34f, 0.0f, 0.0f},
-                               {"Afternoon", "In the afternoon", 12.0f, IconId::SunDim, 0.5f, 0.22f, 0.0f, 0.0f},
-                               {"Sunset", "At sunset", 18.0f, IconId::Sunset, 0.84f, 0.62f, 0.0f, 0.0f},
-                               {"Evening", "In the evening", 19.5f, IconId::Moon, 0.96f, 0.0f, 0.22f, 0.3f}};
+constexpr Moment kMoments[] = {{"Night", 0.0f}, {"Dawn", 6.0f}, {"Morning", 8.0f}, {"Afternoon", 12.0f}, {"Sunset", 18.0f}, {"Evening", 19.5f}};
 constexpr int kMomentCount = static_cast<int>(std::size(kMoments));
+constexpr const char* kHourWeather[] = {"Clear", "Cloudy", "Overcast", "Stormy", "Any weather"};
+constexpr const char* kWeatherTab[] = {"Any", "Clear", "Cloudy", "Overcast", "Stormy"}; // tab i: i ? weather i - 1 : Any
+constexpr float kSnap = 5.0f / 60.0f; // the graph's time step (Shift: a minute)
+constexpr int kTableN = 720;          // two-minute samples of the day: the line, the hover and the colour band read them
 
-// What the page shows (render thread; a view, never saved)
-struct HoursView {
+// What the page shows (a view, never saved)
+struct StudioView {
     Page from = Page::Sun;
-    int subject = 0, weather = 0, moment = 3;
-    bool fine = false;    // Fine-tune by the hour open
-    int part = -1;        // fine-tune's part (PartsOf(subject, apart)); -1: the whole subject
-    bool one = false;     // a chip picked `part`: the moment's sliders change only it (Fine-tune opened alone leaves them on every part)
-    float picked = -1.0f; // fine-tune's point (curve time; -1: none)
-    int pickedFor = -1;   // the subject, part and moment picked was chosen for (another: choose again)
-    bool apart = false;   // clouds: low and high layers apart
-    bool menu = false, focusTime = false, copyMoment = false;
-    bool drag = false;
-    int axis = 0; // a point's drag: 0 not yet, 1 its hour, 2 its brightness
+    int part = 7, weather = kAnyWeather;
+    float v0 = 0.0f, v1 = 24.0f;                          // the clock hours shown (1 to 24 of them)
+    float f0 = 0.0f, f1 = 24.0f, to0 = 0.0f, to1 = 24.0f; // a zoom's animation
+    double animAt = -1.0;
+    int zoomMoment = -1;   // the moment the view was zoomed to (its band stays picked)
+    float picked = -1.0f;  // the selected point (curve time; -1: none)
+    float wantHour = -1.0f; // after a part or weather switch: the point nearest this clock hour is picked
+    int drag = 0;          // 1 a point, 2 the view
+    bool moveX = false, moveY = false;
     ImVec2 press;
-    float pressLum = 0.0f, pressMax = 1.0f;
+    float pressLum = 0.0f, pressMax = 1.0f, pressV0 = 0.0f;
+    size_t pressDepth = 0; // the undo depth at the press: Esc puts the drag back without a step
+    StyleSetting::State pressState;
+    std::vector<float> line, fade; // the line's y per column (screen, from the plot's top), and the one fading out
+    double fadeAt = -1.0;
+    double confirmAt = -1.0; // Put back the style asked; Yes or No within 4 s
+    bool openColour = false;
+    float listHover = -1.0f, graphHover = -1.0f; // the point whose row, or whose dot, the mouse is over (curve time)
+    bool scrollList = false;                     // the keys picked a point: its row scrolls into view
+    char time[16] = {};
+    float timeAt = -1.0f;
+    int timeStep = 0;
+    bool menu = false;
+    int copy = 0; // the copy dialog: 1 this part, 2 a moment
+    int copyMoment = 3;
     bool copyTo[4] = {};
-    char time[8] = {}, pct[8] = {};
-    float timeAt = -1.0f, pctAt = -1.0f; // the point a field is being typed for (-1: none)
-} g_hv;
-
-std::string ClockText(float h) {
-    const int m = static_cast<int>(std::lround(h * 60.0f)) % 1440;
-    return std::format("{}:{:02}", m / 60, m % 60);
-}
-// "18:00", "18", "18.30", "18h30" as clock hours (-1: not a time)
-float ParseClock(const char* s) {
-    int h = 0, m = 0;
-    char sep = 0;
-    const int n = std::sscanf(s, "%d%c%d", &h, &sep, &m);
-    if (n == 1 && h >= 0 && h < 24) return static_cast<float>(h);
-    if (n == 3 && (sep == ':' || sep == '.' || sep == 'h') && h >= 0 && h < 24 && m >= 0 && m < 60) return static_cast<float>(h) + static_cast<float>(m) / 60.0f;
-    return -1.0f;
-}
-float WrapHour(float t) {
-    t = std::fmod(t, 24.0f);
-    return t < 0.0f ? t + 24.0f : t;
-}
-float HourGap(float a, float b) { // (around midnight too)
-    const float d = std::fabs(WrapHour(a) - WrapHour(b));
-    return std::min(d, 24.0f - d);
-}
-std::span<const HourPart> PartsOf(int subject, bool apart) {
-    switch (subject) {
-    case 0: return kLightParts;
-    case 1: return kSkyHourParts;
-    case 2: return apart ? std::span<const HourPart>(kCloudLayers) : std::span<const HourPart>(kCloudParts);
-    default: return kWaterParts;
-    }
-}
-std::vector<int> SlotsOf(int subject) {
-    std::vector<int> out;
-    for (const HourPart& p : PartsOf(subject, false))
-        for (int s : p.s)
-            if (s >= 0) out.push_back(s);
-    return out;
-}
+} g_sv;
 
 // One frame's view of the edits
-struct HourCtx {
+struct HourCtx : HourScope {
     StyleSetting::State cur;
-    Edits saved;
     bool seasons = false;
-    float rise = 6.0f, set = 18.0f, now = -1.0f;
-    int shown = 0;          // the weather drawn (All: Clear's)
-    std::vector<int> edit;  // the weathers an edit goes to
+    float now = -1.0f;
+    const HourPart* part = nullptr;
+    int slot[2] = {0, 0};
+    int slotCount = 1;
+    std::span<const int> Slots() const { return {slot, static_cast<size_t>(slotCount)}; }
 };
 HourCtx MakeCtx() {
     HourCtx x;
     x.cur = g_self->Style()->Get();
-    x.saved = SavedEdits(x.cur.style);
     x.seasons = SeasonsInstalled();
-    if (!x.seasons) g_hv.weather = 0;
-    g_hv.weather = std::clamp(g_hv.weather, 0, kAll);
-    x.shown = g_hv.weather == kAll ? 0 : g_hv.weather;
-    if (g_hv.weather == kAll) x.edit = {0, 1, 2, 3};
-    else x.edit = {g_hv.weather};
-    SunTimes(x.rise, x.set);
+    if (!x.seasons) g_sv.weather = 0;
+    g_sv.weather = std::clamp(g_sv.weather, 0, kAnyWeather);
+    float rise = 6.0f, set = 18.0f;
+    SunTimes(rise, set);
+    static_cast<HourScope&>(x) = MakeScope(x.cur.style, SavedEdits(x.cur.style), g_sv.weather, rise, set);
+    const std::span<const HourPart> parts = StudioParts();
+    g_sv.part = std::clamp(g_sv.part, 0, static_cast<int>(parts.size()) - 1);
+    x.part = &parts[static_cast<size_t>(g_sv.part)];
+    x.slot[0] = x.part->s[0];
+    if (x.part->s[1] >= 0) x.slot[x.slotCount++] = x.part->s[1];
     uintptr_t t = 0, sky = 0;
     ResolveWorld(t, sky);
     if (!t || !ReadF(t, x.now) || !(x.now >= 0.0f && x.now <= 24.0f)) x.now = -1.0f;
     return x;
 }
-// A curve's editable points: the player's, else the style's simplified (false: no curve, as with no world)
-bool PointsOf(const Edits& e, const std::string& style, int w, int s, std::vector<Key>& pts, bool& wrap) {
-    if (const CurveEdit* c = FindCurve(e, w, s)) {
-        pts = c->keys, wrap = c->wrap;
-        return true;
-    }
-    return HourPoints(HourBase(e, style, w, s), pts, wrap) && pts.size() >= 2;
-}
-void ValueAt(const Edits& e, const std::string& style, int w, int s, float t, float out[3]) {
-    const std::vector<Key> keys = HourBase(e, style, w, s);
-    float v[4] = {};
-    if (keys.size() >= 2) EvalKeys(keys.data(), keys.data() + keys.size(), t, v);
-    std::copy(v, v + 3, out);
-}
-// The point within kPointGap of t (-1: none)
-int NearPoint(const std::vector<Key>& pts, float t, float gap = kPointGap) {
-    int best = -1;
-    float bestD = gap;
-    for (size_t i = 0; i < pts.size(); i++)
-        if (const float d = HourGap(pts[i].t, t); d < bestD || (d == bestD && best < 0 && d < gap)) best = static_cast<int>(i), bestD = d;
-    return best;
-}
-bool StylePoint(const HourCtx& x, int w, int s, float t) {
-    std::vector<Key> sp;
+
+// The day of the part's first slot in the weather drawn, sampled once per change (the edits' revision, the part, the
+// weather, the sun times; the world's curves again each second): the drawing reads only this
+struct DayTable {
+    unsigned rev = ~0u;
+    int part = -1, weather = -1;
+    float rise = -1.0f, set = -1.0f;
+    std::string style;
+    double at = -10.0;
+    bool ok = false, wrap = false, styled = false;
+    std::vector<Key> pts, spts; // the points, and the style's
+    float cur[kTableN + 1] = {}, sty[kTableN + 1] = {};
+    ImU32 col[kTableN + 1] = {};
+};
+const DayTable& Table(const HourCtx& x, const Edits& edits, bool force) {
+    static DayTable t;
+    const unsigned rev = g_self->Style()->Rev();
+    const double now = ImGui::GetTime();
+    if (!force && t.rev == rev && t.part == g_sv.part && t.weather == x.shown && t.rise == x.rise && t.set == x.set && t.style == x.style && now - t.at < 1.0) return t;
+    t.rev = rev, t.part = g_sv.part, t.weather = x.shown, t.rise = x.rise, t.set = x.set, t.style = x.style, t.at = now;
+    const int s0 = x.slot[0];
+    t.ok = PointsOf(edits, x.style, x.shown, s0, t.pts, t.wrap);
     bool sw = false;
-    return PointsOf(x.saved, x.cur.style, w, s, sp, sw) && NearPoint(sp, t, 1e-3f) >= 0;
-}
-// Puts points into e; points equal to the style's leave no edit behind (the changed dots and Put back stay honest)
-void StorePoints(Edits& e, const HourCtx& x, int w, int s, std::vector<Key> pts, bool wrap) {
-    CurveEdit c{w, s, std::move(pts), wrap};
-    if (!ValidCurve(c)) return;
-    std::erase_if(e.curves, [&](const CurveEdit& o) { return o.weather == w && o.curve == s; });
-    if (const CurveEdit* sv = FindCurve(x.saved, w, s)) {
-        e.curves.push_back(c.keys == sv->keys && c.wrap == sv->wrap ? *sv : c);
-        return;
+    t.styled = PointsOf(x.saved, x.style, x.shown, s0, t.spts, sw);
+    const std::vector<Key> keys = HourBase(edits, x.style, x.shown, s0), skeys = HourBase(x.saved, x.style, x.shown, s0);
+    for (int i = 0; i <= kTableN; i++) {
+        const float c = CurveTimeOf(24.0f * static_cast<float>(i) / kTableN, x.rise, x.set);
+        float v[4] = {}, s[4] = {};
+        if (keys.size() >= 2) EvalKeys(keys.data(), keys.data() + keys.size(), c, v);
+        if (skeys.size() >= 2) EvalKeys(skeys.data(), skeys.data() + skeys.size(), c, s);
+        t.cur[i] = Luma(v), t.sty[i] = Luma(s), t.col[i] = BandColour(v);
     }
-    std::vector<Key> sp;
-    bool sw = false;
-    if (!(HourPoints(HourBase(x.saved, x.cur.style, w, s), sp, sw) && sp == c.keys && sw == c.wrap)) e.curves.push_back(std::move(c));
+    return t;
 }
-// A part's colour at t (curve time): the point there, else a new one (the curve keeps its picture around it)
-bool SetAt(Edits& e, const HourCtx& x, int w, int s, float t, const float rgb[3]) {
-    std::vector<Key> pts;
-    bool wrap = false;
-    if (!PointsOf(e, x.cur.style, w, s, pts, wrap)) return false;
-    int i = NearPoint(pts, t);
-    if (i < 0) i = InsertPoint(pts, wrap, WrapHour(t));
-    if (i < 0) return false;
-    for (int c = 0; c < 3; c++) pts[static_cast<size_t>(i)].rgba[c] = std::clamp(rgb[c], 0.0f, 16.0f);
-    StorePoints(e, x, w, s, std::move(pts), wrap);
-    return true;
-}
-// A part back to the style at t: a style point gets the style's colour, an added one goes
-void PutBackAt(Edits& e, const HourCtx& x, int w, int s, float t) {
-    std::vector<Key> pts, sp;
-    bool wrap = false, sw = false;
-    if (!PointsOf(e, x.cur.style, w, s, pts, wrap)) return;
-    const int i = NearPoint(pts, t);
-    if (i < 0) return;
-    const bool styled = PointsOf(x.saved, x.cur.style, w, s, sp, sw);
-    if (const int j = styled ? NearPoint(sp, pts[static_cast<size_t>(i)].t, 1e-3f) : -1; j >= 0) pts[static_cast<size_t>(i)] = sp[static_cast<size_t>(j)];
-    else if (pts.size() > 2) pts.erase(pts.begin() + i);
-    StorePoints(e, x, w, s, std::move(pts), wrap);
-}
-bool CurveChanged(const Edits& a, const Edits& b, int w, int s) {
-    const CurveEdit *x = FindCurve(a, w, s), *y = FindCurve(b, w, s);
-    return x && y ? !(x->keys == y->keys && x->wrap == y->wrap) : x != y;
-}
-bool WeatherChanged(const HourCtx& x, int w, int subject) {
-    for (int s : SlotsOf(subject))
-        if (CurveChanged(x.cur.edits, x.saved, w, s)) return true;
-    return false;
-}
-bool ChangedAt(const HourCtx& x, int subject, float t) {
-    for (int w : x.edit)
-        for (int s : SlotsOf(subject)) {
-            float a[3], b[3];
-            ValueAt(x.cur.edits, x.cur.style, w, s, t, a);
-            ValueAt(x.saved, x.cur.style, w, s, t, b);
-            for (int c = 0; c < 3; c++)
-                if (std::fabs(a[c] - b[c]) > 1e-4f) return true;
-        }
-    return false;
-}
-// Moves the subject's points at `from` (curve time) to the clock hour `hour`, each kept between its neighbours; the new time
-float MoveHour(Edits& e, const HourCtx& x, const std::vector<int>& slots, float from, float hour) {
-    float moved = from;
-    for (int w : x.edit)
-        for (int s : slots) {
-            std::vector<Key> pts;
-            bool wrap = false;
-            float lo, hi;
-            if (!PointsOf(e, x.cur.style, w, s, pts, wrap)) continue;
-            const int i = NearPoint(pts, from, 1e-3f);
-            if (i < 0 || !PointRange(pts, static_cast<size_t>(i), wrap, lo, hi)) continue;
-            const float t = PointTimeOf(hour, x.rise, x.set, pts[static_cast<size_t>(i)].t, lo, hi);
-            if (w == x.shown) moved = t;
-            pts[static_cast<size_t>(i)].t = t;
-            StorePoints(e, x, w, s, std::move(pts), wrap);
-        }
-    return moved;
-}
-// Removes the point at t (curve time) from these curves; styleToo: also a style's own point. False when a curve would
-// keep fewer than two
-bool RemoveHour(Edits& e, const HourCtx& x, const std::vector<int>& slots, float t, bool styleToo) {
-    bool any = false;
-    for (int w : x.edit)
-        for (int s : slots) {
-            std::vector<Key> pts;
-            bool wrap = false;
-            if (!PointsOf(e, x.cur.style, w, s, pts, wrap)) continue;
-            const int i = NearPoint(pts, t, 1e-3f);
-            if (i < 0 || pts.size() <= 2 || (!styleToo && StylePoint(x, w, s, t))) continue;
-            pts.erase(pts.begin() + i);
-            StorePoints(e, x, w, s, std::move(pts), wrap);
-            any = true;
-        }
-    return any;
-}
-bool KeepHour(Edits& e, const HourCtx& x, const std::vector<int>& slots, float t) {
-    bool any = false;
-    for (int w : x.edit)
-        for (int s : slots) {
-            std::vector<Key> pts;
-            bool wrap = false;
-            if (!PointsOf(e, x.cur.style, w, s, pts, wrap) || NearPoint(pts, t) >= 0 || InsertPoint(pts, wrap, WrapHour(t)) < 0) continue;
-            StorePoints(e, x, w, s, std::move(pts), wrap);
-            any = true;
-        }
-    return any;
-}
-// One weather's subject copied over others (each to its own points)
-void CopyWeather(Edits& e, const HourCtx& x, int from, const bool* to, int subject) {
-    for (int s : SlotsOf(subject)) {
-        std::vector<Key> pts;
-        bool wrap = false;
-        if (!PointsOf(x.cur.edits, x.cur.style, from, s, pts, wrap)) continue;
-        for (int w = 0; w < 4; w++)
-            if (to[w] && w != from) StorePoints(e, x, w, s, pts, wrap);
-    }
-}
-std::string WeatherList(const bool* to, int except) {
-    std::string out;
-    for (int w = 0; w < 4; w++)
-        if (to[w] && w != except) out += (out.empty() ? "" : ", ") + std::string(I18n::Tr(kHourWeather[w]));
-    return out;
-}
-void Report(const char* what, float t, const HourCtx& x) {
-    const std::string at = ClockText(ClockOf(t, x.rise, x.set));
-    ApexUi::ReportChange(I18n::Trf("{} at {} \xC2\xB7 {}", I18n::Tr(what), at, I18n::Tr(kHourWeather[g_hv.weather])).c_str());
+// A table value at a clock hour (any day)
+float TableAt(const float* v, float h) {
+    const float f = WrapHour(h) / 24.0f * kTableN;
+    const int i = std::min(static_cast<int>(f), kTableN - 1);
+    return v[i] + (v[i + 1] - v[i]) * (f - static_cast<float>(i));
 }
 
-ImU32 ColourAt(const HourCtx& x, int s, float t) {
-    float v[3];
-    ValueAt(x.cur.edits, x.cur.style, x.shown, s, t, v);
-    return HourColour(v);
-}
 ImU32 U32(unsigned rgb, float alpha = 1.0f) { return ImGui::GetColorU32(VioletTheme::Col(rgb, alpha)); }
-float Luma(const float* v) { return 0.2126f * v[0] + 0.7152f * v[1] + 0.0722f * v[2]; }
 float SmallSize() { return ImGui::GetFontSize() * ApexUi::kSmallScale; }
 ImVec2 SmallText(const char* text) { return ImGui::GetFont()->CalcTextSizeA(SmallSize(), FLT_MAX, 0.0f, text); }
 void DrawSmall(ImDrawList* dl, ImVec2 p, ImU32 col, const char* text) { dl->AddText(ImGui::GetFont(), SmallSize(), p, col, text); }
+// text cut with "…" to fit w (small size or the current one)
+std::string Fit(const char* text, float w, bool smallSize) {
+    const float size = smallSize ? SmallSize() : ImGui::GetFontSize();
+    const auto width = [&](const char* b, const char* e) { return ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, b, e).x; };
+    const char* end = text + std::strlen(text);
+    if (width(text, end) <= w) return text;
+    const float dots = width("\xE2\x80\xA6", nullptr);
+    while (end > text && width(text, end) + dots > w) {
+        do --end;
+        while (end > text && (static_cast<unsigned char>(*end) & 0xC0) == 0x80);
+    }
+    return std::string(text, end) + "\xE2\x80\xA6";
+}
 void SmallMuted(const std::string& text) {
     ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
     ImGui::PushStyleColor(ImGuiCol_Text, VioletTheme::Col(VioletTheme::kTextMuted));
@@ -4069,6 +3909,23 @@ void Advance(ImVec2 p, float w, float h) {
     ImGui::SetCursorScreenPos(p);
     ImGui::Dummy(ImVec2(w, h));
 }
+// A text link (an icon before it, or after it with iconAfter); muted: grey until hovered. True on a click
+bool Link(const char* id, const char* text, IconId icon = IconId::None, bool muted = false, bool iconAfter = false) {
+    const float u = ApexUi::Unit(), is = icon != IconId::None ? ApexUi::kIconSmall * u : 0.0f, gap = is > 0.0f ? 6.0f * u : 0.0f;
+    const ImVec2 ts = ImGui::CalcTextSize(text), p = ImGui::GetCursorScreenPos();
+    const float h = std::max(ts.y, is);
+    const bool clicked = ImGui::InvisibleButton(id, ImVec2(is + gap + ts.x, h), ImGuiButtonFlags_EnableNav);
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    const ImU32 col = U32(hovered ? VioletTheme::kText : muted ? VioletTheme::kTextMuted : VioletTheme::kAccentLight);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float tx = iconAfter ? p.x : p.x + is + gap;
+    if (is > 0.0f) ApexUi::DrawIcon(dl, icon, ImVec2(iconAfter ? p.x + ts.x + gap : p.x, p.y + (h - is) * 0.5f), is, col);
+    dl->AddText(ImVec2(tx, p.y + (h - ts.y) * 0.5f), col, text);
+    ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
+    return clicked;
+}
+float LinkWidth(const char* text, bool icon) { return ImGui::CalcTextSize(text).x + (icon ? (ApexUi::kIconSmall + 6.0f) * ApexUi::Unit() : 0.0f); }
 
 void MomentRange(int i, float& lo, float& hi) {
     lo = kMoments[i].c;
@@ -4081,1058 +3938,1030 @@ int MomentAt(float c) {
         if (kMoments[i].c <= c) m = i;
     return m;
 }
-
-constexpr IconId kSubjectIcon[] = {IconId::Contrast, IconId::CloudSun, IconId::Cloud, IconId::Waves};
-constexpr int kMainPart[] = {0, 4, 0, 0}; // the part the day strip and the sentence show: Sunlight, Horizon, Lit side, Water
-constexpr const char* kSentence[] = {"{} the sunlight is {}", "{} the horizon by the sun glows {}", "{} the lit side of the clouds is {}", "{} the water is {}"};
-constexpr const char* kSkyAfterDark = "{} the horizon glows {}"; // (Night and Evening: the sun is down)
-constexpr const char* kLightAfterDark = "{} the light is {}";
-// The light is named for the moment: Daylight, or Night light once the sun is down (as the Sun and Night cards that open it)
-const char* SubjectName(int subject) { return subject == 0 && kMoments[g_hv.moment].sunY <= 0.0f ? "Night light" : kSubjects[subject]; }
-constexpr int kWeatherOrder[] = {kAll, 0, 1, 2, 3};
-constexpr IconId kWeatherIcon[] = {IconId::Sun, IconId::CloudSun, IconId::Cloud, IconId::CloudRain, IconId::Layers};
-int MainSlot(int subject) { return PartsOf(subject, false)[static_cast<size_t>(kMainPart[subject])].s[0]; }
-
-// ---- The sentence's pills ----
-constexpr float kPillH = 28.0f, kPillPad = 10.0f, kPillGap = 6.0f;
-float PillWidth(const char* text) {
-    const float u = ApexUi::Unit();
-    return (kPillPad + ApexUi::kIconSmall + kPillGap + kPillGap + 12.0f + kPillPad - 2.0f) * u + ImGui::CalcTextSize(text).x;
-}
-// A pill that opens a list: its icon, words and chevron; true on a click (the caller opens its list)
-bool Pill(const char* id, IconId icon, const char* text) {
-    const float u = ApexUi::Unit(), h = kPillH * u, w = PillWidth(text), is = ApexUi::kIconSmall * u;
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const bool clicked = ImGui::InvisibleButton(id, ImVec2(w, h), ImGuiButtonFlags_EnableNav);
-    const bool hovered = ImGui::IsItemHovered(), held = ImGui::IsItemActive();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), U32(held ? 0x2E2E2E : hovered ? 0x262626 : VioletTheme::kSelectedBg), h * 0.5f);
-    ApexUi::DrawIcon(dl, icon, ImVec2(p.x + kPillPad * u, p.y + (h - is) * 0.5f), is, U32(VioletTheme::kAccentLight));
-    const float tx = p.x + (kPillPad + kPillGap) * u + is;
-    dl->AddText(ImVec2(tx, p.y + (h - ImGui::GetFontSize()) * 0.5f), U32(VioletTheme::kText), text);
-    const float cs = 12.0f * u;
-    ApexUi::DrawIcon(dl, IconId::ChevronDown, ImVec2(p.x + w - (kPillPad - 2.0f) * u - cs, p.y + (h - cs) * 0.5f), cs, U32(hovered ? VioletTheme::kText : VioletTheme::kTextMuted));
-    ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
-    return clicked;
-}
-// A list's item: a check after the picked one, a light dot after a changed one
-bool Choice(const char* label, IconId icon, bool picked, bool changed = false) {
-    const bool clicked = ApexUi::ActionMenuItem(label, icon);
-    const float u = ApexUi::Unit(), is = ApexUi::kIconSmall * u;
-    const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
-    const float cy = (mn.y + mx.y) * 0.5f;
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (picked) ApexUi::DrawIcon(dl, IconId::Check, ImVec2(mx.x - 10.0f * u - is, cy - is * 0.5f), is, U32(VioletTheme::kAccentLight));
-    else if (changed) dl->AddCircleFilled(ImVec2(mx.x - 10.0f * u - is * 0.5f, cy), 3.0f * u, U32(VioletTheme::kAccentLight));
-    return clicked;
-}
-
-bool Link(const char* id, const char* text, IconId icon = IconId::None) {
-    const float u = ApexUi::Unit(), is = icon != IconId::None ? ApexUi::kIconSmall * u : 0.0f, gap = is > 0.0f ? 6.0f * u : 0.0f;
-    const ImVec2 ts = ImGui::CalcTextSize(text), p = ImGui::GetCursorScreenPos();
-    const float h = std::max(ts.y, is);
-    const bool clicked = ImGui::InvisibleButton(id, ImVec2(is + gap + ts.x, h), ImGuiButtonFlags_EnableNav);
-    const ImU32 col = U32(ImGui::IsItemHovered() ? VioletTheme::kText : VioletTheme::kAccentLight);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (is > 0.0f) ApexUi::DrawIcon(dl, icon, ImVec2(p.x, p.y + (h - is) * 0.5f), is, col);
-    dl->AddText(ImVec2(p.x + is + gap, p.y + (h - ts.y) * 0.5f), col, text);
-    ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
-    return clicked;
-}
-
-// "Change [Sky] at [Sunset]" / "in [Clear]" ("for [Any weather]"), each word kept with its pill, wrapped as the width needs,
-// then "Put back sunset" at the end of the last line while the moment is changed
-void SentencePills(const HourCtx& x, StyleSetting::State& st, bool& put) {
-    const float u = ApexUi::Unit(), h = kPillH * u, gap = kPillGap * u;
-    const ImVec2 o = ImGui::GetCursorScreenPos();
-    const float right = o.x + ImGui::GetContentRegionAvail().x;
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    float cx = o.x, cy = o.y;
-    const auto place = [&](float w, bool newLine) {
-        if (cx > o.x && (newLine || cx + w > right)) cx = o.x, cy += h + ApexUi::kSpace2 * u;
-        const ImVec2 at(cx, cy);
-        cx += w + ApexUi::kSpace2 * u;
-        return at;
-    };
-    const auto word = [&](ImVec2 at, const char* text) {
-        dl->AddText(ImVec2(at.x, at.y + (h - ImGui::GetFontSize()) * 0.5f), U32(VioletTheme::kTextMuted), text);
-        return at.x + ImGui::CalcTextSize(text).x + gap;
-    };
-    const auto group = [&](const char* lead, const char* id, IconId icon, const char* text, bool newLine) {
-        ImVec2 at = place(ImGui::CalcTextSize(lead).x + gap + PillWidth(text), newLine);
-        at.x = word(at, lead);
-        ImGui::SetCursorScreenPos(at);
-        return Pill(id, icon, text);
-    };
-    const char* subject = I18n::Tr(SubjectName(g_hv.subject));
-    if (group(I18n::Tr("Change"), "##Subject", kSubjectIcon[g_hv.subject], subject, false)) ImGui::OpenPopup("SubjectList");
-    const Moment& m = kMoments[g_hv.moment];
-    if (group(I18n::Tr("at"), "##Moment", m.icon, I18n::Tr(m.name), false)) ImGui::OpenPopup("MomentList");
-    if (x.seasons) {
-        const int w = g_hv.weather;
-        if (group(I18n::Tr(w == kAll ? "for" : "in"), "##Weather", kWeatherIcon[w], I18n::Tr(kHourWeather[w]), true)) ImGui::OpenPopup("WeatherList");
-    }
-    // the moment back to the style's, every part of the subject: right-aligned on the last line, or under it
-    if (ChangedAt(x, g_hv.subject, m.c)) {
-        const std::string text = I18n::Trf("Put back {}", SkyLight::LowerInList(I18n::Tr(m.name)));
-        const float lw = ApexUi::kIconSmall * u + 6.0f * u + ImGui::CalcTextSize(text.c_str()).x, lh = std::max(ImGui::GetTextLineHeight(), ApexUi::kIconSmall * u);
-        if (cx + lw > right) cx = o.x, cy += h + ApexUi::kSpace2 * u;
-        ImGui::SetCursorScreenPos(ImVec2(right - lw, cy + (h - lh) * 0.5f));
-        if (Link("##MomentBack", text.c_str(), IconId::Undo2)) {
-            for (int w : x.edit)
-                for (int s : SlotsOf(g_hv.subject)) PutBackAt(st.edits, x, w, s, m.c);
-            put = true;
-            ApexUi::ReportChange(I18n::Trf("Moment put back \xC2\xB7 {}", I18n::Tr(kHourWeather[g_hv.weather])).c_str());
-        }
-    }
-    Advance(ImVec2(o.x, cy + h), 0.0f, 0.0f);
-    // the lists
-    const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-    if (ApexUi::BeginActionMenu("SubjectList", I18n::Tr("Change"))) {
-        for (int i = 0; i < 4; i++)
-            if (Choice(SubjectName(i), kSubjectIcon[i], i == g_hv.subject)) g_hv.subject = i, g_hv.part = -1, g_hv.one = g_hv.fine = false, ImGui::CloseCurrentPopup();
-        ApexUi::EndActionMenu();
-    }
-    if (ApexUi::BeginActionMenu("MomentList", I18n::Tr("Time of day"))) {
-        for (int i = 0; i < kMomentCount; i++)
-            if (Choice(kMoments[i].name, kMoments[i].icon, i == g_hv.moment, ChangedAt(x, g_hv.subject, kMoments[i].c))) g_hv.moment = i, ImGui::CloseCurrentPopup();
-        ApexUi::EndActionMenu();
-    }
-    if (ApexUi::BeginActionMenu("WeatherList", I18n::Tr("Weather"))) {
-        for (int w : kWeatherOrder)
-            if (Choice(kHourWeather[w], kWeatherIcon[w], w == g_hv.weather, w < 4 && WeatherChanged(x, w, g_hv.subject))) g_hv.weather = w, ImGui::CloseCurrentPopup();
-        ApexUi::EndActionMenu();
-    }
-}
-
-// ---- The day strip: the main part's colour through 24 h, the moment's range, now, sunrise and sunset ----
-void DayStrip(const HourCtx& x) {
-    const float u = ApexUi::Unit(), W = ImGui::GetContentRegionAvail().x, H = 26.0f * u, r = H * 0.5f;
-    const float is = 12.0f * u, fs = SmallSize(), under = ApexUi::kSpace1 * u + std::fmax(is, fs);
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const auto xOfClock = [&](float h) { return p.x + WrapHour(h) / 24.0f * W; };
-    ImGui::InvisibleButton("##Day", ImVec2(W, H), ImGuiButtonFlags_EnableNav);
-    const ImGuiID id = ImGui::GetItemID();
-    const bool hovered = ImGui::IsItemHovered();
-    ImGuiIO& io = ImGui::GetIO();
-    const auto momentAtX = [&](float mx) { return MomentAt(CurveTimeOf(std::clamp((mx - p.x) / W, 0.0f, 0.9999f) * 24.0f, x.rise, x.set)); };
-    if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) g_hv.moment = momentAtX(io.MousePos.x);
-    if (hovered) ApexUi::Tooltip(kMoments[momentAtX(io.MousePos.x)].name);
-    if (ImGui::IsItemFocused()) {
-        for (ImGuiKey k : {ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_Home, ImGuiKey_End}) ImGui::SetKeyOwner(k, id);
-        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, ImGuiInputFlags_Repeat, id)) g_hv.moment = (g_hv.moment + kMomentCount - 1) % kMomentCount;
-        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, ImGuiInputFlags_Repeat, id)) g_hv.moment = (g_hv.moment + 1) % kMomentCount;
-        if (ImGui::IsKeyPressed(ImGuiKey_Home, ImGuiInputFlags_None, id)) g_hv.moment = 0;
-        if (ImGui::IsKeyPressed(ImGuiKey_End, ImGuiInputFlags_None, id)) g_hv.moment = kMomentCount - 1;
-    }
-    // the band: per pixel column, the curve at the column's clock hour; the round ends cut column by column
-    const std::vector<Key> keys = HourBase(x.cur.edits, x.cur.style, x.shown, MainSlot(g_hv.subject));
-    const int cols = std::max(1, static_cast<int>(W));
-    for (int i = 0; i < cols; i++) {
-        const float x0 = p.x + W * static_cast<float>(i) / static_cast<float>(cols), x1 = p.x + W * static_cast<float>(i + 1) / static_cast<float>(cols);
-        const float dx = std::min(0.5f * (x0 + x1) - p.x, p.x + W - 0.5f * (x0 + x1));
-        const float inset = dx < r ? r - std::sqrt(std::max(0.0f, r * r - (r - dx) * (r - dx))) : 0.0f;
-        float v[4] = {};
-        if (keys.size() >= 2) EvalKeys(keys.data(), keys.data() + keys.size(), CurveTimeOf((static_cast<float>(i) + 0.5f) / static_cast<float>(cols) * 24.0f, x.rise, x.set), v);
-        dl->AddRectFilled(ImVec2(x0, p.y + inset), ImVec2(x1, p.y + H - inset), BandColour(v));
-    }
-    dl->AddRect(p, ImVec2(p.x + W, p.y + H), IM_COL32(255, 255, 255, 36), r, 0, 1.0f); // (its shape reads where the colour is the card's)
-    // the moment's range: a light handle over the band, round as the band (around midnight in two pieces)
+// A moment's clock hours (b > a; b past 24 when it runs over midnight)
+void MomentClock(const HourCtx& x, int i, float& a, float& b) {
     float lo, hi;
-    MomentRange(g_hv.moment, lo, hi);
-    float a = WrapHour(ClockOf(lo, x.rise, x.set)), b = WrapHour(ClockOf(hi, x.rise, x.set));
+    MomentRange(i, lo, hi);
+    a = WrapHour(ClockOf(lo, x.rise, x.set)), b = WrapHour(ClockOf(hi, x.rise, x.set));
     if (b <= a) b += 24.0f;
-    dl->PushClipRect(ImVec2(p.x - 4.0f * u, p.y - 4.0f * u), ImVec2(p.x + W + 4.0f * u, p.y + H + 4.0f * u), true);
-    for (const float shift : {0.0f, -24.0f}) {
-        const float xa = p.x + (a + shift) / 24.0f * W, xb = p.x + (b + shift) / 24.0f * W;
-        if (xb < p.x || xa > p.x + W) continue;
-        float x0 = std::max(xa, p.x), x1 = std::min(xb, p.x + W);
-        if (x1 - x0 < 16.0f * u) x0 = (x0 + x1) * 0.5f - 8.0f * u, x1 = x0 + 16.0f * u;
-        dl->AddRect(ImVec2(x0, p.y - 2.0f * u), ImVec2(x1, p.y + H + 2.0f * u), U32(VioletTheme::kAccentLight), r + 2.0f * u, 0, 2.0f * u);
-    }
-    dl->PopClipRect();
-    if (x.now >= 0.0f) {
-        const float nx = std::round(xOfClock(x.now));
-        dl->AddRectFilled(ImVec2(nx - 2.0f * u, p.y + 4.0f * u), ImVec2(nx + 2.0f * u, p.y + H - 4.0f * u), IM_COL32(0, 0, 0, 90), 2.0f * u); // (readable on light colours)
-        dl->AddRectFilled(ImVec2(nx - 1.0f * u, p.y + 5.0f * u), ImVec2(nx + 1.0f * u, p.y + H - 5.0f * u), IM_COL32(255, 255, 255, 230), 1.0f * u);
-    }
-    ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, id);
-    // sunrise and sunset under it, each icon and time centred on its hour
-    const ImU32 muted = U32(VioletTheme::kTextMuted);
-    const float y = p.y + H + ApexUi::kSpace1 * u;
-    for (const auto& [h, icon] : {std::pair{x.rise, IconId::Sunrise}, std::pair{x.set, IconId::Sunset}}) {
-        const std::string t = ClockText(WrapHour(h));
-        const float gw = is + 4.0f * u + SmallText(t.c_str()).x;
-        const float gx = std::clamp(xOfClock(h) - gw * 0.5f, p.x, p.x + W - gw);
-        ApexUi::DrawIcon(dl, icon, ImVec2(gx, y + (under - ApexUi::kSpace1 * u - is) * 0.5f), is, muted);
-        DrawSmall(dl, ImVec2(gx + is + 4.0f * u, y + (under - ApexUi::kSpace1 * u - fs) * 0.5f), muted, t.c_str());
-    }
-    Advance(ImVec2(p.x, p.y + H), W, under);
+}
+bool InView(float h0, float h1, float clock, float& out) { return ClockInView(h0, h1, clock, out); }
+std::string WeatherWords(int w) { return SkyLight::LowerInList(I18n::Tr(kHourWeather[w])); }
+void Report(const HourCtx& x, const char* what, float t) {
+    ApexUi::ReportChange(I18n::Trf("{} at {} \xC2\xB7 {}", I18n::Tr(what), ClockText(ClockOf(t, x.rise, x.set)), WeatherWords(g_sv.weather)).c_str());
 }
 
-// ---- The sentence: what the main part looks like at the moment, and how far from the style ----
-const char* HueName(float h) {
-    return h < 12.0f ? "red" : h < 38.0f ? "orange" : h < 50.0f ? "gold" : h < 68.0f ? "yellow" : h < 160.0f ? "green" : h < 195.0f ? "teal"
-         : h < 255.0f ? "blue" : h < 290.0f ? "violet" : h < 340.0f ? "pink" : "red";
-}
-// (a light is "white" or "neutral", never "grey": grey stays for the sky, clouds and water)
-std::string ColourWord(const float* v, bool light) {
-    const float m = HourScale(v), r = std::clamp(v[0] / m, 0.0f, 1.0f), g = std::clamp(v[1] / m, 0.0f, 1.0f), b = std::clamp(v[2] / m, 0.0f, 1.0f);
-    float h = 0.0f, s = 0.0f, val = 0.0f;
-    ImGui::ColorConvertRGBtoHSV(r, g, b, h, s, val);
-    if (s < 0.14f && light) return val > 0.82f ? I18n::Tr("white") : val > 0.06f ? I18n::Tr("neutral") : I18n::Tr("black");
-    if (s < 0.14f) return val > 0.82f ? I18n::Tr("white") : val > 0.3f ? I18n::Tr("grey") : val > 0.06f ? I18n::Trf("dark {}", I18n::Tr("grey")) : I18n::Tr("black");
-    const char* name = I18n::Tr(HueName(h * 360.0f));
-    if (val < 0.3f) return I18n::Trf("dark {}", name);
-    if (s < 0.4f) return I18n::Trf("pale {}", name);
-    if (s > 0.75f && val < 0.75f) return I18n::Trf("deep {}", name);
-    return name;
-}
-// The colour the word is painted in: its hue, bright enough to read on the card
-ImU32 WordColour(const float* v) {
-    const float m = HourScale(v);
-    float h = 0.0f, s = 0.0f, val = 0.0f, r = 0.0f, g = 0.0f, b = 0.0f;
-    ImGui::ColorConvertRGBtoHSV(std::clamp(v[0] / m, 0.0f, 1.0f), std::clamp(v[1] / m, 0.0f, 1.0f), std::clamp(v[2] / m, 0.0f, 1.0f), h, s, val);
-    ImGui::ColorConvertHSVtoRGB(h, std::min(s, 0.8f), std::max(val, 0.78f), r, g, b);
-    return ImGui::GetColorU32(ImVec4(r, g, b, 1.0f));
-}
-std::string Difference(const MomentLook& look) {
-    std::vector<std::string> d;
-    const auto add = [&](const char* word, bool little) { d.push_back(little ? I18n::Trf("a little {}", I18n::Tr(word)) : std::string(I18n::Tr(word))); };
-    if (look.warmth >= 5.0f) add("warmer", look.warmth < 25.0f);
-    else if (look.warmth <= -5.0f) add("cooler", look.warmth > -25.0f);
-    if (look.brightness >= 1.05f) add("brighter", look.brightness < 1.25f);
-    else if (look.brightness <= 0.95f) add("darker", look.brightness > 0.8f);
-    if (look.strength >= 1.1f) add("more vivid", look.strength < 1.3f);
-    else if (look.strength <= 0.9f) add("greyer", look.strength > 0.75f);
-    if (d.empty()) return I18n::Tr(", as in the style.");
-    std::string list = d.back();
-    if (d.size() >= 2) list = I18n::Trf("{} and {}", d[d.size() - 2], d.back());
-    if (d.size() == 3) list = d[0] + ", " + list;
-    return I18n::Trf(", {} than the style.", list);
-}
-// Wrapped text whose one part (between \x01 and \x02) is in its own colour; words wrap at spaces, a word wider than the
-// line (scripts without spaces) at any character
-void RichText(const std::string& text, ImU32 colour) {
-    const float W = ImGui::GetContentRegionAvail().x, lh = ImGui::GetTextLineHeight(), sp = ImGui::CalcTextSize(" ").x;
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    ImFont* font = ImGui::GetFont();
-    const float fs = ImGui::GetFontSize();
-    float cx = 0.0f, cy = 0.0f;
-    bool tinted = false;
-    size_t i = 0;
-    while (i < text.size()) {
-        if (text[i] == '\x01' || text[i] == '\x02') {
-            tinted = text[i] == '\x01';
-            i++;
-            continue;
-        }
-        if (text[i] == ' ') {
-            cx += sp;
-            i++;
-            continue;
-        }
-        size_t e = i;
-        while (e < text.size() && text[e] != ' ' && text[e] != '\x01' && text[e] != '\x02') e++;
-        const char *s = text.data() + i, *end = text.data() + e;
-        float w = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, s, end).x;
-        if (cx > 0.0f && cx + w > W) cx = 0.0f, cy += lh;
-        while (w > W - cx && end - s > 1) { // too wide for a line: as many characters as fit
-            const char* cut = font->CalcWordWrapPosition(fs, s, end, W - cx);
-            if (cut <= s) cut = s + 1;
-            dl->AddText(font, fs, ImVec2(p.x + cx, p.y + cy), tinted ? colour : U32(VioletTheme::kText), s, cut);
-            s = cut, cx = 0.0f, cy += lh;
-            w = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, s, end).x;
-        }
-        dl->AddText(font, fs, ImVec2(p.x + cx, p.y + cy), tinted ? colour : U32(VioletTheme::kText), s, end);
-        cx += w;
-        i = e;
+// The view: animated to [a, b] (clock hours, 1 to 24 of them, kept within a day of the whole day), or set at once
+void ViewTo(float a, float b, bool animate) {
+    float span = std::clamp(b - a, 1.0f, 24.0f);
+    a = std::clamp(0.5f * (a + b) - 0.5f * span, -12.0f, 36.0f - span);
+    if (span >= 24.0f) a = 0.0f, span = 24.0f;
+    if (!animate || ApexUi::ReduceMotion()) {
+        g_sv.v0 = g_sv.f0 = g_sv.to0 = a, g_sv.v1 = g_sv.f1 = g_sv.to1 = a + span, g_sv.animAt = -1.0;
+        return;
     }
-    Advance(p, W, cy + lh);
+    g_sv.f0 = g_sv.v0, g_sv.f1 = g_sv.v1, g_sv.to0 = a, g_sv.to1 = a + span, g_sv.animAt = ImGui::GetTime();
 }
-void ResultSentence(const HourCtx& x, const MomentLook& look) {
-    const Moment& m = kMoments[g_hv.moment];
-    float v[3];
-    ValueAt(x.cur.edits, x.cur.style, x.shown, MainSlot(g_hv.subject), m.c, v);
-    const bool dark = kMoments[g_hv.moment].sunY <= 0.0f;
-    const char* sentence = dark && g_hv.subject == 1 ? kSkyAfterDark : dark && g_hv.subject == 0 ? kLightAfterDark : kSentence[g_hv.subject];
-    const std::string text = I18n::Trf(sentence, I18n::Tr(m.phrase), "\x01" + ColourWord(v, g_hv.subject == 0) + "\x02") + Difference(look);
-    RichText(text, WordColour(v));
-    float lo, hi;
-    MomentRange(g_hv.moment, lo, hi);
-    ApexUi::Gap(2.0f);
-    SmallMuted(ClockText(ClockOf(lo, x.rise, x.set)) + " \xE2\x80\x93 " + ClockText(ClockOf(hi, x.rise, x.set)));
+void StepView() {
+    if (g_sv.animAt < 0.0) return;
+    const float k = std::clamp(static_cast<float>((ImGui::GetTime() - g_sv.animAt) / 0.18), 0.0f, 1.0f);
+    const float e = k >= 1.0f ? 1.0f : 1.0f - std::exp2(-10.0f * k); // expo-out
+    g_sv.v0 = g_sv.f0 + (g_sv.to0 - g_sv.f0) * e, g_sv.v1 = g_sv.f1 + (g_sv.to1 - g_sv.f1) * e;
+    if (k >= 1.0f) g_sv.animAt = -1.0;
+}
+void ZoomToMoment(const HourCtx& x, int i) {
+    float a, b;
+    MomentClock(x, i, a, b);
+    const float pad = std::max(0.25f, (2.0f - (b - a)) * 0.5f);
+    float s = a - pad, e = b + pad;
+    if (s >= 24.0f - 1e-4f) s -= 24.0f, e -= 24.0f;
+    ViewTo(s, e, true);
+    g_sv.zoomMoment = i;
+}
+bool Zoomed() { return g_sv.to1 - g_sv.to0 < 24.0f - 1e-3f || g_sv.v1 - g_sv.v0 < 24.0f - 1e-3f; }
+
+// A part or weather switch keeps the zoom and the hour: the next frame picks the point nearest it, and the old line fades
+void SwitchPart(int part) {
+    if (part == g_sv.part) return;
+    if (g_sv.picked >= 0.0f) g_sv.wantHour = g_sv.picked;
+    g_sv.picked = -1.0f, g_sv.confirmAt = -1.0, g_sv.timeAt = -1.0f;
+    g_sv.fade = g_sv.line, g_sv.fadeAt = ApexUi::ReduceMotion() ? -1.0 : ImGui::GetTime();
+    g_sv.part = part;
+}
+void SwitchWeather(int w) {
+    if (w == g_sv.weather) return;
+    if (g_sv.picked >= 0.0f) g_sv.wantHour = g_sv.picked;
+    g_sv.picked = -1.0f, g_sv.confirmAt = -1.0, g_sv.timeAt = -1.0f;
+    g_sv.fade = g_sv.line, g_sv.fadeAt = ApexUi::ReduceMotion() ? -1.0 : ImGui::GetTime();
+    g_sv.weather = w;
 }
 
-// ---- The parts of the subject: one chip each with its colour at the moment; a click picks it (the sliders and Fine-tune
-// change only it), a click on the picked one goes back to every part; above them, what the sliders change ----
-void PickPart(int part) { g_hv.part = part, g_hv.one = g_hv.fine = true; }
-bool OnePart() { return g_hv.one && g_hv.part >= 0; }
-// The curve slots the moment's sliders change: the picked part's, or every part of the subject
-std::vector<int> PickedSlots() {
-    if (!OnePart()) return SlotsOf(g_hv.subject);
-    const std::span<const HourPart> parts = PartsOf(g_hv.subject, g_hv.subject == 2 && g_hv.apart);
-    const HourPart& q = parts[std::min(static_cast<size_t>(g_hv.part), parts.size() - 1)];
-    std::vector<int> s{q.s[0]};
-    if (q.s[1] >= 0) s.push_back(q.s[1]);
-    return s;
-}
-void PartChips(const HourCtx& x) {
-    const float u = ApexUi::Unit(), h = kPillH * u, dot = 12.0f * u, pad = 10.0f * u, gap = ApexUi::kSpace2 * u;
-    const float t = kMoments[g_hv.moment].c, right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-    const std::span<const HourPart> list = PartsOf(g_hv.subject, g_hv.subject == 2 && g_hv.apart);
-    const bool one = OnePart() && static_cast<size_t>(g_hv.part) < list.size();
-    SmallMuted(one ? I18n::Trf("Changing: {}", I18n::Tr(list[static_cast<size_t>(g_hv.part)].name)) : std::string(I18n::Tr("Changing: all parts")));
-    ApexUi::Gap(ApexUi::kSpace2);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 o = ImGui::GetCursorScreenPos();
-    float cx = o.x, cy = o.y;
-    for (size_t i = 0; i < list.size(); i++) {
-        const HourPart& q = list[i];
-        const char* name = I18n::Tr(q.name);
-        const float w = pad + dot + kPillGap * u + ImGui::CalcTextSize(name).x + pad;
-        if (cx > o.x && cx + w > right) cx = o.x, cy += h + gap;
-        ImGui::SetCursorScreenPos(ImVec2(cx, cy));
+// ---- The part: one dropdown, "<Group> · <Part>" (the group muted), its list grouped with a dot on changed parts;
+// Up and Down on the closed field step through the parts ----
+void PartPicker(const HourCtx& x) {
+    const float u = ApexUi::Unit();
+    const std::span<const HourPart> parts = StudioParts();
+    const HourPart& part = *x.part;
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float w = ImGui::GetContentRegionAvail().x, h = ImGui::GetFrameHeight();
+    ImDrawList* row = ImGui::GetWindowDrawList();
+    const bool open = ApexUi::BeginDropdown("##StudioPart", "", w);
+    if (!open && ImGui::IsItemFocused()) {
+        const ImGuiID id = ImGui::GetItemID();
+        for (ImGuiKey k : {ImGuiKey_UpArrow, ImGuiKey_DownArrow}) ImGui::SetKeyOwner(k, id);
+        const int n = static_cast<int>(parts.size());
+        if (ImGui::IsKeyPressed(ImGuiKey_UpArrow, ImGuiInputFlags_Repeat, id)) SwitchPart((g_sv.part + n - 1) % n);
+        if (ImGui::IsKeyPressed(ImGuiKey_DownArrow, ImGuiInputFlags_Repeat, id)) SwitchPart((g_sv.part + 1) % n);
+    }
+    {
+        // the field's text: the group muted, then the part (cut with "…" short of the chevron)
+        const float pad = ImGui::GetStyle().FramePadding.x, room = w - pad - 21.0f * u - ApexUi::kSpace1 * u;
+        const std::string group = std::string(I18n::Tr(kHourGroups[part.group])) + " \xC2\xB7 ";
+        const float gw = ImGui::CalcTextSize(group.c_str()).x, ty = pos.y + (h - ImGui::GetFontSize()) * 0.5f;
+        row->AddText(ImVec2(pos.x + pad, ty), U32(VioletTheme::kTextMuted), group.c_str());
+        const std::string name = Fit(I18n::Tr(part.name), std::max(0.0f, room - gw), false);
+        row->AddText(ImVec2(pos.x + pad + gw, ty), U32(VioletTheme::kText), name.c_str());
+    }
+    if (!open) return;
+    int groups = 0, last = -1;
+    for (size_t i = 0; i < parts.size(); i++) {
+        const HourPart& q = parts[i];
+        if (q.group != last) ApexUi::PickerGroup(kHourGroups[q.group], groups), last = q.group;
         ImGui::PushID(static_cast<int>(i));
-        const bool on = OnePart() && g_hv.part == static_cast<int>(i);
-        if (ImGui::InvisibleButton("##Part", ImVec2(w, h), ImGuiButtonFlags_EnableNav)) {
-            if (on) g_hv.one = g_hv.fine = false, g_hv.part = -1;
-            else PickPart(static_cast<int>(i));
+        const bool picked = static_cast<int>(i) == g_sv.part;
+        if (picked && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
+        if (ImGui::Selectable(I18n::Tr(q.name), picked)) SwitchPart(static_cast<int>(i));
+        ApexUi::Tooltip(q.help);
+        if (PartChanged(x.cur.edits, x.saved, q, kAnyWeather)) {
+            const ImVec2 mx = ImGui::GetItemRectMax(), mn = ImGui::GetItemRectMin();
+            ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(mx.x - 10.0f * u, (mn.y + mx.y) * 0.5f), 3.0f * u, U32(VioletTheme::kAccentLight));
         }
         ImGui::PopID();
-        const bool hovered = ImGui::IsItemHovered(), held = ImGui::IsItemActive();
-        ApexUi::Tooltip(q.help);
-        const ImVec2 a(cx, cy), b(cx + w, cy + h);
-        dl->AddRectFilled(a, b, on ? U32(VioletTheme::kAccent, 0.22f) : U32(held ? 0x2E2E2E : hovered ? 0x262626 : VioletTheme::kSelectedBg), h * 0.5f);
-        if (on) dl->AddRect(a, b, U32(VioletTheme::kAccentLight, 0.85f), h * 0.5f, 0, 1.0f * u);
-        const ImVec2 c(cx + pad + dot * 0.5f, cy + h * 0.5f);
-        dl->AddCircleFilled(c, dot * 0.5f, ColourAt(x, q.s[0], t));
-        dl->AddCircle(c, dot * 0.5f, IM_COL32(255, 255, 255, 60), 0, 1.0f);
-        dl->AddText(ImVec2(cx + pad + dot + kPillGap * u, cy + (h - ImGui::GetFontSize()) * 0.5f), U32(on || hovered ? VioletTheme::kText : VioletTheme::kTextMuted), name);
-        ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
-        cx += w + gap;
     }
-    Advance(o, 0.0f, cy + h - o.y);
+    ImGui::EndCombo();
 }
 
-// ---- Warmth, Brightness and Color strength at the moment: of the picked part, or every part of the subject together ----
-void MomentSliders(const HourCtx& x, StyleSetting::State& st, bool& put, const std::vector<int>& slots, const MomentLook& look) {
-    const bool all = !OnePart();
-    const float t = kMoments[g_hv.moment].c;
-    const auto colours = [&](int w, std::vector<std::array<float, 3>>& y, std::vector<std::array<float, 3>>& s) {
-        y.resize(slots.size()), s.resize(slots.size());
-        for (size_t i = 0; i < slots.size(); i++) {
-            ValueAt(st.edits, x.cur.style, w, slots[i], t, y[i].data());
-            ValueAt(x.saved, x.cur.style, w, slots[i], t, s[i].data());
-        }
+// ---- The weather: Any | Clear | Cloudy | Overcast | Stormy, a dot on the weathers with edits of this part ----
+void WeatherTabs(const HourCtx& x) {
+    const float u = ApexUi::Unit(), W = ImGui::GetContentRegionAvail().x, h = ImGui::GetFrameHeight(), pad = 2.0f * u;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, ImVec2(p.x + W, p.y + h), U32(VioletTheme::kPopupBg), 9.0f * u);
+    dl->AddRect(p, ImVec2(p.x + W, p.y + h), U32(VioletTheme::kCardBorder), 9.0f * u, 0, 1.0f);
+    const float sw = (W - 2.0f * pad) / 5.0f;
+    for (int i = 0; i < 5; i++) {
+        const int w = i ? i - 1 : kAnyWeather;
+        const ImVec2 a(p.x + pad + sw * static_cast<float>(i), p.y + pad), b(a.x + sw, p.y + h - pad);
+        ImGui::SetCursorScreenPos(a);
+        ImGui::PushID(i);
+        if (ImGui::InvisibleButton("##Weather", ImVec2(sw, b.y - a.y), ImGuiButtonFlags_EnableNav)) SwitchWeather(w);
+        ImGui::PopID();
+        const bool on = w == g_sv.weather, hovered = ImGui::IsItemHovered();
+        if (on) dl->AddRectFilled(a, b, U32(VioletTheme::kSegmentOn), 7.0f * u);
+        else if (hovered) dl->AddRectFilled(a, b, U32(0xFFFFFF, 0.05f), 7.0f * u);
+        const bool changed = w < 4 && PartChanged(x.cur.edits, x.saved, *x.part, w);
+        const float dotW = changed ? 9.0f * u : 0.0f;
+        const std::string text = Fit(I18n::Tr(kWeatherTab[i]), sw - 10.0f * u - dotW, true);
+        const ImVec2 ts = SmallText(text.c_str());
+        const float tx = a.x + (sw - ts.x - dotW) * 0.5f, ty = a.y + (b.y - a.y - ts.y) * 0.5f;
+        DrawSmall(dl, ImVec2(tx, ty), U32(on ? VioletTheme::kText : hovered ? VioletTheme::kText : VioletTheme::kTextMuted), text.c_str());
+        if (changed) dl->AddCircleFilled(ImVec2(tx + ts.x + 6.0f * u, (a.y + b.y) * 0.5f), 2.5f * u, U32(VioletTheme::kAccentLight));
+        if (text != I18n::Tr(kWeatherTab[i])) ApexUi::Tooltip(kWeatherTab[i]);
+        ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
+    }
+    Advance(ImVec2(p.x, p.y + h), W, 0.0f);
+}
+
+// The brightness of a point against the style's at its hour, in percent
+float PercentOf(const DayTable& t, const HourCtx& x, const Key& k) {
+    const float s = TableAt(t.sty, ClockOf(k.t, x.rise, x.set));
+    return s > 1e-4f ? Luma(k.rgba) / s * 100.0f : 100.0f;
+}
+// A chip with a colour dot: "18:25 · 74%", its top-left at p
+ImVec2 ChipSize(const std::string& text) {
+    const float u = ApexUi::Unit();
+    const ImVec2 ts = SmallText(text.c_str());
+    return ImVec2(ts.x + 24.0f * u, ts.y + 8.0f * u);
+}
+void DrawChip(ImDrawList* dl, ImVec2 p, const std::string& text, ImU32 colour) {
+    const float u = ApexUi::Unit();
+    const ImVec2 s = ChipSize(text);
+    dl->AddRectFilled(p, ImVec2(p.x + s.x, p.y + s.y), U32(VioletTheme::kPopupBg), s.y * 0.5f);
+    dl->AddRect(p, ImVec2(p.x + s.x, p.y + s.y), U32(VioletTheme::kCardBorder), s.y * 0.5f, 0, 1.0f);
+    dl->AddCircleFilled(ImVec2(p.x + 10.0f * u, p.y + s.y * 0.5f), 3.5f * u, colour);
+    dl->AddCircle(ImVec2(p.x + 10.0f * u, p.y + s.y * 0.5f), 3.5f * u, IM_COL32(255, 255, 255, 70), 0, 1.0f);
+    DrawSmall(dl, ImVec2(p.x + 18.0f * u, p.y + 4.0f * u), U32(VioletTheme::kText), text.c_str());
+}
+
+// ---- The graph card: the moments as bands with their names on top (a click zooms to one; "Whole day" back), the part's
+// brightness through the hours (the style's dashed), its points, a colour band of the hours shown and the hours ----
+struct Graph {
+    float W = 0, GH = 0, px0 = 0, pw = 0, plotT = 0, plotB = 0;
+    ImVec2 p;
+    float yMax = 1.0f;
+    float XOf(float h) const { return px0 + (h - g_sv.v0) / (g_sv.v1 - g_sv.v0) * pw; }
+    float HourAt(float mx) const { return g_sv.v0 + std::clamp((mx - px0) / pw, 0.0f, 1.0f) * (g_sv.v1 - g_sv.v0); }
+    float YOf(float l) const { return plotB - std::clamp(l / yMax, 0.0f, 1.0f) * (plotB - plotT); }
+};
+using Row = PointRow;
+std::vector<Row> RowsOf(const DayTable& t, const HourCtx& x, float h0, float h1) { return PointRows(t.pts, x.rise, x.set, h0, h1); }
+
+void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
+    const float u = ApexUi::Unit();
+    ImGuiIO& io = ImGui::GetIO();
+    StepView();
+    const DayTable* t = &Table(x, st.edits, false);
+    // a part or weather switch: the point nearest the hour picked before
+    if (g_sv.wantHour >= 0.0f && g_sv.picked < 0.0f && !t->pts.empty()) {
+        const int n = NearPoint(t->pts, g_sv.wantHour, 24.0f);
+        if (n >= 0) g_sv.picked = t->pts[static_cast<size_t>(n)].t;
+    }
+    g_sv.wantHour = -1.0f;
+    int sel = g_sv.picked >= 0.0f ? NearPoint(t->pts, g_sv.picked, 1e-3f) : -1;
+    if (sel < 0) g_sv.picked = -1.0f;
+    const auto refresh = [&] { // (an edit above changed the points)
+        t = &Table(x, st.edits, true);
+        sel = g_sv.picked >= 0.0f ? NearPoint(t->pts, g_sv.picked, 1e-3f) : -1;
+        if (sel < 0) g_sv.picked = -1.0f;
     };
-    const auto apply = [&](int which, float v, const char* name) {
-        const bool styleView = ApexUi::SliderWasReset() && (which == 0 || look.warmth == 0.0f) && (which == 1 || look.brightness == 1.0f) &&
-                               (which == 2 || look.strength == 1.0f);
-        if (styleView) {
-            for (int w : x.edit)
-                for (int s : slots) PutBackAt(st.edits, x, w, s, t);
-        } else {
-            for (int w : x.edit) {
-                std::vector<std::array<float, 3>> y, s;
-                colours(w, y, s);
-                auto* yp = reinterpret_cast<float(*)[3]>(y.data());
-                const auto* sp = reinterpret_cast<const float(*)[3]>(s.data());
-                const MomentLook from = ReadMoment(yp, sp, static_cast<int>(y.size()));
-                MomentLook to = from;
-                if (which == 0) to.warmth = std::clamp(from.warmth + v - look.warmth, -100.0f, 100.0f);
-                else if (which == 1) to.brightness = look.brightness > 1e-4f ? from.brightness * v / look.brightness : v;
-                else to.strength = look.strength > 1e-4f ? from.strength * v / look.strength : v;
-                ApplyMoment(yp, sp, static_cast<int>(y.size()), from, to);
-                for (size_t i = 0; i < slots.size(); i++) SetAt(st.edits, x, w, slots[i], t, y[i].data());
+
+    Graph g;
+    g.W = ImGui::GetContentRegionAvail().x;
+    const bool narrow = g.W < 300.0f * u;
+    const float strip = SmallSize() + 8.0f * u;
+    g.GH = (narrow ? 120.0f : 150.0f) * u;
+    const ImVec2 top = ImGui::GetCursorScreenPos();
+    g.p = ImVec2(top.x, top.y + strip);
+    g.plotT = g.p.y + 10.0f * u, g.plotB = g.p.y + g.GH - 8.0f * u;
+    g.px0 = g.p.x + 8.0f * u, g.pw = g.W - 16.0f * u; // (inset: the points at the view's ends stay whole)
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+
+    // which band is picked: the zoomed moment, else the selected point's
+    const int bandPicked = g_sv.zoomMoment >= 0 ? g_sv.zoomMoment : sel >= 0 ? MomentAt(t->pts[static_cast<size_t>(sel)].t) : -1;
+    // the strip: each moment's name over its band (hover lights it, a click zooms to it); "Whole day" at its end when zoomed
+    {
+        const bool zoomed = Zoomed();
+        const char* whole = I18n::Tr("Whole day");
+        const float ww = LinkWidth(whole, false);
+        const float stripR = zoomed ? top.x + g.W - ww - ApexUi::kSpace2 * u : top.x + g.W;
+        for (int i = 0; i < kMomentCount; i++) {
+            float a, b;
+            MomentClock(x, i, a, b);
+            for (const float shift : {-24.0f, 0.0f, 24.0f}) {
+                const float xa = std::max(g.px0, g.XOf(a + shift)), xb = std::min(g.px0 + g.pw, g.XOf(b + shift));
+                if (xb - xa < 2.0f) continue;
+                // the band in the plot: the picked one tinted, the others alternating
+                const float alpha = i == bandPicked ? 0.16f : i % 2 ? 0.05f : 0.0f;
+                if (alpha > 0.0f) dl->AddRectFilled(ImVec2(xa, g.p.y), ImVec2(xb, g.p.y + g.GH), U32(VioletTheme::kAccent, alpha));
+                const char* name = I18n::Tr(kMoments[i].name);
+                const ImVec2 ts = SmallText(name);
+                const float cx = std::clamp(0.5f * (xa + xb), xa + ts.x * 0.5f, xb - ts.x * 0.5f);
+                if (ts.x + 4.0f * u > xb - xa || cx + ts.x * 0.5f > stripR) continue;
+                ImGui::SetCursorScreenPos(ImVec2(cx - ts.x * 0.5f - 2.0f * u, top.y));
+                ImGui::PushID(i * 4 + static_cast<int>(shift / 24.0f) + 1);
+                if (ImGui::InvisibleButton("##Band", ImVec2(ts.x + 4.0f * u, strip), ImGuiButtonFlags_EnableNav)) ZoomToMoment(x, i);
+                ImGui::PopID();
+                const bool hovered = ImGui::IsItemHovered();
+                if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                ApexUi::Tooltip("Zoom to this part of the day");
+                DrawSmall(dl, ImVec2(cx - ts.x * 0.5f, top.y + (strip - ts.y) * 0.5f - 1.0f * u),
+                          U32(i == bandPicked || hovered ? VioletTheme::kText : VioletTheme::kTextMuted), name);
+                ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
             }
         }
-        put = true;
-        Report(name, t, x);
-    };
-    {
-        float v = look.warmth;
-        char text[16];
-        std::snprintf(text, sizeof text, v > 0.5f ? "+%.0f" : "%.0f", v);
-        ApexUi::SliderOptions o;
-        o.valueText = text;
-        o.defaultValue = 0.0f;
-        WarmthLook(o);
-        ApexUi::SetNextRowInfo(all ? "Cool \xE2\x86\x90 \xE2\x86\x92 Warm, every part together" : "Cool \xE2\x86\x90 \xE2\x86\x92 Warm, this part only");
-        if (ApexUi::Slider("Warmth", &v, -100.0f, 100.0f, o)) apply(0, v, "Warmth");
-    }
-    const auto percent = [&](int which, const char* name, const char* info, const char* oneInfo, float value, float max, const char* left, const char* right) {
-        float v = value;
-        char text[16];
-        std::snprintf(text, sizeof text, "%.0f%%", v * 100.0f);
-        ApexUi::SliderOptions o;
-        o.valueText = text;
-        o.defaultValue = 1.0f;
-        o.leftLabel = left;
-        o.rightLabel = right;
-        ApexUi::SetNextRowInfo(all ? info : oneInfo);
-        if (ApexUi::Slider(name, &v, 0.0f, max, o)) apply(which, v, name);
-    };
-    percent(1, "Brightness", "Every part brighter or darker together", "This part brighter or darker", look.brightness, 3.0f, nullptr, nullptr);
-    percent(2, "Color strength", "Grey \xE2\x86\x90 \xE2\x86\x92 Vivid, every part together", "Grey \xE2\x86\x90 \xE2\x86\x92 Vivid, this part only", look.strength, 2.0f, "Grey", "Vivid");
-}
-
-// ---- Fine-tune by the hour: one part's points around the moment ----
-// The clock hours shown: the moment's range with at least half an hour each side, whole hours at the ends (h1 > h0)
-void FineView(const HourCtx& x, float& h0, float& h1) {
-    float lo, hi;
-    MomentRange(g_hv.moment, lo, hi);
-    const float a = WrapHour(ClockOf(lo, x.rise, x.set));
-    float b = WrapHour(ClockOf(hi, x.rise, x.set));
-    if (b <= a) b += 24.0f;
-    const float pad = std::max(0.5f, (3.0f - (b - a)) * 0.5f);
-    h0 = std::floor(a - pad), h1 = std::ceil(b + pad);
-}
-// A clock hour inside [h0, h1] (it or a day away); false: outside
-bool InView(float h0, float h1, float clock, float& out) {
-    for (const float k : {clock, clock - 24.0f, clock + 24.0f})
-        if (k >= h0 - 1e-4f && k <= h1 + 1e-4f) return out = k, true;
-    return false;
-}
-// A point scaled in every weather the edit goes to (its brightness), or set to a grey when it is black
-void ScaleHour(Edits& e, const HourCtx& x, const std::vector<int>& slots, float t, float f, float grey) {
-    for (int w : x.edit)
-        for (int s : slots) {
-            std::vector<Key> pts;
-            bool wrap = false;
-            if (!PointsOf(e, x.cur.style, w, s, pts, wrap)) continue;
-            const int i = NearPoint(pts, t, 1e-3f);
-            if (i < 0) continue;
-            float* v = pts[static_cast<size_t>(i)].rgba;
-            const bool black = Luma(v) < 1e-5f;
-            for (int c = 0; c < 3; c++) v[c] = std::clamp(black ? grey : v[c] * f, 0.0f, 16.0f);
-            StorePoints(e, x, w, s, std::move(pts), wrap);
+        if (zoomed) {
+            ImGui::SetCursorScreenPos(ImVec2(top.x + g.W - ww, top.y + (strip - ImGui::GetTextLineHeight()) * 0.5f - 1.0f * u));
+            ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
+            if (Link("##Whole", whole, IconId::None, true)) ViewTo(0.0f, 24.0f, true), g_sv.zoomMoment = -1;
+            ImGui::PopFont();
         }
-}
-// A part's colour at t in every weather; a cloud part's second layer follows by the same factor
-void SetPartAt(Edits& e, const HourCtx& x, const HourPart& part, float t, const float rgb[3], bool reset) {
-    for (int w : x.edit) {
-        float old[3];
-        ValueAt(e, x.cur.style, w, part.s[0], t, old);
-        if (reset) PutBackAt(e, x, w, part.s[0], t);
-        else SetAt(e, x, w, part.s[0], t, rgb);
-        if (part.s[1] < 0) continue;
-        if (reset) {
-            PutBackAt(e, x, w, part.s[1], t);
-            continue;
+    }
+
+    // the columns of the line (two pixels apart) read off the table, and the scale: the brightest in view, frozen while
+    // a point's brightness is dragged
+    const float span = g_sv.v1 - g_sv.v0;
+    const int cols = std::max(16, static_cast<int>(g.pw / 2.0f));
+    static std::vector<float> cur, sty;
+    cur.resize(static_cast<size_t>(cols + 1)), sty.resize(static_cast<size_t>(cols + 1));
+    std::vector<Row> rows = RowsOf(*t, x, g_sv.v0, g_sv.v1);
+    const auto sample = [&] {
+        float top = 1e-3f;
+        for (int i = 0; i <= cols; i++) {
+            const float h = g_sv.v0 + span * static_cast<float>(i) / static_cast<float>(cols);
+            cur[static_cast<size_t>(i)] = TableAt(t->cur, h), sty[static_cast<size_t>(i)] = TableAt(t->sty, h);
+            top = std::max({top, cur[static_cast<size_t>(i)], sty[static_cast<size_t>(i)]});
         }
-        float v[3];
-        ValueAt(e, x.cur.style, w, part.s[1], t, v);
-        for (int c = 0; c < 3; c++) v[c] = old[c] > 1e-4f ? v[c] * rgb[c] / old[c] : rgb[c];
-        SetAt(e, x, w, part.s[1], t, v);
-    }
-}
-// A field of the picked point (its hour or its brightness): what is typed applies on Enter or on leaving the field, to
-// the point it was typed for (a click on another point leaves this one first); shown: its text while not typed in
-template <class Apply> void PointField(const char* id, char (&buf)[8], float& at, const std::string& shown, float width, Apply apply) {
-    if (ImGui::GetActiveID() != ImGui::GetID(id) && at < 0.0f) std::snprintf(buf, sizeof buf, "%s", shown.c_str());
-    ImGui::SetNextItemWidth(width);
-    const bool enter = ImGui::InputText(id, buf, sizeof buf, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
-    if (ImGui::IsItemActivated()) at = g_hv.picked;
-    if ((enter || ImGui::IsItemDeactivatedAfterEdit()) && at >= 0.0f) apply(std::exchange(at, -1.0f), static_cast<const char*>(buf));
-    if (ImGui::IsItemDeactivated()) at = -1.0f;
-}
-// The Exact field of a point's colour: R, G, B the game's values, up to twice the curve's brightest (at least 2)
-float ExactScale(const std::vector<Key>& pts, const float* style) {
-    float m = std::max({1.0f, style[0], style[1], style[2]});
-    for (const Key& k : pts) m = std::max(m, HourScale(k.rgba));
-    return std::min(16.0f, std::max(2.0f, 2.0f * m));
-}
-// A text link in the light accent (an icon before it); true on a click
-// The subject, part and moment a picked point belongs to
-int PickKey() { return (g_hv.subject * 16 + g_hv.part) * 8 + g_hv.moment; }
-
-void FineTune(const HourCtx& x, StyleSetting::State& st, bool& put, bool narrow) {
-    const float u = ApexUi::Unit();
-    const std::span<const HourPart> parts = PartsOf(g_hv.subject, g_hv.subject == 2 && g_hv.apart);
-    g_hv.part = std::clamp(g_hv.part < 0 ? kMainPart[g_hv.subject] : g_hv.part, 0, static_cast<int>(parts.size()) - 1);
-    const HourPart& part = parts[static_cast<size_t>(g_hv.part)];
-    const int s0 = part.s[0];
-    std::vector<int> slots{s0};
-    if (part.s[1] >= 0) slots.push_back(part.s[1]);
-    std::vector<Key> pts, sp;
-    bool wrap = false, sw = false;
-    if (!PointsOf(x.cur.edits, x.cur.style, x.shown, s0, pts, wrap)) return;
-    const bool styled = PointsOf(x.saved, x.cur.style, x.shown, s0, sp, sw);
-    const std::vector<Key> keys = HourBase(x.cur.edits, x.cur.style, x.shown, s0), skeys = HourBase(x.saved, x.cur.style, x.shown, s0);
-    const auto eval = [](const std::vector<Key>& k, float c, float* out) {
-        float v[4] = {};
-        if (k.size() >= 2) EvalKeys(k.data(), k.data() + k.size(), c, v);
-        std::copy(v, v + 3, out);
+        for (const Row& r : rows) top = std::max(top, Luma(t->pts[r.i].rgba));
+        g.yMax = g_sv.drag == 1 && g_sv.moveY ? g_sv.pressMax : top * 1.15f;
     };
-    float h0, h1;
-    FineView(x, h0, h1);
-    float lo, hi;
-    MomentRange(g_hv.moment, lo, hi);
-    // the points in view (clock order); a new subject, part or moment picks the one nearest the moment's start
-    struct Row { size_t i; float clock; };
-    std::vector<Row> rows;
-    for (size_t i = 0; i < pts.size(); i++)
-        if (float c; InView(h0, h1, ClockOf(pts[i].t, x.rise, x.set), c)) rows.push_back({i, c});
-    std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.clock < b.clock; });
-    const int key = PickKey();
-    if (g_hv.pickedFor != key) {
-        g_hv.pickedFor = key, g_hv.picked = -1.0f;
-        float best = FLT_MAX;
-        for (const Row& r : rows)
-            if (const float d = HourGap(pts[r.i].t, kMoments[g_hv.moment].c); d < best) best = d, g_hv.picked = pts[r.i].t;
-    }
-    int sel = g_hv.picked >= 0.0f ? NearPoint(pts, g_hv.picked, 1e-3f) : -1;
-    if (sel < 0) g_hv.picked = -1.0f;
-    const auto changedPoint = [&](const Key& k) {
-        const int j = styled ? NearPoint(sp, k.t, 1e-3f) : -1;
-        return j < 0 || std::memcmp(sp[static_cast<size_t>(j)].rgba, k.rgba, 3 * sizeof(float)) != 0;
-    };
-    const auto percentOf = [&](const Key& k) {
-        float s[3];
-        eval(skeys, k.t, s);
-        const float ls = Luma(s);
-        return ls > 1e-4f ? Luma(k.rgba) / ls * 100.0f : 100.0f;
-    };
+    sample();
 
-    // clouds: which parts the list holds (a view, not a setting), then the part's name and the way back to the whole subject
-    if (g_hv.subject == 2) {
-        ApexUi::SetChangeReporting(false);
-        if (ApexUi::SwitchRow("Low and high clouds apart", &g_hv.apart, "Each cloud layer on its own")) g_hv.part = std::min(g_hv.part, 3);
-        ApexUi::SetChangeReporting(true);
-        ApexUi::Gap(ApexUi::kSpace3);
-    }
-    {
-        const char* back = "Done"; // (back to every part)
-        const float bw = ImGui::CalcTextSize(I18n::Tr(back)).x, right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-        const ImVec2 p = ImGui::GetCursorScreenPos();
-        ImGui::PushFont(VioletTheme::BoldFont(), VioletTheme::BaseFontSize());
-        ImGui::PushTextWrapPos(right - bw - ApexUi::kSpace3 * u);
-        ImGui::TextWrapped("%s", I18n::Tr(part.name));
-        ImGui::PopTextWrapPos();
-        ImGui::PopFont();
-        const ImVec2 after = ImGui::GetCursorScreenPos();
-        ImGui::SetCursorScreenPos(ImVec2(right - bw, p.y));
-        if (Link("##Done", I18n::Tr(back))) g_hv.one = g_hv.fine = false, g_hv.part = -1;
-        ImGui::SetCursorScreenPos(after);
-        ImGui::Dummy(ImVec2(0.0f, 0.0f));
-    }
-    ApexUi::Gap(ApexUi::kSpace3);
-
-    // the graph: the moment's range shaded, the style's curve dashed, the part's brightness and its points
-    const float W = ImGui::GetContentRegionAvail().x, GH = (narrow ? 100.0f : 116.0f) * u, padT = 22.0f * u, padB = 6.0f * u;
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const float plotT = p.y + padT, plotB = p.y + GH - padB, plotH = plotB - plotT;
-    const float px0 = p.x + 8.0f * u, pw = W - 16.0f * u; // (inset: the points at the view's ends stay whole)
-    const auto xOf = [&](float h) { return px0 + (h - h0) / (h1 - h0) * pw; };
-    const auto hourAt = [&](float mx) { return h0 + std::clamp((mx - px0) / pw, 0.0f, 1.0f) * (h1 - h0); };
-    const int cols = std::max(2, static_cast<int>(W / 2.0f));
-    std::vector<float> cur(static_cast<size_t>(cols + 1)), sty(static_cast<size_t>(cols + 1));
-    float top = 1e-3f;
-    for (int i = 0; i <= cols; i++) {
-        const float c = CurveTimeOf(WrapHour(h0 + (h1 - h0) * static_cast<float>(i) / static_cast<float>(cols)), x.rise, x.set);
-        float v[3];
-        eval(keys, c, v);
-        cur[static_cast<size_t>(i)] = Luma(v);
-        eval(skeys, c, v);
-        sty[static_cast<size_t>(i)] = Luma(v);
-        top = std::max({top, cur[static_cast<size_t>(i)], sty[static_cast<size_t>(i)]});
-    }
-    for (const Row& r : rows) top = std::max(top, Luma(pts[r.i].rgba));
-    top *= 1.15f;
-    const float yMax = g_hv.drag && g_hv.axis == 2 ? g_hv.pressMax : top; // (frozen while a point's brightness is dragged)
-    const auto yOf = [&](float l) { return plotB - std::clamp(l / yMax, 0.0f, 1.0f) * plotH; };
-    ImGui::InvisibleButton("##Graph", ImVec2(W, GH), ImGuiButtonFlags_EnableNav);
+    ImGui::SetCursorScreenPos(g.p);
+    const bool pressed = ImGui::InvisibleButton("##Graph", ImVec2(g.W, g.GH), ImGuiButtonFlags_EnableNav);
     const ImGuiID gid = ImGui::GetItemID();
-    const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
-    const bool navKeys = ImGui::IsItemFocused() && ImGui::GetCurrentContext()->NavCursorVisible;
-    if (navKeys && !active) ImGui::SetTooltip("%s", I18n::Tr("Left, Right: pick \xC2\xB7 Shift: move \xC2\xB7 Up, Down: brightness\nDelete: remove \xC2\xB7 Insert: add \xC2\xB7 F2: type the hour"));
-    ImGuiIO& io = ImGui::GetIO();
-    const auto pointPos = [&](const Row& r) { return ImVec2(xOf(r.clock), yOf(Luma(pts[r.i].rgba))); };
-    const auto remove = [&](float t) {
-        if (pts.size() > 2 && RemoveHour(st.edits, x, slots, t, true)) {
-            put = true;
-            g_hv.picked = -1.0f;
-            ApexUi::ReportChange(I18n::Trf("Hour removed \xC2\xB7 {}", I18n::Tr(kHourWeather[g_hv.weather])).c_str());
-        }
-    };
-    const auto addAt = [&](float t) {
-        if (const int n = NearPoint(pts, t); n >= 0) t = NewPointTime(pts, static_cast<size_t>(n), wrap);
-        if (t >= 0.0f && KeepHour(st.edits, x, slots, t)) {
-            put = true;
-            g_hv.picked = t;
-            ApexUi::ReportChange(I18n::Trf("Hour added at {} \xC2\xB7 {}", ClockText(ClockOf(t, x.rise, x.set)), I18n::Tr(kHourWeather[g_hv.weather])).c_str());
-        }
-    };
-    const auto scale = [&](float f) {
-        if (sel < 0) return;
-        ScaleHour(st.edits, x, slots, g_hv.picked, f, 0.0f);
-        put = true;
-        Report(part.name, g_hv.picked, x);
-    };
-    if (ImGui::IsItemActivated() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        float best = 10.0f * u;
+    ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY); // (the wheel zooms the graph, not the page)
+    const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive(), focused = ImGui::IsItemFocused();
+    const bool navKeys = focused && ImGui::GetCurrentContext()->NavCursorVisible;
+    const ImVec2 mouse = io.MousePos;
+    const auto pointPos = [&](const Row& r) { return ImVec2(g.XOf(r.clock), g.YOf(Luma(t->pts[r.i].rgba))); };
+    const auto pointUnder = [&] {
         int hit = -1;
+        float best = 10.0f * u;
         for (const Row& r : rows) {
             const ImVec2 q = pointPos(r);
-            if (const float d = std::hypot(q.x - io.MousePos.x, q.y - io.MousePos.y); d < best) best = d, hit = static_cast<int>(r.i);
+            if (const float d = std::hypot(q.x - mouse.x, q.y - mouse.y); d < best) best = d, hit = static_cast<int>(r.i);
         }
-        g_hv.drag = hit >= 0, g_hv.axis = 0, g_hv.press = io.MousePos;
-        if (hit >= 0) {
-            g_hv.picked = pts[static_cast<size_t>(hit)].t, sel = hit;
-            g_hv.pressLum = Luma(pts[static_cast<size_t>(hit)].rgba), g_hv.pressMax = top;
-        } else if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-            addAt(CurveTimeOf(WrapHour(std::round(hourAt(io.MousePos.x) * 6.0f) / 6.0f), x.rise, x.set));
+        return hit;
+    };
+    const auto reread = [&] {
+        refresh();
+        rows = RowsOf(*t, x, g_sv.v0, g_sv.v1);
+        sample();
+    };
+    const auto select = [&](float c) {
+        g_sv.picked = c, g_sv.timeAt = -1.0f;
+        sel = NearPoint(t->pts, c, 1e-3f);
+    };
+    const char* weatherName = I18n::Tr(kHourWeather[g_sv.weather]);
+    // a point at a clock hour, keeping the curve's look (no jump); too near another one: in the larger gap beside it
+    const auto addAt = [&](float clock) {
+        float c = CurveTimeOf(WrapHour(clock), x.rise, x.set);
+        if (const int n = NearPoint(t->pts, c); n >= 0) c = NewPointTime(t->pts, static_cast<size_t>(n), t->wrap);
+        if (c < 0.0f || !KeepHour(st.edits, x, x.Slots(), c)) return;
+        put = true;
+        reread();
+        select(c);
+        ApexUi::ReportChange(I18n::Trf("Hour added at {} \xC2\xB7 {}", ClockText(ClockOf(c, x.rise, x.set)), weatherName).c_str());
+    };
+    const auto moveBy = [&](float hours) {
+        if (sel < 0) return;
+        const float c = MoveHour(st.edits, x, x.Slots(), g_sv.picked, WrapHour(ClockOf(g_sv.picked, x.rise, x.set) + hours));
+        put = true;
+        reread();
+        select(c);
+        ApexUi::ReportChange(I18n::Trf("Hour moved \xC2\xB7 {}", weatherName).c_str(), "SkyHourMove");
+    };
+    // brightness against the style's at the point's hour, in percent steps
+    const auto brightBy = [&](float step) {
+        if (sel < 0) return;
+        const Key& k = t->pts[static_cast<size_t>(sel)];
+        const float now = PercentOf(*t, x, k), want = std::clamp(now + step, 0.0f, 1600.0f), styleLum = TableAt(t->sty, ClockOf(k.t, x.rise, x.set));
+        ScaleHour(st.edits, x, x.Slots(), g_sv.picked, now > 1e-3f ? want / now : 1.0f, want / 100.0f * styleLum);
+        put = true;
+        reread();
+        Report(x, x.part->name, g_sv.picked);
+    };
+    const auto removeSel = [&] {
+        if (sel < 0 || t->pts.size() <= 2) return;
+        const float next = NeighbourOf(t->pts, x.rise, x.set, g_sv.picked); // (picked next)
+        if (!RemoveHour(st.edits, x, x.Slots(), g_sv.picked)) return;
+        put = true;
+        reread();
+        if (next >= 0.0f) select(next);
+        else g_sv.picked = -1.0f, sel = -1;
+        ApexUi::ReportChange(I18n::Trf("Hour removed \xC2\xB7 {}", weatherName).c_str());
+    };
+
+    // the mouse: a point drags (time across, brightness up and down), a double-click on it opens its colour; elsewhere a
+    // double-click adds a point, a drag pans a zoomed view, a click lets the point go; the wheel zooms around the cursor
+    const int over = (hovered || active) && g_sv.drag == 0 ? pointUnder() : -1;
+    g_sv.graphHover = over >= 0 ? t->pts[static_cast<size_t>(over)].t : -1.0f; // (its row lights)
+    if (ImGui::IsItemActivated() && io.MouseClicked[ImGuiMouseButton_Left]) {
+        const bool twice = io.MouseClickedCount[ImGuiMouseButton_Left] >= 2;
+        if (over >= 0) {
+            select(t->pts[static_cast<size_t>(over)].t);
+            if (twice) g_sv.openColour = true;
+            else {
+                g_sv.drag = 1, g_sv.moveX = g_sv.moveY = false, g_sv.press = mouse;
+                g_sv.pressLum = Luma(t->pts[static_cast<size_t>(over)].rgba), g_sv.pressMax = g.yMax;
+                g_sv.pressDepth = g_history.Depth(), g_sv.pressState = st;
+            }
+        } else if (twice) addAt(std::round(g.HourAt(mouse.x) / kSnap) * kSnap);
+        else {
+            g_sv.picked = -1.0f, sel = -1;
+            if (Zoomed()) g_sv.drag = 2, g_sv.press = mouse, g_sv.pressV0 = g_sv.v0;
+        }
+    }
+    if (active && g_sv.drag == 1 && sel >= 0) {
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) { // the drag put back, as if it never happened (no undo step)
+            st = g_sv.pressState;
+            PutBackDrag(g_sv.pressState, g_sv.pressDepth);
+            put = false;
+            g_sv.drag = 0;
+            ImGui::ClearActiveID();
+            reread();
         } else {
-            // on the line: its nearest point; elsewhere none
-            const int col = std::clamp(static_cast<int>(std::lround((io.MousePos.x - px0) / pw * static_cast<float>(cols))), 0, cols);
-            float nearest = FLT_MAX;
-            g_hv.picked = -1.0f, sel = -1;
-            if (std::fabs(yOf(cur[static_cast<size_t>(col)]) - io.MousePos.y) <= 6.0f * u)
-                for (const Row& r : rows)
-                    if (const float d = std::fabs(xOf(r.clock) - io.MousePos.x); d < nearest) nearest = d, g_hv.picked = pts[r.i].t, sel = static_cast<int>(r.i);
-        }
-    }
-    if (active && g_hv.drag && sel >= 0) {
-        const float dx = io.MousePos.x - g_hv.press.x, dy = io.MousePos.y - g_hv.press.y;
-        if (!g_hv.axis && std::hypot(dx, dy) > 4.0f * u) g_hv.axis = std::fabs(dx) > std::fabs(dy) ? 1 : 2;
-        if (g_hv.axis == 1) { // its hour: 10-minute steps (Ctrl: every minute; Alt is the menu's peek key)
-            float h = hourAt(io.MousePos.x);
-            h = io.KeyCtrl ? std::round(h * 60.0f) / 60.0f : std::round(h * 6.0f) / 6.0f;
-            if (HourGap(ClockOf(g_hv.picked, x.rise, x.set), h) > 1e-4f) {
-                g_hv.picked = MoveHour(st.edits, x, slots, g_hv.picked, WrapHour(h));
-                put = true;
-                ApexUi::ReportChange(I18n::Trf("Hour moved \xC2\xB7 {}", I18n::Tr(kHourWeather[g_hv.weather])).c_str(), "SkyHourMove");
+            const float dx = mouse.x - g_sv.press.x, dy = mouse.y - g_sv.press.y;
+            g_sv.moveX = g_sv.moveX || std::fabs(dx) > 4.0f * u, g_sv.moveY = g_sv.moveY || std::fabs(dy) > 4.0f * u;
+            if (g_sv.moveX) {
+                const float step = io.KeyShift ? 1.0f / 60.0f : kSnap;
+                const float h = std::round(g.HourAt(mouse.x) / step) * step;
+                if (HourGap(ClockOf(g_sv.picked, x.rise, x.set), h) > 1e-4f) {
+                    const float c = MoveHour(st.edits, x, x.Slots(), g_sv.picked, WrapHour(h));
+                    put = true;
+                    reread();
+                    select(c);
+                    ApexUi::ReportChange(I18n::Trf("Hour moved \xC2\xB7 {}", weatherName).c_str(), "SkyHourMove");
+                }
             }
-        } else if (g_hv.axis == 2) { // its brightness, against the scale it had when pressed
-            const float want = std::max(0.0f, g_hv.pressLum - dy / plotH * g_hv.pressMax), now = Luma(pts[static_cast<size_t>(sel)].rgba);
-            if (std::fabs(want - now) > 1e-5f) {
-                ScaleHour(st.edits, x, slots, g_hv.picked, now > 1e-5f ? want / now : 1.0f, want);
-                put = true;
-                ApexUi::ReportChange(I18n::Trf("{} at {} \xC2\xB7 {}", I18n::Tr(part.name), ClockText(ClockOf(g_hv.picked, x.rise, x.set)), I18n::Tr(kHourWeather[g_hv.weather])).c_str(), "SkyHourBright");
+            if (g_sv.moveY && sel >= 0) {
+                const float want = std::max(0.0f, g_sv.pressLum - dy / (g.plotB - g.plotT) * g_sv.pressMax), now = Luma(t->pts[static_cast<size_t>(sel)].rgba);
+                if (std::fabs(want - now) > 1e-5f) {
+                    ScaleHour(st.edits, x, x.Slots(), g_sv.picked, now > 1e-5f ? want / now : 1.0f, want);
+                    put = true;
+                    reread();
+                    ApexUi::ReportChange(I18n::Trf("{} at {} \xC2\xB7 {}", I18n::Tr(x.part->name), ClockText(ClockOf(g_sv.picked, x.rise, x.set)), WeatherWords(g_sv.weather)).c_str(),
+                                         "SkyHourBright");
+                }
             }
         }
     }
-    if (ImGui::IsItemDeactivated()) g_hv.drag = false, g_hv.axis = 0;
-    // keys: Left and Right pick the next point, Shift moves it 10 minutes (F2 types its hour), Up and Down its brightness,
-    // Delete, Insert; with no point picked Up, Down and Delete stay the menu's
-    if (ImGui::IsItemFocused()) {
+    if (active && g_sv.drag == 2) {
+        const float a = g_sv.pressV0 - (mouse.x - g_sv.press.x) / g.pw * span;
+        ViewTo(a, a + span, false);
+        g_sv.zoomMoment = -1;
+        rows = RowsOf(*t, x, g_sv.v0, g_sv.v1);
+        sample();
+    }
+    if (!active) g_sv.drag = 0, g_sv.moveX = g_sv.moveY = false;
+    if (hovered && io.MouseWheel != 0.0f && g_sv.drag == 0) {
+        const float want = std::clamp((g_sv.animAt >= 0.0 ? g_sv.to1 - g_sv.to0 : span) * std::pow(0.8f, io.MouseWheel), 1.0f, 24.0f);
+        const float at = g.HourAt(mouse.x), frac = std::clamp((mouse.x - g.px0) / g.pw, 0.0f, 1.0f);
+        ViewTo(at - frac * want, at - frac * want + want, true);
+        g_sv.zoomMoment = -1;
+    }
+    // the keys: Left and Right pick the next point (the view follows), Shift moves it 5 minutes (Ctrl one), Up and Down its
+    // brightness (Shift 10), Delete, Insert, Enter its colour; Esc lets it go (SkyLight::HoursBack)
+    if (focused && g_sv.drag == 0) {
         for (ImGuiKey k : {ImGuiKey_Insert, ImGuiKey_KeypadAdd}) ImGui::SetKeyOwner(k, gid);
-        if (!rows.empty())
+        if (!t->pts.empty())
             for (ImGuiKey k : {ImGuiKey_LeftArrow, ImGuiKey_RightArrow}) ImGui::SetKeyOwner(k, gid);
         if (sel >= 0)
-            for (ImGuiKey k : {ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_Delete, ImGuiKey_F2}) ImGui::SetKeyOwner(k, gid);
+            for (ImGuiKey k : {ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_Delete}) ImGui::SetKeyOwner(k, gid);
         const bool left = ImGui::IsKeyPressed(ImGuiKey_LeftArrow, ImGuiInputFlags_Repeat, gid), right = ImGui::IsKeyPressed(ImGuiKey_RightArrow, ImGuiInputFlags_Repeat, gid);
-        if ((left || right) && io.KeyShift && sel >= 0) {
-            const float step = (left ? -1.0f : 1.0f) / 6.0f;
-            g_hv.picked = MoveHour(st.edits, x, slots, g_hv.picked, WrapHour(ClockOf(g_hv.picked, x.rise, x.set) + step));
-            put = true;
-            ApexUi::ReportChange(I18n::Trf("Hour moved \xC2\xB7 {}", I18n::Tr(kHourWeather[g_hv.weather])).c_str(), "SkyHourMove");
-        } else if ((left || right) && !rows.empty()) {
-            int k = -1;
-            for (int i = 0; i < static_cast<int>(rows.size()); i++)
-                if (static_cast<int>(rows[static_cast<size_t>(i)].i) == sel) k = i;
-            k = k < 0 ? (right ? 0 : static_cast<int>(rows.size()) - 1) : std::clamp(k + (right ? 1 : -1), 0, static_cast<int>(rows.size()) - 1);
-            g_hv.picked = pts[rows[static_cast<size_t>(k)].i].t;
+        if ((left || right) && sel >= 0 && (io.KeyShift || io.KeyCtrl)) moveBy((right ? 1.0f : -1.0f) * (io.KeyCtrl ? 1.0f / 60.0f : kSnap));
+        else if ((left || right) && !t->pts.empty()) {
+            const std::vector<Row> all = RowsOf(*t, x, g_sv.v0, g_sv.v0 + 24.0f - 1e-3f);
+            if (!all.empty()) {
+                int k = -1;
+                for (int i = 0; i < static_cast<int>(all.size()); i++)
+                    if (static_cast<int>(all[static_cast<size_t>(i)].i) == sel) k = i;
+                const int n = static_cast<int>(all.size());
+                k = k < 0 ? (right ? 0 : n - 1) : (k + (right ? 1 : -1) + n) % n;
+                const Row& r = all[static_cast<size_t>(k)];
+                select(t->pts[r.i].t);
+                g_sv.scrollList = true;
+                if (r.clock < g_sv.v0 || r.clock > g_sv.v1) ViewTo(r.clock - 0.5f * span, r.clock + 0.5f * span, true), g_sv.zoomMoment = -1;
+            }
         }
-        if (sel >= 0 && ImGui::IsKeyPressed(ImGuiKey_UpArrow, ImGuiInputFlags_Repeat, gid)) scale(1.05f);
-        if (sel >= 0 && ImGui::IsKeyPressed(ImGuiKey_DownArrow, ImGuiInputFlags_Repeat, gid)) scale(1.0f / 1.05f);
-        if (ImGui::IsKeyPressed(ImGuiKey_Delete, ImGuiInputFlags_None, gid) && sel >= 0) remove(g_hv.picked);
-        if (ImGui::IsKeyPressed(ImGuiKey_Insert, ImGuiInputFlags_None, gid) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd, ImGuiInputFlags_None, gid))
-            addAt(sel >= 0 ? NewPointTime(pts, static_cast<size_t>(sel), wrap) : 0.5f * (lo + hi));
-        if (ImGui::IsKeyPressed(ImGuiKey_F2, ImGuiInputFlags_None, gid) && sel >= 0) g_hv.focusTime = true;
+        const float big = io.KeyShift ? 10.0f : 1.0f;
+        if (sel >= 0 && ImGui::IsKeyPressed(ImGuiKey_UpArrow, ImGuiInputFlags_Repeat, gid)) brightBy(big);
+        if (sel >= 0 && ImGui::IsKeyPressed(ImGuiKey_DownArrow, ImGuiInputFlags_Repeat, gid)) brightBy(-big);
+        if (sel >= 0 && ImGui::IsKeyPressed(ImGuiKey_Delete, ImGuiInputFlags_None, gid)) removeSel();
+        if (ImGui::IsKeyPressed(ImGuiKey_Insert, ImGuiInputFlags_None, gid) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd, ImGuiInputFlags_None, gid)) {
+            std::vector<float> clocks;
+            for (const Row& r : rows) clocks.push_back(r.clock);
+            addAt(LargestGap(clocks, g_sv.v0, g_sv.v1));
+        }
+        if (pressed && !io.MouseReleased[ImGuiMouseButton_Left] && sel >= 0) g_sv.openColour = true; // (Enter or Space)
     }
-    // (an edit above changed the points: read them again for the drawing and the list)
-    if (put) {
-        PointsOf(st.edits, x.cur.style, x.shown, s0, pts, wrap);
-        rows.clear();
-        for (size_t i = 0; i < pts.size(); i++)
-            if (float c; InView(h0, h1, ClockOf(pts[i].t, x.rise, x.set), c)) rows.push_back({i, c});
-        std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.clock < b.clock; });
-        sel = g_hv.picked >= 0.0f ? NearPoint(pts, g_hv.picked, 1e-3f) : -1;
-        const std::vector<Key> k2 = CurveKeys({0, 0, pts, wrap});
-        for (int i = 0; i <= cols; i++) {
-            float v[3];
-            eval(k2, CurveTimeOf(WrapHour(h0 + (h1 - h0) * static_cast<float>(i) / static_cast<float>(cols)), x.rise, x.set), v);
-            cur[static_cast<size_t>(i)] = Luma(v);
+    static constexpr const char* kKeys = "Double-click: add a point, or open a point's color \xC2\xB7 Wheel: zoom \xC2\xB7 Drag: move\n"
+                                         "Left, Right: pick \xC2\xB7 with Shift or Ctrl: move \xC2\xB7 Up, Down: brightness\n"
+                                         "Delete: remove \xC2\xB7 Insert: add \xC2\xB7 Enter: color \xC2\xB7 Esc: let go";
+    // (under the card, never over the graph)
+    if ((hovered && !active && over < 0 && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_Stationary)) || (navKeys && !active)) {
+        ImGui::SetNextWindowPos(ImVec2(g.p.x, g.p.y + g.GH + SmallSize() + 24.0f * u));
+        ApexUi::PlaceTooltip();
+        if (ImGui::BeginTooltip()) {
+            ImGui::PushTextWrapPos(g.W - 2.0f * ImGui::GetStyle().WindowPadding.x);
+            ImGui::TextUnformatted(I18n::Tr(kKeys));
+            ImGui::PopTextWrapPos();
+            ImGui::EndTooltip();
         }
     }
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    float nameR = 0.0f, nameB = 0.0f; // the moment's name (the chip keeps off it)
-    {
-        float a = WrapHour(ClockOf(lo, x.rise, x.set)), b = WrapHour(ClockOf(hi, x.rise, x.set));
-        if (b <= a) b += 24.0f;
-        if (a < h0) a += 24.0f, b += 24.0f;
-        const float xa = std::max(p.x, xOf(a)), xb = std::min(p.x + W, xOf(b));
-        dl->AddRectFilled(ImVec2(xa, p.y), ImVec2(xb, p.y + GH), U32(VioletTheme::kAccent, 0.1f), 8.0f * u);
-        const char* name = I18n::Tr(kMoments[g_hv.moment].name);
-        DrawSmall(dl, ImVec2(xa + 6.0f * u, p.y + 3.0f * u), U32(VioletTheme::kAccentLight, 0.8f), name);
-        nameR = xa + 6.0f * u + SmallText(name).x, nameB = p.y + 3.0f * u + SmallSize();
-    }
-    // what the height is: the vertical axis's name, top right (the moment's name keeps the left)
-    const char* axis = I18n::Tr("Brightness");
-    const float axisL = p.x + W - 6.0f * u - SmallText(axis).x;
-    DrawSmall(dl, ImVec2(axisL, p.y + 3.0f * u), U32(VioletTheme::kTextMuted), axis);
-    const auto xi = [&](int i) { return px0 + pw * static_cast<float>(i) / static_cast<float>(cols); };
-    const auto leaves = [&](int i) { return std::fabs(yOf(cur[static_cast<size_t>(i)]) - yOf(sty[static_cast<size_t>(i)])) > 2.0f * u; };
-    for (int i = 0; i < cols; i++) // the style's, dashed, only where the line left it (else its dashes fray the line's edge)
-        if (i % 3 != 2 && leaves(i) && leaves(i + 1)) dl->AddLine(ImVec2(xi(i), yOf(sty[static_cast<size_t>(i)])), ImVec2(xi(i + 1), yOf(sty[static_cast<size_t>(i + 1)])), U32(VioletTheme::kTextMuted, 0.7f), 1.5f * u);
-    { // one continuous line (joined, not segments)
-        std::vector<ImVec2> line(static_cast<size_t>(cols + 1));
-        for (int i = 0; i <= cols; i++) line[static_cast<size_t>(i)] = ImVec2(xi(i), yOf(cur[static_cast<size_t>(i)]));
-        dl->AddPolyline(line.data(), cols + 1, U32(VioletTheme::kAccentLight), ImDrawFlags_None, 2.0f * u);
-    }
+    if ((hovered && over >= 0) || (active && g_sv.drag == 1)) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+
+    // ---- the drawing ----
+    const auto xi = [&](int i) { return g.px0 + g.pw * static_cast<float>(i) / static_cast<float>(cols); };
     // (one-pixel rects, not lines: a 1 px line is drawn from a texture and its brightness can vary along it)
-    const auto hair = [&](float hx, ImU32 c) { dl->AddRectFilled(ImVec2(std::round(hx), p.y), ImVec2(std::round(hx) + 1.0f, p.y + GH), c); };
-    if (hovered && !active) hair(io.MousePos.x, IM_COL32(255, 255, 255, 50));
+    const auto hair = [&](float hx, ImU32 c) { dl->AddRectFilled(ImVec2(std::round(hx), g.p.y), ImVec2(std::round(hx) + 1.0f, g.p.y + g.GH), c); };
     if (x.now >= 0.0f)
-        if (float n; InView(h0, h1, x.now, n)) hair(xOf(n), IM_COL32(255, 255, 255, 90));
-    // the points: all of them when few are in view, else small muted ones, full near the cursor (and the picked one)
+        if (float n; InView(g_sv.v0, g_sv.v1, x.now, n)) hair(g.XOf(n), IM_COL32(255, 255, 255, 60));
+    const bool cursor = hovered && !active && over < 0 && mouse.x >= g.px0 && mouse.x <= g.px0 + g.pw;
+    if (cursor) hair(mouse.x, IM_COL32(255, 255, 255, 50));
+    // the style's, dashed amber, only where the line left it (else its dashes fray the line's edge)
+    const auto leaves = [&](int i) { return std::fabs(g.YOf(cur[static_cast<size_t>(i)]) - g.YOf(sty[static_cast<size_t>(i)])) > 2.0f * u; };
+    for (int i = 0; i < cols; i++)
+        if (i % 3 != 2 && leaves(i) && leaves(i + 1))
+            dl->AddLine(ImVec2(xi(i), g.YOf(sty[static_cast<size_t>(i)])), ImVec2(xi(i + 1), g.YOf(sty[static_cast<size_t>(i + 1)])), U32(VioletTheme::kWarning, 0.75f), 1.5f * u);
+    // the line (joined), the one before a part or weather switch fading out under it for 150 ms
+    float fadeIn = 1.0f;
+    if (g_sv.fadeAt >= 0.0) {
+        const float k = static_cast<float>((ImGui::GetTime() - g_sv.fadeAt) / 0.15);
+        if (k >= 1.0f || g_sv.fade.size() != static_cast<size_t>(cols + 1)) g_sv.fadeAt = -1.0;
+        else {
+            static std::vector<ImVec2> old;
+            old.resize(g_sv.fade.size());
+            for (int i = 0; i <= cols; i++) old[static_cast<size_t>(i)] = ImVec2(xi(i), g.p.y + g_sv.fade[static_cast<size_t>(i)]);
+            dl->AddPolyline(old.data(), cols + 1, U32(VioletTheme::kAccentLight, 1.0f - k), ImDrawFlags_None, 2.0f * u);
+            fadeIn = k;
+        }
+    }
+    {
+        static std::vector<ImVec2> line;
+        line.resize(static_cast<size_t>(cols + 1));
+        g_sv.line.resize(static_cast<size_t>(cols + 1));
+        for (int i = 0; i <= cols; i++) {
+            const float y = g.YOf(cur[static_cast<size_t>(i)]);
+            line[static_cast<size_t>(i)] = ImVec2(xi(i), y), g_sv.line[static_cast<size_t>(i)] = y - g.p.y;
+        }
+        dl->AddPolyline(line.data(), cols + 1, U32(VioletTheme::kAccentLight, fadeIn), ImDrawFlags_None, 2.0f * u);
+    }
+    // the points: all of them when few are in view, else small muted ones, whole near the cursor; the one under the mouse
+    // grows; the selected one larger, in the accent
     const ImU32 card = U32(VioletTheme::kCardBg);
     const bool allDots = rows.size() <= 12;
-    const float reach = 24.0f * u, dot = 3.5f * u;
+    const auto changedPoint = [&](const Key& k) {
+        const int j = t->styled ? NearPoint(t->spts, k.t, 1e-3f) : -1;
+        return j < 0 || std::memcmp(t->spts[static_cast<size_t>(j)].rgba, k.rgba, 3 * sizeof(float)) != 0;
+    };
     for (const Row& r : rows) {
         if (static_cast<int>(r.i) == sel) continue;
         const ImVec2 q = pointPos(r);
-        if (!allDots && !(hovered && std::fabs(q.x - io.MousePos.x) < reach)) {
-            dl->AddCircleFilled(q, 2.0f * u, U32(VioletTheme::kTextMuted, 0.6f));
-            continue;
-        }
-        dl->AddCircleFilled(q, dot + 1.5f * u, card);
-        dl->AddCircleFilled(q, dot, changedPoint(pts[r.i]) ? U32(VioletTheme::kAccentLight) : U32(VioletTheme::kText));
+        const bool ringed = std::fabs(t->pts[r.i].t - g_sv.listHover) < 1e-3f; // (its row is hovered)
+        if (!allDots && !ringed && !(hovered && std::fabs(q.x - mouse.x) < 24.0f * u)) continue;
+        const float rr = (static_cast<int>(r.i) == over || ringed ? 6.0f : 4.5f) * u;
+        dl->AddCircleFilled(q, rr, card);
+        dl->AddCircle(q, rr, changedPoint(t->pts[r.i]) ? U32(VioletTheme::kAccentLight) : U32(VioletTheme::kText), 0, 1.5f * u);
     }
-    if (sel >= 0)
-        for (const Row& r : rows)
-            if (static_cast<int>(r.i) == sel) { // larger; its hour and brightness in a chip beside it while it is moved or pointed at
-                const ImVec2 q = pointPos(r);
-                dl->AddCircleFilled(q, 7.5f * u, card);
-                dl->AddCircleFilled(q, 6.0f * u, U32(VioletTheme::kAccentLight));
-                dl->AddCircle(q, 7.5f * u, U32(VioletTheme::kText), 0, 1.5f * u);
-                if (!(active && g_hv.drag) && !navKeys && !(hovered && std::hypot(q.x - io.MousePos.x, q.y - io.MousePos.y) < 12.0f * u)) break;
-                const std::string chip = std::format("{} \xC2\xB7 {:.0f}%", ClockText(ClockOf(pts[r.i].t, x.rise, x.set)), percentOf(pts[r.i]));
-                const ImVec2 ts = SmallText(chip.c_str());
-                const float cw = ts.x + 12.0f * u, ch = ts.y + 6.0f * u, off = 11.0f * u;
-                // the first place that keeps off the line, the point and the moment's name: above, below, then beside it
-                const auto hits = [&](float cx, float cy) {
-                    if (cx < p.x || cx + cw > p.x + W || cy < p.y || cy + ch > p.y + GH) return 1000;
-                    if (cy < nameB && (cx < nameR || cx + cw > axisL)) return 1000;
-                    int n = 0;
-                    for (int i = 0; i <= cols; i++)
-                        if (const float lx = xi(i), ly = yOf(cur[static_cast<size_t>(i)]); lx >= cx - 3.0f * u && lx <= cx + cw + 3.0f * u && ly >= cy - 3.0f * u && ly <= cy + ch + 3.0f * u) n++;
-                    return n;
-                };
-                const ImVec2 at[] = {{q.x - cw * 0.5f, q.y - off - ch}, {q.x - cw * 0.5f, q.y + off},      {q.x + off, q.y - off - ch}, {q.x - off - cw, q.y - off - ch},
-                                     {q.x + off, q.y + off},           {q.x - off - cw, q.y + off},      {q.x + off, q.y - ch * 0.5f}, {q.x - off - cw, q.y - ch * 0.5f}};
-                ImVec2 best(std::clamp(at[0].x, p.x, p.x + W - cw), std::clamp(at[0].y, p.y, p.y + GH - ch));
-                int fewest = INT_MAX;
-                for (const ImVec2& c : at)
-                    if (const int n = hits(c.x, c.y); n < fewest) fewest = n, best = c;
-                const float cx = std::round(best.x), cy = std::round(best.y);
-                dl->AddRectFilled(ImVec2(cx, cy), ImVec2(cx + cw, cy + ch), U32(VioletTheme::kPopupBg), ch * 0.5f);
-                dl->AddRect(ImVec2(cx, cy), ImVec2(cx + cw, cy + ch), U32(VioletTheme::kCardBorder), ch * 0.5f, 0, 1.0f);
-                DrawSmall(dl, ImVec2(cx + 6.0f * u, cy + 3.0f * u), U32(VioletTheme::kText), chip.c_str());
-            }
-    ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, gid);
-    // under it: the part's colour over the hours in view, then the hours
+    for (const Row& r : rows)
+        if (static_cast<int>(r.i) == sel) {
+            const ImVec2 q = pointPos(r);
+            dl->AddCircleFilled(q, 7.0f * u, U32(VioletTheme::kAccent));
+            dl->AddCircle(q, 7.0f * u, U32(VioletTheme::kText), 0, 1.5f * u);
+        }
+    // a chip: the hour and brightness under the cursor (and its colour), or of the point dragged, pointed at or picked with
+    // the keys; beside it, flipped near the edges, never over the point
     {
-        const float by = p.y + GH + ApexUi::kSpace1 * u, bh = 8.0f * u, r = bh * 0.5f;
-        const std::vector<Key> k2 = CurveKeys({0, 0, pts, wrap});
-        const int n = std::max(1, static_cast<int>(W));
+        int chipPoint = -1;
+        if (active && g_sv.drag == 1) chipPoint = sel;
+        else if (over >= 0) chipPoint = over;
+        else if (navKeys) chipPoint = sel;
+        std::string text;
+        ImVec2 at(-FLT_MAX, 0.0f);
+        ImU32 colour = 0;
+        if (chipPoint >= 0) {
+            const Key& k = t->pts[static_cast<size_t>(chipPoint)];
+            for (const Row& r : rows)
+                if (static_cast<int>(r.i) == chipPoint) at = pointPos(r);
+            text = std::format("{} \xC2\xB7 {:.0f}%", ClockText(ClockOf(k.t, x.rise, x.set)), PercentOf(*t, x, k));
+            colour = HourColour(k.rgba);
+        } else if (cursor) {
+            const float h = std::round(g.HourAt(mouse.x) / kSnap) * kSnap, s = TableAt(t->sty, h), c = TableAt(t->cur, h);
+            at = ImVec2(mouse.x, g.YOf(c));
+            text = std::format("{} \xC2\xB7 {:.0f}%", ClockText(h), s > 1e-4f ? c / s * 100.0f : 100.0f);
+            colour = t->col[std::min(static_cast<int>(WrapHour(h) / 24.0f * kTableN + 0.5f), kTableN)];
+        }
+        if (!text.empty() && at.x > -FLT_MAX) {
+            const ImVec2 cs = ChipSize(text);
+            const float off = 12.0f * u;
+            float cx = at.x + off, cy = at.y - off - cs.y;
+            if (cx + cs.x > g.p.x + g.W) cx = at.x - off - cs.x;
+            if (cy < g.p.y) cy = at.y + off;
+            cx = std::clamp(cx, g.p.x, g.p.x + g.W - cs.x), cy = std::clamp(cy, g.p.y, g.p.y + g.GH - cs.y);
+            DrawChip(dl, ImVec2(std::round(cx), std::round(cy)), text, colour);
+        }
+    }
+    ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, gid);
+    // under it: the part's colour over the hours shown (gradient pieces, round ends), then the hours
+    {
+        const float by = g.p.y + g.GH + ApexUi::kSpace1 * u, bh = 8.0f * u, r = bh * 0.5f;
+        const int n = std::clamp(static_cast<int>(g.W / (3.0f * u)), 8, 96);
+        const auto colourAt = [&](float h) { return t->col[std::min(static_cast<int>(WrapHour(h) / 24.0f * kTableN + 0.5f), kTableN)]; };
+        const float bx0 = g.p.x + r, bx1 = g.p.x + g.W - r;
+        const auto hourOfX = [&](float bx) { return g.HourAt(g.px0 + (bx - bx0) / (bx1 - bx0) * g.pw); };
+        dl->AddRectFilled(ImVec2(g.p.x, by), ImVec2(bx0 + 1.0f, by + bh), colourAt(hourOfX(bx0)), r, ImDrawFlags_RoundCornersLeft);
+        dl->AddRectFilled(ImVec2(bx1 - 1.0f, by), ImVec2(g.p.x + g.W, by + bh), colourAt(hourOfX(bx1)), r, ImDrawFlags_RoundCornersRight);
         for (int i = 0; i < n; i++) {
-            const float x0 = p.x + W * static_cast<float>(i) / static_cast<float>(n), x1 = p.x + W * static_cast<float>(i + 1) / static_cast<float>(n);
-            const float dx = std::min(0.5f * (x0 + x1) - p.x, p.x + W - 0.5f * (x0 + x1));
-            const float inset = dx < r ? r - std::sqrt(std::max(0.0f, r * r - (r - dx) * (r - dx))) : 0.0f;
-            float v[3];
-            eval(k2, CurveTimeOf(WrapHour(hourAt(0.5f * (x0 + x1))), x.rise, x.set), v);
-            dl->AddRectFilled(ImVec2(x0, by + inset), ImVec2(x1, by + bh - inset), BandColour(v));
+            const float xa = bx0 + (bx1 - bx0) * static_cast<float>(i) / static_cast<float>(n), xb = bx0 + (bx1 - bx0) * static_cast<float>(i + 1) / static_cast<float>(n);
+            const ImU32 ca = colourAt(hourOfX(xa)), cb = colourAt(hourOfX(xb));
+            dl->AddRectFilledMultiColor(ImVec2(xa, by), ImVec2(xb, by + bh), ca, cb, cb, ca);
         }
         const float ly = by + bh + ApexUi::kSpace1 * u;
         // whole hours far enough apart to read; the ends start and finish at the band's edges
-        const float span = h1 - h0, labelW = SmallText("00:00").x + ApexUi::kSpace4 * u;
+        const float labelW = SmallText("00:00").x + ApexUi::kSpace4 * u;
         int step = 1;
-        while (step < 12 && W / span * static_cast<float>(step) < labelW) step = step < 3 ? step + 1 : step * 2;
+        while (step < 12 && g.pw / span * static_cast<float>(step) < labelW) step = step < 3 ? step + 1 : step * 2;
         float last = -FLT_MAX;
-        for (int h = static_cast<int>(h0); h <= static_cast<int>(h1); h += step) {
-            const std::string t = std::format("{}:00", ((h % 24) + 24) % 24);
-            const float tw = SmallText(t.c_str()).x;
-            const float tx = std::clamp(xOf(static_cast<float>(h)) - tw * 0.5f, p.x, p.x + W - tw);
+        for (int h = static_cast<int>(std::ceil(g_sv.v0)); h <= static_cast<int>(std::floor(g_sv.v1)); h++) {
+            if (((h % step) + step) % step) continue;
+            char text[8];
+            std::snprintf(text, sizeof text, "%d:00", ((h % 24) + 24) % 24);
+            const float tw = SmallText(text).x;
+            const float tx = std::clamp(g.XOf(static_cast<float>(h)) - tw * 0.5f, g.p.x, g.p.x + g.W - tw);
             if (tx < last + ApexUi::kSpace2 * u) continue;
-            DrawSmall(dl, ImVec2(tx, ly), U32(VioletTheme::kTextMuted), t.c_str());
+            DrawSmall(dl, ImVec2(tx, ly), U32(VioletTheme::kTextMuted), text);
             last = tx + tw;
         }
-        Advance(ImVec2(p.x, p.y + GH), W, ly + SmallSize() - (p.y + GH));
-    }
-    ApexUi::Gap(ApexUi::kSpace3);
-
-    // under it, one editor for the picked point: its hour, colour, brightness and remove; none picked: a hint and Add
-    {
-        const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-        const float rowH = ImGui::GetFrameHeight(), gap = ApexUi::kSpace2 * u, left = ImGui::GetCursorScreenPos().x, rowW = ImGui::GetContentRegionAvail().x;
-        float y = ImGui::GetCursorScreenPos().y;
-        if (sel >= 0) {
-            // one line of equal-height controls: [hour] [colour] [brightness] (+) (x)
-            const Key& k = pts[static_cast<size_t>(sel)];
-            const float fieldW = (narrow ? 52.0f : 60.0f) * u, bw = 22.0f * u;
-            const float barW = std::max(24.0f * u, rowW - 2.0f * fieldW - 2.0f * bw - gap * 4.0f);
-            const float t = k.t;
-            // each field's name above it
-            const ImU32 muted = U32(VioletTheme::kTextMuted);
-            DrawSmall(dl, ImVec2(left, y), muted, I18n::Tr("Hour"));
-            DrawSmall(dl, ImVec2(left + fieldW + gap, y), muted, I18n::Tr("Color"));
-            DrawSmall(dl, ImVec2(left + fieldW + gap + barW + gap, y), muted, I18n::Tr("Brightness"));
-            y += SmallSize() + ApexUi::kSpace1 * u;
-            ImGui::SetCursorScreenPos(ImVec2(left, y));
-            if (std::exchange(g_hv.focusTime, false)) ImGui::SetKeyboardFocusHere();
-            PointField("##Time", g_hv.time, g_hv.timeAt, ClockText(ClockOf(t, x.rise, x.set)), fieldW, [&](float at, const char* typed) {
-                if (const float h = ParseClock(typed); h >= 0.0f) {
-                    const float moved = MoveHour(st.edits, x, slots, at, h);
-                    if (at == g_hv.picked) g_hv.picked = moved;
-                    put = true;
-                    ApexUi::ReportChange(I18n::Trf("Hour moved \xC2\xB7 {}", I18n::Tr(kHourWeather[g_hv.weather])).c_str());
-                }
-            });
-            // the colour (the shared colour field's popover: hue, strength and brightness, R, G and B under Exact)
-            float rgb[3], def[3];
-            std::copy(k.rgba, k.rgba + 3, rgb);
-            eval(skeys, t, def);
-            ApexUi::ColorFieldSpec spec;
-            spec.kind = ApexUi::ColorKind::Surface;
-            spec.def = def;
-            spec.style = def;
-            spec.maxValue = ExactScale(pts, def);
-            for (float& v : rgb) v = std::clamp(v, 0.0f, spec.maxValue);
-            ImGui::SetCursorScreenPos(ImVec2(left + fieldW + gap, y));
-            if (ApexUi::ColorBar(part.name, ImVec2(barW, rowH), rgb, spec)) {
-                SetPartAt(st.edits, x, part, t, rgb, std::memcmp(rgb, def, sizeof rgb) == 0);
-                put = true;
-            }
-            // the brightness against the style's at that hour, typed in percent
-            ImGui::SetCursorScreenPos(ImVec2(left + fieldW + gap + barW + gap, y));
-            PointField("##Bright", g_hv.pct, g_hv.pctAt, std::format("{:.0f}%", percentOf(k)), fieldW, [&](float at, const char* typed) {
-                float want = 0.0f, ls[3];
-                const int i = NearPoint(pts, at, 1e-3f);
-                if (i < 0 || std::sscanf(typed, "%f", &want) != 1 || !(want >= 0.0f)) return;
-                const float now = percentOf(pts[static_cast<size_t>(i)]);
-                eval(skeys, at, ls);
-                ScaleHour(st.edits, x, slots, at, now > 1e-3f ? std::min(want, 1600.0f) / now : 1.0f, std::min(want, 1600.0f) / 100.0f * Luma(ls));
-                put = true;
-                Report(part.name, at, x);
-            });
-            ImGui::SetCursorScreenPos(ImVec2(left + rowW - 2.0f * bw - gap, y + (rowH - bw) * 0.5f));
-            if (ApexUi::IconButton("##AddNext", IconId::Plus, "Add a point", false, 22.0f)) addAt(t);
-            ImGui::SetCursorScreenPos(ImVec2(left + rowW - bw, y + (rowH - bw) * 0.5f));
-            ImGui::BeginDisabled(pts.size() <= 2);
-            if (ApexUi::IconButton("##Remove", IconId::X, pts.size() <= 2 ? "A curve needs two hours" : "Remove this point", false, 22.0f)) remove(t);
-            ImGui::EndDisabled();
-        } else {
-            const char* add = I18n::Tr("Add a point");
-            const float aw = ApexUi::kIconSmall * u + 6.0f * u + ImGui::CalcTextSize(add).x, ah = std::max(ImGui::GetTextLineHeight(), ApexUi::kIconSmall * u);
-            const char* hint = I18n::Tr("Pick a point to change it");
-            // the hint left and Add right on one line; too narrow: the hint wraps above Add
-            const bool fits = SmallText(hint).x + ApexUi::kSpace3 * u + aw <= rowW;
-            if (fits) DrawSmall(dl, ImVec2(left, y + (rowH - SmallSize()) * 0.5f), U32(VioletTheme::kTextMuted), hint);
-            else SmallMuted(hint), y = ImGui::GetCursorScreenPos().y;
-            ImGui::SetCursorScreenPos(ImVec2(fits ? left + rowW - aw : left, y + (rowH - ah) * 0.5f));
-            if (Link("##Add", add, IconId::Plus)) addAt(0.5f * (lo + hi));
-            ApexUi::Tooltip("Adds a point keeping the curve's look (or double-click the graph)");
-        }
-        Advance(ImVec2(left, y), rowW, rowH);
+        Advance(ImVec2(g.p.x, g.p.y + g.GH), g.W, ly + SmallSize() - (g.p.y + g.GH));
     }
 }
 
-// The hairline and the disclosure row: "› Fine-tune by the hour"
-void FineDisclosure() {
-    const float u = ApexUi::Unit(), W = ImGui::GetContentRegionAvail().x, is = ApexUi::kIconSmall * u;
-    ApexUi::Gap(ApexUi::kSpace2);
+// The time field's Up and Down: 5 minutes later or earlier, applied at once
+int TimeKeys(ImGuiInputTextCallbackData* d) {
+    if (d->EventFlag != ImGuiInputTextFlags_CallbackHistory) return 0;
+    float h = ParseClock(d->Buf);
+    if (h < 0.0f) h = *static_cast<const float*>(d->UserData);
+    h = WrapHour(std::round(h / kSnap) * kSnap + (d->EventKey == ImGuiKey_UpArrow ? kSnap : -kSnap));
+    const std::string s = ClockText(h);
+    d->DeleteChars(0, d->BufTextLen);
+    d->InsertChars(0, s.c_str());
+    d->SelectAll();
+    g_sv.timeStep = 1;
+    return 0;
+}
+
+// ---- The points in view, in time order, one row each: the changed dot, its hour, its colour (the shared colour field),
+// its brightness against the style's and remove. The selected row (the graph's point) has the accent fill; a row
+// hovered rings its point on the graph and a point hovered lights its row. Eight rows, then the list scrolls; points
+// outside a zoomed view are counted on a muted link that zooms out ----
+constexpr float kListLead = 14.0f; // the list's room left of the card's column: the changed dot (units)
+void PointRow(HourCtx& x, StyleSetting::State& st, bool& put, const DayTable& t, const Row& r, size_t index, float rowW, float rowH) {
+    const float u = ApexUi::Unit();
+    const Key k = t.pts[r.i];
+    const float clock = ClockOf(k.t, x.rise, x.set), gap = ApexUi::kSpace2 * u;
+    const float fieldW = (rowW < 300.0f * u ? 56.0f : 64.0f) * u, bw = rowH;
+    const float barW = std::max(24.0f * u, rowW - 2.0f * fieldW - bw - 3.0f * gap);
+    const char* weatherName = I18n::Tr(kHourWeather[g_sv.weather]);
+    const bool selected = std::fabs(k.t - g_sv.picked) < 1e-3f;
+    ImGui::PushID(static_cast<int>(index));
+    ImGui::SetCursorPosX(kListLead * u); // (the fields on the card's column; the changed dot and the fill in the lead)
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(ImVec2(p.x, std::floor(p.y)), ImVec2(p.x + W, std::floor(p.y) + 1.0f), U32(VioletTheme::kCardBorder));
-    const float y = p.y + 1.0f + ApexUi::kSpace3 * u, h = std::max(ImGui::GetTextLineHeight(), is);
-    ImGui::SetCursorScreenPos(ImVec2(p.x, y));
-    if (ImGui::InvisibleButton("##Fine", ImVec2(W, h), ImGuiButtonFlags_EnableNav)) {
-        g_hv.fine = !g_hv.fine; // (open: Fine-tune shows the subject's main part, the sliders stay on every part)
-        if (!g_hv.fine) g_hv.one = false, g_hv.part = -1;
+    const ImVec2 a(p.x - (kListLead - 2.0f) * u, p.y - 2.0f * u), b(p.x + rowW + ApexUi::kSpace1 * u, p.y + rowH + 2.0f * u);
+    // the row's own target under its fields: a click on its gaps picks the point
+    ImGui::SetNextItemAllowOverlap();
+    if (ImGui::InvisibleButton("##Row", ImVec2(rowW, rowH))) g_sv.picked = k.t, g_sv.timeAt = -1.0f;
+    bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem);
+    const bool lit = selected || std::fabs(k.t - g_sv.graphHover) < 1e-3f;
+    if (selected) dl->AddRectFilled(a, b, U32(VioletTheme::kAccent, 0.14f), 8.0f * u);
+    else if (lit || hovered) dl->AddRectFilled(a, b, U32(0xFFFFFF, 0.04f), 8.0f * u);
+    if (selected && std::exchange(g_sv.scrollList, false)) ImGui::SetScrollHereY(0.5f);
+    // changed from the style's: the small dot before the hour
+    {
+        const int j = t.styled ? NearPoint(t.spts, k.t, 1e-3f) : -1;
+        if (j < 0 || std::memcmp(t.spts[static_cast<size_t>(j)].rgba, k.rgba, 3 * sizeof(float)) != 0)
+            dl->AddCircleFilled(ImVec2(p.x - kListLead * 0.5f * u, p.y + rowH * 0.5f), 3.0f * u, U32(VioletTheme::kAccentLight));
     }
-    // hover or focus lights the chevron and the label in the light accent, as Advanced's disclosure does
-    const bool hovered = ApexUi::HoverOrFocus();
-    const ImU32 text = U32(hovered ? VioletTheme::kAccentLight : VioletTheme::kText);
-    ApexUi::DrawIcon(dl, g_hv.fine ? IconId::ChevronDown : IconId::ChevronRight, ImVec2(p.x, y + (h - is) * 0.5f), is, hovered ? text : U32(VioletTheme::kTextMuted));
-    const char* label = I18n::Tr("Fine-tune by the hour");
-    dl->AddText(ImVec2(p.x + is + 6.0f * u, y + (h - ImGui::GetFontSize()) * 0.5f), text, label);
-    ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
-    Advance(ImVec2(p.x, y + h), W, 0.0f);
-}
-
-// The checkboxes of the other weathers and [Copy]; true when Copy was clicked
-bool CopyChoices(int from) {
-    for (int w = 0; w < 4; w++)
-        if (w != from) ApexUi::Checkbox(I18n::Tr(kHourWeather[w]), &g_hv.copyTo[w]);
-    bool any = false;
-    for (int w = 0; w < 4; w++) any = any || (g_hv.copyTo[w] && w != from);
-    ApexUi::Gap(ApexUi::kSpace2);
-    ImGui::BeginDisabled(!any);
-    const bool copy = ApexUi::IconTextButton("Copy", IconId::Copy, nullptr, ApexUi::ButtonKind::Primary);
+    float x0 = p.x;
+    // the hour: typed ("18:24", "1824", "18.24"), Up and Down 5 minutes; a time that can't be read puts the old one back
+    ImGui::SetCursorScreenPos(ImVec2(x0, p.y));
+    {
+        const bool editing = g_sv.timeAt >= 0.0f && std::fabs(g_sv.timeAt - k.t) < 1e-3f;
+        char shown[16];
+        std::snprintf(shown, sizeof shown, "%s", ClockText(clock).c_str());
+        char* buf = editing ? g_sv.time : shown;
+        ImGui::SetNextItemWidth(fieldW);
+        g_sv.timeStep = 0;
+        float base = clock;
+        const bool enter = ImGui::InputText("##Time", buf, sizeof shown,
+                                            ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_CallbackHistory, TimeKeys, &base);
+        hovered = hovered || ImGui::IsItemHovered();
+        ApexUi::Tooltip("The point's hour: 18:24, 1824 or 18.24; Up and Down move it 5 minutes");
+        if (ImGui::IsItemActivated()) {
+            g_sv.timeAt = k.t, g_sv.picked = k.t;
+            if (!editing) std::snprintf(g_sv.time, sizeof g_sv.time, "%s", buf);
+        }
+        if ((enter || g_sv.timeStep || ImGui::IsItemDeactivatedAfterEdit()) && g_sv.timeAt >= 0.0f && std::fabs(g_sv.timeAt - k.t) < 1e-3f) {
+            if (const float h = ParseClock(g_sv.time); h >= 0.0f && HourGap(h, clock) > 1e-4f) {
+                const float c = MoveHour(st.edits, x, x.Slots(), k.t, h);
+                g_sv.picked = c;
+                if (g_sv.timeStep) g_sv.timeAt = c;
+                put = true;
+                ApexUi::ReportChange(I18n::Trf("Hour moved \xC2\xB7 {}", weatherName).c_str(), "SkyHourMove");
+            }
+            if (!g_sv.timeStep) g_sv.timeAt = -1.0f;
+        }
+        if (ImGui::IsItemDeactivated()) g_sv.timeAt = -1.0f;
+    }
+    x0 += fieldW + gap;
+    // the colour: the shared colour field's popover (hue, strength and brightness; R, G and B under Exact)
+    {
+        float rgb[3], def[3];
+        std::copy(k.rgba, k.rgba + 3, rgb);
+        ValueAt(x.saved, x.style, x.shown, x.slot[0], k.t, def);
+        ApexUi::ColorFieldSpec spec;
+        spec.kind = ApexUi::ColorKind::Surface;
+        spec.def = def;
+        spec.style = def;
+        float m = std::max({1.0f, def[0], def[1], def[2]});
+        for (const Key& q : t.pts) m = std::max(m, HourScale(q.rgba));
+        spec.maxValue = std::min(16.0f, std::max(2.0f, 2.0f * m));
+        for (float& v : rgb) v = std::clamp(v, 0.0f, spec.maxValue);
+        ImGui::SetCursorScreenPos(ImVec2(x0, p.y));
+        if (selected && std::exchange(g_sv.openColour, false)) ApexUi::OpenNextColorBar();
+        const std::string title = std::string(I18n::Tr(x.part->name)) + " \xC2\xB7 " + ClockText(clock);
+        ApexUi::SetNextRowUntranslated();
+        if (ApexUi::ColorBar(title.c_str(), ImVec2(barW, rowH), rgb, spec)) {
+            SetPartAt(st.edits, x, *x.part, k.t, rgb, std::memcmp(rgb, def, sizeof rgb) == 0);
+            g_sv.picked = k.t;
+            put = true;
+        }
+        hovered = hovered || ImGui::IsItemHovered();
+        if (ImGui::IsItemActivated()) g_sv.picked = k.t;
+    }
+    x0 += barW + gap;
+    // the brightness against the style's at that hour: dragged, or typed with a double-click
+    {
+        float pct = PercentOf(t, x, k);
+        const float before = pct;
+        ImGui::SetCursorScreenPos(ImVec2(x0, p.y));
+        ImGui::SetNextItemWidth(fieldW);
+        if (ImGui::DragFloat("##Bright", &pct, 0.5f, 0.0f, 1600.0f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp) && std::fabs(pct - before) > 1e-3f) {
+            ScaleHour(st.edits, x, x.Slots(), k.t, before > 1e-3f ? pct / before : 1.0f, pct / 100.0f * TableAt(t.sty, clock));
+            put = true;
+            ApexUi::ReportChange(I18n::Trf("{} at {} \xC2\xB7 {}", I18n::Tr(x.part->name), ClockText(clock), WeatherWords(g_sv.weather)).c_str(), "SkyHourBright");
+        }
+        if (ImGui::IsItemActivated()) g_sv.picked = k.t;
+        hovered = hovered || ImGui::IsItemHovered();
+        ApexUi::Tooltip("Brightness against the style's at this hour: drag, or double-click to type");
+    }
+    ImGui::SetCursorScreenPos(ImVec2(p.x + rowW - bw, p.y));
+    ImGui::BeginDisabled(t.pts.size() <= 2);
+    if (ApexUi::IconButton("##Remove", IconId::X, t.pts.size() <= 2 ? "A curve needs two points" : "Remove this point", false, rowH / u)) {
+        const float next = NeighbourOf(t.pts, x.rise, x.set, k.t);
+        if (RemoveHour(st.edits, x, x.Slots(), k.t)) {
+            if (selected || g_sv.picked < 0.0f) g_sv.picked = next;
+            put = true;
+            ApexUi::ReportChange(I18n::Trf("Hour removed \xC2\xB7 {}", weatherName).c_str());
+        }
+    }
     ImGui::EndDisabled();
-    return copy && any;
+    hovered = hovered || ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+    if (hovered) g_sv.listHover = k.t;
+    ImGui::PopID();
+    Advance(ImVec2(p.x, p.y), rowW, rowH);
 }
 
+void PointList(HourCtx& x, StyleSetting::State& st, bool& put) {
+    const float u = ApexUi::Unit();
+    const DayTable& t = Table(x, st.edits, false);
+    const std::vector<Row> rows = RowsOf(t, x, g_sv.v0, g_sv.v1);
+    g_sv.listHover = -1.0f;
+    if (g_sv.picked >= 0.0f && NearPoint(t.pts, g_sv.picked, 1e-3f) < 0) g_sv.picked = -1.0f;
+    if (g_sv.picked < 0.0f) g_sv.openColour = false;
+    const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
+    const float rowH = ImGui::GetFrameHeight(), step = rowH + ApexUi::kSpace2 * u, W = ImGui::GetContentRegionAvail().x;
+    const int shown = std::min<int>(static_cast<int>(rows.size()), 8);
+    // (a small inset: the selected row's fill reaches past the fields)
+    const float listH = shown > 0 ? static_cast<float>(shown) * step - ApexUi::kSpace2 * u + 4.0f * u : 0.0f;
+    const bool scrolls = rows.size() > 8;
+    // the list reaches into the page's margins: its rows' fields stay on the card's column, the dot and the fill left of
+    // it, the scrollbar right of the card's edge
+    const float lead = kListLead * u, bar = scrolls ? ImGui::GetStyle().ScrollbarSize + ApexUi::kSpace1 * u : 0.0f;
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() - lead);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 2.0f * u));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, ApexUi::kSpace2 * u));
+    if (shown > 0 && ImGui::BeginChild("##Points", ImVec2(lead + W + ApexUi::kSpace1 * u + bar, listH), ImGuiChildFlags_AlwaysUseWindowPadding,
+                                       scrolls ? 0 : ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+        for (size_t k = 0; k < rows.size(); k++) PointRow(x, st, put, t, rows[k], k, W, rowH);
+    }
+    if (shown > 0) ImGui::EndChild();
+    ImGui::PopStyleVar(2);
+    // the points the zoom leaves out: a link back to the whole day
+    if (const size_t out = t.pts.size() - std::min(t.pts.size(), rows.size()); out > 0 && Zoomed()) {
+        ApexUi::Gap(ApexUi::kSpace2);
+        const std::string where = g_sv.zoomMoment >= 0 ? SkyLight::LowerInList(I18n::Tr(kMoments[g_sv.zoomMoment].name)) : std::string(I18n::Tr("this view"));
+        const std::string text = out == 1 ? I18n::Trf("1 more outside {}", where) : I18n::Trf("{} more outside {}", out, where);
+        ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
+        if (Link("##Outside", text.c_str(), IconId::None, true)) ViewTo(0.0f, 24.0f, true), g_sv.zoomMoment = -1;
+        ImGui::PopFont();
+    }
+}
+
+// ---- The footer: "+ Add a point" (in the largest gap of the hours shown) and "Put back the style" (this part, this
+// weather; asked first: "Put back? Yes / No" for 4 s, then the toast's Undo) ----
+void Footer(HourCtx& x, StyleSetting::State& st, bool& put) {
+    const float u = ApexUi::Unit();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float W = ImGui::GetContentRegionAvail().x, h = ImGui::GetTextLineHeight();
+    if (Link("##Add", I18n::Tr("Add a point"), IconId::Plus)) {
+        const DayTable& t = Table(x, st.edits, false);
+        std::vector<float> clocks;
+        for (const Row& r : RowsOf(t, x, g_sv.v0, g_sv.v1)) clocks.push_back(r.clock);
+        float c = CurveTimeOf(WrapHour(LargestGap(clocks, g_sv.v0, g_sv.v1)), x.rise, x.set);
+        if (const int n = NearPoint(t.pts, c); n >= 0) c = NewPointTime(t.pts, static_cast<size_t>(n), t.wrap);
+        if (c >= 0.0f && KeepHour(st.edits, x, x.Slots(), c)) {
+            put = true;
+            g_sv.picked = c;
+            ApexUi::ReportChange(I18n::Trf("Hour added at {} \xC2\xB7 {}", ClockText(ClockOf(c, x.rise, x.set)), I18n::Tr(kHourWeather[g_sv.weather])).c_str());
+        }
+    }
+    ApexUi::Tooltip("Adds a point in the widest gap of the hours shown, keeping the curve's look (or double-click the graph)");
+    bool changed = false;
+    for (int w : x.edit) changed = changed || PartChanged(st.edits, x.saved, *x.part, w);
+    const double now = ImGui::GetTime();
+    if (g_sv.confirmAt >= 0.0 && (now - g_sv.confirmAt > 4.0 || !changed)) g_sv.confirmAt = -1.0;
+    if (g_sv.confirmAt < 0.0) {
+        const char* back = I18n::Tr("Put back the style");
+        ImGui::SetCursorScreenPos(ImVec2(p.x + W - LinkWidth(back, false), p.y));
+        ImGui::BeginDisabled(!changed);
+        if (Link("##PutBack", back, IconId::None, true)) g_sv.confirmAt = now;
+        ImGui::EndDisabled();
+        ApexUi::Tooltip(changed ? "This part, in this weather, back to the style as saved" : "This part is as the style has it");
+    } else {
+        const char *ask = I18n::Tr("Put back?"), *yes = I18n::Tr("Yes"), *no = I18n::Tr("No");
+        const float gap = ApexUi::kSpace3 * u, w = ImGui::CalcTextSize(ask).x + gap + LinkWidth(yes, false) + gap + LinkWidth(no, false);
+        float cx = p.x + W - w;
+        ImGui::GetWindowDrawList()->AddText(ImVec2(cx, p.y), U32(VioletTheme::kTextMuted), ask);
+        cx += ImGui::CalcTextSize(ask).x + gap;
+        ImGui::SetCursorScreenPos(ImVec2(cx, p.y));
+        if (Link("##Yes", yes)) {
+            PutBackSlots(st.edits, x.saved, x.Slots(), x.edit);
+            put = true;
+            g_sv.confirmAt = -1.0;
+            ApexUi::ReportChange(I18n::Trf("{} put back \xC2\xB7 {}", I18n::Tr(x.part->name), WeatherWords(g_sv.weather)).c_str(), "SkyPutBack");
+        }
+        cx += LinkWidth(yes, false) + gap;
+        ImGui::SetCursorScreenPos(ImVec2(cx, p.y));
+        if (Link("##No", no, IconId::None, true)) g_sv.confirmAt = -1.0;
+    }
+    Advance(ImVec2(p.x, p.y), W, h);
+}
+
+// ---- The ⋯ (in the title line): copy this part or one moment to other weathers (a small dialog), make a weather like
+// Clear, put back this part in every weather, or everything by hour ----
+std::string WeatherList(const bool* to, int except) {
+    std::string out;
+    for (int w = 0; w < 4; w++)
+        if (to[w] && w != except) out += (out.empty() ? "" : ", ") + std::string(I18n::Tr(kHourWeather[w]));
+    return out;
+}
+void StudioMenu(HourCtx& x, StyleSetting::State& st, bool& put) {
+    const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
+    if (std::exchange(g_sv.menu, false)) ImGui::OpenPopup("StudioMenu");
+    const int from = x.shown; // (Any: Clear's)
+    if (ApexUi::BeginActionMenu("StudioMenu", I18n::Tr(x.part->name))) {
+        if (x.seasons) {
+            if (ApexUi::ActionMenuItem("Copy this part to other weathers\xE2\x80\xA6", IconId::Copy)) {
+                g_sv.copy = 1;
+                for (bool& b : g_sv.copyTo) b = false;
+                ImGui::CloseCurrentPopup();
+            }
+            if (ApexUi::ActionMenuItem("Copy one moment to other weathers\xE2\x80\xA6", IconId::Copy)) {
+                g_sv.copy = 2;
+                for (bool& b : g_sv.copyTo) b = false;
+                g_sv.copyMoment = g_sv.zoomMoment >= 0 ? g_sv.zoomMoment : g_sv.picked >= 0.0f ? MomentAt(g_sv.picked) : x.now >= 0.0f ? MomentAt(CurveTimeOf(x.now, x.rise, x.set)) : 3;
+                ImGui::CloseCurrentPopup();
+            }
+            const int w = g_sv.weather;
+            const std::string like = w > 0 && w < 4 ? I18n::Trf("Make {} like Clear", I18n::Tr(kHourWeather[w])) : std::string(I18n::Tr("Make a weather like Clear"));
+            if (ApexUi::ActionMenuItem(like.c_str(), IconId::Copy, w > 0 && w < 4)) {
+                bool to[4] = {};
+                to[w] = true;
+                CopyWeather(st.edits, x, 0, to, x.Slots());
+                put = true;
+                ApexUi::ReportChange(I18n::Trf("{} copied to {}", I18n::Tr(kHourWeather[0]), I18n::Tr(kHourWeather[w])).c_str());
+                ImGui::CloseCurrentPopup();
+            }
+            ApexUi::MenuSeparator();
+        }
+        if (ApexUi::ActionMenuItem("Put back this part (every weather)", IconId::Undo2, PartChanged(st.edits, x.saved, *x.part, kAnyWeather))) {
+            static constexpr int kAll[] = {0, 1, 2, 3};
+            PutBackSlots(st.edits, x.saved, x.Slots(), kAll);
+            put = true;
+            ApexUi::ReportChange(I18n::Trf("{} put back \xC2\xB7 {}", I18n::Tr(x.part->name), WeatherWords(kAnyWeather)).c_str(), "SkyPutBack");
+            ImGui::CloseCurrentPopup();
+        }
+        if (ApexUi::ActionMenuItem("Put back everything by hour", IconId::Undo2, st.edits.curves != x.saved.curves)) {
+            PutBackAllHours(st.edits, x.saved);
+            put = true;
+            ApexUi::ReportChange("Every hour put back as saved", "SkyPutBack");
+            ImGui::CloseCurrentPopup();
+        }
+        ApexUi::EndActionMenu();
+    }
+    // the copy dialog: the weathers to copy to, then Copy
+    if (g_sv.copy && !ImGui::IsPopupOpen("##StudioCopy")) ImGui::OpenPopup("##StudioCopy");
+    if (!ApexUi::BeginModal("##StudioCopy", ApexUi::kModalNarrow)) {
+        g_sv.copy = 0;
+        return;
+    }
+    if (!g_sv.copy) { // (the studio opened again on another part)
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    bool close = false;
+    ApexUi::HeaderExtra extra;
+    extra.iconOff = extra.iconOn = IconId::X;
+    extra.value = &close;
+    extra.tooltip = "Cancel";
+    const std::string title = g_sv.copy == 1 ? I18n::Trf("Copy {} to other weathers", I18n::Tr(x.part->name)) : std::string(I18n::Tr("Copy one moment to other weathers"));
+    const std::string sub = I18n::Trf("From {}", I18n::Tr(kHourWeather[from]));
+    ApexUi::CardHeader(IconId::Copy, title.c_str(), sub.c_str(), nullptr, nullptr, true, &extra);
+    ApexUi::CardDivider();
+    ApexUi::SetChangeReporting(false); // (the dialog's choices are not settings)
+    if (g_sv.copy == 2) {
+        static const char* const kNames[] = {kMoments[0].name, kMoments[1].name, kMoments[2].name, kMoments[3].name, kMoments[4].name, kMoments[5].name};
+        ApexUi::SelectRow("Moment", nullptr, "##CopyMoment", &g_sv.copyMoment, kNames, kMomentCount, 220.0f, ApexUi::kNoDefaultIndex, true);
+        ApexUi::Gap(ApexUi::kSpace2);
+    }
+    for (int w = 0; w < 4; w++)
+        if (w != from) ApexUi::Checkbox(I18n::Tr(kHourWeather[w]), &g_sv.copyTo[w]);
+    ApexUi::SetChangeReporting(true);
+    bool any = false;
+    for (int w = 0; w < 4; w++) any = any || (g_sv.copyTo[w] && w != from);
+    const float copyW = ApexUi::ButtonWidth("Copy", true);
+    const bool oneRow = ApexUi::ModalFooter(ApexUi::ButtonWidth("Cancel", false), copyW);
+    if (ApexUi::TextButton("Cancel") || close) ImGui::CloseCurrentPopup(), g_sv.copy = 0;
+    ApexUi::ModalLastAction(copyW, oneRow);
+    ImGui::BeginDisabled(!any);
+    if (ApexUi::IconTextButton("Copy", IconId::Copy, nullptr, ApexUi::ButtonKind::Primary) && any) {
+        if (g_sv.copy == 1) CopyWeather(st.edits, x, from, g_sv.copyTo, x.Slots());
+        else {
+            float lo, hi;
+            MomentRange(std::clamp(g_sv.copyMoment, 0, kMomentCount - 1), lo, hi);
+            CopyMoment(st.edits, x, from, g_sv.copyTo, x.Slots(), lo, hi);
+        }
+        put = true;
+        ApexUi::ReportChange(I18n::Trf("{} copied to {}", I18n::Tr(kHourWeather[from]), WeatherList(g_sv.copyTo, from)).c_str());
+        ImGui::CloseCurrentPopup();
+        g_sv.copy = 0;
+    }
+    ImGui::EndDisabled();
+    ImGui::EndPopup();
+}
+
+int g_pendingZoom = -1;        // OpenStudio's moment: zoomed on the page's first frame (it needs the sun times)
+bool g_pendingConfirm = false; // (the snapshot's view of Put back's question)
 } // namespace
 
-void SkyLight::OpenHours(Page from, int subject, int moment) {
-    g_hv.from = from;
-    g_hv.subject = std::clamp(subject, 0, 3);
-    if (moment >= 0) g_hv.moment = std::clamp(moment, 0, kMomentCount - 1);
-    g_hv.weather = 0;
-    g_hv.one = g_hv.fine = false, g_hv.part = -1, g_hv.picked = -1.0f, g_hv.pickedFor = -1;
+void SkyLight::OpenStudio(Page from, int part, int moment) {
+    g_sv.from = from;
+    g_sv.part = std::clamp(part, 0, static_cast<int>(StudioParts().size()) - 1);
+    g_sv.weather = kAnyWeather;
+    g_sv.picked = g_sv.wantHour = -1.0f;
+    g_sv.confirmAt = -1.0, g_sv.fadeAt = -1.0, g_sv.drag = 0, g_sv.copy = 0, g_sv.timeAt = -1.0f, g_sv.menu = false;
+    ViewTo(0.0f, 24.0f, false);
+    g_sv.zoomMoment = -1;
+    g_pendingZoom = moment;
     g_pageRequest = static_cast<int>(Page::Hours);
 }
-void SkyLight::ShowHours(int subject, int moment, int part, bool pickPoint) {
-    g_hv.subject = std::clamp(subject, 0, 3);
-    g_hv.moment = std::clamp(moment, 0, kMomentCount - 1);
-    g_hv.one = g_hv.fine = part >= 0, g_hv.part = part, g_hv.picked = -1.0f;
-    g_hv.pickedFor = pickPoint || part < 0 ? -1 : PickKey();
+void SkyLight::ShowStudio(int part, int weather, int moment, float pickHour, int menu, bool confirm) {
+    OpenStudio(g_sv.from, part, moment);
+    g_pageRequest = -1;
+    g_sv.weather = weather;
+    g_sv.wantHour = pickHour >= 0.0f ? CurveTimeOf(pickHour, 6.0f, 18.0f) : -1.0f;
+    g_sv.menu = menu == 1, g_sv.copy = menu >= 2 ? menu - 1 : 0;
+    g_pendingConfirm = confirm;
 }
 void SkyLight::ShowPick(int weather, int part) { g_dayPick = weather, g_herePart = part; }
-SkyLight::Page SkyLight::HoursFrom() { return g_hv.from; }
-void SkyLight::OpenHoursMenu() { g_hv.menu = true; }
+SkyLight::Page SkyLight::HoursFrom() { return g_sv.from; }
+void SkyLight::OpenHoursMenu() { g_sv.menu = true; }
 bool SkyLight::HoursBack() {
-    if (!g_hv.fine) return false;
-    g_hv.one = g_hv.fine = false, g_hv.part = -1;
-    return true;
+    if (g_sv.drag) return true; // (the graph puts a drag back itself)
+    if (g_sv.confirmAt >= 0.0) return g_sv.confirmAt = -1.0, true;
+    if (g_sv.picked >= 0.0f) return g_sv.picked = -1.0f, true;
+    return false;
+}
+bool SkyLight::PageHasStudio(Page page) { return page == Page::Sun || page == Page::SkyClouds || page == Page::Water || page == Page::Night; }
+void SkyLight::OpenStudioFor(Page page) {
+    // the page's first card with hourly parts: Sunlight, Horizon, Water; the night's light zoomed to the night
+    OpenStudio(page, page == Page::SkyClouds ? 7 : page == Page::Water ? 17 : 0, page == Page::Night ? 0 : -1);
+}
+int SkyLight::StudioChangedParts() {
+    if (!g_self) return 0;
+    static unsigned rev = ~0u;
+    static std::string style;
+    static int n = 0;
+    const StyleSetting::State cur = g_self->Style()->Get();
+    if (rev != g_self->Style()->Rev() || style != cur.style) rev = g_self->Style()->Rev(), style = cur.style, n = ChangedParts(cur.edits, SavedEdits(cur.style));
+    return n;
 }
 
-// By hour and weather: one card. "Change [subject] at [moment] in [weather]", the day, the sentence, the picture, the moment's
-// sliders, then Fine-tune by the hour
+// The studio: the part, the weather, the graph card, the selected point's editor and the footer
 void SkyLight::DrawHoursPage() {
     if (!g_self) return;
     ImGui::PushID("SkyHours");
-    if (ApexUi::FilterActive()) { // the page is a picture: the search finds its title, and the rows that open it on the pages
-        if (ApexUi::BeginControlRow("By hour and weather", "Colors of the sky, light and water at every hour", 0.0f)) ApexUi::EndControlRow();
-        const char* row = SeasonsInstalled() ? "Change by hour and weather" : "Change by the hour";
-        if (ApexUi::BeginControlRow(row, "Colors of the sky, light and water at every hour", 0.0f)) ApexUi::EndControlRow();
+    if (ApexUi::FilterActive()) { // the page is a picture: the search finds its title
+        if (ApexUi::BeginControlRow("Hour & weather studio", "Change any color at any hour, in any weather", 0.0f)) ApexUi::EndControlRow();
         ImGui::PopID();
         return;
     }
     HourCtx x = MakeCtx();
+    if (g_pendingZoom >= 0) {
+        ZoomToMoment(x, std::clamp(g_pendingZoom, 0, kMomentCount - 1));
+        ViewTo(g_sv.to0, g_sv.to1, false);
+        g_pendingZoom = -1;
+    }
+    if (std::exchange(g_pendingConfirm, false)) g_sv.confirmAt = ImGui::GetTime();
     StyleSetting::State st = x.cur;
     bool put = false;
-    const float u = ApexUi::Unit();
-    // the page's ⋯ (in the title line): copy this weather or this moment, make it like Clear, put it back
-    if (std::exchange(g_hv.menu, false)) ImGui::OpenPopup("HoursMenu"), g_hv.copyMoment = false;
-    if (ApexUi::BeginActionMenu("HoursMenu", I18n::Tr("By hour and weather"))) {
-        const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-        const int w = g_hv.weather;
-        const float t = kMoments[g_hv.moment].c;
-        if (x.seasons && w != kAll) {
-            if (g_hv.copyMoment) {
-                ApexUi::GroupLabel(I18n::Tr("Copy this moment to\xE2\x80\xA6"));
-                if (CopyChoices(w)) {
-                    for (int s : SlotsOf(g_hv.subject)) {
-                        float v[3];
-                        ValueAt(x.cur.edits, x.cur.style, w, s, t, v);
-                        for (int o = 0; o < 4; o++)
-                            if (g_hv.copyTo[o] && o != w) SetAt(st.edits, x, o, s, t, v);
-                    }
-                    put = true;
-                    ApexUi::ReportChange(I18n::Trf("{} copied to {}", I18n::Tr(kHourWeather[w]), WeatherList(g_hv.copyTo, w)).c_str());
-                    ImGui::CloseCurrentPopup();
-                }
-            } else {
-                ApexUi::GroupLabel(I18n::Trf("Copy {} to", I18n::Tr(kHourWeather[w])).c_str());
-                if (CopyChoices(w)) {
-                    CopyWeather(st.edits, x, w, g_hv.copyTo, g_hv.subject);
-                    put = true;
-                    ApexUi::ReportChange(I18n::Trf("{} copied to {}", I18n::Tr(kHourWeather[w]), WeatherList(g_hv.copyTo, w)).c_str());
-                    ImGui::CloseCurrentPopup();
-                }
-                ImGui::Separator();
-                if (ApexUi::ActionMenuItem("Copy this moment to\xE2\x80\xA6", IconId::Copy)) g_hv.copyMoment = true;
-            }
-        }
-        if (x.seasons && w > 0 && w != kAll &&
-            ApexUi::ActionMenuItem(I18n::Trf("Make {} like Clear", I18n::Tr(kHourWeather[w])).c_str(), IconId::Copy)) {
-            bool to[4] = {};
-            to[w] = true;
-            CopyWeather(st.edits, x, 0, to, g_hv.subject);
-            put = true;
-            ApexUi::ReportChange(I18n::Trf("{} copied to {}", I18n::Tr(kHourWeather[0]), I18n::Tr(kHourWeather[w])).c_str());
-            ImGui::CloseCurrentPopup();
-        }
-        bool changed = false;
-        for (int o : x.edit) changed = changed || WeatherChanged(x, o, g_hv.subject);
-        const std::string back = x.seasons && w != kAll ? I18n::Trf("Put back the style's {}", I18n::Tr(kHourWeather[w])) : std::string(I18n::Tr("Put back the style's colors"));
-        if (ApexUi::ActionMenuItem(back.c_str(), IconId::Undo2, changed)) {
-            for (int o : x.edit)
-                for (int s : SlotsOf(g_hv.subject)) {
-                    std::erase_if(st.edits.curves, [&](const CurveEdit& c) { return c.weather == o && c.curve == s; });
-                    if (const CurveEdit* sv = FindCurve(x.saved, o, s)) st.edits.curves.push_back(*sv);
-                }
-            put = true;
-            ApexUi::ReportChange("Style's colors put back", "SkyPutBack");
-            ImGui::CloseCurrentPopup();
-        }
-        ApexUi::EndActionMenu();
+    StudioMenu(x, st, put);
+    PartPicker(x);
+    if (x.seasons) {
+        ApexUi::Gap(ApexUi::kSpace2);
+        WeatherTabs(x);
     }
-    if (ApexUi::BeginCard("##Day")) {
-        const bool narrow = ImGui::GetContentRegionAvail().x < 240.0f * u;
-        SentencePills(x, st, put);
-        x = MakeCtx(); // (the subject or the weather may have changed in a list)
-        x.cur.edits = st.edits;
-        std::vector<Key> probe;
-        bool wrap = false;
-        if (!PointsOf(x.cur.edits, x.cur.style, x.shown, MainSlot(g_hv.subject), probe, wrap)) {
-            // no curve at all (no world and a style without its own): nothing to edit yet
-            ApexUi::Gap(ApexUi::kSpace3);
-            ApexUi::IconNote(IconId::Info, "Load a save to see the game's colors");
-        } else {
-            ApexUi::Gap(ApexUi::kSpace4);
-            DayStrip(x);
-            ApexUi::Gap(ApexUi::kSpace3);
-            const std::vector<int> slots = SlotsOf(g_hv.subject);
-            const float t = kMoments[g_hv.moment].c;
-            const auto lookOf = [&](const std::vector<int>& of) {
-                std::vector<std::array<float, 3>> ys(of.size()), ss(of.size());
-                for (size_t i = 0; i < of.size(); i++) {
-                    ValueAt(x.cur.edits, x.cur.style, x.shown, of[i], t, ys[i].data());
-                    ValueAt(x.saved, x.cur.style, x.shown, of[i], t, ss[i].data());
-                }
-                return ReadMoment(reinterpret_cast<const float(*)[3]>(ys.data()), reinterpret_cast<const float(*)[3]>(ss.data()), static_cast<int>(ys.size()));
-            };
-            const MomentLook look = lookOf(slots);
-            ResultSentence(x, look);
-            if (g_hv.weather == kAll) {
-                bool differ = false;
-                for (int s : slots) {
-                    float a[3], b[3];
-                    ValueAt(x.cur.edits, x.cur.style, 0, s, t, a);
-                    for (int w = 1; w < 4 && !differ; w++) {
-                        ValueAt(x.cur.edits, x.cur.style, w, s, t, b);
-                        for (int c = 0; c < 3; c++) differ = differ || std::fabs(a[c] - b[c]) > 1e-3f;
-                    }
-                }
-                if (differ) {
-                    ApexUi::Gap(ApexUi::kSpace2);
-                    ApexUi::IconNote(IconId::Info, "Weathers differ here; a change sets all four");
-                }
-            }
-            ApexUi::Gap(ApexUi::kSpace3);
-            PartChips(x);
-            ApexUi::Gap(ApexUi::kSpace3);
-            const std::vector<int> picked = PickedSlots();
-            MomentSliders(x, st, put, picked, OnePart() ? lookOf(picked) : look);
-            FineDisclosure();
-            if (g_hv.fine) {
-                ApexUi::Gap(ApexUi::kSpace3);
-                x.cur.edits = st.edits;
-                FineTune(x, st, put, narrow);
-            }
-        }
+    ApexUi::Gap(ApexUi::kSpace3);
+    {
+        const Edits edits = st.edits;
+        x = MakeCtx(); // (the part or the weather may have changed above)
+        x.cur.edits = edits;
+    }
+    const bool ok = Table(x, st.edits, put).ok;
+    if (ApexUi::BeginCard("##Graph")) {
+        if (!ok) ApexUi::IconNote(IconId::Info, "Load a save to see the game's colors");
+        else GraphCard(x, st, put);
     }
     ApexUi::EndCard();
+    if (ok) {
+        x.cur.edits = st.edits;
+        PointList(x, st, put);
+        ApexUi::Gap(ApexUi::kSpace4);
+        Footer(x, st, put);
+    }
     if (put) SetState(std::move(st));
     ImGui::PopID();
+}
+
+size_t SkyLight::HistoryDepth() { return g_history.Depth(); }
+bool SkyLight::TakeHistoryMark(size_t& depthBefore) {
+    if (!std::exchange(g_stepped, false)) return false;
+    depthBefore = g_markDepth;
+    return true;
+}
+bool SkyLight::Undo() {
+    if (!g_self) return false;
+    StyleSetting::State cur = g_self->Style()->Get();
+    if (!g_history.Undo(cur)) return false;
+    SetQuietly(std::move(cur));
+    return true;
+}
+bool SkyLight::Redo() {
+    if (!g_self) return false;
+    StyleSetting::State cur = g_self->Style()->Get();
+    if (!g_history.Redo(cur)) return false;
+    SetQuietly(std::move(cur));
+    return true;
+}
+void SkyLight::UndoTo(size_t depth) {
+    while (g_history.Depth() > depth && Undo()) {
+    }
+}
+bool SkyLight::HistoryKeys() {
+    const ImGuiIO& io = ImGui::GetIO();
+    if (io.WantTextInput || ImGui::GetActiveID()) return false;
+    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z, ImGuiInputFlags_Repeat)) return Undo();
+    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y, ImGuiInputFlags_Repeat) || ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, ImGuiInputFlags_Repeat))
+        return Redo();
+    return false;
+}
+std::string SkyLight::WeatherSummary() {
+    if (!g_self) return {};
+    const SkyRows r;
+    return WeatherLine(r);
 }
 
 APEX_REGISTER_FEATURE(SkyLightPatch,
