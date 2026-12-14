@@ -183,6 +183,8 @@ const I18n::Pair kPairs[] = {
     {"Shaders is out of beta", "Shadere er ikke lenger i beta"},
     {"Apex Launcher: Sims 3 Modernization updates bring new settings and keep yours", "Apex Launcher: oppdateringer av Sims 3 Modernization gir nye innstillinger og beholder dine"},
     {"Apex Launcher 2.5.20: a Sims 3 Modernization update adds its new settings and keeps the ones you changed", "Apex Launcher 2.5.20: en oppdatering av Sims 3 Modernization legger til sine nye innstillinger og beholder dem du har endret"},
+    {"Apex Launcher: keep your .package files as they are", "Apex Launcher: .package-filene dine blir som de var"},
+    {"Apex Launcher 2.6.1: Open mod files with Apex Launcher can be turned off in Settings", "Apex Launcher 2.6.1: Åpning av modfiler med Apex Launcher kan slås av i Innstillinger"},
     {"Apex Launcher: try new versions early with the beta channel", "Apex Launcher: prøv nye versjoner tidlig med betakanalen"},
     {"Apex Launcher 2.6.0: Beta versions of Apex Radiance in Settings bring new versions early", "Apex Launcher 2.6.0: Betaversjoner av Apex Radiance i Innstillinger gir nye versjoner tidlig"},
     {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher: konflikter med en sammenslåing nevner modsene i den"},

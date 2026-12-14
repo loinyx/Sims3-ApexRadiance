@@ -183,6 +183,8 @@ const I18n::Pair kPairs[] = {
     {"Shaders is out of beta", "著色器已結束測試版"},
     {"Apex Launcher: Sims 3 Modernization updates bring new settings and keep yours", "Apex Launcher：Sims 3 Modernization 更新會帶來新設定並保留你的設定"},
     {"Apex Launcher 2.5.20: a Sims 3 Modernization update adds its new settings and keeps the ones you changed", "Apex Launcher 2.5.20：Sims 3 Modernization 更新會加入新設定，並保留你改過的設定"},
+    {"Apex Launcher: keep your .package files as they are", "Apex Launcher：.package 檔案維持原樣"},
+    {"Apex Launcher 2.6.1: Open mod files with Apex Launcher can be turned off in Settings", "Apex Launcher 2.6.1：可在設定中關閉用 Apex Launcher 開啟模組檔案"},
     {"Apex Launcher: try new versions early with the beta channel", "Apex Launcher：透過測試版頻道搶先體驗新版本"},
     {"Apex Launcher 2.6.0: Beta versions of Apex Radiance in Settings bring new versions early", "Apex Launcher 2.6.0：設定中的「Apex Radiance 測試版」可搶先取得新版本"},
     {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher：與合併包的衝突會列出其中的模組"},

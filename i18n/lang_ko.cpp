@@ -183,6 +183,8 @@ const I18n::Pair kPairs[] = {
     {"Shaders is out of beta", "셰이더가 베타를 벗어났습니다"},
     {"Apex Launcher: Sims 3 Modernization updates bring new settings and keep yours", "Apex Launcher: Sims 3 Modernization 업데이트가 새 설정을 추가하고 내 설정은 유지합니다"},
     {"Apex Launcher 2.5.20: a Sims 3 Modernization update adds its new settings and keeps the ones you changed", "Apex Launcher 2.5.20: Sims 3 Modernization 업데이트가 새 설정을 추가하고 변경한 설정은 그대로 유지합니다"},
+    {"Apex Launcher: keep your .package files as they are", "Apex Launcher: .package 파일을 원래대로 둘 수 있어요"},
+    {"Apex Launcher 2.6.1: Open mod files with Apex Launcher can be turned off in Settings", "Apex Launcher 2.6.1: 설정에서 모드 파일을 Apex Launcher로 열기를 끌 수 있어요"},
     {"Apex Launcher: try new versions early with the beta channel", "Apex Launcher: 베타 채널로 새 버전을 먼저 써 보세요"},
     {"Apex Launcher 2.6.0: Beta versions of Apex Radiance in Settings bring new versions early", "Apex Launcher 2.6.0: 설정의 Apex Radiance 베타 버전으로 새 버전을 먼저 받아요"},
     {"Apex Launcher: conflicts with a merge name the mods inside it", "Apex Launcher: 병합과의 충돌에 그 안의 모드 이름을 표시"},
