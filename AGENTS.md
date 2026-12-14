@@ -42,7 +42,7 @@ rules in this project remain authoritative.
   output (`Public/`, `Release/`) or captures.
 - **Build:** [docs/workflow.md](docs/workflow.md#1-build). Public releases use `ApexFlavorDefines=APEX_NO_DEV_TOOLS`.
 - **Releases** follow [docs/release-process.md](docs/release-process.md); to publish one, beta or stable, use the
-  `apex-release` skill (`.agents/skills/apex-release`, copy in `.claude/skills`), which runs `tools/release/release.ps1`.
+  `apex-release` skill (`.agents/skills/apex-release`, copy in `.claude/skills`), which runs `tools/development/release.ps1`.
 - Merging, publishing releases, pushing to `main` and renaming anything public require the maintainer's approval.
 - Offline test harnesses are read-only and never write many files.
 - **Public text** is reviewed against [docs/PUBLIC-TEXT-POLICY.md](docs/PUBLIC-TEXT-POLICY.md) before it is merged or

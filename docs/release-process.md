@@ -122,7 +122,7 @@ The changelog opened from the version in the menu footer (`apex_changelog.cpp`):
 
 ## 5. Beta releases
 
-`tools/release/release.ps1` does the build, the version checks, the packaging and the publishing of a beta or a stable
+`tools/development/release.ps1` does the build, the version checks, the packaging and the publishing of a beta or a stable
 release; the order of work is in the [`apex-release` skill](../.agents/skills/apex-release/SKILL.md). A beta's release
 body is the dialog the launcher shows after installing it.
 
