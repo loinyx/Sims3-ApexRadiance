@@ -1992,6 +1992,8 @@ public static partial class Strings
         ["Beta versions of Apex Radiance"] = "Beta verze Apex Radiance",
         ["Get new versions early. They may have bugs."] = "Nové verze získáte dříve. Mohou obsahovat chyby.",
         ["Beta"] = "Beta",
+        ["Open mod files with Apex Launcher"] = "Otevírat soubory modů v Apex Launcheru",
+        [".package and .sims3pack files may take its icon"] = "Soubory .package a .sims3pack mohou mít jeho ikonu",
         ["Try the beta versions?"] = "Vyzkoušet beta verze?",
         ["You get new Apex Radiance features before everyone else. They may have bugs."] = "Nové funkce Apex Radiance získáte dříve než ostatní. Mohou obsahovat chyby.",
         ["Get the betas"] = "Chci beta verze",

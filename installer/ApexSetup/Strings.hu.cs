@@ -2001,6 +2001,8 @@ public static partial class Strings
         ["Beta versions of Apex Radiance"] = "Az Apex Radiance béta verziói",
         ["Get new versions early. They may have bugs."] = "Korábban megkapod az új verziókat. Hibásak lehetnek.",
         ["Beta"] = "Béta",
+        ["Open mod files with Apex Launcher"] = "Modfájlok megnyitása az Apex Launcherrel",
+        [".package and .sims3pack files may take its icon"] = "A .package és .sims3pack fájlok az ikonját kaphatják",
         ["Try the beta versions?"] = "Kipróbálod a béta verziókat?",
         ["You get new Apex Radiance features before everyone else. They may have bugs."] = "Az Apex Radiance új funkcióit mindenkinél előbb kapod meg. Hibásak lehetnek.",
         ["Get the betas"] = "Kérem a bétákat",

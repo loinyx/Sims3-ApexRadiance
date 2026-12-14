@@ -885,6 +885,8 @@ public sealed partial class MainWindow
         host.Children.Add(Section(T("General")));
         host.Children.Add(Toggle("power", T("Start with Windows"), T("Opens quietly in the notification area"), LauncherInstall.RunsAtStartup(),
             on => LauncherInstall.SetRunAtStartup(Paths.InstalledExe, on), enabled: installed));
+        host.Children.Add(Toggle("puzzle", T("Open mod files with Apex Launcher"), T(".package and .sims3pack files may take its icon"), _settings.OpenModFiles,
+            on => { _settings.OpenModFiles = on; _settings.Save(); LauncherInstall.SetOpenWith(Paths.InstalledExe, on); }, enabled: installed));
         Button? change = null;
         change = Button(T("Change"), () => OnLanguage(change!, new RoutedEventArgs()));
         host.Children.Add(Row("languages", T("Language"), Languages.First(l => l.Code == Lang).Name, change));

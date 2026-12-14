@@ -19,7 +19,8 @@ public static partial class LauncherInstall
     const string Key = "ApexLauncher", Name = "Apex Launcher";
     static string UninstallKey => RegistryBase + @"\Uninstall\" + Key;
     static string RunKey => RegistryBase + @"\Run";
-    // "Open with" for mods: the launcher is offered for .package and .sims3pack files, never made their default. Settable for tests.
+    // "Open with" for mods: the launcher is offered for .package and .sims3pack files, never made their default (Windows still
+    // uses the only offer when no program owns a type, so the player can turn it off). Settable for tests.
     public static string ClassesBase = @"Software\Classes";
     const string ProgId = "ApexLauncher.Mod";
     static readonly string[] OpenTypes = [".package", ".sims3pack"];
@@ -218,7 +219,7 @@ public static partial class LauncherInstall
     // The shortcuts and the Installed apps entry, written at every start of the installed copy (the version shown follows
     // updates). desktop: the desktop shortcut too; a start passes it only when one is there, so one the player deleted
     // stays deleted
-    public static void Register(string exe, string version, bool desktop)
+    public static void Register(string exe, string version, bool desktop, bool openFiles = true)
     {
         CreateShortcut(StartMenuLink, exe);
         if (desktop) CreateShortcut(DesktopLink, exe);
@@ -236,11 +237,12 @@ public static partial class LauncherInstall
         k.SetValue("URLInfoAbout", "https://github.com/loinyx/Sims3-ApexRadiance");
         k.SetValue("HelpLink", "https://github.com/loinyx/Sims3-ApexRadiance/issues");
         try { k.SetValue("EstimatedSize", (int)(new FileInfo(exe).Length / 1024), RegistryValueKind.DWord); } catch (IOException) { }
-        RegisterOpenWith(exe);
+        SetOpenWith(exe, openFiles);
     }
 
-    static void RegisterOpenWith(string exe)
+    public static void SetOpenWith(string exe, bool on)
     {
+        if (!on) { RemoveOpenWith(); SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); return; }
         var open = $"{SelfUpdate.Quote(exe)} \"%1\"";
         foreach (var key in new[] { ClassesBase + @"\" + ProgId, AppKey })
         {
@@ -292,15 +294,22 @@ public static partial class LauncherInstall
         return k?.GetValue(Name) is not null;
     }
 
+    // (a key that goes between the look and the delete throws: the second look finds it gone)
+    static void Drop(string key) { try { Registry.CurrentUser.DeleteSubKeyTree(key, false); } catch (IOException) { Registry.CurrentUser.DeleteSubKeyTree(key, false); } }
+
     // everything Register and SetRunAtStartup wrote
     public static void RemoveTraces()
     {
-        // (a key that goes between the look and the delete throws: the second look finds it gone)
-        static void Drop(string key) { try { Registry.CurrentUser.DeleteSubKeyTree(key, false); } catch (IOException) { Registry.CurrentUser.DeleteSubKeyTree(key, false); } }
         foreach (var l in new[] { StartMenuLink, DesktopLink })
             try { if (File.Exists(l)) File.Delete(l); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         Drop(UninstallKey);
         using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true)) k?.DeleteValue(Name, false);
+        RemoveOpenWith();
+        SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    static void RemoveOpenWith()
+    {
         Drop(ClassesBase + @"\" + ProgId);
         Drop(AppKey);
         foreach (var t in OpenTypes.Concat(DroppedTypes))
@@ -308,7 +317,6 @@ public static partial class LauncherInstall
             using var w = Registry.CurrentUser.OpenSubKey(ClassesBase + @"\" + t + @"\OpenWithProgids", true);
             w?.DeleteValue(ProgId, false);
         }
-        SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
     }
 
     // Folders (the install folder, the launcher's data) and files (a portable exe) removed once this process has closed: a

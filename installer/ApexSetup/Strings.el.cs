@@ -2000,6 +2000,8 @@ public static partial class Strings
         ["Beta versions of Apex Radiance"] = "Δοκιμαστικές εκδόσεις του Apex Radiance",
         ["Get new versions early. They may have bugs."] = "Πάρε νέες εκδόσεις νωρίτερα. Μπορεί να έχουν σφάλματα.",
         ["Beta"] = "Δοκιμαστική",
+        ["Open mod files with Apex Launcher"] = "Άνοιγμα αρχείων mod με το Apex Launcher",
+        [".package and .sims3pack files may take its icon"] = "Τα αρχεία .package και .sims3pack μπορεί να πάρουν το εικονίδιό του",
         ["Try the beta versions?"] = "Να δοκιμάσεις τις δοκιμαστικές εκδόσεις;",
         ["You get new Apex Radiance features before everyone else. They may have bugs."] = "Παίρνεις νέες λειτουργίες του Apex Radiance πριν από όλους. Μπορεί να έχουν σφάλματα.",
         ["Get the betas"] = "Θέλω τις δοκιμαστικές",

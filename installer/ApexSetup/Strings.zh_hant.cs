@@ -1967,6 +1967,8 @@ public static partial class Strings
         ["Beta versions of Apex Radiance"] = "Apex Radiance 測試版",
         ["Get new versions early. They may have bugs."] = "搶先取得新版本。可能有錯誤。",
         ["Beta"] = "測試版",
+        ["Open mod files with Apex Launcher"] = "用 Apex Launcher 開啟模組檔案",
+        [".package and .sims3pack files may take its icon"] = ".package 和 .sims3pack 檔案可能會顯示它的圖示",
         ["Try the beta versions?"] = "要試用測試版嗎？",
         ["You get new Apex Radiance features before everyone else. They may have bugs."] = "搶先體驗 Apex Radiance 的新功能。可能有錯誤。",
         ["Get the betas"] = "取得測試版",

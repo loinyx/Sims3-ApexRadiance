@@ -1967,6 +1967,8 @@ public static partial class Strings
         ["Beta versions of Apex Radiance"] = "Apex Radiance เวอร์ชันเบต้า",
         ["Get new versions early. They may have bugs."] = "รับเวอร์ชันใหม่ก่อนใคร อาจมีข้อผิดพลาด",
         ["Beta"] = "เบต้า",
+        ["Open mod files with Apex Launcher"] = "เปิดไฟล์ม็อดด้วย Apex Launcher",
+        [".package and .sims3pack files may take its icon"] = "ไฟล์ .package และ .sims3pack อาจใช้ไอคอนของโปรแกรมนี้",
         ["Try the beta versions?"] = "ลองเวอร์ชันเบต้าไหม",
         ["You get new Apex Radiance features before everyone else. They may have bugs."] = "คุณจะได้ฟีเจอร์ใหม่ของ Apex Radiance ก่อนใคร อาจมีข้อผิดพลาด",
         ["Get the betas"] = "รับเวอร์ชันเบต้า",
