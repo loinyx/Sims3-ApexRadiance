@@ -77,7 +77,7 @@ $sums | Set-Content "$work\SHA256SUMS.txt" -Encoding ascii
 "Built $Version from $sha in $work"; $sums
 if (-not $Publish) { return }
 
-$kind = if ($beta) { @('--prerelease', '--latest=false') } else { @('--latest') }
+$kind = @(if ($beta) { '--prerelease', '--latest=false' } else { '--latest' }) # (@(): a lone string splats as letters)
 gh release create "v$Version" "$($files[0])#Apex Launcher (recommended)" "$($files[1])#Apex Launcher, for older Setups' update" "$($files[2])#Manual install" `
     --repo $github --target $sha --title "Apex Radiance $Version" --notes-file $notesFile @kind; Assert-Ok 'Publishing'
 # the published files are the ones built here
