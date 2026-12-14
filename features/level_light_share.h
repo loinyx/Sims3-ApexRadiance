@@ -12,6 +12,9 @@ namespace RtLampProxy {
 struct Lot;
 }
 namespace LevelLightShare {
+// The world's active lot (world manager +0x170 / +0x174, the household's lot); 0 when there is none (map view, Edit Town)
+// or the getter was not found. Any thread.
+uint64_t WorldActiveLot();
 // Render thread: a complete floor tile just under an outdoor lamp, for the
 // per-pixel shadow on instanced stairs. False keeps the existing lamp path.
 bool LampFloorCap(const float lamp[3], float rows[2][4]);

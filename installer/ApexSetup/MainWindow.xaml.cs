@@ -1999,6 +1999,7 @@ public sealed partial class MainWindow : Window
             : TestBuildNow() ? T("Test build {0}: kept as it is.", s.ApexVersion!)
             : s.ApexVersion is null ? T("Installs {0} into Game\\Bin.", latest)
             : s.ApexVersion == "?" ? T("Replaces the installed copy with {0}. Your settings are kept.", latest)
+            : LeavingBeta(s.ApexVersion) ? T("Replaces the installed copy with {0}. Your settings are kept.", latest)
             : Newer(latest, s.ApexVersion) ? T("Updates {0} to {1}. Your settings are kept.", s.ApexVersion, latest)
             : T("{0} is installed and up to date: nothing to change.", s.ApexVersion);
 
@@ -2064,7 +2065,10 @@ public sealed partial class MainWindow : Window
         UpdateFooter();
     }
 
-    bool TestBuildNow() => KitHolds(apex: true) || _game is { } g && _state is { } s && Verify.TestBuild(g, s, _latest.GetValueOrDefault(Repo[Components.Apex]));
+    bool TestBuildNow() => KitHolds(apex: true) || _game is { } g && _state is { } s && !LeavingBeta(s.ApexVersion) && Verify.TestBuild(g, s, _latest.GetValueOrDefault(Repo[Components.Apex]));
+
+    // Stable chosen with a newer beta installed (Apex, or the bridge that came with it): Apply goes back
+    bool LeavingBeta(string? installed) => !KitHolds(apex: true) && Releases.LeavingBeta(installed, Latest(Components.Apex), _settings.ApexBeta);
 
     // what Apply does to a component, under its name: kept, installed, updated or removed
     (string, string) StateLine(string c, bool on, bool present, bool wrong)
@@ -2075,7 +2079,7 @@ public sealed partial class MainWindow : Window
         if (!on) return (v is { Length: > 0 } ? T("{0} \u00b7 will be removed", v) : T("Will be removed"), "ApexWarningBrush");
         if (wrong) return (T("Wrong version for this game"), "ApexWarningBrush");
         if (v is not { Length: > 0 }) return ("", "ApexMutedBrush");
-        return Newer(latest, v) || c == Components.Modernization && ModChannelChange() ? (T("{0} \u2192 {1}", v, latest!), "ApexAccentBrush") : (v, "ApexMutedBrush");
+        return Newer(latest, v) || c == Components.Modernization && ModChannelChange() || c is Components.Bridge or Components.RestartHost && latest is not null && LeavingBeta(v) ? (T("{0} \u2192 {1}", v, latest!), "ApexAccentBrush") : (v, "ApexMutedBrush");
     }
 
     static void SetState(TextBlock line, (string Text, string Brush) state)
@@ -2097,12 +2101,13 @@ public sealed partial class MainWindow : Window
         var add = new List<string>();
         var del = new List<string>();
         if (_state is not { } s || _game is not { } g) return (add, del);
-        if (s.ApexVersion is null || s.ApexVersion == "?" || Newer(Latest(Components.Apex), s.ApexVersion) && !TestBuildNow()) add.Add(Components.Apex);
+        if (s.ApexVersion is null || s.ApexVersion == "?" || Newer(Latest(Components.Apex), s.ApexVersion) && !TestBuildNow() || LeavingBeta(s.ApexVersion)) add.Add(Components.Apex);
 
         var cur = RendererOf(s);
         if (_renderer == cur)
         {
-            if (cur == RBridge && Newer(Latest(Components.Bridge), s.Installed(Components.Bridge) ?? "")) add.Add(Components.Bridge);
+            if (cur == RBridge && (Newer(Latest(Components.Bridge), s.Installed(Components.Bridge) ?? "")
+                || Latest(Components.Bridge) is not null && LeavingBeta(s.Installed(Components.Bridge)))) add.Add(Components.Bridge);
             if (cur == RDxvk && s.Installed(Components.Dxvk) is { } v && Newer(Latest(Components.Dxvk), v)) add.Add(Components.Dxvk);
         }
         else
@@ -2120,7 +2125,7 @@ public sealed partial class MainWindow : Window
         }
         Optional(Components.S3ss, S3ssToggle.IsOn, s.S3ss, NeedsUpdate(Components.S3ss));
         Optional(Components.MonoPatcher, MonoToggle.IsOn, s.MonoPatcher, NeedsUpdate(Components.MonoPatcher));
-        Optional(Components.RestartHost, RestartToggle.IsOn, s.RestartHost, NeedsUpdate(Components.RestartHost));
+        Optional(Components.RestartHost, RestartToggle.IsOn, s.RestartHost, NeedsUpdate(Components.RestartHost) || Latest(Components.RestartHost) is not null && LeavingBeta(s.Installed(Components.RestartHost)));
         // Sims 3 Performance Patch: installed from the player's own download only
         if (S3ppPresent && !S3ppToggle.IsOn) del.Add(Components.S3pp);
         if (!S3ppPresent && _s3ppArchive is not null && _s3ppFor == g.Bin) add.Add(Components.S3pp);

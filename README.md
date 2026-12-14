@@ -223,6 +223,36 @@ Adjust the brightness of the ground, roads, objects, buildings and other surface
 
 ---
 
+<a id="sky-light"></a>
+## 🌤️ Sky, Sun & Shadows
+
+Released in 5.0.0. Atmosphere is in beta.
+
+### Atmosphere
+
+World > Atmosphere replaces lighting mods: change the sun, sky, water and nights live, with no restart.
+
+- **Sky styles:** **Game** (the game's own sky, changes nothing), **Ethereal Glow** and **Director's Cut**, built into Apex Radiance. Director's Cut also brings its own lamps.
+- **Your own touch:** pages for the overall look, the sun, sky and clouds, fog, water, night and lamps, and **By hour and weather** for the colors of the sky, light and water at every hour. Save the result as your own style, export it, or import a lighting mod you already have.
+- **Nights:** Moonlight and **Night color** (how blue the night is outdoors) sit on the Night page.
+- **Live:** changes show in the running world, with no reload.
+
+### Sun Shadows
+
+Atmosphere > Shadows gives the sun longer, softer shadows: **Reach**, **Shadow length**, **Softness** and **Darkness**, with night shadows from the moon and hair shadows.
+
+### Sims
+
+- **Natural Sim lighting** (Lighting > Overview > Sims): Sims take more of the color around them, indoors and out.
+- **Body hair fix** (Lighting > Game fixes > Sims, on by default): faint body hair and skin details show again, and eyes keep their catch light.
+
+<div align="right">
+  <a href="docs/features/sky-and-light.md"><strong>Atmosphere documentation →</strong></a> ·
+  <a href="docs/features/sun-shadows.md"><strong>Sun Shadows documentation →</strong></a>
+</div>
+
+---
+
 <a id="water"></a>
 ## 💧 Water, Reflections & Snow
 
@@ -739,6 +769,8 @@ Apex Radiance builds on the work, research and tools of many people and projects
 - **Apex Radiance** — created and maintained by [@loinyx](https://github.com/loinyx).
 - **Sims3SettingsSetter** — by sims3fiend; project origin and framework reference.
 - **Every-Story Ground Light** — uses a technique from [Arro](https://arro-now.tumblr.com/)'s Split-Level Lighting Fix, adapted for Apex Radiance.
+- **Sun Shadows** — inspired by LazyDuchess's Shadow Extender.
+- **Body hair fix** — inspired by LazyDuchess's ShaderTweaks.
 - **Lot Streaming and daytime bloom fixes** — research and code by [@idavidveiga](https://github.com/idavidveiga).
 - **Looks and Capture** — contributed by [@ModestPixels](https://github.com/ModestPixels).
 - **Restart Host (`ts3wrap.exe`)** — adapted from Dalexlol's wrapper in [sims3-modernization](https://github.com/rodneypantonial/sims3-modernization).

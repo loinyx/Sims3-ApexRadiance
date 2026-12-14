@@ -29,6 +29,7 @@ for my $f (glob 'i18n/tr_*.cpp') {
     while ($d =~ /\{\s*((?:"(?:[^"\\]|\\.)*"\s*(?:APEX_PRODUCT_NAME\s*)?)+),/g) {
         my $k = $1; my $s = '';
         while ($k =~ /$lit|(APEX_PRODUCT_NAME)/g) { $s .= defined $1 ? $1 : 'Apex Radiance' }
+        $s =~ s/\\x([0-9A-Fa-f]{2})/chr hex $1/ge;
         $tr{$s} = 1;
     }
 }
@@ -36,7 +37,8 @@ for my $f (glob 'i18n/tr_*.cpp') {
 # 2. menu texts drawn by the ApexUi widgets: which argument positions carry text
 my %calls = (SwitchRow => [0, 2], SliderPercent => [0, 4], SegmentedRow => [0, 1], GroupLabel => [0], TextButton => [0, 1],
              IconTextButton => [0, 2], CardHeader => [1, 2], PageTitle => [0, 1], SetNextRowBadge => [0, 1], IconNote => [1],
-             Slider => [0], ReportChange => [0]);
+             Slider => [0], ReportChange => [0], NavRow => [2, 3, 4], BreadcrumbHeader => [2, 3], ActionMenuItem => [0], CardGroup => [0],
+             SetNextRowInfo => [0]);
 my (@missing, @copy, %seen);
 sub args {
     my $s = shift; my @a; my ($depth, $cur, $inq) = (0, '', 0);
@@ -58,7 +60,7 @@ for my $f (@src) {
             my @a = args($1);
             for my $i (@{$calls{$fn}}) {
                 next unless defined $a[$i] && $a[$i] =~ /^\s*$lit\s*$/;
-                my $key = $1; $key =~ s/##.*//;
+                my $key = $1; $key =~ s/##.*//; $key =~ s/\\x([0-9A-Fa-f]{2})/chr hex $1/ge; # (\xHH escapes: the UTF-8 bytes of the tr_ entry)
                 next if $key eq '' || $seen{"$f|$fn|$key"}++;
                 my $isLabel = ($i == 0 && $fn =~ /^(SwitchRow|SliderPercent|SegmentedRow|Slider|TextButton|IconTextButton)$/) || ($fn eq 'CardHeader' && $i == 1);
                 push @missing, "$f: $fn \"$key\"" unless $tr{$key};

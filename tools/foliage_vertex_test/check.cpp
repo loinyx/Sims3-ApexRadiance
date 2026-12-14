@@ -163,6 +163,113 @@ static bool NeutralMatches(IDirect3DDevice9* dv, const std::vector<uint32_t>& or
     return okP && okO && samePos && worst < 0.01f;
 }
 
+// Shadows on trees, vertex side: PatchTreeShadowVs leaves every other output alone and writes oT5 = the light matrix x
+// (camera-relative position + eye), z - bias faded to 0 over the map's outer quarter (TreeShadowVsConstants folds the eye)
+static bool ShadowVsMatches(IDirect3DDevice9* dv, const std::vector<uint32_t>& original, const char* name, const float v5[4]) {
+    std::vector<uint32_t> patched = original;
+    int B = -1;
+    if (!FoliageVertexLamps::PatchTreeShadowVs(patched, B)) {
+        std::printf("FAIL: %s: shadow position not added (%s)\n", name, FoliageVertexLamps::LastRefusal());
+        return false;
+    }
+    std::vector<uint32_t> twice = patched;
+    int B2 = -1;
+    if (FoliageVertexLamps::PatchTreeShadowVs(twice, B2)) return std::printf("FAIL: %s patched twice\n", name), false;
+    IDirect3DVertexShader9 *vsP = nullptr, *vsO = nullptr;
+    if (FAILED(dv->CreateVertexShader(reinterpret_cast<const DWORD*>(patched.data()), &vsP)) ||
+        FAILED(dv->CreateVertexShader(reinterpret_cast<const DWORD*>(original.data()), &vsO))) {
+        std::printf("FAIL: %s shadow copy rejected by D3D9\n", name);
+        return false;
+    }
+    const D3DVERTEXELEMENT9 in[] = {{0, 0, D3DDECLTYPE_FLOAT4, 0, D3DDECLUSAGE_POSITION, 0}, {0, 16, D3DDECLTYPE_FLOAT4, 0, D3DDECLUSAGE_NORMAL, 0},
+                                    {0, 32, D3DDECLTYPE_FLOAT4, 0, D3DDECLUSAGE_TEXCOORD, 0}, {0, 48, D3DDECLTYPE_FLOAT4, 0, D3DDECLUSAGE_TEXCOORD, 1},
+                                    {0, 64, D3DDECLTYPE_FLOAT4, 0, D3DDECLUSAGE_TEXCOORD, 2}, {0, 80, D3DDECLTYPE_FLOAT4, 0, D3DDECLUSAGE_TEXCOORD, 3},
+                                    D3DDECL_END()};
+    IDirect3DVertexDeclaration9* di = nullptr;
+    dv->CreateVertexDeclaration(in, &di);
+    const int n = 500;
+    std::vector<float> vb(n * 24);
+    srand(5);
+    const auto rnd = [] { return rand() / static_cast<float>(RAND_MAX); };
+    for (int i = 0; i < n; i++) {
+        float* v = &vb[i * 24];
+        v[0] = (rnd() * 2 - 1) * 1.4f, v[1] = 0.3f + rnd() * 3.4f, v[2] = (rnd() * 2 - 1) * 1.4f, v[3] = 1;
+        for (int k = 4; k < 7; k++) v[k] = rnd() * 254;
+        v[7] = 127;
+        for (int j = 8; j < 20; j++) v[j] = 1;
+        for (int j = 0; j < 4; j++) v[20 + j] = v5[j];
+    }
+    std::vector<float> C(256 * 4);
+    for (int r = 0; r < 250; r++)
+        for (int k = 0; k < 4; k++) C[r * 4 + k] = rnd() * 2 - 1;
+    for (int k = 0; k < 4; k++) C[255 * 4 + k] = k == 0;
+    const DWORD fvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX6 | D3DFVF_TEXCOORDSIZE4(0) | D3DFVF_TEXCOORDSIZE4(1) |
+                      D3DFVF_TEXCOORDSIZE4(2) | D3DFVF_TEXCOORDSIZE4(3) | D3DFVF_TEXCOORDSIZE4(4) | D3DFVF_TEXCOORDSIZE4(5);
+    const UINT stride = 16 + 4 + 4 + 6 * 16, t5 = 26;
+    IDirect3DVertexBuffer9* src = nullptr;
+    dv->CreateVertexBuffer(n * 96, 0, 0, D3DPOOL_SYSTEMMEM, &src, nullptr);
+    void* pv = nullptr;
+    src->Lock(0, 0, &pv, 0);
+    std::memcpy(pv, vb.data(), n * 96);
+    src->Unlock();
+    dv->SetVertexDeclaration(di);
+    dv->SetStreamSource(0, src, 0, 96);
+    // one run: the shader with the shadow constants k[5][4], every output vertex
+    const auto run = [&](IDirect3DVertexShader9* vs, const float (*k)[4]) {
+        std::vector<float> out(n * stride / 4);
+        IDirect3DVertexBuffer9* o = nullptr;
+        dv->CreateVertexBuffer(n * stride, 0, fvf, D3DPOOL_SYSTEMMEM, &o, nullptr);
+        if (k) std::memcpy(&C[B * 4], k, 5 * 16);
+        dv->SetVertexShaderConstantF(0, C.data(), 256);
+        dv->SetVertexShader(vs);
+        if (SUCCEEDED(dv->ProcessVertices(0, 0, n, o, nullptr, 0))) {
+            void* a = nullptr;
+            o->Lock(0, 0, &a, 0);
+            std::memcpy(out.data(), a, n * stride);
+            o->Unlock();
+        } else out.clear();
+        o->Release();
+        return out;
+    };
+    // the camera-relative position rP, read through two plain matrices (the identity, then z into x)
+    const float ident[5][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}, {-0.5f, -8, 4, 0}};
+    const float zrow[5][4] = {{0, 0, 1, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}, {-0.5f, -8, 4, 0}};
+    const auto a = run(vsP, ident), b = run(vsP, zrow), o = run(vsO, nullptr);
+    if (a.empty() || b.empty() || o.empty()) return std::printf("FAIL: %s ProcessVertices\n", name), false;
+    // two light matrices (rows: texture space x, y, depth z, w = 1; the second spreads xy past the map's edge), an eye, a
+    // bias of 0.1 m
+    float worst = 0, worstOther = 0;
+    int faded = 0, inside = 0;
+    for (const float spread : {1.0f, 40.0f}) {
+        const float m[16] = {0.02f * spread, 0.001f * spread, -0.015f * spread, 0.4f, -0.012f * spread, 0.018f * spread, 0.004f * spread, 0.55f,
+                             0.003f, -0.006f, 0.011f, 0.5f, 0, 0, 0, 1};
+        const float eye[3] = {3.0f, -1.5f, 2.0f};
+        float k[5][4];
+        FoliageVertexLamps::TreeShadowVsConstants(m, false, eye, 0.1f, k);
+        const auto r = run(vsP, k);
+        if (r.empty()) return std::printf("FAIL: %s ProcessVertices\n", name), false;
+        for (int i = 0; i < n; i++) {
+            const float* pa = &a[i * stride / 4];
+            const float* po = &o[i * stride / 4];
+            const float* pr = &r[i * stride / 4];
+            for (int j = 0; j < t5; j++) worstOther = std::max(worstOther, std::fabs(pa[j] - po[j]));
+            const double p[4] = {pa[t5] + eye[0], pa[t5 + 1] + eye[1], b[i * stride / 4 + t5] + eye[2], pa[t5 + 3]};
+            double q[4];
+            for (int row = 0; row < 4; row++) q[row] = m[row * 4] * p[0] + m[row * 4 + 1] * p[1] + m[row * 4 + 2] * p[2] + m[row * 4 + 3] * p[3];
+            const double bias = 0.1 * std::sqrt(m[8] * m[8] + m[9] * m[9] + m[10] * m[10]);
+            const double edge = std::max(std::fabs(q[0] - 0.5), std::fabs(q[1] - 0.5)), lit = 4 - 8 * edge;
+            const double z = std::min((q[2] - bias) * lit, q[2] - bias);
+            (lit < 1 ? faded : inside)++;
+            const double want[4] = {q[0], q[1], z, q[3]};
+            for (int c = 0; c < 4; c++) worst = std::max(worst, static_cast<float>(std::fabs(pr[t5 + c] - want[c]) / std::max(1.0, std::fabs(want[c]))));
+        }
+    }
+    std::printf("%s: shadow position added (c%d..c%d); other outputs differ by %.2e; oT5 against the CPU reference %.2e (%d vertices inside, %d in the edge fade)\n",
+                name, B, B + 4, worstOther, worst, inside, faded);
+    vsP->Release(), vsO->Release(), src->Release(), di->Release();
+    return worstOther == 0 && worst < 1e-4f && faded > 0 && inside > 0;
+}
+
 struct OwnLampOut {
     float r, g, b;
 };
@@ -464,6 +571,15 @@ int main(int argc, char** argv) {
     {
         const float v5Canopy[4] = {0, 0, 0, 1}; // a0.w = 3 v5.w
         Check(NeutralMatches(dv, original, "Canopy variant", v5Canopy), "canopy variant: a neutral instance gives every output of the original");
+        Check(ShadowVsMatches(dv, original, "Leaf VS, wrap copy", v5Canopy), "shadows on trees: the leaf wrap copy takes the shadow position");
+        Check(ShadowVsMatches(dv, patched, "Leaf VS, per-vertex copy", v5Canopy), "shadows on trees: the leaf per-vertex copy takes the shadow position");
+    }
+    { // a position register dead after its last dp4 oPos must not become the shadow temp (it is read after T.x is written)
+        const std::vector<uint32_t> dead = {0xFFFE0200u, 0x0200001Fu, 0x80000000u, 0x900F0000u, 0x02000001u, 0x800F0000u, 0x90E40000u,
+                                            0x03000009u, 0xC0010000u, 0x80E40000u, 0xA0E40000u, 0x03000009u, 0xC0020000u, 0x80E40000u, 0xA0E40001u,
+                                            0x03000009u, 0xC0040000u, 0x80E40000u, 0xA0E40002u, 0x03000009u, 0xC0080000u, 0x80E40000u, 0xA0E40003u, 0x0000FFFFu};
+        const float v5None[4] = {0, 0, 0, 0};
+        Check(ShadowVsMatches(dv, dead, "Dead position VS", v5None), "shadows on trees: a position dead after dp4 oPos is not used as a temp");
     }
     if (argc > 2) { // the trunk and branch variant ("tree 2"): a0.x = v5.z, a0.z = v5.w, a0.w = 3 v5.y
         std::ifstream g(argv[2], std::ios::binary);
@@ -472,11 +588,16 @@ int main(int argc, char** argv) {
         std::memcpy(trunk.data(), rawTrunk.data(), trunk.size() * 4);
         const float v5Trunk[4] = {0, 1, 3, 3};
         Check(trunk.size() > 2 && NeutralMatches(dv, trunk, "Trunk variant", v5Trunk), "trunk variant: patched, loads, and a neutral instance gives every output of the original");
+        std::vector<uint32_t> trunkPv = trunk;
+        int tb = -1;
+        Check(trunk.size() > 2 && ShadowVsMatches(dv, trunk, "Trunk VS, wrap copy", v5Trunk), "shadows on trees: the trunk wrap copy takes the shadow position");
+        Check(FoliageVertexLamps::Patch(trunkPv, tb) && ShadowVsMatches(dv, trunkPv, "Trunk VS, per-vertex copy", v5Trunk),
+              "shadows on trees: the trunk per-vertex copy takes the shadow position");
     }
-    if (argc > 3) { // the sun's shadow on trees over every pixel shader of the game's Shaders_Win32.precomp
+    if (argc > 3) { // shadows on trees over every pixel shader of the game's Shaders_Win32.precomp
         std::ifstream g(argv[3], std::ios::binary);
         std::vector<unsigned char> d((std::istreambuf_iterator<char>(g)), {});
-        int shaders = 0, treePatched = 0, loaded = 0, treeLike = 0, originalsLoaded = 0, alreadyShadowed = 0;
+        int shaders = 0, patched = 0, leaves = 0, loaded = 0, shadowedTouched = 0, splitLoaded = 0, splitPatched = 0;
         for (size_t i = 0; i + 8 <= d.size(); i++) {
             uint32_t v;
             std::memcpy(&v, &d[i], 4);
@@ -495,34 +616,38 @@ int main(int argc, char** argv) {
             shaders++;
             std::vector<uint32_t> ps((j - i) / 4);
             std::memcpy(ps.data(), &d[i], j - i);
-            // a tree shader: reads t1.wzyx with _sat into .xy (the lamp 0 weight and the sun's N.l)
-            bool tree = false;
-            for (size_t k = 1; k + 2 < ps.size() && !tree; k++)
-                tree = (ps[k] & 0xFFFF) == 1 && (ps[k + 1] & 0x00100000u) && ((ps[k + 1] >> 16) & 0xF) == 0x3 && (ps[k + 2] & 0x7FF) == 1 &&
-                       ((ps[k + 2] >> 28) & 7) == 3 && ((ps[k + 2] >> 16) & 0xFF) == 0x1B; // t1 (texture register type 3)
-            treeLike += tree ? 1 : 0;
-            if (tree) { // the game's own shader must load on this device, or the check below says nothing
-                IDirect3DPixelShader9* s = nullptr;
-                if (SUCCEEDED(dv->CreatePixelShader(reinterpret_cast<const DWORD*>(ps.data()), &s)) && s) originalsLoaded++, s->Release();
-            }
-            int base = -1;
-            if (!FoliageVertexLamps::PatchTreeSunShadow(ps, base)) {
-                if (tree && std::strcmp(FoliageVertexLamps::LastRefusal(), "t5, t6 or s5 already declared") == 0) alreadyShadowed++;
-                else if (tree) std::printf("tree shader at offset %zu (%zu bytes) refused: %s\n", i, j - i, FoliageVertexLamps::LastRefusal());
-                i = j - 1;
-                continue;
-            }
-            treePatched++;
-            IDirect3DPixelShader9* s = nullptr;
-            if (SUCCEEDED(dv->CreatePixelShader(reinterpret_cast<const DWORD*>(ps.data()), &s)) && s) loaded++, s->Release();
-            else std::printf("FAIL: patched tree shader at offset %zu rejected by D3D9\n", i);
+            bool readsS5 = false; // a dcl of s5 (sampler register type 10)
+            for (size_t k = 1; k + 2 < ps.size(); k++)
+                readsS5 = readsS5 || ((ps[k] & 0xFFFF) == 0x1F && (ps[k + 2] & 0x800007FFu) == 0x80000005u && (((ps[k + 2] >> 28) & 7) | (((ps[k + 2] >> 11) & 3) << 3)) == 10);
+            uint32_t h = 2166136261u;
+            for (uint32_t t : ps) h = (h ^ t) * 16777619u;
+            std::vector<uint32_t> one = ps, two = ps;
+            int base = -1, base2 = -1;
+            bool leaf = false, leaf2 = false;
+            const bool p1 = FoliageVertexLamps::PatchTreeShadowPs(one, base, false, leaf);
+            const bool p2 = FoliageVertexLamps::PatchTreeShadowPs(two, base2, true, leaf2);
+            const size_t at = i;
             i = j - 1;
+            if (!p1) continue;
+            patched++, leaves += leaf;
+            shadowedTouched += readsS5;
+            IDirect3DPixelShader9* s = nullptr;
+            const bool l1 = SUCCEEDED(dv->CreatePixelShader(reinterpret_cast<const DWORD*>(one.data()), &s)) && s;
+            if (s) s->Release(), s = nullptr;
+            loaded += l1;
+            if (p2) {
+                splitPatched++;
+                if (SUCCEEDED(dv->CreatePixelShader(reinterpret_cast<const DWORD*>(two.data()), &s)) && s) splitLoaded++, s->Release();
+                else std::printf("FAIL: split copy of PS_%08X rejected by D3D9\n", h);
+            }
+            std::printf("  PS_%08X (offset %zu, %zu bytes): %s, constants c%d..%s\n", h, at, j - at, leaf ? "leaf" : "trunk/frond", base,
+                        l1 ? "" : " REJECTED by D3D9");
         }
-        std::printf("Tree sun shadow: %d pixel shaders in the precomp, %d of the tree family, %d patched, %d load in D3D9 (the game's own: %d of %d load)\n", shaders, treeLike, treePatched, loaded,
-                    originalsLoaded, treeLike);
-        std::printf("Tree sun shadow: %d tree shaders already read the shadow map (left as they are)\n", alreadyShadowed);
-        Check(treePatched + alreadyShadowed == treeLike && treePatched >= 8, "every tree pixel shader of the game without a shadow is patched (and nothing else)");
-        Check(loaded == treePatched, "every patched tree pixel shader loads in D3D9");
+        std::printf("Shadows on trees: %d pixel shaders in the precomp, %d patched (%d leaf, %d trunk/frond), %d load; split copies %d of %d load; %d that read s5 touched\n",
+                    shaders, patched, leaves, patched - leaves, loaded, splitLoaded, splitPatched, shadowedTouched);
+        Check(shadowedTouched == 0, "no pixel shader that already reads the shadow map is patched");
+        Check(patched >= 12 && loaded == patched, "the large-tree pixel shaders are patched and load in D3D9");
+        Check(splitLoaded == splitPatched, "every split leaf copy loads in D3D9");
     }
     std::printf("Foliage vertex lamps: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;

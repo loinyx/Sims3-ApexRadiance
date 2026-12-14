@@ -43,22 +43,38 @@ constexpr float kGroundHalfAlbedo = 0.075f;   // rho_g / 2, grass in the visible
 // Patches the token stream in place (false: unchanged; the shader is not of the captured family or would not fit
 // vs_2_0). base: B above.
 bool Patch(std::vector<uint32_t>& tokens, int& base);
-// Why the last Patch or PatchTreeSunShadow refused (log only; "" after a patch). Render thread.
+// Why the last Patch, PatchTreeShadowVs or PatchTreeShadowPs refused (log only; "" after a patch). Render thread.
 const char* LastRefusal();
 
-// The sun's shadow on trees . The game's tree pixel shaders (8 in Shaders_Win32.precomp, ps_2_0: sun = sat(t1.z)
-// x c0, lamps, ambient cube) never read the sun shadow map, although the foliage vertex shader writes the shadow position
-// in t5 and the shadow map's edge fade in t6.x (a captured draw: VS c105..c108 = the shadow matrix of the
-// draws that sample s5 in the same frame; the probe saw no s5 on the tree): no tree is shaded by another tree, a house or
-// itself. The patch (before the sun term "mad rS.xyz, rW.y, c0, rX", rW from "mov_sat rW.xy, t1.wzyx") reads the shadow
-// map on s5 at four taps half a texel around t5 (texldp: the hardware depth compare, as the game's bushes do), fades it to
-// 1 at the map's edge (t6.x) and keeps a floor for the light that passes a crown (foliage_canopy.h: a 4 m crown keeps about
-// 0.23): sun x (floor + (1 - floor) x shadow). Constants (base B = 1 + the highest the shader uses):
-//   c[B .. B + 3] = the four taps (-o, -o), (o, -o), (-o, o), (o, o) with z = -bias, w = 0; o = half a texel of the map
-//   c[B + 4]      = (1/4, 1, 1 - floor, floor)
-// The draw binds the frame's shadow map to s5 and sets both, or keeps the game's shader.
-bool PatchTreeSunShadow(std::vector<uint32_t>& tokens, int& base);
-constexpr float kTreeShadowFloor = 0.25f; // light through a crown in its own or another's shadow (gap fraction 0.1 to 0.35)
+// Shadows on trees (Sun Shadows, "Shadows on trees"). The game's large-tree shaders (the 'tree' set, TREETYPE 0) never read
+// the sun shadow map: their pixel shaders have no s5 in any shadow-map variant (only the snow layer does) and their vertex
+// shaders write no shadow position. Shrubs, cover and the bushes read it and are left alone.
+//
+// Vertex shader (PatchTreeShadowVs, vs_2_0, applied to the shader bound at the draw, Apex's copy or the game's): after the
+// last "dp4 oPos.w, rP, cK" (rP the camera-relative position), oT5 = the shadow position:
+//   xyzw = rP . c[B + i] (the light matrix with the camera folded into its w column),
+//   z    = min((z - bias) x (4 - 8 max|xy - 0.5|), z - bias): fades to 0 (lit) over the map's outer quarter, as the game's
+//          own shadowed shaders fade with sat(8 max|xy - 0.5| - 3).
+//   c[B .. B + 3] = the rows; c[B + 4] = (-0.5, -8, 4, bias). B = kTreeShadowVsBase.
+// Pixel shader (PatchTreeShadowPs, ps_2_0): four texldp of s5 half a texel around t5, averaged (sh), and f = D x (sh - 1):
+//   trunk / frond ("mov_sat rA.c, t1" with t1.z in c, then "mad rX.xyz, rA.c, c0, rY"): the sun weight x (1 + f), lamps untouched;
+//   leaves ("mad rX.xyz, rC, c0.w, t2"): t2 x (1 + f), or with split (the VS copy writes the sun's weight in oT2.w,
+//   PatchFoliageVs) t2 + t2.w x f x c[B + 5] (sun colour x light scale): only the sun/moon share is shadowed.
+//   c[B .. B + 3] = the taps (+-o, +-o, 0, 0); c[B + 4] = (D / 4, -D, 0, 0); c[B + 5] = the sun share (split only).
+// Refused: a shader already declaring t5 or s5, or with neither form. leaf tells the form.
+constexpr int kTreeShadowVsBase = 250;
+bool PatchTreeShadowVs(std::vector<uint32_t>& tokens, int& base);
+bool PatchTreeShadowPs(std::vector<uint32_t>& tokens, int& base, bool split, bool& leaf);
+// The VS constants c[B .. B + 4] of a draw: the light matrix m (16 floats, rows or transposed) with the eye folded into its
+// w column (the instance positions are camera-relative), and the bias in metres along the depth row
+inline void TreeShadowVsConstants(const float* m, bool transposed, const float eye[3], float biasMetres, float out[5][4]) {
+    for (int r = 0; r < 4; r++) {
+        for (int c = 0; c < 4; c++) out[r][c] = transposed ? m[c * 4 + r] : m[r * 4 + c];
+        out[r][3] += out[r][0] * eye[0] + out[r][1] * eye[1] + out[r][2] * eye[2];
+    }
+    out[4][0] = -0.5f, out[4][1] = -8.0f, out[4][2] = 4.0f;
+    out[4][3] = biasMetres * std::sqrt(out[2][0] * out[2][0] + out[2][1] * out[2][1] + out[2][2] * out[2][2]);
+}
 
 // The law of a lamp on foliage (in game: a street lamp lit the pavement and planters under it and left the trees a
 // few metres away dark): plain inverse square, Gain / d^2 (the base of the game's own ground law, 0.25 w per list entry

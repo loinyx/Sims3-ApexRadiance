@@ -117,7 +117,15 @@
     <ClCompile Include="features\edit_mode_guard.cpp" />
     <ClCompile Include="features\save_name_fix.cpp" />
     <ClCompile Include="features\bone_index_guard.cpp" />
+    <ClCompile Include="features\find_location_guard.cpp" />
     <ClCompile Include="features\floor_draw_guard.cpp" />
+    <ClCompile Include="features\sky_clock_guard.cpp" />
+    <ClCompile Include="features\sky_light.cpp" />
+    <ClCompile Include="features\sky_light_lamps.cpp" />
+    <ClCompile Include="features\sky_style.cpp" />
+    <ClCompile Include="features\sky_style_files.cpp" />
+    <ClCompile Include="features\sky_style_import.cpp" />
+    <ClCompile Include="features\sun_shadows.cpp" />
     <ClCompile Include="features\window_repaint.cpp" />
     <ClCompile Include="features\screen_control.cpp" />
     <ClCompile Include="features\memory_meter.cpp" />
@@ -328,7 +336,22 @@
     <ClInclude Include="features\save_name_fix.h" />
     <ClInclude Include="features\save_name_patch.h" />
     <ClInclude Include="features\bone_index_guard.h" />
+    <ClInclude Include="features\find_location_guard.h" />
     <ClInclude Include="features\floor_draw_guard.h" />
+    <ClInclude Include="features\sky_clock_guard.h" />
+    <ClInclude Include="features\sky_light.h" />
+    <ClInclude Include="features\sky_light_data.h" />
+    <ClInclude Include="features\sky_style.h" />
+    <ClInclude Include="features\sky_style_files.h" />
+    <ClInclude Include="features\sky_style_import.h" />
+    <ClInclude Include="features\dbpf_read.h" />
+    <ClInclude Include="features\sky_light_look_ethereal_glow.h" />
+    <ClInclude Include="features\sky_light_look_directors_cut.h" />
+    <ClInclude Include="features\sky_light_lamps.h" />
+    <ClInclude Include="features\sky_light_lamp_names.h" />
+    <ClInclude Include="features\sky_light_lamps_directors_cut.h" />
+    <ClInclude Include="features\sun_shadows.h" />
+    <ClInclude Include="features\night_colour.h" />
     <ClInclude Include="features\window_repaint.h" />
     <ClInclude Include="features\screen_control.h" />
     <ClInclude Include="features\memory_meter.h" />
@@ -398,6 +421,9 @@
     <ClInclude Include="features\light_probe.h" />
     <ClInclude Include="features\ground_profile.h" />
     <ClInclude Include="features\ground_profile_math.h" />
+    <ClInclude Include="features\low_sun.h" />
+    <ClInclude Include="features	ree_casters.h" />
+    <ClInclude Include="features\soft_disc.h" />
     <ClInclude Include="features\lightmap_smooth.h" />
     <ClInclude Include="features\lot_light_bridge.h" />
     <ClInclude Include="features\bloom_alpha_probe.h" />
@@ -488,6 +514,7 @@
     <ClInclude Include="framework\hook_chain.h" />
     <ClInclude Include="framework\memory_patch.h" />
     <ClInclude Include="framework\overlay.h" />
+    <ClInclude Include="framework\named_enum.h" />
     <ClInclude Include="framework\patch_base.h" />
     <ClInclude Include="framework\render_callbacks.h" />
     <ClInclude Include="framework\s3pp_settings.h" />
@@ -522,6 +549,7 @@
     <ClInclude Include="ui\logo_data.h" />
     <ClInclude Include="ui\lucide_data.h" />
     <ClInclude Include="ui\violet_theme.h" />
+    <ClInclude Include="ui\color_math.h" />
     <ClInclude Include="ui\widgets.h" />
     <ClInclude Include="ui\i18n.h" />
   </ItemGroup>

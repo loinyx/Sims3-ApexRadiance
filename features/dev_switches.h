@@ -2,7 +2,7 @@
 // Switches of the numbered development builds (APEX_DEVELOPMENT_BUILD_FLAVOR), read once at start-up from the
 // [dev_build] table of ApexRadiance.toml (kept by Save, which preserves tables it does not write). Every switch defaults
 // to on, so a development build can turn each one off to compare. Released builds (2.14 on) have every switch that changes
-// the game on (kShipped) and the diagnostics off (measurements, daylight_log, memory_owners), with foliage_sun_shadow (unfinished) off.
+// the game on (kShipped) and the diagnostics off (measurements, daylight_log, memory_owners).
 //   measurements        address-space owners, game allocation categories and the memory CSVs
 //   draw_reads_nowait   buffer reads inside draw hooks never wait for the GPU (retried, then waited for after three busy
 //                       answers); opaque instanced meshes read each vertex once
@@ -13,8 +13,6 @@
 //   foliage_vertex_lamps  lamp light on instanced foliage per vertex: distance, height, direction, leaf transmission, the crown's
 //                         own leaves, ground bounce (foliage_vertex_lamps.h); a draw whose lamps cannot be matched keeps the old path
 //   canopy_ground_shadow  tree and bush crowns as porous occluders of lamp light on lot ground (foliage_canopy.h)
-//   foliage_sun_shadow    the sun and moon shadow on trees (the game's tree shaders without one read the shadow map,
-//                         FoliageVertexLamps::PatchTreeSunShadow)
 //   auto_light_priority   a lamp switched on automatically (dusk, dawn, a light toggled often) puts its own room first in the
 //                         room queue, with no extra budget and no hold (LevelLightShare::NoteQuietMark)
 //   lamp_visibility_memo  the wall / slab test of a lamp and a point is kept while nothing it reads changed (same values)
@@ -112,6 +110,11 @@ inline bool RoomSolveCauses() { return kCompiled && roomSolveCauses.load(std::me
 //                          restarts stop for 300 ms (at most 1 s of hold); a lamp edit's rooms never wait (restart_settle.h)
 inline std::atomic<bool> restartSettle{false};
 inline bool RestartSettle() { return kCompiled && restartSettle.load(std::memory_order_relaxed); }
+//   lamp_shadow_probe      (measures only; off unless set) the sun caster pass 0x006EC0C0 timed from the frame's call, with its
+//                          object records and tree entries; a [LampShadowProbe] line every 10 s. The cost data a lamp caster pass
+//                          (Lamp mesh shadows M1) is to be planned from (SunShadows, needs Sun Shadows on)
+inline std::atomic<bool> lampShadowProbe{false};
+inline bool LampShadowProbe() { return kCompiled && lampShadowProbe.load(std::memory_order_relaxed); }
 // Address-space experiments taken over from sims3-modernization (#361 [BigBlock], #364 [StreamBuf]); not shipped, off
 // unless the key says true; Steam 1.67.2 only:
 //   mono_cores_bottom  the Mono sub-heap's cores (long-lived direct blocks) stay bottom-up while allocator_top_down sends
@@ -171,7 +174,6 @@ inline std::atomic<bool> allocatorTrim{false};
 inline std::atomic<bool> allocatorTopDown{false};
 inline std::atomic<bool> foliageVertexLamps{false};
 inline std::atomic<bool> canopyGroundShadow{false};
-inline std::atomic<bool> foliageSunShadow{false};
 inline std::atomic<bool> autoLightPriority{false};
 inline std::atomic<bool> lampVisibilityMemo{false};
 inline std::atomic<bool> daylightLog{false};
@@ -206,6 +208,9 @@ inline std::atomic<bool> liveObjectTables{false};
 //                         by (GpuLampLaw::Eval at the sample, facing the lamp): the rig colour the game puts there held a 47 m red
 //                         sconce at full red 3 m away, where the wall beside the door took 2% of it (LevelLightShare BasisLawStep)
 inline std::atomic<bool> basisLampLaw{false};
+//   twilight_handover     Sun Shadows fades the sun and moon colour to 0 at the game's dawn / dusk branch edge, and flips the light's
+//                         direction, Darkness and the moon's share there (low_sun.h Hand); off = the floor weighted by the game's colour
+inline std::atomic<bool> twilightHandover{false};
 
 void Load(); // init thread, before the features start; logs the values
 
@@ -217,7 +222,6 @@ inline bool AllocatorTrim() { return kCompiled ? allocatorTrim.load(std::memory_
 inline bool AllocatorTopDown() { return kCompiled ? allocatorTopDown.load(std::memory_order_relaxed) : kShipped; }
 inline bool FoliageVertexLamps() { return kCompiled ? foliageVertexLamps.load(std::memory_order_relaxed) : kShipped; }
 inline bool CanopyGroundShadow() { return kCompiled ? canopyGroundShadow.load(std::memory_order_relaxed) : kShipped; }
-inline bool FoliageSunShadow() { return kCompiled && foliageSunShadow.load(std::memory_order_relaxed); }
 inline bool AutoLightPriority() { return kCompiled ? autoLightPriority.load(std::memory_order_relaxed) : kShipped; }
 inline bool LampVisibilityMemo() { return kCompiled ? lampVisibilityMemo.load(std::memory_order_relaxed) : kShipped; }
 inline bool DaylightLog() { return kCompiled && daylightLog.load(std::memory_order_relaxed); }
@@ -251,5 +255,6 @@ inline bool ChairArmCaps() { return kCompiled ? chairArmCaps.load(std::memory_or
 inline bool SphereCutFade() { return kCompiled ? sphereCutFade.load(std::memory_order_relaxed) : kShipped; }
 inline bool LiveObjectTables() { return kCompiled ? liveObjectTables.load(std::memory_order_relaxed) : kShipped; }
 inline bool BasisLampLaw() { return kCompiled ? basisLampLaw.load(std::memory_order_relaxed) : kShipped; }
+inline bool TwilightHandover() { return kCompiled ? twilightHandover.load(std::memory_order_relaxed) : kShipped; }
 
 } // namespace DevSwitches

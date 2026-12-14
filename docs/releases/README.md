@@ -5,6 +5,7 @@ One page per published version of Apex Radiance (`ApexRadiance.asi`, repository
 GitHub release text in a common layout. Unreleased work is described in the feature pages with the status
 "In development"; it gets a page here only when it is published.
 
+- [5.0.0](5.0.0.md): World > Atmosphere (Beta) with the Game, Ethereal Glow and Director's Cut styles, Sun Shadows with Shadow length, bush and tree shadows, Night color and Moonlight, Natural Sim lighting, What's new by series; no twilight shadow flicker, no night sky at midday in Build mode.
 - [4.3.17](4.3.17.md): lot detail is ready for lots unloaded by a newer Sims 3 Modernization; bridge rewind slots.
 - [4.3.16](4.3.16.md): Apex Launcher 2.6.1 lets you leave `.package` files out of Apex Launcher.
 - [4.3.15](4.3.15.md): Apex Launcher 2.6.0 adds the beta channel, *Beta versions of Apex Radiance*.

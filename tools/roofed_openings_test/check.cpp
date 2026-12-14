@@ -648,6 +648,39 @@ void OpeningLawChecks() {
         Check(RigCut::KeptLuma(0.5f, cut) == 0.5f && RigCut::KeptLuma(0.001f, cut) == 0.001f && RigCut::KeptLuma(std::nanf(""), cut) != cut &&
                   RigCut::KeptLuma(0.05f, 0.0f) == 0.05f && RigCut::KeptLuma(0.005f, 0.01f) == 0.01f,
               "rig cut: a record over the cut, one with no visible light, NaN and an unreadable cut stay as they are; the 0.01 cut too");
+        // Smooth lamp light on Sims: a Sim walking up to a lamp; its light (rec[4..6]) rises with no step and never above the
+        // game's, and it is the game's from the cut on
+        float prev = 0.0f, worstStep = 0.0f;
+        bool noBrighter = true, gameOver = true, keptUnder = true;
+        for (float l = 0.0f; l <= 0.3f; l += 0.0005f) {
+            float rec[11] = {};
+            rec[4] = rec[5] = rec[6] = l, rec[10] = l; // (grey: luminance = the channel)
+            const bool smoothed = RigCut::SmoothUnderCut(rec, cut);
+            const float shown = RigCut::GameKeeps(rec[10], cut) ? rec[4] : 0.0f;
+            noBrighter = noBrighter && shown <= l + 1e-6f;
+            gameOver = gameOver && (l < cut || (!smoothed && shown == l));
+            keptUnder = keptUnder && (l < RigCut::kMinLuma || shown > 0.0f);
+            worstStep = std::max(worstStep, shown - prev);
+            prev = shown;
+        }
+        std::printf("smooth Sim light: largest step %.4f as the lamp nears (the game's: %.2f)\n", worstStep, cut);
+        Check(worstStep < 0.002f, "smooth Sim light: a lamp comes on with no step at the cut");
+        Check(noBrighter && gameOver && keptUnder, "smooth Sim light: never over the lamp's own record, the game's own over the cut, kept under it");
+        float nan[11] = {};
+        nan[10] = std::nanf("");
+        float zero[11] = {};
+        Check(!RigCut::SmoothUnderCut(nan, cut) && !RigCut::SmoothUnderCut(zero, cut) && zero[4] == 0.0f, "smooth Sim light: NaN and a zeroed record stay as they are");
+        // The slot sort reads rec[10]: kept lamps under the cut still rank by their own luminance, all under a lamp over the cut
+        bool ranked = true;
+        float prevRank = 0.0f;
+        for (float l = RigCut::kMinLuma; l < cut; l += 0.0005f) {
+            float rec[11] = {};
+            rec[10] = l;
+            RigCut::SmoothUnderCut(rec, cut);
+            ranked = ranked && rec[10] > prevRank && RigCut::GameKeeps(rec[10], cut) && rec[10] < cut * 1.0001f + 1e-6f;
+            prevRank = rec[10];
+        }
+        Check(ranked, "smooth Sim light: kept lamps under the cut keep their luminance order for the slots");
     }
 }
 

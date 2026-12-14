@@ -15651,6 +15651,10 @@ std::string OpeningsDiagText() {
 } // namespace
 
 namespace LevelLightShare {
+uint64_t WorldActiveLot() {
+    int ok = 0;
+    return WorldActiveLotId(&ok);
+}
 bool PlayedLotOfTl(uintptr_t tl) {
     uintptr_t mgr = 0;
     __try {

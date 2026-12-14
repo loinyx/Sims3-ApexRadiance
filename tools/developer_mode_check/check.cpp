@@ -32,6 +32,11 @@ int main() {
  assert(!migrated.contains("display"));assert(ProfilePartsOf(migrated)==parts);
  toml::table displayOnly{{"display",toml::table{{"mode","window"}}}};
  assert(ProfilePartsOf(displayOnly)==0);
+ toml::table sky{{"patches",toml::table{{"SkyLight",toml::table{{"enabled",true},{"style","builtin:etherealGlow"},{"deleting",toml::array{"mine"}}}},{"NightTerrainRelight",toml::table{{"luar",0.5}}}}}};
+ static_assert(kPartSkyLight == 2048 && (kProfilePartsAll & kPartSkyLight));
+ assert(ProfilePartsOf(sky)==(kPartSkyLight|kPartNightLights));
+ {auto t=sky;KeepProfileParts(t,kPartNightLights);assert(!t["patches"]["SkyLight"].as_table() && t["patches"]["NightTerrainRelight"].as_table());}
+ {auto t=sky;KeepProfileParts(t,kPartSkyLight);assert(t["patches"]["SkyLight"]["enabled"].value_or(false) && !t["patches"]["SkyLight"]["deleting"] && !t["patches"]["NightTerrainRelight"].as_table());}
  kPublicBuild.store(false);assert(!kPublicBuild);kPublicBuild.store(true);assert(kPublicBuild);
- puts("PASS: default-off mode, legacy profile bits, developer-only/normal/empty profile filtering and atomic gate");
+ puts("PASS: default-off mode, legacy profile bits, developer-only/normal/empty profile filtering and atomic gate, Sky & Light part");
 }

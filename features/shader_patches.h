@@ -157,13 +157,19 @@ bool ProbeCopy(const std::vector<DWORD>& t, int k, std::vector<DWORD>& out, std:
 // Winter floor tile vertex shader: TEXCOORD0.zw = world xz (the floor patch reads it).
 bool IsFloorVs(const std::vector<DWORD>& t);
 bool PatchLeafShadow(std::vector<DWORD>& t, DWORD& nightConst);
+// The same foliage shaders, read with a PatchFoliageVs copy that writes the sun's weight to oT2.w: the shadow multiplies
+// only the sun/moon share of the light, so lamp light is never darkened by it. "mad rX.xyz, t2, rD.w, rY" (rD.w the faded
+// shadow) becomes rX = t2 + rY + t2.w x (rD.w - 1) x cS, cS = sunConst (the draw sets sun colour x light scale x darkness).
+bool PatchLeafSunSplit(std::vector<DWORD>& t, DWORD& sunConst);
 
 // Foliage vertex shaders (summer and winter): "max r0, r0, cK.w" clamps the sun (r0.x) and three lamps (r0.yzw) N.L at 0.
 // Lamps get wrap lighting instead (light passing through leaves): r0.yzw = max(N.L x c255.x + c255.y, 0), c255 =
 // (1/1.5, 0.5/1.5) defined in the shader; runtimeWrap: c255 is not defined, the draw sets it (the daytime curve s:
 // (s/1.5, s 0.5/1.5), so the lamps' weights, and so their per-instance colours, are x s; bit for bit the same at s = 1).
 constexpr unsigned kFoliageWrapConst = 255;
-bool PatchFoliageVs(std::vector<DWORD>& t, bool runtimeWrap = false);
+// sunConst / lightScale (both or neither): also write the sun's weight w to oT2.w (vs_2_0 with one non-indexed sun
+// colour cSun and one "mul oT2.xyz, rX, cK.x"), so the light's sun part is w x cSun.rgb x cK.x; -1 when not done.
+bool PatchFoliageVs(std::vector<DWORD>& t, bool runtimeWrap = false, int* sunConst = nullptr, int* lightScale = nullptr);
 
 // Instanced lot structures (fence rails and posts, railings, stairs: SceneModelArray, one light rig for a whole group at
 // its centre). Their vertex shader has POSITION1/POSITION2 instance streams, writes world xz to TEXCOORD1.zw and the 4
@@ -387,15 +393,25 @@ struct WallMatrices { int clip = -1, world = -1; };
 bool FindWallMatrices(const std::vector<DWORD>& vs, WallMatrices& out);
 // An object shader lit by the rig (Rooms at Night, lot_light_bridge): whether its diffuse sums the four rig light colours
 // c4..c7 (room-mode rigs have no sun: c4 = the strongest room light), and the constant whose .w weights its ambient cube (-1 = none)
+// (5.0.0) Interior Sim skin (simskin, room mode) sums sat(N.L x k x c4..c7) one slot at a time and weights its cube by a
+// replicated lane of a constant (SimLightingTweaks3.y): taken too, with that lane in cubeWeightLane
 struct RigPsInfo {
     bool rigLights = false;
     int cubeWeightConst = -1;
+    int cubeWeightLane = 3;
+    bool simSkin = false; // that interior Sim skin chain
+    bool simRig = false;  // any Sim skin pixel shader, indoors or out (simSkin, or a Sim skin def): Smooth lamp light on Sims
 };
 bool AnalyzeRigPs(const std::vector<DWORD>& t, RigPsInfo& out);
 // The same object shader with its ambient cube's colour pulled towards its grey (Rooms at Night's Blue tint on the game's
 // own shaders): after that cube read, lrp(tintConst.x, cube, luma(cube)) x tintConst.yzw; tintConst is set per draw
 // ((1, 1, 1, 1) = unchanged; .yzw at 0 would make the cube black)
 bool PatchCubeTint(std::vector<DWORD>& t, int& tintConst);
+// Natural Sim lighting (Sun Shadows, a session rewrite): in Sim skin pixel shaders (found by their skin tint, subsurface wrap
+// or interior fill-wrap def), the outdoor ambient's 50% pull towards grey ("dp3 rA.w, rB, (0.21, 0.69, 0.12)" -> "mad rC, cube, -w, rA.w" ->
+// "mad rD, rC, 0.5, rB") becomes 25%, and the reflection term that keeps only the specular cube's alpha ("mad rD.xyz, rS.w,
+// rM.w, rD" after "texld rS, .., cube") takes the cube's hue: alpha x min(rgb / max(luma, 0.01), 2). Counts in desat / spec
+bool NaturalSimSkin(std::vector<DWORD>& t, int* desat = nullptr, int* spec = nullptr);
 
 // Windows take outdoor light (experimental, lot_light_bridge DrawWindowOutdoor). A window turned with its origin inside
 // the room is a room-mode (rig mode 0) object whose part is drawn by a basis-reading object shader: its faces turned out

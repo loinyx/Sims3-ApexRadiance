@@ -559,8 +559,8 @@ The write epochs of "Remember missing files" swap their database-class slots dir
 threads. The entry's relocation-free prologue is copied to a trampoline (plus a JMP back) and a 5-byte JMP to the
 outermost layer's hook is written with `MemPatch::WriteCodeSuspended`. Layers: 0 Frame Profiler, 1 FastDxt,
 2 ResourceCache, 3 ObjectIndex, 4 SceneBudget, 5 LevelLightShare, 6 FastCas, 7 FastCrc, 8 ScriptMath, 9 ObjectIdMap,
-10 RoomLightQueue, 11 ProbeNeutral, 12 RenderObjectMap, 13 TreeLightRig, 14 LampMarkFilter; each module layer is used
-on its own sites only.
+10 RoomLightQueue, 11 ProbeNeutral, 12 RenderObjectMap, 13 TreeLightRig, 14 LampMarkFilter, 15 SkyLightRecorder,
+16 SkyLightLamps; each module layer is used on its own sites only.
 
 | Site | Address | Prologue | Users |
 |---|---|---|---|
@@ -576,6 +576,8 @@ on its own sites only.
 | RecordCrc | `0x004FA4C0` cdecl(bytes, length, crc, bool invert) | `8B 4C 24 04 8B 44 24 08` | Fast CRC |
 | ObjMapFind / ObjMapInsert / ObjMapErase | `0x00939100` / `0x00939170` / `0x00938D00`: the object service's map by ID | `83 EC 08 56 8B 74 24 14` / `53 55 56 8B 74 24 14` / `8B 44 24 04 53` | Faster Object Lookups (`ObjectIdMap`) |
 | RenMapFind / RenMapInsert / RenMapErase | `0x006FDFB0` / `0x006FE1F0` / `0x006FDF40`: the scene's map by ID ([features/render_object_map.h](../features/render_object_map.h)) | as the three above | Faster Object Lookups (`RenderObjectMap`) |
+| LightObjectAttach | `0x006B1430` thiscall(idLo, idHi, ResourceKey*), ret 0xC | `55 8B EC 83 E4 F0` | Sky & Light lamps (`SkyLightLamps`, a style with lamps only) and recorder (`SkyLightRecorder`, page on) |
+| LightObjectMove / LightObjectRemove | `0x006B09C0` (6 args, ret 0x18) / `0x006C7610` (idLo, idHi, ret 8) | `83 EC 10 8B 44 24 14` / `53 8B 5C 24 08 56 57` | Sky & Light recorder (`SkyLightRecorder`); other layers per [entry_chain.h](../framework/entry_chain.h) |
 
 **`CallChain`** ([framework/call_chain.h](../framework/call_chain.h)): one CALL instruction (E8 rel32). The CALL targets
 the outermost layer's hook, written with `WriteCodeSuspended`; removing the last layer writes the original CALL back.

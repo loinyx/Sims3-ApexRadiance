@@ -146,6 +146,20 @@ enum class IconId : int {
     Minus,  // minus
     RefreshCw, // refresh-cw
     Send, // send
+    SunDim, // sun-dim
+    PersonStanding, // person-standing
+    CloudSun, // cloud-sun
+    ArrowRight, // arrow-right
+    SunMoon, // sun-moon
+    Pipette, // pipette
+    Waves, // waves
+    ListFilter, // list-filter
+    Clock, // clock
+    Copy, // copy
+    ArrowLeft, // arrow-left
+    CloudFog, // cloud-fog
+    Sunrise, // sunrise
+    Hourglass, // hourglass
     Count,
     None = Count, // "no icon" for widgets that take an optional one
 };

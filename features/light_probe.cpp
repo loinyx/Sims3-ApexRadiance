@@ -47,6 +47,7 @@ constexpr const char* kHookName = "LightProbe";
 std::atomic<bool> g_aiming{false};
 // Valid bit plus signed Win32 client coordinates. Only the render thread starts a GPU capture.
 std::atomic<uint64_t> g_aimClick{0};
+std::atomic<LightProbe::AimFor> g_aimOwner{LightProbe::AimFor::Probe};
 constexpr size_t kMaxDraws = 4000;
 constexpr int kPsConsts = 224; // ps_3_0
 constexpr int kVsConsts = 256; // vs_3_0 (skinned objects keep the world matrix and vertex lights at c184..c199)
@@ -1518,12 +1519,26 @@ void StartCapture(IDirect3DDevice9* dev, POINT pixel, const std::string& why) {
 namespace LightProbe {
 
 bool Capturing() { return g_state == State::Capturing; }
-bool Busy() { return g_state != State::Idle || g_aiming.load() || g_aimClick.load() != 0; }
-void Aim() { g_watch = Watch{}; g_aimClick.store(0); g_aiming.store(true); }
+static bool ProbeAim() { return g_aimOwner.load() == AimFor::Probe; }
+bool Busy() { return g_state != State::Idle || (ProbeAim() && (g_aiming.load() || g_aimClick.load() != 0)); }
+void Aim(AimFor who) {
+    if (who == AimFor::Probe) g_watch = Watch{};
+    g_aimClick.store(0);
+    g_aimOwner.store(who);
+    g_aiming.store(true);
+}
 bool Aiming() { return g_aiming.load(); }
+AimFor AimOwner() { return g_aimOwner.load(); }
 void CancelAim() { g_aiming.store(false); g_aimClick.store(0); }
+bool TakeLampClick(POINT& clientPixel) {
+    if (ProbeAim()) return false;
+    const uint64_t click = g_aimClick.exchange(0);
+    if (!click) return false;
+    clientPixel = {static_cast<short>(click & 0xFFFF), static_cast<short>((click >> 16) & 0xFFFF)};
+    return true;
+}
 bool ConfirmAim(POINT clientPixel) {
-    if (!g_aiming.exchange(false)) return false;
+    if (ProbeAim() ? !g_aiming.exchange(false) : !g_aiming.load()) return false;
     const uint32_t xy = static_cast<uint16_t>(clientPixel.x) | (static_cast<uint32_t>(static_cast<uint16_t>(clientPixel.y)) << 16);
     g_aimClick.store((uint64_t{1} << 32) | xy);
     return true;
@@ -1552,7 +1567,7 @@ void OnPresent(IDirect3DDevice9* dev) {
 
     // Its shortcut (Hotkeys: Ctrl+Shift+V, 4 or F7 by preset), eaten before the game sees it
     const bool pressed = Hotkeys::Take(Hotkeys::Action::Probe);
-    const uint64_t click = g_aimClick.exchange(0);
+    const uint64_t click = ProbeAim() ? g_aimClick.exchange(0) : 0; // (a lamp aiming's click is Sky & Light's)
     if (pressed && g_state != State::Idle) LOG_INFO("[LightProbe] Its shortcut while a capture is still running: ignored");
     const DWORD now = GetTickCount();
     if ((pressed || click) && g_state == State::Idle) {
@@ -1577,7 +1592,7 @@ void OnPresent(IDirect3DDevice9* dev) {
         POINT pixel{};
         pixel.x = std::clamp<LONG>(static_cast<LONG>(static_cast<double>(p.x) * bd.Width / cw), 0, static_cast<LONG>(bd.Width) - 1);
         pixel.y = std::clamp<LONG>(static_cast<LONG>(static_cast<double>(p.y) * bd.Height / ch), 0, static_cast<LONG>(bd.Height) - 1);
-        const bool guided = g_aiming.exchange(false) || click != 0;
+        const bool guided = (ProbeAim() && g_aiming.exchange(false)) || click != 0;
         StartCapture(dev, pixel, guided ? "guided one-shot capture under the mouse" : "requested by the shortcut");
         Captures::Notify(I18n::Tr("Capturing the light under the mouse\xE2\x80\xA6"), 3, Captures::NoteKind::Probe);
         // (one capture: the automatic re-measures 1 s and 3 s after each floor change are off; they filled sessions with

@@ -7,7 +7,7 @@ This page documents the game's light objects (the 9 `BaseLight` classes made by 
 | | |
 |---|---|
 | Game build | Steam 1.67.2 (`TS3W.exe`, image base 0x00400000) unless stated |
-| Used by | [Objects and rigs](../features/night-lighting/objects-and-rigs.md), [Fences](../features/night-lighting/fences.md), [Foliage](../features/night-lighting/foliage.md), [Lamp colour](../features/night-lighting/lamp-colour.md), [Roofs](../features/night-lighting/roofs.md), [Water](../features/night-lighting/water.md), [Level light share](../features/night-lighting/level-light-share.md), [Light Diag](../features/dev-tools/light-diag.md), [Light Probe](../features/dev-tools/light-probe.md) |
+| Used by | [Objects and rigs](../features/night-lighting/objects-and-rigs.md), [Fences](../features/night-lighting/fences.md), [Foliage](../features/night-lighting/foliage.md), [Lamp colour](../features/night-lighting/lamp-colour.md), [Roofs](../features/night-lighting/roofs.md), [Water](../features/night-lighting/water.md), [Level light share](../features/night-lighting/level-light-share.md), [Light Diag](../features/dev-tools/light-diag.md), [Light Probe](../features/dev-tools/light-probe.md), [Sky & Light](../features/sky-and-light.md) |
 | Evidence | Disassembly (`engine_map` `full.asm`, `strings.tsv`, `dwords.txt`), the factory jump table in `re\TS3W.exe`, F8 diagnostics, F7 captures, the Apex sources listed under Sources |
 
 ## Overview
@@ -112,7 +112,7 @@ Light vtable functions used by the engine and Apex:
 | +0xF0 | float4 | Base colour (what the terrain bake draws; what the tint fix changes) | `0x00C2950F`; notebook "Cor rosada" |
 | +0x100 | byte | Flags: 0x01 alive, 0x02 registered in the light cells, 0x04 room known, 0x20 lit, 0x40 enabled | light_diag `LightLine` ("viva", "celulas", "comodo-conhecido", "ACESA", "habilitada"); lot_light_bridge.h |
 | +0x120 | float4 | Position of the light (the lamp head); falloffs measure from here | ReadLamp; notebook 1, 3 |
-| +0x130 | float | Range (typical 40, 70, 97, 100; a street lamp is two lights at one post, range 97 at 1.7 m and 40 at 3.7 m) | notebook 4d; shader_patches `AppendPixelLamps` comment |
+| +0x130 | float | Range (typical 40, 70, 97, 100; a street lamp is two lights at one post, range 97 at 1.7 m and 40 at 3.7 m); copied from the LITE record's +0x1C by every constructor; its only derived data are the bounds +0x134..+0x140, made by vtable +0x50 (`0x006BDDF0`) from SetTransform (vtable +0x14: Point / street `0x006BC6F0`, Spot `0x006BD940`, type 5 `0x006BC850`, type 6 `0x006BCFC0`) | notebook 4d; shader_patches `AppendPixelLamps` comment; Sky & Light Each lamp (Reach) |
 | +0x134..+0x140 | float[4] | Rect {minX, minZ, maxX, maxZ} = pos ± sqrt(range / (k1 × `[0x011D1180]`.x)); ~50 m wide in practice | `0x006BDDF0`; notebook 4d |
 | +0x150..+0x1A0 | | Cone data: type 4 axis +0x170, offset +0x158, scale +0x154; type 5 a1 +0x1A0, o1 +0x174, a2 +0x190, o2 +0x170, S +0x150 | light_diag `PixelLampDiag`; PASSO3 3.2 |
 
@@ -231,7 +231,7 @@ Patches:
 | Calls `0x006F7905/0x006F795C/0x006F799D` | `RigCtorForce`: sets bit 0 of the constructor flag (→ rig+0x224 bit 0x10) for every rig built there; affects rigs created after install (world load) | object_light_bridge.cpp | `lampadasEmTodosObjetos` (true) |
 | Call `0x006BBE70` | `RoomGatherThunk`: after the room gather, a mode-1 rig also runs `0x006B5AF0(cells, rig)` with rig+0x1E0 = 0 temporarily; such rigs are remembered and re-gathered via `0x006BBF90` whenever the night level moves by 0.1 (vtable and mode re-checked under `__try`) | object_light_bridge.cpp | `lampadasEmTodosObjetos` |
 | `0x006B58F0` | Called on the render thread after install/uninstall and strength changes (never from another thread: review 25/09) | object_light_bridge.cpp | |
-| Creation colour calls (7) → `LampColourSet`; script call `0x006B0BDE` → `LampColourSetScript` (16-byte aligned buffer) | `TintStockColour`: if G/R within ±0.03 of 0.75 and B/R of 0.79, move toward warm white (1, 0.80, 0.62) with the same luminance, by `luzDasLampadasNatural` (0..1) | object_light_bridge.cpp | `luzDasLampadasNatural` (0.25), applies when a save loads |
+| Creation colour calls (7) → `LampColourSet`; script call `0x006B0BDE` → `LampColourSetScript` (16-byte aligned buffer) | `TintStockColour`: if G/R within ±0.03 of 0.75 and B/R of 0.79, move toward warm white (1, 0.80, 0.62) with the same luminance, by `luzDasLampadasNatural` (0..1), while Night Lights holds the thunks; then Sky & Light's Lamp light rows (warmth, brightness, window and street glow) on every lamp. The thunks are shared (`InstallLampColour(holder)`: Night Lights, Sky & Light) | object_light_bridge.cpp | `luzDasLampadasNatural` (0.25), applies when a save loads; Sky & Light `edits.lamps` |
 | Binder call `0x006F68C5` → `BinderThunk`; Detours on `0x006F6250` and `0x006CF920` | Remember the rig for exactly the draw it belongs to (cleared on entry, restored on exit; instanced flushes clear it) | rig_tracker.cpp | installed with `objetosDeForaComLuzDoChao` (true) |
 | vfunc+0x4C of the 9 classes | Cross-story wall test (see [room-light-maps.md](room-light-maps.md)) | level_light_share.cpp | `luzExternaEntreAndares` (true) |
 
@@ -300,6 +300,11 @@ only the light manager's probe queue, not impostors or thumbnails.
 
 Room probes (2026-11 static reading): a roofed room's LightProbeProxy is at room+0x154, the pool's probe it holds at proxy+8, given out by camera rating (`0x006B02D0`). The draw binds that probe's cubes once it is ready (`0x006AD3DC`: +0x2C95, then `0x006B42C0`: specular +0x2C5C), else the default cube, with *SpecularProbeMultiplierBottom* / *Top* (InteriorWall `c5` / `c6`) taken from room `+0x140` / `+0x130` x `[0x011D0B18]` (`0x006B2F30`; written only by the surface colour pass `0x006A0F00` -> `0x0069FF20`: bottom = the room tiles' surface colour mean x `+0x120` x 6, top = `+0x120` x 2, both capped at 1.35; 0 until then). A ready probe sets both to 1, and a room without a proxy sets them to 1 with the default cube (`0x006B2DA0`). A capture is queued when |clock - last| reaches the period (`0x006B3100`: +0x2B44 clock, +0x2C6C last, +0x2C70 period). Four things re-arm one: the period itself (`0x006AEA60`); a solve (`0x69F5F0` -> `0x6AC8A0` -> `0x006B1CA0(2.0)`, which sets last so it falls due 2 s later); the pool handing a probe to a room (`0x006B04D5`, the same call); and Apex's `ReflectionDue` after a lamp edit (`outdoor_delta.cpp`). The log's `[ProbeNeutral] Reflection cube` line says which one it saw, and the room. So a room's cube changes with the camera and the clock as well as its lamps, and two rooms joined by an arch can hold very different cubes ([arches](../features/night-lighting/arches.md)).
 
+Sky & Light queues the exterior probe after a live style switch (`0x006AE990`, hour -1) and writes lightMgr+0xC4 = 0
+and state +0xB0 = 2 (left at 1 during a full reset); to show the switch while paused it also sets byte `0x01183F70` for
+one sky update, the flag that lets the sky's keyframe, sun, moon and fog pass (`0x00C15D9F`) run with a zero sim step
+([sky-and-light.md](../features/sky-and-light.md#how-it-works)).
+
 Changing the hour the probes take would remove the exterior probe's blend between sky keyframes (visible jumps), so
 Apex leaves the queue alone. A future-hour exterior capture keeps the live lamps (a small mismatch, softened at night by
 ProbeNeutral). Distant lots that look wrong at night point to the lotImposter shader's constants, not to its build.
@@ -325,6 +330,11 @@ ProbeNeutral). Distant lots that look wrong at night point to the lotImposter sh
 | `0x006B0B50` | Script colour: (objId, r, g, b) → `0x006BC3E0(light, rgba)` for every light of the object (call at `0x006B0BDE`); stock and Build-mode colours both pass here | object_light_bridge `kScriptSetColourCall`; notebook pending list item 1 |
 | `0x006BC3E0` | Set colour from script; reads its argument with MOVAPS (needs 16-byte alignment); caller passes (r, g, b, r) | object_light_bridge `LampColourSetScript` |
 | `0x006B1850` | Per-object light dispatcher (calls `0x006B0B50` path and `0x006B08A0`) (inferred) | notebook; calls.tsv |
+| `0x006B1430` | Light object attach thiscall(idLo, idHi, ResourceKey*) ret 0xC: the object's lights from its LITE; CALL of the light builder at `0x006B1539` (args pushed from `0x006B152D`) | EntryChain `LightObjectAttach`; Sky & Light lamps ([sky-and-light.md](../features/sky-and-light.md#lamps)) |
+| `0x006B0EF0` | Light builder: reads only the LITE resource's `+0x2C` count and `+0x30` 128-byte records, types 3..11 | Sky & Light `g_build` redirect (writes the CALL at `0x006B1539`) |
+| `0x006B1190` | Blocker (occluder) builder: manager, resource with `+0x34` count, `+0x38` dwords, `+0x3C` data; steps 0x38 | Sky & Light lamps (after the attach, only where the game's resource has none) |
+| `0x006B0860` | The object's light record for `0x006B1190` | Sky & Light lamps |
+| `0x006B1A10` / `0x006B1A69` / `0x006B1A88` | Light message handler CALLs of `0x006B0B50` (colour) / `0x006B0C20` (on/off) / `0x006B0AB0` (intensity) | Sky & Light recorder writes these three E8s while the page is on: another hook here fails its byte check |
 | `0x006B64B0` / `0x006B6090` / `0x006B6590` | Light register / remove / move-toggle in the cells (arm cells+0x38) | [terrain-and-light-bake.md](terrain-and-light-bake.md) |
 | `0x006B58F0` | `DirtyAllRigs(cells)` __fastcall: every rig in the cells re-gathers ("refaz tudo"); runs on the render thread only | object_light_bridge `kDirtyAllRigs`, prologue `83 EC 10 55 8B E9 33 C9 33 C0 39 4D 30` |
 | `0x006F7880` | Creates the rig of a SceneModel; constructor calls at `0x006F7905`, `0x006F795C`, `0x006F799D` | object_light_bridge `kRigCtorCalls` |
