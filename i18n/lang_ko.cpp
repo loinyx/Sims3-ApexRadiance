@@ -185,6 +185,7 @@ const I18n::Pair kPairs[] = {
     {"Apex Launcher 2.5.20: a Sims 3 Modernization update adds its new settings and keeps the ones you changed", "Apex Launcher 2.5.20: Sims 3 Modernization 업데이트가 새 설정을 추가하고 변경한 설정은 그대로 유지합니다"},
     {"Lots that Sims 3 Modernization unloads can keep their distant look", "Sims 3 Modernization이 내린 부지는 원거리 모습을 유지할 수 있어요"},
     {"Lot detail leaves lots unloaded by a newer Sims 3 Modernization as distant models", "부지 상세 표시는 최신 Sims 3 Modernization이 내린 부지를 원거리 모델로 둬요"},
+    {"Apex Launcher goes back from a beta when you choose Stable and apply", "안정 버전을 선택하고 적용하면 Apex Launcher가 베타에서 되돌립니다"},
     {"Apex Launcher: keep your .package files as they are", "Apex Launcher: .package 파일을 원래대로 둘 수 있어요"},
     {"Apex Launcher 2.6.1: Open mod files with Apex Launcher can be turned off in Settings", "Apex Launcher 2.6.1: 설정에서 모드 파일을 Apex Launcher로 열기를 끌 수 있어요"},
     {"Apex Launcher: try new versions early with the beta channel", "Apex Launcher: 베타 채널로 새 버전을 먼저 써 보세요"},

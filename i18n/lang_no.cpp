@@ -185,6 +185,7 @@ const I18n::Pair kPairs[] = {
     {"Apex Launcher 2.5.20: a Sims 3 Modernization update adds its new settings and keeps the ones you changed", "Apex Launcher 2.5.20: en oppdatering av Sims 3 Modernization legger til sine nye innstillinger og beholder dem du har endret"},
     {"Lots that Sims 3 Modernization unloads can keep their distant look", "Tomter som Sims 3 Modernization laster ut, kan beholde utseendet på avstand"},
     {"Lot detail leaves lots unloaded by a newer Sims 3 Modernization as distant models", "Tomtedetaljer lar tomter lastet ut av en nyere Sims 3 Modernization stå som fjerne modeller"},
+    {"Apex Launcher goes back from a beta when you choose Stable and apply", "Apex Launcher går tilbake fra en beta når du velger Stabil og bruker"},
     {"Apex Launcher: keep your .package files as they are", "Apex Launcher: .package-filene dine blir som de var"},
     {"Apex Launcher 2.6.1: Open mod files with Apex Launcher can be turned off in Settings", "Apex Launcher 2.6.1: Åpning av modfiler med Apex Launcher kan slås av i Innstillinger"},
     {"Apex Launcher: try new versions early with the beta channel", "Apex Launcher: prøv nye versjoner tidlig med betakanalen"},
