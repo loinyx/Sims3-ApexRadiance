@@ -55,6 +55,8 @@ float HourScale(const float* v);
 float Luma(const float* v);
 // The point within gap of t (-1: none)
 int NearPoint(const std::vector<Key>& pts, float t, float gap = kPointGap);
+// For each point of a, the point of b within gap (-1: none): NearPoint for each, in n log m (two curves compared)
+std::vector<int> MatchPoints(const std::vector<Key>& a, const std::vector<Key>& b, float gap);
 
 // Puts points into e; points equal to the style's leave no edit behind (the changed dots and Put back stay honest)
 void StorePoints(Edits& e, const HourScope& x, int w, int s, std::vector<Key> pts, bool wrap);

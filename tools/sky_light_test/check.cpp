@@ -30,6 +30,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include <chrono>
 
 using namespace SkyLight;
 
@@ -39,6 +40,7 @@ void DeleteUndoChecks();
 void ImportChecks();
 void ByHourChecks();
 void StudioChecks();
+void MatchChecks();
 void HistoryChecks();
 
 namespace {
@@ -984,6 +986,7 @@ int main() {
     ByHourChecks();
     StudioChecks();
     HistoryChecks();
+    MatchChecks();
     ColorFieldChecks();
     std::printf("%d checks, %d failed\n", g_checks, g_fails);
     return g_fails ? 1 : 0;
@@ -1754,4 +1757,48 @@ void HistoryChecks() {
     follow.Push(f), f = 2;
     follow.Each([](int& v) { v = v == 1 ? 7 : v; });
     Check(follow.Undo(f) && f == 7, "every kept state can be rewritten");
+}
+
+// Two curves' points matched (MatchPoints, the studio's changed dots and counts): NearPoint's answer for each point, around
+// midnight too; and the colour rows' count with every hourly curve of a dense built-in edited in every weather
+void MatchChecks() {
+    unsigned seed = 12345;
+    const auto rnd = [&] { return (seed = seed * 1103515245u + 12345u) / 65536u % 32768u / 32768.0f; };
+    bool same = true;
+    for (int round = 0; round < 200 && same; round++) {
+        std::vector<Key> a, b;
+        float t = rnd() * 0.5f - (round % 7 == 0 ? 0.3f : 0.0f); // (some curves start before midnight, unwrapped)
+        while (t < 24.0f) {
+            Key k{};
+            k.t = t;
+            a.push_back(k);
+            if (rnd() < 0.7f) b.push_back(k); // (most shared, some moved a little)
+            else if (rnd() < 0.5f) b.push_back(Key{t + 0.0004f, {}});
+            t += 0.002f + rnd() * 0.6f;
+        }
+        if (round % 5 == 0) b.push_back(Key{24.0f - 0.0002f, {}}), a.insert(a.begin(), Key{-0.0001f, {}}); // (the same hour across midnight)
+        std::sort(b.begin(), b.end(), [](const Key& p, const Key& q) { return p.t < q.t; });
+        for (const float gap : {1e-3f, 0.25f}) {
+            const std::vector<int> m = MatchPoints(a, b, gap);
+            for (size_t i = 0; i < a.size(); i++) same = same && m[i] == NearPoint(b, a[i].t, gap);
+        }
+    }
+    Check(same, "two curves' points matched as NearPoint matches each");
+    Check(MatchPoints({Key{1.0f, {}}}, {}, 1e-3f) == std::vector<int>{-1}, "no points to match: none");
+
+    const std::string style = "builtin:etherealGlow";
+    const Edits saved;
+    Edits e;
+    const HourScope any = MakeScope(style, saved, kAnyWeather);
+    const float grey[3] = {0.5f, 0.5f, 0.5f};
+    for (const HourPart& part : StudioParts()) SetPartAt(e, any, part, 10.0f, grey, false);
+    const auto t0 = std::chrono::steady_clock::now();
+    int most = 0, slots = 0;
+    for (int slot = 0; slot < 26; slot++) {
+        const int n = ChangedHours(e, saved, style, slot);
+        most = std::max(most, n), slots += n > 0;
+    }
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("TIME changed hours, every hourly curve of etherealGlow edited in every weather: %.2f ms\n", ms);
+    Check(slots >= 19 && most >= 1, "every hourly part edited shows in the colour rows' counts");
 }

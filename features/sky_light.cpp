@@ -3804,6 +3804,30 @@ void SunTimes(float& rise, float& set) {
 
 } // namespace
 
+// What a count read from the state and the style as saved stays true for: the state's Rev and the style's file (an
+// in-place Save rewrites it with no state change; FileStyle's copy is a new one then)
+struct SavedStamp {
+    unsigned rev = ~0u;
+    std::shared_ptr<const StyleFile> file;
+    bool Changed(const std::string& style) {
+        const unsigned r = g_self->Style()->Rev();
+        std::shared_ptr<const StyleFile> f = FileStyle(style);
+        if (r == rev && f == file) return false;
+        rev = r, file = std::move(f);
+        return true;
+    }
+};
+// The studio's changed hours of a slot (ChangedHours over the four weathers), counted once per change: the colour rows
+// of a page share slots
+int StudioHours(const StyleSetting::State& cur, const Edits& sv, int slot) {
+    static SavedStamp stamp;
+    static int hours[32];
+    if (slot < 0 || slot >= 32) return 0;
+    if (stamp.Changed(cur.style)) std::fill(std::begin(hours), std::end(hours), -1);
+    if (hours[slot] < 0) hours[slot] = ChangedHours(cur.edits, sv, cur.style, slot);
+    return hours[slot];
+}
+
 // A colour row (kCurveTints[tint]): the swatch is the row's target, else the style's colour of the row's curve (Clear, at
 // CurveTintHour, the colors through the day included) times the row's older factors; a pick stores the target
 namespace {
@@ -3839,16 +3863,12 @@ void TintRow(int tint, const char* label, const char* help, const char* info, co
     spec.ideaCount = 6;
     spec.heldBy = tint == 0 ? "How strong it shines: Sunlight, above" : tint == 1 ? "How bright it is: Shade, above" : nullptr;
     spec.maxValue = kMaxTint;
-    // the muted line says when the studio changes this colour at some hours (counted once per change of the edits)
-    static unsigned seen[std::size(kCurveTints)] = {};
-    static int hours[std::size(kCurveTints)] = {};
-    if (const unsigned rev = g_self->Style()->Rev() + 1; seen[tint] != rev) {
-        seen[tint] = rev, hours[tint] = 0;
-        for (int slot = t.first; slot <= t.last; slot++) hours[tint] = std::max(hours[tint], ChangedHours(cur.edits, sv, cur.style, slot));
-    }
-    const std::string line = hours[tint] == 1 ? std::string(I18n::Tr("Changes at 1 hour in the studio")) : I18n::Trf("Changes at {} hours in the studio", hours[tint]);
+    // the muted line says when the studio changes this colour at some hours
+    int hours = 0;
+    for (int slot = t.first; slot <= t.last; slot++) hours = std::max(hours, StudioHours(cur, sv, slot));
+    const std::string line = hours == 1 ? std::string(I18n::Tr("Changes at 1 hour in the studio")) : I18n::Trf("Changes at {} hours in the studio", hours);
     ApexUi::SetNextRowInfo(info, key);
-    if (!ApexUi::ColorField(label, hours[tint] > 0 ? line.c_str() : help, rgb, spec)) return;
+    if (!ApexUi::ColorField(label, hours > 0 ? line.c_str() : help, rgb, spec)) return;
     StyleSetting::State s = g_self->Style()->Get();
     if (std::memcmp(rgb, def, sizeof rgb) == 0) // Reset: the row's keys as saved
         for (const std::string k : {std::string("sky.") + t.key, std::string("sky.") + t.key + "Target"}) {
@@ -3938,14 +3958,13 @@ HourCtx MakeCtx() {
     return x;
 }
 
-// The day of the part's first slot in the weather drawn, sampled once per change (the edits' revision, the part, the
-// weather, the sun times; the world's curves again each second): the drawing reads only this
+// The day of the part's first slot in the weather drawn, sampled again once what it is read from changes (that curve's keys
+// with the edits and as saved, the world's included, the weather, the sun times): the drawing reads only this
 struct DayTable {
-    unsigned rev = ~0u;
-    int part = -1, weather = -1;
+    int slot = -1, weather = -1;
     float rise = -1.0f, set = -1.0f;
-    std::string style;
-    double at = -10.0;
+    bool edited = false, savedEdited = false;
+    std::vector<Key> keys; // the curve's keys with the edits (HourBase)
     bool ok = false, wrap = false, styled = false;
     std::vector<Key> pts, spts, skeys; // the points, the style's, and the style's keys (each row's default colour)
     float maxValue = 2.0f;             // the colour popover's top for this curve
@@ -3953,33 +3972,34 @@ struct DayTable {
     float cur[kTableN + 1] = {}, sty[kTableN + 1] = {};
     ImU32 col[kTableN + 1] = {};
 };
-const DayTable& Table(const HourCtx& x, const Edits& edits, bool force) {
+const DayTable& Table(const HourCtx& x, const Edits& edits) {
     static DayTable t;
-    const unsigned rev = g_self->Style()->Rev();
-    const double now = ImGui::GetTime();
-    if (!force && t.rev == rev && t.part == g_sv.part && t.weather == x.shown && t.rise == x.rise && t.set == x.set && t.style == x.style && now - t.at < 1.0) return t;
-    t.rev = rev, t.part = g_sv.part, t.weather = x.shown, t.rise = x.rise, t.set = x.set, t.style = x.style, t.at = now;
     const int s0 = x.slot[0];
+    std::vector<Key> keys = HourBase(edits, x.style, x.shown, s0), skeys = HourBase(x.saved, x.style, x.shown, s0);
+    const bool edited = FindCurve(edits, x.shown, s0), savedEdited = FindCurve(x.saved, x.shown, s0);
+    if (t.slot == s0 && t.weather == x.shown && t.rise == x.rise && t.set == x.set && t.edited == edited && t.savedEdited == savedEdited && t.keys == keys &&
+        t.skeys == skeys)
+        return t;
+    t.slot = s0, t.weather = x.shown, t.rise = x.rise, t.set = x.set, t.edited = edited, t.savedEdited = savedEdited;
+    t.keys = std::move(keys), t.skeys = std::move(skeys);
     t.ok = PointsOf(edits, x.style, x.shown, s0, t.pts, t.wrap);
     bool sw = false;
     t.styled = PointsOf(x.saved, x.style, x.shown, s0, t.spts, sw);
-    const std::vector<Key> keys = HourBase(edits, x.style, x.shown, s0);
-    t.skeys = HourBase(x.saved, x.style, x.shown, s0);
-    const std::vector<Key>& skeys = t.skeys;
     float m = 1.0f;
-    for (const Key& q : skeys) m = std::max({m, q.rgba[0], q.rgba[1], q.rgba[2]});
+    for (const Key& q : t.skeys) m = std::max({m, q.rgba[0], q.rgba[1], q.rgba[2]});
     for (const Key& q : t.pts) m = std::max(m, HourScale(q.rgba));
     t.maxValue = std::min(16.0f, std::max(2.0f, 2.0f * m));
     t.changed.assign(t.pts.size(), 1);
+    const std::vector<int> match = t.styled ? MatchPoints(t.pts, t.spts, 1e-3f) : std::vector<int>(t.pts.size(), -1);
     for (size_t i = 0; i < t.pts.size(); i++) {
-        const int j = t.styled ? NearPoint(t.spts, t.pts[i].t, 1e-3f) : -1;
+        const int j = match[i];
         t.changed[i] = j < 0 || std::memcmp(t.spts[static_cast<size_t>(j)].rgba, t.pts[i].rgba, 3 * sizeof(float)) != 0;
     }
     for (int i = 0; i <= kTableN; i++) {
         const float c = CurveTimeOf(24.0f * static_cast<float>(i) / kTableN, x.rise, x.set);
         float v[4] = {}, s[4] = {};
-        if (keys.size() >= 2) EvalKeys(keys.data(), keys.data() + keys.size(), c, v);
-        if (skeys.size() >= 2) EvalKeys(skeys.data(), skeys.data() + skeys.size(), c, s);
+        if (t.keys.size() >= 2) EvalKeys(t.keys.data(), t.keys.data() + t.keys.size(), c, v);
+        if (t.skeys.size() >= 2) EvalKeys(t.skeys.data(), t.skeys.data() + t.skeys.size(), c, s);
         t.cur[i] = Luma(v), t.sty[i] = Luma(s), t.col[i] = BandColour(v);
     }
     return t;
@@ -4221,7 +4241,7 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
     const float u = ApexUi::Unit();
     ImGuiIO& io = ImGui::GetIO();
     StepView();
-    const DayTable* t = &Table(x, st.edits, false);
+    const DayTable* t = &Table(x, st.edits);
     // a part or weather switch: the point nearest the hour picked before
     if (g_sv.wantHour >= 0.0f && g_sv.picked < 0.0f && !t->pts.empty()) {
         const int n = NearPoint(t->pts, g_sv.wantHour, 24.0f);
@@ -4231,7 +4251,7 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
     int sel = g_sv.picked >= 0.0f ? NearPoint(t->pts, g_sv.picked, 1e-3f) : -1;
     if (sel < 0) g_sv.picked = -1.0f;
     const auto refresh = [&] { // (an edit above changed the points)
-        t = &Table(x, st.edits, true);
+        t = &Table(x, st.edits);
         sel = g_sv.picked >= 0.0f ? NearPoint(t->pts, g_sv.picked, 1e-3f) : -1;
         if (sel < 0) g_sv.picked = -1.0f;
     };
@@ -4406,14 +4426,14 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
         } else {
             const float dx = mouse.x - g_sv.press.x, dy = mouse.y - g_sv.press.y;
             g_sv.moveX = g_sv.moveX || std::fabs(dx) > 4.0f * u, g_sv.moveY = g_sv.moveY || std::fabs(dy) > 4.0f * u;
+            // (the table read again once, after both: a move keeps the point's index and colour)
+            bool edited = false;
             if (g_sv.moveX) {
                 const float step = io.KeyShift ? 1.0f / 60.0f : kSnap;
                 const float h = std::round(g.HourAt(mouse.x) / step) * step;
                 if (HourGap(ClockOf(g_sv.picked, x.rise, x.set), h) > 1e-4f) {
-                    const float c = MoveHour(st.edits, x, x.Slots(), g_sv.picked, WrapHour(h));
-                    put = true;
-                    reread();
-                    select(c);
+                    g_sv.picked = MoveHour(st.edits, x, x.Slots(), g_sv.picked, WrapHour(h));
+                    put = edited = true;
                     ApexUi::ReportChange(I18n::Trf("Hour moved \xC2\xB7 {}", weatherName).c_str(), "SkyHourMove");
                 }
             }
@@ -4421,12 +4441,12 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
                 const float want = std::max(0.0f, g_sv.pressLum - dy / (g.plotB - g.plotT) * g_sv.pressMax), now = Luma(t->pts[static_cast<size_t>(sel)].rgba);
                 if (std::fabs(want - now) > 1e-5f) {
                     ScaleHour(st.edits, x, x.Slots(), g_sv.picked, now > 1e-5f ? want / now : 1.0f, want);
-                    put = true;
-                    reread();
+                    put = edited = true;
                     ApexUi::ReportChange(I18n::Trf("{} at {} \xC2\xB7 {}", I18n::Tr(x.part->name), ClockText(ClockOf(g_sv.picked, x.rise, x.set)), WeatherWords(g_sv.weather)).c_str(),
                                          "SkyHourBright");
                 }
             }
+            if (edited) reread(), select(g_sv.picked);
         }
     }
     if (active && g_sv.drag == 2) {
@@ -4748,7 +4768,7 @@ void PointRow(HourCtx& x, StyleSetting::State& st, bool& put, const DayTable& t,
 
 void PointList(HourCtx& x, StyleSetting::State& st, bool& put) {
     const float u = ApexUi::Unit();
-    const DayTable& t = Table(x, st.edits, false);
+    const DayTable& t = Table(x, st.edits);
     const std::vector<Row> rows = RowsOf(t, x, g_sv.v0, g_sv.v1);
     g_sv.listHover = -1.0f;
     if (g_sv.picked >= 0.0f && NearPoint(t.pts, g_sv.picked, 1e-3f) < 0) g_sv.picked = -1.0f;
@@ -4799,7 +4819,7 @@ void Footer(HourCtx& x, StyleSetting::State& st, bool& put) {
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float W = ImGui::GetContentRegionAvail().x, h = ImGui::GetTextLineHeight();
     if (Link("##Add", I18n::Tr("Add a point"), IconId::Plus)) {
-        const DayTable& t = Table(x, st.edits, false);
+        const DayTable& t = Table(x, st.edits);
         std::vector<float> clocks;
         for (const Row& r : RowsOf(t, x, g_sv.v0, g_sv.v1)) clocks.push_back(r.clock);
         float c = CurveTimeOf(WrapHour(LargestGap(clocks, g_sv.v0, g_sv.v1)), x.rise, x.set);
@@ -4985,11 +5005,10 @@ void SkyLight::OpenStudioFor(Page page) {
 }
 int SkyLight::StudioChangedParts() {
     if (!g_self) return 0;
-    static unsigned rev = ~0u;
-    static std::string style;
+    static SavedStamp stamp;
     static int n = 0;
     const StyleSetting::State cur = g_self->Style()->Get();
-    if (rev != g_self->Style()->Rev() || style != cur.style) rev = g_self->Style()->Rev(), style = cur.style, n = ChangedParts(cur.edits, SavedEdits(cur.style));
+    if (stamp.Changed(cur.style)) n = ChangedParts(cur.edits, SavedEdits(cur.style));
     return n;
 }
 
@@ -5023,7 +5042,7 @@ void SkyLight::DrawHoursPage() {
         x = MakeCtx(); // (the part or the weather may have changed above)
         x.cur.edits = edits;
     }
-    const bool ok = Table(x, st.edits, put).ok;
+    const bool ok = Table(x, st.edits).ok;
     if (ApexUi::BeginCard("##Graph")) {
         if (!ok) ApexUi::IconNote(IconId::Info, "Load a save to see the game's colors");
         else GraphCard(x, st, put);

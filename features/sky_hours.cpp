@@ -118,6 +118,7 @@ float ParseClock(const char* s) {
     return h < 24 && m < 60 ? static_cast<float>(h) + static_cast<float>(m) / 60.0f : -1.0f;
 }
 float WrapHour(float t) {
+    if (t >= 0.0f && t < 24.0f) return t; // (fmod's answer, without its cost: the studio calls this per point pair)
     t = std::fmod(t, 24.0f);
     return t < 0.0f ? t + 24.0f : t;
 }
@@ -133,6 +134,26 @@ int NearPoint(const std::vector<Key>& pts, float t, float gap) {
     for (size_t i = 0; i < pts.size(); i++)
         if (const float d = HourGap(pts[i].t, t); d < bestD || (d == bestD && best < 0 && d < gap)) best = static_cast<int>(i), bestD = d;
     return best;
+}
+
+std::vector<int> MatchPoints(const std::vector<Key>& a, const std::vector<Key>& b, float gap) {
+    std::vector<int> out(a.size(), -1);
+    if (b.empty()) return out;
+    // b by its hour of the day (an end point outside [0, 24) wraps), then the nearest beside each of a's or across midnight
+    std::vector<std::pair<float, int>> sb(b.size());
+    for (size_t j = 0; j < b.size(); j++) sb[j] = {WrapHour(b[j].t), static_cast<int>(j)};
+    std::sort(sb.begin(), sb.end());
+    for (size_t i = 0; i < a.size(); i++) {
+        const float t = WrapHour(a[i].t);
+        const auto at = std::lower_bound(sb.begin(), sb.end(), std::pair{t, -1});
+        float best = gap;
+        for (const auto it : {at, at == sb.begin() ? sb.end() - 1 : at - 1, sb.begin(), sb.end() - 1}) {
+            if (it == sb.end()) continue;
+            const float d = std::min(std::fabs(it->first - t), 24.0f - std::fabs(it->first - t)); // (HourGap of the wrapped hours)
+            if (d < best || (d == best && d < gap && it->second < out[i])) best = d, out[i] = it->second;
+        }
+    }
+    return out;
 }
 
 void StorePoints(Edits& e, const HourScope& x, int w, int s, std::vector<Key> pts, bool wrap) {
@@ -309,12 +330,13 @@ int ChangedHours(const Edits& e, const Edits& saved, const std::string& style, i
         bool wa = false, wb = false;
         if (!PointsOf(e, style, w, slot, a, wa)) continue;
         const bool hasB = PointsOf(saved, style, w, slot, b, wb);
-        for (const Key& k : a) {
-            const int j = hasB ? NearPoint(b, k.t, 1e-3f) : -1;
-            if (j < 0 || std::memcmp(b[static_cast<size_t>(j)].rgba, k.rgba, 3 * sizeof(float)) != 0) minutes.insert(static_cast<int>(std::lround(WrapHour(k.t) * 60.0f)));
+        const std::vector<int> ab = hasB ? MatchPoints(a, b, 1e-3f) : std::vector<int>(a.size(), -1), ba = MatchPoints(b, a, 1e-3f);
+        for (size_t i = 0; i < a.size(); i++) {
+            const int j = ab[i];
+            if (j < 0 || std::memcmp(b[static_cast<size_t>(j)].rgba, a[i].rgba, 3 * sizeof(float)) != 0) minutes.insert(static_cast<int>(std::lround(WrapHour(a[i].t) * 60.0f)));
         }
-        for (const Key& k : b) // (a style point removed)
-            if (NearPoint(a, k.t, 1e-3f) < 0) minutes.insert(static_cast<int>(std::lround(WrapHour(k.t) * 60.0f)));
+        for (size_t k = 0; k < b.size(); k++) // (a style point removed)
+            if (ba[k] < 0) minutes.insert(static_cast<int>(std::lround(WrapHour(b[k].t) * 60.0f)));
     }
     return static_cast<int>(minutes.size());
 }
