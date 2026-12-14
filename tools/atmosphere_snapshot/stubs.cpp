@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <dbghelp.h>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include "apex_log.h"
@@ -145,3 +146,24 @@ bool DrawLogo(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha) {
     return true;
 }
 }
+
+// The Sky styles folder's names and new files (features/looks_preset.cpp): the list item's menu view stores one style
+namespace Looks {
+bool ValidFileNameWith(const std::string& name, const char* ext) {
+    const size_t n = std::strlen(ext);
+    return name.size() > n && name.compare(name.size() - n, n, ext) == 0 && name.find_first_of("\\/:*?\"<>|") == std::string::npos;
+}
+bool StoreFileIn(const std::wstring& dir, const std::string& fileName, const std::string& bytes, size_t cap, std::string& stored, std::wstring* created,
+                 std::string* error) {
+    FILE* f = bytes.size() <= cap ? _wfopen((dir + std::filesystem::u8path(fileName).wstring()).c_str(), L"wb") : nullptr;
+    if (!f) {
+        if (error) *error = "not written";
+        return false;
+    }
+    std::fwrite(bytes.data(), 1, bytes.size(), f);
+    std::fclose(f);
+    stored = fileName;
+    if (created) created->clear();
+    return true;
+}
+} // namespace Looks

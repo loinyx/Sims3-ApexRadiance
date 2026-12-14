@@ -25,10 +25,24 @@ about 20 seconds. It needs Python 3, the static x86 vcpkg packages (`vcpkg_insta
   `sky-sunset`, `sky-sunset-fine` (Fine-tune open on Horizon), `light-fine` (on Sunlight), `-none` after either (no point
   picked), `water-sunset-fine`, `clouds-dawn-fine`, `water-sunset-few` (changed: the water's Clear curve edited down to
   seven points, so the graph shows them all), `clouds-dawn`, `water-sunset`, `sky-night` and `light-night` (Night light, at Night; `SkyLight::ShowHours`);
-  `sky-sunset-hover` and `sky-sunset-fine-hover` rest the mouse on the picture's sky and on the graph (560 only: the spot
-  is the 560-wide window's), drawing the hover and the graph's tooltip
+  `sky-sunset-hover` and `sky-sunset-fine-hover` rest the mouse on the picture's sky and on the graph (the spot is the
+  560-wide window's; at 400 the same place of the page), drawing the hover and the graph's tooltip
 - Fog's Advanced, `default` and `changed` only: `fog-advanced-…` (open) and `fog-picked-…` (Partly cloudy, Day picked), `fog-picked-night-…` (Stormy, Night picked), `fog-night-all-…` (All weathers, Night picked: the link to Night;
   `SkyLight::ShowPick`), opened through `ApexUi::FocusRow` and drawn once its pulse is over
+
+- The header and its menus, `default` and `changed` only, opened as the player does: `<page>-more-…` (the header's ⋯
+  clicked: the mouse on it, pressed, released), `<page>-held-…` (the hold eye held down, `changed`), `<page>-tip-…` (the
+  mouse resting on the ⋯: its tooltip, `changed`); on the hub `hub-stylemenu-…` (the Style card's ⋯) and
+  `hub-itemmenu-…` (the style list open, a style of the player's ⋯ open; the style is written to Sky styles for the
+  picture and removed after it)
+
+Rect checks: every picture with a drill-in header measures it (`ApexUi::Probe`): back, hold and ⋯ are one
+`kHeaderButton` square each, centred on the title block, `kSpace2` apart, the right-most on the cards' right edge (every
+bordered card of the page), the title and its sentence `kSpace3` clear of them. Every open action menu is measured too:
+inside the window by `kSpace2`, one icon and one text column, equal rows of at least `kMenuRow`, each icon centred on its
+row (a wrapped label: on its first line), each label inside its row, the menu `kSpace1` under (or over) the button it
+hangs from and on that button's side. Every tooltip, menu, list and popover shown in any picture stays inside the
+window by `kSpace2`. A failed check prints a `RECT` line and the run ends with exit code 1.
 
 A `WARN` line names a picture whose frame raised an ImGui error (the production code's, as the game's log would
 show it); the picture is still written.
@@ -52,5 +66,5 @@ the Report fixture's (`tools/report_check/menu_253_check.cpp`), on ImGui 1.92 te
   autostub (`run.ps1` writes `autostubs.cpp`): calling one stops the run with its name and the call stack, so a new
   dependency of the pages shows instead of drawing wrong. Give it an answer in `stubs.cpp`.
 - No D3D9 device: the style's sky pictures are not drawn; the logo samples `ui/logo_data.h` directly.
-- No mouse (but the two hover views), focus, open popups or dialogs; By hour and weather's other weathers are not drawn.
+- No mouse but the hover and header views, no focus; the open popups are the views above; By hour and weather's other weathers are not drawn.
 - The run's Documents and Apex folders are `<BuildDir>\home`, made fresh each run; the player's are never read.
