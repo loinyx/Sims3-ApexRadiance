@@ -1700,6 +1700,8 @@ void StudioChecks() {
         for (int i = 0; i < 150; i++) h.Push(i);
         Check(h.Depth() == History<int>::kMax, "the history keeps at most kMax steps");
     }
+}
+
 // Atmosphere's undo history (SkyLight::Undo, the toast's Undo): one step per gesture, a new change clears redo, at
 // most kMax steps, Truncate drops a cancelled drag's step
 void HistoryChecks() {
