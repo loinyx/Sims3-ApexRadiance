@@ -1026,7 +1026,6 @@ Faster text lookups	tr_menu.cpp:kEntries	Busca de textos mais rápida	Búsqueda 
 Pie menus and names show faster with a lot of custom content	tr_menu.cpp:kEntries	Menus de ações e nomes aparecem mais rápido com muito conteúdo personalizado	Los menús de acciones y los nombres aparecen más rápido con mucho contenido personalizado	Les menus d'actions et les noms s'affichent plus vite avec beaucoup de contenu personnalisé	
 Menu key	tr_menu.cpp:kEntries	Tecla do menu	Tecla del menú	Touche du menu	
 Opens and closes this menu	tr_menu.cpp:kEntries	Abre e fecha este menu	Abre y cierra este menú	Ouvre et ferme ce menu	
-Change	tr_menu.cpp:kEntries	Alterar	Cambiar	Modifier	
 Any key, with Ctrl, Shift or Alt if you like; Insert alone is taken by another mod's menu	tr_menu.cpp:kEntries	Qualquer tecla, com Ctrl, Shift ou Alt se quiser; Insert sozinho é usado pelo menu de outro mod	Cualquier tecla, con Ctrl, Shift o Alt si quieres; Insert solo lo usa el menú de otro mod	N'importe quelle touche, avec Ctrl, Maj ou Alt ; Insert seul est pris par le menu d'un autre mod	
 Press a key (Esc cancels)	tr_menu.cpp:kEntries	Aperte uma tecla (Esc cancela)	Pulsa una tecla (Esc cancela)	Appuyez sur une touche (Esc annule)	
 Choose your shortcuts	tr_menu.cpp:kEntries	Escolha seus atalhos	Elige tus atajos	Choisissez vos raccourcis	
@@ -3442,7 +3441,6 @@ Trees, objects and fences behind a wall or balcony get no lamp light	tr_lighting
 How far and how soft the sun's shadows are	tr_lighting.cpp:kEntries	Até onde vão e quão suaves são as sombras do sol	Hasta dónde llegan y lo suaves que son las sombras del sol	Jusqu'où portent les ombres du soleil et leur douceur	
 Sun Shadows	tr_lighting.cpp:kEntries	Sombras do sol	Sombras del sol	Ombres du soleil	
 Sun shadows	tr_lighting.cpp:kEntries	Sombras do sol	Sombras del sol	Ombres du soleil	
-Every row of this page goes back to its default; the switch stays as it is	tr_lighting.cpp:kEntries	Todas as linhas desta página voltam ao padrão; o botão de ligar fica como está	Todas las filas de esta página vuelven a su valor predeterminado; el interruptor se queda como está	Chaque ligne de cette page revient à sa valeur par défaut ; l'interrupteur reste tel quel	
 Shadows put back to their defaults	tr_lighting.cpp:kEntries	Sombras de volta ao padrão	Sombras restablecidas a sus valores predeterminados	Ombres remises par défaut	
 Off · the game's own shadows	tr_lighting.cpp:kEntries	Desligado · as sombras do próprio jogo	Desactivado · las sombras del propio juego	Désactivé · les ombres du jeu	
 Reach and detail	tr_lighting.cpp:kEntries	Alcance e detalhe	Alcance y detalle	Portée et détail	
@@ -3503,7 +3501,6 @@ Sky & clouds	tr_lighting.cpp:kEntries	Céu e nuvens	Cielo y nubes	Ciel et nuages
 Fog	tr_lighting.cpp:kEntries	Neblina	Niebla	Brouillard	
 Overall look	tr_lighting.cpp:kEntries	Visual geral	Aspecto general	Aspect général	
 Sunlight, shaded side, the sun and day hours	tr_lighting.cpp:kEntries	Luz do sol, lado na sombra, o sol e horas do dia	Luz del sol, lado en sombra, el sol y horas del día	Lumière du soleil, côté à l'ombre, le soleil et heures du jour	
-Sky color, sunsets, clouds, wind and weather	tr_lighting.cpp:kEntries	Cor do céu, pores do sol, nuvens, vento e clima	Color del cielo, atardeceres, nubes, viento y clima	Couleur du ciel, couchers de soleil, nuages, vent et météo	
 Sky color, clouds and wind	tr_lighting.cpp:kEntries	Cor do céu, nuvens e vento	Color del cielo, nubes y viento	Couleur du ciel, nuages et vent	
 Fog and haze in the distance	tr_lighting.cpp:kEntries	Neblina e névoa ao longe	Niebla y bruma a lo lejos	Brouillard et brume au loin	
 Color and waves of the sea and lakes	tr_lighting.cpp:kEntries	Cor e ondas do mar e dos lagos	Color y olas del mar y los lagos	Couleur et vagues de la mer et des lacs	
@@ -3595,8 +3592,6 @@ Show the file	tr_lighting.cpp:kEntries	Mostrar o arquivo	Mostrar el archivo	Affi
 Exported to {}	tr_lighting.cpp:kEntries	Exportado para {}	Exportado a {}	Exporté vers {}	{}
 {} · changed	tr_lighting.cpp:kEntries	{} · alterado	{} · cambiado	{} · modifié	{}
 Write the changes made here into the style	tr_lighting.cpp:kEntries	Grava no estilo as mudanças feitas aqui	Guarda en el estilo los cambios hechos aquí	Enregistre dans le style les changements faits ici	
-This style	tr_lighting.cpp:kEntries	Deste estilo	De este estilo	De ce style	
-All styles	tr_lighting.cpp:kEntries	Em todos os estilos	En todos los estilos	Dans tous les styles	
 From a mod	tr_lighting.cpp:kEntries	De um mod	De un mod	D'un mod	
 Built-in	tr_lighting.cpp:kEntries	Incluído	Integrado	Intégré	
 the game's own sky and light	tr_lighting.cpp:kEntries	o céu e a luz do próprio jogo	el cielo y la luz del propio juego	le ciel et la lumière du jeu	
@@ -3651,14 +3646,13 @@ The brightest nights: about twice the style's light from the sky	tr_lighting.cpp
 All weathers	tr_lighting.cpp:kEntries	Todos os climas	Todos los climas	Toutes les météos	
 Clear sky	tr_lighting.cpp:kEntries	Céu limpo	Cielo despejado	Ciel dégagé	
 Partly cloudy	tr_lighting.cpp:kEntries	Parcialmente nublado	Parcialmente nublado	Partiellement nuageux	
-Overcast	tr_lighting.cpp:kEntries	Nublado	Cubierto	Couvert	
+Overcast	tr_lighting.cpp:kEntries	Encoberto	Cubierto	Couvert	
 Stormy	tr_lighting.cpp:kEntries	Tempestuoso	Tormentoso	Orageux	
 Edit for one weather	tr_lighting.cpp:kEntries	Editar para um clima	Editar para un clima	Modifier pour une météo	
 Changed · {}	tr_lighting.cpp:kEntries	Alterado · {}	Cambiado · {}	Modifié · {}	{}
 {} and {} more	tr_lighting.cpp:kEntries	{} e mais {}	{} y {} más	{} et {} autres	{} {}
 Off · your changes are kept	tr_lighting.cpp:kEntries	Desligado · suas mudanças ficam guardadas	Desactivado · tus cambios se conservan	Désactivé · vos modifications sont conservées	
 Put back {}	tr_lighting.cpp:kEntries	Desfazer {}	Restablecer {}	Rétablir {}	{}
-Every row of this page goes back to the style as saved; Save is on the Style card	tr_lighting.cpp:kEntries	Todas as linhas desta página voltam ao estilo como foi salvo; Salvar fica no cartão Estilo	Todas las filas de esta página vuelven al estilo guardado; Guardar está en la tarjeta Estilo	Chaque ligne de cette page revient au style enregistré ; Enregistrer se trouve sur la carte Style	
 Atmosphere is off, so these rows change nothing yet	tr_lighting.cpp:kEntries	Atmosfera está desligada, então estas linhas ainda não mudam nada	Atmósfera está desactivada, así que estas filas aún no cambian nada	Atmosphère est désactivée, ces lignes ne changent donc rien pour l'instant	
 Atmosphere turned on	tr_lighting.cpp:kEntries	Atmosfera ligada	Atmósfera activada	Atmosphère activée	
 Load a save to see your changes; they are kept	tr_lighting.cpp:kEntries	Carregue um jogo salvo para ver suas mudanças; elas ficam guardadas	Carga una partida para ver tus cambios; se conservan	Chargez une partie pour voir vos modifications ; elles sont conservées	
@@ -3778,8 +3772,6 @@ Lot lamps and street lamps; you see them most after dark	tr_lighting.cpp:kEntrie
 Reach, length, softness and darkness	tr_lighting.cpp:kEntries	Alcance, comprimento, suavidade e escuridão	Alcance, longitud, suavidad y oscuridad	Portée, longueur, douceur et obscurité	
 The sun's and moon's shadows; they are the same in every style	tr_lighting.cpp:kEntries	As sombras do sol e da lua; são iguais em todo estilo	Las sombras del sol y de la luna; son iguales en todo estilo	Les ombres du soleil et de la lune ; les mêmes pour chaque style	
 Pick in the world	tr_lighting.cpp:kEntries	Escolher no mundo	Elegir en el mundo	Choisir dans le monde	
-Put back the style's colors	tr_lighting.cpp:kEntries	Desfazer as cores do estilo	Restablecer los colores del estilo	Rétablir les couleurs du style	
-Style's colors put back	tr_lighting.cpp:kEntries	Cores do estilo de volta	Colores del estilo devueltos	Couleurs du style remises	
 Weather	tr_lighting.cpp:kEntries	Clima	Clima	Météo	
 Clouds	tr_lighting.cpp:kEntries	Nuvens	Nubes	Nuages	
 Sea	tr_lighting.cpp:kEntries	Mar	Mar	Mer	
@@ -3842,7 +3834,6 @@ Angle of the sun at noon, 40 to 85°	tr_lighting.cpp:kEntries	Ângulo do sol ao 
 Size of the halo around the sun, 0 to 200%	tr_lighting.cpp:kEntries	Tamanho do halo em volta do sol, de 0 a 200%	Tamaño del halo alrededor del sol, de 0 a 200%	Taille du halo autour du soleil, de 0 à 200%	
 {}, {}	tr_lighting.cpp:kEntries	{}, {}	{}, {}	{}, {}	{} {}
 Daylight	tr_lighting.cpp:kEntries	Luz do dia	Luz del día	Lumière du jour	
-Night light	tr_lighting.cpp:kEntries	Luz da noite	Luz de la noche	Lumière de nuit	
 Dawn and dusk	tr_lighting.cpp:kEntries	Amanhecer e entardecer	Amanecer y atardecer	Aube et crépuscule	
 Speed of the fade from sunset to night, 50 to 200 %	tr_lighting.cpp:kEntries	Velocidade da transição do pôr do sol à noite, de 50 a 200 %	Velocidad del paso del atardecer a la noche, de 50 a 200 %	Vitesse du passage du coucher du soleil à la nuit, de 50 à 200 %	
 Hour the sun rises, 4:00 to 8:00 in 10-minute steps	tr_lighting.cpp:kEntries	Hora em que o sol nasce, de 4:00 a 8:00 em passos de 10 minutos	Hora a la que sale el sol, de 4:00 a 8:00 en pasos de 10 minutos	Heure du lever du soleil, de 4:00 à 8:00 par pas de 10 minutes	
@@ -3955,60 +3946,14 @@ Lake green	tr_lighting.cpp:kEntries	Verde de lago	Verde lago	Vert lac
 Murky	tr_lighting.cpp:kEntries	Turvo	Turbio	Trouble	
 Glacier	tr_lighting.cpp:kEntries	Geleira	Glaciar	Glacier	
 By hour and weather	tr_lighting.cpp:kEntries	Por hora e clima	Por hora y clima	Par heure et météo	
-By the hour	tr_lighting.cpp:kEntries	Por hora	Por hora	Par heure	
-Time of day	tr_lighting.cpp:kEntries	Hora do dia	Hora del día	Moment de la journée	
-Pick what to change, and when.	tr_lighting.cpp:kEntries	Escolha o que mudar, e quando.	Elige qué cambiar, y cuándo.	Choisissez quoi changer, et quand.	
-at	tr_lighting.cpp:kEntries	em	en	à	
-in	tr_lighting.cpp:kEntries	com tempo	con tiempo	par temps	
-for	tr_lighting.cpp:kEntries	para	para	pour	
 Any weather	tr_lighting.cpp:kEntries	Qualquer clima	Cualquier clima	Tous les temps	
-At night	tr_lighting.cpp:kEntries	À noite	De noche	La nuit	
-At dawn	tr_lighting.cpp:kEntries	Ao amanhecer	Al amanecer	À l’aube	
-In the morning	tr_lighting.cpp:kEntries	De manhã	Por la mañana	Le matin	
-In the afternoon	tr_lighting.cpp:kEntries	À tarde	Por la tarde	L'après-midi	
-Change by hour and weather	tr_lighting.cpp:kEntries	Mudar por hora e clima	Cambiar por hora y clima	Changer par heure et météo	
-Change by the hour	tr_lighting.cpp:kEntries	Mudar por hora	Cambiar por hora	Changer par heure	
-At sunset	tr_lighting.cpp:kEntries	Ao pôr do sol	Al atardecer	Au coucher du soleil	
-In the evening	tr_lighting.cpp:kEntries	No anoitecer	Al anochecer	Le soir	
-{} the sunlight is {}	tr_lighting.cpp:kEntries	{} a luz do sol tem um tom {}	{} la luz del sol tiene un tono {}	{} la lumière du soleil a un ton {}	{} {}
-{} the light is {}	tr_lighting.cpp:kEntries	{} a luz tem um tom {}	{} la luz tiene un tono {}	{} la lumière a un ton {}	{} {}
-{} the horizon by the sun glows {}	tr_lighting.cpp:kEntries	{} o horizonte junto ao sol brilha {}	{} el horizonte junto al sol brilla {}	{} l’horizon près du soleil brille {}	{} {}
-{} the horizon glows {}	tr_lighting.cpp:kEntries	{} o horizonte brilha {}	{} el horizonte brilla {}	{} l’horizon brille {}	{} {}
-{} the lit side of the clouds is {}	tr_lighting.cpp:kEntries	{} o lado iluminado das nuvens é {}	{} el lado iluminado de las nubes es {}	{} le côté éclairé des nuages est {}	{} {}
-{} the water is {}	tr_lighting.cpp:kEntries	{} a água tem um tom {}	{} el agua tiene un tono {}	{} l’eau a un ton {}	{} {}
-white	tr_lighting.cpp:kEntries	branco	blanco	blanc	
-grey	tr_lighting.cpp:kEntries	cinza	gris	gris	
-neutral	tr_lighting.cpp:kEntries	neutro	neutro	neutre	
-black	tr_lighting.cpp:kEntries	preto	negro	noir	
 red	tr_lighting.cpp:kEntries	vermelho	rojo	rouge	
-orange	tr_lighting.cpp:kEntries	laranja	naranja	orange	
-gold	tr_lighting.cpp:kEntries	dourado	dorado	doré	
-yellow	tr_lighting.cpp:kEntries	amarelo	amarillo	jaune	
 green	tr_lighting.cpp:kEntries	verde	verde	vert	
-teal	tr_lighting.cpp:kEntries	verde-azulado	verde azulado	bleu-vert	
 blue	tr_lighting.cpp:kEntries	azul	azul	bleu	
-violet	tr_lighting.cpp:kEntries	violeta	violeta	violet	
-pink	tr_lighting.cpp:kEntries	rosa	rosa	rose	
-dark {}	tr_lighting.cpp:kEntries	{} escuro	{} oscuro	{} foncé	{}
-pale {}	tr_lighting.cpp:kEntries	{} claro	{} pálido	{} pâle	{}
-deep {}	tr_lighting.cpp:kEntries	{} intenso	{} intenso	{} profond	{}
-a little {}	tr_lighting.cpp:kEntries	um pouco {}	un poco {}	un peu {}	{}
-warmer	tr_lighting.cpp:kEntries	mais quente	más cálido	plus chaud	
-cooler	tr_lighting.cpp:kEntries	mais frio	más frío	plus froid	
-brighter	tr_lighting.cpp:kEntries	mais claro	más claro	plus clair	
-darker	tr_lighting.cpp:kEntries	mais escuro	más oscuro	plus sombre	
-more vivid	tr_lighting.cpp:kEntries	mais vivo	más vivo	plus vif	
-greyer	tr_lighting.cpp:kEntries	mais acinzentado	más grisáceo	plus gris	
-, as in the style.	tr_lighting.cpp:kEntries	, como no estilo.	, como en el estilo.	, comme dans le style.	
-, {} than the style.	tr_lighting.cpp:kEntries	, {} que o estilo.	, {} que el estilo.	, {} que le style.	{}
-Fine-tune by the hour	tr_lighting.cpp:kEntries	Ajuste fino por hora	Ajuste fino por hora	Réglage fin par heure	
 Add a point	tr_lighting.cpp:kEntries	Adicionar um ponto	Añadir un punto	Ajouter un point	
 Adds a point keeping the curve's look (or double-click the graph)	tr_lighting.cpp:kEntries	Adiciona um ponto sem mudar a curva (ou clique duas vezes no gráfico)	Añade un punto sin cambiar la curva (o haz doble clic en el gráfico)	Ajoute un point sans changer la courbe (ou double-cliquez sur le graphique)	
-Pick a point to change it	tr_lighting.cpp:kEntries	Escolha um ponto para mudá-lo	Elige un punto para cambiarlo	Choisissez un point pour le modifier	
 Remove this point	tr_lighting.cpp:kEntries	Remover este ponto	Quitar este punto	Retirer ce point	
 Left, Right: pick · Shift: move · Up, Down: brightness\nDelete: remove · Insert: add · F2: type the hour	tr_lighting.cpp:kEntries	Esquerda, Direita: escolher · Shift: mover · Cima, Baixo: brilho\nDelete: remover · Insert: adicionar · F2: digitar a hora	Izquierda, Derecha: elegir · Mayús: mover · Arriba, Abajo: brillo\nSupr: quitar · Insert: añadir · F2: escribir la hora	Gauche, Droite : choisir · Maj : déplacer · Haut, Bas : luminosité\nSuppr : retirer · Inser : ajouter · F2 : saisir l’heure	
-Each cloud layer on its own	tr_lighting.cpp:kEntries	Cada camada de nuvens separada	Cada capa de nubes por separado	Chaque couche de nuages à part	
-Colors of the sky, light and water at every hour	tr_lighting.cpp:kEntries	Cores do céu, da luz e da água em cada hora	Colores del cielo, la luz y el agua a cada hora	Couleurs du ciel, de la lumière et de l'eau à chaque heure	
 Clear	tr_lighting.cpp:kEntries	Limpo	Despejado	Dégagé	
 Cloudy	tr_lighting.cpp:kEntries	Nublado	Nublado	Nuageux	
 Every weather at once	tr_lighting.cpp:kEntries	Todos os climas de uma vez	Todos los climas a la vez	Toutes les météos à la fois	
@@ -4033,12 +3978,6 @@ Now in your world	tr_lighting.cpp:kEntries	Agora no seu mundo	Ahora en tu mundo	
 Snaps to whole hours · hold Alt to move freely	tr_lighting.cpp:kEntries	Encaixa em horas cheias · segure Alt para mover livremente	Se ajusta a horas en punto · mantén Alt para moverlo libremente	S'aligne sur les heures pleines · maintenez Alt pour déplacer librement	
 Enter to keep · Esc to cancel	tr_lighting.cpp:kEntries	Enter para manter · Esc para cancelar	Enter para mantener · Esc para cancelar	Entrée pour garder · Échap pour annuler	
 Each part	tr_lighting.cpp:kEntries	Cada parte	Cada parte	Chaque partie	
-Cool ← → Warm, every part together	tr_lighting.cpp:kEntries	Fria ← → Quente, todas as partes juntas	Fría ← → Cálida, todas las partes juntas	Froide ← → Chaude, toutes les parties ensemble	
-Cool ← → Warm, this part only	tr_lighting.cpp:kEntries	Fria ← → Quente, só esta parte	Fría ← → Cálida, solo esta parte	Froide ← → Chaude, cette partie seule	
-Every part brighter or darker together	tr_lighting.cpp:kEntries	Todas as partes mais claras ou mais escuras juntas	Todas las partes más claras u oscuras a la vez	Toutes les parties plus claires ou plus sombres ensemble	
-This part brighter or darker	tr_lighting.cpp:kEntries	Esta parte mais clara ou mais escura	Esta parte más clara u oscura	Cette partie plus claire ou plus sombre	
-Grey ← → Vivid, every part together	tr_lighting.cpp:kEntries	Cinza ← → Vívido, todas as partes juntas	Gris ← → Vivo, todas las partes juntas	Gris ← → Vif, toutes les parties ensemble	
-Grey ← → Vivid, this part only	tr_lighting.cpp:kEntries	Cinza ← → Vívido, só esta parte	Gris ← → Vivo, solo esta parte	Gris ← → Vif, cette partie seule	
 Glow around the sun	tr_lighting.cpp:kEntries	Halo em volta do sol	Resplandor alrededor del sol	Halo autour du soleil	
 Sky overhead	tr_lighting.cpp:kEntries	Céu acima	Cielo arriba	Ciel au-dessus	
 Overhead, away from the sun	tr_lighting.cpp:kEntries	Acima, longe do sol	Arriba, lejos del sol	Au-dessus, loin du soleil	
@@ -4056,7 +3995,6 @@ Clouds where the sun hits	tr_lighting.cpp:kEntries	Nuvens onde o sol bate	Nubes 
 Clouds facing away	tr_lighting.cpp:kEntries	Nuvens viradas para o outro lado	Nubes del lado opuesto	Les nuages de l'autre côté	
 Clouds near the horizon	tr_lighting.cpp:kEntries	Nuvens perto do horizonte	Nubes cerca del horizonte	Les nuages près de l'horizon	
 The glitter path	tr_lighting.cpp:kEntries	O caminho de brilho	El camino de destellos	Le chemin scintillant	
-Low and high clouds apart	tr_lighting.cpp:kEntries	Nuvens baixas e altas separadas	Nubes bajas y altas por separado	Nuages bas et hauts séparés	
 Each cloud layer on its own rows	tr_lighting.cpp:kEntries	Cada camada de nuvens nas próprias linhas	Cada capa de nubes en sus propias filas	Chaque couche de nuages sur ses propres lignes	
 Keep this hour	tr_lighting.cpp:kEntries	Manter esta hora	Mantener esta hora	Garder cette heure	
 No room for another hour here	tr_lighting.cpp:kEntries	Não cabe outra hora aqui	No cabe otra hora aquí	Pas de place pour une autre heure ici	
@@ -4066,9 +4004,6 @@ Move to {}	tr_lighting.cpp:kEntries	Mover para {}	Mover a {}	Déplacer vers {}	{
 A curve needs two hours	tr_lighting.cpp:kEntries	Uma curva precisa de duas horas	Una curva necesita dos horas	Une courbe a besoin de deux heures	
 Only this	tr_lighting.cpp:kEntries	Só este	Solo este	Seulement celle-ci	
 Show only this through the day	tr_lighting.cpp:kEntries	Mostrar só isto ao longo do dia	Mostrar solo esto a lo largo del día	Afficher seulement ceci au fil de la journée	
-Changing: all parts	tr_lighting.cpp:kEntries	Mudando: todas as partes	Cambiando: todas las partes	Modification : toutes les parties	
-Changing: {}	tr_lighting.cpp:kEntries	Mudando: {}	Cambiando: {}	Modification : {}	{}
-Hour	tr_lighting.cpp:kEntries	Hora	Hora	Heure	
 Style's	tr_lighting.cpp:kEntries	Do estilo	Del estilo	Du style	
 Warm sun	tr_lighting.cpp:kEntries	Sol quente	Sol cálido	Soleil chaud	
 Grey day	tr_lighting.cpp:kEntries	Dia cinzento	Día gris	Jour gris	
@@ -4076,17 +4011,54 @@ Cold	tr_lighting.cpp:kEntries	Frio	Frío	Froid
 Redder	tr_lighting.cpp:kEntries	Mais vermelho	Más rojo	Plus rouge	
 Pinker	tr_lighting.cpp:kEntries	Mais rosado	Más rosado	Plus rose	
 Paler	tr_lighting.cpp:kEntries	Mais pálido	Más pálido	Plus pâle	
-Copy this moment to…	tr_lighting.cpp:kEntries	Copiar este momento para…	Copiar este momento a…	Copier ce moment vers…	
-Copy {} to	tr_lighting.cpp:kEntries	Copiar {} para	Copiar {} a	Copier {} vers	{}
 Copy	tr_lighting.cpp:kEntries	Copiar	Copiar	Copier	
+Hour & weather studio	tr_lighting.cpp:kEntries	Estúdio por hora e clima	Estudio por hora y clima	Studio par heure et météo	
+Hour studio	tr_lighting.cpp:kEntries	Estúdio por hora	Estudio por hora	Studio par heure	
+Change any color at any hour	tr_lighting.cpp:kEntries	Mude qualquer cor em qualquer hora	Cambia cualquier color a cualquier hora	Changez n’importe quelle couleur à toute heure	
+Pick a part, then click an hour on the graph.	tr_lighting.cpp:kEntries	Escolha uma parte e clique numa hora do gráfico.	Elige una parte y haz clic en una hora del gráfico.	Choisissez une partie, puis cliquez sur une heure du graphique.	
+1 part changes at certain hours	tr_lighting.cpp:kEntries	1 parte muda em certas horas	1 parte cambia a ciertas horas	1 partie change à certaines heures	
+{} parts change at certain hours	tr_lighting.cpp:kEntries	{} partes mudam em certas horas	{} partes cambian a ciertas horas	{} parties changent à certaines heures	{}
+Adjust by hour in the studio	tr_lighting.cpp:kEntries	Ajustar por hora no estúdio	Ajustar por hora en el estudio	Régler par heure dans le studio	
+Adjust daylight by hour in the studio	tr_lighting.cpp:kEntries	Ajustar a luz do dia por hora no estúdio	Ajustar la luz del día por hora en el estudio	Régler la lumière du jour par heure dans le studio	
+Adjust the sky by hour in the studio	tr_lighting.cpp:kEntries	Ajustar o céu por hora no estúdio	Ajustar el cielo por hora en el estudio	Régler le ciel par heure dans le studio	
+Adjust the clouds by hour in the studio	tr_lighting.cpp:kEntries	Ajustar as nuvens por hora no estúdio	Ajustar las nubes por hora en el estudio	Régler les nuages par heure dans le studio	
+Adjust the water by hour in the studio	tr_lighting.cpp:kEntries	Ajustar a água por hora no estúdio	Ajustar el agua por hora en el estudio	Régler l’eau par heure dans le studio	
+Adjust night light by hour in the studio	tr_lighting.cpp:kEntries	Ajustar a luz da noite por hora no estúdio	Ajustar la luz nocturna por hora en el estudio	Régler la lumière nocturne par heure dans le studio	
+Opens the Hour & weather studio on this part	tr_lighting.cpp:kEntries	Abre o Estúdio por hora e clima nesta parte	Abre el Estudio por hora y clima en esta parte	Ouvre le Studio par heure et météo sur cette partie	
+Changes at 1 hour in the studio	tr_lighting.cpp:kEntries	Muda em 1 hora no estúdio	Cambia en 1 hora en el estudio	Change à 1 heure dans le studio	
+Changes at {} hours in the studio	tr_lighting.cpp:kEntries	Muda em {} horas no estúdio	Cambia en {} horas en el estudio	Change à {} heures dans le studio	{}
+Changes by hour	tr_lighting.cpp:kEntries	Mudanças por hora	Cambios por hora	Changements par heure	
+Any	tr_lighting.cpp:kEntries	Qualquer	Cualquiera	Tous	
+Whole day	tr_lighting.cpp:kEntries	Dia todo	Todo el día	Toute la journée	
+Zoom to this part of the day	tr_lighting.cpp:kEntries	Aproximar nesta parte do dia	Acercar a esta parte del día	Zoomer sur ce moment de la journée	
+this view	tr_lighting.cpp:kEntries	esta vista	esta vista	cette vue	
+1 more outside {}	tr_lighting.cpp:kEntries	Mais 1 fora de {}	1 más fuera de {}	1 de plus hors de {}	{}
+{} more outside {}	tr_lighting.cpp:kEntries	Mais {} fora de {}	{} más fuera de {}	{} de plus hors de {}	{} {}
+Brightness against the style's at this hour: drag, or double-click to type	tr_lighting.cpp:kEntries	Brilho em relação ao do estilo nesta hora: arraste ou clique duas vezes para digitar	Brillo respecto al del estilo a esta hora: arrastra o haz doble clic para escribir	Luminosité par rapport à celle du style à cette heure : faites glisser ou double-cliquez pour saisir	
+The point's hour: 18:24, 1824 or 18.24; Up and Down move it 5 minutes	tr_lighting.cpp:kEntries	A hora do ponto: 18:24, 1824 ou 18.24; Cima e Baixo movem 5 minutos	La hora del punto: 18:24, 1824 o 18.24; Arriba y Abajo la mueven 5 minutos	L’heure du point : 18:24, 1824 ou 18.24 ; Haut et Bas la décalent de 5 minutes	
+Put back the style	tr_lighting.cpp:kEntries	Voltar ao estilo	Volver al estilo	Revenir au style	
+This part, in this weather, back to the style as saved	tr_lighting.cpp:kEntries	Esta parte, neste clima, volta ao estilo salvo	Esta parte, con este clima, vuelve al estilo guardado	Cette partie, par ce temps, revient au style enregistré	
+Put back?	tr_lighting.cpp:kEntries	Voltar?	¿Volver?	Revenir ?	
+Yes	tr_lighting.cpp:kEntries	Sim	Sí	Oui	
+No	tr_lighting.cpp:kEntries	Não	No	Non	
+Copy this part to other weathers…	tr_lighting.cpp:kEntries	Copiar esta parte para outros climas…	Copiar esta parte a otros climas…	Copier cette partie vers d’autres météos…	
+Copy one moment to other weathers…	tr_lighting.cpp:kEntries	Copiar um momento para outros climas…	Copiar un momento a otros climas…	Copier un moment vers d’autres météos…	
+Copy one moment to other weathers	tr_lighting.cpp:kEntries	Copiar um momento para outros climas	Copiar un momento a otros climas	Copier un moment vers d’autres météos	
+Copy {} to other weathers	tr_lighting.cpp:kEntries	Copiar {} para outros climas	Copiar {} a otros climas	Copier {} vers d’autres météos	{}
+From {}	tr_lighting.cpp:kEntries	De {}	Desde {}	Depuis {}	{}
+Moment	tr_lighting.cpp:kEntries	Momento	Momento	Moment	
+Make a weather like Clear	tr_lighting.cpp:kEntries	Deixar um clima como Limpo	Dejar un clima como Despejado	Rendre une météo comme Dégagé	
+Put back this part (every weather)	tr_lighting.cpp:kEntries	Voltar esta parte (todos os climas)	Volver esta parte (todos los climas)	Rétablir cette partie (toutes les météos)	
+Put back everything by hour	tr_lighting.cpp:kEntries	Voltar tudo por hora	Volver todo por hora	Rétablir tout par heure	
+Every hour put back as saved	tr_lighting.cpp:kEntries	Todas as horas voltaram ao salvo	Todas las horas volvieron a lo guardado	Toutes les heures rétablies comme enregistrées	
+{} put back · {}	tr_lighting.cpp:kEntries	{} voltou ao estilo · {}	{} volvió al estilo · {}	{} rétabli · {}	{} {}
+Double-click: add a point, or open a point's color · Wheel: zoom · Drag: move\nLeft, Right: pick · with Shift or Ctrl: move · Up, Down: brightness\nDelete: remove · Insert: add · Enter: color · Esc: let go	tr_lighting.cpp:kEntries	Clique duplo: adicionar um ponto ou abrir a cor de um ponto · Roda: zoom · Arrastar: mover\nEsquerda, Direita: escolher · com Shift ou Ctrl: mover · Cima, Baixo: brilho\nDelete: remover · Insert: adicionar · Enter: cor · Esc: soltar	Doble clic: añadir un punto o abrir el color de un punto · Rueda: zoom · Arrastrar: mover\nIzquierda, Derecha: elegir · con Mayús o Ctrl: mover · Arriba, Abajo: brillo\nSupr: quitar · Insert: añadir · Intro: color · Esc: soltar	Double-clic : ajouter un point ou ouvrir la couleur d’un point · Molette : zoom · Glisser : déplacer\nGauche, Droite : choisir · avec Maj ou Ctrl : déplacer · Haut, Bas : luminosité\nSuppr : retirer · Inser : ajouter · Entrée : couleur · Échap : relâcher	
+This part is as the style has it	tr_lighting.cpp:kEntries	Esta parte está como o estilo a tem	Esta parte está como la tiene el estilo	Cette partie est telle que le style la définit	
 Make {} like Clear	tr_lighting.cpp:kEntries	Deixar {} como Limpo	Dejar {} como Despejado	Rendre {} comme Dégagé	{}
-Put back the style's {}	tr_lighting.cpp:kEntries	Desfazer {} do estilo	Restablecer {} del estilo	Rétablir {} du style	{}
-Weathers differ here; a change sets all four	tr_lighting.cpp:kEntries	Os climas diferem aqui; uma mudança define os quatro	Los climas difieren aquí; un cambio fija los cuatro	Les météos diffèrent ici ; un changement règle les quatre	
 {} at {} · {}	tr_lighting.cpp:kEntries	{} às {} · {}	{} a las {} · {}	{} à {} · {}	{} {} {}
 Hour added at {} · {}	tr_lighting.cpp:kEntries	Hora adicionada às {} · {}	Hora añadida a las {} · {}	Heure ajoutée à {} · {}	{} {}
 Hour removed · {}	tr_lighting.cpp:kEntries	Hora removida · {}	Hora quitada · {}	Heure retirée · {}	{}
 Hour moved · {}	tr_lighting.cpp:kEntries	Hora movida · {}	Hora movida · {}	Heure déplacée · {}	{}
-Moment put back · {}	tr_lighting.cpp:kEntries	Momento de volta · {}	Momento devuelto · {}	Moment remis · {}	{}
 {} copied to {}	tr_lighting.cpp:kEntries	{} copiado para {}	{} copiado a {}	{} copié vers {}	{} {}
 S3SS limits FPS; disable its FPS limit and restart to use Apex's limiter	tr_features.cpp:kEntries	O S3SS limita os FPS; desative esse limite e reinicie para usar o limitador do Apex	S3SS limita los FPS; desactiva ese límite y reinicia para usar el limitador de Apex	S3SS limite les FPS ; désactivez cette limite et redémarrez pour utiliser celle d’Apex	
 Keep current	tr_features.cpp:kEntries	Preservar atual	Mantener actual	Conserver actuel	

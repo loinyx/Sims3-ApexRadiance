@@ -1130,7 +1130,6 @@ const I18n::Entry kEntries[] = {
     // ---- Settings > Menu ----
     {"Menu key", "Tecla do menu", "Tecla del menú", "Touche du menu"},
     {"Opens and closes this menu", "Abre e fecha este menu", "Abre y cierra este menú", "Ouvre et ferme ce menu"},
-    {"Change", "Alterar", "Cambiar", "Modifier"},
     {"Any key, with Ctrl, Shift or Alt if you like; Insert alone is taken by another mod's menu", "Qualquer tecla, com Ctrl, Shift ou Alt se quiser; Insert sozinho é usado pelo menu de outro mod",
      "Cualquier tecla, con Ctrl, Shift o Alt si quieres; Insert solo lo usa el menú de otro mod", "N'importe quelle touche, avec Ctrl, Maj ou Alt ; Insert seul est pris par le menu d'un autre mod"},
     {"Press a key (Esc cancels)", "Aperte uma tecla (Esc cancela)", "Pulsa una tecla (Esc cancela)", "Appuyez sur une touche (Esc annule)"},
