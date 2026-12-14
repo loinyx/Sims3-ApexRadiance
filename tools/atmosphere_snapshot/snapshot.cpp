@@ -198,7 +198,6 @@ const HoursShot kHoursShots[] = {
     {"-clouds", 9, 2, -1, 9.0f},
     {"-water-few", 17, 0, -1, 12.0f, 0, false, -1.0f, -1.0f, true},
     {"-water-few-confirm", 17, 0, -1, 12.0f, 0, true, -1.0f, -1.0f, true},
-    {"-menu", 7, 4, -1, 18.4f, 1},
     {"-copy", 7, 0, -1, -1.0f, 2},
     {"-copy-moment", 7, 0, -1, -1.0f, 3},
     {"-hover", 7, 4, -1, -1.0f, 0, false, 330.0f, 330.0f},
