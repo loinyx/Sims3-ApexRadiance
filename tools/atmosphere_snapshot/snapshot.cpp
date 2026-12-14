@@ -141,6 +141,14 @@ void Window(float width, float height) {
         ImGui::SetCursorScreenPos(ImVec2(wp.x, wp.y + ws.y - 1.0f));
         ImGui::Dummy(ImVec2(0.0f, 0.0f));
         SkyLight::MenuFrame();
+        // MainWindow's toast for an Atmosphere change (its Undo is the history's)
+        std::string change, english, group;
+        size_t depth = 0;
+        const bool changed = ApexUi::TakeChange(change, &english, &group);
+        if ((changed || !ImGui::IsAnyItemActive()) && SkyLight::TakeHistoryMark(depth) && changed) {
+            ShowToast(change, {}, english);
+            g_toast.sky = true, g_toast.skyDepth = depth, g_toast.seconds = kSkyToastSeconds;
+        }
         DrawToast(footerTop);
     }
     ImGui::End();
@@ -199,6 +207,110 @@ const HoursShot kHoursShots[] = {
 struct OpenShot { SkyLight::Page page; const char* name; int weather, part; };
 const OpenShot kOpenShots[] = {{SkyLight::Page::Fog, "-advanced", 0, 0}, {SkyLight::Page::Fog, "-picked", 2, 2}, {SkyLight::Page::Fog, "-picked-night", 4, 4},
                                {SkyLight::Page::Fog, "-night-all", 0, 4}};
+// The micro-interactions (changed state, after the page settled): the mouse on a changed row (its "↺ Style"), a drag
+// near the style's value (snapped, the value amber), a drag let go (the toast with Undo), a double-click on the row and
+// the keys (rect and value checks only: their picture is the settled page), Back to the hub (its row lit for a moment)
+enum class Micro { Hover, Snap, Toast, Twice, TwiceTrack, Keys, Back };
+struct MicroShot { SkyLight::Page page; const char* name; const char* row; Micro mode; };
+const MicroShot kMicroShots[] = {
+    {SkyLight::Page::Sun, "-hover", "Sun height", Micro::Hover},     {SkyLight::Page::Lamps, "-hover", "Lamp warmth", Micro::Hover},
+    {SkyLight::Page::Sun, "-snap", "Sun height", Micro::Snap},       {SkyLight::Page::Lamps, "-snap", "Lamp warmth", Micro::Snap},
+    {SkyLight::Page::Sun, "-toast", "Sun height", Micro::Toast},     {SkyLight::Page::Lamps, "-twice", "Lamp warmth", Micro::Twice},
+    {SkyLight::Page::Sun, "-twice-track", "Sun height", Micro::TwiceTrack}, {SkyLight::Page::Sun, "-keys", "Sun height", Micro::Keys},       {SkyLight::Page::Hub, "-back", "Sun", Micro::Back},
+};
+constexpr int kSettle = 40; // frames before a micro-interaction starts
+int g_microFails = 0;
+void MicroCheck(bool ok, const std::string& name, const char* what) {
+    if (!ok) ++g_microFails, std::printf("FAIL %s: %s\n", name.c_str(), what);
+}
+float GrabX(const ApexUi::SliderProbe& p, float v) { return p.x0 + (p.x1 - p.x0) * (v - p.min) / (p.max - p.min); }
+// One frame of a micro-interaction (f: frames since it started); true when the picture is ready
+bool MicroStep(const MicroShot& m, int f, const std::string& name) {
+    ImGuiIO& io = ImGui::GetIO();
+    const ApexUi::SliderProbe& p = ApexUi::ProbedSlider();
+    static ApexUi::SliderProbe rest; // the row before the mouse came
+    static size_t depth = 0;         // the undo history's then
+    if (f == 0) depth = SkyLight::HistoryDepth();
+    const float y = 0.5f * (p.trackMin.y + p.trackMax.y);
+    if (m.mode != Micro::Back && f == 0) {
+        MicroCheck(p.frame >= 0, name, "the row was not drawn");
+        if (p.frame < 0) return true;
+        rest = p;
+    }
+    switch (m.mode) {
+    case Micro::Hover: {
+        if (f == 0) io.AddMousePosEvent(p.rowMin.x + 2.0f, p.rowMin.y + 2.0f);
+        if (f < 3) return false;
+        MicroCheck(p.resetMax.x > p.resetMin.x, name, "no Reset on the hovered changed row");
+        // (centred on the label's line, inside the row: left of the track beside it, or above the track under it)
+        const float rc = 0.5f * (p.resetMin.y + p.resetMax.y);
+        MicroCheck(p.resetMin.x >= p.rowMin.x && p.resetMax.x <= p.rowMax.x && rc > p.rowMin.y && (p.resetMax.x <= p.trackMin.x || rc < p.trackMin.y), name,
+                   "the Reset is outside its row's label line");
+        MicroCheck(p.rowMin.y == rest.rowMin.y && p.rowMax.y == rest.rowMax.y && p.trackMin.x == rest.trackMin.x && p.trackMax.x == rest.trackMax.x, name,
+                   "the row moved when hovered");
+        return true;
+    }
+    case Micro::Snap:
+    case Micro::Toast: {
+        const float to = m.mode == Micro::Snap ? rest.def + 0.02f * (rest.max - rest.min) : rest.value + 0.5f * (rest.def - rest.value); // (halfway to the style's: clear of its snap)
+        if (f == 0) io.AddMousePosEvent(GrabX(rest, rest.value), y);
+        if (f == 1) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (f >= 2 && f <= 5) io.AddMousePosEvent(GrabX(rest, rest.value + (to - rest.value) * static_cast<float>(f - 1) / 4.0f), y);
+        if (m.mode == Micro::Toast && f == 7) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        if (f < (m.mode == Micro::Toast ? 17 : 9)) return false; // (the toast faded in)
+        MicroCheck(p.trackMin.x == rest.trackMin.x && p.trackMax.x == rest.trackMax.x, name, "the track moved while dragged");
+        if (m.mode == Micro::Snap) {
+            MicroCheck(p.value == rest.def, name, "a drag 2 % from the style's value did not sit on it");
+            MicroCheck(p.valueColor != rest.valueColor, name, "the snapped value is not tinted");
+        } else {
+            MicroCheck(p.value != rest.value && p.value != rest.def, name, "the drag changed nothing");
+            MicroCheck(SkyLight::HistoryDepth() == depth + 1, name, "the drag is not one undo step");
+            MicroCheck(g_toast.active && g_toast.sky && g_toast.skyDepth == depth, name, "no toast with the history's Undo");
+        }
+        return true;
+    }
+    case Micro::Twice:
+    case Micro::TwiceTrack: { // (on the track: the first click moves the grab, the second puts it back; one step)
+        const bool track = m.mode == Micro::TwiceTrack;
+        const float x = track ? GrabX(rest, rest.min + 0.9f * (rest.max - rest.min)) : p.rowMin.x + 2.0f, yl = track ? y : p.rowMin.y + 2.0f;
+        if (f == 0) io.AddMousePosEvent(x, yl);
+        if (f == 1 || f == 3) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (f == 2 || f == 4) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        if (f < 7) return false;
+        MicroCheck(p.value == rest.def, name, "a double-click on the row did not put the style's value back");
+        MicroCheck(SkyLight::HistoryDepth() == depth + 1 && g_toast.active && g_toast.sky && g_toast.skyDepth == depth, name,
+                   "the double-click is not one undo step with its toast");
+        io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+        return f >= 9;
+    }
+    case Micro::Keys: {
+        // a click on the grab focuses it; Right +1, Shift+Left -10, Home the style's value
+        if (f == 0) io.AddMousePosEvent(GrabX(rest, rest.value), y);
+        if (f == 1) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (f == 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false), io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+        static float clicked = 0.0f;
+        if (f == 4) clicked = p.value, io.AddKeyEvent(ImGuiKey_RightArrow, true);
+        if (f == 5) io.AddKeyEvent(ImGuiKey_RightArrow, false);
+        if (f == 7) {
+            MicroCheck(p.value == clicked + 1.0f, name, "Right did not add one step");
+            io.AddKeyEvent(ImGuiMod_Shift, true), io.AddKeyEvent(ImGuiKey_LeftArrow, true);
+        }
+        if (f == 8) io.AddKeyEvent(ImGuiKey_LeftArrow, false), io.AddKeyEvent(ImGuiMod_Shift, false);
+        if (f == 10) {
+            MicroCheck(p.value == clicked - 9.0f, name, "Shift+Left did not take ten steps");
+            io.AddKeyEvent(ImGuiKey_Home, true);
+        }
+        if (f == 11) io.AddKeyEvent(ImGuiKey_Home, false);
+        if (f < 13) return false;
+        MicroCheck(p.value == rest.def, name, "Home did not put the style's value back");
+        return true;
+    }
+    case Micro::Back:
+        if (f == 0) g_skyPage = SkyAt(SkyLight::Page::Hub);
+        return f >= 5; // (the slide is over, the row still lit)
+    }
+    return true;
+}
 
 } // namespace
 
@@ -227,6 +339,7 @@ int main(int argc, char** argv) {
         for (const Shot& shot : kShots)
             for (const HoursShot& view : kHoursShots) // (the first view only on the other pages)
             for (int open = -1; open < static_cast<int>(IM_COUNTOF(kOpenShots)); ++open)
+            for (int micro = -1; micro < static_cast<int>(IM_COUNTOF(kMicroShots)); ++micro)
             for (int state = 0; state < 6; ++state)
                 for (const int units : {560, 400}) {
                     if (state == 4 && shot.page != SkyLight::Page::Lamps) continue;
@@ -237,14 +350,20 @@ int main(int argc, char** argv) {
                     if (view.mouseX >= 0.0f && units != 560) continue;
                     const OpenShot* opened = open < 0 ? nullptr : &kOpenShots[open];
                     if (opened && (*view.name || opened->page != shot.page || state > 1)) continue;
-                    const std::string name = std::string(shot.name) + view.name + (opened ? opened->name : "") + "-" + kStates[state] + "-" + (lang ? "pt" : "en") + "-" + std::to_string(units);
+                    const MicroShot* mi = micro < 0 ? nullptr : &kMicroShots[micro];
+                    if (mi && (*view.name || opened || mi->page != shot.page || state != 1)) continue;
+                    const std::string name = std::string(shot.name) + view.name + (opened ? opened->name : "") + (mi ? mi->name : "") + "-" + kStates[state] + "-" +
+                                             (lang ? "pt" : "en") + "-" + std::to_string(units);
                     if (!only.empty() && name.find(only) == std::string::npos) continue;
                     I18n::SetChoice(lang);
                     VioletTheme::UpdateFonts(io); // the language's script merged, as the menu does between frames
                     SkyLight::OverrideSeasons(view.noSeasons ? 0 : -1);
                     Fixture::SetState(state, view.sparse);
                     g_page = PageSkyLight;
-                    g_skyPage = SkyAt(shot.page);
+                    g_skyPage = SkyAt(mi && mi->mode == Micro::Back ? SkyLight::Page::Sun : shot.page);
+                    g_toast.active = false; // (a micro-interaction's toast is its own picture's)
+                    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+                    ApexUi::ProbeSlider(mi ? mi->row : "");
                     if (shot.page == SkyLight::Page::Hours) {
                         SkyLight::OpenStudio(SkyLight::Page::Hub, view.part);
                         SkyLight::ShowStudio(view.part, view.weather, view.moment, view.pick, view.menu, view.confirm);
@@ -255,6 +374,10 @@ int main(int argc, char** argv) {
                     if (opened) ApexUi::FocusRow("Edit weather");
                     float height = 640.0f;
                     io.MousePos = view.mouseX >= 0.0f ? ImVec2(view.mouseX, view.mouseY) : ImVec2(-FLT_MAX, -FLT_MAX);
+                    io.AddMousePosEvent(io.MousePos.x, io.MousePos.y); // (over a micro-interaction's last mouse event)
+                    // (and its keys; a popup opened with no mouse opens where the mouse last was: the same place in every run)
+                    ImGui::GetCurrentContext()->NavCursorVisible = false, ImGui::GetCurrentContext()->NavHighlightItemUnderNav = false;
+                    ImGui::GetCurrentContext()->MouseLastValidPos = ImVec2(0.0f, 0.0f);
                     ImGuiContext& g = *ImGui::GetCurrentContext();
                     // frames until the toggles' and fades' animations settle (40 at 30 fps) and the window fits the page
                     bool done = false, warned = false;
@@ -286,10 +409,11 @@ int main(int argc, char** argv) {
                         const float u = ApexUi::Unit();
                         const float want = std::fmax(640.0f, std::ceil(std::floor(kHeaderH * u) + 1.0f + std::fmax(g_pageHeight, g_sidebarHeight) + std::floor(kFooterH * u) + 1.0f));
                         // (an opened Advanced: until FocusRow's pulse is over)
-                        if (frame < (opened ? 75 : 40) || want != height) {
+                        if (frame < (opened ? 75 : kSettle) || want != height) {
                             height = want;
                             continue;
                         }
+                        if (mi && !MicroStep(*mi, frame - kSettle, name)) continue;
                         done = true;
                         const int h = static_cast<int>(height);
                         const auto file = out / (name + ".png");
@@ -305,6 +429,7 @@ int main(int argc, char** argv) {
                     if (!done) ++failed;
                 }
     ImGui::DestroyContext();
-    std::printf("%d PNG written to %s, %d failed, %d with an ImGui error\n", written, out.string().c_str(), failed, warnings);
-    return failed ? 1 : 0;
+    std::printf("%d PNG written to %s, %d failed, %d with an ImGui error, %d micro-interaction checks failed\n", written, out.string().c_str(), failed, warnings,
+                g_microFails);
+    return failed || g_microFails ? 1 : 0;
 }
