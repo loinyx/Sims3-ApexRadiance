@@ -486,7 +486,7 @@ namespace ApexTestAgent
             return r;
         }
 
-        // camera_orbit {lot?, radius?, height?, seconds?, turns?}: circles the camera around a lot (default the active household's) (radius
+        // camera_orbit {lot?, object?, dy?, back?, arc?, radius?, height?, seconds?, turns?}: circles the camera around a lot (default the active household's) (radius
         // default 18 m, height 12 m, one turn per `seconds`, default 30), in a game task like camera_pan; ends camera_pan.
         static object CameraOrbit(Args a)
         {
@@ -517,6 +517,23 @@ namespace ApexTestAgent
             double turns = a.Double("turns", 2);
             if (turnMs < 1000 || turns <= 0) throw new AgentException("seconds >= 1 and turns > 0 needed");
             Vector3 target = new Vector3(c.x, World.GetTerrainHeight(c.x, c.z), c.z);
+            // object (FindObject): circle that object instead, `dy` above its position, starting in front of it; arc (degrees):
+            // swing back and forth that far either side of the front instead of turning, so a wall object stays in view
+            double arc = a.Double("arc", 0) * Math.PI / 180.0;
+            if (a.Has("object"))
+            {
+                // "TV": the TV that is on, anywhere in the world (nearest one if none is on)
+                Sims3.Gameplay.Abstracts.GameObject o = null;
+                if (a.Str("object") == "TV")
+                    foreach (Sims3.Gameplay.Objects.Electronics.TV tv in Sims3.Gameplay.Queries.GetObjects<Sims3.Gameplay.Objects.Electronics.TV>())
+                        if (o == null || tv.IsTurnedOn()) o = tv;
+                if (o == null) o = FindObject(a.Str("object"));
+                Vector3 f = o.ForwardVector;
+                // the game keeps the camera's target low, so a wall object is aimed at through a point `back` m behind it
+                target = o.Position + new Vector3(0, (float)a.Double("dy", 0), 0) - f * (float)a.Double("back", 0);
+                startAng = Math.Atan2(f.z, f.x);
+                doorNote = o.GetType().Name + " " + o.CatalogName;
+            }
             Simulator.AddObject(new Sims3.Gameplay.OneShotFunctionTask(delegate
             {
                 int t0 = System.Environment.TickCount;
@@ -524,14 +541,14 @@ namespace ApexTestAgent
                 {
                     int el = System.Environment.TickCount - t0;
                     if (el >= turnMs * turns) break;
-                    double ang = startAng + 2 * Math.PI * el / turnMs;
+                    double ang = arc > 0 ? startAng + arc * Math.Sin(2 * Math.PI * el / turnMs) : startAng + 2 * Math.PI * el / turnMs;
                     Vector3 off = new Vector3((float)Math.Cos(ang) * radius, height, (float)Math.Sin(ang) * radius);
                     CameraController.SetPositionAndTarget(target + off, target);
                     Simulator.Sleep(0);
                 }
             }));
             Dictionary<string, object> r = Obj();
-            r["lot"] = Pos(c);
+            r["lot"] = Pos(target);
             r["name"] = lot.Name;
             r["turnMs"] = turnMs;
             r["door"] = doorNote;
@@ -812,8 +829,8 @@ namespace ApexTestAgent
         // the dialog picks the first button containing one of its preferred words. Anything else falls back to Score().
         static readonly string[][][] kDialogRules = {
             new[] { new[] { "placing the following lots", "new lots available" }, new[] { "don't place", "dont place", "no" } },
-            // (a game in Portuguese: "Sim" and "Não" tie, and the first, a move of the household to another town, was clicked)
-            new[] { new[] { "new towns", "another town", "novas cidades", "outra cidade" }, new[] { "não", "nao", "no" } },
+            // (a game in Portuguese: "Sim" and "NÃ£o" tie, and the first, a move of the household to another town, was clicked)
+            new[] { new[] { "new towns", "another town", "novas cidades", "outra cidade" }, new[] { "nÃ£o", "nao", "no" } },
             new[] { new[] { "save your town before continuing", "salvar sua cidade antes de continuar" }, new[] { "just continue", "apenas continuar", "continuar", "continue" } },
             new[] { new[] { "name your saved game" }, new[] { "cancel" } },
             new[] { new[] { "come over", "invite", "would like to visit", "wants to visit", "join them" }, new[] { "decline", "not now", "no", "cancel" } },
