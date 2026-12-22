@@ -43,7 +43,7 @@ Sub-part results are on their own validation pages.
 ## In-game test plan
 
 1. Night, lot border next to a street lamp. **Expected:** no straight cut between lot and world grass.
-2. Choose *Subtle*, *Soft*, *Natural* in Lighting > Overview, then *Undo choice*. **Expected:** the nine brightness
+2. Choose *Subtle*, *Soft*, *Natural* in Lighting > Lamps & balance, then the toast's *Undo*. **Expected:** the brightness
    values change together; water, colours and room light stay; undo restores the previous mix.
 3. Toggle *Street lamps light lots* off. **Expected:** roads, floors, fences, snow and per-pixel objects return to the
    game's look; walls, roofs, water and the object rig fix keep working.

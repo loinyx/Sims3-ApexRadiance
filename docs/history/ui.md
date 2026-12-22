@@ -523,3 +523,28 @@ bottom; Color has Adjust, Filters and LUTs; Performance says when it is off the 
 starts from the symptom; Presets is a list with the chosen preset beside it, value by value. Rows carry
 icons in one column under the card's own. The feature called "Night Lights" reads "Lighting" in the menu, and names are
 in sentence case. The current state is in [ui.md](../ui.md).
+
+### 2026-12-22: Refinement of the redesigned menu
+
+**Context:** the redesign was complete but had grown page by page: the same gap, control height, icon size or radius had
+several near values, dialogs and bars were built by hand, and a few states had no answer.
+
+**Finding:** a review of every screen by eight disciplines (tokens, navigation, spacing, components, window sizes,
+interaction, functions, visual hierarchy) at 1280 to 420 units, dark and light, gave 111 findings. Most had one cause in a
+shared part. Decisions that settled opposing suggestions:
+
+- One spacing scale and one set of icon sizes, heights and radii, on whole pixels; the off-scale values went to the
+  nearest step instead of being added to the scale.
+- Every card keeps its icon column at every width. Closing it in narrow windows moved the words of each card to another
+  edge.
+- One breakpoint (820) for every second column, and one low-window rule (460), so nothing changes shape in between.
+- Hover over content is a faint fill of the text's colour in one box; the stronger fill and the accent are for places
+  and for what is selected.
+- A question is asked in the row's own place or in the bar at the bottom, and only for what Undo cannot bring back. The
+  second click on the same button ("Click again to delete") is gone everywhere.
+- A slider's fill shows the distance from its default. A fill from the left end said "a lot" for values that were
+  simply the default.
+
+**Outcome:** the shared parts carry the rules and the screens were moved onto them; the numbers are in
+[ui.md](../ui.md). Dialogs share one header and footer, the two bottom bars one layout, menus open from the button that
+was clicked, and French punctuation no longer starts a line.

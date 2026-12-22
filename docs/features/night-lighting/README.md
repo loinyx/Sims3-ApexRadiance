@@ -170,7 +170,7 @@ Notes:
 - **Lighting balance** (Lighting > Lamps & balance): *Subtle*, *Soft*, *Natural* and *Custom* set six brightness values at
   once. Water, moonlight, lamp
   colours and room background light are not part of a style. *Custom* is shown selected when the values match no
-  style. *Undo choice* restores the previous values. The same card holds *Realistic lamp reach* (`kStyles` and
+  style. The toast's *Undo* restores the previous values. The same card holds *Realistic lamp reach* (`kStyles` and
   `DrawLightingBalance` in `night_terrain_relight_patch.cpp`).
 
   | Style | Ground | Objects | Pieces | Fences | Walls | Roofs |

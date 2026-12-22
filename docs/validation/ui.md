@@ -18,7 +18,7 @@ The menu is described in [ui.md](../ui.md). It must:
 | [`tools/report_check/menu_253_check.cpp`](../../tools/report_check/menu_253_check.cpp) | The Report page and the notice layout (24 cases: four languages, three widths, two font sizes) | README | x86 MSVC, ImGui |
 | [`tools/i18n_check`](../../tools/i18n_check/i18n_check.cpp) | Translation tables: conflicting duplicates, missing languages, placeholder mismatches | Build line in the source header | x86 MSVC |
 | [`tools/s3pp_settings_test`](../../tools/s3pp_settings_test/run.ps1) | The `Sims3Performance.ini` reader and the two-line change behind the Compatibility item (sections, case, comments, duplicates, unchanged bytes); in the Smoke suite | `run.ps1` | x86 MSVC |
-| [`tools/menu_audit.pl`](../../tools/menu_audit.pl) | Heuristic audit: untranslated texts, copy-guideline breaks, undocumented keys, settings missing from ResetDefaults | `perl tools/menu_audit.pl .` | Perl |
+| [`tools/menu_audit.pl`](../../tools/menu_audit.pl) | Heuristic audit: untranslated texts, copy-guideline breaks, undocumented keys, settings missing from ResetDefaults, icons that a card repeats (fails) | `perl tools/menu_audit.pl .` | Perl |
 | [`tools/developer_mode_check`](../../tools/developer_mode_check/check.cpp) | Profile part bits and filtering | See [validation/developer-mode.md](developer-mode.md) | x86 MSVC |
 
 Native checks are geometric evidence; they do not replace inspecting every page in the game.

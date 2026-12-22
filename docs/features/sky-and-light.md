@@ -58,17 +58,21 @@ Every page follows one anatomy, the Shaders page's:
   the area is off "Turn Atmosphere on to save or put back your changes", or in amber "Its file is no longer in the Sky
   styles folder, so the game's sky is shown" / "This style is not available, so the game's sky is shown" with *Use the
   game's sky*. Its ⋯ saves a copy, duplicates, renames, deletes, imports, exports, opens the folder and undoes the
-  changes. While the style's package is still in Mods, an amber row "<file> is still in Mods" ("The game loads it too, so
+  changes; Delete comes last, after a line. While the style's package is still in Mods, an amber row "<file> is still in Mods" ("The game loads it too, so
   the sky changes twice") with *Show the file*. One message slot: the open dialog ("Choose the file in the window that
-  opened" with Cancel), "Importing <name>…" with a spinner, or the last result ("Saved to <style>") or problem (amber with
-  *Try another file* or *Open folder*, red when a save failed).
+  opened" with Cancel), "Importing <name>…" with a spinner, or the last result or problem (amber with
+  *Try another file* or *Open folder*).
 - **Style gallery.** Tiles with each style's dial, under *Built in*, *My styles* and *From mods*; a click uses a style, a
-  file's ⋯ has Rename, Duplicate, Export… and Delete. *Add a style* has the lighting mods put in the folder by hand (one
+  file's ⋯ (or a right-click) has Duplicate, Rename, Export… and, after a line, Delete, which works at once: the toast's
+  *Undo* brings the style back. *Add a style* has the lighting mods put in the folder by hand (one
   click converts one), *Import* and *New style*. The Save your changes and New style dialogs are drawn after the gallery,
   never greyed with it.
 - **Changes bar.** At the bottom of every page of the area while there is something to commit: "<n> changes to <style>",
   *Undo changes* (*Back to the game's light* on Game) and the primary *Save* (the player's own file) or *Save as my style*
-  (a built-in or an import: a copy with the edits goes to My styles).
+  (a built-in or an import: a copy with the edits goes to My styles, under a numbered name when the style's own is
+  taken). A save answers here for 4 s, on any page of the area: a check and "Saved to <style>" or "Saved as <name> in My
+  styles". A save that failed says so in red with *Open folder* and *Save* until the style changes. In a narrow window
+  *Undo changes* is its icon.
 - **Adjust it.** Only without the places column, which lists the same pages with a dot on the changed ones: `NavRow`s
   (greyed while the area is off): *Overall look* "Brightness, color and
   glow of all light", *Sun* "Sunlight, shaded side, the sun and day hours", *Sky & clouds* "Sky color, clouds and wind",
@@ -96,7 +100,7 @@ Every page follows one anatomy, the Shaders page's:
   The studio has none (its ⋯ and footer hold its put backs). While the style has unsaved
   changes every page has the changes bar. Each page keeps its own scroll when you come back up, and
   the keyboard focus goes to the back button going down and to the row you came from going up.
-- **Studio links.** An accent text link with an arrow opens the studio on the page's part: "Adjust daylight by hour in
+- **Studio links.** A link row with the clock icon opens the studio on the page's part: "Adjust daylight by hour in
   the studio" ends Sun's Daylight card (Sunlight), "Adjust the sky by hour in the studio" Sky & clouds' Sky card
   (Horizon), "Adjust the clouds by hour in the studio" its Clouds card (Lit side), "Adjust the water by hour in the
   studio" Water's Color card (Water) and "Adjust night light by hour in the studio" Night's Darkness card (Sunlight, zoomed
@@ -135,7 +139,7 @@ Pages, card by card (icon · title: rows):
 | Night | "How dark nights get, the moon and the stars; you see them from dusk to dawn" | Only while the area is off, its off line first. **Darkness** (moon): Night brightness ("How dark streets and lots get"; a dropdown, Darkest … Brightest, under its label when narrow), Night sky brightness, Night warmth (Cool / Warm gradient), Shaded side at night, Night haze, then the studio link (night light). **Moon and stars** (star): Stars, Moon size, Full moon nights. Last, **Moonlight and night color** (moon-star; Night Lights' rows, live whatever this area's switch says; status "The same in every style" or "Night Lights · off" with "Moonlight and Night color need Night Lights" and *Turn on*): Moonlight ("Raise for moonlit nights"), Night color, then the rooms line with *Lighting* (Lighting > Inside & floors, *Follow Night color* pulsed) |
 | Lamps | "Lot lamps and street lamps; you see them most after dark" | **Lamp light** (lamp): Lamp warmth (Cool / Warm gradient; "Some kinds of lamp keep this style's own color, so warmth skips them" when the saved style colours some lamps), Lot lamp brightness, Street lamp glow, Use the style's lamps (only on a style with lamps: "This style has its own light for <n> kinds of lamp; off uses the game's"; the clock note "Some lamps change after you load a save again" when they cannot change live), and while the edits hold single-lamp changes that differ from the saved style the info line "<n> kinds of lamp were changed on their own; Put back Lamps clears them" (no button of its own: the header's *Put back Lamps*, shown while they differ, returns them with the rows). On a build without the lamp addresses "Lamps can't be changed on this game version" and the rows greyed. No hold eye (it never held lamps) |
 | Shadows | "The sun's and moon's shadows; they are the same in every style" | **Sun shadows** with its switch in the header, then Sun and moon, and Trees, plants and hair ([sun-shadows.md](sun-shadows.md#status)). A card's status is "Changed · <its rows>" in the accent, else empty; while off only the first card says "Off · the game's own shadows". Footer *Put back Shadows* while a row is off its default (greyed while off): every row back to its default, the switch as it is (toast "Shadows put back to their defaults"). No eye, no off line |
-| Hour & weather studio | "Pick a part, then click an hour on the graph." | See [Hour & weather studio](#hour--weather-studio) |
+| Hour & weather studio | "Pick a part, then click an hour on the graph" | See [Hour & weather studio](#hour--weather-studio) |
 
 Per-lamp editing is no longer in the menu; saved single-lamp edits still apply ([Each lamp](#each-lamp)).
 
@@ -151,7 +155,7 @@ searched). Picking a part, a weather, a moment or a point is a view: no toast, n
   weathers…*, *Copy one moment to other weathers…*, *Make <weather> like Clear* (greyed on Clear and Any), then *Put back
   this part (every weather)* and *Put back everything by hour*. The copies open a dialog ("Copy <part> to other
   weathers", "From <weather>", for a moment a *Moment* dropdown, a checkbox per other weather, Cancel / Copy).
-- **Part:** one dropdown, "<group> · <part>" with the group muted; its list grouped Light (Sunlight, Shade from the
+- **Part:** the graph card's first row, *Color*: one dropdown, "<group> · <part>" with the group muted; its list grouped Light (Sunlight, Shade from the
   sky, Shade from the ground), Sky (Sun, Glow, Sky overhead, Overhead away, Horizon, Horizon away), Clouds (lit and dark
   sides, low and high) and Water (Water, Sun on water), a dot on changed parts; Up / Down step it.
 - **Weather tabs** (Seasons only): Any · Clear · Cloudy · Overcast · Stormy, a dot on a changed weather. Any shows
@@ -167,12 +171,14 @@ searched). Picking a part, a weather, a moment or a point is a view: no toast, n
   Keys while focused: Left / Right pick, with Shift or Ctrl move, Up / Down brightness, Delete removes (the next point
   is picked), Insert adds, Enter opens the colour. The keys show in a tooltip under the card, never over the graph.
   With no world: "Load a save to see the game's colors".
-- **Points:** one compact row per point in view, in time order: a changed dot, the hour field ("18:24", "1824" or
-  "18.24"; Up / Down move it 5 minutes), the colour bar (the shared colour popover, Exact: R, G, B), the brightness %
-  over the style's, ×. The picked row has the accent fill; pointing at a row rings its dot and pointing at a dot lights
+- **Points card:** its header says how many ("<n> through the day"); then one compact row per point in view, in time
+  order, in fixed columns: a changed dot, the hour field ("18:24", "1824" or "18.24"; Up / Down move it 5 minutes), the
+  colour (a 44 × 28 swatch, the shared colour popover, Exact: R, G, B), the moment's name, the brightness % over the
+  style's, ×. The picked row has the accent fill; pointing at a row rings its dot and pointing at a dot lights
   its row; picking with the keys scrolls its row into view. About 8 rows show, then the list scrolls. Zoomed, a muted
   link "<n> more outside <moment>" zooms out. A curve keeps two points ("A curve needs two hours").
-- **Footer:** *+ Add a point* (in the widest gap of the hours shown, keeping the curve's look) and *Put back the
+- **The card's last line:** *Add a point* at the left (in the widest gap of the hours shown, keeping the curve's look;
+  greyed with the reason in its tooltip when the points shown are too close for one more) and at the right *Put back the
   style* (this part in this weather; asks "Put back? Yes / No" for 4 s).
 - **Undo:** every gesture is one step (a drag, a typed value, a menu action); Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z while no
   field is being typed in, and the change toast's *Undo*.
