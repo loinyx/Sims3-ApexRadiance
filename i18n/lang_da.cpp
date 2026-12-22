@@ -3198,7 +3198,7 @@ const I18n::Pair kPairs[] = {
     {"Added", "Tilføjet"},
     {"Add", "Tilføj"},
     {"{} added", "{} tilføjet"},
-    {"{} (mine)", "{} (min)"},
+    {"{} (mine)", "{} (mit)"},
     {"Save as a new look", "Gem som nyt look"},
     {"Save as a new look…", "Gem som nyt look…"},
     {"Saved in the Looks folder, then chosen", "Gemmes i mappen Looks og vælges derefter"},

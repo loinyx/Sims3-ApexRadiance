@@ -554,7 +554,7 @@ was clicked, and French punctuation no longer starts a line.
 **Context:** the people who made the refinement could no longer see it fresh, so reviewers who had not worked on it
 judged the running menu, in rounds, until a round found nothing that mattered.
 
-**Finding:** the rounds gave 71, 62, 29, 24, 13, 12 and 6 findings. The later ones were less about looks and more about what
+**Finding:** the rounds gave 71, 62, 29, 24, 13, 12, 6 and 3 findings. The later ones were less about looks and more about what
 happens between two clicks:
 
 - Undo brought back the features but not what a click had changed outside them (the key set, the frame-rate limit, the
@@ -580,6 +580,9 @@ happens between two clicks:
   puts that back too. The strength of Water reflections was not saved, so a restart brought it back at 100%.
 - Under Wine a rename that only changes the case of a preset's name did nothing and lost its shortcut. The file now goes
   through another name.
+- Messages put a name beside a word that has to agree with it ("Equilibrada aplicado"), in ten languages. They now put
+  the state after a colon or name the kind of thing; the rule is in [TRANSLATING.md](../../i18n/TRANSLATING.md).
+- With Apex turned off, a strength of Water reflections that Undo had taken back returned with *Turn Apex on*.
 
 **Outcome:** the rules went into [ui.md](../ui.md) and, where a script can tell, into `tools/menu_audit.pl`.
 

@@ -29,10 +29,10 @@ Reset to default	tr_widgets.cpp:kEntries	Voltar ao padrão	Restablecer valor pre
 Put back the style's value	tr_widgets.cpp:kEntries	Voltar ao valor do estilo	Volver al valor del estilo	Rétablir la valeur du style	
 Put back the default	tr_widgets.cpp:kEntries	Voltar ao padrão	Volver al predeterminado	Rétablir la valeur par défaut	
 Measured cost on your GPU per frame	tr_widgets.cpp:kEntries	Custo medido na sua GPU por quadro	Costo medido en tu GPU por fotograma	Coût mesuré sur votre GPU par image	
-{} turned on	tr_widgets.cpp:kEntries	{} ligado	{} activado	{} activé	{}
-{} turned off	tr_widgets.cpp:kEntries	{} desligado	{} desactivado	{} désactivé	{}
-{} reset	tr_widgets.cpp:kEntries	{} voltou ao padrão	{} restablecido	{} réinitialisé	{}
-{} changed	tr_widgets.cpp:kEntries	{} alterado	{} cambiado	{} modifié	{}
+{} turned on	tr_widgets.cpp:kEntries	{}: ligado	{}: activado	{} : activé	{}
+{} turned off	tr_widgets.cpp:kEntries	{}: desligado	{}: desactivado	{} : désactivé	{}
+{} reset	tr_widgets.cpp:kEntries	{}: restaurado	{}: restablecido	{} : réinitialisé	{}
+{} changed	tr_widgets.cpp:kEntries	{}: alterado	{}: cambiado	{} : modifié	{}
 Pick a color	tr_widgets.cpp:kEntries	Escolher uma cor	Elegir un color	Choisir une couleur	
 Style's color	tr_widgets.cpp:kEntries	Cor do estilo	Color del estilo	Couleur du style	
 Hue	tr_widgets.cpp:kEntries	Matiz	Tono	Teinte	
@@ -526,7 +526,7 @@ Lamps on other lots no longer delay the lights of the lot you play	tr_menu.cpp:k
 Furniture takes the colour of its room's lamps, like the walls	tr_menu.cpp:kEntries	Os móveis pegam a cor das lâmpadas do cômodo, como as paredes	Los muebles toman el color de las lámparas de su habitación, como las paredes	Les meubles prennent la couleur des lampes de leur pièce, comme les murs	
 Objects and their floor show a lamp's new light together	tr_menu.cpp:kEntries	Os objetos e o chão mostram a nova luz de uma lâmpada ao mesmo tempo	Los objetos y su suelo muestran a la vez la nueva luz de una lámpara	Les objets et leur sol affichent ensemble la nouvelle lumière d'une lampe	
 Apex frees the memory of lots you have left	tr_menu.cpp:kEntries	O Apex libera a memória dos lotes que você deixou	Apex libera la memoria de los solares que has dejado	Apex libère la mémoire des terrains que vous avez quittés	
-Presets set every Performance option, including the lamp lighting mode; Default is now Balanced	tr_menu.cpp:kEntries	Os presets ajustam todas as opções de Desempenho, inclusive o modo da luz das lâmpadas; o Default agora se chama Equilibrado	Los ajustes preestablecidos configuran todas las opciones de Rendimiento, incluido el modo de luz de las lámparas; Default ahora se llama Equilibrado	Les préréglages règlent toutes les options de Performances, y compris le mode d'éclairage des lampes ; Default s'appelle désormais Équilibré	
+Presets set every Performance option, including the lamp lighting mode; Default is now Balanced	tr_menu.cpp:kEntries	Os presets ajustam todas as opções de Desempenho, inclusive o modo da luz das lâmpadas; o Default agora se chama Equilibrada	Los ajustes preestablecidos configuran todas las opciones de Rendimiento, incluido el modo de luz de las lámparas; Default ahora se llama Equilibrada	Les préréglages règlent toutes les options de Performances, y compris le mode d'éclairage des lampes ; Default s'appelle désormais Équilibrée	
 Rooms lit through arches and stairwells are balanced, never darker than an empty room	tr_menu.cpp:kEntries	Cômodos iluminados por arcos e escadas ficam equilibrados, nunca mais escuros que um cômodo vazio	Las habitaciones iluminadas por arcos y escaleras quedan equilibradas, nunca más oscuras que una habitación vacía	Les pièces éclairées par des arches et des escaliers sont équilibrées, jamais plus sombres qu'une pièce vide	
 Turning all effects off keeps Room to save on	tr_menu.cpp:kEntries	Desligar todos os efeitos mantém o Espaço para salvar ligado	Desactivar todos los efectos mantiene activado Espacio para guardar	Désactiver tous les effets laisse Place pour sauvegarder activé	
 Rooms at Night: the background light is 20% by default and in every preset	tr_menu.cpp:kEntries	Cômodos à noite: a luz de fundo fica em 20% por padrão e em todos os presets	Habitaciones de noche: la luz de fondo está al 20% por defecto y en todos los ajustes preestablecidos	Pièces la nuit : la lumière de fond est à 20% par défaut et dans tous les préréglages	
@@ -655,7 +655,7 @@ Choose file	tr_menu.cpp:kEntries	Escolher arquivo	Elegir archivo	Choisir un fich
 Preset name	tr_menu.cpp:kEntries	Nome do preset	Nombre del preajuste	Nom du préréglage	
 Applied	tr_menu.cpp:kEntries	Aplicado	Aplicado	Appliqué	
 Update	tr_menu.cpp:kEntries	Atualizar	Actualizar	Mettre à jour	
-Updated "{}"	tr_menu.cpp:kEntries	"{}" atualizado	"{}" actualizado	"{}" mis à jour	{}
+Updated "{}"	tr_menu.cpp:kEntries	Preset atualizado: "{}"	Preajuste actualizado: "{}"	Préréglage mis à jour : « {} »	{}
 LUTs	tr_menu.cpp:kEntries	LUTs	LUTs	LUTs	
 Applies a color treatment defined in a file	tr_menu.cpp:kEntries	Aplica um tratamento de cor definido em um arquivo	Aplica un tratamiento de color definido en un archivo	Applique un traitement des couleurs défini dans un fichier	
 About LUTs	tr_menu.cpp:kEntries	Sobre LUTs	Acerca de las LUT	À propos des LUT	
@@ -1110,10 +1110,10 @@ Apply this profile; Undo puts your settings back	tr_menu.cpp:kEntries	Aplica est
 Delete	tr_menu.cpp:kEntries	Excluir	Eliminar	Supprimer	
 Delete this profile?	tr_menu.cpp:kEntries	Excluir este perfil?	¿Eliminar este perfil?	Supprimer ce profil ?	
 Deletes the profile file	tr_menu.cpp:kEntries	Exclui o arquivo do perfil	Elimina el archivo del perfil	Supprime le fichier du profil	
-Saved "{}"	tr_menu.cpp:kEntries	"{}" salvo	"{}" guardado	"{}" enregistré	{}
+Saved "{}"	tr_menu.cpp:kEntries	Preset salvo: "{}"	Preajuste guardado: "{}"	Préréglage enregistré : « {} »	{}
 Could not save "{}": {}	tr_menu.cpp:kEntries	Não foi possível salvar "{}": {}	No se pudo guardar "{}": {}	Impossible d'enregistrer "{}" : {}	{} {}
 Could not load "{}": {}	tr_menu.cpp:kEntries	Não foi possível carregar "{}": {}	No se pudo cargar "{}": {}	Impossible de charger "{}" : {}	{} {}
-Deleted "{}"	tr_menu.cpp:kEntries	"{}" excluído	"{}" eliminado	"{}" supprimé	{}
+Deleted "{}"	tr_menu.cpp:kEntries	Preset excluído: "{}"	Preajuste eliminado: "{}"	Préréglage supprimé : « {} »	{}
 Could not delete "{}": {}	tr_menu.cpp:kEntries	Não foi possível excluir "{}": {}	No se pudo eliminar "{}": {}	Impossible de supprimer "{}" : {}	{} {}
 Profile loaded	tr_menu.cpp:kEntries	Perfil carregado	Perfil cargado	Profil chargé	
 Game version, other mods and settings	tr_menu.cpp:kEntries	Versão do jogo, outros mods e configurações	Versión del juego, otros mods y ajustes	Version du jeu, autres mods et paramètres	
@@ -2094,7 +2094,7 @@ Light and detail	tr_menu.cpp:kOrganizationEntries	Luz e detalhe	Luz y detalle	Lu
 Camera	tr_menu.cpp:kOrganizationEntries	Câmera	Cámara	Caméra	
 Retro and style	tr_menu.cpp:kOrganizationEntries	Retrô e estilo	Retro y estilo	Rétro et style	
 Accessibility	tr_menu.cpp:kOrganizationEntries	Acessibilidade	Accesibilidad	Accessibilité	
-{} applied	tr_menu.cpp:kOrganizationEntries	{} aplicado	{} aplicado	{} appliqué	{}
+{} applied	tr_menu.cpp:kOrganizationEntries	Preset aplicado: {}	Preajuste aplicado: {}	Préréglage appliqué : {}	{}
 How the shade looks	tr_menu.cpp:kOrganizationEntries	Como a sombra fica	Cómo se ve la sombra	L'aspect de l'ombre	
 Distance and quality	tr_menu.cpp:kOrganizationEntries	Distância e qualidade	Distancia y calidad	Distance et qualité	
 Method and quality	tr_menu.cpp:kOrganizationEntries	Método e qualidade	Método y calidad	Méthode et qualité	
@@ -2343,7 +2343,7 @@ Extra	tr_menu.cpp:kPlacesEntries	Extra	Extra	Extra
 Name	tr_menu.cpp:kPlacesEntries	Nome	Nombre	Nom	
 Change the icon	tr_menu.cpp:kPlacesEntries	Trocar o ícone	Cambiar el icono	Changer l'icône	
 My setup	tr_menu.cpp:kPlacesEntries	Meu preset	Mi preajuste	Ma configuration	
-Added "{}"	tr_menu.cpp:kPlacesEntries	"{}" adicionado	"{}" añadido	« {} » ajouté	{}
+Added "{}"	tr_menu.cpp:kPlacesEntries	Preset adicionado: "{}"	Preajuste añadido: "{}"	Préréglage ajouté : « {} »	{}
 Choose at least one part	tr_menu.cpp:kPlacesEntries	Escolha pelo menos uma parte	Elige al menos una parte	Choisissez au moins une partie	
 Replace your preset "{}"?	tr_menu.cpp:kPlacesEntries	Substituir seu preset "{}"?	¿Reemplazar tu preajuste "{}"?	Remplacer votre préréglage « {} » ?	{}
 Give it a name	tr_menu.cpp:kPlacesEntries	Dê um nome	Ponle un nombre	Donnez-lui un nom	
@@ -2561,7 +2561,7 @@ Keep your changes as a style?	tr_menu.cpp:kPlacesEntries	Guardar suas mudanças 
 Points	tr_menu.cpp:kPlacesEntries	Pontos	Puntos	Points	
 Saved as {} in My styles	tr_menu.cpp:kPlacesEntries	Salvo como {} em Meus estilos	Guardado como {} en Mis estilos	Enregistré sous {} dans Mes styles	{}
 The points shown are too close for one more	tr_menu.cpp:kPlacesEntries	Os pontos mostrados estão perto demais para mais um	Los puntos mostrados están demasiado juntos para uno más	Les points affichés sont trop proches pour en ajouter un	
-{} stays as it is; a copy goes to My styles	tr_menu.cpp:kPlacesEntries	{} continua como está; uma cópia vai para Meus estilos	{} se queda como está; una copia va a Mis estilos	{} reste tel quel ; une copie va dans Mes styles	{}
+{} stays as it is; a copy goes to My styles	tr_menu.cpp:kPlacesEntries	{} continua como está; uma cópia vai para Meus estilos	{} se queda como está; una copia va a Mis estilos	{} ne change pas ; une copie va dans Mes styles	{}
 {} through the day	tr_menu.cpp:kPlacesEntries	{} ao longo do dia	{} a lo largo del día	{} au fil de la journée	{}
 Available once Apex has started	tr_menu.cpp:kPlacesEntries	Disponível quando o Apex terminar de iniciar	Disponible cuando Apex termine de iniciarse	Disponible une fois Apex démarré	
 Based on {}	tr_menu.cpp:kPlacesEntries	Baseado em {}	Basado en {}	Basé sur {}	{}
@@ -3112,7 +3112,7 @@ Preset	tr_image.cpp:kEntries	Preset	Preajuste	Préréglage
 Remove from the look	tr_image.cpp:kEntries	Remover do visual	Quitar del estilo	Retirer du rendu	
 Leaves the look when you save	tr_image.cpp:kEntries	Sai do visual quando você salvar	Sale del estilo al guardar	Quitte le rendu à l'enregistrement	
 Restore	tr_image.cpp:kEntries	Restaurar	Restaurar	Restaurer	
-{} restored	tr_image.cpp:kEntries	{} restaurado	{} restaurado	{} restauré	{}
+{} restored	tr_image.cpp:kEntries	Shader restaurado: {}	Shader restaurado: {}	Shader restauré : {}	{}
 Changed here, not saved in the look yet	tr_image.cpp:kEntries	Alterado aqui, ainda não salvo no visual	Cambiado aquí, aún sin guardar en el estilo	Modifié ici, pas encore enregistré dans le rendu	
 Look put back as saved	tr_image.cpp:kEntries	Visual de volta como foi salvo	Estilo devuelto a lo guardado	Rendu remis comme enregistré	
 Put back the look as saved	tr_image.cpp:kEntries	Voltar o visual ao que foi salvo	Volver el estilo a lo guardado	Remettre le rendu comme enregistré	
@@ -3150,7 +3150,7 @@ A look of your own: start empty or from this one, then add its shaders	tr_image.
 Start from	tr_image.cpp:kEntries	Começar de	Empezar desde	Partir de	
 A look with this name exists already	tr_image.cpp:kEntries	Já existe um visual com este nome	Ya existe un estilo con este nombre	Un rendu porte déjà ce nom	
 Create	tr_image.cpp:kEntries	Criar	Crear	Créer	
-{} created	tr_image.cpp:kEntries	{} criado	{} creado	{} créé	{}
+{} created	tr_image.cpp:kEntries	{}: criado	Estilo creado: {}	{} : créé	{}
 Downloaded packs	tr_image.cpp:kEntries	Pacotes baixados	Paquetes descargados	Packs téléchargés	
 packs	tr_image.cpp:kEntries	pacotes	paquetes	packs	
 Looks	tr_image.cpp:kEntries	Visuais	Estilos	Rendus	
@@ -3199,11 +3199,11 @@ Sharper textures	tr_image.cpp:kEntries	Texturas mais nítidas	Texturas más nít
 Strength of dull colors	tr_image.cpp:kEntries	Força das cores apagadas	Intensidad de los colores apagados	Intensité des couleurs ternes	
 Strong film colors	tr_image.cpp:kEntries	Cores fortes de filme	Colores intensos de película	Couleurs de film intenses	
 Warm tint	tr_image.cpp:kEntries	Tom quente	Tono cálido	Teinte chaude	
-{} doesn't run with that setting in The Sims 3, so it went back to the last one that worked	tr_image.cpp:kEntries	{} não roda com essa configuração no The Sims 3, então voltou para a última que funcionou	{} no funciona con ese ajuste en The Sims 3, así que volvió al último que funcionaba	{} ne fonctionne pas avec ce réglage dans Les Sims 3 : il revient au dernier qui marchait	{}
-{} and {} removed	tr_image.cpp:kEntries	{} e {} removidos	{} y {} quitados	{} et {} retirés	{} {}
+{} doesn't run with that setting in The Sims 3, so it went back to the last one that worked	tr_image.cpp:kEntries	{} não roda com essa configuração no The Sims 3, então voltou para a última que funcionou	{} no funciona con ese ajuste en The Sims 3, así que volvió al último que funcionaba	{} ne fonctionne pas avec ce réglage dans Les Sims 3 : retour au dernier qui marchait	{}
+{} and {} removed	tr_image.cpp:kEntries	{} e {}: removidos	{} y {}: quitados	Shaders retirés : {} et {}	{} {}
 {} shaders removed	tr_image.cpp:kEntries	{} shaders removidos	{} shaders quitados	{} shaders retirés	{}
-{} deleted	tr_image.cpp:kEntries	{} excluído	{} eliminado	{} supprimé	{}
-{} and {} deleted	tr_image.cpp:kEntries	{} e {} excluídos	{} y {} eliminados	{} et {} supprimés	{} {}
+{} deleted	tr_image.cpp:kEntries	{}: excluído	Estilo eliminado: {}	{} : supprimé	{}
+{} and {} deleted	tr_image.cpp:kEntries	{} e {}: excluídos	Estilos eliminados: {} y {}	{} et {} : supprimés	{} {}
 {} looks deleted	tr_image.cpp:kEntries	{} visuais excluídos	{} estilos eliminados	{} rendus supprimés	{}
 Removed from this look	tr_image.cpp:kEntries	Removidos deste visual	Quitados de este estilo	Retirés de ce rendu	
 Favorites	tr_image.cpp:kEntries	Favoritos	Favoritos	Favoris	
@@ -3230,7 +3230,7 @@ Add a shader	tr_image.cpp:kEntries	Adicionar um shader	Añadir un shader	Ajouter
 Search shaders	tr_image.cpp:kEntries	Buscar shaders	Buscar shaders	Rechercher des shaders	
 Added	tr_image.cpp:kEntries	Adicionado	Añadido	Ajouté	
 Add	tr_image.cpp:kEntries	Adicionar	Añadir	Ajouter	
-{} added	tr_image.cpp:kEntries	{} adicionado	{} añadido	{} ajouté	{}
+{} added	tr_image.cpp:kEntries	{}: adicionado	{}: añadido	{} : ajouté	{}
 {} (mine)	tr_image.cpp:kEntries	{} (meu)	{} (mío)	{} (le mien)	{}
 Save as a new look	tr_image.cpp:kEntries	Salvar como novo visual	Guardar como nuevo estilo	Enregistrer comme nouveau rendu	
 Save as a new look…	tr_image.cpp:kEntries	Salvar como novo visual…	Guardar como nuevo estilo…	Enregistrer comme nouveau rendu…	
@@ -3309,7 +3309,7 @@ Download all	tr_image.cpp:kEntries	Baixar todos	Descargar todos	Tout télécharg
 {:.1f} MB	tr_image.cpp:kEntries	{:.1f} MB	{:.1f} MB	{:.1f} MB	{:.1f}
 {} of {} run here	tr_image.cpp:kEntries	{} de {} funcionam aqui	{} de {} funcionan aquí	{} sur {} fonctionnent ici	{} {}
 Checking its shaders…	tr_image.cpp:kEntries	Verificando os shaders…	Comprobando sus shaders…	Vérification de ses shaders…	
-{} removed	tr_image.cpp:kEntries	{} removido	{} quitado	{} retiré	{}
+{} removed	tr_image.cpp:kEntries	{}: removido	{}: quitado	{} : retiré	{}
 Open on GitHub	tr_image.cpp:kEntries	Abrir no GitHub	Abrir en GitHub	Ouvrir sur GitHub	
 Back to the list	tr_image.cpp:kEntries	Voltar à lista	Volver a la lista	Retour à la liste	
 No connection; the list may be out of date	tr_image.cpp:kEntries	Sem conexão; a lista pode estar desatualizada	Sin conexión; la lista puede estar desactualizada	Pas de connexion ; la liste n'est peut-être pas à jour	
@@ -3747,7 +3747,7 @@ This file is not a Sims 3 package	tr_lighting.cpp:kEntries	Este arquivo não é 
 This package has no sky or light settings	tr_lighting.cpp:kEntries	Este pacote não tem ajustes de céu ou de luz	Este paquete no tiene ajustes de cielo ni de luz	Ce package n'a aucun réglage de ciel ni de lumière	
 This package could not be read	tr_lighting.cpp:kEntries	Não foi possível ler este pacote	No se pudo leer este paquete	Impossible de lire ce package	
 The style could not be saved in the Sky styles folder	tr_lighting.cpp:kEntries	Não foi possível salvar o estilo na pasta Sky styles	No se pudo guardar el estilo en la carpeta Sky styles	Impossible d'enregistrer le style dans le dossier Sky styles	
-{} imported	tr_lighting.cpp:kEntries	{} importado	{} importado	{} importé	{}
+{} imported	tr_lighting.cpp:kEntries	Estilo importado: {}	Estilo importado: {}	Style importé : {}	{}
 Imported style	tr_lighting.cpp:kEntries	Estilo importado	Estilo importado	Style importé	
 the lamp list	tr_lighting.cpp:kEntries	a lista de lâmpadas	la lista de lámparas	la liste des lampes	
 the water	tr_lighting.cpp:kEntries	a água	el agua	l'eau	
@@ -3772,7 +3772,7 @@ in the Sky styles folder	tr_lighting.cpp:kEntries	na pasta Sky styles	en la carp
 file missing	tr_lighting.cpp:kEntries	arquivo não encontrado	falta el archivo	fichier introuvable	
 Not available	tr_lighting.cpp:kEntries	Indisponível	No disponible	Non disponible	
 Pick a ready-made look, or import a lighting mod	tr_lighting.cpp:kEntries	Escolha um visual pronto ou importe um mod de iluminação	Elige un aspecto listo o importa un mod de iluminación	Choisissez un rendu prêt à l'emploi ou importez un mod d'éclairage	
-Left out of this mod: {}	tr_lighting.cpp:kEntries	Ficou de fora deste mod: {}	Se dejó fuera de este mod: {}	Laissé de côté dans ce mod : {}	{}
+Left out of this mod: {}	tr_lighting.cpp:kEntries	O que ficou de fora deste mod: {}	Lo que se dejó fuera de este mod: {}	Laissé de côté dans ce mod : {}	{}
 Its file is no longer in the Sky styles folder, so the game's sky is shown	tr_lighting.cpp:kEntries	O arquivo dele não está mais na pasta Sky styles, então o céu do jogo é mostrado	Su archivo ya no está en la carpeta Sky styles, así que se muestra el cielo del juego	Son fichier n'est plus dans le dossier Sky styles : le ciel du jeu est affiché	
 This style is not available, so the game's sky is shown	tr_lighting.cpp:kEntries	Este estilo não está disponível, então o céu do jogo é mostrado	Este estilo no está disponible, así que se muestra el cielo del juego	Ce style n'est pas disponible : le ciel du jeu est affiché	
 Found in Sky styles	tr_lighting.cpp:kEntries	Encontrados em Sky styles	Encontrados en Sky styles	Trouvés dans Sky styles	
@@ -3996,7 +3996,7 @@ Style's or game's light for lamps; placed lamps change live, the rows above stil
 This style has its own light for {} kinds of lamp; off uses the game's	tr_lighting.cpp:kEntries	Este estilo tem luz própria para {} tipos de lâmpada; desligado usa a do jogo	Este estilo tiene luz propia para {} tipos de lámpara; desactivado usa la del juego	Ce style a sa propre lumière pour {} types de lampe ; désactivé, celle du jeu	{}
 This style has its own light for 1 kind of lamp; off uses the game's	tr_lighting.cpp:kEntries	Este estilo tem luz própria para 1 tipo de lâmpada; desligado usa a do jogo	Este estilo tiene luz propia para 1 tipo de lámpara; desactivado usa la del juego	Ce style a sa propre lumière pour 1 type de lampe ; désactivé, celle du jeu	
 Some lamps change after you load a save again	tr_lighting.cpp:kEntries	Algumas lâmpadas mudam depois de carregar um save de novo	Algunas lámparas cambian después de volver a cargar la partida	Certaines lampes changent après avoir rechargé une partie	
-{} put back as saved	tr_lighting.cpp:kEntries	{} voltou ao salvo	{} restaurado como se guardó	{} remis comme enregistré	{}
+{} put back as saved	tr_lighting.cpp:kEntries	{}: de volta ao salvo	{}: de vuelta a lo guardado	{} : remis comme enregistré	{}
 Angle of the sun at noon, 40 to 85°	tr_lighting.cpp:kEntries	Ângulo do sol ao meio-dia, de 40 a 85°	Ángulo del sol a mediodía, de 40 a 85°	Angle du soleil à midi, de 40 à 85°	
 Size of the halo around the sun, 0 to 200%	tr_lighting.cpp:kEntries	Tamanho do halo em volta do sol, de 0 a 200%	Tamaño del halo alrededor del sol, de 0 a 200%	Taille du halo autour du soleil, de 0 à 200%	
 {}, {}	tr_lighting.cpp:kEntries	{}, {}	{}, {}	{}, {}	{} {}
@@ -4213,7 +4213,7 @@ Make a weather like Clear	tr_lighting.cpp:kEntries	Deixar um clima como Limpo	De
 Put back this part (every weather)	tr_lighting.cpp:kEntries	Voltar esta parte (todos os climas)	Volver esta parte (todos los climas)	Rétablir cette partie (toutes les météos)	
 Put back everything by hour	tr_lighting.cpp:kEntries	Voltar tudo por hora	Volver todo por hora	Rétablir tout par heure	
 Every hour put back as saved	tr_lighting.cpp:kEntries	Todas as horas voltaram ao salvo	Todas las horas volvieron a lo guardado	Toutes les heures rétablies comme enregistrées	
-{} put back · {}	tr_lighting.cpp:kEntries	{} voltou ao estilo · {}	{} volvió al estilo · {}	{} rétabli · {}	{} {}
+{} put back · {}	tr_lighting.cpp:kEntries	{} voltou ao estilo · {}	{} volvió al estilo · {}	{} : rétabli · {}	{} {}
 Double-click: add a point, or open a point's color · Wheel: zoom · Drag: move\nLeft, Right: pick · with Shift or Ctrl: move · Up, Down: brightness\nDelete: remove · Insert: add · Enter: color · Esc: let go	tr_lighting.cpp:kEntries	Clique duplo: adicionar um ponto ou abrir a cor de um ponto · Roda: zoom · Arrastar: mover\nEsquerda, Direita: escolher · com Shift ou Ctrl: mover · Cima, Baixo: brilho\nDelete: remover · Insert: adicionar · Enter: cor · Esc: soltar	Doble clic: añadir un punto o abrir el color de un punto · Rueda: zoom · Arrastrar: mover\nIzquierda, Derecha: elegir · con Mayús o Ctrl: mover · Arriba, Abajo: brillo\nSupr: quitar · Insert: añadir · Intro: color · Esc: soltar	Double-clic : ajouter un point ou ouvrir la couleur d’un point · Molette : zoom · Glisser : déplacer\nGauche, Droite : choisir · avec Maj ou Ctrl : déplacer · Haut, Bas : luminosité\nSuppr : retirer · Inser : ajouter · Entrée : couleur · Échap : relâcher	
 This part is as the style has it	tr_lighting.cpp:kEntries	Esta parte está como o estilo a tem	Esta parte está como la tiene el estilo	Cette partie est telle que le style la définit	
 Make {} like Clear	tr_lighting.cpp:kEntries	Deixar {} como Limpo	Dejar {} como Despejado	Rendre {} comme Dégagé	{}

@@ -72,6 +72,10 @@ Only the lines inside `kPairs` change. Each pair is `{"<key>", "<translation>"},
 - "Credits: @loinyx" at the end of a description: translate "Credits" (glossary) and keep "@loinyx".
 - Upper-case group labels ("WALLS") stay upper case in languages with case (Greek: no accents in capitals); CJK and Thai
   have no case.
+- A name in `{}` has any gender and number, so no word beside it may have to agree with it ("Oclusão de ambiente
+  ligado", "Sombras ligado"). For the label of a row or a switch, put the state after a colon, in the form the menu uses
+  for that state ("{}: ligado"). When every use is one kind of thing, name the kind and let the word agree with it
+  ("Preset aplicado: {}"). A verb or a form that never changes ("{} eingeschaltet") can stay.
 - Length: the menu is narrow. Stay close to the English length (CJK is naturally shorter). Long texts wrap; tabs,
   segments, buttons, chips and the sidebar cut a text that does not fit with "…" (full text on hover), so short labels
   matter most there (look at the `table` column: `tr_widgets.cpp` and short keys in `tr_menu.cpp` are those labels).
