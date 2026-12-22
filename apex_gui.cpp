@@ -5160,7 +5160,7 @@ void AboutTab() {
                                  "Built-in ReShade shaders: CeeJay.dk (SweetFX), bacondither, prod80, AMD (FidelityFX CAS), Daodan317081 (RetroTint).",
                                  "ReShade FX compiler: crosire (BSD-3-Clause).",
                                  "Shader packs: downloaded from their authors' GitHub, under each author's license.",
-                                 "Libraries and licenses: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA - Jorge Jimenez et al. (MIT), miniz (MIT), Lucide icons (ISC)."}) CreditLine(line);
+                                 "Libraries and licenses: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA - Jorge Jimenez et al. (MIT), miniz (MIT), Phosphor icons (MIT)."}) CreditLine(line);
         if (ApexUi::BeginAdvanced("Licenses##About", "Third-party licenses")) {
             // Licence texts stay as written (untranslated); each title wraps too (narrow window, large text)
             auto licence = [](const char* title, const char* text, bool last) {

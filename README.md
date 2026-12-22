@@ -802,7 +802,8 @@ The optional RTX Remix Bridge download is [NVIDIA's RTX Remix bridge](https://gi
 - [SMAA](https://github.com/iryoku/smaa) — by Jorge Jimenez et al.; see `third_party/smaa/LICENSE.txt`.
 - [miniz](https://github.com/richgel999/miniz) — MIT; see `third_party/miniz/LICENSE`.
 - [AMD FidelityFX CAS](https://github.com/GPUOpen-Effects/FidelityFX-CAS) — MIT; used for texture sharpening.
-- [Lucide](https://lucide.dev) — ISC; see `third_party/lucide/LICENSE`.
+- [Phosphor Icons](https://phosphoricons.com) — MIT; the icons of the in-game menu; see `third_party/phosphor/LICENSE`.
+- [Lucide](https://lucide.dev) — ISC; the icons of Apex Launcher; see `third_party/lucide/LICENSE`.
 
 The in-game test runner (`tools/ingame_runner/`) is adapted from [sims3-modernization](https://github.com/rodneypantonial/sims3-modernization) (MIT); its test agent is forked from [Sims3-MCP](https://github.com/Critical-Reynolds/Sims3-MCP) (MIT).
 

@@ -7,7 +7,7 @@ app's key). Validation: [validation/screenshots-and-video.md](../validation/scre
 
 ## Menu
 
-The Capture workspace (Lucide `camera`) has two pages, "Screenshots" and "Video". Each is one
+The Capture workspace (icon `camera`) has two pages, "Screenshots" and "Video". Each is one
 card. Its header (`ApexUi::CardStatusHeader`) has one status line and one action; the action moves under the text when
 the card is narrow.
 

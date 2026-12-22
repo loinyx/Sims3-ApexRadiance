@@ -1235,7 +1235,7 @@ const I18n::Pair kPairs[] = {
     {"FidelityFX CAS: AMD (MIT).", "FidelityFX CAS: AMD (MIT)"},
     {"Smooth flat surfaces in Ambient Occlusion: based on Intel's XeGTAO (MIT).", "พื้นผิวเรียบลื่นใน Ambient Occlusion: อิงจาก XeGTAO ของ Intel (MIT)"},
     {"Upper-floor ground light: Arro's technique, adapted in Apex Radiance.", "แสงบนพื้นจากชั้นบน: เทคนิคของ Arro ปรับใช้ใน Apex Radiance"},
-    {"Libraries and licenses: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA - Jorge Jimenez et al. (MIT), miniz (MIT), Lucide icons (ISC).", "ไลบรารีและสัญญาอนุญาต: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA - Jorge Jimenez และคณะ (MIT), miniz (MIT), ไอคอน Lucide (ISC)"},
+    {"Libraries and licenses: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA - Jorge Jimenez et al. (MIT), miniz (MIT), Phosphor icons (MIT).", "ไลบรารีและสัญญาอนุญาต: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA - Jorge Jimenez และคณะ (MIT), miniz (MIT), ไอคอน Phosphor (MIT)"},
     {"ReShade FX compiler: crosire (BSD-3-Clause).", "คอมไพเลอร์ ReShade FX: crosire (BSD-3-Clause)."},
     {"Third-party licenses", "สัญญาอนุญาตของบุคคลที่สาม"},
     {"Welcome · step {} of {}", "ยินดีต้อนรับ · ขั้นที่ {} จาก {}"},

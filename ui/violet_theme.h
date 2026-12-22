@@ -6,7 +6,7 @@
 //
 // Fonts: Segoe UI (segoeui.ttf) and Segoe UI Semibold (seguisb.ttf, else Bold) for titles; missing files fall back to ImGui's default
 // font. Segoe UI covers Latin, Greek and Cyrillic; the Japanese, Korean, Chinese and Thai menu languages merge a Windows
-// font into both (LoadFonts). Icons are not a font: they are Lucide vector strokes drawn by ui/icons.h.
+// font into both (LoadFonts). The icons are a font of their own, in the module (ui/icons.h).
 #include "imgui.h"
 #include <map>
 #include <string>
@@ -91,6 +91,7 @@ void RequestAllScripts();
 
 ImFont* RegularFont(); // nullptr = ImGui's default font
 ImFont* BoldFont();    // nullptr = same as the regular font
+ImFont* IconFont();    // the menu's icons (ApexUi::DrawIcon)
 // Size the fonts were added at (1080p pixels, before FontScaleMain); use it for PushFont(font, BaseFontSize() * k).
 float BaseFontSize();
 

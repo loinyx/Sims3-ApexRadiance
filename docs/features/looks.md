@@ -10,7 +10,7 @@ and can switch, reorder and tune the preset's shaders, then save the result as a
 |---|---|
 | Availability | Released in 4.0.0, Experimental. ReShade Effect Shader Toggler `.ini` files and On Sims' hair: Released in 4.0.13; ReShade 6.8.0 rules, float images and `.cube` LUTs: Released in 4.3.4 |
 | Default | Off |
-| Menu | Image > Shaders (Lucide `swatch-book`), the switch beside the page title; tab *Look*: the look card, then *Shaders in this look* (its *Add shaders* opens a modal); tab *Installed shaders*: *Installed packs*, *Your shaders*, then *Get more packs*. Home has a Shaders tile |
+| Menu | Image > Shaders (icon `swatch-book`), the switch beside the page title; tab *Look*: the look card, then *Shaders in this look* (its *Add shaders* opens a modal); tab *Installed shaders*: *Installed packs*, *Your shaders*, then *Get more packs*. Home has a Shaders tile |
 | Configuration | `[patches.Looks]` in `ApexRadiance.toml` (an older `[patches.GShadeLooks]` is read once and written under the new name) |
 | Folders | `Documents\Electronic Arts\The Sims 3\Apex Radiance\Looks\` (the player's looks; created on first use); `Game\Bin\1. Shader Presets\` (GShade's, read-only, listed only when it exists); `Documents\Electronic Arts\The Sims 3\Apex Radiance\Shaders\` (the player's .fx files, see [Your shaders](#your-shaders)), with `Packs\<pack>\` (downloaded packs, see [Shader packs](#shader-packs)) |
 | Presets | The Shaders part (bit 10); the look's .ini travels in an exported ZIP, the player's own .fx files when asked |
@@ -65,7 +65,7 @@ the title line (the undo toast reads "Shaders turned on/off"); tabs *Look* and *
 are added from *Add shaders* and download as they are added; a download shows its progress in the rows that wait for it,
 on the pack's group in Add shaders, and in the download bar.
 
-**Look card** (tab Look, Lucide `wand-sparkles`): the title is the look's name ("ReShade look" when none is chosen), the
+**Look card** (tab Look, icon `wand-sparkles`): the title is the look's name ("ReShade look" when none is chosen), the
 subtitle "<n> shaders · ~<cost> ms" (or "Off", "No look chosen", "This look can't be read"), a hold-to-compare eye
 ("Hold to see the game without the look") and no switch of its own; in the search results its header is the Shaders
 switch. Rows: *Look*, a dropdown that opens leftwards from the field, 420 units wide: a search field (focused when the
@@ -167,12 +167,12 @@ It clears by itself 4 s after a batch that had no failure; with a failure it sta
 under the text when narrow, each on its own line when they still do not fit. The page keeps the bar's height free at its
 end, and the undo toast sits above the bar with the same right edge.
 
-**Installed shaders** tab. **Installed packs** (Lucide `package`): "<n> packs · <size>" (or "No packs yet") and *Check
+**Installed shaders** tab. **Installed packs** (icon `package`): "<n> packs · <size>" (or "No packs yet") and *Check
 again* in the header (compiles the Shaders folder again and checks the packs where they changed; its result, "All
 shaders found" or "<n> still missing", shows under the header). One row per downloaded pack: its name, "<x> of <y> run
 here · <size>" (the standard effects add "other packs need it"), the ⋯ menu (Update, Open on GitHub) and a trash button
 (greyed while the pack downloads again). The last quiet row reads "<n> shaders built into Apex, always available".
-**Your shaders** (Lucide `user-round`): "<n> files in the Shaders folder" (or "Import your own .fx files") and the folder
+**Your shaders** (icon `user-round`): "<n> files in the Shaders folder" (or "Import your own .fx files") and the folder
 button; one row per .fx file: "<technique> runs here" or "<n> shaders run here", "Checking the file…", "Needs <header>,
 which is in <pack>" with *Download*, or "Doesn't run in The Sims 3" in amber; a trash button; *Import .fx…* (primary)
 last. A trash button turns its row into a confirmation in place: "Remove <name>?", what the look loses in amber
@@ -181,7 +181,7 @@ look, since most packs include `ReShade.fxh`), *Cancel* and a red *Remove*. A pa
 downloads. The result shows as the card's quiet line, not the undo toast (Undo cannot bring the files back): "<pack>
 removed", "<file> moved to the Recycle Bin", or in amber "<file> could not be moved to the Recycle Bin". A .fx file is
 moved only when it is a regular .fx file inside the Shaders folder; on a drive without a Recycle Bin Windows asks before
-deleting it for good, and No keeps it. **Get more packs** (Lucide `download`, shown while ReShade's list has packs not on
+deleting it for good, and No keeps it. **Get more packs** (icon `download`, shown while ReShade's list has packs not on
 this PC): "<n> packs on ReShade's list", a search field ("Search packs": name, author or folder; "No pack matches"), and
 one row per pack: its name over "<author> · <n> shaders · <size>" ("1 shader" for one), *Download* ("Downloads it from
 its author's GitHub") and the ⋯ menu (Open on GitHub); while it downloads, "Waiting" or "Downloading <n>%" with a

@@ -3852,7 +3852,7 @@ void SkyLight::DrawFogPage() {
     const SkyRows r;
     ImGui::PushID("SkyFog");
     if (ApexUi::BeginCard("##Air")) {
-        CardTop(IconId::Haze, "Fog and haze", Page::Fog, {"Fog thickness", "Fog distance", "Haze", "Night haze"});
+        CardTop(IconId::CloudFog, "Fog and haze", Page::Fog, {"Fog thickness", "Fog distance", "Haze", "Night haze"});
         ApexUi::SetNextRowInfo("Strength of the fog, 0 to 200%, at every hour and in every weather", "FogDistance curve", true);
         r.Factor("fogThickness", "Fog thickness", "How dense the fog is");
         {

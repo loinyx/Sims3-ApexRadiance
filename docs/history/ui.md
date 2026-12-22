@@ -548,3 +548,16 @@ shared part. Decisions that settled opposing suggestions:
 **Outcome:** the shared parts carry the rules and the screens were moved onto them; the numbers are in
 [ui.md](../ui.md). Dialogs share one header and footer, the two bottom bars one layout, menus open from the button that
 was clicked, and French punctuation no longer starts a line.
+
+### 2026-12-22: Solid Phosphor icons
+
+**Context:** the menu's icons were Lucide drawings of thin lines, drawn as strokes. At 16 to 20 pixels a line icon is mostly
+background, so rows and tiles looked empty beside the text.
+
+**Finding:** the fill weight of Phosphor reads at those sizes, but not every drawing works. A sign that is a plate with a
+cut-out (the plain check, plus, cross and drag handle) looks like a box inside a button, so the menu uses the drawings
+with a body of their own and the bold weight for the last two. As glyphs of a font the drawings are rasterized as the
+text is, once per size, so they stay sharp at every scale.
+
+**Outcome:** 199 drawings in a 42 KB font built from the SVG files by `tools/phosphor_icons.py`. The names presets save are
+unchanged.

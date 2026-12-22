@@ -1235,7 +1235,7 @@ const I18n::Pair kPairs[] = {
     {"FidelityFX CAS: AMD (MIT).", "FidelityFX CAS: AMD (MIT)."},
     {"Smooth flat surfaces in Ambient Occlusion: based on Intel's XeGTAO (MIT).", "Glatte ebene Flächen in der Umgebungsverdeckung: basiert auf Intels XeGTAO (MIT)."},
     {"Upper-floor ground light: Arro's technique, adapted in Apex Radiance.", "Bodenlicht aus oberen Stockwerken: Arros Technik, angepasst in Apex Radiance."},
-    {"Libraries and licenses: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA - Jorge Jimenez et al. (MIT), miniz (MIT), Lucide icons (ISC).", "Bibliotheken und Lizenzen: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA – Jorge Jimenez et al. (MIT), miniz (MIT), Lucide-Symbole (ISC)."},
+    {"Libraries and licenses: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA - Jorge Jimenez et al. (MIT), miniz (MIT), Phosphor icons (MIT).", "Bibliotheken und Lizenzen: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA – Jorge Jimenez et al. (MIT), miniz (MIT), Phosphor-Symbole (MIT)."},
     {"ReShade FX compiler: crosire (BSD-3-Clause).", "ReShade-FX-Compiler: crosire (BSD-3-Clause)."},
     {"Third-party licenses", "Lizenzen von Drittanbietern"},
     {"Welcome · step {} of {}", "Willkommen · Schritt {} von {}"},

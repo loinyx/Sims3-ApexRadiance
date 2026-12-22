@@ -53,7 +53,7 @@ The What's new page (Help), also opened from the version at the end of the menu'
   an x.y.0's `headline` when it has no `seriesHeadline`. Nothing pops up after an update: Help on the rail
   shows a dot until What's new is opened.
 - A series' x.y.0 carries the page: `highlights`, short titles (about 30 characters) of the main changes, the "Also in
-  x.y" rows, with `highlightLines` (one muted line each) and `highlightIcons` (a Lucide name each); `seriesHeadline`, the
+  x.y" rows, with `highlightLines` (one muted line each) and `highlightIcons` (a name from `ui/icons.h` each); `seriesHeadline`, the
   series' line in the version picker (else its `headline`); `featured = true` draws the featured Atmosphere card. A
   patch (x.y.1...) gets only its lines, shown in an "In x.y.z" card above the x.y.0's.
 - `targets`, one per highlight in the same order: `"<tour stop>|<row label>"` (`"lighting-fixes|Body hair fix"`; the tour

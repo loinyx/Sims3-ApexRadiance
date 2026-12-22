@@ -1,240 +1,224 @@
 #pragma once
-// Menu icons: Lucide (ISC License, third_party/lucide/LICENSE), drawn as vector strokes with ImDrawList.
-//  - ui/lucide_data.h holds each icon's SVG elements (path d strings, circles, rects, lines) copied from
-//    third_party/lucide/icons/*.svg; no build step and no texture.
-//  - On first use an icon's paths are parsed (M L H V C S Q T A Z, absolute and relative) and flattened to polylines in
-//    the 24x24 viewBox (curves and arcs subdivided finely enough for large sizes), then cached.
-//  - Drawing scales the cached polylines: AddPolyline with thickness 2/24 of the size (Lucide's stroke-width 2), closed
-//    for Z, round caps and joins as small filled circles at the ends and at sharp corners; circles with AddCircle, rects
-//    with AddRect and their corner radius. Everything follows the requested size, ImGui's anti-aliased lines do the rest.
-// No device dependency. Render thread only (the menu is drawn there, under the overlay's ImGui lock).
+// Menu icons: Phosphor, fill weight (MIT License, third_party/phosphor/LICENSE), drawn as glyphs of a small font.
+//  - third_party/phosphor/icons/*.svg are the drawings; tools/phosphor_icons.py turns them into the font in
+//    ui/phosphor_data.h, one glyph per IconId in the order below. Run it after changing the list.
+//  - ImGui rasterizes a glyph the first time a size is drawn. An icon's glyph box is the square asked for, on whole
+//    pixels, so icons are as sharp as the text at every scale.
+//  - The close cross and the drag handle are the bold weight: their fill drawings are a plate with the sign cut out,
+//    a box inside the button's own box.
+// Render thread only (the menu is drawn there, under the overlay's ImGui lock).
 #include "imgui.h"
 #include <string_view>
 
 namespace ApexUi {
 
-// Order = ui/lucide_data.h kIcons (a static_assert in icons.cpp checks the count)
+// Each line: the name presets save (it never changes), then the drawing in third_party/phosphor/icons
 enum class IconId : int {
-    Activity,          // activity
-    Aperture,          // aperture
-    AppWindow,         // app-window
-    Armchair,          // armchair
-    Blend,             // blend
-    Bug,               // bug
-    Camera,            // camera
-    ChevronDown,       // chevron-down
-    ChevronRight,      // chevron-right
-    CircleCheck,       // circle-check
-    CircleDashed,      // circle-dashed
-    Columns2,          // columns-2
-    Contrast,          // contrast
-    Crosshair,         // crosshair
-    Download,          // download
-    Droplet,           // droplet
-    ExternalLink,      // external-link
-    Fence,             // fence
-    Heart,             // heart
-    House,             // house
-    Image,             // image
-    Info,              // info
-    Keyboard,          // keyboard
-    LandPlot,          // land-plot
-    Layers,            // layers
-    LayoutDashboard,   // layout-dashboard
-    Lightbulb,         // lightbulb
-    ListChecks,        // list-checks
-    Maximize,          // maximize
-    MirrorRound,       // mirror-round
-    Monitor,           // monitor
-    MoonStar,          // moon-star
-    Moon,              // moon
-    Palette,           // palette
-    Puzzle,            // puzzle
-    RotateCcw,         // rotate-ccw
-    Save,              // save
-    Scan,              // scan
-    Settings,          // settings
-    SlidersHorizontal, // sliders-horizontal
-    Snowflake,         // snowflake
-    Sparkles,          // sparkles
-    Spline,            // spline
-    Stethoscope,       // stethoscope
-    SunMedium,         // sun-medium
-    Sun,               // sun
-    Thermometer,       // thermometer
-    Trees,             // trees
-    TriangleAlert,     // triangle-alert
-    Type,              // type
-    WavesHorizontal,   // waves-horizontal
-    Wrench,            // wrench
-    X,                 // x
-    // added by hand (not in third_party/lucide/icons, see ui/lucide_data.h)
-    Search,        // search
-    Undo2,         // undo-2
-    ChevronLeft,   // chevron-left
-    ChevronsLeft,  // chevrons-left
-    ChevronsRight, // chevrons-right
-    Check,         // check
-    Gauge,         // gauge
-    Eye,           // eye
-    Bookmark,      // bookmark
-    Trash2,        // trash-2
-    UserRound,     // user-round
-    Star, // star
-    Coffee, // coffee
-    Flower2, // flower-2
-    Leaf, // leaf
-    Flame, // flame
-    Cloud, // cloud
-    CloudMoon, // cloud-moon
-    Rainbow, // rainbow
-    Mountain, // mountain
-    Gem, // gem
-    Diamond, // diamond
-    Music, // music
-    Headphones, // headphones
-    Gamepad2, // gamepad-2
-    Cat, // cat
-    Dog, // dog
-    Skull, // skull
-    Rocket, // rocket
-    Bed, // bed
-    Bath, // bath
-    Sofa, // sofa
-    Lamp, // lamp
-    LampDesk, // lamp-desk
-    LampFloor, // lamp-floor
-    LampCeiling, // lamp-ceiling
-    Baby, // baby
-    Users, // users
-    Shirt, // shirt
-    ChefHat, // chef-hat
-    Utensils, // utensils
-    Cake, // cake
-    Wine, // wine
-    Guitar, // guitar
-    BookOpen, // book-open
-    Briefcase, // briefcase
-    GraduationCap, // graduation-cap
-    Car, // car
-    TreePalm, // tree-palm
-    Tent, // tent
-    Sprout, // sprout
-    Fish, // fish
-    PawPrint, // paw-print
-    Gift, // gift
-    PartyPopper, // party-popper
-    Crown, // crown
-    Sunset, // sunset
-    CloudRain, // cloud-rain
-    WandSparkles, // wand-sparkles
-    PanelLeftClose, // panel-left-close
-    PanelLeftOpen, // panel-left-open
-    Ellipsis, // ellipsis
-    ChevronUp, // chevron-up
-    FlaskConical, // flask-conical
-    FolderOpen, // folder-open
-    Power, // power
-    Video, // video
-    SwatchBook, // swatch-book
-    Settings2, // settings-2
-    Plus, // plus
-    Package, // package
-    Library, // library
-    GripVertical, // grip-vertical
-    Pencil, // pencil
-    Minus,  // minus
-    RefreshCw, // refresh-cw
-    Send, // send
-    SunDim, // sun-dim
-    PersonStanding, // person-standing
-    CloudSun, // cloud-sun
-    ArrowRight, // arrow-right
-    SunMoon, // sun-moon
-    Pipette, // pipette
-    Waves, // waves
-    ListFilter, // list-filter
-    Clock, // clock
-    Copy, // copy
-    ArrowLeft, // arrow-left
-    CloudFog, // cloud-fog
-    Sunrise, // sunrise
-    Hourglass, // hourglass
-    Globe, // globe
-    CircleHelp, // circle-question-mark
-    Share2, // share-2
-    FileText, // file-text
-    FileCode, // file-code
-    Droplets, // droplets
-    Triangle, // triangle
-    CircleDot, // circle-dot
-    Vibrate, // vibrate
-    Sparkle, // sparkle
-    Haze, // haze
-    Circle, // circle
-    Timer, // timer
-    Wind, // wind
-    Ruler, // ruler
-    Focus, // focus
-    FileImage, // file-image
-    HardDrive, // hard-drive
-    Cpu, // cpu
-    Zap, // zap
-    Volume2, // volume-2
-    Languages, // languages
-    DoorOpen, // door-open
-    BrickWall, // brick-wall
-    LampWallUp, // lamp-wall-up
-    Footprints, // footprints
-    TreeDeciduous, // tree-deciduous
-    EyeOff, // eye-off
-    MousePointer2, // mouse-pointer-2
-    CirclePlay, // circle-play
-    Map, // map
-    MoveHorizontal, // move-horizontal
-    MoveVertical, // move-vertical
-    Ratio, // ratio
-    Bot, // bot
-    Scissors, // scissors
-    Archive, // archive
-    FileSearch, // file-search
-    MemoryStick, // memory-stick
-    Code, // code
-    Box, // box
-    ImageDown, // image-down
-    Snail, // snail
-    Text, // text
-    FileClock, // file-clock
-    Bell, // bell
-    CloudDrizzle, // cloud-drizzle
-    CirclePower, // circle-power
-    Component, // component
-    ScanSearch, // scan-search
-    Building2, // building-2
-    Grid3x3, // grid-3x3
-    Proportions, // proportions
-    Mic, // mic
-    Folder, // folder
-    Radio, // radio
-    TreePine, // tree-pine
-    Film, // film
-    Clapperboard, // clapperboard
-    BookImage, // book-image
-    PaintRoller, // paint-roller
-    Projector, // projector
-    SlidersVertical, // sliders-vertical
-    Grip, // grip
-    Tv, // tv
-    ChartSpline, // chart-spline
-    Frame, // frame
-    Rows3, // rows-3
-    Columns3, // columns-3
-    Shield, // shield
-    Move, // move
-    Scale, // scale
+    Activity,          // activity, pulse-fill
+    Aperture,          // aperture, aperture-fill
+    AppWindow,         // app-window, app-window-fill
+    Armchair,          // armchair, armchair-fill
+    Blend,             // blend, gradient-fill
+    Bug,               // bug, bug-fill
+    Camera,            // camera, camera-fill
+    ChevronDown,       // chevron-down, caret-down-fill
+    ChevronRight,      // chevron-right, caret-right-fill
+    CircleCheck,       // circle-check, check-circle-fill
+    CircleDashed,      // circle-dashed, circle-dashed-fill
+    Columns2,          // columns-2, square-split-horizontal-fill
+    Contrast,          // contrast, circle-half-fill
+    Crosshair,         // crosshair, crosshair-fill
+    Download,          // download, download-simple-fill
+    Droplet,           // droplet, drop-fill
+    ExternalLink,      // external-link, arrow-square-out-fill
+    Fence,             // fence, barn-fill
+    Heart,             // heart, heart-fill
+    House,             // house, house-fill
+    Image,             // image, image-fill
+    Info,              // info, info-fill
+    Keyboard,          // keyboard, keyboard-fill
+    LandPlot,          // land-plot, map-pin-area-fill
+    Layers,            // layers, stack-fill
+    Lightbulb,         // lightbulb, lightbulb-fill
+    ListChecks,        // list-checks, list-checks-fill
+    Maximize,          // maximize, corners-out-fill
+    MirrorRound,       // mirror-round, flip-horizontal-fill
+    Monitor,           // monitor, monitor-fill
+    MoonStar,          // moon-star, moon-stars-fill
+    Moon,              // moon, moon-fill
+    Palette,           // palette, palette-fill
+    Puzzle,            // puzzle, puzzle-piece-fill
+    RotateCcw,         // rotate-ccw, arrow-counter-clockwise-fill
+    Save,              // save, floppy-disk-fill
+    Scan,              // scan, scan-fill
+    Settings,          // settings, gear-six-fill
+    SlidersHorizontal, // sliders-horizontal, sliders-horizontal-fill
+    Snowflake,         // snowflake, snowflake-fill
+    Sparkles,          // sparkles, sparkle-fill
+    Spline,            // spline, polygon-fill
+    SunMedium,         // sun-medium, sun-dim-fill
+    Sun,               // sun, sun-fill
+    Thermometer,       // thermometer, thermometer-fill
+    Trees,             // trees, park-fill
+    TriangleAlert,     // triangle-alert, warning-fill
+    Type,              // type, text-aa-fill
+    WavesHorizontal,   // waves-horizontal, waves-fill
+    Wrench,            // wrench, wrench-fill
+    X,                 // x, x-bold
+    Search,            // search, magnifying-glass-fill
+    Undo2,             // undo-2, arrow-u-up-left-fill
+    Check,             // check, check-fat-fill
+    Gauge,             // gauge, gauge-fill
+    Eye,               // eye, eye-fill
+    Bookmark,          // bookmark, bookmark-simple-fill
+    Trash2,            // trash-2, trash-fill
+    UserRound,         // user-round, user-fill
+    Star,              // star, star-fill
+    Coffee,            // coffee, coffee-fill
+    Flower2,           // flower-2, flower-fill
+    Leaf,              // leaf, leaf-fill
+    Flame,             // flame, fire-fill
+    Cloud,             // cloud, cloud-fill
+    CloudMoon,         // cloud-moon, cloud-moon-fill
+    Rainbow,           // rainbow, rainbow-fill
+    Mountain,          // mountain, mountains-fill
+    Gem,               // gem, sketch-logo-fill
+    Diamond,           // diamond, diamond-fill
+    Music,             // music, music-notes-fill
+    Gamepad2,          // gamepad-2, game-controller-fill
+    Cat,               // cat, cat-fill
+    Dog,               // dog, dog-fill
+    Skull,             // skull, skull-fill
+    Rocket,            // rocket, rocket-launch-fill
+    Bed,               // bed, bed-fill
+    Bath,              // bath, bathtub-fill
+    Sofa,              // sofa, couch-fill
+    Lamp,              // lamp, lamp-fill
+    LampDesk,          // lamp-desk, headlights-fill
+    LampFloor,         // lamp-floor, lighthouse-fill
+    LampCeiling,       // lamp-ceiling, lamp-pendant-fill
+    Baby,              // baby, baby-fill
+    Users,             // users, users-fill
+    Shirt,             // shirt, t-shirt-fill
+    ChefHat,           // chef-hat, chef-hat-fill
+    Utensils,          // utensils, fork-knife-fill
+    Cake,              // cake, cake-fill
+    Wine,              // wine, wine-fill
+    Guitar,            // guitar, guitar-fill
+    BookOpen,          // book-open, book-open-fill
+    Briefcase,         // briefcase, briefcase-fill
+    GraduationCap,     // graduation-cap, graduation-cap-fill
+    Car,               // car, car-fill
+    TreePalm,          // tree-palm, tree-palm-fill
+    Tent,              // tent, tent-fill
+    Sprout,            // sprout, plant-fill
+    Fish,              // fish, fish-fill
+    PawPrint,          // paw-print, paw-print-fill
+    Gift,              // gift, gift-fill
+    PartyPopper,       // party-popper, confetti-fill
+    Crown,             // crown, crown-fill
+    Sunset,            // sunset, sun-horizon-fill
+    CloudRain,         // cloud-rain, cloud-rain-fill
+    WandSparkles,      // wand-sparkles, magic-wand-fill
+    PanelLeftOpen,     // panel-left-open, sidebar-simple-fill
+    Ellipsis,          // ellipsis, dots-three-outline-fill
+    ChevronUp,         // chevron-up, caret-up-fill
+    FlaskConical,      // flask-conical, flask-fill
+    FolderOpen,        // folder-open, folder-open-fill
+    Power,             // power, power-fill
+    Video,             // video, video-camera-fill
+    SwatchBook,        // swatch-book, swatches-fill
+    Settings2,         // settings-2, faders-horizontal-fill
+    Plus,              // plus, plus-circle-fill
+    Package,           // package, package-fill
+    Library,           // library, books-fill
+    GripVertical,      // grip-vertical, dots-six-vertical-bold
+    Pencil,            // pencil, pencil-simple-fill
+    Minus,             // minus, minus-circle-fill
+    RefreshCw,         // refresh-cw, arrows-clockwise-fill
+    Send,              // send, paper-plane-tilt-fill
+    SunDim,            // sun-dim, subtract-fill
+    PersonStanding,    // person-standing, person-fill
+    CloudSun,          // cloud-sun, cloud-sun-fill
+    ArrowRight,        // arrow-right, arrow-right-fill
+    SunMoon,           // sun-moon, circle-half-tilt-fill
+    Pipette,           // pipette, eyedropper-fill
+    Waves,             // waves, swimming-pool-fill
+    ListFilter,        // list-filter, funnel-fill
+    Clock,             // clock, clock-fill
+    Copy,              // copy, copy-fill
+    ArrowLeft,         // arrow-left, arrow-left-fill
+    CloudFog,          // cloud-fog, cloud-fog-fill
+    Hourglass,         // hourglass, hourglass-medium-fill
+    Globe,             // globe, globe-hemisphere-west-fill
+    CircleHelp,        // circle-question-mark, question-fill
+    Share2,            // share-2, share-network-fill
+    FileText,          // file-text, file-text-fill
+    FileCode,          // file-code, file-code-fill
+    Droplets,          // droplets, drop-half-bottom-fill
+    Triangle,          // triangle, triangle-fill
+    CircleDot,         // circle-dot, radio-button-fill
+    Sparkle,           // sparkle, star-four-fill
+    Circle,            // circle, circle-fill
+    Timer,             // timer, timer-fill
+    Wind,              // wind, wind-fill
+    Ruler,             // ruler, ruler-fill
+    Focus,             // focus, user-focus-fill
+    FileImage,         // file-image, file-image-fill
+    HardDrive,         // hard-drive, hard-drive-fill
+    Cpu,               // cpu, cpu-fill
+    Zap,               // zap, lightning-fill
+    Volume2,           // volume-2, speaker-high-fill
+    Languages,         // languages, translate-fill
+    DoorOpen,          // door-open, door-open-fill
+    BrickWall,         // brick-wall, wall-fill
+    LampWallUp,        // lamp-wall-up, flashlight-fill
+    Footprints,        // footprints, footprints-fill
+    EyeOff,            // eye-off, eye-slash-fill
+    MousePointer2,     // mouse-pointer-2, cursor-fill
+    CirclePlay,        // circle-play, play-circle-fill
+    Map,               // map, map-trifold-fill
+    MoveHorizontal,    // move-horizontal, arrows-horizontal-fill
+    MoveVertical,      // move-vertical, arrows-vertical-fill
+    Archive,           // archive, archive-fill
+    FileSearch,        // file-search, file-magnifying-glass-fill
+    MemoryStick,       // memory-stick, memory-fill
+    Code,              // code, code-fill
+    Box,               // box, cube-fill
+    ImageDown,         // image-down, tray-arrow-down-fill
+    FileClock,         // file-clock, clock-counter-clockwise-fill
+    Bell,              // bell, bell-fill
+    Component,         // component, diamonds-four-fill
+    ScanSearch,        // scan-search, binoculars-fill
+    Building2,         // building-2, buildings-fill
+    Proportions,       // proportions, four-k-fill
+    Folder,            // folder, folder-fill
+    Film,              // film, film-strip-fill
+    Clapperboard,      // clapperboard, film-slate-fill
+    BookImage,         // book-image, images-fill
+    PaintRoller,       // paint-roller, paint-roller-fill
+    Projector,         // projector, projector-screen-fill
+    SlidersVertical,   // sliders-vertical, faders-fill
+    Grip,              // grip, checkerboard-fill
+    Tv,                // tv, television-fill
+    ChartSpline,       // chart-spline, chart-line-fill
+    Frame,             // frame, selection-all-fill
+    Rows3,             // rows-3, rows-fill
+    Columns3,          // columns-3, columns-fill
+    Shield,            // shield, shield-fill
+    Scale,             // scale, scales-fill
+    Vignette,          // vignette, vignette-fill
+    Scissors,          // scissors, scissors-fill
+    Grid3x3,           // grid-3x3, grid-nine-fill
+    TreeDeciduous,     // tree-deciduous, tree-fill
+    Headphones,        // headphones, headphones-fill
+    Move,              // move, arrows-out-cardinal-fill
     Count,
     None = Count, // "no icon" for widgets that take an optional one
 };
+
+// Adds the icon font to an atlas (VioletTheme::LoadFonts; VioletTheme::IconFont() is what DrawIcon uses)
+ImFont* AddIconFont(ImFontAtlas* atlas);
 
 const char* IconName(IconId id);
 IconId IconFromName(const std::string_view name);

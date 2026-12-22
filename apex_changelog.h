@@ -25,7 +25,7 @@ struct Release {
     const char* seriesHeadline = nullptr;
     // (an x.y.0) the page opens with the featured Atmosphere card above its highlights
     bool featured = false;
-    // (optional) one Lucide icon name per highlight ("sun"), drawn before its title
+    // (optional) one icon name (ApexUi::IconName) per highlight ("sun"), drawn before its title
     const char* const* highlightIcons = nullptr;
 };
 

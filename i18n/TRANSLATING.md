@@ -66,7 +66,7 @@ Only the lines inside `kPairs` change. Each pair is `{"<key>", "<translation>"},
   in the game, falls back to English.
 - Keep a `##id` tail if a key has one (`"Text##Id"` -> `"Texte##Id"`): the part after `##` is an ImGui id.
 - Keep as they are: product and people names (Apex Radiance, The Sims 3 as the game calls itself in your language,
-  Sims3SettingsSetter, S3SS, DXVK, SMAA, FXAA, Dear ImGui, Detours, toml++, Lucide, sims3fiend, Arro, idavidveiga,
+  Sims3SettingsSetter, S3SS, DXVK, SMAA, FXAA, Dear ImGui, Detours, toml++, Phosphor, sims3fiend, Arro, idavidveiga,
   @loinyx), key names (Ctrl+Shift+F11, F6, Esc), units (ms, %, °, MB, FPS where the language keeps it), file names and
   paths, TOML keys.
 - "Credits: @loinyx" at the end of a description: translate "Credits" (glossary) and keep "@loinyx".
@@ -135,7 +135,7 @@ a changed English text also makes the other languages' old translation stale (it
 
 Logs (`LOG_*`), TOML keys, file names, ImGui IDs after `##`, the Developer page and everything in `RenderDeveloperUI` or
 under `if constexpr (!kPublicBuild)` (development build only), product and people names (Apex Radiance,
-Sims3SettingsSetter, S3SS, DXVK, SMAA, FXAA, Dear ImGui, Detours, toml++, Lucide, sims3fiend, Arro, @loinyx), key names
+Sims3SettingsSetter, S3SS, DXVK, SMAA, FXAA, Dear ImGui, Detours, toml++, Phosphor, sims3fiend, Arro, @loinyx), key names
 (Ctrl+Shift+F11), units (ms, %, °). "Credits: @loinyx" at the end of a description becomes "Créditos: @loinyx" (pt, es) and "Crédits : @loinyx" (fr).
 
 ## Style (Portuguese, Spanish, French)

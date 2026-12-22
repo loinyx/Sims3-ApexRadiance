@@ -3,6 +3,7 @@
 #include "apex_log.h"
 #include "apex_util.h"
 #include "i18n.h"
+#include "icons.h"
 #include <windows.h>
 #include <algorithm>
 #include <mutex>
@@ -19,6 +20,7 @@ constexpr float kFontSize = 15.0f; // Segoe UI at 1080p (the overlay's FontScale
 
 ImFont* g_regular = nullptr;
 ImFont* g_bold = nullptr;
+ImFont* g_icons = nullptr;
 float g_baseSize = 13.0f; // ImGui's default font
 
 std::wstring FontsFolder() {
@@ -315,7 +317,7 @@ void ApplyStyle(ImGuiStyle& style) {
     c[ImGuiCol_ModalWindowDimBg] = Col(0, g_light ? 0.28f : 0.55f);
 }
 
-void LoadFonts(ImGuiIO& io) {
+static void LoadTextFonts(ImGuiIO& io) {
     ImFontAtlas* atlas = io.Fonts;
     const std::wstring folder = FontsFolder();
     std::string regular = FindFont(folder, {L"segoeui.ttf"});
@@ -348,7 +350,7 @@ void LoadFonts(ImGuiIO& io) {
     g_loadedScripts = WantedScripts();
     if (regular.empty()) {
         LOG_WARNING("[Overlay] Segoe UI not found: the menu uses ImGui's default font");
-        return; // ImGui adds its default font at the first frame
+        return;
     }
     int regularSize = 0;
     void* regularData = ReadFontFile(ApexUtil::ToWide(regular), &regularSize);
@@ -417,8 +419,14 @@ void LoadFonts(ImGuiIO& io) {
         g_bold = g_regular;
     }
     io.FontDefault = g_regular;
-    LOG_INFO(std::string("[Overlay] Fonts: Segoe UI") + (g_bold != g_regular ? " + Bold" : "") + (found.empty() ? "" : "; merged: " + found) +
-             " (icons: Lucide vector strokes)");
+    LOG_INFO(std::string("[Overlay] Fonts: Segoe UI") + (g_bold != g_regular ? " + Bold" : "") + (found.empty() ? "" : "; merged: " + found));
+}
+
+void LoadFonts(ImGuiIO& io) {
+    LoadTextFonts(io);
+    // ImGui only adds its default font to an atlas without fonts, and the icon font must not take that place
+    if (!g_regular) io.FontDefault = io.Fonts->AddFontDefault();
+    g_icons = ApexUi::AddIconFont(io.Fonts);
 }
 
 void UpdateFonts(ImGuiIO& io) {
@@ -429,7 +437,7 @@ void UpdateFonts(ImGuiIO& io) {
     // ImGui re-binds io.FontDefault at the next NewFrame. Nothing keeps an ImFont* across frames (RegularFont() and
     // BoldFont() are read at each use).
     io.Fonts->ClearFonts();
-    g_regular = g_bold = nullptr;
+    g_regular = g_bold = g_icons = nullptr;
     g_baseSize = 13.0f;
     io.FontDefault = nullptr;
     LoadFonts(io);
@@ -441,6 +449,7 @@ void RequestAllScripts() {
 
 ImFont* RegularFont() { return g_regular; }
 ImFont* BoldFont() { return g_bold ? g_bold : g_regular; }
+ImFont* IconFont() { return g_icons; }
 float BaseFontSize() { return g_baseSize; }
 
 } // namespace VioletTheme

@@ -1,7 +1,7 @@
 #pragma once
 // The Apex menu (window id "###ApexWindow", toggled with Ctrl+Shift+F11 by default), in the Violet design: a header
 // (logo, product name, status pills, close), a sidebar (Overview, Night Lights, Image, Effects, Display, Developer in
-// the development build, Settings) and pages of feature cards. Widgets: ui/widgets.h; icons: ui/icons.h (Lucide);
+// the development build, Settings) and pages of feature cards. Widgets: ui/widgets.h; icons: ui/icons.h (Phosphor);
 // style and fonts: ui/violet_theme.h. Layout and wording: docs/ui.md.
 #include <string>
 #include "overlay.h"

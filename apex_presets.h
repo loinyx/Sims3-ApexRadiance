@@ -13,7 +13,7 @@ namespace ApexPresets {
 struct Preset {
     const char* name;        // English, for the menu and the log ("Performance")
     const char* description; // English, one line
-    const char* icon;        // Lucide name (ApexUi::IconFromName)
+    const char* icon;        // ApexUi::IconFromName
     const char* toml;        // the profile table
 };
 
