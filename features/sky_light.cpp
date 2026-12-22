@@ -1663,7 +1663,6 @@ bool g_renameFocus = false;
 const char* g_renameError = nullptr; // shown under the rename field (the open list covers the card's line)
 bool g_wantNew = false;              // New style was clicked in the list (the modal opens outside the list)
 std::string g_newFrom;               // New style opened by Save a copy…: its name is "<this style> copy"
-std::string g_renameNext;            // the Style ⋯'s Rename: the list opens with this style's rename field
 int g_styleMenuView = 0;             // ShowStyleMenu: the snapshot's views of the Style ⋯ (1) and a list item's ⋯ (2)
 // The card's one message (translated): a result ("Saved to <Style>"), a problem the player can fix (amber) or a failure
 // (red), with at most one action
@@ -2489,7 +2488,7 @@ void StyleRow(const StyleSetting::State& cur, const StyleFacts& x, bool off) {
     const bool open = ApexUi::BeginPickerField("##StylePick", ShownStyle(cur.style), pickW, gone ? IconId::TriangleAlert : IconId::None);
     if (open) {
         if (!wasOpen) ListFiles(), ModsScan::Start(60000); // (on open: the folder may have changed)
-        if (!wasOpen) query[0] = 0, g_renaming = std::exchange(g_renameNext, {}), g_renameError = nullptr; // (the Style ⋯'s Rename)
+        if (!wasOpen) query[0] = 0, g_renaming.clear(), g_renameError = nullptr;
         ApexUi::SearchField("##StyleSearch", "Search styles", query, sizeof(query));
         int shown = 0, groups = 0;
         const auto group = [&](const char* label, bool& header) {
@@ -2597,6 +2596,8 @@ constexpr int kDialSteps = 48;
 struct StyleDial {
     ImU32 sky[kDialSteps] = {}, horizon[kDialSteps] = {};
     int frame = -1000;
+    uint64_t file = 0;  // a style file: its stamp when drawn
+    uintptr_t world = 0; // the world it was drawn in (the curves the style leaves to the game)
 };
 const StyleDial& DialOf(const std::string& style, const Edits* edits) {
     static std::map<std::string, StyleDial> s_dials;
@@ -2605,6 +2606,16 @@ const StyleDial& DialOf(const std::string& style, const Edits* edits) {
     const int frame = ImGui::GetFrameCount();
     // the chosen style follows its sliders; the others only change with their file or the world
     if (frame - d.frame < (edits ? 1 : 90)) return d;
+    if (!edits) { // one a frame: reading a style's file takes a while, and there may be many
+        static int s_last = -1;
+        uintptr_t world = 0, sky = 0;
+        ResolveWorld(world, sky);
+        const uint64_t file = IsFileStyle(style) ? Files::Stamp(FileOfStyle(style)) : 0;
+        const bool drawn = d.frame >= 0;
+        if (drawn && d.world == world && d.file == file && IsFileStyle(style)) return d.frame = frame, d;
+        if (s_last == frame) return d;
+        s_last = frame, d.world = world, d.file = file;
+    }
     d.frame = frame;
     const Edits saved = edits ? Edits{} : SavedEdits(style);
     const auto ring = [&](int slot, ImU32* out) {
@@ -2718,15 +2729,19 @@ void StyleHero(const StyleSetting::State& cur, const StyleFacts& x, bool live) {
 // Every style as a tile with its own dial: built in, the player's, from mods, and the ways to add one. A click uses it.
 void StyleGallery(const StyleSetting::State& cur, const StyleFacts& x) {
     const float u = ApexUi::Unit(), gap = ApexUi::kSpace3 * u;
-    static float s_read = -1000.0f; // the folder is read again when the page opens and every few seconds
-    if (const float at = static_cast<float>(ImGui::GetTime()); at - s_read > 5.0f || at < s_read) ListFiles(), s_read = at;
+    static float s_looked = -1000.0f; // the folder is read again when it changed, looked at every few seconds
+    static uint64_t s_folder = 1;
+    if (const float at = static_cast<float>(ImGui::GetTime()); at - s_looked > 5.0f || at < s_looked) {
+        s_looked = at;
+        if (const uint64_t now = Files::Stamp({}); now != s_folder) ListFiles(), s_folder = now;
+    }
     static char query[96] = {};
     if (kLookCount + static_cast<int>(g_files.size()) > 9) {
         ApexUi::Gap(ApexUi::kSpace2);
         ApexUi::SearchField("##StyleSearch", "Search styles", query, sizeof(query));
     } else query[0] = 0;
     float width = 0.0f;
-    int columns = ApexUi::TileColumns(205.0f, 3, &width);
+    int columns = ApexUi::TileColumns(190.0f, 3, &width);
     if (columns == 2) columns = 1, width = ImGui::GetContentRegionAvail().x; // (three built in: a row or a list, never one left over)
     int column = 0, shown = 0;
     bool tiles = false; // some drawn already
@@ -2742,7 +2757,7 @@ void StyleGallery(const StyleSetting::State& cur, const StyleFacts& x) {
         o.name = name.c_str(), o.line = line.c_str(), o.artUnits = 44.0f, o.heightUnits = 76.0f, o.wrap = true;
         o.selected = id == cur.style, o.more = id != kGameStyle;
         const ApexUi::ChoiceTileResult r = ApexUi::ChoiceTile(id.c_str(), o, column ? width : ImGui::GetContentRegionAvail().x);
-        DrawDial(r.art, 22.0f * u, DialOf(id, nullptr));
+        if (ImGui::IsRectVisible(ImGui::GetItemRectMin(), ImGui::GetItemRectMax())) DrawDial(r.art, 22.0f * u, DialOf(id, nullptr));
         if (r.more) g_tileStyle = id, g_tileName = name, openMenu = true;
         if (!r.clicked || id == cur.style) return;
         if (x.edited) g_askNext = id; // the changes would be dropped: asked first (AskSaveModal)

@@ -190,6 +190,13 @@ std::vector<std::string> Packages() {
     return out;
 }
 
+uint64_t Stamp(const std::string& fileName) {
+    const std::wstring path = fileName.empty() ? Folder() : PathOf(fileName);
+    WIN32_FILE_ATTRIBUTE_DATA info{};
+    if (path.empty() || !GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &info)) return 0;
+    return (static_cast<uint64_t>(info.ftLastWriteTime.dwHighDateTime) << 32 | info.ftLastWriteTime.dwLowDateTime) + info.nFileSizeLow;
+}
+
 std::shared_ptr<const StyleFile> Load(const std::string& fileName) {
     const std::wstring path = PathOf(fileName);
     if (path.empty()) return nullptr;
@@ -223,7 +230,8 @@ std::shared_ptr<const StyleFile> Load(const std::string& fileName) {
         } else LOG_WARNING("[SkyLight] " + fileName + " is not a sky style file; the game's sky is shown");
     }
     std::lock_guard l(g_cacheMx);
-    if (g_cache.size() >= 16 && !g_cache.count(fileName)) g_cache.erase(g_cache.begin()); // (a bound: a few styles in use)
+    if (g_cache.size() >= 16 && !g_cache.count(fileName)) // (a bound: a few styles in use; the one asked for longest ago goes)
+        g_cache.erase(std::min_element(g_cache.begin(), g_cache.end(), [](const auto& a, const auto& b) { return a.second.checked < b.second.checked; }));
     g_cache[fileName] = {size, time, now, data};
     return data;
 }

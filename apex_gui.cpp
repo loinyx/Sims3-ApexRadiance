@@ -3089,6 +3089,7 @@ void MenuTab() {
         LanguageRow();
         TextSizeRow();
         {
+            ApexUi::SetChangeReporting(false); // menu preferences, not part of the undoable state
             ApexConfig::UiSettings ui = ApexConfig::GetUi();
             if (ApexUi::SwitchRow("Startup menu hint", &ui.startNote, "Shows the menu shortcut when the game starts", true))
                 ApexConfig::SetUi(ui); // [ui] start_note
@@ -3097,6 +3098,7 @@ void MenuTab() {
                 ui.sidebarCollapsed = !labels;
                 ApexConfig::SetUi(ui); // [ui] sidebar_collapsed
             }
+            ApexUi::SetChangeReporting(true);
         }
     }
     ApexUi::EndCard();
@@ -3463,6 +3465,7 @@ std::string DefaultShareName() {
 }
 void StartPresetDialog(ProfilesState::Dialog dialog, const ProfileItem* item=nullptr) {
     auto& s=g_profiles;
+    if(g_profilePickerBusy) return; // (the open file dialog's answer belongs to the flow that asked)
     s.dialog=dialog; s.scrollTop=true; s.focusName=dialog==ProfilesState::Save; s.exportedPath.clear(); s.confirmUpdate.clear(); s.confirmDelete.clear(); s.open=item?item->Key():std::string(); s.message.clear(); s.confirmReplace.clear();
     s.focusBack=dialog!=ProfilesState::Save && ImGui::GetCurrentContext()->NavCursorVisible; // (the keyboard starts at the way back)
     if(g_toast.notice) g_toast.active=false;
@@ -3596,6 +3599,7 @@ std::string PresetShownName(const ProfileItem& item) { return item.builtin>=0?st
 
 // The bar at the bottom of a flow: what is about to happen at the left, Cancel and the action at the right. The menu's
 // frame draws it (the page above it scrolls on its own), pad: from its sides to the page's column; returns its height
+void RefreshExportState(); // below, with the Share page
 float PresetsFooter(float left, float right, float bottom, float pad, bool shown) {
     auto& s=g_profiles;
     const float u=ApexUi::Unit();
@@ -3656,6 +3660,7 @@ float PresetsFooter(float left, float right, float bottom, float pad, bool shown
                 if(const ProfileItem* item=OpenPreset()) LoadProfileItem(*item,s.saveParts);
                 s.dialog=ProfilesState::None; s.scrollTop=true;
             } else if(exporting) {
+                if(s.exportSource==0) RefreshExportState(); // (a preset's key may have changed it since the page opened)
                 auto state=s.exportState; ApexConfig::KeepProfileParts(state,s.saveParts);
                 PickProfileFile(true,ApexConfig::ProfileUsesPackage(state,s.withMyShaders && (s.saveParts&ApexConfig::kPartShaders)),s.name);
             } else if(importReady) ImportPresetNow(true);
@@ -3698,6 +3703,17 @@ void ExportFileCard() {
     ApexUi::EndCard();
 }
 
+// The setup now, captured again for a Share page that stayed open
+void RefreshExportState() {
+    auto& s=g_profiles;
+    toml::table state; ApexConfig::CaptureProfileState(state);
+    s.exportState=std::move(state); s.myShaderFiles=-1;
+    s.available=ApexConfig::ProfilePartsOf(s.exportState);
+    if(!kDevToolsBuild) s.available&=~ApexConfig::kPartDeveloper;
+    s.saveParts&=s.available;
+}
+
+void ClosePresetFlow(); // below, with the library
 // A flow's page: the way back, its title, and its steps; the action is in the bar at the bottom (PresetsFooter)
 void PresetFlow() {
     auto& s=g_profiles;
@@ -3712,7 +3728,13 @@ void PresetFlow() {
                             :s.dialog==ProfilesState::Export?I18n::Tr("One file with everything another player needs"):s.dialog==ProfilesState::Exported?I18n::Tr("Send this file to another player; they open it with Import")
                             :item && item->builtin>=0?I18n::Tr(ApexPresets::Get(item->builtin).description):I18n::Tr("One of your presets");
     if(std::exchange(s.focusBack,false)) ImGui::SetKeyboardFocusHere();
-    if(ApexUi::BreadcrumbHeader(parents,1,title.c_str(),about.c_str())>=0) {s.dialog=ProfilesState::None;s.scrollTop=true;s.message.clear();return;}
+    // sharing the setup now, back from another page or after a preset's key: what it is now, not what it was
+    static int s_drawn=-10;
+    if(ImGui::GetFrameCount()-std::exchange(s_drawn,ImGui::GetFrameCount())>1 && s.dialog==ProfilesState::Export && s.exportSource==0) RefreshExportState();
+    ImGui::BeginDisabled(g_profilePickerBusy);
+    const bool back=ApexUi::BreadcrumbHeader(parents,1,title.c_str(),about.c_str())>=0;
+    ImGui::EndDisabled();
+    if(back) {ClosePresetFlow();return;}
     if(!s.message.empty() && s.messageError) ApexUi::IconNote(IconId::TriangleAlert,s.message.c_str(),VioletTheme::kError),ApexUi::Gap(ApexUi::kSpace2);
     ImGui::BeginDisabled(g_profilePickerBusy);
     switch(s.dialog) {
@@ -4291,6 +4313,7 @@ void ReadPresetList(ProfilesState& s) {
 }
 
 void ClosePresetFlow() {
+    if(g_profilePickerBusy) return;
     g_profiles.dialog=ProfilesState::None; g_profiles.scrollTop=true; g_profiles.message.clear(); g_profiles.confirmReplace.clear();
 }
 
@@ -4381,7 +4404,7 @@ void ProfilesTab() {
     if(std::exchange(s.scrollTop,false)) {ImGui::SetScrollY(0.0f); s.matchedAt=-1.0; ApexUi::StartPageMotion(s.dialog==ProfilesState::None?-1:1); s.focusTile=s.dialog==ProfilesState::None && ImGui::GetCurrentContext()->NavCursorVisible;}
     if(s.dialog!=ProfilesState::None) {
         PresetFlow();
-        PresetShortcutEditor(); ImGui::PopID();
+        ImGui::PopID();
         return;
     }
     const float u=ApexUi::Unit(), gap=ApexUi::kSpace3*u;
@@ -4423,7 +4446,7 @@ void ProfilesTab() {
     }
     if(ApexUi::IconTextButton("Open folder",IconId::ExternalLink,"The folder with your preset files")) OpenProfilesFolder();
     ApexUi::CardGap();
-    PresetShortcutEditor(); ImGui::PopID();
+    ImGui::PopID();
 }
 
 // Settings > Menu > Settings and maintenance: the former Recovery card (Compatibility tab) as one row
@@ -4703,6 +4726,7 @@ void SearchResults() {
         const int pages = PageMatches();
         int count = 0;
         const SearchPart* parts = SearchParts(count);
+        if (!g_search[0]) count = 0; // a page was just opened: no query matches everything
         ApexUi::BeginFilter(g_search);
         for (int i = 0; i < count; i++) {
             ImGui::PushID(i);
@@ -6370,6 +6394,7 @@ void MainWindow() {
         const float barTop = Looks::PacksBar(barLeft, barRight, bodyBottom - ApexUi::kSpace1 * u);
         DrawToast(barTop, left, left + width);
         DeveloperConfirmation();
+        PresetShortcutEditor(); // (here, not on the pages that open it: the search results hide everything but matching rows)
         ImGui::EndDisabled();
         PublicTestWelcome();
 
@@ -7019,7 +7044,6 @@ void PresetShortcutsCard() {
         }
     }
     ApexUi::EndCard();
-    PresetShortcutEditor();
 }
 
 // Shared key editor for Settings > Shortcuts.
