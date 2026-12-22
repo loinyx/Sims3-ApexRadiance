@@ -5,6 +5,7 @@
 #include "i18n.h"
 #include <windows.h>
 #include <algorithm>
+#include <mutex>
 #include <cstdio>
 #include <format>
 #include <initializer_list>
@@ -163,8 +164,72 @@ ImVec4 Col(unsigned rgb, float alpha) {
     return ImVec4(static_cast<float>((rgb >> 16) & 0xFF) / 255.0f, static_cast<float>((rgb >> 8) & 0xFF) / 255.0f, static_cast<float>(rgb & 0xFF) / 255.0f, alpha);
 }
 
+namespace {
+struct Token { const char* key; unsigned* value; unsigned standard; };
+#define APEX_TOKEN(key, name) {"theme_ui_" key, &name, name}
+const Token kTokens[] = { // (the built-in value is read before any launcher's)
+    APEX_TOKEN("content", kWindowBg), APEX_TOKEN("pane", kSidebarBg), APEX_TOKEN("card", kCardBg), APEX_TOKEN("raised", kPopupBg),
+    APEX_TOKEN("hover", kHoverBg), APEX_TOKEN("pill", kFieldBg), APEX_TOKEN("selected", kSelectedBg), APEX_TOKEN("card_border", kCardBorder),
+    APEX_TOKEN("input_border", kInputBorder), APEX_TOKEN("input_border_hover", kInputBorderHover), APEX_TOKEN("text", kText),
+    APEX_TOKEN("soft_text", kTextSoft), APEX_TOKEN("muted", kTextMuted), APEX_TOKEN("icon_muted", kTextFaint), APEX_TOKEN("accent", kAccent),
+    APEX_TOKEN("on_accent", kOnAccent), APEX_TOKEN("accent_text", kAccentText), APEX_TOKEN("accent_soft", kAccentSoft),
+    APEX_TOKEN("accent_line", kAccentLine), APEX_TOKEN("gradient_from", kGradientFrom), APEX_TOKEN("gradient_to", kGradientTo),
+    APEX_TOKEN("ink", kOnGradient), APEX_TOKEN("error", kError), APEX_TOKEN("warning", kWarning), APEX_TOKEN("success", kSuccess),
+};
+#undef APEX_TOKEN
+std::mutex g_offerLock;
+std::map<std::string, std::string> g_offer;
+bool g_offered = false;
+} // namespace
+
+void OfferColours(const std::map<std::string, std::string>& keys) {
+    std::lock_guard<std::mutex> lock(g_offerLock);
+    g_offer = keys;
+    g_offered = true;
+}
+
+bool TakeColours() {
+    std::map<std::string, std::string> keys;
+    {
+        std::lock_guard<std::mutex> lock(g_offerLock);
+        if (!g_offered) return false;
+        g_offered = false;
+        keys.swap(g_offer);
+    }
+    const auto read = [&](const std::string& key, unsigned& into) {
+        const auto it = keys.find(key);
+        if (it == keys.end() || it->second.size() != 7 || it->second[0] != '#' ||
+            it->second.find_first_not_of("0123456789abcdefABCDEF", 1) != std::string::npos) return false;
+        into = static_cast<unsigned>(std::stoul(it->second.substr(1), nullptr, 16));
+        return true;
+    };
+    // All or nothing: half of a light palette on the dark one would hide words
+    bool whole = true;
+    for (const Token& t : kTokens) { unsigned unused = 0; whole = read(t.key, unused) && whole; }
+    bool changed = false;
+    const auto set = [&](unsigned& value, unsigned to) { if (value != to) { value = to; changed = true; } };
+    for (const Token& t : kTokens) {
+        unsigned v = t.standard;
+        if (whole) read(t.key, v);
+        else { // (a launcher from before 5.0.0: its accents, on the built-in dark surfaces)
+            const std::string key = t.key + sizeof("theme_ui_") - 1;
+            if (key == "accent" || key == "gradient_from" || key == "gradient_to" || key == "ink") read("theme_" + key, v);
+            else if (key == "accent_text") read("theme_accent_light", v);
+            else if (key == "accent_soft") read("theme_segment_on", v);
+            else if (key == "accent_line") read("theme_accent_dark", v);
+        }
+        set(*t.value, v);
+    }
+    const auto mode = keys.find("theme_ui_mode");
+    const bool light = whole && mode != keys.end() && mode->second == "light";
+    if (light != g_light) { g_light = light; changed = true; }
+    return changed;
+}
+
 void ApplyStyle(ImGuiStyle& style) {
-    ImGui::StyleColorsDark(&style); // anything not set below keeps a sane dark value
+    style = ImGuiStyle(); // (applied again when the colours change)
+    if (g_light) ImGui::StyleColorsLight(&style);
+    else ImGui::StyleColorsDark(&style); // anything not set below keeps a sane dark value
 
     style.WindowPadding = ImVec2(10.0f, 10.0f);
     style.FramePadding = ImVec2(kControlPadding, (kControlCompact - kFontSize) * 0.5f);
@@ -177,14 +242,14 @@ void ApplyStyle(ImGuiStyle& style) {
     style.WindowBorderSize = 1.0f;
     style.ChildBorderSize = 1.0f;
     style.PopupBorderSize = 1.0f;
-    style.FrameBorderSize = 0.0f;
-    style.WindowRounding = 18.0f;
-    style.ChildRounding = 12.0f;
-    style.FrameRounding = 10.0f;
-    style.PopupRounding = 12.0f;
+    style.FrameBorderSize = 1.0f;
+    style.WindowRounding = kRadiusPanel;
+    style.ChildRounding = kRadiusCard;
+    style.FrameRounding = kRadiusControl;
+    style.PopupRounding = kRadiusCard;
     style.ScrollbarRounding = 8.0f;
-    style.GrabRounding = 10.0f;
-    style.TabRounding = 10.0f;
+    style.GrabRounding = kRadiusControl;
+    style.TabRounding = kRadiusControl;
     style.SeparatorTextBorderSize = 1.0f;
     style.WindowMenuButtonPosition = ImGuiDir_None;
 
@@ -194,67 +259,67 @@ void ApplyStyle(ImGuiStyle& style) {
     c[ImGuiCol_WindowBg] = Col(kWindowBg);
     c[ImGuiCol_ChildBg] = Col(0, 0.0f); // the sidebar and content areas show the window; cards push their own colour
     c[ImGuiCol_PopupBg] = Col(kPopupBg); // opaque: the menu behind never shows through
-    c[ImGuiCol_Border] = Col(kCardBorder);
+    c[ImGuiCol_Border] = Col(kInputBorder); // (a card pushes its own)
     c[ImGuiCol_BorderShadow] = Col(0, 0.0f);
-    c[ImGuiCol_FrameBg] = Col(0x1B1B1B);
-    c[ImGuiCol_FrameBgHovered] = Col(0x242424);
-    c[ImGuiCol_FrameBgActive] = Col(0x2C2C2C);
+    c[ImGuiCol_FrameBg] = Col(kFieldBg);
+    c[ImGuiCol_FrameBgHovered] = Col(kSelectedBg);
+    c[ImGuiCol_FrameBgActive] = Col(kSelectedBg);
     c[ImGuiCol_TitleBg] = Col(kWindowBg);
     c[ImGuiCol_TitleBgActive] = Col(kCardBg);
     c[ImGuiCol_TitleBgCollapsed] = Col(kWindowBg);
     c[ImGuiCol_MenuBarBg] = Col(kCardBg);
     c[ImGuiCol_ScrollbarBg] = Col(0, 0.0f);
-    c[ImGuiCol_ScrollbarGrab] = Col(kToggleOff);
-    c[ImGuiCol_ScrollbarGrabHovered] = Col(0x464646);
-    c[ImGuiCol_ScrollbarGrabActive] = Col(kAccentDark);
+    c[ImGuiCol_ScrollbarGrab] = Col(kInputBorder);
+    c[ImGuiCol_ScrollbarGrabHovered] = Col(kInputBorderHover);
+    c[ImGuiCol_ScrollbarGrabActive] = Col(kTextMuted);
     c[ImGuiCol_CheckMark] = Col(kAccent);
-    c[ImGuiCol_CheckboxSelectedBg] = Col(0x1B1B1B);
+    c[ImGuiCol_CheckboxSelectedBg] = Col(kFieldBg);
     c[ImGuiCol_SliderGrab] = Col(kAccent);
-    c[ImGuiCol_SliderGrabActive] = Col(kAccentLight);
-    c[ImGuiCol_Button] = Col(kCardBorder);
-    c[ImGuiCol_ButtonHovered] = Col(kAccentDark);
-    c[ImGuiCol_ButtonActive] = Col(kAccent);
+    c[ImGuiCol_SliderGrabActive] = Col(kAccentText);
+    c[ImGuiCol_Button] = Col(kFieldBg);
+    c[ImGuiCol_ButtonHovered] = Col(kSelectedBg);
+    c[ImGuiCol_ButtonActive] = Col(kAccentSoft);
     c[ImGuiCol_Header] = Col(kSelectedBg);
-    c[ImGuiCol_HeaderHovered] = Col(kAccentDark, 0.45f);
-    c[ImGuiCol_HeaderActive] = Col(kAccentDark, 0.70f);
+    c[ImGuiCol_HeaderHovered] = Col(kSelectedBg);
+    c[ImGuiCol_HeaderActive] = Col(kAccentSoft);
     c[ImGuiCol_Separator] = Col(kCardBorder);
-    c[ImGuiCol_SeparatorHovered] = Col(kAccentDark);
+    c[ImGuiCol_SeparatorHovered] = Col(kAccentSoft);
     c[ImGuiCol_SeparatorActive] = Col(kAccent);
-    c[ImGuiCol_ResizeGrip] = Col(kAccent, 0.20f);
+    c[ImGuiCol_ResizeGrip] = Col(0, 0.0f);
     c[ImGuiCol_ResizeGripHovered] = Col(kAccent, 0.60f);
     c[ImGuiCol_ResizeGripActive] = Col(kAccent, 0.90f);
-    c[ImGuiCol_InputTextCursor] = Col(kAccentLight);
-    c[ImGuiCol_TabHovered] = Col(kAccentDark, 0.80f);
+    c[ImGuiCol_InputTextCursor] = Col(kAccentText);
+    c[ImGuiCol_TabHovered] = Col(kAccentSoft, 0.80f);
     c[ImGuiCol_Tab] = Col(kSelectedBg);
-    c[ImGuiCol_TabSelected] = Col(kAccentDark);
+    c[ImGuiCol_TabSelected] = Col(kAccentSoft);
     c[ImGuiCol_TabSelectedOverline] = Col(kAccent);
     c[ImGuiCol_TabDimmed] = Col(kSelectedBg);
-    c[ImGuiCol_TabDimmedSelected] = Col(kAccentDark, 0.70f);
+    c[ImGuiCol_TabDimmedSelected] = Col(kAccentSoft, 0.70f);
     c[ImGuiCol_TabDimmedSelectedOverline] = Col(kAccent, 0.50f);
     c[ImGuiCol_PlotLines] = Col(kAccent);
-    c[ImGuiCol_PlotLinesHovered] = Col(kAccentLight);
+    c[ImGuiCol_PlotLinesHovered] = Col(kAccentText);
     c[ImGuiCol_PlotHistogram] = Col(kAccent);
-    c[ImGuiCol_PlotHistogramHovered] = Col(kAccentLight);
+    c[ImGuiCol_PlotHistogramHovered] = Col(kAccentText);
     c[ImGuiCol_TableHeaderBg] = Col(kSelectedBg);
     c[ImGuiCol_TableBorderStrong] = Col(kCardBorder);
     c[ImGuiCol_TableBorderLight] = Col(kSelectedBg);
     c[ImGuiCol_TableRowBg] = Col(0, 0.0f);
-    c[ImGuiCol_TableRowBgAlt] = Col(0xFFFFFF, 0.03f);
-    c[ImGuiCol_TextLink] = Col(kAccent);
+    c[ImGuiCol_TableRowBgAlt] = Col(kText, 0.03f);
+    c[ImGuiCol_TextLink] = Col(kAccentText);
     c[ImGuiCol_TextSelectedBg] = Col(kAccent, 0.35f);
     c[ImGuiCol_TreeLines] = Col(kCardBorder);
     c[ImGuiCol_DragDropTarget] = Col(kAccent);
-    c[ImGuiCol_NavCursor] = Col(kAccentLight); // the keyboard focus ring (2 px, rounded like the frame) on every nav-focusable widget
-    c[ImGuiCol_NavWindowingHighlight] = Col(kAccentLight, 0.70f);
+    c[ImGuiCol_NavCursor] = Col(kAccentText); // the keyboard focus ring (2 px, rounded like the frame) on every nav-focusable widget
+    c[ImGuiCol_NavWindowingHighlight] = Col(kAccentText, 0.70f);
     c[ImGuiCol_NavWindowingDimBg] = Col(0, 0.35f);
-    c[ImGuiCol_ModalWindowDimBg] = Col(0, 0.45f);
+    c[ImGuiCol_ModalWindowDimBg] = Col(0, g_light ? 0.28f : 0.55f);
 }
 
 void LoadFonts(ImGuiIO& io) {
     ImFontAtlas* atlas = io.Fonts;
     const std::wstring folder = FontsFolder();
     std::string regular = FindFont(folder, {L"segoeui.ttf"});
-    std::string bold = FindFont(folder, {L"segoeuib.ttf"});
+    std::string bold = FindFont(folder, {L"seguisb.ttf", L"segoeuib.ttf"});
     // Wine and Proton have no Segoe UI: the Linux system's own sans (Z: is the root of the Linux file system there), else
     // the Tahoma Wine ships, before ImGui's pixel font, which blurs at the menu's size
     if (regular.empty()) {

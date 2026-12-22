@@ -917,6 +917,18 @@ inline constexpr Element kClock[] = {
     {Kind::Circle, nullptr, {12.0f, 12.0f, 10.0f}, false},
     {Kind::Path, "M12 6v6l4 2", {}, false},
 };
+// globe.svg
+inline constexpr Element kGlobe[] = {
+    {Kind::Circle, nullptr, {12.0f, 12.0f, 10.0f}, false},
+    {Kind::Path, "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", {}, false},
+    {Kind::Path, "M2 12h20", {}, false},
+};
+// circle-question-mark.svg
+inline constexpr Element kCircleHelp[] = {
+    {Kind::Circle, nullptr, {12.0f, 12.0f, 10.0f}, false},
+    {Kind::Path, "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3", {}, false},
+    {Kind::Path, "M12 17h.01", {}, false},
+};
 // copy.svg
 inline constexpr Element kCopy[] = {
     {Kind::Rect, nullptr, {8.0f, 8.0f, 14.0f, 14.0f, 2.0f}, false},
@@ -1097,6 +1109,8 @@ inline constexpr IconData kIcons[] = {
     {"cloud-fog", kCloudFog, static_cast<int>(sizeof(kCloudFog) / sizeof(kCloudFog[0]))},
     {"sunrise", kSunrise, static_cast<int>(sizeof(kSunrise) / sizeof(kSunrise[0]))},
     {"hourglass", kHourglass, static_cast<int>(sizeof(kHourglass) / sizeof(kHourglass[0]))},
+    {"globe", kGlobe, static_cast<int>(sizeof(kGlobe) / sizeof(kGlobe[0]))},
+    {"circle-question-mark", kCircleHelp, static_cast<int>(sizeof(kCircleHelp) / sizeof(kCircleHelp[0]))},
 };
 
 } // namespace ApexUi::LucideData

@@ -1124,6 +1124,7 @@ public sealed partial class MainWindow : Window
         var light = Root.ActualTheme == ElementTheme.Light;
         _light = light;
         Design.DesignSystem.Restate();
+        MenuTheme();
         ApplyBackdrop();
         ThemeChrome();
         NavIcons();

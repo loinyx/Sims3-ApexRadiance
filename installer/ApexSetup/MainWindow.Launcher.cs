@@ -285,10 +285,10 @@ public sealed partial class MainWindow
         await StartGameAsync(g, save);
     }
 
-    // the launcher's colour theme into Apex's own menu, which reads it when the game starts
+    // the launcher's colour theme, light or dark, into Apex's own menu: it reads it when the game starts and while it runs
     void MenuTheme(Game? g = null)
     {
-        if ((g ?? _game) is { } game && !DryRun) Engine.SetMenuTheme(Scan.DocumentsFor(game), Design.Theme.Of(_settings.Theme).MenuColours());
+        if ((g ?? _game) is { } game && !DryRun) Engine.SetMenuTheme(Scan.DocumentsFor(game), Design.Theme.Of(_settings.Theme).MenuColours(_light));
     }
 
     async Task StartGameAsync(Game g, string? save)
@@ -947,7 +947,7 @@ public sealed partial class MainWindow
             }
             HandCursor.On(b);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, T(t.Name) + (on ? ", " + T("in use") : ""));
-            b.Click += (_, _) => { _settings.Theme = t.Id; _settings.Save(); Design.DesignSystem.Apply(t.Id); MenuTheme(); _settingsFocus = "theme"; ThemeChanged(); };
+            b.Click += (_, _) => { _settings.Theme = t.Id; _settings.Save(); Design.DesignSystem.Apply(t.Id); _settingsFocus = "theme"; ThemeChanged(); };
             if (on) _themeInUse = b;
             grid.Children.Add(b);
         }

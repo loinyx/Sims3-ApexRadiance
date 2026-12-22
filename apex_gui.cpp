@@ -111,6 +111,7 @@ int g_skyPage = SkyAt(SkyPage::Hub);
 int g_colorTab = Picture::TabOverview;
 int g_shadersTab = Looks::kTabLook; // the Shaders page's tab (Looks::Tab)
 int g_settingsTab = SettingsMenu;
+bool g_placesShown = false; // the places column lists the page's parts: no tabs or back button on the page
 enum CaptureTab : int { CaptureShots, CaptureVideo };
 int g_captureTab = CaptureShots;
 bool g_takeShot = false; // Image > Capture: "Take one" was clicked (taken by RunShortcuts at the next frame)
@@ -628,7 +629,7 @@ void SetDisplay(bool on) {
     }
 }
 
-// ---- the Overview's page tiles: one per sidebar page, its switch turns the whole page on or off ----
+// ---- the Overview's page tiles: one per page, its switch turns the whole page on or off ----
 struct OverviewTile {
     const char* id;
     IconId icon;
@@ -711,23 +712,25 @@ std::string SkyStyleDetail() { return SkyOn() ? SkyLight::StyleSummary() : std::
 constexpr const char* kSkySubtitle = "Replaces lighting mods: change sun, sky, water and nights live, with no restart";
 
 const OverviewTile* OverviewTiles(int& count) {
-    // In the sidebar's order, each with its page's own subtitle. Display has no switch (set = nullptr): its row shows the
-    // window mode. Water & Snow has no row (Night Lights' row covers it; Water Reflections keeps its own switch).
+    // Each with its page's own subtitle. Display, Water & Snow and Capture have no switch (set = nullptr): Display shows its
+    // window mode, and Lighting's switch covers the ponds' glow (Water Reflections keeps its own).
     static const OverviewTile kTiles[] = {
-        {"Lighting", IconId::MoonStar, "Lighting", "Warm lamp light around your lots at night", PageLighting, &g_lightingTab, LightingLamps, LightsOn, LightsSet, LightsSwitchable, LightsDetail, true},
+        {"Lighting", IconId::MoonStar, "Lighting", "Warm lamp light around your lots at night", PageLighting, nullptr, 0, LightsOn, LightsSet, LightsSwitchable, LightsDetail, true},
         {"SkyLight", IconId::CloudSun, "Atmosphere", kSkySubtitle, PageSkyLight, &g_skyPage, SkyAt(SkyPage::Hub), SkyOn, SkySet, SkySwitchable, SkyStyleDetail, true},
         {"Shadows", IconId::SunDim, "Shadows", "How far and how soft the sun's shadows are", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Shadows), ShadowsOn, ShadowsSet, ShadowsSwitchable, ShadowsDetail, true},
         {"Color", IconId::Palette, "Color", "How the game's picture looks", PageColor, nullptr, 0, ColorOn, ColorSet, AlwaysSwitchable, ColorDetail, true},
-        {"Shaders", IconId::SwatchBook, "Shaders", "ReShade looks and shaders on the game's picture", PageShaders, &g_shadersTab, Looks::kTabLook, ShadersOn, ShadersSet, ShadersSwitchable, ShadersLookDetail, true},
+        {"Shaders", IconId::SwatchBook, "Shaders", "ReShade looks and shaders on the game's picture", PageShaders, nullptr, 0, ShadersOn, ShadersSet, ShadersSwitchable, ShadersLookDetail, true},
         {"Occlusion", IconId::Contrast, "Ambient Occlusion", "Soft shade where things meet", PageAmbientOcclusion, nullptr, 0, OcclusionOn, OcclusionSet, OcclusionSwitchable, OcclusionDetail, true},
         {"Blur", IconId::Aperture, "Depth Blur", "Softly blurs the distant background", PageDepthBlur, nullptr, 0, BlurOn, BlurSet, BlurSwitchable, BlurDetail, true},
         {"Edges", IconId::Spline, "Edge Smoothing", "Clean edges on the world; menus stay sharp", PageEdgeSmoothing, nullptr, 0, EdgesOn, EdgesSet, EdgesSwitchable, EdgesDetail, true},
         {"Banding", IconId::Blend, "Banding Fix", "Smooth light and gradients, with no color steps", PageBanding, nullptr, 0, BandingOn, BandingSet, BandingSwitchable, BandingDetail, true},
         {"Display", IconId::Monitor, "Display", "Window mode, resolution and frame-rate limit", PageDisplay, nullptr, 0, DisplayOn, nullptr, AlwaysSwitchable, DisplayDetail, false},
         {"Performance", IconId::Gauge, "Performance", "Fewer stutters while you play", PagePerformance, nullptr, 0, PerfOn, PerfSet, PerfSwitchable, PerfDetail, true},
+        {"Water", IconId::WavesHorizontal, "Water & Snow", "Pond lighting, water reflections and sidewalk snow", PageWaterSnow, nullptr, 0, ShoreOn, nullptr, WaterSwitchable, WaterDetail, false},
+        {"Capture", IconId::Camera, "Capture", "Screenshots and videos with your effects", PageCapture, nullptr, 0, ColorOn, nullptr, AlwaysSwitchable, [] { return std::string(); }, false},
         {"LotStreaming", IconId::Layers, "Lot Streaming", "How far lots show in full detail", PageLotStreaming, nullptr, 0, LotOn, LotSet, LotSwitchable, LotDetail, false},
     };
-    count = IM_COUNTOF(kTiles);
+    count = static_cast<int>(IM_COUNTOF(kTiles));
     return kTiles;
 }
 
@@ -820,41 +823,48 @@ void SetApexOff(bool off) {
     }
 }
 
-// One page in the Effects card: ApexUi::OverviewRow, as Color's own overview (icon, the page's name as a link to it, what it
-// shows now or what it does, its switch; Display: its state, no switch)
-void OverviewEffectRow(const OverviewTile& t) {
-    bool on = t.isOn();
-    std::string detail = on ? t.detail() : std::string();
-    if (detail.empty()) detail = I18n::Tr(t.phrase); // nothing measured or the page is off: what the page does
-    bool clicked = false;
-    if (!t.set) {
-        ApexUi::OverviewRow(t.id, t.icon, t.name, t.phrase, nullptr, nullptr, true, t.detail().c_str(), &clicked);
-    } else {
-        // Compare holds the effects off: nothing to remember then
-        const bool enabled = t.switchable() && !ApexTurnedOff() && !Comparing();
-        if (ApexUi::OverviewRow(t.id, t.icon, t.name, detail.c_str(), nullptr, &on, enabled, nullptr, &clicked)) t.set(on);
-    }
-    if (clicked) Go(t.page, t.tab, t.tabIndex);
-}
-
-// The Effects card: Effects and "n of m on" with All effects' switch in the header, then the pages in rows, in sidebar order
-void OverviewEffectsCard() {
+// The pages by what they are about, in the rail's order, each a tile: a click opens the page, its switch turns it on or off
+// (Water & Snow, Display and Capture: the state alone, no switch). All effects' switch is on the title's line
+void HomeTiles() {
+    struct Group { const char* title; std::initializer_list<const char*> ids; };
+    static const Group kGroups[] = {
+        {"World", {"Lighting", "SkyLight", "Shadows", "Water"}},
+        {"Image", {"Color", "Shaders", "Occlusion", "Blur", "Edges", "Banding"}},
+        {"Game", {"Performance", "LotStreaming", "Display", "Capture"}},
+    };
+    const float u = ApexUi::Unit(), gap = ApexUi::kSpace2 * u;
     int n = 0;
     const OverviewTile* tiles = OverviewTiles(n);
-    int on = 0, switches = 0; // (the rows with a switch)
+    int on = 0, switches = 0; // (the tiles with a switch)
     for (int i = 0; i < n; i++)
         if (tiles[i].set) { ++switches; on += tiles[i].isOn() ? 1 : 0; }
-    const std::string count = I18n::Trf("{} of {} on", on, switches);
     ImGui::PushID("Effects");
-    if (ApexUi::BeginCard("##Card")) {
-        bool all = AnyOverviewEffectEnabled();
-        if (ApexUi::CardHeader(IconId::Power, "Effects", count.c_str(), "Turns every page below on or off; each page remembers its own options", &all,
-                               !Loading() && !ApexTurnedOff() && !Comparing()))
-            SetAllOverviewEffects(all);
-        ApexUi::CardDivider();
-        for (int i = 0; i < n; i++) OverviewEffectRow(tiles[i]); // (OverviewRow scopes its own ID)
+    const bool locked = Loading() || ApexTurnedOff() || Comparing(); // (Compare holds the effects off: nothing to remember then)
+    bool all = AnyOverviewEffectEnabled();
+    if (ApexUi::GroupSwitch("Effects", I18n::Trf("{} of {} on", on, switches).c_str(), "Turns every page below on or off; each page remembers its own options", &all, !locked))
+        SetAllOverviewEffects(all);
+    const float full = ImGui::GetContentRegionAvail().x;
+    const int columns = full >= 400.0f * u ? 2 : 1; // (groups of 4, 6 and 4: two columns leave no gap)
+    const float w = std::floor((full - gap * (columns - 1)) / columns);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
+    for (const Group& group : kGroups) {
+        ApexUi::Gap(ApexUi::kSpace1);
+        ApexUi::GroupLabel(group.title);
+        int k = 0;
+        for (const char* id : group.ids)
+            for (int i = 0; i < n; i++) {
+                const OverviewTile& t = tiles[i];
+                if (std::strcmp(t.id, id) != 0) continue;
+                if (k++ % columns) ImGui::SameLine(0.0f, gap);
+                bool value = t.isOn(), opened = false;
+                std::string detail = value || !t.set ? t.detail() : std::string();
+                const bool waits = value && t.set && detail == I18n::Tr("Waiting for game settings");
+                if (detail.empty()) detail = I18n::Tr(t.phrase); // nothing measured or the page is off: what the page does
+                if (ApexUi::FeatureTile(t.id, t.icon, t.name, detail.c_str(), t.set ? &value : nullptr, t.switchable() && !locked, waits, w, &opened)) t.set(value);
+                if (opened) Go(t.page, t.tab, t.tabIndex);
+            }
     }
-    ApexUi::EndCard();
+    ImGui::PopStyleVar();
     ImGui::PopID();
 }
 
@@ -864,7 +874,7 @@ void OverviewStatusCard() {
     ImGui::PushID("Status");
     if (ApexUi::BeginCard("##Card")) {
         const float u = ApexUi::Unit();
-        const bool two = ImGui::GetContentRegionAvail().x >= 560.0f * u;
+        const bool two = ImGui::GetContentRegionAvail().x >= 460.0f * u;
         const float gap = 28.0f * u;
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(gap * 0.5f, 0.0f));
         ImGui::PushStyleColor(ImGuiCol_TableBorderLight, Col(VioletTheme::kCardBorder));
@@ -921,7 +931,7 @@ void OldStandaloneItem();                               // below
 void OverviewPage() {
     const char* subtitle = ApexTurnedOff() ? "Apex is off; your settings are kept" : "How the game is running and what is in use";
     const float titleTop = ImGui::GetCursorPosY();
-    ApexUi::PageTitle("Overview", subtitle);
+    ApexUi::PageTitle("Home", subtitle);
     const float titleBottom = ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y;
     ImGui::PushID("Overview");
     OverviewActions(titleTop, titleBottom);
@@ -930,7 +940,7 @@ void OverviewPage() {
     OldStandaloneItem();
     RecommendS3SSCard();
     OverviewStatusCard();
-    OverviewEffectsCard();
+    HomeTiles();
     ImGui::PopID();
 }
 
@@ -1018,7 +1028,7 @@ void LightingPage() {
     if (!ntr) ApexUi::PageTitle("Lighting", "Warm lamp light around your lots at night");
     if (ntr) StateNotes(ntr);
     static const char* const kTabs[] = {"Overview", "Outside", "Inside & floors", "Game fixes"};
-    ApexUi::TabBar("##LightingTabs", &g_lightingTab, kTabs, IM_COUNTOF(kTabs));
+    if (!g_placesShown) ApexUi::TabBar("##LightingTabs", &g_lightingTab, kTabs, IM_COUNTOF(kTabs));
     ImGui::BeginDisabled(ntr && !ntr->IsEnabled());
     switch (g_lightingTab) {
     case LightingOutside: OutsideTabContent(); break;
@@ -1266,38 +1276,38 @@ void SkyHubContent() {
     ImGui::EndDisabled();
     SkyLight::DrawStyleDialogs();
     if (ApexUi::FilterActive()) return;
+    // Its pages. Beside the places column, which lists them all, only the ones changed from the style, with what changed
+    const auto part = [&](const SkyPart& at, const std::string& changed, const char* line, const char* tip) {
+        if (g_placesShown && changed.empty()) return;
+        const char* name = at.page == SkyPage::Hours && !SkyLight::SeasonsInstalled() ? "Hour studio" : at.name;
+        const bool own = at.page == SkyPage::Shadows; // (its own feature: never greyed with Atmosphere off)
+        if (off && !own) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * ImGui::GetStyle().DisabledAlpha);
+        if (ApexUi::NavRow(name, at.icon, name, line, changed.c_str(), true, nullptr, tip, at.page != SkyPage::Hours)) {
+            if (at.page == SkyPage::Hours) SkyLight::OpenStudio(SkyLight::Page::Hub, 7);
+            else g_skyPage = SkyAt(at.page);
+        }
+        if (off && !own) ImGui::PopStyleVar();
+    };
+    std::vector<std::pair<const SkyPart*, std::string>> parts;
+    bool any = !g_placesShown;
+    for (const SkyPart& at : kSkyParts) {
+        if (at.page != SkyPage::Hours && at.page != SkyPage::Shadows && at.parent != SkyPage::Hub) continue;
+        if (at.page == SkyPage::Weather && !SkyLight::SeasonsInstalled()) continue; // (the game's one weather has nothing to set)
+        parts.push_back({&at, at.page == SkyPage::Shadows ? ShadowsChanges() : at.page == SkyPage::Hours ? (SkyLight::StudioChangedParts() > 0 ? "*" : "") : SkyLight::PageChanges(at.page)});
+        any = any || !parts.back().second.empty();
+    }
+    if (!any) return;
+    ApexUi::GalleryHeading(g_placesShown ? "What you changed" : "Adjust it");
     ImGui::PushID("SkyParts");
     if (ApexUi::BeginCard("##Card")) {
-        if (off) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * ImGui::GetStyle().DisabledAlpha);
-        for (const SkyPart& part : kSkyParts) {
-            if (part.parent != SkyPage::Hub || part.page == SkyPage::Shadows || part.page == SkyPage::Hours) continue;
-            if (part.page == SkyPage::Weather && !SkyLight::SeasonsInstalled()) continue; // (the game's one weather has nothing to set)
-            const std::string changed = SkyLight::PageChanges(part.page);
-            const std::string weather = part.page == SkyPage::Weather ? SkyLight::WeatherSummary() : std::string();
-            if (ApexUi::NavRow(part.name, part.icon, part.name, part.line ? part.line : weather.c_str(), changed.c_str())) g_skyPage = SkyAt(part.page);
-            if (part.page != SkyPage::Overall) continue;
-            // Shadows second: its own feature, so never greyed with Atmosphere off
-            if (off) ImGui::PopStyleVar();
-            const SkyPart& shadows = *FindSkyPart(SkyAt(SkyPage::Shadows));
-            const std::string shadowsChanged = ShadowsChanges();
-            if (ApexUi::NavRow(shadows.name, shadows.icon, shadows.name, shadows.line, shadowsChanged.c_str(), true, nullptr, "Changed from its default"))
-                g_skyPage = SkyAt(SkyPage::Shadows);
-            if (off) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * ImGui::GetStyle().DisabledAlpha);
+        for (const auto& [at, changed] : parts) {
+            const int n = at->page == SkyPage::Hours ? SkyLight::StudioChangedParts() : 0;
+            const std::string line = at->page == SkyPage::Weather && !at->line ? SkyLight::WeatherSummary()
+                                     : n == 1                                  ? std::string(I18n::Tr("1 part changes at certain hours"))
+                                     : n > 1                                   ? I18n::Trf("{} parts change at certain hours", n)
+                                                                               : std::string(at->line ? at->line : "");
+            part(*at, changed, line.c_str(), at->page == SkyPage::Shadows ? "Changed from its default" : "Changed from the style");
         }
-        if (off) ImGui::PopStyleVar();
-    }
-    ApexUi::EndCard();
-    if (ApexUi::BeginCard("##Studio")) {
-        // the studio: how many parts change at certain hours (its dot), else what it is for; greyed while the page is off,
-        // and it still opens (the studio says so, with its Turn on)
-        if (off) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * ImGui::GetStyle().DisabledAlpha);
-        const SkyPart& hours = *FindSkyPart(SkyAt(SkyPage::Hours));
-        const int n = SkyLight::StudioChangedParts();
-        const std::string studioLine = n == 1 ? std::string(I18n::Tr("1 part changes at certain hours")) : I18n::Trf("{} parts change at certain hours", n);
-        const char* hoursName = SkyLight::SeasonsInstalled() ? hours.name : "Hour studio";
-        if (ApexUi::NavRow(hoursName, hours.icon, hoursName, n > 0 ? studioLine.c_str() : hours.line, n > 0 ? "*" : nullptr, true, nullptr, "Changed from the style", false))
-            SkyLight::OpenStudio(SkyLight::Page::Hub, 7);
-        if (off) ImGui::PopStyleVar();
         if (const std::string colorChanged = ColorChanges(); !colorChanged.empty() &&
             ApexUi::NavRow("Color", IconId::Palette, "Color", "How the game's picture looks", colorChanged.c_str(), true, nullptr, "Changed from its default"))
             Go(PageColor);
@@ -1392,7 +1402,7 @@ void SkyLightPage() {
     extra.value = &menu;
     extra.tooltip = "More options";
     if (focusBack) ImGui::SetKeyboardFocusHere(); // (the back button is the header's first item)
-    const int level = ApexUi::BreadcrumbHeader(parents, count, title.c_str(), I18n::Tr(part.sentence), p ? &extra : nullptr);
+    const int level = ApexUi::BreadcrumbHeader(parents, g_placesShown ? 0 : count, title.c_str(), I18n::Tr(part.sentence), p ? &extra : nullptr);
     if (p) SkyLight::HoldGameSky(extra.held);
     if (extra.clicked) {
         if (part.page == SkyPage::Hours) SkyLight::OpenHoursMenu();
@@ -1636,7 +1646,7 @@ void ColorPage() {
     static const char* const kTabs[] = {"Overview","Basic", "Tones", "Color", "Detail", "Filters", "LUTs"};
     if (g_colorTab < 0 || g_colorTab >= Picture::TabCount) g_colorTab = Picture::TabOverview;
     int selected=g_colorTab==Picture::TabOverview ? 0 : g_colorTab==Picture::TabLuts ? 6 : g_colorTab+1;
-    ApexUi::TabBar("##ColorTabs", &selected, kTabs, IM_COUNTOF(kTabs));
+    if (!g_placesShown) ApexUi::TabBar("##ColorTabs", &selected, kTabs, IM_COUNTOF(kTabs));
     g_colorTab=selected==0 ? Picture::TabOverview : selected==6 ? Picture::TabLuts : selected-1;
     if(g_colorTab==Picture::TabOverview) {ColorOverview();return;}
     if(g_colorTab==Picture::TabLuts) {Picture::Get().RenderFiltersUI(true);return;}
@@ -1746,7 +1756,7 @@ void ShadersPage() {
         if (extra.held) Looks::HoldBypass();
     } else ApexUi::PageTitle("Shaders", "ReShade looks and shaders on the game's picture");
     static const char* const kTabs[] = {"Look", "Installed shaders"};
-    ApexUi::TabBar("##ShadersTabs", &g_shadersTab, kTabs, IM_COUNTOF(kTabs));
+    if (!g_placesShown) ApexUi::TabBar("##ShadersTabs", &g_shadersTab, kTabs, IM_COUNTOF(kTabs));
     if (g_shadersTab == Looks::kTabInstalled) ShadersLibraryContent();
     else ShadersLookContent();
 }
@@ -1784,7 +1794,7 @@ void ShadowsContent() {
     for (int i = 0; i < 2; i++) {
         if (ApexUi::BeginCard(kCards[i].id)) {
             const std::string line = status(i + 1);
-            ApexUi::CardStatusHeader(kCards[i].icon, kCards[i].title, line.c_str(), VioletTheme::kAccentLight, false,
+            ApexUi::CardStatusHeader(kCards[i].icon, kCards[i].title, line.c_str(), VioletTheme::kAccentText, false,
                                      nullptr, nullptr, IconId::None, ApexUi::ButtonKind::Secondary, false);
             if (!ApexUi::FilterActive()) ApexUi::CardDivider();
             SunShadows::DrawGroup(i + 1);
@@ -2062,8 +2072,6 @@ void CaptureVideoContent() {
 
 void CapturePage() {
     ApexUi::PageTitle("Capture", "Screenshots and videos with your effects");
-    static const char* const kTabs[] = {"Screenshots", "Video"};
-    ApexUi::TabBar("##CaptureTabs", &g_captureTab, kTabs, IM_COUNTOF(kTabs));
     if (g_captureTab == CaptureVideo) CaptureVideoContent();
     else CaptureShotsContent();
 }
@@ -2941,6 +2949,11 @@ void MenuTab() {
             ApexConfig::UiSettings ui = ApexConfig::GetUi();
             if (ApexUi::SwitchRow("Startup menu hint", &ui.startNote, "Shows the menu shortcut when the game starts", true))
                 ApexConfig::SetUi(ui); // [ui] start_note
+            bool labels = !ui.sidebarCollapsed;
+            if (ApexUi::SwitchRow("Show the sidebar labels", &labels, "Off: icons alone, with more room for the pages", true)) {
+                ui.sidebarCollapsed = !labels;
+                ApexConfig::SetUi(ui); // [ui] sidebar_collapsed
+            }
         }
     }
     ApexUi::EndCard();
@@ -3110,7 +3123,7 @@ void ProfilePartChecks(const char* id, unsigned* parts, unsigned available) {
                 *parts = on ? (*parts & ~bit) : (*parts | bit);
             const bool checked = (*parts & bit) != 0;
             auto* draw = ImGui::GetWindowDrawList();
-            if (ImGui::IsItemHovered()) draw->AddRectFilled(p, ImVec2(p.x + width, p.y + height), ImGui::GetColorU32(Col(0xFFFFFF, 0.05f)), 10.0f * u); // (as the controls)
+            if (ImGui::IsItemHovered()) draw->AddRectFilled(p, ImVec2(p.x + width, p.y + height), ImGui::GetColorU32(Col(VioletTheme::kText, 0.05f)), 10.0f * u); // (as the controls)
             const float iconSize = ApexUi::kIconMedium * u;
             ApexUi::DrawIcon(draw, icons[index], ImVec2(p.x, p.y + (height - iconSize) * 0.5f), iconSize,
                              ImGui::GetColorU32(Col(VioletTheme::kAccent)));
@@ -3984,14 +3997,12 @@ void AboutTab() {
 }
 
 void SettingsPage() {
-    ApexUi::PageTitle("Settings", "Menu, shortcuts, compatibility and credits");
-    static const char* const kTabs[] = {"Menu", "Shortcuts", "Compatibility", "About"};
-    static const int kTabIds[] = {SettingsMenu, SettingsShortcuts, SettingsCompatibility, SettingsAbout};
-    int visibleTab = 0;
-    for (int i = 0; i < IM_COUNTOF(kTabIds); i++)
-        if (kTabIds[i] == g_settingsTab) visibleTab = i;
-    ApexUi::TabBar("##SettingsTabs", &visibleTab, kTabs, IM_COUNTOF(kTabs));
-    g_settingsTab = kTabIds[visibleTab];
+    static const char* const kNames[] = {"Menu", "Shortcuts", "Compatibility", "About"}; // (the section bar's words)
+    static const int kValues[] = {SettingsMenu, SettingsShortcuts, SettingsCompatibility, SettingsAbout};
+    const char* name = "Settings";
+    for (int i = 0; i < IM_COUNTOF(kNames); i++)
+        if (kValues[i] == g_settingsTab) name = kNames[i];
+    ApexUi::PageTitle(name, nullptr);
     switch (g_settingsTab) {
     case SettingsShortcuts: ShortcutsTab(); break;
     case SettingsProfiles: ProfilesTab(); break;
@@ -4093,12 +4104,12 @@ void SearchResults() {
 }
 
 // ---- What's new ----
-// A sidebar page right under Overview (the footer's version opens it too): "What's new in 5.0" with a version picker, the
+// The first section of Help (the version under the rail opens it too): "What's new in 5.0" with a version picker, the
 // featured card, the highlights, each a row that opens the setting it is about (Go, then ApexUi::FocusRow scrolls to the
 // row and pulses it), then all of the series' lines folded; older series open from the picker as pages of their own
 // (docs/ui.md, What's new). While a version's What's new is unread
-// ([ui] changelog_seen) the sidebar item and the footer's version show a dot.
-// The rows the newest highlights point at get a "New" chip, and their sidebar page a dot, until their page and tab are opened
+// ([ui] changelog_seen) Help shows a dot.
+// The rows the newest highlights point at get a "New" chip, and their place in the rail and the section bar a dot, until their page and tab are opened
 // ([ui] new_rows_seen: the version, then the tour stop names of the targets already seen, "5.0.0 shadows lighting-lamps").
 
 bool WhatsNewUnread() { return ApexConfig::GetUi().changelogSeen != ApexChangelog::Get(0).version; }
@@ -4416,7 +4427,6 @@ float TitleLineHeight() {
 }
 void ReleasesLink() {
     const char* label = "Every version on GitHub";
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::fmax(0.0f, (ImGui::GetContentRegionAvail().x - ApexUi::ButtonWidth(label, true)) * 0.5f));
     if (ApexUi::IconTextButton(label, IconId::ExternalLink, "Opens the Apex Radiance releases page on GitHub in your browser")) OpenPage(kApexReleasesUrl);
 }
 
@@ -4425,7 +4435,7 @@ void FeaturedCard() {
     if (ApexUi::BeginCard("##Featured")) {
         const float u = ApexUi::Unit();
         const ApexUi::ControlSizeScope sizeScope(ApexUi::ControlSize::Compact);
-        const float lineH = ImGui::GetFrameHeight(), w = ImGui::GetContentRegionAvail().x, col = ApexUi::kRowIconBox * u + ApexUi::kSpace3 * u;
+        const float frameH = ImGui::GetFrameHeight(), lineH = ImGui::GetTextLineHeight(), w = ImGui::GetContentRegionAvail().x, col = ApexUi::kRowIconBox * u + ApexUi::kSpace3 * u;
         const ImVec2 p = ImGui::GetCursorScreenPos();
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float is = ApexUi::kRowIconBox * u;
@@ -4439,7 +4449,7 @@ void FeaturedCard() {
         const ImVec2 chip = ApexUi::BadgeChip(dl, chipAt, "Beta");
         if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(chipAt, ImVec2(chipAt.x + chip.x, chipAt.y + chip.y)))
             ImGui::SetTooltip("%s", I18n::Tr("Still being finished: your feedback helps"));
-        ImGui::SetCursorScreenPos(ImVec2(p.x + w - ApexUi::ButtonWidth("Open", false), p.y));
+        ImGui::SetCursorScreenPos(ImVec2(p.x + w - ApexUi::ButtonWidth("Open", false), p.y + (lineH + 2.0f * u + VioletTheme::BaseFontSize() * ApexUi::kSmallScale * 1.3f - frameH) * 0.5f));
         if (ApexUi::TextButton("Open", "Open Atmosphere", ApexUi::ButtonKind::Accent)) Go(PageSkyLight, &g_skyPage, SkyAt(SkyPage::Hub));
         ImGui::SetCursorScreenPos(ImVec2(p.x + col, p.y + lineH + 2.0f * u));
         ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
@@ -4598,31 +4608,104 @@ void WhatsNewPage() {
 
 // ---- window parts ----
 
-// The window chrome: one control height for everything in the header, every part centred on its band, hairlines from
-// edge to edge of the window. Sizes in units (ApexUi::Unit()).
-constexpr float kHeaderH = 52.0f;     // header band
-constexpr float kFooterH = 38.0f;     // footer band
-constexpr float kChromeCtrl = 30.0f;  // header controls: logo, search, pills, close
-constexpr float kFooterCtrl = 26.0f;  // footer controls: collapse, version
-constexpr float kChromePadX = 14.0f;  // left and right padding of the header and the footer
-
-// A full-width 1 px horizontal hairline of the window (outside the content clip rect, so it touches both borders)
-void ChromeHLine(float y) {
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
-    dl->PushClipRect(wp, ImVec2(wp.x + ws.x, wp.y + ws.y), false);
-    dl->AddRectFilled(ImVec2(wp.x, std::floor(y)), ImVec2(wp.x + ws.x, std::floor(y) + 1.0f), ImGui::GetColorU32(Col(VioletTheme::kCardBorder)));
-    dl->PopClipRect();
+// ---- places: the workspaces of the rail and the sections of each ----
+// Every page (and the tabs of Capture and Settings) is one section of one workspace. A link sets g_page and its tab as
+// before (Go); the rail and the section bar only read them.
+struct SectionPart { // a tab of the page, listed under it in the places column
+    int value;
+    const char* label;
+};
+struct Section {
+    int page;
+    int* tab; // nullptr: the page alone
+    int value;
+    IconId icon;
+    const char* label;
+    const char* badge = nullptr;
+    int* partTab = nullptr; // the page's own tabs, or Atmosphere's pages
+    std::vector<SectionPart> parts = {};
+};
+struct Workspace {
+    const char* id;
+    IconId icon;
+    const char* label;
+    std::vector<Section> sections;
+    bool bottom = false; // at the rail's end
+};
+const std::vector<Workspace>& Workspaces() {
+    static const std::vector<Workspace> all = [] {
+        std::vector<Workspace> w = {
+            {"Home", IconId::House, "Home", {{PageOverview, nullptr, 0, IconId::House, "Home"}}},
+            {"World", IconId::Globe, "World",
+             {{PageLighting, nullptr, 0, IconId::MoonStar, "Lighting", nullptr, &g_lightingTab,
+               {{LightingLamps, "Overview"}, {LightingOutside, "Outside"}, {LightingInside, "Inside & floors"}, {LightingFixes, "Game fixes"}}},
+              {PageSkyLight, nullptr, 0, IconId::CloudSun, "Atmosphere", "Beta", &g_skyPage,
+               {{SkyAt(SkyPage::Hub), "Style"}, {SkyAt(SkyPage::Overall), "Overall look"}, {SkyAt(SkyPage::Sun), "Sun"}, {SkyAt(SkyPage::SkyClouds), "Sky & clouds"},
+                {SkyAt(SkyPage::Weather), "Weather"}, {SkyAt(SkyPage::Fog), "Fog"}, {SkyAt(SkyPage::Water), "Water"}, {SkyAt(SkyPage::Night), "Night"},
+                {SkyAt(SkyPage::Lamps), "Lamps"}, {SkyAt(SkyPage::Shadows), "Shadows"}, {SkyAt(SkyPage::Hours), "Hour & weather studio"}}},
+              {PageWaterSnow, nullptr, 0, IconId::WavesHorizontal, "Water & Snow"}}},
+            {"Image", IconId::Image, "Image",
+             {{PageColor, nullptr, 0, IconId::Palette, "Color", nullptr, &g_colorTab,
+               {{Picture::TabOverview, "Overview"}, {Picture::TabBasic, "Basic"}, {Picture::TabTones, "Tones"}, {Picture::TabColor, "Color"}, {Picture::TabDetail, "Detail"},
+                {Picture::TabFilters, "Filters"}, {Picture::TabLuts, "LUTs"}}},
+              {PageShaders, nullptr, 0, IconId::SwatchBook, "Shaders", nullptr, &g_shadersTab, {{Looks::kTabLook, "Look"}, {Looks::kTabInstalled, "Installed shaders"}}},
+              {PageAmbientOcclusion, nullptr, 0, IconId::Contrast, "Ambient Occlusion"},
+              {PageDepthBlur, nullptr, 0, IconId::Aperture, "Depth Blur"},
+              {PageEdgeSmoothing, nullptr, 0, IconId::Spline, "Edge Smoothing"},
+              {PageBanding, nullptr, 0, IconId::Blend, "Banding Fix"}}},
+            {"Game", IconId::Gamepad2, "Game",
+             {{PagePerformance, nullptr, 0, IconId::Gauge, "Performance"},
+              {PageLotStreaming, nullptr, 0, IconId::Layers, "Lot Streaming"},
+              {PageDisplay, nullptr, 0, IconId::Monitor, "Display"}}},
+            {"Capture", IconId::Camera, "Capture",
+             {{PageCapture, &g_captureTab, CaptureShots, IconId::Camera, "Screenshots"},
+              {PageCapture, &g_captureTab, CaptureVideo, IconId::Video, "Video"}}},
+            {"Presets", IconId::Bookmark, "Presets", {{PageProfiles, nullptr, 0, IconId::Bookmark, "Presets"}}},
+            {"Help", IconId::CircleHelp, "Help",
+             {{PageWhatsNew, nullptr, 0, IconId::Gift, "What's new"}, {PageReport, nullptr, 0, IconId::Bug, "Report a problem"}}, true},
+            {"Settings", IconId::Settings, "Settings",
+             {{PageSettings, &g_settingsTab, SettingsMenu, IconId::SlidersHorizontal, "Menu"},
+              {PageSettings, &g_settingsTab, SettingsShortcuts, IconId::Keyboard, "Shortcuts"},
+              {PageSettings, &g_settingsTab, SettingsCompatibility, IconId::Puzzle, "Compatibility"},
+              {PageSettings, &g_settingsTab, SettingsAbout, IconId::Info, "About"}}, true},
+        };
+        if (!kPublicBuild) w.push_back({"Developer", IconId::Wrench, "Developer", {{PageDeveloper, nullptr, 0, IconId::Wrench, "Developer"}}, true});
+        return w;
+    }();
+    return all;
+}
+bool AtSection(const Section& s) { return s.page == g_page && (!s.tab || *s.tab == s.value); }
+// The open page's workspace and section (a tab with no section of its own: its page's first)
+void CurrentPlace(int& workspace, int& section) {
+    const std::vector<Workspace>& all = Workspaces();
+    workspace = section = 0;
+    for (int pass = 0; pass < 2; pass++)
+        for (int w = 0; w < static_cast<int>(all.size()); w++)
+            for (int i = 0; i < static_cast<int>(all[w].sections.size()); i++)
+                if (pass ? all[w].sections[i].page == g_page : AtSection(all[w].sections[i])) { workspace = w, section = i; return; }
+}
+// Something unread there: What's new, or a page with a setting new in this version not opened yet
+bool SectionHasNew(const Section& s) { return s.page == PageWhatsNew ? WhatsNewUnread() : PageHasNew(s.page); }
+void OpenSection(const Section& s) {
+    if (AtSection(s) && !g_search[0] && !WelcomeActive()) { // the open one again: back to its start (a drill-in's hub, the newest updates)
+        if (s.page == PageSkyLight) g_skyPage = SkyAt(SkyPage::Hub);
+        if (s.page == PageWhatsNew) g_wnSeries.clear(), g_wnTop = true;
+    }
+    Go(s.page, s.tab, s.value);
+    HideWelcome(); // another page: the welcome is not shown again
+    g_search[0] = '\0'; // leaving the search results
 }
 
-// The vertical 1 px hairline between the sidebar and the page, from one horizontal hairline to the other
-void ChromeVLine(float x, float y0, float y1) {
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
-    dl->PushClipRect(wp, ImVec2(wp.x + ws.x, wp.y + ws.y), false);
-    dl->AddRectFilled(ImVec2(std::floor(x), std::floor(y0)), ImVec2(std::floor(x) + 1.0f, std::floor(y1)), ImGui::GetColorU32(Col(VioletTheme::kCardBorder)));
-    dl->PopClipRect();
-}
+// ---- the window: rail | top bar, section bar, page. Sizes in units (ApexUi::Unit()) ----
+constexpr float kRailW = 74.0f;       // the rail with its names
+constexpr float kRailNarrowW = 52.0f; // icons only ([ui] sidebar_collapsed)
+constexpr float kPlacesW = 186.0f;    // the places column (the open workspace's sections and their parts)
+constexpr float kPlacesFrom = 760.0f; // from this window width on; a narrower one has the section bar and the pages' tabs
+constexpr float kTopBarH = 54.0f;     // search, status, close
+constexpr float kSectionsH = 42.0f;   // the section bar and the space under it
+constexpr float kChromeCtrl = 32.0f;  // the top bar's controls and the logo
+constexpr float kChromePadX = 16.0f;  // the page's side padding, shared by the bars above it
+constexpr float kPageMaxW = 760.0f;   // a wider window centres the page
 
 // The search field in the header: a search icon inside, the "Ctrl+F" hint while empty, a clear button while not.
 // Screen position (x, y), size width x h.
@@ -4633,21 +4716,26 @@ void SearchBox(float x, float y, float width, float h) {
     ImGui::SetCursorScreenPos(ImVec2(x, y));
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ApexUi::kSpace3 * u + is + ApexUi::kSpace2 * u, std::fmax(0.0f, (h - ImGui::GetFontSize()) * 0.5f)));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, h * 0.5f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, VioletTheme::kRadiusControl * u);
     ImGui::SetNextItemWidth(width);
     if (g_focusSearch) {
         ImGui::SetKeyboardFocusHere();
         g_focusSearch = false;
     }
     const char* placeholder = I18n::Tr("Search settings");
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, 0); // (its own border says it has the keyboard)
     ImGui::InputTextWithHint("##Search", placeholder, g_search, sizeof g_search, ImGuiInputTextFlags_EscapeClearsAll | ImGuiInputTextFlags_AutoSelectAll);
+    ImGui::PopStyleColor();
     const bool active = ImGui::IsItemActive();
     const float fh = ImGui::GetItemRectSize().y;
     ImGui::PopStyleVar(2);
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float lit = ApexUi::Fade(ImGui::GetItemID(), active, VioletTheme::kMotionFast);
+    dl->AddRect(p, ImVec2(p.x + width, p.y + fh), ImGui::GetColorU32(ImLerp(Col(ImGui::IsItemHovered() ? VioletTheme::kInputBorderHover : VioletTheme::kInputBorder), Col(VioletTheme::kAccent), lit)),
+                VioletTheme::kRadiusControl * u, 0, 1.0f);
     const ImU32 muted = ImGui::GetColorU32(Col(VioletTheme::kTextMuted));
     ApexUi::DrawIcon(dl, IconId::Search, ImVec2(p.x + ApexUi::kSpace3 * u, std::floor(p.y + (fh - is) * 0.5f)), is,
-                     active ? ImGui::GetColorU32(Col(VioletTheme::kAccentLight)) : muted);
+                     active ? ImGui::GetColorU32(Col(VioletTheme::kAccentText)) : muted);
     if (!hasText && !active) {
         const float placeholderW = ImGui::CalcTextSize(placeholder).x; // (in the field's own font, not the hint's)
         ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
@@ -4678,8 +4766,8 @@ void HeaderPill(const char* id, const char* text, bool highlighted, IconId icon,
     ImGui::PopID();
     if (tooltip) ApexUi::Tooltip(tooltip);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + size.x, y + h), ImGui::GetColorU32(Col(highlighted ? VioletTheme::kAccentDark : VioletTheme::kSelectedBg)), h * 0.5f);
-    const ImU32 col = ImGui::GetColorU32(Col(highlighted ? VioletTheme::kAccentLight : VioletTheme::kTextMuted));
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + size.x, y + h), ImGui::GetColorU32(Col(highlighted ? VioletTheme::kAccentSoft : VioletTheme::kFieldBg)), VioletTheme::kRadiusControl * u);
+    const ImU32 col = ImGui::GetColorU32(Col(highlighted ? VioletTheme::kAccentText : VioletTheme::kTextMuted));
     ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
     float tx = x + 9.0f * u + std::floor((size.x - own) * 0.5f);
     if (icon != IconId::None) {
@@ -4691,36 +4779,38 @@ void HeaderPill(const char* id, const char* text, bool highlighted, IconId icon,
     ImGui::PopFont();
 }
 
-// The header band (screen origin = the window's top-left, width w, height h): the logo and name (left); the search
-// field, the night/day and frame-time pills and close (right). Every part has the same height and is centred on the
-// band. Returns false when the close button was pressed.
-bool Header(ImVec2 origin, float w, float h) {
-    const float u = ApexUi::Unit();
+// The save state at the right of the search: an icon, with its words while saving and for 2 s after a save
+void SaveState(float x, float y, float h, float room) {
+    const float u = ApexUi::Unit(), is = VioletTheme::kControlIcon * u;
+    const bool saving = ApexConfig::SavePending();
+    static bool wasSaving = false;
+    static double savedAt = -10.0;
+    if (wasSaving && !saving) savedAt = ImGui::GetTime();
+    wasSaving = saving;
+    const bool justSaved = !saving && ImGui::GetTime() - savedAt < 2.0;
+    const char* text = I18n::Tr(saving ? "Saving\xE2\x80\xA6" : "All changes saved");
+    ImGui::SetCursorScreenPos(ImVec2(x, y));
+    ImGui::Dummy(ImVec2(is + 4.0f * u, h));
+    ApexUi::Tooltip(text);
+    const float t = ApexUi::Fade(ImGui::GetID("##Saved"), saving || justSaved, VioletTheme::kMotionBase);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float pad = kChromePadX * u;
-    const float c = std::floor(kChromeCtrl * u);
-    const float cy = origin.y + h * 0.5f;
-    const float top = std::floor(cy - c * 0.5f);
-    const float gap = ApexUi::kSpace2 * u;
-
-    // Logo (ui/logo.h); the plain tile with the letter when its texture could not be made
-    const ImVec2 t0(std::floor(origin.x + pad), top), t1(t0.x + c, t0.y + c);
-    if (!ApexUi::DrawLogo(dl, t0, t1)) {
-        dl->AddRectFilled(t0, t1, ImGui::GetColorU32(Col(VioletTheme::kAccent)), ApexUi::kSpace2 * u);
-        ImGui::PushFont(VioletTheme::BoldFont(), VioletTheme::BaseFontSize() * 1.2f);
-        const ImVec2 letter = ImGui::CalcTextSize(APEX_LOGO_LETTER);
-        dl->AddText(ImVec2(std::floor(t0.x + (c - letter.x) * 0.5f), std::floor(t0.y + (c - letter.y) * 0.5f)), IM_COL32_WHITE, APEX_LOGO_LETTER);
-        ImGui::PopFont();
-    }
-    ImGui::PushFont(VioletTheme::BoldFont(), VioletTheme::BaseFontSize() * 1.1f);
-    const ImVec2 nameSize = ImGui::CalcTextSize(APEX_PRODUCT_NAME);
-    const float nameX = t1.x + ApexUi::kSpace3 * u;
-    dl->AddText(ImVec2(nameX, std::floor(cy - nameSize.y * 0.5f)), ImGui::GetColorU32(Col(VioletTheme::kText)), APEX_PRODUCT_NAME);
+    const ImU32 col = ImGui::GetColorU32(ImLerp(Col(VioletTheme::kTextFaint), Col(saving ? VioletTheme::kTextMuted : VioletTheme::kSuccess), t));
+    ApexUi::DrawIcon(dl, saving ? IconId::Save : IconId::CircleCheck, ImVec2(x, std::floor(y + (h - is) * 0.5f)), is, col);
+    ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
+    if (t > 0.0f && is + 6.0f * u + ImGui::CalcTextSize(text).x <= room)
+        dl->AddText(ImVec2(x + is + 6.0f * u, std::floor(y + (h - ImGui::GetFontSize()) * 0.5f)), ImGui::GetColorU32(Col(saving ? VioletTheme::kTextMuted : VioletTheme::kSuccess, t)), text);
     ImGui::PopFont();
-    const float nameRight = nameX + nameSize.x + ApexUi::kSpace4 * u * 1.5f;
+}
 
-    // Right side, from the right edge: [close] [frame time] [night/day] [search]
-    const float closeX = std::floor(origin.x + w - pad - c);
+bool g_peekButton = false; // the top bar's eye is held down: the menu hides until the mouse button is let go
+
+// The top bar (screen origin, width w, height h): the search field and the save state (left); night or day, the frame
+// time, hold to see the game, close (right). Every part has the same height. False when close was pressed
+bool TopBar(ImVec2 origin, float w, float h, float searchInset) { // searchInset: the search field on the page's left edge
+    const float u = ApexUi::Unit();
+    const float pad = kChromePadX * u, c = std::floor(kChromeCtrl * u), gap = ApexUi::kSpace2 * u;
+    const float top = std::floor(origin.y + (h - c) * 0.5f);
+    const float closeX = std::floor(origin.x + w - pad - c + 4.0f * u), eyeX = closeX - c;
     const ImGuiIO& io = ImGui::GetIO();
     char perf[48];
     const float fps = io.Framerate;
@@ -4728,101 +4818,156 @@ bool Header(ImVec2 origin, float w, float h) {
     ApexUi::LocaleDecimal(perf);
     // as wide as the widest usual reading, so the frame rate changing never moves the search field and the pills
     const float perfW = std::fmax(ApexUi::PillSize(perf, false).x, ApexUi::PillSize("88.8 ms \xC2\xB7 888 fps", false).x);
-    const float perfX = std::floor(closeX - gap - perfW);
     float level = 0.0f;
     const bool haveLevel = NightLighting::MenuNightLevel(level);
     const bool night = level > 0.5f;
-    const char* dayText = night ? "Night" : "Day";
     // (as wide as the wider of the two words, so day turning to night never moves the search field)
     const float dayW = std::fmax(ApexUi::PillSize("Night", true).x, ApexUi::PillSize("Day", true).x);
-    const float dayX = std::floor(perfX - gap - dayW);
+    const float perfX = std::floor(eyeX - gap - perfW), dayX = std::floor(perfX - gap - dayW);
 
-    // The search field gets the room left of the pills (at most 280 units); narrow windows drop the pills first
-    const float minSearch = 120.0f * u, maxSearch = 280.0f * u;
+    // The search field takes what the pills leave (at most 300 units); narrow windows drop the pills first
+    const float left = origin.x + std::fmax(pad, searchInset), minSearch = 190.0f * u, saveW = 28.0f * u;
     bool showDay = haveLevel, showPerf = true;
-    auto leftEdge = [&] { return showDay ? dayX : showPerf ? perfX : closeX; };
-    if (leftEdge() - gap - nameRight < minSearch) showDay = false;
-    if (leftEdge() - gap - nameRight < minSearch) showPerf = false;
-    const float searchW = std::floor(std::fmin(leftEdge() - gap - nameRight, maxSearch));
-
+    auto edge = [&] { return showDay ? dayX : showPerf ? perfX : eyeX; };
+    if (edge() - gap - saveW - left < minSearch) showDay = false;
+    if (edge() - gap - saveW - left < minSearch) showPerf = false;
+    const float searchW = std::floor(std::fmin(edge() - gap - saveW - left, 300.0f * u));
     if (showDay)
-        HeaderPill("##Day", dayText, false, night ? IconId::Moon : IconId::Sun, dayX, top, c,
+        HeaderPill("##Day", night ? "Night" : "Day", false, night ? IconId::Moon : IconId::Sun, dayX, top, c,
                    I18n::Trf("How dark the game thinks it is: {:.2f} (0 is day, 1 is night)", level).c_str(), dayW); // neutral: the icon says which
     if (showPerf) HeaderPill("##Perf", perf, false, IconId::None, perfX, top, c, I18n::Tr("Frame time and frame rate, averaged over recent frames"), perfW);
-    if (searchW >= 60.0f * u) SearchBox(std::floor(leftEdge() - gap - searchW), top, searchW, c);
-    bool keepOpen = true;
+    if (searchW >= 60.0f * u) {
+        SearchBox(std::floor(left), top, searchW, c);
+        const float saveX = std::floor(left + searchW + 10.0f * u);
+        SaveState(saveX, top, c, edge() - gap - saveX);
+    }
+    ImGui::SetCursorScreenPos(ImVec2(eyeX, top));
+    ApexUi::IconButton("##Peek", IconId::Eye, I18n::Trf("Hold {} to hide the menu", ApexConfig::KeyChordText(ApexConfig::GetUi().peekKey)).c_str(), false, c / u);
+    if (ImGui::IsItemActivated() && ImGui::IsMouseDown(ImGuiMouseButton_Left)) g_peekButton = true;
     ImGui::SetCursorScreenPos(ImVec2(closeX, top));
     const std::string closeTip = I18n::Trf("Close (Esc); {} opens it again", ApexConfig::KeyChordText(ApexConfig::GetUi().toggle));
-    if (ApexUi::IconButton("##Close", IconId::X, closeTip.c_str(), false, c / u)) keepOpen = false;
-    return keepOpen;
+    return !ApexUi::IconButton("##Close", IconId::X, closeTip.c_str(), false, c / u);
 }
 
-float g_sidebarNeeds = 0.0f; // the open sidebar's width for its longest name (last frame's)
-// A window too narrow for the open sidebar and a page beside it shows only the sidebar's icons, whatever the setting
-bool SidebarCompact(float windowW) {
+int g_place[2] = {0, 0}; // the workspace and section shown last frame (their order gives a page's motion its side)
+
+// The rail (screen origin, width w, the window's height h): the logo, the workspaces, then help, settings and the version
+void VersionButton(ImVec2 pos, float w, float h);
+void Rail(ImVec2 origin, float w, float h, bool names) {
     const float u = ApexUi::Unit();
-    return windowW - std::clamp(g_sidebarNeeds, 184.0f * u, std::fmax(184.0f * u, windowW / 3.0f)) < 320.0f * u;
-}
-void Sidebar(bool collapsed) {
-    struct Item {
-        int page;
-        IconId icon;
-        const char* label;
-        const char* group; // a group label starts before this item
-        const char* badge = nullptr;
-    };
-    static const Item items[] = {
-        // Each group answers one question: the world's light, the picture's effects, the game's system, the tools around
-        // them (what needs attention is a card on Overview)
-        {PageOverview, IconId::LayoutDashboard, "Overview", nullptr},
-        {PageWhatsNew, IconId::Gift, "What's new", nullptr},
-        {PageProfiles, IconId::Bookmark, "Presets", nullptr},
-        {PageLighting, IconId::MoonStar, "Lighting", "WORLD"},
-        {PageSkyLight, IconId::CloudSun, "Atmosphere", nullptr, "Beta"},
-        {PageWaterSnow, IconId::WavesHorizontal, "Water & Snow", nullptr},
-        {PageColor, IconId::Palette, "Color", "IMAGE"},
-        {PageShaders, IconId::SwatchBook, "Shaders", nullptr},
-        {PageAmbientOcclusion, IconId::Contrast, "Ambient Occlusion", nullptr},
-        {PageDepthBlur, IconId::Aperture, "Depth Blur", nullptr},
-        {PageEdgeSmoothing, IconId::Spline, "Edge Smoothing", nullptr},
-        {PageBanding, IconId::Blend, "Banding Fix", nullptr},
-        {PageDisplay, IconId::Monitor, "Display", "SYSTEM"},
-        {PagePerformance, IconId::Gauge, "Performance", nullptr},
-        {PageLotStreaming, IconId::Layers, "Lot Streaming", nullptr},
-        {PageCapture, IconId::Camera, "Capture", "TOOLS"},
-        {PageReport, IconId::Bug, "Report a problem", nullptr},
-        {PageSettings, IconId::Settings, "Settings", nullptr},
-        {PageDeveloper, IconId::Wrench, "Developer", nullptr},
-    };
-    const float u = ApexUi::Unit();
-    const bool searching = g_search[0] != '\0';
-    // (the width the longest name needs in this language: the layout gives the sidebar that much from the next frame)
-    // (a dot: What's new unread, or a page with a setting new in this version not opened yet)
-    const auto hasDot = [](int page) { return page == PageWhatsNew ? WhatsNewUnread() : PageHasNew(page); };
-    float widest = 0.0f;
-    for (const Item& item : items)
-        if (!(kPublicBuild && item.page == PageDeveloper))
-            widest = std::fmax(widest, ApexUi::SidebarItemWidth(item.label, item.badge, hasDot(item.page)));
-    g_sidebarNeeds = widest + 2.0f * ImGui::GetStyle().WindowPadding.x;
-    ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 2.0f * u);
-    for (const Item& item : items) {
-        if (kPublicBuild && item.page == PageDeveloper) continue;
-        if (item.group) ApexUi::SidebarGroup(item.group, collapsed);
-        const bool highlighted = g_page == item.page && !searching && !WelcomeActive();
-        if (ApexUi::SidebarItem(item.icon, item.label, highlighted, collapsed, item.badge, hasDot(item.page))) {
-            // the highlighted item again: back to that page's start (a drill-in's hub, the newest updates)
-            if (highlighted) {
-                if (item.page == PageSkyLight) g_skyPage = SkyAt(SkyPage::Hub);
-                if (item.page == PageWhatsNew) g_wnSeries.clear(), g_wnTop = true;
-            }
-            g_page = item.page;
-            HideWelcome(); // another page: the welcome is not shown again
-            g_search[0] = '\0'; // leaving the search results
-        }
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const std::vector<Workspace>& all = Workspaces();
+    const int count = static_cast<int>(all.size());
+    // Logo (ui/logo.h); the plain tile with the letter when its texture could not be made
+    const float logo = std::floor(kChromeCtrl * u);
+    const ImVec2 t0(std::floor(origin.x + (w - logo) * 0.5f), std::floor(origin.y + (kTopBarH * u - logo) * 0.5f)), t1(t0.x + logo, t0.y + logo);
+    if (!ApexUi::DrawLogo(dl, t0, t1)) {
+        dl->AddRectFilled(t0, t1, ImGui::GetColorU32(Col(VioletTheme::kAccent)), VioletTheme::kRadiusTile * u);
+        ImGui::PushFont(VioletTheme::BoldFont(), VioletTheme::BaseFontSize() * 1.2f);
+        const ImVec2 letter = ImGui::CalcTextSize(APEX_LOGO_LETTER);
+        dl->AddText(ImVec2(std::floor(t0.x + (logo - letter.x) * 0.5f), std::floor(t0.y + (logo - letter.y) * 0.5f)), ImGui::GetColorU32(Col(VioletTheme::kOnAccent)), APEX_LOGO_LETTER);
+        ImGui::PopFont();
     }
-    ImGui::PopStyleVar();
+    ImGui::SetCursorScreenPos(t0);
+    ImGui::Dummy(ImVec2(logo, logo));
+    ApexUi::Tooltip(APEX_PRODUCT_NAME " " APEX_VERSION_STRING);
+
+    // One height for every place: tall enough for its name when they all fit, else the icons alone
+    const float top = origin.y + kTopBarH * u, versionH = h >= 460.0f * u ? 26.0f * u : 8.0f * u, gap = 2.0f * u;
+    const float room = origin.y + h - versionH - top;
+    const float itemH = std::floor(std::clamp(room / count - gap, 28.0f * u, (names ? 54.0f : 40.0f) * u));
+    const bool withNames = names && itemH >= 44.0f * u;
+    int bottomCount = 0;
+    for (const Workspace& ws : all) bottomCount += ws.bottom ? 1 : 0;
+    const float bottomTop = std::fmax(top + (count - bottomCount) * (itemH + gap), origin.y + h - versionH - bottomCount * (itemH + gap));
+    const float side = 6.0f * u;
+    const bool elsewhere = g_search[0] != '\0' || WelcomeActive(); // (the results and the welcome are no place)
+
+    const auto yOf = [&](int i) {
+        int before = 0;
+        for (int k = 0; k < i; k++) before += all[k].bottom == all[i].bottom ? 1 : 0;
+        return (all[i].bottom ? bottomTop : top) + before * (itemH + gap);
+    };
+    // the chosen place's fill slides there, with the accent's mark on the window's edge
+    static float markY = -1.0f;
+    static bool markWas = false;
+    if (!elsewhere) {
+        const float want = (yOf(g_place[0]) - origin.y) / u;
+        if (markY < 0.0f || !markWas || ApexUi::ReduceMotion()) markY = want;
+        markY += (want - markY) * (1.0f - std::exp(-ImGui::GetIO().DeltaTime * 20.0f));
+        const float y = std::round(origin.y + markY * u), barH = std::fmin(20.0f * u, itemH * 0.5f);
+        dl->AddRectFilled(ImVec2(origin.x + side, y), ImVec2(origin.x + w - side, y + itemH), ImGui::GetColorU32(Col(VioletTheme::kSelectedBg)), VioletTheme::kRadiusTile * u);
+        dl->AddRectFilled(ImVec2(origin.x, y + (itemH - barH) * 0.5f), ImVec2(origin.x + 3.0f * u, y + (itemH + barH) * 0.5f), ImGui::GetColorU32(Col(VioletTheme::kAccent)), 1.5f * u,
+                          ImDrawFlags_RoundCornersRight);
+    }
+    markWas = !elsewhere;
+    static std::vector<int> last; // the section each workspace was left on
+    last.resize(all.size(), 0);
+    last[g_place[0]] = g_place[1];
+    for (int i = 0; i < count; i++) {
+        bool dot = false;
+        for (const Section& s : all[i].sections) dot = dot || SectionHasNew(s);
+        ImGui::SetCursorScreenPos(ImVec2(origin.x + side, std::round(yOf(i))));
+        if (ApexUi::RailItem(all[i].id, all[i].icon, all[i].label, !elsewhere && i == g_place[0], withNames, dot, ImVec2(w - 2.0f * side, itemH)))
+            OpenSection(all[i].sections[last[i]]);
+    }
+    if (versionH > 20.0f * u) VersionButton(ImVec2(origin.x, origin.y + h - versionH), w, versionH - 6.0f * u);
 }
 
+// A page is off (its Home tile's switch): said beside its name in the places column
+bool PageIsOff(int page) {
+    int n = 0;
+    const OverviewTile* tiles = OverviewTiles(n);
+    for (int i = 0; i < n; i++)
+        if (tiles[i].page == page && tiles[i].set && !tiles[i].tab) return !tiles[i].isOn();
+    return false;
+}
+// The places column (screen origin, width w, height h): the workspace's name, its sections, and the open one's parts
+void Places(ImVec2 origin, float w, float h, const Workspace& ws) {
+    const float u = ApexUi::Unit(), pad = 10.0f * u;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImGui::PushFont(VioletTheme::BoldFont(), VioletTheme::BaseFontSize() * 1.2f);
+    const char* title = I18n::Tr(ws.label);
+    dl->AddText(ImVec2(origin.x + pad + 10.0f * u, std::floor(origin.y + (kTopBarH * u - ImGui::GetTextLineHeight()) * 0.5f)), ImGui::GetColorU32(Col(VioletTheme::kText)), title);
+    ImGui::PopFont();
+    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + kTopBarH * u));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 6.0f * u);
+    ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 2.0f * u);
+    ImGui::BeginChild("##Places", ImVec2(w, std::fmax(h - kTopBarH * u - 8.0f * u, 40.0f * u)), ImGuiChildFlags_AlwaysUseWindowPadding);
+    ImGui::PushID(ws.id);
+    const float rowW = ImGui::GetContentRegionAvail().x;
+    for (int i = 0; i < static_cast<int>(ws.sections.size()); i++) {
+        const Section& s = ws.sections[i];
+        const bool open = i == g_place[1], parts = open && !s.parts.empty();
+        ApexUi::PlaceItem item;
+        item.icon = s.icon, item.label = s.label, item.badge = s.badge;
+        item.selected = open, item.quiet = parts; // (its part holds the mark)
+        item.dot = SectionHasNew(s);
+        item.state = PageIsOff(s.page) ? "Off" : nullptr;
+        if (ApexUi::PlaceRow(item, rowW)) OpenSection(s);
+        if (!parts) continue;
+        ImGui::PushID(i);
+        for (const SectionPart& part : s.parts) {
+            if (s.page == PageSkyLight && part.value == SkyAt(SkyPage::Weather) && !SkyLight::SeasonsInstalled()) continue;
+            const bool studio = s.page == PageSkyLight && part.value == SkyAt(SkyPage::Hours);
+            ApexUi::PlaceItem child;
+            child.label = studio && !SkyLight::SeasonsInstalled() ? "Hour studio" : part.label;
+            child.child = true, child.selected = *s.partTab == part.value;
+            if (!ApexUi::PlaceRow(child, rowW) || child.selected) continue;
+            if (studio) SkyLight::OpenStudio(SkyLight::Page::Hub, 7);
+            else {
+                ApexUi::StartPageMotion(part.value > *s.partTab ? 1 : -1);
+                *s.partTab = part.value;
+            }
+        }
+        ImGui::PopID();
+        ImGui::Dummy(ImVec2(0.0f, 4.0f * u));
+    }
+    ImGui::PopID();
+    ImGui::EndChild();
+    ImGui::PopStyleVar(3);
+}
 
 // Queried only while drawing the open menu; the backbuffer reflects actual MSAA after reset.
 bool RefreshGameAa() {
@@ -4983,7 +5128,7 @@ void WelcomeAttentionStep() {
         entered = 1;
         LOG_INFO("[Menu] Welcome: Before you play shown");
     }
-    ApexUi::PageTitle("Before you play", "Some game settings stop a few effects; fix them now or later on Overview");
+    ApexUi::PageTitle("Before you play", "Some game settings stop a few effects; fix them now or later on Home");
     ImGui::PushID("WelcomeAttention");
     GameAaCompatibilityNotice(true);
 
@@ -5002,7 +5147,7 @@ void WelcomeAttentionStep() {
         ImGui::SameLine();
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::fmax(0.0f, ImGui::GetContentRegionAvail().x - actionsW));
         if (pending) {
-            if (ApexUi::TextButton("Fix later", "Opens Overview, where it stays until everything is fixed")) {
+            if (ApexUi::TextButton("Fix later", "Opens Home, where it stays until everything is fixed")) {
                 LOG_INFO("[Menu] Welcome: fix later");
                 g_page = PageOverview;
                 HideWelcome();
@@ -5076,13 +5221,6 @@ void DrawPage() {
     default: OverviewPage(); break;
     }
     ApexUi::SetNewRows({});
-}
-
-
-// The newest What's new version; the version button shows a dot until the player opens the page once
-bool ChangelogUnseen() {
-    if (kMemoryOptimizationTest) return ApexConfig::GetUi().testBuildSeen != APEX_VERSION_STRING;
-    return WhatsNewUnread();
 }
 
 
@@ -5166,7 +5304,7 @@ int QuestionCard(const char* id, IconId icon, const char* question, const char* 
         const ImVec2 pos = ImGui::GetWindowPos();
         const float height = ImGui::GetWindowHeight();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(pos, ImVec2(pos.x + compartment, pos.y + height), ImGui::GetColorU32(Col(VioletTheme::kAccentDark, 0.22f)), rounding,
+        dl->AddRectFilled(pos, ImVec2(pos.x + compartment, pos.y + height), ImGui::GetColorU32(Col(VioletTheme::kAccentSoft, 0.22f)), rounding,
                           ImDrawFlags_RoundCornersLeft);
         dl->AddLine(ImVec2(pos.x + compartment, pos.y), ImVec2(pos.x + compartment, pos.y + height), ImGui::GetColorU32(Col(VioletTheme::kCardBorder)), 1.0f);
         ApexUi::Icon(icon, ImVec2(pos.x + (compartment - iconSize) * 0.5f, pos.y + 20.0f * u), iconSize, ImGui::GetColorU32(Col(VioletTheme::kAccent)));
@@ -5294,32 +5432,16 @@ std::string VisibleVersionLabel(float maxTextWidth=FLT_MAX) {
     return version;
 }
 
-// The version button: a violet dot while What's new is unread, then "v2.6.0". Opens the What's new page (the public
-// test build: its welcome note)
-void VersionButton(float x, float y, float h) {
-    const float u = ApexUi::Unit();
-    ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
-    const std::string label = VisibleVersionLabel(std::max(1.f,ImGui::GetWindowWidth()-128.f*u));
-    const bool unseen = ChangelogUnseen();
-    const float dot = 6.0f * u, padX = ApexUi::kSpace3 * u;
-    const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
-    const float w = padX * 2.0f + (unseen ? dot + 6.0f * u : 0.0f) + ts.x;
-    ImGui::SetCursorScreenPos(ImVec2(x, y));
-    const ImVec2 p = ImGui::GetCursorScreenPos();
+// The version at the rail's end; opens What's new (the public test build: its welcome note)
+void VersionButton(ImVec2 pos, float w, float h) {
+    ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * 0.7f);
+    const std::string label = VisibleVersionLabel(w - 4.0f * ApexUi::Unit());
+    ImGui::SetCursorScreenPos(pos);
     const bool clicked = ImGui::InvisibleButton("##Version", ImVec2(w, h));
-    const bool hovered = ImGui::IsItemHovered();
-    const bool open = kMemoryOptimizationTest ? ImGui::IsPopupOpen("##PublicTestWelcome") : g_page == PageWhatsNew && !g_search[0] && !WelcomeActive();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (hovered || open) {
-        dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), ImGui::GetColorU32(Col(VioletTheme::kCardBg)), 10.0f * u);
-        dl->AddRect(p, ImVec2(p.x + w, p.y + h), ImGui::GetColorU32(Col(VioletTheme::kCardBorder)), 10.0f * u);
-    }
-    float cx = p.x + padX;
-    if (unseen) {
-        dl->AddCircleFilled(ImVec2(cx + dot * 0.5f, p.y + h * 0.5f), dot * 0.5f, ImGui::GetColorU32(Col(VioletTheme::kAccent)));
-        cx += dot + 6.0f * u;
-    }
-    dl->AddText(ImVec2(cx, p.y + std::floor((h - ts.y) * 0.5f)), ImGui::GetColorU32(Col(hovered || open ? VioletTheme::kText : VioletTheme::kTextMuted)), label.c_str());
+    const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
+    if (ts.x <= w)
+        ImGui::GetWindowDrawList()->AddText(ImVec2(std::floor(pos.x + (w - ts.x) * 0.5f), std::floor(pos.y + (h - ts.y) * 0.5f)),
+                                            ImGui::GetColorU32(Col(ImGui::IsItemHovered() ? VioletTheme::kText : VioletTheme::kTextMuted)), label.c_str());
     ImGui::PopFont();
     const std::string tip = std::string(I18n::Tr(kMemoryOptimizationTest ? "RAM and gameplay test" : "What's new")) + " \xC2\xB7 " APEX_PRODUCT_NAME " " APEX_VERSION_STRING;
     ApexUi::Tooltip(tip.c_str());
@@ -5333,71 +5455,7 @@ void VersionButton(float x, float y, float h) {
     g_search[0] = '\0';
 }
 
-// The version button's width (the label and, while What's new is unread, its dot)
-float VersionButtonWidth() {
-    const float u = ApexUi::Unit();
-    ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
-    const float w = ApexUi::kSpace3 * u * 2.0f + (ChangelogUnseen() ? 12.0f * u : 0.0f) + ImGui::CalcTextSize(VisibleVersionLabel(std::max(1.f,ImGui::GetWindowWidth()-128.f*u)).c_str()).x;
-    ImGui::PopFont();
-    return std::floor(w);
-}
-
-// The footer band (screen origin, width w, height h), one line centred on the band: the sidebar button and the saving
-// state (left), the version (centre, opens What's new), the hide hint (right). Parts that do not fit are dropped from
-// the right hint first, then the saving text.
-void StatusBar(ImVec2 origin, float w, float h, bool collapsed) {
-    const float u = ApexUi::Unit();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float pad = kChromePadX * u;
-    const float bs = std::floor(kFooterCtrl * u);
-    const float cy = origin.y + h * 0.5f;
-    const float top = std::floor(cy - bs * 0.5f);
-
-    // Left: show or hide the sidebar labels (greyed while the window is too narrow for them)
-    ImGui::SetCursorScreenPos(ImVec2(std::floor(origin.x + pad - 4.0f * u), top));
-    ImGui::BeginDisabled(SidebarCompact(w));
-    if (ApexUi::IconButton("##CollapseSidebar", collapsed ? IconId::PanelLeftOpen : IconId::PanelLeftClose,
-                           collapsed ? "Show the sidebar labels" : "Show only the sidebar icons", false, kFooterCtrl)) {
-        ApexConfig::UiSettings ui = ApexConfig::GetUi();
-        ui.sidebarCollapsed = !collapsed; // [ui] sidebar_collapsed
-        ApexConfig::SetUi(ui);
-    }
-    ImGui::EndDisabled();
-    const float leftX = std::floor(origin.x + pad - 4.0f * u + bs + ApexUi::kSpace2 * u);
-
-    // Centre: the version
-    const float vw = VersionButtonWidth();
-    const float vx = std::floor(origin.x + (w - vw) * 0.5f);
-    VersionButton(vx, top, bs);
-
-    ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
-    const float lineH = ImGui::GetFontSize();
-    const float textY = std::floor(cy - lineH * 0.5f);
-    const float is = ApexUi::kIconSmall * u, ig = VioletTheme::kControlIconGap * u;
-    const ImU32 muted = ImGui::GetColorU32(Col(VioletTheme::kTextMuted));
-    const bool saving = ApexConfig::SavePending();
-    // (green for 2 s after a save, then muted: a success colour that never goes away stops meaning anything)
-    static bool wasSaving = false;
-    static double savedAt = -10.0;
-    if (wasSaving && !saving) savedAt = ImGui::GetTime();
-    wasSaving = saving;
-    const bool justSaved = ImGui::GetTime() - savedAt < 2.0;
-    const char* left = I18n::Tr(saving ? "Saving\xE2\x80\xA6" : "All changes saved");
-    const float leftW = is + ig + ImGui::CalcTextSize(left).x;
-    const std::string right = I18n::Trf("Hold {} to hide the menu", ApexConfig::KeyChordText(ApexConfig::GetUi().peekKey));
-    const float rightW = ImGui::CalcTextSize(right.c_str()).x;
-    const float rightX = std::floor(origin.x + w - pad - rightW);
-    const float gap = ApexUi::kSpace4 * u;
-    if (leftX + leftW + gap <= vx) {
-        ApexUi::DrawIcon(dl, saving ? IconId::Save : IconId::CircleCheck, ImVec2(leftX, std::floor(cy - is * 0.5f)), is,
-                         justSaved ? ImGui::GetColorU32(Col(VioletTheme::kSuccess)) : muted);
-        dl->AddText(ImVec2(leftX + is + ig, textY), justSaved ? ImGui::GetColorU32(Col(VioletTheme::kSuccess, 0.85f)) : muted, left);
-    }
-    if (vx + vw + gap <= rightX) dl->AddText(ImVec2(rightX, textY), muted, right.c_str());
-    ImGui::PopFont();
-}
-
-// The undo toast at the bottom right of the window, above the status bar: "<what changed>  Undo", about 4 s (fading;
+// The undo toast at the bottom right of the window: "<what changed>  Undo", about 4 s (fading;
 // the timer waits while the mouse is on it)
 // right: the screen x of its right edge (0: the window's)
 void DrawToast(float bottomY, float right = 0.0f) {
@@ -5410,8 +5468,9 @@ void DrawToast(float bottomY, float right = 0.0f) {
         g_toast.active = false;
         return;
     }
-    const float fade = elapsed < 0.15 ? static_cast<float>(elapsed / 0.15) : elapsed > seconds - 0.6 ? static_cast<float>((seconds - elapsed) / 0.6) : 1.0f;
-    const float padX = ApexUi::kSpace3 * u, padY = ApexUi::kSpace2 * u, gap = ApexUi::kSpace4 * u;
+    const float fade = elapsed < 0.15 ? static_cast<float>(elapsed / 0.15) : elapsed > seconds - 0.4 ? static_cast<float>((seconds - elapsed) / 0.4) : 1.0f;
+    const float rise = ApexUi::ReduceMotion() ? 0.0f : (1.0f - ApexUi::Smooth(std::clamp(fade, 0.0f, 1.0f))) * 10.0f * u; // (it rises in and sinks out)
+    const float padX = 14.0f * u, padY = 10.0f * u, gap = ApexUi::kSpace4 * u;
     const float is = ApexUi::kIconSmall * u;
     const char* undoText = I18n::Tr("Undo");
     const ImVec2 textSize = ImGui::CalcTextSize(g_toast.text.c_str());
@@ -5423,13 +5482,13 @@ void DrawToast(float bottomY, float right = 0.0f) {
     const ImVec2 winSize = ImGui::GetWindowSize();
     const float rightX = right > 0.0f ? right : winPos.x + winSize.x - ImGui::GetStyle().WindowPadding.x - ApexUi::kSpace2 * u;
     const ImVec2 pos(std::fmax(winPos.x + ImGui::GetStyle().WindowPadding.x, rightX - size.x),
-                     bottomY - size.y - ApexUi::kSpace2 * u);
+                     bottomY - size.y - ApexUi::kSpace2 * u + rise);
 
     ImGui::SetCursorScreenPos(pos);
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * std::fmin(std::fmax(fade, 0.0f), 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, Col(VioletTheme::kSelectedBg));
-    ImGui::PushStyleColor(ImGuiCol_Border, Col(VioletTheme::kAccentDark));
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f * u);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, Col(VioletTheme::kPopupBg));
+    ImGui::PushStyleColor(ImGuiCol_Border, Col(VioletTheme::kInputBorder));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, VioletTheme::kRadiusTile * u);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     if (ImGui::BeginChild("##UndoToast", size, ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
@@ -5440,7 +5499,7 @@ void DrawToast(float bottomY, float right = 0.0f) {
         ImGui::SetCursorScreenPos(ImVec2(up.x - 4.0f * u, cp.y + padY - 2.0f * u));
         const bool undo = ImGui::InvisibleButton("##Undo", ImVec2(undoW + 8.0f * u, lineH + 4.0f * u), ImGuiButtonFlags_EnableNav);
         const bool hovered = ImGui::IsItemHovered();
-        const ImU32 col = ImGui::GetColorU32(Col(hovered ? VioletTheme::kAccentLight : VioletTheme::kAccent));
+        const ImU32 col = ImGui::GetColorU32(Col(hovered ? VioletTheme::kText : VioletTheme::kAccentText));
         ApexUi::DrawIcon(dl, IconId::Undo2, ImVec2(up.x, up.y + (lineH - is) * 0.5f), is, col);
         dl->AddText(ImVec2(up.x + is + ig, up.y), col, undoText);
         if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) g_toast.start = now - std::fmin(elapsed, 1.0); // wait while pointed at
@@ -5483,8 +5542,9 @@ void MainWindow() {
     // It starts over the menu and lasts while the key is held: the hidden window is not hovered, so testing the hover
     // every frame would show it again on the next frame and the menu would blink.
     static bool peeking = false;
-    const bool peek = (g_menuHovered || peeking) && HoldShortcutDown(uiKeys.peekKey) &&
-                      !io.WantTextInput && !dragging && !ImGui::IsAnyItemActive();
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) g_peekButton = false;
+    const bool peek = g_peekButton || ((g_menuHovered || peeking) && HoldShortcutDown(uiKeys.peekKey) &&
+                                       !io.WantTextInput && !dragging && !ImGui::IsAnyItemActive());
     peeking = peek;
     // (ImGui's keyboard nav closes a popup on Esc before this runs: an Esc on a frame after one was open is the popup's)
     static bool popupBefore = false;
@@ -5525,10 +5585,10 @@ void MainWindow() {
     if (std::fabs(target - g_alpha) < 0.01f || ApexUi::ReduceMotion()) g_alpha = target;
     ApexUi::SetKeepActiveSliderOpaque(dragging && !peek);
 
-    ImGui::SetNextWindowSize(ImVec2(560.0f * u, 640.0f * u), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSizeConstraints(ImVec2(400.0f * u, 300.0f * u), ImVec2(FLT_MAX, FLT_MAX));
+    ImGui::SetNextWindowSize(ImVec2(960.0f * u, 700.0f * u), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(420.0f * u, 340.0f * u), ImVec2(FLT_MAX, FLT_MAX));
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, g_alpha);
-    // No window padding: the header, the footer and the hairlines run from border to border; each part pads itself
+    // No window padding: the rail runs from border to border; each part pads itself
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     bool open = true;
     // "###ApexWindow": its own id (S3SS's window is ###S3SSWindow), stable whatever the visible name
@@ -5541,37 +5601,57 @@ void MainWindow() {
     g_windowMax = ImVec2(g_windowMin.x + ImGui::GetWindowWidth(), g_windowMin.y + ImGui::GetWindowHeight());
     if (drawn) {
         ImGui::BeginDisabled(peek);
-        // Bands, in screen space: header | (sidebar | page) | footer, separated by 1 px hairlines that meet
         const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
-        const bool collapsed = ApexConfig::GetUi().sidebarCollapsed || SidebarCompact(ws.x);
-        const float headerH = std::floor(kHeaderH * u), footerH = std::floor(kFooterH * u);
-        // (wide enough for every name in the menu's language, so none is cut; never under 184 or past a third of the window)
-        const float sidebarW = std::floor(collapsed ? 56.0f * u : std::clamp(g_sidebarNeeds, 184.0f * u, std::fmax(184.0f * u, ws.x / 3.0f)));
-        const float bodyTop = wp.y + headerH + 1.0f;
-        const float footerTop = std::floor(wp.y + ws.y - footerH);
-        const float bodyH = std::fmax(footerTop - bodyTop, 60.0f * u);
-        open = Header(wp, ws.x, headerH);
-        ChromeHLine(wp.y + headerH);
-        ChromeHLine(footerTop);
-        ChromeVLine(wp.x + sidebarW, wp.y + headerH, footerTop);
+        const bool names = !ApexConfig::GetUi().sidebarCollapsed;
+        const float railW = std::floor((names ? kRailW : kRailNarrowW) * u);
+        // (the version, links and shortcuts set the page: the place follows it, and a new place's page slides in from its side)
+        int place[2] = {};
+        CurrentPlace(place[0], place[1]);
+        if (place[0] != g_place[0] || place[1] != g_place[1]) {
+            ApexUi::StartPageMotion(place[0] != g_place[0] ? (place[0] > g_place[0] ? 1 : -1) : place[1] > g_place[1] ? 1 : -1);
+            g_place[0] = place[0], g_place[1] = place[1];
+        }
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(ImVec2(wp.x + 1.0f, wp.y + 1.0f), ImVec2(wp.x + railW, wp.y + ws.y - 1.0f), ImGui::GetColorU32(Col(VioletTheme::kSidebarBg)), ImGui::GetStyle().WindowRounding,
+                          ImDrawFlags_RoundCornersLeft);
+        dl->AddRectFilled(ImVec2(wp.x + railW, wp.y + 1.0f), ImVec2(wp.x + railW + 1.0f, wp.y + ws.y - 1.0f), ImGui::GetColorU32(Col(VioletTheme::kCardBorder)));
+        Rail(wp, railW, ws.y, names);
 
-        ImGui::SetCursorScreenPos(ImVec2(wp.x, bodyTop));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ApexUi::kSpace2 * u, ApexUi::kSpace3 * u));
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, VioletTheme::Col(VioletTheme::kSidebarBg));
-        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 0.0f); // a flat band between the header and the footer
-        ImGui::BeginChild("##Sidebar", ImVec2(sidebarW, bodyH), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
-        ImGui::PopStyleVar(2);
-        ImGui::PopStyleColor();
-        Sidebar(collapsed);
-        ImGui::EndChild();
-        ImGui::SetCursorScreenPos(ImVec2(wp.x + sidebarW + 1.0f, bodyTop));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ApexUi::kSpace4 * u, ApexUi::kSpace3 * u));
+        const bool several = Workspaces()[g_place[0]].sections.size() > 1 && !g_search[0] && !WelcomeActive();
+        g_placesShown = several && ws.x >= kPlacesFrom * u;
+        const float placesW = g_placesShown ? std::floor(kPlacesW * u) : 0.0f;
+        if (g_placesShown) {
+            const float x = wp.x + railW + 1.0f;
+            dl->AddRectFilled(ImVec2(x, wp.y + 1.0f), ImVec2(x + placesW, wp.y + ws.y - 1.0f), ImGui::GetColorU32(Col(VioletTheme::kSidebarBg, 0.45f)));
+            dl->AddRectFilled(ImVec2(x + placesW - 1.0f, wp.y + 1.0f), ImVec2(x + placesW, wp.y + ws.y - 1.0f), ImGui::GetColorU32(Col(VioletTheme::kCardBorder)));
+            Places(ImVec2(x, wp.y), placesW, ws.y, Workspaces()[g_place[0]]);
+        }
+
+        const float left = wp.x + railW + 1.0f + placesW, width = ws.x - railW - 1.0f - placesW, topH = std::floor(kTopBarH * u);
+        const float padX = std::fmax(kChromePadX * u, std::floor((width - ImGui::GetStyle().ScrollbarSize - kPageMaxW * u) * 0.5f));
+        open = TopBar(ImVec2(left, wp.y), width, topH, padX);
+        const Workspace& workspace = Workspaces()[g_place[0]];
+        const bool sections = several && !g_placesShown;
+        float bodyTop = wp.y + topH;
+        if (sections) {
+            std::vector<ApexUi::SectionItem> items;
+            for (const Section& s : workspace.sections) items.push_back({s.icon, s.label, s.badge, SectionHasNew(s)});
+            ImGui::SetCursorScreenPos(ImVec2(left + kChromePadX * u, bodyTop));
+            if (const int hit = ApexUi::SectionBar(workspace.id, g_place[1], items.data(), static_cast<int>(items.size()), width - 2.0f * kChromePadX * u); hit >= 0)
+                OpenSection(workspace.sections[hit]);
+            bodyTop += std::floor(kSectionsH * u);
+        }
+        const float changesH = SkyLight::ChangesBar(left, wp.x + ws.x - 1.0f, wp.y + ws.y - 1.0f,
+                                                    g_page == PageSkyLight && g_skyPage != SkyAt(SkyPage::Shadows) && !g_search[0] && !WelcomeActive());
+        const float bodyBottom = wp.y + ws.y - 1.0f - changesH, bodyH = std::fmax(bodyBottom - bodyTop, 60.0f * u);
+        ImGui::SetCursorScreenPos(ImVec2(left, bodyTop));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, ApexUi::kSpace2 * u));
         // The scrollbar's width is always kept, so a page that grows past the window (a longer list, an opened Advanced)
         // does not narrow every row; its grab shows only while there is something to scroll (last frame's answer)
         static bool s_contentScrolls = false;
         if (!s_contentScrolls)
             for (ImGuiCol c : {ImGuiCol_ScrollbarGrab, ImGuiCol_ScrollbarGrabHovered, ImGuiCol_ScrollbarGrabActive}) ImGui::PushStyleColor(c, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-        ImGui::BeginChild("##Content", ImVec2(ws.x - sidebarW - 1.0f, bodyH), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+        ImGui::BeginChild("##Content", ImVec2(width, bodyH), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_AlwaysVerticalScrollbar);
         if (!s_contentScrolls) ImGui::PopStyleColor(3);
         s_contentScrolls = ImGui::GetScrollMaxY() > 0.0f;
         if (g_tourScroll >= 0.0f) ImGui::SetScrollY(g_tourScroll); // (developer builds: the menu tour)
@@ -5582,25 +5662,31 @@ void MainWindow() {
             WelcomePage();
         } else {
             ImGui::PushID(g_page); // each page's widgets get their own ids
-            DrawPage();
+            {
+                const ApexUi::PageMotionScope motion;
+                DrawPage();
+            }
             ImGui::PopID();
         }
         // room for the download bar, which floats over the page's end: the last row scrolls above it
         if (const float barH = Looks::PacksBarHeight(); barH > 0.0f) ImGui::Dummy(ImVec2(0.0f, barH));
+        const bool scrolled = ImGui::GetScrollY() > 0.0f;
         g_tourMax = ImGui::GetScrollMaxY();
         g_tourView = ImGui::GetWindowHeight();
         ImGui::EndChild();
-        StatusBar(ImVec2(wp.x, footerTop + 1.0f), ws.x, footerH - 1.0f, collapsed);
+        // a hairline under the bars once the page runs under them
+        if (const float edge = ApexUi::Fade(ImGui::GetID("##Edge"), scrolled, VioletTheme::kMotionFast); edge > 0.0f)
+            dl->AddRectFilled(ImVec2(left, bodyTop - 1.0f), ImVec2(wp.x + ws.x - 1.0f, bodyTop), ImGui::GetColorU32(Col(VioletTheme::kCardBorder, edge)));
         // Leave the cursor at the window's end so ImGui does not grow the window
         ImGui::SetCursorScreenPos(ImVec2(wp.x, wp.y + ws.y - 1.0f));
         ImGui::Dummy(ImVec2(0.0f, 0.0f));
-        // The download bar floats over the content just above the footer (while a download runs or has just finished);
+        // The download bar floats over the end of the content (while a download runs or has just finished);
         // the undo toast goes above it
-        const float barLeft = wp.x + sidebarW + 1.0f + ApexUi::kSpace4 * u;
+        const float barLeft = left + kChromePadX * u;
         const float barRight = wp.x + ws.x - ImGui::GetStyle().ScrollbarSize - ApexUi::kSpace4 * u;
         SkyLight::MenuFrame();
-        const float barTop = Looks::PacksBar(barLeft, barRight, footerTop);
-        DrawToast(barTop, barTop < footerTop ? barRight : 0.0f);
+        const float barTop = Looks::PacksBar(barLeft, barRight, bodyBottom - ApexUi::kSpace1 * u);
+        DrawToast(barTop, barTop < bodyBottom - ApexUi::kSpace1 * u ? barRight : 0.0f);
         DeveloperConfirmation();
         ImGui::EndDisabled();
         PublicTestWelcome();
@@ -5747,7 +5833,7 @@ void PlaceScreenNotice(float yOffset = 0.0f) {
     ImGui::SetNextWindowSizeConstraints(ImVec2(1.0f, 1.0f), ImVec2(std::max(1.0f, vp->Size.x - 2.0f * margin), vp->Size.y));
 }
 
-bool BeginNoticePill(const char* id, float contentWidth, float alpha = 1.0f, bool recording = false, unsigned borderTint = VioletTheme::kAccentLight, float yOffset = 0.0f, bool iconLayout = true) {
+bool BeginNoticePill(const char* id, float contentWidth, float alpha = 1.0f, bool recording = false, unsigned borderTint = VioletTheme::kAccentText, float yOffset = 0.0f, bool iconLayout = true) {
     PlaceScreenNotice(yOffset);
     const float u = ApexUi::Unit();
     const float h = ImGui::GetTextLineHeight();
@@ -5788,7 +5874,7 @@ float NoticeContentWidth(const std::string& text) {
     return ImGui::CalcTextSize(text.c_str()).x + (48.0f + 14.0f) * u;
 }
 
-void NoticeText(const std::string& text, IconId icon, bool recording = false, unsigned tint = VioletTheme::kAccentLight) {
+void NoticeText(const std::string& text, IconId icon, bool recording = false, unsigned tint = VioletTheme::kAccentText) {
     const float pulse = recording ? 0.6f + 0.4f * std::abs(std::sin(static_cast<float>(GetTickCount64() % 2000) * 3.14159265f / 2000.0f)) : 1.0f;
     const float u = ApexUi::Unit();
     const ImVec2 start = ImGui::GetWindowPos();
@@ -5882,7 +5968,7 @@ void Hint() {
     const float logo = std::round(lineH * 1.6f); // 26 px beside 16 px text, as the mock-up
     const std::string text = ready + " \xC2\xB7 " + press + " " + key;
     if (BeginNoticePill("##ApexHint", ImGui::CalcTextSize(text.c_str()).x + logo + 10.0f * u, motion.alpha, false,
-                        VioletTheme::kAccentLight, motion.yOffset, false)) {
+                        VioletTheme::kAccentText, motion.yOffset, false)) {
         const ImVec2 p = ImGui::GetCursorScreenPos();
         ImGui::Dummy(ImVec2(logo, logo));
         if (!ApexUi::DrawLogo(ImGui::GetWindowDrawList(), p, ImVec2(p.x + logo, p.y + logo), ImGui::GetStyle().Alpha))
@@ -5909,7 +5995,7 @@ void PresetPill() {
     const float icon = std::round(lineH * 1.25f);
     const std::string& text = g_presetPillName;
     if (BeginNoticePill("##ApexPresetApplied", ImGui::CalcTextSize(text.c_str()).x + icon + 10.0f * u, motion.alpha, false,
-                        VioletTheme::kAccentLight, motion.yOffset, false)) {
+                        VioletTheme::kAccentText, motion.yOffset, false)) {
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float box = std::round(lineH * 1.6f);
         ImGui::Dummy(ImVec2(icon, box));
@@ -6340,7 +6426,7 @@ bool CompareNote(bool drawAllowed = true) {
     const NoticeMotion motion = AnimateNotice(g_compareNoticeMotion, g_comparing);
     if (!motion.draw || !drawAllowed) return false;
     if (BeginNoticePill("##ApexCompareNote", NoticeContentWidth(cachedText), motion.alpha, false,
-                        VioletTheme::kAccentLight, motion.yOffset))
+                        VioletTheme::kAccentText, motion.yOffset))
         NoticeText(cachedText, IconId::Columns2);
     EndNoticePill();
     return true;
@@ -6380,7 +6466,7 @@ bool CaptureNote(bool drawAllowed = true) {
     static std::string cachedText;
     static IconId cachedIcon = IconId::Info;
     static bool cachedDot = false;
-    static unsigned cachedTint = VioletTheme::kAccentLight;
+    static unsigned cachedTint = VioletTheme::kAccentText;
     const int secs = Recorder::SecondsRecorded();
     const Captures::Note note = Captures::CurrentNote();
     std::string text;
@@ -6394,7 +6480,7 @@ bool CaptureNote(bool drawAllowed = true) {
         text = note.text; // translated when it was made (Captures::Notify callers)
     }
     IconId icon = IconId::Info;
-    unsigned tint = VioletTheme::kAccentLight;
+    unsigned tint = VioletTheme::kAccentText;
     if (dot) { icon = IconId::Activity; tint = VioletTheme::kError; }
     else if (LightProbe::Aiming() || note.kind == Captures::NoteKind::Probe) { icon = IconId::Crosshair; }
     else switch (note.kind) {
@@ -6436,7 +6522,7 @@ void CaptureTarget() {
     const float y = vp->Pos.y + p.y * vp->Size.y / std::max<LONG>(1, client.bottom);
     const float r = 9.0f * ApexUi::Unit();
     auto* draw = ImGui::GetForegroundDrawList();
-    const ImU32 color = ImGui::GetColorU32(Col(VioletTheme::kAccentLight));
+    const ImU32 color = ImGui::GetColorU32(Col(VioletTheme::kAccentText));
     draw->AddCircle(ImVec2(x, y), r, ImGui::GetColorU32(Col(VioletTheme::kWindowBg)), 24, 4.0f);
     draw->AddCircle(ImVec2(x, y), r, color, 24, 1.5f);
     draw->AddLine(ImVec2(x - r - 4, y), ImVec2(x - r + 3, y), color, 1.5f);

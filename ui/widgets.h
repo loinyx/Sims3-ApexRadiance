@@ -48,7 +48,7 @@ struct BoolDefault {
 
 // The next row (SwitchRow, Slider, SliderPercent, SegmentedRow, BeginControlRow) gets a small chip after its label, with
 // a tooltip. Consumed by that row. Amber for "Reload save"; the Presets page uses success green for "Applied".
-void SetNextRowBadge(const char* text, const char* tooltip, unsigned rgb = 0xE0A84F);
+void SetNextRowBadge(const char* text, const char* tooltip, unsigned rgb = VioletTheme::kWarning);
 // The next row shows the changed dot with this tooltip, without a Reset button (a preset changed since it was applied)
 void SetNextRowChangedDot(const char* tooltip);
 // The next row's label is user data (a profile name): shown and searched as it is, never translated (a CardHeader's title too)
@@ -65,6 +65,7 @@ void SetNextRowInfo(const char* effect, const char* key = nullptr, bool styleSca
 void SetNextRowIconColor(unsigned rgb);
 // The next SwitchRow at least this tall (pixels): a switch among slider rows keeps their rhythm (a shader's values)
 void SetNextRowMinHeight(float px);
+inline constexpr float kCardIconTile = 30.0f; // a card header's icon tile
 inline constexpr float kRowIconBox = 22.0f; // the leading icon's box of a control row (units)
 
 // ---- What's new marks ----
@@ -142,6 +143,11 @@ inline constexpr float kIconMedium = 18.0f; // card headers, sidebar, overview r
 // The system's "Show animations in Windows" is off: pulses stand still, switches jump, spinners stop, the menu shows at once.
 // Read when the menu opens.
 bool ReduceMotion();
+// Eases 0..1 towards on, in seconds, kept under key in the window's storage; at its end at once with ReduceMotion
+float Fade(ImGuiID key, bool on, float seconds);
+float Smooth(float t); // ease in and out
+// A card's icon on its neutral tile (side in pixels)
+void IconTile(ImDrawList* dl, IconId icon, ImVec2 p, float side, bool muted);
 
 // Drill-in motion (Atmosphere's pages): what the current window and its child windows draw while a PageMotionScope
 // lives slides in 24 units (kSpace4 + kSpace2) from the side StartPageMotion named and fades in, 220 ms, expo-out. The finished draw lists
@@ -303,7 +309,7 @@ float ControlRowHeight();
 void LastControlRow(float* topScreenY, bool* stacked);
 // A small muted chip ("~0.4 ms"); submitted as an item (hover it for a tooltip)
 ImVec2 ChipSize(const char* text);
-void Chip(const char* text, unsigned rgb = 0x8B8C96);
+void Chip(const char* text, unsigned rgb = VioletTheme::kTextMuted);
 // Figures side by side in equal columns: a small muted label (translated) over its value (shown as it is), each value in
 // its colour (nullptr = the text colour). For the Overview tiles.
 void StatColumns(const char* const* labels, const char* const* values, const unsigned* colours, int count);
@@ -313,7 +319,7 @@ void StatColumns(const char* const* labels, const char* const* values, const uns
 //                 (screen) and its height, for a drawing beside it
 //   StatusBand    the 4-unit band under the value (Game memory draws its bar there; Frame rate leaves it empty)
 //   StatusFooter  one small muted line, cut with an ellipsis when narrow
-void StatusHeader(const char* label, const char* right = nullptr, unsigned rightRgb = 0x8B8C96, bool dot = false);
+void StatusHeader(const char* label, const char* right = nullptr, unsigned rightRgb = VioletTheme::kTextMuted, bool dot = false);
 float StatusValue(const char* value, const char* unit, ImVec2* lineMin = nullptr);
 ImVec2 StatusBand(); // returns the band's top-left (screen); its height is StatusBandHeight()
 float StatusBandHeight();
@@ -336,16 +342,67 @@ float ButtonWidth(const char* label, bool withIcon, float minWidth = 0.0f);
 // A custom control's closed text cut with "…" to maxW like the select rows (true when cut), and the full-text tooltip
 bool FitClosedText(std::string_view text, float maxW, std::string& out);
 void ShowFullText(std::string_view text);
-// Sidebar entry: icon + label, filled background and a violet bar when selected. True when clicked. collapsed = the
-// icon-only rail (the label becomes the hover tooltip).
-// badge: a small chip at the item's right ("Beta"); with the sidebar collapsed it joins the tooltip
-// dot: a small accent dot at the item's right (on the icon's corner when collapsed): something unread on that page
-bool SidebarItem(IconId icon, const char* label, bool selected, bool collapsed = false, const char* badge = nullptr, bool dot = false);
-// The width a sidebar item needs to show its whole label (and badge, and dot) in the menu's language, at today's size
-float SidebarItemWidth(const char* label, const char* badge = nullptr, bool dot = false);
-// Sidebar group label ("WORLD"): the GroupLabel look, aligned with the items' icons, with kSpace3 above it; collapsed =
-// a short hairline instead of the text
-void SidebarGroup(const char* text, bool collapsed = false);
+// A place of the window's rail: icon over name (withLabel false: icon only, the name its tooltip). size in pixels
+bool RailItem(const char* id, IconId icon, const char* label, bool selected, bool withLabel, bool dot, ImVec2 size);
+// The places of one workspace as a row of 32 units; names that do not fit are left to the chosen place (the others: icons).
+// Returns the clicked index, or -1. dot: something new there
+struct SectionItem {
+    IconId icon;
+    const char* label;
+    const char* badge = nullptr;
+    bool dot = false;
+};
+int SectionBar(const char* id, int current, const SectionItem* items, int count, float width);
+// A group's line above its tiles: a title, its state in muted words, one switch for all of them. True when switched
+bool GroupSwitch(const char* title, const char* state, const char* tooltip, bool* on, bool enabled);
+// A page as a tile (width in pixels, kTileH units high): icon, name and its state in one or two lines. A click opens it (*opened); on:
+// its switch (nullptr: none, a chevron). attention: the state in the warning colour. True when the switch was clicked
+inline constexpr float kTileH = 64.0f;
+bool FeatureTile(const char* id, IconId icon, const char* name, const char* detail, bool* on, bool enabled, bool attention, float width, bool* opened);
+// A thing to choose from a gallery (a style, a preset): a mark at the left (the icon, or artUnits kept free for the caller's
+// own drawing, centred on Result::art), its name and one line (both already translated), a check while selected, and "more"
+// (a menu button that shows on hover or focus; a right-click asks for it too). dashed: a way to add one.
+struct ChoiceTileOptions {
+    IconId icon = IconId::None;
+    const char* name = "";
+    const char* line = "";
+    const char* chip = nullptr;
+    float artUnits = 0.0f;
+    float heightUnits = 68.0f;
+    bool selected = false, dashed = false, more = false, warning = false, lineAccent = false;
+};
+struct ChoiceTileResult {
+    bool clicked = false, more = false;
+    ImVec2 art; // the mark's centre
+    ImU32 surface = 0;
+};
+ChoiceTileResult ChoiceTile(const char* id, const ChoiceTileOptions& o, float width);
+// Tiles side by side: how many of at least minUnits fit in the content width (at most max), and the width of each
+int TileColumns(float minUnits, int max, float* width);
+// A heading over a group of tiles, level with their edge; count: a muted number after it (-1: none)
+void GalleryHeading(const char* text, int count = -1);
+// A ring whose colour runs through the day, noon at the top and midnight at the bottom: colours[i] at 24 h * i / count.
+void DayRing(ImDrawList* dl, ImVec2 centre, float radius, float thickness, const ImU32* colours, int count);
+// While one lives, a hairline parts the rows: for lists of objects (shader packs, filters, saved reports); settings have none
+struct ListLinesScope {
+    ListLinesScope();
+    ~ListLinesScope();
+    ListLinesScope(const ListLinesScope&) = delete;
+    ListLinesScope& operator=(const ListLinesScope&) = delete;
+
+private:
+    bool was_;
+};
+// One line of the places column: a section (icon and name), or one of its parts (child: smaller, on a guide line).
+// quiet: open, but a part of it holds the mark. state: a word at the right end ("Off"). True when clicked
+struct PlaceItem {
+    IconId icon = IconId::None;
+    const char* label = "";
+    const char* badge = nullptr;
+    const char* state = nullptr;
+    bool child = false, selected = false, quiet = false, dot = false;
+};
+bool PlaceRow(const PlaceItem& item, float width);
 // Underline tab bar at the top of a page: text with an optional small icon; the selected tab is white with a 2 px violet
 // underline, the others muted (kText on hover); a hairline under the whole bar. Wraps onto another line when the tabs do
 // not fit. kSpace3 of space follows it. True when the user picked another tab (*current is already set).

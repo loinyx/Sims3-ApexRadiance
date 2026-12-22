@@ -302,6 +302,7 @@ void Init(IDirect3DDevice9* device, HWND window) {
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = ApexPaths::ImGuiIniFileUtf8(); // never the default imgui.ini in Game\Bin (S3SS's)
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NoMouseCursorChange;
+    VioletTheme::TakeColours();
     VioletTheme::ApplyStyle(ImGui::GetStyle()); // Apex's own context: the Violet style is global here
     VioletTheme::LoadFonts(io);                   // before the first frame (the DX9 backend builds the atlas lazily)
     g_baseStyle = ImGui::GetStyle();
@@ -429,6 +430,10 @@ void DrawFrame(IDirect3DDevice9* device) {
     if (g_clearInput.exchange(false)) {
         io.ClearInputKeys();
         io.ClearInputMouse();
+    }
+    if (VioletTheme::TakeColours()) { // the launcher's theme changed
+        VioletTheme::ApplyStyle(g_baseStyle);
+        g_appliedScale = 0.0f;
     }
     VioletTheme::UpdateFonts(io); // another language may need another script's font (only between frames)
     ImGui_ImplDX9_NewFrame();

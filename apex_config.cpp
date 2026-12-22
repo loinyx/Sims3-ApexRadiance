@@ -24,7 +24,9 @@
 #include <atomic>
 #include <chrono>
 #include <cctype>
+#include <filesystem>
 #include <format>
+#include <map>
 #include <mutex>
 #include <sstream>
 
@@ -382,21 +384,32 @@ void LoadDeveloperMode() {
     kPublicBuild.store(!(kDevToolsBuild && ui && (*ui)["developer_mode"].value_or(false)), std::memory_order_relaxed);
 }
 
-// Apex Launcher's colour theme in [ui]: "#RRGGBB" strings it works out from the theme the player chose there. A key that
-// is missing or not a colour leaves that one as it is (Amethyst).
+// Apex Launcher's colour theme in [ui]: every "theme..." string it wrote, to the menu's tokens (VioletTheme::TakeColours)
 static void ReadThemeColours(const toml::table& ui) {
-    const auto read = [&](const char* key, unsigned& into) {
-        const std::string s = ui[key].value_or(std::string());
-        if (s.size() != 7 || s[0] != '#' || s.find_first_not_of("0123456789abcdefABCDEF", 1) != std::string::npos) return;
-        into = static_cast<unsigned>(std::stoul(s.substr(1), nullptr, 16));
-    };
-    read("theme_accent", VioletTheme::kAccent);
-    read("theme_accent_dark", VioletTheme::kAccentDark);
-    read("theme_accent_light", VioletTheme::kAccentLight);
-    read("theme_segment_on", VioletTheme::kSegmentOn);
-    read("theme_gradient_from", VioletTheme::kGradientFrom);
-    read("theme_gradient_to", VioletTheme::kGradientTo);
-    read("theme_ink", VioletTheme::kOnGradient);
+    std::map<std::string, std::string> keys;
+    for (const auto& [key, node] : ui)
+        if (const auto text = node.value<std::string>(); text && key.str().rfind("theme", 0) == 0) keys.emplace(key.str(), *text);
+    VioletTheme::OfferColours(keys);
+}
+
+// The launcher changes its theme while the game runs: the file's new time reads the colours again
+static std::filesystem::file_time_type g_themeFileTime{};
+static std::filesystem::file_time_type ConfigFileTime() {
+    std::error_code ec;
+    const auto t = std::filesystem::last_write_time(ApexPaths::ConfigFile(), ec);
+    return ec ? std::filesystem::file_time_type{} : t;
+}
+static void PumpTheme() {
+    static auto last = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last < std::chrono::seconds(1)) return;
+    last = now;
+    const auto time = ConfigFileTime();
+    if (time == g_themeFileTime || time == std::filesystem::file_time_type{}) return;
+    toml::table root;
+    if (!ReadRoot(root)) return;
+    g_themeFileTime = time;
+    if (const toml::table* ui = root["ui"].as_table()) ReadThemeColours(*ui);
 }
 
 void LoadSettings() {
@@ -654,6 +667,7 @@ void RequestSave() {
 }
 
 void PumpAutosave() {
+    PumpTheme();
     const auto now = std::chrono::steady_clock::now();
     const bool requested = g_saveRequested.load() && now - g_saveRequestedAt.load() >= kSaveDelay;
     const bool featureChange = PatchManager::Get().HasUnsavedChanges() && now - PatchManager::Get().LastChange() >= kSaveDelay;

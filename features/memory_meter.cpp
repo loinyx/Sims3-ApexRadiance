@@ -153,7 +153,7 @@ bool RenderTile() {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const auto share = [&](double bytes) { return total ? std::clamp(static_cast<float>(bytes / static_cast<double>(total)), 0.0f, 1.0f) : 0.0f; };
     const float xUsed = p0.x + w * share(s_used), xReserved = std::min(p1.x, xUsed + w * share(s_reserved));
-    dl->AddRectFilled(p0, p1, ImGui::GetColorU32(Col(VioletTheme::kToggleOff)), r);
+    dl->AddRectFilled(p0, p1, ImGui::GetColorU32(Col(VioletTheme::kInputBorder)), r);
     if (count) {
         if (s_reserved >= 1.0f) { // the reserve: a lighter grey with diagonal hatching (////), after the use
             const ImVec2 a(xUsed, p0.y), b(std::max(xReserved, xUsed + h), p1.y);

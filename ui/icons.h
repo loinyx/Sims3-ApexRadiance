@@ -160,6 +160,8 @@ enum class IconId : int {
     CloudFog, // cloud-fog
     Sunrise, // sunrise
     Hourglass, // hourglass
+    Globe, // globe
+    CircleHelp, // circle-question-mark
     Count,
     None = Count, // "no icon" for widgets that take an optional one
 };

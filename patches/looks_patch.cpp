@@ -2528,7 +2528,7 @@ bool DefinesUi(size_t i, const Looks::Fx::Effect& fx)
         {
             ApexUi::BusySpinner(true);
             ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(VioletTheme::Col(VioletTheme::kAccentLight), "%s", status);
+            ImGui::TextColored(VioletTheme::Col(VioletTheme::kAccentText), "%s", status);
             if (ImGui::GetItemRectMax().x + ApexUi::kSpace3 * u + resetW <= right) ImGui::SameLine(right - resetW - ImGui::GetWindowPos().x);
             else ImGui::SetCursorScreenPos(ImVec2(std::fmax(ImGui::GetCursorScreenPos().x, right - resetW), ImGui::GetCursorScreenPos().y));
         }
@@ -3332,7 +3332,7 @@ float PacksBarDraw(float left, float right, float bottomY)
 
     ImGui::SetCursorScreenPos(ImVec2(left, top));
     ImGui::PushStyleColor(ImGuiCol_ChildBg, VioletTheme::Col(VioletTheme::kSelectedBg));
-    ImGui::PushStyleColor(ImGuiCol_Border, VioletTheme::Col(VioletTheme::kAccentDark));
+    ImGui::PushStyleColor(ImGuiCol_Border, VioletTheme::Col(VioletTheme::kAccentSoft));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f * u);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -3384,7 +3384,7 @@ float PacksBarDraw(float left, float right, float bottomY)
         if (progress >= 0.0f) // the whole batch, thin, under the line
         {
             const float py = y0 + topH + ApexUi::kSpace2 * u, ph = 3.0f * u;
-            dl->AddRectFilled(ImVec2(x0, py), ImVec2(x0 + inner, py + ph), ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kAccentDark)), ph * 0.5f);
+            dl->AddRectFilled(ImVec2(x0, py), ImVec2(x0 + inner, py + ph), ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kAccentSoft)), ph * 0.5f);
             dl->AddRectFilled(ImVec2(x0, py), ImVec2(x0 + inner * std::clamp(progress, 0.0f, 1.0f), py + ph), ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kAccent)), ph * 0.5f);
         }
         if (finishedAt >= 0.0 && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) finishedAt = now - std::min(now - finishedAt, 1.0);

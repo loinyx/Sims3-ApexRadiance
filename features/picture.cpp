@@ -2382,7 +2382,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
                 for (const auto& f : kFilters) {
                     if (!*f.on) continue;
                     if (!first && ImGui::GetItemRectMax().x + gap + ApexUi::ChipSize(f.name).x <= right) ImGui::SameLine(0.0f, gap);
-                    ApexUi::Chip(f.name, VioletTheme::kAccentLight); // (follows the theme)
+                    ApexUi::Chip(f.name, VioletTheme::kAccentText); // (follows the theme)
                     first = false;
                 }
             }
