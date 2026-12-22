@@ -929,6 +929,383 @@ inline constexpr Element kCircleHelp[] = {
     {Kind::Path, "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3", {}, false},
     {Kind::Path, "M12 17h.01", {}, false},
 };
+// share-2.svg
+inline constexpr Element kShare2[] = {
+    {Kind::Circle, nullptr, {18.0f, 5.0f, 3.0f}, false},
+    {Kind::Circle, nullptr, {6.0f, 12.0f, 3.0f}, false},
+    {Kind::Circle, nullptr, {18.0f, 19.0f, 3.0f}, false},
+    {Kind::Path, "M8.59 13.51l6.83 3.98", {}, false},
+    {Kind::Path, "M15.41 6.51l-6.82 3.98", {}, false},
+};
+// file-text.svg
+inline constexpr Element kFileText[] = {
+    {Kind::Path, "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", {}, false},
+    {Kind::Path, "M14 2v4a2 2 0 0 0 2 2h4", {}, false},
+    {Kind::Path, "M10 9H8", {}, false},
+    {Kind::Path, "M16 13H8", {}, false},
+    {Kind::Path, "M16 17H8", {}, false},
+};
+// file-code.svg
+inline constexpr Element kFileCode[] = {
+    {Kind::Path, "M10 12.5 8 15l2 2.5", {}, false},
+    {Kind::Path, "m14 12.5 2 2.5-2 2.5", {}, false},
+    {Kind::Path, "M14 2v4a2 2 0 0 0 2 2h4", {}, false},
+    {Kind::Path, "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z", {}, false},
+};
+// droplets.svg
+inline constexpr Element kDroplets[] = {
+    {Kind::Path, "M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z", {}, false},
+    {Kind::Path, "M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97", {}, false},
+};
+// triangle.svg
+inline constexpr Element kTriangle[] = {
+    {Kind::Path, "M13.73 4a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z", {}, false},
+};
+// circle-dot.svg
+inline constexpr Element kCircleDot[] = {
+    {Kind::Circle, nullptr, {12.0f, 12.0f, 10.0f}, false},
+    {Kind::Circle, nullptr, {12.0f, 12.0f, 1.0f}, false},
+};
+// vibrate.svg
+inline constexpr Element kVibrate[] = {
+    {Kind::Path, "m2 8 2 2-2 2 2 2-2 2", {}, false},
+    {Kind::Path, "m22 8-2 2 2 2-2 2 2 2", {}, false},
+    {Kind::Rect, nullptr, {8.0f, 5.0f, 8.0f, 14.0f, 1.0f}, false},
+};
+// sparkle.svg
+inline constexpr Element kSparkle[] = {
+    {Kind::Path, "M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z", {}, false},
+};
+// haze.svg
+inline constexpr Element kHaze[] = {
+    {Kind::Path, "m5.2 6.2 1.4 1.4", {}, false},
+    {Kind::Path, "M2 13h2", {}, false},
+    {Kind::Path, "M20 13h2", {}, false},
+    {Kind::Path, "m17.4 7.6 1.4-1.4", {}, false},
+    {Kind::Path, "M22 17H2", {}, false},
+    {Kind::Path, "M22 21H2", {}, false},
+    {Kind::Path, "M16 13a4 4 0 0 0-8 0", {}, false},
+    {Kind::Path, "M12 5V2.5", {}, false},
+};
+// circle.svg
+inline constexpr Element kCircle[] = {
+    {Kind::Circle, nullptr, {12.0f, 12.0f, 10.0f}, false},
+};
+// timer.svg
+inline constexpr Element kTimer[] = {
+    {Kind::Path, "M10 2L14 2", {}, false},
+    {Kind::Path, "M12 14L15 11", {}, false},
+    {Kind::Circle, nullptr, {12.0f, 14.0f, 8.0f}, false},
+};
+// wind.svg
+inline constexpr Element kWind[] = {
+    {Kind::Path, "M12.8 19.6A2 2 0 1 0 14 16H2", {}, false},
+    {Kind::Path, "M17.5 8a2.5 2.5 0 1 1 2 4H2", {}, false},
+    {Kind::Path, "M9.8 4.4A2 2 0 1 1 11 8H2", {}, false},
+};
+// ruler.svg
+inline constexpr Element kRuler[] = {
+    {Kind::Path, "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z", {}, false},
+    {Kind::Path, "m14.5 12.5 2-2", {}, false},
+    {Kind::Path, "m11.5 9.5 2-2", {}, false},
+    {Kind::Path, "m8.5 6.5 2-2", {}, false},
+    {Kind::Path, "m17.5 15.5 2-2", {}, false},
+};
+// focus.svg
+inline constexpr Element kFocus[] = {
+    {Kind::Circle, nullptr, {12.0f, 12.0f, 3.0f}, false},
+    {Kind::Path, "M3 7V5a2 2 0 0 1 2-2h2", {}, false},
+    {Kind::Path, "M17 3h2a2 2 0 0 1 2 2v2", {}, false},
+    {Kind::Path, "M21 17v2a2 2 0 0 1-2 2h-2", {}, false},
+    {Kind::Path, "M7 21H5a2 2 0 0 1-2-2v-2", {}, false},
+};
+// file-image.svg
+inline constexpr Element kFileImage[] = {
+    {Kind::Path, "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", {}, false},
+    {Kind::Path, "M14 2v4a2 2 0 0 0 2 2h4", {}, false},
+    {Kind::Circle, nullptr, {10.0f, 12.0f, 2.0f}, false},
+    {Kind::Path, "m20 17-1.296-1.296a2.41 2.41 0 0 0-3.408 0L9 22", {}, false},
+};
+// hard-drive.svg
+inline constexpr Element kHardDrive[] = {
+    {Kind::Path, "M22 12L2 12", {}, false},
+    {Kind::Path, "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z", {}, false},
+    {Kind::Path, "M6 16L6.01 16", {}, false},
+    {Kind::Path, "M10 16L10.01 16", {}, false},
+};
+// cpu.svg
+inline constexpr Element kCpu[] = {
+    {Kind::Rect, nullptr, {4.0f, 4.0f, 16.0f, 16.0f, 2.0f}, false},
+    {Kind::Rect, nullptr, {9.0f, 9.0f, 6.0f, 6.0f, 1.0f}, false},
+    {Kind::Path, "M15 2v2", {}, false},
+    {Kind::Path, "M15 20v2", {}, false},
+    {Kind::Path, "M2 15h2", {}, false},
+    {Kind::Path, "M2 9h2", {}, false},
+    {Kind::Path, "M20 15h2", {}, false},
+    {Kind::Path, "M20 9h2", {}, false},
+    {Kind::Path, "M9 2v2", {}, false},
+    {Kind::Path, "M9 20v2", {}, false},
+};
+// zap.svg
+inline constexpr Element kZap[] = {
+    {Kind::Path, "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z", {}, false},
+};
+// volume-2.svg
+inline constexpr Element kVolume2[] = {
+    {Kind::Path, "M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z", {}, false},
+    {Kind::Path, "M16 9a5 5 0 0 1 0 6", {}, false},
+    {Kind::Path, "M19.364 18.364a9 9 0 0 0 0-12.728", {}, false},
+};
+// languages.svg
+inline constexpr Element kLanguages[] = {
+    {Kind::Path, "m5 8 6 6", {}, false},
+    {Kind::Path, "m4 14 6-6 2-3", {}, false},
+    {Kind::Path, "M2 5h12", {}, false},
+    {Kind::Path, "M7 2h1", {}, false},
+    {Kind::Path, "m22 22-5-10-5 10", {}, false},
+    {Kind::Path, "M14 18h6", {}, false},
+};
+// door-open.svg
+inline constexpr Element kDoorOpen[] = {
+    {Kind::Path, "M13 4h3a2 2 0 0 1 2 2v14", {}, false},
+    {Kind::Path, "M2 20h3", {}, false},
+    {Kind::Path, "M13 20h9", {}, false},
+    {Kind::Path, "M10 12v.01", {}, false},
+    {Kind::Path, "M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z", {}, false},
+};
+// brick-wall.svg
+inline constexpr Element kBrickWall[] = {
+    {Kind::Rect, nullptr, {3.0f, 3.0f, 18.0f, 18.0f, 2.0f}, false},
+    {Kind::Path, "M12 9v6", {}, false},
+    {Kind::Path, "M16 15v6", {}, false},
+    {Kind::Path, "M16 3v6", {}, false},
+    {Kind::Path, "M3 15h18", {}, false},
+    {Kind::Path, "M3 9h18", {}, false},
+    {Kind::Path, "M8 15v6", {}, false},
+    {Kind::Path, "M8 3v6", {}, false},
+};
+// lamp-wall-up.svg
+inline constexpr Element kLampWallUp[] = {
+    {Kind::Path, "M11 4h6l3 7H8l3-7Z", {}, false},
+    {Kind::Path, "M14 11v5a2 2 0 0 1-2 2H8", {}, false},
+    {Kind::Path, "M4 15h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H4v-6Z", {}, false},
+};
+// footprints.svg
+inline constexpr Element kFootprints[] = {
+    {Kind::Path, "M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z", {}, false},
+    {Kind::Path, "M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z", {}, false},
+    {Kind::Path, "M16 17h4", {}, false},
+    {Kind::Path, "M4 13h4", {}, false},
+};
+// tree-deciduous.svg
+inline constexpr Element kTreeDeciduous[] = {
+    {Kind::Path, "M8 19a4 4 0 0 1-2.24-7.32A3.5 3.5 0 0 1 9 6.03V6a3 3 0 1 1 6 0v.04a3.5 3.5 0 0 1 3.24 5.65A4 4 0 0 1 16 19Z", {}, false},
+    {Kind::Path, "M12 19v3", {}, false},
+};
+// eye-off.svg
+inline constexpr Element kEyeOff[] = {
+    {Kind::Path, "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49", {}, false},
+    {Kind::Path, "M14.084 14.158a3 3 0 0 1-4.242-4.242", {}, false},
+    {Kind::Path, "M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143", {}, false},
+    {Kind::Path, "m2 2 20 20", {}, false},
+};
+// mouse-pointer-2.svg
+inline constexpr Element kMousePointer2[] = {
+    {Kind::Path, "M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z", {}, false},
+};
+// circle-play.svg
+inline constexpr Element kCirclePlay[] = {
+    {Kind::Circle, nullptr, {12.0f, 12.0f, 10.0f}, false},
+    {Kind::Path, "M10 8L16 12L10 16L10 8Z", {}, false},
+};
+// map.svg
+inline constexpr Element kMap[] = {
+    {Kind::Path, "M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z", {}, false},
+    {Kind::Path, "M15 5.764v15", {}, false},
+    {Kind::Path, "M9 3.236v15", {}, false},
+};
+// move-horizontal.svg
+inline constexpr Element kMoveHorizontal[] = {
+    {Kind::Path, "m18 8 4 4-4 4", {}, false},
+    {Kind::Path, "M2 12h20", {}, false},
+    {Kind::Path, "m6 8-4 4 4 4", {}, false},
+};
+// move-vertical.svg
+inline constexpr Element kMoveVertical[] = {
+    {Kind::Path, "M12 2v20", {}, false},
+    {Kind::Path, "m8 18 4 4 4-4", {}, false},
+    {Kind::Path, "m8 6 4-4 4 4", {}, false},
+};
+// ratio.svg
+inline constexpr Element kRatio[] = {
+    {Kind::Rect, nullptr, {6.0f, 2.0f, 12.0f, 20.0f, 2.0f}, false},
+    {Kind::Rect, nullptr, {2.0f, 6.0f, 20.0f, 12.0f, 2.0f}, false},
+};
+// bot.svg
+inline constexpr Element kBot[] = {
+    {Kind::Path, "M12 8V4H8", {}, false},
+    {Kind::Rect, nullptr, {4.0f, 8.0f, 16.0f, 12.0f, 2.0f}, false},
+    {Kind::Path, "M2 14h2", {}, false},
+    {Kind::Path, "M20 14h2", {}, false},
+    {Kind::Path, "M15 13v2", {}, false},
+    {Kind::Path, "M9 13v2", {}, false},
+};
+// scissors.svg
+inline constexpr Element kScissors[] = {
+    {Kind::Circle, nullptr, {6.0f, 6.0f, 3.0f}, false},
+    {Kind::Path, "M8.12 8.12 12 12", {}, false},
+    {Kind::Path, "M20 4 8.12 15.88", {}, false},
+    {Kind::Circle, nullptr, {6.0f, 18.0f, 3.0f}, false},
+    {Kind::Path, "M14.8 14.8 20 20", {}, false},
+};
+// archive.svg
+inline constexpr Element kArchive[] = {
+    {Kind::Rect, nullptr, {2.0f, 3.0f, 20.0f, 5.0f, 1.0f}, false},
+    {Kind::Path, "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8", {}, false},
+    {Kind::Path, "M10 12h4", {}, false},
+};
+// file-search.svg
+inline constexpr Element kFileSearch[] = {
+    {Kind::Path, "M14 2v4a2 2 0 0 0 2 2h4", {}, false},
+    {Kind::Path, "M4.268 21a2 2 0 0 0 1.727 1H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3", {}, false},
+    {Kind::Path, "m9 18-1.5-1.5", {}, false},
+    {Kind::Circle, nullptr, {5.0f, 14.0f, 3.0f}, false},
+};
+// memory-stick.svg
+inline constexpr Element kMemoryStick[] = {
+    {Kind::Path, "M6 19v-3", {}, false},
+    {Kind::Path, "M10 19v-3", {}, false},
+    {Kind::Path, "M14 19v-3", {}, false},
+    {Kind::Path, "M18 19v-3", {}, false},
+    {Kind::Path, "M8 11V9", {}, false},
+    {Kind::Path, "M16 11V9", {}, false},
+    {Kind::Path, "M12 11V9", {}, false},
+    {Kind::Path, "M2 15h20", {}, false},
+    {Kind::Path, "M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.1a2 2 0 0 0 0 3.837V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5.1a2 2 0 0 0 0-3.837Z", {}, false},
+};
+// code.svg
+inline constexpr Element kCode[] = {
+    {Kind::Path, "M16 18L22 12L16 6", {}, false},
+    {Kind::Path, "M8 6L2 12L8 18", {}, false},
+};
+// box.svg
+inline constexpr Element kBox[] = {
+    {Kind::Path, "M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z", {}, false},
+    {Kind::Path, "m3.3 7 8.7 5 8.7-5", {}, false},
+    {Kind::Path, "M12 22V12", {}, false},
+};
+// image-down.svg
+inline constexpr Element kImageDown[] = {
+    {Kind::Path, "M10.3 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10l-3.1-3.1a2 2 0 0 0-2.814.014L6 21", {}, false},
+    {Kind::Path, "m14 19 3 3v-5.5", {}, false},
+    {Kind::Path, "m17 22 3-3", {}, false},
+    {Kind::Circle, nullptr, {9.0f, 9.0f, 2.0f}, false},
+};
+// snail.svg
+inline constexpr Element kSnail[] = {
+    {Kind::Path, "M2 13a6 6 0 1 0 12 0 4 4 0 1 0-8 0 2 2 0 0 0 4 0", {}, false},
+    {Kind::Circle, nullptr, {10.0f, 13.0f, 8.0f}, false},
+    {Kind::Path, "M2 21h12c4.4 0 8-3.6 8-8V7a2 2 0 1 0-4 0v6", {}, false},
+    {Kind::Path, "M18 3 19.1 5.2", {}, false},
+    {Kind::Path, "M22 3 20.9 5.2", {}, false},
+};
+// text.svg
+inline constexpr Element kText[] = {
+    {Kind::Path, "M17 6.1H3", {}, false},
+    {Kind::Path, "M21 12.1H3", {}, false},
+    {Kind::Path, "M15.1 18H3", {}, false},
+};
+// file-clock.svg
+inline constexpr Element kFileClock[] = {
+    {Kind::Path, "M16 22h2a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3", {}, false},
+    {Kind::Path, "M14 2v4a2 2 0 0 0 2 2h4", {}, false},
+    {Kind::Circle, nullptr, {8.0f, 16.0f, 6.0f}, false},
+    {Kind::Path, "M9.5 17.5 8 16.25V14", {}, false},
+};
+// bell.svg
+inline constexpr Element kBell[] = {
+    {Kind::Path, "M10.268 21a2 2 0 0 0 3.464 0", {}, false},
+    {Kind::Path, "M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326", {}, false},
+};
+// cloud-drizzle.svg
+inline constexpr Element kCloudDrizzle[] = {
+    {Kind::Path, "M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242", {}, false},
+    {Kind::Path, "M8 19v1", {}, false},
+    {Kind::Path, "M8 14v1", {}, false},
+    {Kind::Path, "M16 19v1", {}, false},
+    {Kind::Path, "M16 14v1", {}, false},
+    {Kind::Path, "M12 21v1", {}, false},
+    {Kind::Path, "M12 16v1", {}, false},
+};
+// circle-power.svg
+inline constexpr Element kCirclePower[] = {
+    {Kind::Path, "M12 7v4", {}, false},
+    {Kind::Path, "M7.998 9.003a5 5 0 1 0 8-.005", {}, false},
+    {Kind::Circle, nullptr, {12.0f, 12.0f, 10.0f}, false},
+};
+// component.svg
+inline constexpr Element kComponent[] = {
+    {Kind::Path, "M15.536 11.293a1 1 0 0 0 0 1.414l2.376 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z", {}, false},
+    {Kind::Path, "M2.297 11.293a1 1 0 0 0 0 1.414l2.377 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414L6.088 8.916a1 1 0 0 0-1.414 0z", {}, false},
+    {Kind::Path, "M8.916 17.912a1 1 0 0 0 0 1.415l2.377 2.376a1 1 0 0 0 1.414 0l2.377-2.376a1 1 0 0 0 0-1.415l-2.377-2.376a1 1 0 0 0-1.414 0z", {}, false},
+    {Kind::Path, "M8.916 4.674a1 1 0 0 0 0 1.414l2.377 2.376a1 1 0 0 0 1.414 0l2.377-2.376a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z", {}, false},
+};
+// scan-search.svg
+inline constexpr Element kScanSearch[] = {
+    {Kind::Path, "M3 7V5a2 2 0 0 1 2-2h2", {}, false},
+    {Kind::Path, "M17 3h2a2 2 0 0 1 2 2v2", {}, false},
+    {Kind::Path, "M21 17v2a2 2 0 0 1-2 2h-2", {}, false},
+    {Kind::Path, "M7 21H5a2 2 0 0 1-2-2v-2", {}, false},
+    {Kind::Circle, nullptr, {12.0f, 12.0f, 3.0f}, false},
+    {Kind::Path, "m16 16-1.9-1.9", {}, false},
+};
+// building-2.svg
+inline constexpr Element kBuilding2[] = {
+    {Kind::Path, "M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z", {}, false},
+    {Kind::Path, "M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2", {}, false},
+    {Kind::Path, "M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2", {}, false},
+    {Kind::Path, "M10 6h4", {}, false},
+    {Kind::Path, "M10 10h4", {}, false},
+    {Kind::Path, "M10 14h4", {}, false},
+    {Kind::Path, "M10 18h4", {}, false},
+};
+// grid-3x3.svg
+inline constexpr Element kGrid3x3[] = {
+    {Kind::Rect, nullptr, {3.0f, 3.0f, 18.0f, 18.0f, 2.0f}, false},
+    {Kind::Path, "M3 9h18", {}, false},
+    {Kind::Path, "M3 15h18", {}, false},
+    {Kind::Path, "M9 3v18", {}, false},
+    {Kind::Path, "M15 3v18", {}, false},
+};
+// proportions.svg
+inline constexpr Element kProportions[] = {
+    {Kind::Rect, nullptr, {2.0f, 4.0f, 20.0f, 16.0f, 2.0f}, false},
+    {Kind::Path, "M12 9v11", {}, false},
+    {Kind::Path, "M2 9h13a2 2 0 0 1 2 2v9", {}, false},
+};
+// mic.svg
+inline constexpr Element kMic[] = {
+    {Kind::Path, "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z", {}, false},
+    {Kind::Path, "M19 10v2a7 7 0 0 1-14 0v-2", {}, false},
+    {Kind::Path, "M12 19L12 22", {}, false},
+};
+// folder.svg
+inline constexpr Element kFolder[] = {
+    {Kind::Path, "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z", {}, false},
+};
+// radio.svg
+inline constexpr Element kRadio[] = {
+    {Kind::Path, "M4.9 19.1C1 15.2 1 8.8 4.9 4.9", {}, false},
+    {Kind::Path, "M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5", {}, false},
+    {Kind::Circle, nullptr, {12.0f, 12.0f, 2.0f}, false},
+    {Kind::Path, "M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5", {}, false},
+    {Kind::Path, "M19.1 4.9C23 8.8 23 15.1 19.1 19", {}, false},
+};
+// tree-pine.svg
+inline constexpr Element kTreePine[] = {
+    {Kind::Path, "m17 14 3 3.3a1 1 0 0 1-.7 1.7H4.7a1 1 0 0 1-.7-1.7L7 14h-.3a1 1 0 0 1-.7-1.7L9 9h-.2A1 1 0 0 1 8 7.3L12 3l4 4.3a1 1 0 0 1-.8 1.7H15l3 3.3a1 1 0 0 1-.7 1.7H17Z", {}, false},
+    {Kind::Path, "M12 22v-3", {}, false},
+};
 // copy.svg
 inline constexpr Element kCopy[] = {
     {Kind::Rect, nullptr, {8.0f, 8.0f, 14.0f, 14.0f, 2.0f}, false},
@@ -1111,6 +1488,61 @@ inline constexpr IconData kIcons[] = {
     {"hourglass", kHourglass, static_cast<int>(sizeof(kHourglass) / sizeof(kHourglass[0]))},
     {"globe", kGlobe, static_cast<int>(sizeof(kGlobe) / sizeof(kGlobe[0]))},
     {"circle-question-mark", kCircleHelp, static_cast<int>(sizeof(kCircleHelp) / sizeof(kCircleHelp[0]))},
+    {"share-2", kShare2, static_cast<int>(sizeof(kShare2) / sizeof(kShare2[0]))},
+    {"file-text", kFileText, static_cast<int>(sizeof(kFileText) / sizeof(kFileText[0]))},
+    {"file-code", kFileCode, static_cast<int>(sizeof(kFileCode) / sizeof(kFileCode[0]))},
+    {"droplets", kDroplets, static_cast<int>(sizeof(kDroplets) / sizeof(kDroplets[0]))},
+    {"triangle", kTriangle, static_cast<int>(sizeof(kTriangle) / sizeof(kTriangle[0]))},
+    {"circle-dot", kCircleDot, static_cast<int>(sizeof(kCircleDot) / sizeof(kCircleDot[0]))},
+    {"vibrate", kVibrate, static_cast<int>(sizeof(kVibrate) / sizeof(kVibrate[0]))},
+    {"sparkle", kSparkle, static_cast<int>(sizeof(kSparkle) / sizeof(kSparkle[0]))},
+    {"haze", kHaze, static_cast<int>(sizeof(kHaze) / sizeof(kHaze[0]))},
+    {"circle", kCircle, static_cast<int>(sizeof(kCircle) / sizeof(kCircle[0]))},
+    {"timer", kTimer, static_cast<int>(sizeof(kTimer) / sizeof(kTimer[0]))},
+    {"wind", kWind, static_cast<int>(sizeof(kWind) / sizeof(kWind[0]))},
+    {"ruler", kRuler, static_cast<int>(sizeof(kRuler) / sizeof(kRuler[0]))},
+    {"focus", kFocus, static_cast<int>(sizeof(kFocus) / sizeof(kFocus[0]))},
+    {"file-image", kFileImage, static_cast<int>(sizeof(kFileImage) / sizeof(kFileImage[0]))},
+    {"hard-drive", kHardDrive, static_cast<int>(sizeof(kHardDrive) / sizeof(kHardDrive[0]))},
+    {"cpu", kCpu, static_cast<int>(sizeof(kCpu) / sizeof(kCpu[0]))},
+    {"zap", kZap, static_cast<int>(sizeof(kZap) / sizeof(kZap[0]))},
+    {"volume-2", kVolume2, static_cast<int>(sizeof(kVolume2) / sizeof(kVolume2[0]))},
+    {"languages", kLanguages, static_cast<int>(sizeof(kLanguages) / sizeof(kLanguages[0]))},
+    {"door-open", kDoorOpen, static_cast<int>(sizeof(kDoorOpen) / sizeof(kDoorOpen[0]))},
+    {"brick-wall", kBrickWall, static_cast<int>(sizeof(kBrickWall) / sizeof(kBrickWall[0]))},
+    {"lamp-wall-up", kLampWallUp, static_cast<int>(sizeof(kLampWallUp) / sizeof(kLampWallUp[0]))},
+    {"footprints", kFootprints, static_cast<int>(sizeof(kFootprints) / sizeof(kFootprints[0]))},
+    {"tree-deciduous", kTreeDeciduous, static_cast<int>(sizeof(kTreeDeciduous) / sizeof(kTreeDeciduous[0]))},
+    {"eye-off", kEyeOff, static_cast<int>(sizeof(kEyeOff) / sizeof(kEyeOff[0]))},
+    {"mouse-pointer-2", kMousePointer2, static_cast<int>(sizeof(kMousePointer2) / sizeof(kMousePointer2[0]))},
+    {"circle-play", kCirclePlay, static_cast<int>(sizeof(kCirclePlay) / sizeof(kCirclePlay[0]))},
+    {"map", kMap, static_cast<int>(sizeof(kMap) / sizeof(kMap[0]))},
+    {"move-horizontal", kMoveHorizontal, static_cast<int>(sizeof(kMoveHorizontal) / sizeof(kMoveHorizontal[0]))},
+    {"move-vertical", kMoveVertical, static_cast<int>(sizeof(kMoveVertical) / sizeof(kMoveVertical[0]))},
+    {"ratio", kRatio, static_cast<int>(sizeof(kRatio) / sizeof(kRatio[0]))},
+    {"bot", kBot, static_cast<int>(sizeof(kBot) / sizeof(kBot[0]))},
+    {"scissors", kScissors, static_cast<int>(sizeof(kScissors) / sizeof(kScissors[0]))},
+    {"archive", kArchive, static_cast<int>(sizeof(kArchive) / sizeof(kArchive[0]))},
+    {"file-search", kFileSearch, static_cast<int>(sizeof(kFileSearch) / sizeof(kFileSearch[0]))},
+    {"memory-stick", kMemoryStick, static_cast<int>(sizeof(kMemoryStick) / sizeof(kMemoryStick[0]))},
+    {"code", kCode, static_cast<int>(sizeof(kCode) / sizeof(kCode[0]))},
+    {"box", kBox, static_cast<int>(sizeof(kBox) / sizeof(kBox[0]))},
+    {"image-down", kImageDown, static_cast<int>(sizeof(kImageDown) / sizeof(kImageDown[0]))},
+    {"snail", kSnail, static_cast<int>(sizeof(kSnail) / sizeof(kSnail[0]))},
+    {"text", kText, static_cast<int>(sizeof(kText) / sizeof(kText[0]))},
+    {"file-clock", kFileClock, static_cast<int>(sizeof(kFileClock) / sizeof(kFileClock[0]))},
+    {"bell", kBell, static_cast<int>(sizeof(kBell) / sizeof(kBell[0]))},
+    {"cloud-drizzle", kCloudDrizzle, static_cast<int>(sizeof(kCloudDrizzle) / sizeof(kCloudDrizzle[0]))},
+    {"circle-power", kCirclePower, static_cast<int>(sizeof(kCirclePower) / sizeof(kCirclePower[0]))},
+    {"component", kComponent, static_cast<int>(sizeof(kComponent) / sizeof(kComponent[0]))},
+    {"scan-search", kScanSearch, static_cast<int>(sizeof(kScanSearch) / sizeof(kScanSearch[0]))},
+    {"building-2", kBuilding2, static_cast<int>(sizeof(kBuilding2) / sizeof(kBuilding2[0]))},
+    {"grid-3x3", kGrid3x3, static_cast<int>(sizeof(kGrid3x3) / sizeof(kGrid3x3[0]))},
+    {"proportions", kProportions, static_cast<int>(sizeof(kProportions) / sizeof(kProportions[0]))},
+    {"mic", kMic, static_cast<int>(sizeof(kMic) / sizeof(kMic[0]))},
+    {"folder", kFolder, static_cast<int>(sizeof(kFolder) / sizeof(kFolder[0]))},
+    {"radio", kRadio, static_cast<int>(sizeof(kRadio) / sizeof(kRadio[0]))},
+    {"tree-pine", kTreePine, static_cast<int>(sizeof(kTreePine) / sizeof(kTreePine[0]))},
 };
 
 } // namespace ApexUi::LucideData

@@ -3955,15 +3955,6 @@ class NightTerrainRelightPatch : public ApexPatch {
                 if (ApexUi::Slider("Shadow softness", &g_shadowSoftness, 0.02f, 0.5f, o)) NotifySettingChanged();
             }
             // (Smooth light maps: Game fixes tab, Stories card)
-            // A button to recalculate the lights when they go wrong: the "Refresh lights" shortcut as a button
-            const std::string key = ApexConfig::KeyChordText(Hotkeys::Key(Hotkeys::Action::Refresh));
-            // (its shortcut is in the button's tooltip: a key chip beside a button is a second, smaller control height)
-            const std::string tip = std::string(I18n::Tr("The same as its shortcut")) + " (" + key + ")";
-            if (ApexUi::BeginControlRow("Refresh lights", "If a room or its furniture looks wrong: rooms, lots and objects light again",
-                                        ApexUi::ButtonWidth("Refresh##RefreshLighting", true))) {
-                if (ApexUi::IconTextButton("Refresh##RefreshLighting", ApexUi::IconId::RefreshCw, tip.c_str())) NightLighting::RefreshAll("button");
-                ApexUi::EndControlRow();
-            }
         }
         ApexUi::EndCard();
         ImGui::PopID();

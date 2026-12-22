@@ -63,8 +63,8 @@ void DrawSunPage();      // Daylight, Dawn and dusk, Day hours, The sun in the s
 void DrawSkyCloudsPage(); // Sky (with the Sunset sky), Clouds, each ending with its link to the studio
 void DrawWeatherPage();  // One card: how often each weather comes, how long it stays (with Seasons)
 void DrawFogPage();      // Fog, haze, under water, Advanced (weather and hours)
-// Waves, reflections, ripples, the Water & Snow note (openWaterSnow: its Open), the row to its colors through the day
-void DrawWaterPage(void (*openWaterSnow)());
+// Waves, reflections, ripples, the row to its colors through the day
+void DrawWaterPage();
 // Night Lights' card (moonCard: drawn as it is, never greyed with this page), then Darkness, moon and stars (night
 // brightness, night sky brightness, warmth, shade, haze, stars, moon size, full moon nights; a link to the studio).
 // skyOff: the style's card greyed, offNote (Atmosphere is off) drawn above it

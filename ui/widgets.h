@@ -66,7 +66,7 @@ void SetNextRowIconColor(unsigned rgb);
 // The next SwitchRow at least this tall (pixels): a switch among slider rows keeps their rhythm (a shader's values)
 void SetNextRowMinHeight(float px);
 inline constexpr float kCardIconTile = 30.0f; // a card header's icon tile
-inline constexpr float kRowIconBox = 22.0f; // the leading icon's box of a control row (units)
+inline constexpr float kRowIconBox = 36.0f; // the icon column of a card: its header's tile and the icons of the rows under it (units)
 
 // ---- What's new marks ----
 // Rows whose English label (the part before "##") is in the list get a small "New" chip after the label (when they have
@@ -172,6 +172,8 @@ void ShowTooltip(const char* text);
 // The last item is hovered, or has the keyboard focus with the focus ring shown (a cut text shows its full text then too)
 bool HoverOrFocus();
 // Large bold page title and its muted subtitle, then the gap before the first card
+// The icon the next page title is drawn with (None: words alone)
+void SetPageIcon(IconId icon);
 void PageTitle(const char* title, const char* subtitle);
 // Every dialog in one shape: kModalNarrow (one field or a question) or kModalWide (a list or a grid) units wide (never
 // wider than the screen less 32 px), centred on the screen, a card's padding (kSpace4) and corners, its height following
@@ -240,6 +242,8 @@ public:
 
 // The launcher's checkbox: a 20-unit rounded square, accent-filled with a white tick when on.
 // Labels are supplied by the caller (developer English or already translated).
+float IconColumn(); // how far a headed card's rows are indented for their icons (pixels; 0: no icon column here)
+void DrawSwitch(ImDrawList* dl, ImVec2 topLeft, ImGuiID key, bool on, float over); // the switch alone, for a custom row
 void DrawCheckBox(ImDrawList* dl, ImVec2 topLeft, float box, bool on, bool hovered); // the box alone, for a custom row
 bool Checkbox(const char* label, bool* value);
 // Diagnostic integers retain native integer behavior inside a measured, responsive control row.
@@ -370,9 +374,10 @@ struct ChoiceTileOptions {
     float artUnits = 0.0f;
     float heightUnits = 68.0f;
     bool selected = false, dashed = false, more = false, warning = false, lineAccent = false;
+    bool bare = false; // the surface alone: the caller draws what is on it
 };
 struct ChoiceTileResult {
-    bool clicked = false, more = false;
+    bool clicked = false, more = false, hovered = false;
     ImVec2 art; // the mark's centre
     ImU32 surface = 0;
 };
@@ -393,6 +398,8 @@ struct ListLinesScope {
 private:
     bool was_;
 };
+// A thing said, with nothing to set: icon, name and one line (already translated, may be null)
+void FactRow(IconId icon, const char* name, const char* line);
 // One line of the places column: a section (icon and name), or one of its parts (child: smaller, on a guide line).
 // quiet: open, but a part of it holds the mark. state: a word at the right end ("Off"). True when clicked
 struct PlaceItem {

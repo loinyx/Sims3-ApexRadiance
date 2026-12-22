@@ -162,6 +162,61 @@ enum class IconId : int {
     Hourglass, // hourglass
     Globe, // globe
     CircleHelp, // circle-question-mark
+    Share2, // share-2
+    FileText, // file-text
+    FileCode, // file-code
+    Droplets, // droplets
+    Triangle, // triangle
+    CircleDot, // circle-dot
+    Vibrate, // vibrate
+    Sparkle, // sparkle
+    Haze, // haze
+    Circle, // circle
+    Timer, // timer
+    Wind, // wind
+    Ruler, // ruler
+    Focus, // focus
+    FileImage, // file-image
+    HardDrive, // hard-drive
+    Cpu, // cpu
+    Zap, // zap
+    Volume2, // volume-2
+    Languages, // languages
+    DoorOpen, // door-open
+    BrickWall, // brick-wall
+    LampWallUp, // lamp-wall-up
+    Footprints, // footprints
+    TreeDeciduous, // tree-deciduous
+    EyeOff, // eye-off
+    MousePointer2, // mouse-pointer-2
+    CirclePlay, // circle-play
+    Map, // map
+    MoveHorizontal, // move-horizontal
+    MoveVertical, // move-vertical
+    Ratio, // ratio
+    Bot, // bot
+    Scissors, // scissors
+    Archive, // archive
+    FileSearch, // file-search
+    MemoryStick, // memory-stick
+    Code, // code
+    Box, // box
+    ImageDown, // image-down
+    Snail, // snail
+    Text, // text
+    FileClock, // file-clock
+    Bell, // bell
+    CloudDrizzle, // cloud-drizzle
+    CirclePower, // circle-power
+    Component, // component
+    ScanSearch, // scan-search
+    Building2, // building-2
+    Grid3x3, // grid-3x3
+    Proportions, // proportions
+    Mic, // mic
+    Folder, // folder
+    Radio, // radio
+    TreePine, // tree-pine
     Count,
     None = Count, // "no icon" for widgets that take an optional one
 };

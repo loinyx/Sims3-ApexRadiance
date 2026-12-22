@@ -2209,32 +2209,35 @@ void Picture::RenderUI(int tab) {
         if (ApexUi::Slider(label, v, lo, hi, o)) changed = true;
         save |= ApexUi::SliderCommitted();
     };
-    auto percent = [&](const char* label, float* v, float lo, float hi, const char* desc, float def) {
+    auto percent = [&](const char* label, float* v, float lo, float hi, const char* desc, float def, IconId icon = IconId::None, ImU32 from = 0, ImU32 to = 0) {
         ApexUi::SliderOptions o;
         o.format = "%.0f%%";
         o.displayScale = 100.0f;
         o.tooltip = desc;
         o.defaultValue = def;
+        o.icon = icon, o.trackFrom = from, o.trackTo = to;
         slide(label, v, lo, hi, o);
     };
     // -100..+100 around 0, with optional end labels
-    auto signedAmount = [&](const char* label, float* v, float def, const char* desc, const char* left = nullptr, const char* right = nullptr) {
+    auto signedAmount = [&](const char* label, float* v, float def, const char* desc, const char* left = nullptr, const char* right = nullptr, IconId icon = IconId::None, ImU32 from = 0, ImU32 to = 0) {
         ApexUi::SliderOptions o;
         o.format = "%+.0f";
         o.displayScale = 100.0f;
         o.tooltip = desc;
         o.defaultValue = def;
+        o.icon = icon, o.trackFrom = from, o.trackTo = to;
         o.leftLabel = left;
         o.rightLabel = right;
         slide(label, v, -1.0f, 1.0f, o);
     };
     // A hue: the colour itself instead of a number, on a hue-circle track
-    auto hue = [&](const char* label, float* v, float def, const char* desc) {
+    auto hue = [&](const char* label, float* v, float def, const char* desc, IconId icon) {
         ApexUi::SliderOptions o;
         o.valueText = "";
         o.swatch = HueSwatch(*v);
         o.tooltip = desc;
         o.hueTrack = true;
+        o.icon = icon;
         o.defaultValue = def;
         slide(label, v, 0.0f, 360.0f, o);
     };
@@ -2243,19 +2246,19 @@ void Picture::RenderUI(int tab) {
     if (disabled) ImGui::BeginDisabled(); // visible but greyed out while Picture is off
     switch (tab) {
     case TabTones:
-        percent("Midtones", &q.midtones, 0.6f, 1.6f, "Brighten or darken the middle tones; great for dark rooms", kDef.midtones);
-        signedAmount("Shadows", &q.shadows, kDef.shadows, "Raise for more detail in dark areas, lower for a moodier look");
-        signedAmount("Highlights", &q.highlights, kDef.highlights, "Lower to bring back detail in bright skies and lamps");
-        signedAmount("Blacks", &q.blacks, kDef.blacks, "Soft, faded blacks or deep, pure blacks", "Faded", "Deeper");
+        percent("Midtones", &q.midtones, 0.6f, 1.6f, "Brighten or darken the middle tones; great for dark rooms", kDef.midtones, IconId::SunMoon);
+        signedAmount("Shadows", &q.shadows, kDef.shadows, "Raise for more detail in dark areas, lower for a moodier look", nullptr, nullptr, IconId::Moon);
+        signedAmount("Highlights", &q.highlights, kDef.highlights, "Lower to bring back detail in bright skies and lamps", nullptr, nullptr, IconId::Sun);
+        signedAmount("Blacks", &q.blacks, kDef.blacks, "Soft, faded blacks or deep, pure blacks", "Faded", "Deeper", IconId::Circle);
         break;
     case TabColor: {
-        signedAmount("Tint", &q.tint, kDef.tint, "Shift colors toward green or magenta", "Green", "Magenta");
-        signedAmount("Vibrance", &q.vibrance, kDef.vibrance, "Boosts dull colors and keeps skin tones natural");
+        signedAmount("Tint", &q.tint, kDef.tint, "Shift colors toward green or magenta", "Green", "Magenta", IconId::Pipette, IM_COL32(86, 190, 96, 255), IM_COL32(222, 92, 200, 255));
+        signedAmount("Vibrance", &q.vibrance, kDef.vibrance, "Boosts dull colors and keeps skin tones natural", nullptr, nullptr, IconId::Sparkles);
         ApexUi::CardGroup("Film tones");
-        hue("Shadow color", &q.shadowHue, kDef.shadowHue, "Teal or blue is the classic film look");
-        percent("Shadow amount", &q.shadowTint, 0.0f, 1.0f, "How strongly shadows take that color; 0% is off", kDef.shadowTint);
-        hue("Highlight color", &q.highlightHue, kDef.highlightHue, "Orange or gold is the classic film look");
-        percent("Highlight amount", &q.highlightTint, 0.0f, 1.0f, "How strongly highlights take that color; 0% is off", kDef.highlightTint);
+        hue("Shadow color", &q.shadowHue, kDef.shadowHue, "Teal or blue is the classic film look", IconId::Moon);
+        percent("Shadow amount", &q.shadowTint, 0.0f, 1.0f, "How strongly shadows take that color; 0% is off", kDef.shadowTint, IconId::CircleDot);
+        hue("Highlight color", &q.highlightHue, kDef.highlightHue, "Orange or gold is the classic film look", IconId::Sun);
+        percent("Highlight amount", &q.highlightTint, 0.0f, 1.0f, "How strongly highlights take that color; 0% is off", kDef.highlightTint, IconId::CircleDot);
         ApexUi::CardGroup("Color mixer");
         static const char* const names[6] = {"Reds", "Yellows", "Greens", "Cyans", "Blues", "Magentas"};
         static const char* const descs[6] = {"Red flowers, brick and clothing", "Sunlight, sand and autumn leaves", "Grass and leaves; lower it for less neon plants",
@@ -2268,21 +2271,23 @@ void Picture::RenderUI(int tab) {
             o.swatch = HueSwatch(hues[i]);
             o.tooltip = descs[i];
             o.defaultValue = kDef.mixer[i];
+            o.icon = IconId::Droplet;
             slide(names[i], &q.mixer[i], 0.0f, 2.0f, o);
         }
 
         break;
     }
     case TabDetail: {
-        signedAmount("Clarity", &q.clarity, kDef.clarity, "More texture and depth on surfaces, or softer; no halos", "Softer", "Crisper");
+        signedAmount("Clarity", &q.clarity, kDef.clarity, "More texture and depth on surfaces, or softer; no halos", "Softer", "Crisper", IconId::Gem);
         ApexUi::SliderOptions o;
         o.format = "%.0f%%";
         o.displayScale = 125.0f; // 0..0.8 shown as 0..100%
         o.tooltip = "Darker corners that draw the eye inward; 0% is off";
         o.defaultValue = kDef.vignette;
+        o.icon = IconId::Aperture;
         slide("Vignette", &q.vignette, 0.0f, 0.8f, o);
         if (q.vignette > 0.0f || ApexUi::FilterActive())
-            percent("Vignette size", &q.vignetteSize, 0.0f, 0.95f, "Where the darkening starts; lower is closer to the center", kDef.vignetteSize);
+            percent("Vignette size", &q.vignetteSize, 0.0f, 0.95f, "Where the darkening starts; lower is closer to the center", kDef.vignetteSize, IconId::CircleDashed);
         break;
     }
     default: {
@@ -2293,11 +2298,12 @@ void Picture::RenderUI(int tab) {
         o.valueText = exposure;
         o.tooltip = "Overall brightness of the world; menus stay the same";
         o.defaultValue = kDef.exposure;
+        o.icon = IconId::SunMedium;
         slide("Brightness", &q.exposure, -2.0f, 2.0f, o);
-        percent("Contrast", &q.contrast, 0.6f, 1.5f, "Deeper darks and brighter brights; 100% is unchanged", kDef.contrast);
-        percent("Saturation", &q.saturation, 0.0f, 1.6f, "How colorful everything is; 0% is black and white", kDef.saturation);
-        signedAmount("Temperature", &q.temperature, kDef.temperature, "A cooler, bluer or warmer, more golden picture", "Cooler", "Warmer");
-        percent("Sharpness", &q.sharpen, 0.0f, 1.5f, "Crisper fine detail without bright outlines; 0% is off", kDef.sharpen);
+        percent("Contrast", &q.contrast, 0.6f, 1.5f, "Deeper darks and brighter brights; 100% is unchanged", kDef.contrast, IconId::Contrast);
+        percent("Saturation", &q.saturation, 0.0f, 1.6f, "How colorful everything is; 0% is black and white", kDef.saturation, IconId::Droplets, IM_COL32(140, 140, 140, 255), IM_COL32(236, 92, 72, 255));
+        signedAmount("Temperature", &q.temperature, kDef.temperature, "A cooler, bluer or warmer, more golden picture", "Cooler", "Warmer", IconId::Thermometer, IM_COL32(96, 156, 246, 255), IM_COL32(250, 168, 72, 255));
+        percent("Sharpness", &q.sharpen, 0.0f, 1.5f, "Crisper fine detail without bright outlines; 0% is off", kDef.sharpen, IconId::Triangle);
         break;
     }
     }

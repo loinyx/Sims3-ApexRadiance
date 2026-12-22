@@ -3802,10 +3802,6 @@ void SkyLight::DrawFogPage() {
             if (ApexUi::Slider("Fog distance", &t, -2.0f, 2.0f, o)) SkyRows::Put("sky.fogDistance", std::clamp(std::exp2(std::clamp(t, -2.0f, 2.0f)), 0.25f, 4.0f), 1.0f);
         }
         PartsRow(kHazeRow);
-        if (!r.filter && ApexUi::NoteAction(IconId::Moon, "Night haze is on the Night page", "Night##NightHaze", IconId::ArrowRight)) {
-            g_pageRequest = static_cast<int>(Page::Night);
-            ApexUi::FocusRow("Night haze");
-        }
         bool advChanged;
         const std::string adv = HazeSummary(advChanged);
         if (ApexUi::BeginAdvanced("FogAdvanced", "Advanced", adv.c_str(), advChanged)) {
@@ -3827,7 +3823,7 @@ void SkyLight::DrawFogPage() {
 // Water: two cards, the water's colors (and the row that opens them through the day), then its surface (greyed while
 // another mod or the game version holds it) and where its reflections are; sea, lakes and lot ponds (ponds have no big
 // waves); live (lakes at WorldManager::Update's next sea tick)
-void SkyLight::DrawWaterPage(void (*openWaterSnow)()) {
+void SkyLight::DrawWaterPage() {
     if (!g_self) return;
     const SkyRows r;
     ImGui::PushID("SkyWater");
@@ -3872,9 +3868,6 @@ void SkyLight::DrawWaterPage(void (*openWaterSnow)()) {
             }
         }
         ImGui::EndDisabled();
-        if (!r.filter && openWaterSnow &&
-            ApexUi::NoteAction(IconId::WavesHorizontal, "Water reflections are on Water & Snow", "Open##WaterSnow", IconId::ArrowRight))
-            openWaterSnow();
     }
     ApexUi::EndCard();
     ImGui::PopID();
