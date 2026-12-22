@@ -4,6 +4,7 @@
 #include "apex_config.h"
 #include "build_flavor.h"
 #include "performance.h"
+#include "looks.h"
 #include "profile_under_test.h"
 int main() {
  using namespace ApexConfig;
@@ -37,6 +38,11 @@ int main() {
  assert(ProfilePartsOf(sky)==(kPartSkyLight|kPartNightLights));
  {auto t=sky;KeepProfileParts(t,kPartNightLights);assert(!t["patches"]["SkyLight"].as_table() && t["patches"]["NightTerrainRelight"].as_table());}
  {auto t=sky;KeepProfileParts(t,kPartSkyLight);assert(t["patches"]["SkyLight"]["enabled"].value_or(false) && !t["patches"]["SkyLight"]["deleting"] && !t["patches"]["NightTerrainRelight"].as_table());}
+ static_assert(kPartShadows == 4096 && (kProfilePartsAll & kPartShadows) && !(kPartsOptIn & kPartShadows));
+ toml::table shadows{{"patches",toml::table{{"SunShadows",toml::table{{"enabled",true},{"reach","veryFar"}}},{"SkyLight",toml::table{{"enabled",true}}}}}};
+ assert(ProfilePartsOf(shadows)==(kPartShadows|kPartSkyLight));
+ {auto t=shadows;KeepProfileParts(t,kPartShadows);assert(t["patches"]["SunShadows"]["reach"].value_or(std::string())=="veryFar" && !t["patches"]["SkyLight"].as_table());}
+ {auto t=shadows;KeepProfileParts(t,kPartSkyLight);assert(!t["patches"]["SunShadows"].as_table() && t["patches"]["SkyLight"].as_table());}
  kPublicBuild.store(false);assert(!kPublicBuild);kPublicBuild.store(true);assert(kPublicBuild);
- puts("PASS: default-off mode, legacy profile bits, developer-only/normal/empty profile filtering and atomic gate, Sky & Light part");
+ puts("PASS: default-off mode, legacy profile bits, developer-only/normal/empty profile filtering and atomic gate, Sky & Light and Shadows parts");
 }

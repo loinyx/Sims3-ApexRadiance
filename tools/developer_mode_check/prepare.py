@@ -8,5 +8,5 @@ def function(name):
   depth += (s[j]=='{')-(s[j]=='}'); j+=1
  return s[a:j]
 out=r.parents[1]/'outputs'/'developer-mode-check';out.mkdir(exist_ok=True)
-(out/'profile_under_test.h').write_text('namespace ApexConfig {\n'+ '\n'.join(function(n) for n in ['unsigned FeaturePart(', 'const char* ProfilePartName(', 'unsigned ProfilePartsOf(', 'void KeepProfileParts('])+'\n}',encoding='utf-8')
+(out/'profile_under_test.h').write_text('namespace ApexConfig {\n'+s[s.index('constexpr const char* kLampModeFeature'):s.index('// The profile part a feature belongs to')]+ '\n'.join(function(n) for n in ['unsigned FeaturePart(', 'const char* ProfilePartName(', 'unsigned ProfilePartsOf(', 'void KeepProfileParts('])+'\n}',encoding='utf-8')
 print(out)

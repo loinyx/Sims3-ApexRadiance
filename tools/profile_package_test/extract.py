@@ -34,6 +34,5 @@ out += between('int ScreenshotFolderMode(', 'std::mutex g_fileLock')
 out += between('std::string Serialize(', '// Copies the keys')
 out += between('struct NamedKey {', '// A bare letter, digit or Space') # (closes the unnamed namespace)
 out += 'namespace {\n' + between('constexpr const char* kLampModeFeature', 'bool IsProfileFeature(') + '}\n'
-out += between('const char* ProfilePartName(', 'bool SaveProfile(')
-out += s[s.index('bool ReadProfile('):]
+out += s[s.index('const char* ProfilePartName('):]
 Path(sys.argv[1]).write_text(out,encoding='utf-8')

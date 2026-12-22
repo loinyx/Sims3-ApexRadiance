@@ -214,6 +214,19 @@ void RenameAndUpdate() {
     Check(UpdateProfile("Up",kPartPerformance,"sun",&error) && ReadProfile("Up",t,&error) && !night()["enabled"].value_or(true) && night()["gone"].value_or(0)==1 && night()["lampLightingMode"].value_or(0)==2,"Performance updated, Lighting kept");
     put("Up",old);
     Check(UpdateProfile("Up",kProfilePartsAll,"sun",&error) && ReadProfile("Up",t,&error) && contrast()==2.0 && night()["lampLightingMode"].value_or(0)==2 && !night()["gone"] && t["patches"]["Looks"]["packs"].as_array() && t["capture"].as_table() && t["developer"]["enabled"].value_or(false),"every part updated, one this build does not capture kept");
+    // Shadows: a part of its own; a preset saved before it has no table, and leaves them as they are
+    setup["patches"].as_table()->insert_or_assign("SunShadows",toml::table{{"enabled",true},{"reach","veryFar"},{"shadowLength",1.5}});
+    const auto shadows=[&] {return t["patches"]["SunShadows"];};
+    Check(ReadProfile("Up",t,&error) && !(ProfilePartsOf(t)&kPartShadows) && UpdateProfile("Up",ProfilePartsOf(t),"sun",&error) && ReadProfile("Up",t,&error) && !shadows(),"an older preset updated with its own parts stays without Shadows");
+    Check(SaveProfile("Shade",kPartShadows,&error) && ReadProfile("Shade",t,&error) && ProfilePartsOf(t)==kPartShadows && shadows()["enabled"].value_or(false) && shadows()["reach"].value_or(std::string())=="veryFar" && shadows()["shadowLength"].value_or(0.0)==1.5,"Shadows saved alone");
+    ProfileImport shared; Check(ExportProfileFile(testRoot+L"shade.toml",t,&error) && ReadProfileImport(testRoot+L"shade.toml",shared,&error) && shared.state["patches"]["SunShadows"]==t["patches"]["SunShadows"] &&
+          SaveImportedProfile("Shade 2",shared,kPartShadows,"sun",&error) && ReadProfile("Shade 2",t,&error) && shadows()["reach"].value_or(std::string())=="veryFar","Shadows shared and imported");
+    setup["patches"]["SunShadows"].as_table()->insert_or_assign("reach","far");
+    Check(UpdateProfile("Shade",kPartShadows,"sun",&error) && ReadProfile("Shade",t,&error) && shadows()["reach"].value_or(std::string())=="far","Shadows updated");
+    Check(SaveProfile("Shade",kProfilePartsAll&~kPartShadows,&error) && ReadProfile("Shade",t,&error) && !shadows() && t["patches"]["Looks"].as_table(),"Shadows left out");
+    kept={"SunShadows"}; setup["patches"]["SunShadows"].as_table()->insert_or_assign("enabled",false);
+    Check(SaveProfile("Shade",kPartShadows,&error) && ReadProfile("Shade",t,&error) && shadows()["enabled"].value_or(false),"while Apex is off, the Shadows it keeps are saved as on"); kept.clear();
+    ReadProfile("Up",t,&error);
     const auto keys=t["shortcuts"];
     Check(keys["compare_key"].value_or(std::string())=="F5","a shortcut that is set");
     for(const char* key:{"refresh_key","probe_key","diagnostics_key","recorder_key","frame_capture_key"}) {KeyChord k; const auto v=keys[key].value<std::string>(); Check(v && v->empty() && !ParseKeyChord(*v,k),"an unset optional shortcut is written empty and reads as cleared");}
