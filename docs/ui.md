@@ -103,7 +103,7 @@ places column, the section bar and the search's page matches read it.
 | Game > Lot Streaming (layers) | "How far lots show in full detail". One card with *Extended lot detail* (+ *Lot detail distance*), *Keep lot visibility stable* and *Pause lot streaming in map view*, each with the Experimental badge |
 | Game > Display (monitor) | "Window mode, resolution and frame-rate limit"; one card: Window mode (segmented: Game setting / Window / Borderless / Fullscreen), Resolution (select: Game setting, then the monitor's sizes), Frame-rate limit (select: Off, 30 to 240 fps, the monitor's rate minus 3 "(variable refresh)", Custom; Custom adds a *Custom limit* slider, 20 to 500), In the background (Same limit, 10, 15, 30, 60 fps), Show FPS (switch: a small counter in the top-left corner), Measured (fps and frame-time variation, once the limiter has data); notes when the graphics card refused a mode and when Sims3SettingsSetter's borderless window or limiter is overridden. [Display](features/display.md) |
 | Capture > Screenshots (camera), Video (video) | Two pages, "Pictures of the game with your effects" and "Record the game with your effects", one card each. The header ("Take a screenshot"; "Record a video", or "Recording") shows one status line ("Press <key> while you play", the size estimate for videos, "Last: <file>" with a **Show** link once something was saved this session; while recording "Recording m:ss · N MB" in red after a red dot) and one action (**Take one**, **Record** / **Stop**; under the text when narrow). Body, without group labels: Save to (Game / Apex / Other with the folder as its description and an Open the folder icon button; with Other, Folder with Change), Hide game UI, Game sound for videos, Look for screenshots only while a ReShade look is on (*Shaders in the picture*: On / Off / Both), Format PNG / JPG or video Quality Smaller / Balanced / Best / Custom, then Advanced (with a summary such as "100% size" or "MP4, H.264") with every other option, *Shaders in the video* (On / Off) included. While a video cannot start, Record is greyed out and the reason is the Video header's status line, in amber. No on/off switch. See [screenshots-and-video.md](features/screenshots-and-video.md) |
-| Presets (bookmark) | The preset in use, My presets, Apex presets; saving, sharing and importing are pages of their own ([Presets](#presets)) |
+| Presets (bookmark) | A list (My presets, Apex presets) and the page of what is chosen in it: a preset, saving, sharing or importing ([Presets](#presets)) |
 | Help > What's new (gift) | "What's new in 5.0" with a version picker, the featured card, the series' highlights as rows that open their setting, all of its lines folded; older series as pages of their own ([What's new](#whats-new)) |
 | Help > Report a problem (bug) | "Show what went wrong, then send it". **What went wrong?**: one tile per symptom, *It flickers, stutters or jumps* (starts a recording), *A lamp or room is lit wrong* (saves a snapshot), *One object looks wrong* (points at an object), in a row or a list; the current report with Send report and Save report; **Before you send** (Compare with the game, Include a screenshot, Record a video too, Detailed log); the saved reports. See [bug-reports.md](features/bug-reports.md) |
 | Settings (settings) | Pages **Menu**, **Shortcuts**, **Compatibility**, **About** (below) |
@@ -439,20 +439,18 @@ intercepted.
 
 ## Presets
 
-The Presets workspace is one page ("Save how the game looks now and switch looks in one click") with *Import* and
-*Share* beside the title. The menu says "preset" everywhere; the folder, the files, the `[ui] profile_shortcuts` key,
-the log lines and the code (`SaveProfile`, `ReadProfile`) keep the older name "profile". A preset holds parts of the
-setup in `Documents\...\Apex Radiance\Profiles\<name>.toml`; the built-in ones are in `apex_presets.cpp` (no file, no
-Delete).
+The Presets workspace is a list and the page of what is chosen in it. The menu says "preset" everywhere; the folder, the
+files, the `[ui] profile_shortcuts` key, the log lines and the code (`SaveProfile`, `ReadProfile`) keep the older name
+"profile". A preset holds parts of the setup in `Documents\...\Apex Radiance\Profiles\<name>.toml`; the built-in ones are
+in `apex_presets.cpp` (no file; not renamed, updated or deleted).
 
-- **In use now** (`SetupHero`): the preset in use with its **ring**, one arc per part it holds, and what can be done
-  with it: *Save as preset*; *Save a copy* when nothing changed since; or *Update preset* and *Save as new* once
-  something did.
-- **My presets** and **Apex presets**: two galleries, the player's own first once there are some, up to three tiles to a
-  row: the ring with the preset's icon, its name, a line about it, its shortcut as a tag, its state ("In use", "Changed
-  by you", "<n> of <m> parts match") and *Apply*. The tile opens the preset's page; ⋯ or right-click has *Choose what to
-  apply*, *Assign shortcut* / *Change shortcut*, *Remove shortcut*, *Share…*, *Update with current setup* and *Delete*
-  (the built-in ones without the last two). *Open folder* is under them.
+- **The list** (`PresetsColumn`) stands where the other workspaces have their sections, 248 to 296 units wide: *Save setup*
+  and *Import* on top, *Open presets folder* at the bottom, and between them the file opened and not added yet, **My
+  presets** and **Apex presets**. A row has the preset's icon, its name and one line ("In use", "In use, 2 changes by
+  you" or what it holds). A click opens its page; *Apply*, on the row under the pointer or the keyboard, applies it in one click;
+  right-click has every action. A setup that is in no preset is the first row, "Your setup now: Not saved yet".
+- **The page** at the right says what the preset changes, value by value, before it is applied.
+- Below 820 units of window width the list is the page, and a preset or a task opens over it with a back button.
 
 | Bit | Part | Contents | Default when saving |
 |---|---|---|---|
@@ -470,40 +468,39 @@ Delete).
 | 11 | Atmosphere | `SkyLight` (World > Atmosphere: the page switch, the style id and its unsaved edits; Lucide `cloud-sun`; a style file goes in the preset ZIP as `Sky styles/<file>` and is stored on import, identical bytes reusing the file). A preset carries it when it has a `SkyLight` table, so older presets, whose Lighting part held that table, show it with no migration | Checked |
 
 Parts are shown in the order Lighting, Atmosphere, Color, Shaders (Lucide `swatch-book`), Ambient Occlusion, Depth Blur,
-Edge Smoothing, Performance, Shortcuts, Capture (Lucide `camera`), Developer, in a two-column grid (icon and label left,
-switch right) that falls back to one column when translated labels do not fit; Shortcuts, Capture and Developer are
-folded under *Extras* when saving.
+Edge Smoothing, Performance, Shortcuts, Capture (Lucide `camera`), Developer, one row each (`PartRows`: icon, name, a line
+and a switch); Shortcuts, Capture and Developer are folded under *Extras* when saving.
 
-**Flows.** Saving, sharing, importing and a preset's own page replace the library in place, each with the back button on
-its title line and, at the window's bottom, a bar (`PresetsFooter`) that says how many parts the action takes ("6 parts
-to save") beside *Cancel* and the action. Esc first closes an open question, then goes back. A question (replace a
-preset, update, delete) is asked where its button was, Cancel first.
+**What changes.** `NotePart` compares a part with the setup now and names the values that differ ("FXAA - Balanced →
+FXAA - High", "and 1 more setting"); Atmosphere draws the day of both styles (`SkyLight::DrawDialOf`). Parts equal to the
+setup are one line at the end ("No change: ..."). A part turned off "stays as it is now".
 
-- **Save your setup:** the name with its icon (*Change the icon* opens the icons in place), then *What to save*. Names
-  keep their original spelling. A name already in use asks before it is replaced.
-- **Share a preset:** which setup (*Your setup now* or a preset, as tiles), its name, *What to share* and *What goes in
-  the file*. If the Color part references a LUT, the output is one ZIP containing `profile.toml` and `LUTs/<filename>`,
-  including a currently disabled LUT; a `looks:` or `gshade:` look of the Shaders part adds `Looks/<filename>` and the
-  exported reference becomes `looks:<filename>`. When the look uses the player's own files (Apex
-  Radiance\Shaders\Shaders and Textures), the switch *My own shader files* (off) adds them as
-  `Shaders/Shaders/<name>.fx|.fxh` and `Shaders/Textures/<image>`: the .fx files the look names, the .fxh they
-  `#include` and the textures they name (`source = "..."`), at most 64 files, 2 MB per .fx/.fxh and 16 MB per texture.
-  Otherwise it is a `.toml`. The native file picker runs outside the render thread. *Save file…* ends on a page with
-  *Show in folder* and *Done*.
-- **Import a preset:** a dashed panel to choose the file, then a review before anything is saved: the name, the shader
-  packs it needs with a switch to download them, and *What it changes*, one line per part ("Same as now", "Changes your
-  setup", "Left as it is"). *Add only* saves the preset; *Add and apply* applies it too. Import accepts legacy `.toml`
-  or an unchanged ZIP exported by Apex. The ZIP uses stored entries, not compression; imports reject other archive
-  layouts, traversal, unsupported entries and failed checksums. The preset is saved in `Profiles`, the LUT in `LUTs`,
-  the look in `Looks`, shader files in `Shaders\Shaders` and `Shaders\Textures`. Identical LUT, look or shader bytes
-  reuse the existing file; a different file with the same name gets a numbered suffix (for a LUT or a look the preset
-  reference changes with it; a renamed shader file is not referenced by the look). Existing presets and files are never
-  overwritten by import.
-- **A preset's page:** what it changes, part by part, with a switch each; its shortcut, Share, Update and Delete; and
-  *Apply* (*Apply these parts* once some are off).
-- **Applying** takes every part the preset has except Shortcuts, Capture and Developer in one click; a preset with only
-  those opens its page. Developer activation still requires its existing confirmation. The shortcut editor stays a
-  dialog: a read-only key field and right-aligned Cancel then Save ([presets.md](features/presets.md#shortcuts)).
+**The bar at the window's bottom** (`PresetsFooter`) says what is about to happen in one line, what to know about it in a
+second, and has the actions at the right. Every question (replace, update, delete) is asked there, *Cancel* first. Esc
+closes an open question, then goes back.
+
+- **A preset's page:** *Share*, *Rename* and *Delete* on the title line; *What changes*, with a switch per part; its
+  shortcut; *Update with your setup now*. The bar has *Apply*, and *Save my setup first* while the setup is in no preset,
+  which comes back to the preset once saved. When the preset was applied and then adjusted, the card reads *What you
+  changed* and the bar offers *Undo* and *Save changes* (*Save as new* for a built-in one).
+- **Save your setup:** the icon (its button opens the 60 icons) and the name, then *What to save*. A name already in use
+  asks before it is replaced. *Share* there exports the setup without saving it.
+- **Share:** a preset or the setup now, its name, *What to share* and what goes along in the file. If the Color part
+  references a LUT, the output is one ZIP containing `profile.toml` and `LUTs/<filename>`, including a currently disabled
+  LUT; a `looks:` or `gshade:` look of the Shaders part adds `Looks/<filename>` and the exported reference becomes
+  `looks:<filename>`. When the look uses the player's own files (Apex Radiance\Shaders\Shaders and Textures), the switch
+  *My own shader files* (off) adds them as `Shaders/Shaders/<name>.fx|.fxh` and `Shaders/Textures/<image>`: the .fx files
+  the look names, the .fxh they `#include` and the textures they name (`source = "..."`), at most 64 files, 2 MB per
+  .fx/.fxh and 16 MB per texture. Otherwise it is a `.toml`. The native file picker runs outside the render thread. *Save
+  file…* ends on a page with *Show in folder* and *Done*.
+- **Import:** one button for Apex presets (`.toml`), ReShade presets (`.ini`), lighting mods (`.package`) and
+  Atmosphere styles (`.apexsky`), and ZIPs with any of them (an exported Apex ZIP too), plus the ones already on the PC ([presets.md](features/presets.md#import)).
+  Nothing is saved until the review is accepted: the icon and name, *What changes*, the file (and which one, when a ZIP has
+  several), what was not brought over, and the shader packs it needs with a switch to download them. *Add only* saves
+  the preset; *Add and apply* applies it too. An opened file stays in the list until it is added or discarded.
+- **Applying** takes every part the preset has except Shortcuts, Capture and Developer; those are chosen on its page.
+  Developer activation still requires its existing confirmation. The shortcut editor stays a dialog: a read-only key field
+  and right-aligned Cancel then Save ([presets.md](features/presets.md#shortcuts)).
 - **Ellipsis menus** share the identified action popup (`BeginActionMenu`): the preset's or filter's name in a muted
   header above a divider; actions are full-width compact rows with aligned Lucide icons and text, without individual
   button borders, with disabled actions and keyboard navigation.

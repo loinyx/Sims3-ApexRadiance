@@ -29,6 +29,8 @@ std::vector<std::string> Packages();
 
 // The parsed file, cached while its size and time stay (the engine's StyleSource); null when missing or not a style file
 std::shared_ptr<const StyleFile> Load(const std::string& fileName);
+// The style shown under SkyLight::kPreviewStyle, not stored (null: none)
+void SetPreview(std::shared_ptr<const StyleFile> style);
 // Changes when the style file does ("": the folder, a file added, removed or renamed); 0 when missing
 uint64_t Stamp(const std::string& fileName);
 // A style's data to save or export: a built-in's (with its pictures), a file's; false for a missing file

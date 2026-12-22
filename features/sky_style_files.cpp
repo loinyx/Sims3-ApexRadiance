@@ -4,11 +4,12 @@
 #include "apex_log.h"
 #include "apex_paths.h"
 #include "apex_util.h"
+#include "file_dialog.h"
 #include "hook_guard.h"
 #include "overlay.h"
+#include "sky_light.h"
 #include <windows.h>
 #include <shellapi.h>
-#include <shobjidl.h>
 #include <algorithm>
 #include <atomic>
 #include <bit>
@@ -56,37 +57,6 @@ void Post(Result r, std::string name) {
 }
 
 std::atomic<bool> g_exportBusy{false};
-
-// The save dialog over the game, as the import's (sky_light.cpp ImportEvents): owned by the game's window, on top and in
-// front, the game's window enabled again (unowned, it opened behind a borderless game and Export stayed busy)
-struct ExportEvents final : IFileDialogEvents {
-    bool shown = false;
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
-        if (id == __uuidof(IUnknown) || id == __uuidof(IFileDialogEvents)) return *out = this, S_OK;
-        *out = nullptr;
-        return E_NOINTERFACE;
-    }
-    ULONG STDMETHODCALLTYPE AddRef() override { return 1; } // (on the thread's stack for the whole Show)
-    ULONG STDMETHODCALLTYPE Release() override { return 1; }
-    HRESULT STDMETHODCALLTYPE OnFolderChange(IFileDialog* dialog) override { // (the first one: the dialog's window exists)
-        if (shown) return S_OK;
-        HWND wnd = nullptr;
-        IOleWindow* ole = nullptr;
-        if (SUCCEEDED(dialog->QueryInterface(IID_PPV_ARGS(&ole)))) ole->GetWindow(&wnd), ole->Release();
-        if (!wnd) return S_OK;
-        shown = true;
-        if (const HWND game = Overlay::Window()) EnableWindow(game, TRUE);
-        SetWindowPos(wnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-        SetForegroundWindow(wnd);
-        return S_OK;
-    }
-    HRESULT STDMETHODCALLTYPE OnFileOk(IFileDialog*) override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE OnFolderChanging(IFileDialog*, IShellItem*) override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE OnSelectionChange(IFileDialog*) override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE OnShareViolation(IFileDialog*, IShellItem*, FDE_SHAREVIOLATION_RESPONSE*) override { return E_NOTIMPL; }
-    HRESULT STDMETHODCALLTYPE OnTypeChange(IFileDialog*) override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE OnOverwrite(IFileDialog*, IShellItem*, FDE_OVERWRITE_RESPONSE*) override { return E_NOTIMPL; }
-};
 
 std::string Serialized(const StyleFile& s, std::string* error) {
     std::string text = SerializeStyle(s);
@@ -190,7 +160,20 @@ std::vector<std::string> Packages() {
     return out;
 }
 
+namespace { // (render thread sets it, the menu's rings read it)
+std::shared_ptr<const StyleFile> g_preview;
+uint64_t g_previewStamp = 0;
+}
+void SetPreview(std::shared_ptr<const StyleFile> style) {
+    std::lock_guard l(g_cacheMx);
+    g_preview = std::move(style), ++g_previewStamp;
+}
+
 uint64_t Stamp(const std::string& fileName) {
+    if (fileName == SkyLight::kPreviewStyle + 5) {
+        std::lock_guard l(g_cacheMx);
+        return g_previewStamp;
+    }
     const std::wstring path = fileName.empty() ? Folder() : PathOf(fileName);
     WIN32_FILE_ATTRIBUTE_DATA info{};
     if (path.empty() || !GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &info)) return 0;
@@ -198,6 +181,10 @@ uint64_t Stamp(const std::string& fileName) {
 }
 
 std::shared_ptr<const StyleFile> Load(const std::string& fileName) {
+    if (fileName == SkyLight::kPreviewStyle + 5) {
+        std::lock_guard l(g_cacheMx);
+        return g_preview;
+    }
     const std::wstring path = PathOf(fileName);
     if (path.empty()) return nullptr;
     const unsigned long long now = GetTickCount64();
@@ -347,7 +334,7 @@ void Export(const std::string& suggestedName, const std::string& fileName, std::
                 DWORD options = 0;
                 dialog->GetOptions(&options);
                 dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_OVERWRITEPROMPT);
-                ExportEvents events;
+                GameFileDialogEvents events;
                 DWORD cookie = 0;
                 const bool advised = SUCCEEDED(dialog->Advise(&events, &cookie));
                 IShellItem* item = nullptr;

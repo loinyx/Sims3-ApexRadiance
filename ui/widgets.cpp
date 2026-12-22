@@ -2852,7 +2852,9 @@ void OpenNextColorBar() { g_openNextSwatch = true; }
 
 void MenuSeparator() {
     Gap(kSpace1);
+    ImGui::PushStyleColor(ImGuiCol_Separator, Col(VioletTheme::kInputBorder));
     ImGui::Separator();
+    ImGui::PopStyleColor();
     Gap(kSpace1);
 }
 

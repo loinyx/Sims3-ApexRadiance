@@ -168,6 +168,8 @@ void CaptureProfileState(toml::table& out); // current feature state plus option
 bool SaveProfile(const std::string& name, unsigned parts = kProfilePartsAll, std::string* error = nullptr, const std::string& icon = "bookmark");
 // Parses the profile (does not apply it: see ApplyFeatureState)
 bool ReadProfile(const std::string& name, toml::table& out, std::string* error = nullptr);
+// Saves the current setup's `parts` in an existing preset; its other parts keep their stored values
+bool UpdateProfile(const std::string& name, unsigned parts, const std::string& icon, std::string* error);
 struct ProfileImport {
     struct File { std::string name, bytes; };
     toml::table state;
@@ -175,6 +177,14 @@ struct ProfileImport {
     std::string lookName, lookBytes; // Looks/<file name>: the Shaders part's ReShade look
     std::vector<File> shaderFiles;   // Shaders/<name>: the player's own shader files the look uses (name as Looks::ValidShaderFileName)
     std::string skyName, skyBytes;   // Sky styles/<file name>: the Sky & Light part's style file
+    // A file that is not Apex's own, read as a preset with one part: a ReShade preset (Shaders) or a lighting mod or sky
+    // style (Atmosphere)
+    enum class Kind { Apex, ReShade, Lighting } kind = Kind::Apex;
+    std::string name;                 // what to call it (a foreign file's own name)
+    int effects = 0;                  // ReShade: the effects it turns on
+    std::vector<std::string> leftOut; // Lighting: the ids of the mod's parts a style cannot carry
+    std::vector<std::string> choices; // a ZIP that is not Apex's: the files in it that can be opened (each label once), and the one read
+    int choice = 0;
 };
 // Sharing retains the legacy TOML schema; ZIP adds its referenced LUT as a separate payload.
 bool ProfileUsesLut(const toml::table& state);
@@ -187,9 +197,16 @@ std::vector<std::string> ProfilePacks(const toml::table& state);
 // A LUT, a look file or a sky style file goes with it (or the player's shader files, when withMyShaders and the look has some): a ZIP
 bool ProfileUsesPackage(const toml::table& state, bool withMyShaders = false);
 bool ExportProfileFile(const std::wstring& path, const toml::table& state, std::string* error = nullptr, bool withMyShaders = false);
-bool ReadProfileImport(const std::wstring& path, ProfileImport& out, std::string* error = nullptr);
+// Any file the menu can open: a preset exported by Apex (.toml, .zip), a ReShade preset (.ini), a lighting mod (.package),
+// a sky style (.apexsky), or a ZIP holding some of these (choice: which one). Reads and converts only; slow for a large mod
+bool ReadProfileImport(const std::wstring& path, ProfileImport& out, std::string* error = nullptr, int choice = 0);
+// One part's file (kPartColor: the LUT, kPartShaders: the look, kPartSkyLight: the sky style): true when the import brings it
+// and a file of that name is installed with other bytes
+bool ProfileImportFileDiffers(const ProfileImport& in, unsigned part);
 bool SaveImportedProfile(const std::string& name, const ProfileImport& input, unsigned parts, const std::string& icon,
                          std::string* error = nullptr);
+// A saved preset's new name and icon; the values stay. Fails, with nothing changed, when the name is another preset's
+bool RenameProfile(const std::string& name, const std::string& newName, const std::string& icon, std::string* error = nullptr);
 bool DeleteProfile(const std::string& name, std::string* error = nullptr);
 std::wstring ProfilesFolder();  // the Profiles folder inside the Apex Radiance folder (trailing backslash)
 bool EnsureProfilesDirectory(); // creates it if needed

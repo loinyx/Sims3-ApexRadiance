@@ -2605,7 +2605,8 @@ const StyleDial& DialOf(const std::string& style, const Edits* edits) {
     StyleDial& d = s_dials[style + (edits ? "*" : "")];
     const int frame = ImGui::GetFrameCount();
     // the chosen style follows its sliders; the others only change with their file or the world
-    if (frame - d.frame < (edits ? 1 : 90)) return d;
+    const bool other = style == SkyLight::kPreviewStyle && d.file != Files::Stamp(FileOfStyle(style)); // (another file under review)
+    if (!other && frame - d.frame < (edits ? 1 : 90)) return d;
     if (!edits) { // one a frame: reading a style's file takes a while, and there may be many
         static int s_last = -1;
         uintptr_t world = 0, sky = 0;
@@ -2866,6 +2867,26 @@ void SkyLight::DrawStyleDial(float x, float y, float radius) {
     if (!g_self) return;
     const StyleSetting::State s = g_self->Style()->Get();
     DrawDial(ImVec2(x, y), radius, DialOf(s.style, &s.edits));
+}
+
+void SkyLight::DrawDialOf(const std::string& style, float x, float y, float radius) {
+    if (g_self) DrawDial(ImVec2(x, y), radius, DialOf(style, nullptr));
+}
+std::string SkyLight::NameOf(const std::string& style) { return ShownStyle(style); }
+void SkyLight::PreviewStyle(const std::string& text) {
+    auto style = std::make_shared<StyleFile>();
+    Files::SetPreview(!text.empty() && ParseStyle(text, *style) ? std::move(style) : nullptr);
+}
+std::string SkyLight::LeftOutText(const std::vector<std::string>& ids) {
+    size_t count = 0;
+    return LeftOutList(ids, count);
+}
+std::vector<std::pair<std::wstring, std::string>> SkyLight::LightingModsInstalled() {
+    ModsScan::Start(60000);
+    std::vector<std::pair<std::wstring, std::string>> out;
+    std::lock_guard l(ModsScan::g_mx);
+    for (const ModsScan::Found& f : ModsScan::g_sky) out.emplace_back(f.path, f.file);
+    return out;
 }
 
 bool SkyLight::GameUnchanged() {

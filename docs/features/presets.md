@@ -1,6 +1,6 @@
 # Presets
 
-Presets save a chosen set of Apex settings so it can be applied again or shared. The page lists personal presets first, followed by the built-in Apex presets: Performance, Balanced (a balance of looks and speed; not the code defaults, which each row's Reset restores) and Quality. The Performance part carries fifteen switches of the Performance page ([which](performance/README.md#compatibility-and-interactions)) and the lamp lighting mode. The built-in Performance preset sets lamp updates to Classic (easier on the graphics card); Balanced and Quality set Instant (GPU). Saving, sharing and importing are pages of the menu ([ui.md](../ui.md#presets)).
+Presets save a chosen set of Apex settings so it can be applied again or shared. The page lists personal presets first, followed by the built-in Apex presets: Performance, Balanced (a balance of looks and speed; not the code defaults, which each row's Reset restores) and Quality. The Performance part carries fifteen switches of the Performance page ([which](performance/README.md#compatibility-and-interactions)) and the lamp lighting mode. The built-in Performance preset sets lamp updates to Classic (easier on the graphics card); Balanced and Quality set Instant (GPU). The menu shows them as a list with the chosen one beside it ([ui.md](../ui.md#presets)). Import also turns a ReShade preset or a lighting mod into a preset.
 
 ## Status
 
@@ -18,20 +18,20 @@ A preset referencing a local LUT cannot reproduce its look on another computer u
 
 ## How Apex Radiance solves it
 
-Sharing packages the selected preset and its LUT in one ZIP when Color is included and a LUT is selected; a ReShade look from a file (the Shaders part, Image > Shaders) goes in the same way, as `Looks/<filename>`, with the player's own .fx files the look uses as `Shaders/...` when *My own shader files* is on; the preset names the shader packs the look needs, and importing it offers to download those that are missing. Otherwise, the preset can be shared as TOML. Import reads the original Apex ZIP directly; manual extraction is unnecessary. A conflicting LUT or look filename is resolved without overwriting a different existing file, and the imported preset references the chosen local filename.
+Sharing packages the selected preset and its LUT in one ZIP when Color is included and a LUT is selected; a ReShade look from a file (the Shaders part, Image > Shaders) goes in the same way, as `Looks/<filename>`, with the player's own .fx files the look uses as `Shaders/...` when *My own shader files* is on; the preset names the shader packs the look needs, and importing it offers to download those that are missing. Otherwise, the preset can be shared as TOML. Import reads the ZIP directly; manual extraction is unnecessary. A conflicting LUT or look filename is resolved without overwriting a different existing file, and the imported preset references the chosen local filename.
 
 ## Settings
 
-The Save, Share and Import pages select the source preset, name, icon and setting categories. Shortcuts and Capture (the Capture options, without the custom video folder and the file counter) are optional and start unchecked. Applying a preset changes only the selected categories. Each preset is a tile with a ring of its parts. Apply applies them in one click (without Shortcuts, Capture and Developer); the tile opens the preset's page, where *What it changes* chooses categories.
+The Save, Share and Import pages select the source preset, name, icon and setting categories. Shortcuts and Capture (the Capture options, without the custom video folder and the file counter) are optional and start unchecked. Applying a preset changes only the selected categories. Each preset is a row; *Apply* on it applies the preset in one click (without Shortcuts, Capture and Developer), and the row opens its page, where *What changes* lists the values that differ from the setup and chooses categories.
 
-A preset whose values match the current setup reads **In use**. The check runs at most twice a second while the page is drawn: it compares the preset's parts other than Shortcuts, Capture and Developer with `CaptureProfileState`, numbers within 1/100000, and for the preset applied last only the parts that were applied. Keys the current setup does not have (retired settings, ones the build leaves out) are skipped; when the last applied preset differs, the log names the first differing key once (`[Menu] Preset <name> differs from the current setup at <key>`). It is computed, not stored, so it stays right after a restart or a manual change. When the last applied preset no longer matches, its tile reads "Changed by you"; that memory lasts for the session.
+A preset whose values match the current setup reads **In use**. The check runs at most twice a second while the page is drawn: it compares the preset's parts other than Shortcuts, Capture and Developer with `CaptureProfileState`, numbers within 1/100000, and for the preset applied last only the parts that were applied. Keys the current setup does not have (retired settings, ones the build leaves out) are skipped; when the last applied preset differs, the log names the first differing key once (`[Menu] Preset <name> differs from the current setup at <key>`). It is computed, not stored, so it stays right after a restart or a manual change. When the last applied preset no longer matches, it reads "In use, <n> changes by you" (n categories); that memory lasts for the session. The tables an apply replaces whole (`edits` of Atmosphere; `tweaks`, `defines` and `hair` of Shaders) also differ by keys the setup has and the preset does not.
 
-Personal presets have **Update with current setup** in their action menu. After the inline confirmation "Replace this preset with your current setup?", it saves the current values with the same parts, icon and shortcut.
+Personal presets can be **updated** with the setup as it is now, after a confirmation in the bar at the bottom: the same parts, icon and shortcut with the current values. For a preset in use, *Save changes* writes only the parts that were applied; the ones left out keep what they held. **Rename** changes the name and icon and keeps the settings and the shortcut; a name in use is refused.
 
 ## Shortcuts
 
-Each preset, personal or built-in, can have its own key combination. Right-clicking the tile, or its ellipsis button,
-offers Assign/Change and Remove shortcut; a tag on the tile shows the keys, shortened at a `+` with the full
+Each preset, personal or built-in, can have its own key combination. Its page has a Shortcut row, and right-clicking it in the list
+offers Set/Change and Remove shortcut; a tag on its row shows the keys, shortened at a `+` with the full
 combination on hover. The editor shows the keys as chips while they are held and records keys held together, such as Ctrl+A+S or F6, with optional
 Ctrl/Shift/Alt. Letters, digits, Space and punctuation need Ctrl or Alt, because without them they also type into the
 game's Sim, lot and save name fields; such combinations are refused in the editor and ignored when loaded. Save commits; Cancel, the close icon or Esc keep the previous keys. Keys used by another preset, the
@@ -49,13 +49,30 @@ The keys belong to the player, not the preset: they are saved in `ApexRadiance.t
 preset files, so exporting a preset does not share them. Deleting a preset removes its shortcut; Reset all clears
 them with the other menu preferences, and its Undo restores them.
 
+## Import
+
+*Import* reads one file and shows what it changes before anything is saved (`ApexConfig::ReadProfileImport`). The kind is
+told by the content or the extension:
+
+| File | Becomes |
+|---|---|
+| Apex `.toml` or `.zip` | The preset with the parts and files it carries |
+| ReShade preset (`.ini` with a `Techniques` line) | A preset with only the Shaders part. The file is stored in `Looks`; the packs its effects come from are read from the pack index (`Looks::NeededPacksOf`) and offered as a download |
+| Lighting mod (`.package`) | A preset with only the Atmosphere part, converted as in [Import a lighting mod](sky-and-light.md#import-a-lighting-mod); what the conversion leaves out is listed |
+| Atmosphere style (`.apexsky`) | A preset with only the Atmosphere part |
+| Any other ZIP | The files above found in it; with several, *File in the ZIP* chooses which |
+
+The day dial of a lighting mod under review is drawn from memory (`SkyLight::PreviewStyle`). *Already on your PC* lists the
+lighting mods of the Mods folder (the scan of Atmosphere) and the ReShade presets beside the game's exe, in
+`reshade-presets` and in `1. Shader Presets` (`Looks::FindReShadePresets`). The files are only read.
+
 ## Compatibility and interactions
 
 Existing TOML presets, category bits and the `Profiles` and `LUTs` folders remain supported. Keeping the disk folder named `Profiles` avoids moving or losing older presets; visible menu labels use Presets. Public builds hide and ignore Development, including when the imported file contains it. Developer builds retain the explicit activation confirmation.
 
 ## Limitations
 
-Import accepts TOML or the stored ZIP format exported by Apex, not arbitrary compressed archives. File and LUT size limits and archive validation reject malformed packages. Export fails if the selected LUT cannot be read. The native save dialog confirms the final filename; Apex does not silently append another extension afterwards.
+A downloaded ZIP is read up to 64 MB, without entering archives inside it. A lighting mod inside a ZIP goes through a temporary file, removed after the read. RAR and 7z archives are not read. A ReShade preset keeps only the effects Apex can run ([looks.md](looks.md)). File and LUT size limits and archive validation reject malformed packages. Export fails if the selected LUT cannot be read. The native save dialog confirms the final filename; Apex does not silently append another extension afterwards.
 
 ## Technical reference
 

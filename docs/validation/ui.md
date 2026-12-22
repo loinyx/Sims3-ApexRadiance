@@ -79,8 +79,7 @@ Native checks are geometric evidence; they do not replace inspecting every page 
 - Notice priority and the 140 / 120 ms animation at high text sizes.
 - The menu redesign in the game: input over the game's own interface, Windows' fonts, frame time with the menu open, and
   the launcher's theme changing while the game runs.
-- `menu_253_check` and the menu part of `profile_package_test` no longer compile: the first against the current settings
-  structure, the second against the Presets pages.
+- `menu_253_check` no longer compiles against the current settings structure.
 - The "Reset all settings" description still mentions "window mode"; there is no window mode any more (code text to
   update).
 

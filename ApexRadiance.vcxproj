@@ -343,6 +343,7 @@
     <ClInclude Include="features\sky_light.h" />
     <ClInclude Include="features\sky_light_data.h" />
     <ClInclude Include="features\sky_style.h" />
+    <ClInclude Include="features\file_dialog.h" />
     <ClInclude Include="features\sky_style_files.h" />
     <ClInclude Include="features\sky_hours.h" />
     <ClInclude Include="features\sky_style_import.h" />

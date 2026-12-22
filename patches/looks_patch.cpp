@@ -4334,10 +4334,26 @@ void OfferPresetPacks(const std::string& preset, const std::vector<std::string>&
 void SetTwinCheck(TwinFn fn) { g_twin = fn; }
 void SetCardRows(void (*fn)()) { g_cardRows = fn; }
 
+namespace { std::vector<std::string> PacksFor(std::vector<Looks::PresetEntry> entries); }
+std::vector<std::string> NeededPacksOf(const std::string& iniText)
+{
+    Looks::Preset ini;
+    return Looks::ParsePreset(iniText, ini) ? PacksFor(ini.order) : std::vector<std::string>();
+}
+
 std::vector<std::string> NeededPacks()
 {
     // the look's run list: this session's once the look was loaded, else its .ini's techniques and the shaders added here
     // (so a preset exported while Shaders is off names its packs too)
+    // Kept for ten seconds while the look is the same: PacksFor lists the shader folders, and the Presets page asks twice a second
+    static std::string s_key;
+    static std::vector<std::string> s_packs;
+    static uint64_t s_at = 0;
+    std::string key = g.preset + (g.loaded ? "|1" : "|0");
+    for (const std::string& x : g.extra) key += "|" + x;
+    for (const Looks::PresetEntry& e : g.order) key += "|" + e.technique + "@" + e.file;
+    const uint64_t now = GetTickCount64();
+    if (s_at && key == s_key && now - s_at < 10000) return s_packs;
     std::vector<Looks::PresetEntry> entries = g.order;
     if (!g.loaded && !g.preset.empty())
     {
@@ -4354,6 +4370,13 @@ std::vector<std::string> NeededPacks()
             entries.push_back(e);
         }
     }
+    s_key = std::move(key), s_at = now;
+    return s_packs = PacksFor(std::move(entries));
+}
+
+namespace {
+std::vector<std::string> PacksFor(std::vector<Looks::PresetEntry> entries)
+{
     std::vector<std::string> files;
     for (const auto& e : entries) files.push_back(e.file);
     const std::map<std::string, std::string> owned = Looks::Fx::FindFiles(files); // read from the folders, not this session's compiles
@@ -4378,6 +4401,7 @@ std::vector<std::string> NeededPacks()
     }
     return names;
 }
+} // namespace
 
 } // namespace Looks
 

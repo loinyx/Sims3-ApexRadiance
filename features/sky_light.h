@@ -13,6 +13,8 @@
 //   the full-moon lighting switch (0x00786BE3) keep the game's values and sections.
 // - Live switches are made on the thread that evaluates the curves (the sky update), at its next curve read.
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace SkyLight {
 
@@ -117,6 +119,15 @@ std::string StyleSummary();
 std::string StyleName();
 bool StyleEdited();
 void DrawStyleDial(float x, float y, float radius); // its day as rings of its colours (Home)
+void DrawDialOf(const std::string& style, float x, float y, float radius); // another style's, as it was saved
+std::string NameOf(const std::string& style); // a style id as the menu shows it
+// A sky style's file text shown under this id until the next one ("" none): the review of a file before it is imported
+inline constexpr const char* kPreviewStyle = "file:preview.new.apexsky";
+void PreviewStyle(const std::string& text);
+// The parts an import left out, translated ("the lamp list and the water"; "" when none)
+std::string LeftOutText(const std::vector<std::string>& ids);
+// The packages in Mods that change the sky (path, file name), from the last scan; asks for a scan when it is old
+std::vector<std::pair<std::wstring, std::string>> LightingModsInstalled();
 // The style is Game with no edits: Apex writes nothing to the sky (the page's hold eye has nothing to show)
 bool GameUnchanged();
 // The page's hold eye, every frame the page draws: the game's own sky while held, back on release (a 0.25 s fade)

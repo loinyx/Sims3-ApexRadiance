@@ -8,18 +8,196 @@
 #include <random>
 #include "profile_package.h"
 #include "apex_config.h"
+#include "apex_capture.h"
+#include "looks.h"
 #include "looks_preset.h"
+#include "sky_style.h"
+#include "sky_style_import.h"
+#include "hook_guard.h"
+#include "overlay.h"
 #include "apex_log.h"
 #include "apex_util.h"
+#include "third_party/miniz/miniz.h"
 namespace ApexLog { void Write(Level,const std::string&,const std::source_location&) noexcept {} }
 std::wstring testRoot;
 namespace ApexPaths {
 const std::wstring& ApexDirectory() {return testRoot;}
 bool EnsureApexDirectory() {std::filesystem::create_directories(testRoot);return true;}
 }
+// What the extracted code and features/sky_style_files.cpp call in the rest of the mod
+namespace HookGuard { void Note(const char*) noexcept {} }
+namespace CrashReport { void ThreadStart() {} }
+namespace Overlay { HWND Window() {return nullptr;} }
+namespace Looks { std::vector<std::string> NeededPacks() {return {"qUINT"};} }
+namespace ApexCapture {
+Settings Get() {return {};}
+void ToToml(const Settings&,toml::table& root) {root.insert_or_assign("capture",toml::table{{"notes",true}});}
+}
+toml::table setup;          // the current setup's features and Color
+ApexConfig::UiSettings ui;  // and its shortcuts
+namespace ApexConfig {
+void CaptureFeatureState(toml::table& out,bool) {out=setup;}
+UiSettings GetUi() {return ui;}
+}
 int checks=0, failures=0;
 void Check(bool ok,const char* what) {++checks;if(!ok){++failures;printf("FAIL %s\n",what);}}
 bool Refuses(std::string_view bytes) {try {ProfilePackage::Read(bytes);return false;}catch(const std::exception&){return true;}}
+// A ZIP as other tools write it: compressed, the names as given
+struct ZipEntry {std::string name, bytes;};
+std::string MakeZip(const std::vector<ZipEntry>& files, unsigned level=MZ_BEST_COMPRESSION) {
+    mz_zip_archive z{}; void* data=nullptr; size_t size=0;
+    bool ok=mz_zip_writer_init_heap(&z,0,0);
+    for(const auto& f:files) ok=ok && mz_zip_writer_add_mem(&z,f.name.c_str(),f.bytes.data(),f.bytes.size(),level);
+    ok=ok && mz_zip_writer_finalize_heap_archive(&z,&data,&size);
+    std::string out(static_cast<const char*>(data),ok?size:0);
+    mz_free(data); mz_zip_writer_end(&z); Check(ok,"test ZIP written"); return out;
+}
+// Where entry `index`'s local and central headers are
+std::pair<size_t,size_t> Headers(const std::string& zip, int index) {
+    size_t central=zip.find("PK\001\002"); for(int i=0;i<index;++i) central=zip.find("PK\001\002",central+4);
+    return {ProfilePackage::Get(zip,central+42,4),central};
+}
+void SetMethod(std::string& zip, int index, char method) {const auto [local,central]=Headers(zip,index); zip[local+8]=method; zip[central+10]=method;}
+void Damage(std::string& zip, int index) {const auto [local,central]=Headers(zip,index); zip[central+16]^=1; zip[local+14]^=1;} // its CRC
+// A lighting mod: one Sky_ClearSky INI
+std::string LightingMod() {
+    const std::string ini="[SunColor1]\ntimeOfDay=0\nred=10\n[SunColor2]\ntimeOfDay=12\nred=200\n";
+    const uint64_t name=SkyLight::Import::NameHash("Sky_ClearSky");
+    std::string f(96,'\0'); f.replace(0,4,"DBPF");
+    const uint32_t row[9]={0,SkyLight::Import::kIniType,0,uint32_t(name>>32),uint32_t(name),96,uint32_t(ini.size())|0x80000000u,uint32_t(ini.size()),0};
+    const uint32_t count=1, size=sizeof row, pos=uint32_t(96+ini.size());
+    std::memcpy(f.data()+36,&count,4); std::memcpy(f.data()+44,&size,4); std::memcpy(f.data()+64,&pos,4);
+    f+=ini; f.append(reinterpret_cast<const char*>(row),sizeof row); return f;
+}
+void ForeignFiles() {
+    using namespace ApexConfig;
+    using Kind=ProfileImport::Kind;
+    std::string error;
+    const auto read=[&](const std::wstring& file,const std::string& bytes,ProfileImport& out,int choice=0) {
+        error.clear(); Check(ApexUtil::WriteFileAtomic(testRoot+file,bytes,&error),"test file written");
+        return ReadProfileImport(testRoot+file,out,&error,choice);
+    };
+    using Names=std::vector<std::string>;
+    ProfileImport in; toml::table loaded; std::string stored;
+    const std::string ini="Techniques=Vibrance@Vibrance.fx,Clarity@Clarity.fx\n[Vibrance.fx]\nVibrance=0.300000\n", mod=LightingMod();
+    const std::string cinema="[meta]\nprofile='Cinema'\n[qol.picture]\nenabled=true\ncontrast=1.5\n";
+    // files on their own
+    Check(read(L"Vivid.ini",ini,in) && in.kind==Kind::ReShade && in.name=="Vivid" && in.lookName=="Vivid.ini" && in.lookBytes==ini && in.effects==2 && ProfilePartsOf(in.state)==kPartShaders,"ReShade preset read");
+    Check(!read(L"Settings.ini","[Options]\nA=1\n",in) && error=="This file is not a ReShade preset","a settings file is refused");
+    Check(read(L"Dusk.package",mod,in) && in.kind==Kind::Lighting && in.name=="Dusk" && in.skyName=="Dusk.apexsky" && ProfilePartsOf(in.state)==kPartSkyLight,"lighting mod read");
+    const std::string sky=in.skyBytes;
+    Check(!read(L"Bad.package","nothing",in) && error=="This file is not a Sims 3 package","a file that is not a package is refused");
+    Check(read(L"Dawn.apexsky",sky,in) && in.kind==Kind::Lighting && in.skyName=="Dawn.apexsky" && in.skyBytes==sky,"sky style read");
+    Check(!read(L"Broken.apexsky","format='x'",in) && error=="This file is not a sky style","another .apexsky is refused");
+    // installed files of the same name
+    Check(read(L"Dawn.apexsky",sky,in) && !ProfileImportFileDiffers(in,kPartSkyLight),"no installed style: no difference");
+    Check(SaveImportedProfile("Dawn",in,kPartSkyLight,"sun",&error) && ReadProfile("Dawn",loaded,&error) && loaded["patches"]["SkyLight"]["style"].value_or(std::string())=="file:Dawn.apexsky","sky style stored");
+    Check(!ProfileImportFileDiffers(in,kPartSkyLight),"the same style: no difference");
+    in.skyBytes+="# new version\n"; Check(ProfileImportFileDiffers(in,kPartSkyLight),"a larger new version of the style differs");
+    in.skyBytes=sky; in.skyBytes.back()^=1; Check(ProfileImportFileDiffers(in,kPartSkyLight),"a new version of the same size differs");
+    Check(!ProfileImportFileDiffers(in,kPartShaders) && !ProfileImportFileDiffers(in,kPartColor) && !ProfileImportFileDiffers(in,kPartDepthBlur),"parts without a file");
+    Check(read(L"Vivid.ini",ini,in) && !ProfileImportFileDiffers(in,kPartShaders) && SaveImportedProfile("Vivid",in,kPartShaders,"look",&error) && !ProfileImportFileDiffers(in,kPartShaders),"the same look: no difference");
+    in.lookBytes=ini.substr(0,20); Check(ProfileImportFileDiffers(in,kPartShaders),"a smaller new version of the look differs");
+    ProfileImport lutImport; lutImport.lutName="Film.cube"; lutImport.lutBytes="x"; Check(ProfileImportFileDiffers(lutImport,kPartColor),"another LUT of that name differs");
+    lutImport.lutName="../Film.cube"; Check(!ProfileImportFileDiffers(lutImport,kPartColor),"an unsafe LUT name is not looked up");
+    // a ZIP of everything that can be opened
+    const auto apexZip=ProfilePackage::Write({{"profile.toml",cinema+"[qol.picture.filters]\nlut_file='Tone.cube'\n"},{"LUTs/Tone.cube","LUT"}});
+    const auto mixed=MakeZip({{"readme.txt","hi"},{"Mod/settings.ini","[a]\nb=1\n"},{"Mod/other.toml","a=1\n"},{"Mod/bad.toml","= ["},{"Mod/Vivid.ini",ini},{"Mod/Dusk.package",mod},{"Dawn.apexsky",sky},{"Cinema.toml",cinema},{"Tone.zip",apexZip},{"Else.zip",MakeZip({{"a.txt","x"},{"b.txt","y"}})}});
+    Check(read(L"mixed.zip",mixed,in) && in.choices==Names{"Vivid.ini","Dusk.package","Dawn.apexsky","Cinema.toml","Tone.zip"} && in.choice==0 && in.lookBytes==ini,"a ZIP lists what can be opened");
+    Check(read(L"mixed.zip",mixed,in,1) && in.kind==Kind::Lighting && in.skyName=="Dusk.apexsky" && in.choice==1,"lighting mod in a ZIP");
+    Check(read(L"mixed.zip",mixed,in,2) && in.skyBytes==sky,"sky style in a ZIP");
+    Check(read(L"mixed.zip",mixed,in,3) && in.kind==Kind::Apex && in.name=="Cinema" && ProfilePartsOf(in.state)==kPartColor && in.choices.size()==5,"Apex .toml in a ZIP");
+    Check(read(L"mixed.zip",mixed,in,4) && in.kind==Kind::Apex && in.lutName=="Tone.cube" && in.lutBytes=="LUT" && in.choice==4,"Apex .zip in a ZIP");
+    Check(read(L"mixed.zip",mixed,in,99) && in.choice==4,"a choice past the end takes the last");
+    Check(!read(L"none.zip",MakeZip({{"a.txt","x"},{"s.ini","[a]\nb=1\n"}}),in) && error=="This ZIP has no preset, ReShade preset or lighting mod","a ZIP with nothing to open");
+    // Apex's own package: only an entry named exactly profile.toml, and compressed again
+    Check(read(L"other.zip",MakeZip({{"My profile.toml",cinema},{"a.txt","x"}}),in) && in.name=="My profile" && in.choices==Names{"My profile.toml"},"a name ending in profile.toml is not Apex's package");
+    Check(read(L"alone.zip",MakeZip({{"profile.toml",cinema}}),in) && ProfilePartsOf(in.state)==kPartColor,"a preset saved as profile.toml, zipped alone");
+    const std::string tone=cinema+"[qol.picture.filters]\nlut_file='Tone.cube'\n";
+    Check(read(L"repacked.zip",MakeZip({{"LUTs/",""},{"profile.toml",tone},{"LUTs/Tone.cube","LUT LUT LUT LUT"}}),in) && in.lutBytes=="LUT LUT LUT LUT" && in.choices.empty(),"package compressed again");
+    Check(read(L"backslash.zip",MakeZip({{"profile.toml",tone},{"LUTs\\Tone.cube","LUT"}}),in) && in.lutName=="Tone.cube","package compressed again with backslashes");
+    Check(!read(L"extra.zip",MakeZip({{"profile.toml",tone},{"LUTs/Tone.cube","LUT"},{"run.exe","x"}}),in) && error=="Invalid profile package","compressed again: unknown entry refused");
+    Check(!read(L"travel.zip",MakeZip({{"profile.toml",tone},{"LUTs/../Tone.cube","LUT"}}),in) && error=="Invalid profile package","compressed again: unsafe path refused");
+    Check(!read(L"twice.zip",MakeZip({{"profile.toml",tone},{"LUTs/Tone.cube","LUT"},{"LUTs/Tone.cube","LUT"}}),in) && error=="Duplicate profile package entry","compressed again: duplicate refused");
+    {auto z=MakeZip({{"profile.toml",tone},{"LUTs/Tone.cube","LUT"}}); SetMethod(z,1,14); Check(!read(L"lzma.zip",z,in) && error=="Use the original ZIP exported by Apex Radiance","compressed again: unsupported method");}
+    {auto z=MakeZip({{"profile.toml",tone},{"LUTs/Tone.cube","LUT"}}); Damage(z,1); Check(!read(L"crc.zip",z,in) && error=="This ZIP file is damaged","compressed again: damaged entry");}
+    // damaged and unsupported entries are left out
+    {auto z=MakeZip({{"Lost.ini",ini},{"Lzma.ini",ini},{"Good.ini",ini}}); Damage(z,0); SetMethod(z,1,14); Check(read(L"partly.zip",z,in) && in.choices==Names{"Good.ini"} && in.lookName=="Good.ini","a damaged entry leaves the others");}
+    {auto z=MakeZip({{"Lost.ini",ini}}); Damage(z,0); Check(!read(L"lost.zip",z,in) && error=="This ZIP file is damaged","only a damaged entry");}
+    {auto z=MakeZip({{"Dusk.package",mod},{"Vivid.ini",ini}}); Damage(z,0); Check(!read(L"chosen.zip",z,in) && error=="This ZIP file is damaged" && read(L"chosen.zip",z,in,1),"the chosen entry is damaged");}
+    Check(!read(L"cut.zip",mixed.substr(0,mixed.size()/2),in) && error=="This ZIP file is damaged","a ZIP cut short");
+    // the work done for one ZIP is bounded: 200 files opened, 64 MB unpacked
+    {std::vector<ZipEntry> many; for(int i=0;i<300;++i) many.push_back({"s"+std::to_string(i)+".ini","[a]\nb=1\n"}); many.push_back({"Late.ini",ini}); many.push_back({"Dusk.package",mod});
+     Check(read(L"many.zip",MakeZip(many),in) && in.choices==Names{"Dusk.package"},"at most 200 files opened while looking");}
+    {std::vector<ZipEntry> big; const std::string blank(size_t(1)<<20,'\n'); for(int i=0;i<70;++i) big.push_back({"s"+std::to_string(i)+".ini",blank}); big.push_back({"Late.ini",blank.substr(ini.size())+ini}); big.push_back({"Dusk.package",mod});
+     Check(read(L"big.zip",MakeZip(big),in) && in.choices==Names{"Dusk.package"},"at most 64 MB unpacked while looking");}
+    // the same file name more than once
+    Check(read(L"same.zip",MakeZip({{"Mod/Low/P.ini",ini},{"Mod/High/P.ini",ini+"; high\n"},{"P.ini",ini},{"Other.ini",ini}}),in,1) && in.choices==Names{"Mod / Low / P.ini","Mod / High / P.ini","P.ini","Other.ini"} && in.lookName=="P.ini" && in.lookBytes==ini+"; high\n","folders tell equal names apart");
+    Check(read(L"twins.zip",MakeZip({{"a/P.ini",ini},{"a/P.ini",ini},{"a/P.ini",ini}}),in) && in.choices==Names{"a / P.ini","a / P.ini (2)","a / P.ini (3)"},"equal paths are numbered");
+    // names in the OEM code page
+    const std::string raw="Caf\x82";
+    std::wstring wide(raw.size(),L'\0'); wide.resize(size_t(MultiByteToWideChar(CP_OEMCP,0,raw.data(),int(raw.size()),wide.data(),int(wide.size()))));
+    const std::string cafe=ApexUtil::ToUtf8(wide);
+    const auto oem=MakeZip({{raw+".ini",ini},{raw+".package",mod},{raw+".apexsky",sky}});
+    Check(oem.find(raw+".ini")!=std::string::npos,"the ZIP holds the raw name");
+    Check(read(L"oem.zip",oem,in) && in.choices==Names{cafe+".ini",cafe+".package",cafe+".apexsky"} && in.lookName==cafe+".ini","OEM name converted");
+    Check(SaveImportedProfile("Oem look",in,kPartShaders,"look",&error) && ReadProfile("Oem look",loaded,&error) && loaded["patches"]["Looks"]["preset"].value_or(std::string())=="looks:"+cafe+".ini" && std::filesystem::exists(testRoot+L"Looks\\"+ApexUtil::ToWide(cafe)+L".ini"),"OEM look preset reads back");
+    Check(read(L"oem.zip",oem,in,1) && in.name==cafe && in.skyName==cafe+".apexsky" && SaveImportedProfile("Oem sky",in,kPartSkyLight,"sun",&error) && ReadProfile("Oem sky",loaded,&error),"OEM lighting mod");
+    Check(read(L"utf8.zip",MakeZip({{"Caf\xC3\xA9.ini",ini}}),in) && in.lookName=="Caf\xC3\xA9.ini","UTF-8 name kept");
+}
+void RenameAndUpdate() {
+    using namespace ApexConfig;
+    std::string error; toml::table t;
+    const auto file=[](const char* name) {return testRoot+L"Profiles\\"+ApexUtil::ToWide(name)+L".toml";};
+    const auto put=[&](const char* name,const std::string& text) {EnsureProfilesDirectory(); Check(ApexUtil::WriteFileAtomic(file(name),text,&error),"test preset written");};
+    const auto names=ListProfiles().size();
+    const auto listed=[](const char* name) {const auto all=ListProfiles(); return std::count(all.begin(),all.end(),name)==1;};
+    // Wine reports success for a move that only changes the case and leaves the name: the spelling is checked on Windows only
+    ApexUtil::WriteFileAtomic(testRoot+L"case.tmp","x",&error); MoveFileExW((testRoot+L"case.tmp").c_str(),(testRoot+L"CASE.tmp").c_str(),0);
+    WIN32_FIND_DATAW probe{}; const HANDLE found=FindFirstFileW((testRoot+L"case.tmp").c_str(),&probe); FindClose(found);
+    const bool cases=std::wstring(probe.cFileName)==L"CASE.tmp";
+    if(!cases) printf("the case of a file name cannot be changed here: 2 spelling checks skipped\n");
+    // the file open in another program that does not share deletion: it can be read, not renamed or deleted
+    const auto hold=[&](const char* name) {return CreateFileW(file(name).c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,0,nullptr);};
+    const std::string text="[meta]\nprofile='Mine'\nicon='sun'\nkeep=1\n[qol.picture]\ncontrast=1.5\n";
+    put("Mine",text); put("Taken",text);
+    Check(RenameProfile("Mine","Yours","moon",&error) && !ProfileExists("Mine") && ReadProfile("Yours",t,&error) && t["meta"]["profile"].value_or(std::string())=="Yours" && t["meta"]["icon"].value_or(std::string())=="moon" &&
+          t["meta"]["keep"].value_or(0)==1 && t["qol"]["picture"]["contrast"].value_or(0.0)==1.5,"rename keeps the values");
+    Check(!RenameProfile("Yours","Taken","moon",&error) && !RenameProfile("Yours","tAKEN","moon",&error) && error=="the name is taken or cannot be used" && ProfileExists("Yours"),"a taken name is refused");
+    Check(!RenameProfile("Yours","..","moon",&error) && !RenameProfile("Missing","New","moon",&error) && !ProfileExists("New"),"an unusable name and a missing preset");
+    Check(RenameProfile("Yours","YOURS","moon",&error) && ReadProfile("YOURS",t,&error) && t["meta"]["profile"].value_or(std::string())=="YOURS","only the case changes");
+    if(cases) Check(listed("YOURS") && !listed("Yours"),"the file takes the new spelling");
+    Check(RenameProfile("YOURS","YOURS","star",&error) && ReadProfile("YOURS",t,&error) && t["meta"]["icon"].value_or(std::string())=="star","only the icon changes");
+    std::string before,after; ApexUtil::ReadFileBytes(file("YOURS"),before);
+    HANDLE h=hold("YOURS"); Check(h!=INVALID_HANDLE_VALUE,"preset held open");
+    Check(!RenameProfile("YOURS","New","sun",&error) && error=="the file could not be renamed" && !ProfileExists("New"),"a rename that cannot remove the old file leaves no second preset");
+    Check(!RenameProfile("YOURS","yours","sun",&error) && error=="the file could not be renamed","a case change that fails is reported");
+    if(cases) Check(listed("YOURS"),"and the old spelling stays");
+    CloseHandle(h); ApexUtil::ReadFileBytes(file("YOURS"),after); Check(before==after && ListProfiles().size()==names+2,"a failed rename changes nothing");
+
+    // UpdateProfile: the parts named take the current setup, the others keep theirs
+    const std::string old="[meta]\nicon='sun'\nkeep=1\n[qol.picture]\ncontrast=1.5\n[patches.NightTerrainRelight]\nenabled=false\ngone=1\nlampLightingMode=1\n[patches.DepthBlur]\nenabled=false\n[shortcuts]\nmenu_key='F1'\n[developer]\nenabled=true\n";
+    setup=toml::parse("[qol.picture]\ncontrast=2.0\n[patches.NightTerrainRelight]\nenabled=true\nlampLightingMode=2\n[patches.DepthBlur]\nenabled=true\n[patches.Looks]\npreset='apex:Soft'\n");
+    ui.compareKey={VK_F5,false,false,false}; ui.recorderKey.vk=0;
+    const auto contrast=[&] {return t["qol"]["picture"]["contrast"].value_or(0.0);};
+    const auto night=[&] {return t["patches"]["NightTerrainRelight"];};
+    put("Up",old);
+    Check(UpdateProfile("Up",kPartColor,"moon",&error) && ReadProfile("Up",t,&error) && contrast()==2.0 && !night()["enabled"].value_or(true) && night()["lampLightingMode"].value_or(0)==1 && !t["patches"]["DepthBlur"]["enabled"].value_or(true) &&
+          !t["patches"]["Looks"] && t["shortcuts"]["menu_key"].value_or(std::string())=="F1" && t["developer"].as_table() && !t.contains("capture"),"Color updated alone");
+    Check(t["meta"]["icon"].value_or(std::string())=="moon" && t["meta"]["profile"].value_or(std::string())=="Up" && t["meta"]["keep"].value_or(0)==1,"update writes the icon and keeps the rest of meta");
+    put("Up",old);
+    Check(UpdateProfile("Up",kPartNightLights,"sun",&error) && ReadProfile("Up",t,&error) && night()["enabled"].value_or(false) && !night()["gone"] && night()["lampLightingMode"].value_or(0)==1 && contrast()==1.5,"Lighting updated, Performance's lamp mode kept");
+    put("Up",old);
+    Check(UpdateProfile("Up",kPartPerformance,"sun",&error) && ReadProfile("Up",t,&error) && !night()["enabled"].value_or(true) && night()["gone"].value_or(0)==1 && night()["lampLightingMode"].value_or(0)==2,"Performance updated, Lighting kept");
+    put("Up",old);
+    Check(UpdateProfile("Up",kProfilePartsAll,"sun",&error) && ReadProfile("Up",t,&error) && contrast()==2.0 && night()["lampLightingMode"].value_or(0)==2 && !night()["gone"] && t["patches"]["Looks"]["packs"].as_array() && t["capture"].as_table() && t["developer"]["enabled"].value_or(false),"every part updated, one this build does not capture kept");
+    const auto keys=t["shortcuts"];
+    Check(keys["compare_key"].value_or(std::string())=="F5","a shortcut that is set");
+    for(const char* key:{"refresh_key","probe_key","diagnostics_key","recorder_key","frame_capture_key"}) {KeyChord k; const auto v=keys[key].value<std::string>(); Check(v && v->empty() && !ParseKeyChord(*v,k),"an unset optional shortcut is written empty and reads as cleared");}
+    Check(!UpdateProfile("Missing",kPartColor,"sun",&error) && !ProfileExists("Missing") && !UpdateProfile("../Up",kPartColor,"sun",&error) && error=="invalid name","update needs an existing preset");
+    put("Up","= ["); Check(!UpdateProfile("Up",kPartColor,"sun",&error),"an unreadable preset is not overwritten");
+    ApexUtil::ReadFileBytes(file("Up"),after); Check(after=="= [","the unreadable preset stays as it was");
+}
 int wmain(int argc,wchar_t** argv) {
     if(argc!=2) return 2;
     testRoot=std::wstring(argv[1])+L"\\run-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(GetTickCount64())+L"\\";
@@ -139,6 +317,8 @@ int wmain(int argc,wchar_t** argv) {
     auto capture=toml::parse("[capture]\nnotes=true\n");
     Check(ApexConfig::ProfilePartsOf(capture)==ApexConfig::kPartCapture,"capture part found");
     ApexConfig::KeepProfileParts(capture,ApexConfig::kPartColor);Check(!capture.contains("capture"),"capture part dropped unless picked");
+    ForeignFiles();
+    RenameAndUpdate();
     printf("%d checks, %d failures\n",checks,failures);return failures?1:0;
 }
 

@@ -510,6 +510,8 @@ Tried and dropped during the redesign:
 - Headings floating over the cards with no icon: they read as stray text. A heading outside a card has an icon and a
   hairline.
 - Sliders in boxes of their own: a box inside a card's box.
+- Presets as tiles with rings, each opening a page: the ring did not say what a preset would change, and choosing
+  between two meant going in and out of pages.
 - Rows that only pointed to another page (Moonlight and Night color on Lighting, water on Water & Snow): the rail and the
   places column say where things are.
 
@@ -518,6 +520,6 @@ A rail of workspaces (Home, World, Image, Game, Capture, Presets, Help, Settings
 sections replace the sidebar; a narrow window has them as a bar. Shadows is a section of World. Home leads with the style
 and the preset in use; Atmosphere's hub is a gallery of styles with day dials, its unsaved changes in a bar at the
 bottom; Color has Adjust, Filters and LUTs; Performance says when it is off the recommended settings; Report a problem
-starts from the symptom; Presets is a library whose saving, sharing and importing are pages. Rows carry icons in one
-column under the card's own. The feature called "Night Lights" reads "Lighting" in the menu, and names are in sentence
-case. The current state is in [ui.md](../ui.md).
+starts from the symptom; Presets is a list with the chosen preset beside it, value by value. Rows carry
+icons in one column under the card's own. The feature called "Night Lights" reads "Lighting" in the menu, and names are
+in sentence case. The current state is in [ui.md](../ui.md).

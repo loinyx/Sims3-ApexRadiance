@@ -347,6 +347,7 @@ inline constexpr std::pair<std::string_view, IconId> kRowIcons[] = {
     {"Stabilize lamp sparkles on water", IconId::Sparkle},
     {"Keep lamp colors on water", IconId::Waves},
     {"Every switch of this tab", IconId::ListChecks},
+    {"File in the ZIP", IconId::Package},
     {"Render operations", IconId::ListChecks},
 };
 } // namespace ApexUi

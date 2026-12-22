@@ -656,7 +656,6 @@ Save preset	tr_menu.cpp:kEntries	Salvar preset	Guardar preajuste	Enregistrer un 
 Choose file	tr_menu.cpp:kEntries	Escolher arquivo	Elegir archivo	Choisir un fichier	
 Preset name	tr_menu.cpp:kEntries	Nome do preset	Nombre del preajuste	Nom du préréglage	
 Applied	tr_menu.cpp:kEntries	Aplicado	Aplicado	Appliqué	
-Update with current setup	tr_menu.cpp:kEntries	Atualizar com o setup atual	Actualizar con la configuración actual	Mettre à jour avec la configuration actuelle	
 Update	tr_menu.cpp:kEntries	Atualizar	Actualizar	Mettre à jour	
 Updated "{}"	tr_menu.cpp:kEntries	"{}" atualizado	"{}" actualizado	"{}" mis à jour	{}
 LUTs	tr_menu.cpp:kEntries	LUTs	LUTs	LUTs	
@@ -670,7 +669,6 @@ Could not export the preset. Check the selected LUT and folder access.	tr_menu.c
 Removed Temporal smoothing and Thin object detail from Ambient Occlusion	tr_menu.cpp:kEntries	Removidas Suavização temporal e Detalhe de objetos finos da Oclusão de ambiente	Se eliminaron Suavizado temporal y Detalle de objetos finos de la oclusión ambiental	Lissage temporel et Détail des objets fins retirés de l’occlusion ambiante	
 Ambient Occlusion and Sim Occlusion remain available	tr_menu.cpp:kEntries	Oclusão de ambiente e Oclusão dos Sims continuam disponíveis	La oclusión ambiental y la oclusión de los Sims siguen disponibles	L’occlusion ambiante et celle des Sims restent disponibles	
 Apply	tr_menu.cpp:kEntries	Aplicar	Aplicar	Appliquer	
-Choose what to apply	tr_menu.cpp:kEntries	Escolha o que aplicar	Elige qué aplicar	Choisissez quoi appliquer	
 Deletes this new capture and closes the form	tr_menu.cpp:kEntries	Exclui esta nova captura e fecha o formulário	Elimina esta nueva captura y cierra el formulario	Supprime cette nouvelle capture et ferme le formulaire	
 Could not delete the capture. Check folder access and try again	tr_menu.cpp:kEntries	Não foi possível excluir a captura. Verifique o acesso à pasta e tente novamente	No se pudo eliminar la captura. Revisa el acceso a la carpeta e inténtalo de nuevo	Impossible de supprimer la capture. Vérifiez l'accès au dossier et réessayez	
 Choose the settings to include in this profile.	tr_menu.cpp:kEntries	Escolha os ajustes para incluir neste perfil.	Elige los ajustes que incluir en este perfil.	Choisissez les réglages à inclure dans ce profil.	
@@ -1111,14 +1109,12 @@ Replace	tr_menu.cpp:kEntries	Substituir	Reemplazar	Remplacer
 Cancel	tr_menu.cpp:kEntries	Cancelar	Cancelar	Annuler	
 SAVED	tr_menu.cpp:kEntries	SALVOS	GUARDADOS	ENREGISTRÉS	
 No profiles yet	tr_menu.cpp:kEntries	Nenhum perfil ainda	Aún no hay perfiles	Aucun profil pour l'instant	
-Load	tr_menu.cpp:kEntries	Carregar	Cargar	Charger	
 Apply this profile; Undo puts your settings back	tr_menu.cpp:kEntries	Aplica este perfil; Desfazer traz suas configurações de volta	Aplica este perfil; Deshacer restaura tus ajustes	Applique ce profil ; Annuler rétablit vos réglages	
 Delete	tr_menu.cpp:kEntries	Excluir	Eliminar	Supprimer	
 Delete this profile?	tr_menu.cpp:kEntries	Excluir este perfil?	¿Eliminar este perfil?	Supprimer ce profil ?	
 Deletes the profile file	tr_menu.cpp:kEntries	Exclui o arquivo do perfil	Elimina el archivo del perfil	Supprime le fichier du profil	
 Saved "{}"	tr_menu.cpp:kEntries	"{}" salvo	"{}" guardado	"{}" enregistré	{}
 Could not save "{}": {}	tr_menu.cpp:kEntries	Não foi possível salvar "{}": {}	No se pudo guardar "{}": {}	Impossible d'enregistrer "{}" : {}	{} {}
-Loaded "{}"	tr_menu.cpp:kEntries	"{}" carregado	"{}" cargado	"{}" chargé	{}
 Could not load "{}": {}	tr_menu.cpp:kEntries	Não foi possível carregar "{}": {}	No se pudo cargar "{}": {}	Impossible de charger "{}" : {}	{} {}
 Deleted "{}"	tr_menu.cpp:kEntries	"{}" excluído	"{}" eliminado	"{}" supprimé	{}
 Could not delete "{}": {}	tr_menu.cpp:kEntries	Não foi possível excluir "{}": {}	No se pudo eliminar "{}": {}	Impossible de supprimer "{}" : {}	{} {}
@@ -2355,8 +2351,6 @@ Before you send	tr_menu.cpp:kPlacesEntries	Antes de enviar	Antes de enviar	Avant
 Check whether it comes from Apex, and what goes with each capture	tr_menu.cpp:kPlacesEntries	Veja se o problema vem do Apex e o que vai em cada captura	Comprueba si el problema viene de Apex y qué incluye cada captura	Vérifiez si le problème vient d'Apex et ce que contient chaque capture	
 Off: icons alone, with more room for the pages	tr_menu.cpp:kPlacesEntries	Desligado: só os ícones, com mais espaço para as páginas	Desactivado: solo los iconos, con más espacio para las páginas	Désactivé : les icônes seules, avec plus de place pour les pages	
 Same as now	tr_menu.cpp:kPlacesEntries	Igual a agora	Igual que ahora	Comme maintenant	
-Changes your setup	tr_menu.cpp:kPlacesEntries	Muda sua configuração	Cambia tu configuración	Modifie votre configuration	
-Left as it is	tr_menu.cpp:kPlacesEntries	Fica como está	Se queda como está	Reste inchangé	
 Main	tr_menu.cpp:kPlacesEntries	Principais	Principales	Principales	
 Extras	tr_menu.cpp:kPlacesEntries	Extras	Extras	Extras	
 {} included	tr_menu.cpp:kPlacesEntries	Incluídos: {}	Incluidos: {}	Inclus : {}	{}
@@ -2365,29 +2359,18 @@ Extra	tr_menu.cpp:kPlacesEntries	Extra	Extra	Extra
 Name	tr_menu.cpp:kPlacesEntries	Nome	Nombre	Nom	
 Change the icon	tr_menu.cpp:kPlacesEntries	Trocar o ícone	Cambiar el icono	Changer l'icône	
 My setup	tr_menu.cpp:kPlacesEntries	Meu preset	Mi preajuste	Ma configuration	
-This file could not be opened. Choose a .zip or .toml file exported by Apex	tr_menu.cpp:kPlacesEntries	Não foi possível abrir este arquivo. Escolha um arquivo .zip ou .toml exportado pelo Apex	No se pudo abrir este archivo. Elige un archivo .zip o .toml exportado por Apex	Impossible d'ouvrir ce fichier. Choisissez un fichier .zip ou .toml exporté par Apex	
 Added "{}"	tr_menu.cpp:kPlacesEntries	"{}" adicionado	"{}" añadido	« {} » ajouté	{}
 Choose at least one part	tr_menu.cpp:kPlacesEntries	Escolha pelo menos uma parte	Elige al menos una parte	Choisissez au moins une partie	
 Replace your preset "{}"?	tr_menu.cpp:kPlacesEntries	Substituir seu preset "{}"?	¿Reemplazar tu preajuste "{}"?	Remplacer votre préréglage « {} » ?	{}
 Give it a name	tr_menu.cpp:kPlacesEntries	Dê um nome	Ponle un nombre	Donnez-lui un nom	
 Choose another name	tr_menu.cpp:kPlacesEntries	Escolha outro nome	Elige otro nombre	Choisissez un autre nom	
-Already in use	tr_menu.cpp:kPlacesEntries	Já em uso	Ya en uso	Déjà utilisé	
-1 part to apply	tr_menu.cpp:kPlacesEntries	1 parte para aplicar	1 parte para aplicar	1 partie à appliquer	
-{} parts to apply	tr_menu.cpp:kPlacesEntries	{} partes para aplicar	{} partes para aplicar	{} parties à appliquer	{}
 1 part to share	tr_menu.cpp:kPlacesEntries	1 parte para compartilhar	1 parte para compartir	1 partie à partager	
 {} parts to share	tr_menu.cpp:kPlacesEntries	{} partes para compartilhar	{} partes para compartir	{} parties à partager	{}
-1 part to add	tr_menu.cpp:kPlacesEntries	1 parte para adicionar	1 parte para añadir	1 partie à ajouter	
-{} parts to add	tr_menu.cpp:kPlacesEntries	{} partes para adicionar	{} partes para añadir	{} parties à ajouter	{}
 1 part to save	tr_menu.cpp:kPlacesEntries	1 parte para salvar	1 parte para guardar	1 partie à enregistrer	
 {} parts to save	tr_menu.cpp:kPlacesEntries	{} partes para salvar	{} partes para guardar	{} parties à enregistrer	{}
-Apply these parts	tr_menu.cpp:kPlacesEntries	Aplicar estas partes	Aplicar estas partes	Appliquer ces parties	
 Save file…	tr_menu.cpp:kPlacesEntries	Salvar arquivo…	Guardar archivo…	Enregistrer le fichier…	
 Add and apply	tr_menu.cpp:kPlacesEntries	Adicionar e aplicar	Añadir y aplicar	Ajouter et appliquer	
 Add only	tr_menu.cpp:kPlacesEntries	Só adicionar	Solo añadir	Ajouter seulement	
-What goes in the file	tr_menu.cpp:kPlacesEntries	O que vai no arquivo	Qué incluye el archivo	Ce que contient le fichier	
-One .zip file with everything the preset needs	tr_menu.cpp:kPlacesEntries	Um arquivo .zip com tudo o que o preset precisa	Un archivo .zip con todo lo que necesita el preajuste	Un fichier .zip avec tout ce qu'il faut au préréglage	
-One small .toml file	tr_menu.cpp:kPlacesEntries	Um pequeno arquivo .toml	Un pequeño archivo .toml	Un petit fichier .toml	
-Your settings	tr_menu.cpp:kPlacesEntries	Suas configurações	Tus ajustes	Vos réglages	
 The color file (LUT)	tr_menu.cpp:kPlacesEntries	O arquivo de cor (LUT)	El archivo de color (LUT)	Le fichier de couleur (LUT)	
 The ReShade look	tr_menu.cpp:kPlacesEntries	O visual do ReShade	El estilo de ReShade	Le rendu ReShade	
 The Atmosphere style	tr_menu.cpp:kPlacesEntries	O estilo de Atmosfera	El estilo de Atmósfera	Le style d'Atmosphère	
@@ -2395,66 +2378,36 @@ My own shader files	tr_menu.cpp:kPlacesEntries	Meus próprios arquivos de shader
 1 .fx file this look uses	tr_menu.cpp:kPlacesEntries	1 arquivo .fx que este visual usa	1 archivo .fx que usa este estilo	1 fichier .fx utilisé par ce rendu	
 {} .fx files this look uses	tr_menu.cpp:kPlacesEntries	{} arquivos .fx que este visual usa	{} archivos .fx que usa este estilo	{} fichiers .fx utilisés par ce rendu	{}
 Save your setup	tr_menu.cpp:kPlacesEntries	Salve sua configuração	Guarda tu configuración	Enregistrez votre configuration	
-Import a preset	tr_menu.cpp:kPlacesEntries	Importar um preset	Importar un preajuste	Importer un préréglage	
-Share a preset	tr_menu.cpp:kPlacesEntries	Compartilhar um preset	Compartir un preajuste	Partager un préréglage	
-Name it, and come back to it whenever you like	tr_menu.cpp:kPlacesEntries	Dê um nome e volte a ela quando quiser	Ponle un nombre y vuelve a ella cuando quieras	Donnez-lui un nom et retrouvez-la quand vous voulez	
-Open a file someone shared with you	tr_menu.cpp:kPlacesEntries	Abra um arquivo que alguém compartilhou com você	Abre un archivo que alguien compartió contigo	Ouvrez un fichier qu'on a partagé avec vous	
-One file with everything another player needs	tr_menu.cpp:kPlacesEntries	Um arquivo com tudo o que outro jogador precisa	Un archivo con todo lo que necesita otro jugador	Un fichier avec tout ce qu'il faut à un autre joueur	
 Send this file to another player; they open it with Import	tr_menu.cpp:kPlacesEntries	Envie este arquivo a outro jogador; ele abre com Importar	Envía este archivo a otro jugador; lo abrirá con Importar	Envoyez ce fichier à un autre joueur ; il l'ouvre avec Importer	
 One of your presets	tr_menu.cpp:kPlacesEntries	Um dos seus presets	Uno de tus preajustes	Un de vos préréglages	
 You already have a preset with this name; saving replaces it	tr_menu.cpp:kPlacesEntries	Você já tem um preset com este nome; salvar vai substituí-lo	Ya tienes un preajuste con este nombre; al guardar se reemplaza	Vous avez déjà un préréglage de ce nom ; l'enregistrement le remplace	
-The preset only ever changes what it holds	tr_menu.cpp:kPlacesEntries	O preset só muda o que está nele	El preajuste solo cambia lo que contiene	Le préréglage ne change que ce qu'il contient	
-Choose a preset file	tr_menu.cpp:kPlacesEntries	Escolha um arquivo de preset	Elige un archivo de preajuste	Choisissez un fichier de préréglage	
-A .zip or .toml file exported by Apex. You see what is in it before anything changes	tr_menu.cpp:kPlacesEntries	Um arquivo .zip ou .toml exportado pelo Apex. Você vê o que há nele antes de qualquer mudança	Un archivo .zip o .toml exportado por Apex. Verás lo que contiene antes de que cambie nada	Un fichier .zip ou .toml exporté par Apex. Vous voyez son contenu avant tout changement	
 Choose file…	tr_menu.cpp:kPlacesEntries	Escolher arquivo…	Elegir archivo…	Choisir un fichier…	
 You already have a preset with this name: choose another	tr_menu.cpp:kPlacesEntries	Você já tem um preset com este nome: escolha outro	Ya tienes un preajuste con este nombre: elige otro	Vous avez déjà un préréglage de ce nom : choisissez-en un autre	
 The file you opened	tr_menu.cpp:kPlacesEntries	O arquivo que você abriu	El archivo que has abierto	Le fichier ouvert	
-Choose another file	tr_menu.cpp:kPlacesEntries	Escolher outro arquivo	Elegir otro archivo	Choisir un autre fichier	
 Download the shader packs it needs	tr_menu.cpp:kPlacesEntries	Baixar os pacotes de shaders necessários	Descargar los paquetes de shaders que necesita	Télécharger les packs de shaders nécessaires	
-What it changes	tr_menu.cpp:kPlacesEntries	O que ele muda	Qué cambia	Ce qu'il change	
 Turn off anything you want to keep as it is	tr_menu.cpp:kPlacesEntries	Desligue o que você quer manter como está	Desactiva lo que quieras dejar como está	Désactivez ce que vous voulez garder tel quel	
-What do you want to share?	tr_menu.cpp:kPlacesEntries	O que você quer compartilhar?	¿Qué quieres compartir?	Que voulez-vous partager ?	
 Your setup now	tr_menu.cpp:kPlacesEntries	Sua configuração atual	Tu configuración actual	Votre configuration actuelle	
-As it is on screen	tr_menu.cpp:kPlacesEntries	Como está na tela	Tal como se ve en pantalla	Telle qu'à l'écran	
 Apex preset	tr_menu.cpp:kPlacesEntries	Preset do Apex	Preajuste de Apex	Préréglage Apex	
-My preset	tr_menu.cpp:kPlacesEntries	Meu preset	Mi preajuste	Mon préréglage	
 What to share	tr_menu.cpp:kPlacesEntries	O que compartilhar	Qué compartir	Quoi partager	
 The other player's remaining settings stay as they are	tr_menu.cpp:kPlacesEntries	As outras configurações do jogador ficam como estão	Los demás ajustes del otro jugador se quedan como están	Les autres réglages de l'autre joueur restent inchangés	
-{} is ready	tr_menu.cpp:kPlacesEntries	{} está pronto	{} está listo	{} est prêt	{}
 Show in folder	tr_menu.cpp:kPlacesEntries	Mostrar na pasta	Mostrar en la carpeta	Afficher dans le dossier	
-This preset	tr_menu.cpp:kPlacesEntries	Este preset	Este preajuste	Ce préréglage	
 Set	tr_menu.cpp:kPlacesEntries	Definir	Asignar	Définir	
 Change	tr_menu.cpp:kPlacesEntries	Alterar	Cambiar	Modifier	
 Shortcut	tr_menu.cpp:kPlacesEntries	Atalho	Atajo	Raccourci	
 Apply it with a key, even with the menu closed	tr_menu.cpp:kPlacesEntries	Aplique com uma tecla, mesmo com o menu fechado	Aplícalo con una tecla, incluso con el menú cerrado	Appliquez-le avec une touche, même menu fermé	
 Share	tr_menu.cpp:kPlacesEntries	Compartilhar	Compartir	Partager	
-Make a file another player can open	tr_menu.cpp:kPlacesEntries	Cria um arquivo que outro jogador pode abrir	Crea un archivo que otro jugador puede abrir	Crée un fichier qu'un autre joueur peut ouvrir	
 Share…	tr_menu.cpp:kPlacesEntries	Compartilhar…	Compartir…	Partager…	
 Its settings are replaced with your setup now	tr_menu.cpp:kPlacesEntries	As configurações dele são trocadas pela sua configuração atual	Sus ajustes se reemplazan por tu configuración actual	Ses réglages sont remplacés par votre configuration actuelle	
-Replace its settings with your setup now	tr_menu.cpp:kPlacesEntries	Trocar as configurações dele pela sua configuração atual	Reemplazar sus ajustes por tu configuración actual	Remplacer ses réglages par votre configuration actuelle	
 This cannot be undone	tr_menu.cpp:kPlacesEntries	Isso não pode ser desfeito	Esto no se puede deshacer	Cette action est irréversible	
-Remove it from My presets	tr_menu.cpp:kPlacesEntries	Remover de Meus presets	Quitar de Mis preajustes	Retirer de Mes préréglages	
-Your whole setup	tr_menu.cpp:kPlacesEntries	Sua configuração completa	Toda tu configuración	Toute votre configuration	
 Changed by you	tr_menu.cpp:kPlacesEntries	Alterado por você	Cambiado por ti	Modifié par vous	
 Empty	tr_menu.cpp:kPlacesEntries	Vazio	Vacío	Vide	
-{} of {} parts match	tr_menu.cpp:kPlacesEntries	{} de {} partes correspondem	{} de {} partes coinciden	{} parties sur {} correspondent	{} {}
-Save a copy	tr_menu.cpp:kPlacesEntries	Salvar uma cópia	Guardar una copia	Enregistrer une copie	
-Update preset	tr_menu.cpp:kPlacesEntries	Atualizar preset	Actualizar preajuste	Mettre à jour	
-Save as preset	tr_menu.cpp:kPlacesEntries	Salvar como preset	Guardar como preajuste	Enregistrer comme préréglage	
 Save as new	tr_menu.cpp:kPlacesEntries	Salvar como novo	Guardar como nuevo	Enregistrer comme nouveau	
-{}, with changes	tr_menu.cpp:kPlacesEntries	{}, com mudanças	{}, con cambios	{}, avec modifications	{}
 Custom setup	tr_menu.cpp:kPlacesEntries	Configuração personalizada	Configuración personalizada	Configuration personnalisée	
-Your setup matches this preset	tr_menu.cpp:kPlacesEntries	Sua configuração corresponde a este preset	Tu configuración coincide con este preajuste	Votre configuration correspond à ce préréglage	
-Different now: {}	tr_menu.cpp:kPlacesEntries	Diferente agora: {}	Diferente ahora: {}	Différent actuellement : {}	{}
 Not saved yet	tr_menu.cpp:kPlacesEntries	Ainda não salvo	Aún sin guardar	Pas encore enregistré	
-In use now	tr_menu.cpp:kPlacesEntries	Em uso agora	En uso ahora	Utilisé actuellement	
 1 change by you	tr_menu.cpp:kPlacesEntries	1 mudança sua	1 cambio tuyo	1 modification de votre part	
 {} changes by you	tr_menu.cpp:kPlacesEntries	{} mudanças suas	{} cambios tuyos	{} modifications de votre part	{}
 The game's sky	tr_menu.cpp:kPlacesEntries	O céu do jogo	El cielo del juego	Le ciel du jeu	
 Save how the game looks now and switch looks in one click	tr_menu.cpp:kPlacesEntries	Salve o visual atual do jogo e troque de visual com um clique	Guarda el aspecto actual del juego y cambia de estilo con un clic	Enregistrez l'aspect actuel du jeu et changez de rendu en un clic	
-Open a preset file someone shared	tr_menu.cpp:kPlacesEntries	Abra um arquivo de preset que alguém compartilhou	Abre un archivo de preajuste que alguien compartió	Ouvrez un fichier de préréglage partagé	
-Presets you save or import appear here	tr_menu.cpp:kPlacesEntries	Os presets que você salvar ou importar aparecem aqui	Los preajustes que guardes o importes aparecen aquí	Les préréglages enregistrés ou importés apparaissent ici	
-The folder with your preset files	tr_menu.cpp:kPlacesEntries	A pasta com seus arquivos de preset	La carpeta con tus archivos de preajustes	Le dossier de vos fichiers de préréglages	
 The Performance preset turns off Ambient Occlusion, Depth Blur and the picture filters, which cost the most on the Steam Deck. Lighting stays as it is.	tr_menu.cpp:kPlacesEntries	O preset Desempenho desliga a Oclusão de ambiente, o Desfoque de profundidade e os filtros de imagem, que são os que mais pesam no Steam Deck. A Iluminação fica como está.	El preajuste Rendimiento desactiva la Oclusión ambiental, el Desenfoque de profundidad y los filtros de imagen, que son lo que más cuesta en Steam Deck. La Iluminación se queda como está.	Le préréglage Performances désactive l'Occlusion ambiante, le Flou de profondeur et les filtres d'image, les plus coûteux sur le Steam Deck. L'Éclairage reste inchangé.	
 The people and projects behind Apex Radiance	tr_menu.cpp:kPlacesEntries	As pessoas e os projetos por trás do Apex Radiance	Las personas y los proyectos detrás de Apex Radiance	Les personnes et les projets derrière Apex Radiance	
 People	tr_menu.cpp:kPlacesEntries	Pessoas	Personas	Personnes	
@@ -2527,13 +2480,98 @@ Clears the saved lighting and builds it again; your settings stay	tr_menu.cpp:kP
 Rebuilding lighting: {} / {} floors queued	tr_menu.cpp:kPlacesEntries	Refazendo a iluminação: {} / {} andares na fila	Rehaciendo la iluminación: {} / {} pisos en cola	Recalcul de l'éclairage : {} / {} étages en file d'attente	{} {}
 Shades	tr_menu.cpp:kPlacesEntries	Tons	Tonos	Teintes	
 RTX Remix bridge	tr_menu.cpp:kPlacesEntries	RTX Remix bridge	RTX Remix bridge	RTX Remix bridge	
+1 part	tr_menu.cpp:kPlacesEntries	1 parte	1 parte	1 partie	
+{} parts	tr_menu.cpp:kPlacesEntries	{} partes	{} partes	{} parties	{}
+1 part is different from your setup	tr_menu.cpp:kPlacesEntries	1 parte é diferente da sua configuração	1 parte es distinta de tu configuración	1 partie diffère de votre configuration	
+{} parts are different from your setup	tr_menu.cpp:kPlacesEntries	{} partes são diferentes da sua configuração	{} partes son distintas de tu configuración	{} parties diffèrent de votre configuration	{}
+1 part will change	tr_menu.cpp:kPlacesEntries	1 parte vai mudar	1 parte cambiará	1 partie changera	
+{} parts will change	tr_menu.cpp:kPlacesEntries	{} partes vão mudar	{} partes cambiarán	{} parties changeront	{}
+1 setting changes	tr_menu.cpp:kPlacesEntries	1 ajuste muda	1 ajuste cambia	1 réglage change	
+{} settings change	tr_menu.cpp:kPlacesEntries	{} ajustes mudam	{} ajustes cambian	{} réglages changent	{}
+A ZIP with any of these works too	tr_menu.cpp:kPlacesEntries	Um ZIP com qualquer um deles também funciona	Un ZIP con cualquiera de ellos también sirve	Un ZIP qui en contient un convient aussi	
+Open a file	tr_menu.cpp:kPlacesEntries	Abrir um arquivo	Abrir un archivo	Ouvrir un fichier	
+All of it is in use now	tr_menu.cpp:kPlacesEntries	Tudo está em uso agora	Todo está en uso ahora	Tout est utilisé en ce moment	
+What it holds	tr_menu.cpp:kPlacesEntries	O que ele contém	Qué contiene	Ce qu'il contient	
+What you changed	tr_menu.cpp:kPlacesEntries	O que você mudou	Lo que cambiaste	Ce que vous avez modifié	
+Compared with this preset	tr_menu.cpp:kPlacesEntries	Em comparação com este preset	En comparación con este preajuste	Par rapport à ce préréglage	
+All parts	tr_menu.cpp:kPlacesEntries	Todas as partes	Todas las partes	Toutes les parties	
+Already on your PC	tr_menu.cpp:kPlacesEntries	Já no seu PC	Ya en tu PC	Déjà sur votre PC	
+Found in the Mods folder and the game's folder	tr_menu.cpp:kPlacesEntries	Encontrados na pasta Mods e na pasta do jogo	Encontrados en la carpeta Mods y en la del juego	Trouvés dans le dossier Mods et celui du jeu	
+Also in the file	tr_menu.cpp:kPlacesEntries	Também no arquivo	También en el archivo	Aussi dans le fichier	
+Applying it changes only these parts	tr_menu.cpp:kPlacesEntries	Ao aplicar, só estas partes mudam	Al aplicarlo solo cambian estas partes	L'appliquer ne change que ces parties	
+Atmosphere style	tr_menu.cpp:kPlacesEntries	Estilo de Atmosfera	Estilo de Atmósfera	Style d'Atmosphère	
+Back to your presets	tr_menu.cpp:kPlacesEntries	Voltar aos seus presets	Volver a tus preajustes	Retour à vos préréglages	
+Choose another	tr_menu.cpp:kPlacesEntries	Escolher outro	Elegir otro	En choisir un autre	
+Choose where to save it in the window that opened	tr_menu.cpp:kPlacesEntries	Escolha onde salvar na janela que abriu	Elige dónde guardarlo en la ventana que se abrió	Choisissez où l'enregistrer dans la fenêtre ouverte	
+Comes with its files	tr_menu.cpp:kPlacesEntries	Vem com seus arquivos	Incluye sus archivos	Fourni avec ses fichiers	
+color file (LUT)	tr_menu.cpp:kPlacesEntries	arquivo de cor (LUT)	archivo de color (LUT)	fichier de couleur (LUT)	
+shader files	tr_menu.cpp:kPlacesEntries	arquivos de shader	archivos de shaders	fichiers de shaders	
+Discard	tr_menu.cpp:kPlacesEntries	Descartar	Descartar	Abandonner	
+File in the ZIP	tr_menu.cpp:kPlacesEntries	Arquivo no ZIP	Archivo en el ZIP	Fichier dans le ZIP	
+It has {} you can open	tr_menu.cpp:kPlacesEntries	Tem {} que você pode abrir	Tiene {} que puedes abrir	Il en contient {} à ouvrir	{}
+In use, 1 change by you	tr_menu.cpp:kPlacesEntries	Em uso, 1 mudança sua	En uso, 1 cambio tuyo	Utilisé, avec 1 modification	
+In use, {} changes by you	tr_menu.cpp:kPlacesEntries	Em uso, {} mudanças suas	En uso, {} cambios tuyos	Utilisé, avec {} modifications	{}
+In use, some parts left out	tr_menu.cpp:kPlacesEntries	Em uso, sem algumas partes	En uso, sin algunas partes	Utilisé, sans certaines parties	
+Its settings and shortcut stay the same	tr_menu.cpp:kPlacesEntries	As configurações e o atalho dele não mudam	Sus ajustes y su atajo no cambian	Ses réglages et son raccourci ne changent pas	
+Keep how the game looks now, and come back to it any time	tr_menu.cpp:kPlacesEntries	Guarde o visual atual do jogo e volte a ele quando quiser	Guarda cómo se ve el juego ahora y vuelve a ello cuando quieras	Gardez l'aspect actuel du jeu et retrouvez-le à tout moment	
+Left out	tr_menu.cpp:kPlacesEntries	Fica de fora	No se incluye	Non incluse	
+Lighting mod	tr_menu.cpp:kPlacesEntries	Mod de iluminação	Mod de iluminación	Mod d'éclairage	
+Lighting mods	tr_menu.cpp:kPlacesEntries	Mods de iluminação	Mods de iluminación	Mods d'éclairage	
+Presets and lighting mods	tr_menu.cpp:kPlacesEntries	Presets e mods de iluminação	Preajustes y mods de iluminación	Préréglages et mods d'éclairage	
+ReShade preset	tr_menu.cpp:kPlacesEntries	Preset do ReShade	Preajuste de ReShade	Préréglage ReShade	
+Rename preset	tr_menu.cpp:kPlacesEntries	Renomear preset	Renombrar preajuste	Renommer le préréglage	
+No change: {}	tr_menu.cpp:kPlacesEntries	Sem mudança: {}	Sin cambios: {}	Aucun changement : {}	{}
+No look	tr_menu.cpp:kPlacesEntries	Nenhum visual	Ningún estilo	Aucun rendu	
+No presets yet	tr_menu.cpp:kPlacesEntries	Nenhum preset ainda	Aún no hay preajustes	Aucun préréglage	
+Save your setup to start	tr_menu.cpp:kPlacesEntries	Salve sua configuração para começar	Guarda tu configuración para empezar	Enregistrez votre configuration pour commencer	
+Not added yet	tr_menu.cpp:kPlacesEntries	Ainda não adicionado	Aún no añadido	Pas encore ajouté	
+Not brought over	tr_menu.cpp:kPlacesEntries	Não importado	No se importa	Non repris	
+Shader packs	tr_menu.cpp:kPlacesEntries	Pacotes de shaders	Paquetes de shaders	Packs de shaders	
+Not in the file: Apex offers to download them on the other PC	tr_menu.cpp:kPlacesEntries	Não vão no arquivo: o Apex oferece baixá-los no outro PC	No van en el archivo: Apex ofrece descargarlos en el otro PC	Pas dans le fichier : Apex propose de les télécharger sur l'autre PC	
+Nothing to change	tr_menu.cpp:kPlacesEntries	Nada a mudar	Nada que cambiar	Rien à changer	
+One file another player opens with Import	tr_menu.cpp:kPlacesEntries	Um arquivo que outro jogador abre com Importar	Un archivo que otro jugador abre con Importar	Un fichier qu'un autre joueur ouvre avec Importer	
+Open presets folder	tr_menu.cpp:kPlacesEntries	Abrir pasta de presets	Abrir carpeta de preajustes	Ouvrir le dossier des préréglages	
+Opened file	tr_menu.cpp:kPlacesEntries	Arquivo aberto	Archivo abierto	Fichier ouvert	
+Reading {}	tr_menu.cpp:kPlacesEntries	Lendo {}	Leyendo {}	Lecture de {}	{}
+Ready to share	tr_menu.cpp:kPlacesEntries	Pronto para compartilhar	Listo para compartir	Prêt à partager	
+Same as your setup now	tr_menu.cpp:kPlacesEntries	Igual à sua configuração atual	Igual que tu configuración actual	Identique à votre configuration actuelle	
+Save changes	tr_menu.cpp:kPlacesEntries	Salvar mudanças	Guardar cambios	Enregistrer les modifications	
+Save it in this preset or undo it	tr_menu.cpp:kPlacesEntries	Salve neste preset ou desfaça	Guárdalo en este preajuste o deshazlo	Enregistrez-la dans ce préréglage ou annulez-la	
+Undo it or save it as a preset of yours	tr_menu.cpp:kPlacesEntries	Desfaça ou salve como um preset seu	Deshazlo o guárdalo como preajuste tuyo	Annulez-la ou enregistrez-la dans vos préréglages	
+Save my setup first	tr_menu.cpp:kPlacesEntries	Salvar configuração antes	Guardar configuración antes	Enregistrer ma configuration	
+Save setup	tr_menu.cpp:kPlacesEntries	Salvar atual	Guardar actual	Enregistrer	
+Set shortcut	tr_menu.cpp:kPlacesEntries	Definir atalho	Definir atajo	Définir un raccourci	
+Share your setup	tr_menu.cpp:kPlacesEntries	Compartilhe sua configuração	Comparte tu configuración	Partagez votre configuration	
+Share {}	tr_menu.cpp:kPlacesEntries	Compartilhar {}	Compartir {}	Partager {}	{}
+Stays as it is now	tr_menu.cpp:kPlacesEntries	Fica como está agora	Se queda como está ahora	Reste comme maintenant	
+The others stay as they are	tr_menu.cpp:kPlacesEntries	As outras ficam como estão	Las demás se quedan como están	Les autres restent telles quelles	
+The rest of your setup stays as it is	tr_menu.cpp:kPlacesEntries	O resto da sua configuração fica como está	El resto de tu configuración se queda como está	Le reste de votre configuration ne change pas	
+This ZIP file is damaged	tr_menu.cpp:kPlacesEntries	Este arquivo ZIP está danificado	Este archivo ZIP está dañado	Ce fichier ZIP est endommagé	
+This ZIP has no preset, ReShade preset or lighting mod	tr_menu.cpp:kPlacesEntries	Este ZIP não tem preset, preset do ReShade nem mod de iluminação	Este ZIP no tiene preajustes, preajustes de ReShade ni mods de iluminación	Ce ZIP ne contient ni préréglage, ni préréglage ReShade, ni mod d'éclairage	
+This file could not be opened. Choose a preset, a ReShade preset or a lighting mod	tr_menu.cpp:kPlacesEntries	Não foi possível abrir este arquivo. Escolha um preset, um preset do ReShade ou um mod de iluminação	No se pudo abrir este archivo. Elige un preajuste, un preajuste de ReShade o un mod de iluminación	Impossible d'ouvrir ce fichier. Choisissez un préréglage, un préréglage ReShade ou un mod d'éclairage	
+This preset then holds the game as you see it	tr_menu.cpp:kPlacesEntries	O preset passa a guardar o jogo como você o vê	El preajuste guardará el juego tal como lo ves	Ce préréglage contiendra le jeu tel que vous le voyez	
+Turns on 1 effect	tr_menu.cpp:kPlacesEntries	Liga 1 efeito	Activa 1 efecto	Active 1 effet	
+Turns on {} effects	tr_menu.cpp:kPlacesEntries	Liga {} efeitos	Activa {} efectos	Active {} effets	{}
+Update "{}"?	tr_menu.cpp:kPlacesEntries	Atualizar "{}"?	¿Actualizar "{}"?	Mettre à jour « {} » ?	{}
+Delete "{}"?	tr_menu.cpp:kPlacesEntries	Excluir "{}"?	¿Eliminar "{}"?	Supprimer « {} » ?	{}
+Update it	tr_menu.cpp:kPlacesEntries	Atualizar	Actualizar	Mettre à jour	
+Update with your setup now	tr_menu.cpp:kPlacesEntries	Atualizar com sua configuração atual	Actualizar con tu configuración actual	Mettre à jour avec votre configuration actuelle	
+You made 1 change	tr_menu.cpp:kPlacesEntries	Você fez 1 mudança	Hiciste 1 cambio	Vous avez fait 1 modification	
+You made {} changes	tr_menu.cpp:kPlacesEntries	Você fez {} mudanças	Hiciste {} cambios	Vous avez fait {} modifications	{}
+You made 1 change to {}	tr_menu.cpp:kPlacesEntries	Você fez 1 mudança em {}	Hiciste 1 cambio en {}	Vous avez fait 1 modification à {}	{}
+You made {} changes to {}	tr_menu.cpp:kPlacesEntries	Você fez {} mudanças em {}	Hiciste {} cambios en {}	Vous avez fait {} modifications à {}	{} {}
+You see what a file changes before anything happens	tr_menu.cpp:kPlacesEntries	Você vê o que um arquivo muda antes de qualquer coisa acontecer	Ves qué cambia un archivo antes de que pase nada	Vous voyez ce qu'un fichier change avant toute modification	
+Your setup now is not saved	tr_menu.cpp:kPlacesEntries	Sua configuração atual não está salva	Tu configuración actual no está guardada	Votre configuration actuelle n'est pas enregistrée	
+and 1 more setting	tr_menu.cpp:kPlacesEntries	e mais 1 ajuste	y 1 ajuste más	et 1 autre réglage	
+and {} more settings	tr_menu.cpp:kPlacesEntries	e mais {} ajustes	y {} ajustes más	et {} autres réglages	{}
+now {}	tr_menu.cpp:kPlacesEntries	agora {}	ahora {}	actuellement {}	{}
+{} (from this file)	tr_menu.cpp:kPlacesEntries	{} (deste arquivo)	{} (de este archivo)	{} (de ce fichier)	{}
 Brightness, contrast, saturation, temperature and sharpness	tr_image.cpp:kEntries	Brilho, contraste, saturação, temperatura e nitidez	Brillo, contraste, saturación, temperatura y nitidez	Luminosité, contraste, saturation, température et netteté	
 Midtones, shadows, highlights and blacks	tr_image.cpp:kEntries	Meios-tons, sombras, altas luzes e pretos	Medios tonos, sombras, luces y negros	Tons moyens, ombres, hautes lumières et noirs	
 Tint, vibrance, film tones and color mixer	tr_image.cpp:kEntries	Matiz, vivacidade, tons de filme e mistura de cores	Matiz, intensidad, tonos de película y mezcla de colores	Teinte, vibrance, tons de film et mélangeur de couleurs	
 Clarity and darker corners	tr_image.cpp:kEntries	Clareza e cantos mais escuros	Claridad y esquinas más oscuras	Clarté et coins assombris	
 Film looks, light, camera and retro effects	tr_image.cpp:kEntries	Visuais de filme, luz, câmera e efeitos retrô	Estilos de película, luz, cámara y efectos retro	Styles de film, lumière, caméra et effets rétro	
 Color is off; your adjustments are kept	tr_image.cpp:kEntries	Cor está desligada; seus ajustes são mantidos	Color está desactivado; se conservan tus ajustes	Couleur est désactivée ; vos réglages sont conservés	
-Assign shortcut	tr_image.cpp:kEntries	Definir atalho	Asignar atajo	Définir un raccourci	
 Change shortcut	tr_image.cpp:kEntries	Alterar atalho	Cambiar atajo	Modifier le raccourci	
 Remove shortcut	tr_image.cpp:kEntries	Remover atalho	Eliminar atajo	Supprimer le raccourci	
 Preset shortcut	tr_image.cpp:kEntries	Atalho do preset	Atajo del preajuste	Raccourci du préréglage	
@@ -3078,7 +3116,7 @@ Sharpen	tr_image.cpp:kEntries	Nitidez	Nitidez	Netteté
 Film & camera	tr_image.cpp:kEntries	Filme e câmera	Película y cámara	Film et caméra	
 Stylized	tr_image.cpp:kEntries	Estilizado	Estilizado	Stylisé	
 All	tr_image.cpp:kEntries	Todos	Todos	Tous	
-On	tr_image.cpp:kEntries	Ligados	Activados	Activés	
+On	tr_image.cpp:kEntries	Ligado	Activado	Activé	
 No shader matches	tr_image.cpp:kEntries	Nenhum shader corresponde	Ningún shader coincide	Aucun shader ne correspond	
 Style	tr_image.cpp:kEntries	Estilo	Estilo	Style	
 Save this list and its values as a .ini of your own in the Looks folder	tr_image.cpp:kEntries	Salva esta lista e seus valores como um .ini seu na pasta Looks	Guarda esta lista y sus valores como un .ini propio en la carpeta Looks	Enregistre cette liste et ses valeurs dans un .ini à vous, dans le dossier Looks	
@@ -3334,8 +3372,6 @@ Turn off Apex's	tr_image.cpp:kEntries	Desligar no Apex	Desactivar en Apex	Désac
 Turn off {}	tr_image.cpp:kEntries	Desligar {}	Desactivar {}	Désactiver {}	{}
 This preset needs {} ({})	tr_image.cpp:kEntries	Este preset precisa de {} ({})	Este preajuste necesita {} ({})	Ce préréglage a besoin de {} ({})	{} {}
 This preset needs {}	tr_image.cpp:kEntries	Este preset precisa de {}	Este preajuste necesita {}	Ce préréglage a besoin de {}	{}
-Download them now	tr_image.cpp:kEntries	Baixar agora	Descargarlos ahora	Les télécharger maintenant	
-Include my own .fx files	tr_image.cpp:kEntries	Incluir meus próprios arquivos .fx	Incluir mis propios archivos .fx	Inclure mes propres fichiers .fx	
 {} ({}): downloading {}…	tr_image.cpp:kEntries	{} ({}): baixando {}…	{} ({}): descargando {}…	{} ({}) : téléchargement de {}…	{} {} {}
 {} ({}): in {}, not downloaded	tr_image.cpp:kEntries	{} ({}): está em {}, ainda não baixado	{} ({}): en {}, no descargado	{} ({}) : dans {}, non téléchargé	{} {} {}
 Get {}	tr_image.cpp:kEntries	Baixar {}	Descargar {}	Obtenir {}	{}

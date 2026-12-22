@@ -81,6 +81,9 @@ struct LookItem
 };
 // My looks, then GShade (only when its folder exists), sorted by name
 std::vector<LookItem> ListLooks();
+// The ReShade presets in the game's Bin folder and its preset folders (path, file name), at most 40. Reads every .ini there:
+// not for the render thread
+std::vector<std::pair<std::wstring, std::string>> FindReShadePresets();
 
 // A file name a look can be stored under in Looks\ (no folder, ends in .ini, no reserved or unsafe characters)
 bool ValidLookFileName(const std::string& name);
