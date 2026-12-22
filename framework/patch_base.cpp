@@ -159,7 +159,7 @@ class EnumOption final : public PatchSetting {
         if (ApexUi::BeginDropdown(("##" + key_).c_str(), current, -1.0f)) {
             for (int i = 0; i < static_cast<int>(choices_.size()); i++) {
                 const bool selected = *v_ == i;
-                if (ImGui::Selectable(choices_[i].c_str(), selected)) {
+                if (ApexUi::DropdownItem(choices_[i].c_str(), selected)) {
                     *v_ = i;
                     changed = true;
                 }
@@ -196,7 +196,7 @@ class NamedEnumOption final : public PatchSetting {
         ImGui::TextUnformatted(description_.empty() ? key_.c_str() : description_.c_str());
         if (ApexUi::BeginDropdown(("##" + key_).c_str(), Name(*v_).c_str(), -1.0f)) {
             for (int i = 0; i < static_cast<int>(names_.size()); i++) {
-                if (ImGui::Selectable(names_[i].c_str(), *v_ == i)) {
+                if (ApexUi::DropdownItem(names_[i].c_str(), *v_ == i)) {
                     *v_ = i;
                     changed = true;
                 }

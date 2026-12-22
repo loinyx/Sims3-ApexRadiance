@@ -2397,8 +2397,9 @@ void Picture::RenderFiltersUI(bool lutOnly) {
             int off = 0;
             for (const auto& f : kFilters) off += f.family == index && !*f.on ? 1 : 0;
             tileAt = 0;
+            if (off && tileCount) ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (ApexUi::kSpace4 - ApexUi::kSpace3) * ApexUi::Unit()); // (16 under the tiles, as under a card)
             if (off) ApexUi::GalleryHeading(kFamilyIcons[index], kFamilies[index]);
-            tileCount = off;
+            if (off) tileCount = off;
             tileColumns = ApexUi::TileColumns(260.0f, 2, &tileW);
             return;
         }
@@ -2783,6 +2784,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ApexUi::kSpace3 * ApexUi::Unit(), ApexUi::kSpace3 * ApexUi::Unit()));
         drawAll();
         ImGui::PopStyleVar();
+        ApexUi::CardGap();
     }
     if(familyOpen) ApexUi::EndCard();
     if (changed) SetParams(q, save);

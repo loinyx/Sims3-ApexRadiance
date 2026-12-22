@@ -223,7 +223,7 @@ void Go(int page, int* tabOfPage = nullptr, int tab = 0) {
 constexpr const char* kPictureDescription = "Fine-tune how the world looks: brightness, contrast, color and detail, plus film looks, filters "
                                             "and LUT files. Menus and text keep their normal look. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx";
 constexpr const char* kShoreDescription = "Ponds and lakes mirror the trees, houses and lamps along their shore, on top of the game's sky reflection. "
-                                          "Needs Night Lights, plus Depth Blur or Ambient Occlusion, with the game's own Edge Smoothing off. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx";
+                                          "Needs Lighting, plus Depth Blur or Ambient Occlusion, with the game's own Edge Smoothing off. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx";
 
 constexpr const char* kNightLighting = "NightTerrainRelight";
 constexpr const char* kUpperFloors = "SplitLevelGroundLight";
@@ -263,7 +263,6 @@ void ApplyFeatureStateForgetting(const toml::table& state) {
 void SetPatch(ApexPatch* patch, bool on) {
     if (on ? patch->Install() : patch->Uninstall()) PatchManager::Get().SetUnsavedChanges(true);
 }
-
 
 void CardError(const std::string& error) {
     if (error.empty()) return;
@@ -552,11 +551,12 @@ constexpr const char* kOverviewPerformancePatches[] = {
     Performance::kFastTextureName, Performance::kFastCacheName, Performance::kFastCasName,
     Performance::kFastMemoryName, Performance::kSceneBudgetName, Performance::kObjectIndexName,
     Performance::kMemoryGuardName, Performance::kWindowRepaintName, Performance::kScriptMathName,
+    Performance::kPickSkipName, Performance::kDeadlineSlicingName,
 };
 constexpr const char* kOverviewLotPatches[] = {Performance::kLotDetailRangeName, Performance::kLotVisibilityOverrideName,
                                                Performance::kMapViewStreamingBlockerName};
 
-// "12 of 15 on": the Performance options this game version has, and how many of them are on
+// "12 of 17 on": the Performance options this game version has, and how many of them are on
 template <size_t N> std::string GroupCountText(const char* const (&names)[N]) {
     int on = 0, total = 0;
     for (const char* name : names) {
@@ -715,7 +715,6 @@ std::string ShadersLookDetail() {
     return s;
 }
 
-
 constexpr const char* kSkySubtitle = "Replaces lighting mods: change sun, sky, water and nights live, with no restart";
 
 const OverviewTile* OverviewTiles(int& count) {
@@ -872,7 +871,9 @@ void HomeTiles() {
                 if (ApexUi::FeatureTile(t.id, t.icon, t.name, detail.c_str(), t.set ? &value : nullptr, t.switchable() && !locked, waits, k % columns ? w : ImGui::GetContentRegionAvail().x, &opened)) t.set(value);
                 if (opened) Go(t.page, t.tab, t.tabIndex);
             }
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (ApexUi::kSpace4 - ApexUi::kSpace3) * ApexUi::Unit()); // (a surface leaves 16 under it, the tiles left 12)
     }
+    ImGui::Dummy(ImVec2(0.0f, 0.0f));
     ImGui::PopStyleVar();
     ImGui::PopID();
 }
@@ -933,7 +934,7 @@ void OverviewActions(float titleTop, float titleBottom) {
     ImGui::EndDisabled();
     if (beside) ImGui::SetCursorPosY(std::max(afterTitle, ImGui::GetItemRectMax().y - ImGui::GetWindowPos().y + ImGui::GetScrollY() +
                                                           ApexUi::kSpace3 * u - ImGui::GetStyle().ItemSpacing.y));
-    else ApexUi::Gap(ApexUi::kSpace3);
+    else ApexUi::CardGap();
 }
 
 void GameAaCompatibilityNotice(bool allEffects = false); // below
@@ -1000,7 +1001,7 @@ void ShowNightColor() {
 }
 void LampsTabContent() {
     // (the search results have no page header: there the Night Lights switch is its own row)
-    if (ApexUi::FilterActive()) FeatureCardWith(kNightLighting, IconId::MoonStar, "Night Lights", "Lamps light your neighborhood at night", [](ApexPatch*) {}, false);
+    if (ApexUi::FilterActive()) FeatureCardWith(kNightLighting, IconId::MoonStar, "Lighting", "Lamps light your neighborhood at night", [](ApexPatch*) {}, false);
     if (!NightLightsReady("")) return;
     if (ApexUi::BeginCard("##NightBalance")) {
         NightLighting::DrawLightingBalance();
@@ -1074,7 +1075,7 @@ void WaterReflectionsCard(bool pageNote = false) {
         // or Edge Smoothing's depth edges keep it)
         const bool needLights = !ntr->IsEnabled() && !pageNote, needBlur = blur && !blur->IsEnabled() && !DepthShare::Texture();
         if (needLights || needBlur || on) ApexUi::CardDivider();
-        if (needLights) TurnOnNote("Needs Night Lights", ntr, "Turn on Night Lights", IconId::MoonStar, "Night Lights turned on");
+        if (needLights) TurnOnNote("Needs Lighting", ntr, "Turn on Lighting", IconId::MoonStar, "Lighting turned on");
         if (needBlur) TurnOnNote("Needs Depth Blur or Ambient Occlusion", blur, "Turn on Depth Blur", IconId::Aperture, "Depth Blur turned on");
         // The reflection reads the scene depth, which the game's own (multisampled) Edge Smoothing does not give
         if (on) GameEdgeSmoothingNote("Water reflections");
@@ -1105,7 +1106,7 @@ void WaterSnowContent() {
     const bool lightsOn = ntr->IsEnabled() || ApexUi::FilterActive();
     if (!lightsOn) {
         if (!ntr->IsCompatibleWithCurrentVersion()) NotAvailableNote(ntr);
-        else TurnOnNote("Lamp Glow, Water Reflections and Snow need Night Lights", ntr, "Turn on Night Lights", IconId::MoonStar, "Night Lights turned on");
+        else TurnOnNote("Lamp glow, Water reflections and Snow need Lighting", ntr, "Turn on Lighting", IconId::MoonStar, "Lighting turned on");
         ApexUi::Gap(ApexUi::kSpace1);
     }
     ImGui::BeginDisabled(!lightsOn);
@@ -1177,12 +1178,12 @@ void SkyMoonCard() {
     if (ApexUi::BeginCard("##Moon")) {
         const bool lit = ntr->IsEnabled(), on = lit || ApexUi::FilterActive();
         ApexUi::CardStatusHeader(IconId::MoonStar, "Moonlight and night color",
-                                 I18n::Tr(lit ? "The same in every style" : "Night Lights \xC2\xB7 off"), VioletTheme::kTextMuted, false,
+                                 I18n::Tr(lit ? "The same in every style" : "Lighting \xC2\xB7 off"), VioletTheme::kTextMuted, false,
                                  nullptr, nullptr, IconId::None, ApexUi::ButtonKind::Secondary, false);
         if (!ApexUi::FilterActive()) ApexUi::CardDivider();
         if (!on) {
             if (!ntr->IsCompatibleWithCurrentVersion()) NotAvailableNote(ntr);
-            else TurnOnNote("Moonlight and Night color need Night Lights", ntr, "Turn on", IconId::Power, "Night Lights turned on");
+            else TurnOnNote("Moonlight and Night color need Lighting", ntr, "Turn on", IconId::Power, "Lighting turned on");
         }
         ImGui::BeginDisabled(!on);
         NightLighting::DrawMoonRows([] {
@@ -1867,7 +1868,6 @@ bool GameAaBlocksEffects() {
         (active(kNightLighting) && NightLighting::ShoreReflection() > 0.0f);
 }
 
-
 // The Attention page and its sidebar entry exist only while one of its items applies
 bool HasAttentionItems() { return GameAaBlocksEffects() || g_oldStandalone.load(); }
 
@@ -1888,7 +1888,6 @@ void OldStandaloneItem() {
     ApexUi::EndCard();
     ImGui::PopID();
 }
-
 
 void AntiAliasingContent() {
     GameEdgeSmoothingNote("Edge Smoothing");
@@ -1974,7 +1973,7 @@ void PerformanceCard() {
         if (open) ApexUi::CardHeader(icon, title, text, nullptr, nullptr), ApexUi::CardDivider();
         return open;
     };
-    if (group(IconId::Lamp, "Camera and lighting", "Steadier frames while the camera moves and lots light up")) {
+    if (group(IconId::Camera, "Camera and lighting", "Steadier frames while the camera moves and lots light up")) {
         if (FeatureSwitchRow(Performance::kRoomLightQueueName, "Faster room lighting", "Rooms light up sooner when you enter a lot or change floors")) {
             bool together = Performance::RoomAllAtOnce();
             if (ApexUi::SwitchRow("Lamp edits all at once", &together, "After a lamp edit, floors change together instead of one by one", true))
@@ -2002,7 +2001,7 @@ void PerformanceCard() {
         FeatureSwitchRow(Performance::kPickSkipName, "Fewer mouse checks when still", "The game checks what is under the mouse less often while nothing moves");
         FeatureSwitchRow(Performance::kDeadlineSlicingName, "Delay work in slow frames", "While the camera moves, work that can wait continues in the next frame");
     }
-    if (group(IconId::FileSearch, "Files and objects", "Fewer stutters when files and objects load")) {
+    if (group(IconId::Package, "Files and objects", "Fewer stutters when files and objects load")) {
         if (FeatureSwitchRow(Performance::kResourceCacheName, "Faster game file lookups", "Fewer small stutters when objects and textures load"))
             FeatureSwitchRow(Performance::kLookupMissesName, "Remember missing files", "Skips repeated searches for files no package has");
         FeatureSwitchRow(Performance::kFileListName, "Faster file lists", "Fewer stutters when Sims load outfits and shapes");
@@ -2018,11 +2017,11 @@ void PerformanceCard() {
         FeatureSwitchRow(Performance::kFastCacheName, "Faster cache compression", "Fewer hitches when the game stores Sims and objects in its caches");
         FeatureSwitchRow(Performance::kFastCasName, "Faster Sim building", "Fewer hitches when Sims are edited or change outfits");
     }
-    if (group(IconId::MemoryStick, "Memory", "Less waiting, and enough free memory to save")) {
+    if (group(IconId::Cpu, "Memory", "Less waiting, and enough free memory to save")) {
         FeatureSwitchRow(Performance::kFastMemoryName, "Faster memory handling", "Less waiting when the game hands out and frees memory");
         FeatureSwitchRow(Performance::kMemoryGuardName, "Room to save", "Keeps memory free for saving (Error 12); clears the game's idle cache when low");
     }
-    if (group(IconId::Code, "Game and scripts", "Less work in every frame")) {
+    if (group(IconId::Gamepad2, "Game and scripts", "Less work in every frame")) {
         FeatureSwitchRow(Performance::kWindowRepaintName, "Lighter window updates", "Less work for the game each frame; nothing on screen changes");
         FeatureSwitchRow(Performance::kScriptMathName, "Faster scripts", "The game's scripts compare numbers and look up types with less work");
     }
@@ -2077,7 +2076,10 @@ void LotStreamingCards() {
 void RecommendedCard() {
     if (ApexUi::FilterActive()) return;
     int differ = 0, all = 0;
-    for (const char* name : kOverviewPerformancePatches)
+    // (with the experimental option, which Home's switch leaves alone: on, it differs too)
+    std::vector<const char*> names(std::begin(kOverviewPerformancePatches), std::end(kOverviewPerformancePatches));
+    names.push_back(Performance::kStringTableIndexName);
+    for (const char* name : names)
         if (const ApexPatch* p = Find(name); p && Switchable(p)) ++all, differ += p->IsEnabled() != p->IsEnabledByDefault() ? 1 : 0;
     ImGui::PushID("Recommended");
     if (ApexUi::BeginCard("##Card")) {
@@ -2085,7 +2087,7 @@ void RecommendedCard() {
                                          : differ == 1 ? I18n::Trf("1 of {} options is not as recommended", all) : I18n::Trf("{} of {} options are not as recommended", differ, all);
         if (ApexUi::CardStatusHeader(differ ? IconId::SlidersHorizontal : IconId::CircleCheck, differ ? "Custom" : "Recommended", text.c_str(), VioletTheme::kTextMuted, false, nullptr,
                                      differ ? "Use recommended" : nullptr, IconId::Check, ApexUi::ButtonKind::Primary, !Loading()) == 1)
-            for (const char* name : kOverviewPerformancePatches)
+            for (const char* name : names)
                 if (ApexPatch* p = Find(name); p && Switchable(p) && p->IsEnabled() != p->IsEnabledByDefault()) SetPatch(p, p->IsEnabledByDefault());
     }
     ApexUi::EndCard();
@@ -2279,7 +2281,7 @@ void ReportCard() {
         const std::string since = open.size() > 16 ? open.substr(11, 2) + ":" + open.substr(14, 2) : std::string();
         const std::string status = filled ? (items.size() == 1 ? I18n::Trf("1 capture since {}", since) : I18n::Trf("{} captures since {}", items.size(), since))
                                           : std::string(I18n::Tr("Nothing captured yet. Your log and settings always go with it"));
-        if (ApexUi::CardStatusHeader(IconId::Bug, "Current report", status.c_str(), VioletTheme::kTextMuted, false, nullptr, launcher ? "Send report" : "Save report",
+        if (ApexUi::CardStatusHeader(IconId::FileText, "Current report", status.c_str(), VioletTheme::kTextMuted, false, nullptr, launcher ? "Send report" : "Save report",
                                      launcher ? IconId::Send : IconId::Save, ApexUi::ButtonKind::Primary, !CaptureBusy()) == 1) {
             Captures::SendReport(launcher);
             if (!Captures::SessionActive()) (launcher ? g_report.sentFolder : g_report.savedFolder) = Captures::LastSave().folder;
@@ -2402,7 +2404,7 @@ void ProblemTiles() {
         }
         return;
     }
-    ApexUi::GalleryHeading(IconId::Bug, "What went wrong?");
+    ApexUi::GalleryHeading(IconId::CircleHelp, "What went wrong?");
     const float u = ApexUi::Unit(), gap = ApexUi::kSpace3 * u, pad = ApexUi::kSpace4 * u;
     float w = 0.0f;
     int columns = ApexUi::TileColumns(190.0f, 3, &w);
@@ -2422,10 +2424,10 @@ void ProblemTiles() {
     for (int i = 0; i < 3; i++) {
         const Problem& t = problems[i];
         if (i % columns) ImGui::SameLine(0.0f, gap);
-        if (ProblemTile(t.id, t.icon, t.name.c_str(), t.text.c_str(), t.action, t.tooltip, t.enabled, t.live, w, h)) clicked = i;
+        if (ProblemTile(t.id, t.icon, t.name.c_str(), t.text.c_str(), t.action, t.tooltip, t.enabled, t.live, (i + 1) % columns ? w : ImGui::GetContentRegionAvail().x, h)) clicked = i;
     }
     ImGui::PopStyleVar();
-    ApexUi::Gap(ApexUi::kSpace4);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ApexUi::kSpace4 * u - gap);
     if (clicked == 0) {
         Recorder::RequestToggle();
         if (!live) {
@@ -2862,9 +2864,7 @@ void DeveloperPage() {
     if (preferencesBefore != DeveloperSettings::Capture() || profilerBefore != profilerAfter) ApexConfig::RequestSave();
 }
 
-
 // ---- System > Settings ----
-
 
 // Fixed steps instead of a slider: a slider would move under the mouse while the text it resizes grows
 void TextSizeRow() {
@@ -2953,6 +2953,8 @@ bool g_confirmResetAll = false;
 double g_resetAllArmedAt = 0.0; // the confirming button sits where Reset all was: a double-click does not reach it
 
 void ResetAllRow() {
+    static int s_drawn = -1; // (another page or a closed menu in between: the question is over)
+    if (const int frame = ImGui::GetFrameCount(); frame - std::exchange(s_drawn, frame) > 1) g_confirmResetAll = false;
     const float resetW = ApexUi::ButtonWidth("Reset all", true), cancelW = ApexUi::ButtonWidth("Cancel##ResetAll", false);
     const float gap = ImGui::GetStyle().ItemSpacing.x;
     const char* description = g_confirmResetAll ? "Restore the whole mod? Captures, reports and saved presets will stay"
@@ -2966,7 +2968,7 @@ void ResetAllRow() {
         // (Cancel first, the committing action last, as in every confirmation)
         if (ApexUi::TextButton("Cancel##ResetAll")) g_confirmResetAll = false;
         ImGui::SameLine();
-        if (ApexUi::IconTextButton("Reset all##Confirm", IconId::RotateCcw, nullptr, ButtonKind::Primary) &&
+        if (ApexUi::IconTextButton("Reset all##Confirm", IconId::RotateCcw, nullptr, ButtonKind::Danger) &&
             ImGui::GetTime() - g_resetAllArmedAt > ImGui::GetIO().MouseDoubleClickTime) {
             toml::table before, defaults;
             ApexConfig::CaptureFeatureState(before);
@@ -3412,7 +3414,10 @@ void NameCard(const char* error) {
         ImGui::InputTextWithHint("##Name", I18n::Tr("Preset name"), s.name, sizeof s.name, ImGuiInputTextFlags_CallbackCharFilter | ImGuiInputTextFlags_AutoSelectAll, ProfileNameFilter);
         ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + 2.0f * r));
         ImGui::Dummy(ImVec2(0.0f, 0.0f));
-        if (error) ApexUi::IconNote(IconId::TriangleAlert, error, VioletTheme::kWarning);
+        if (error) { // (under the field it is about)
+            ImGui::SetCursorScreenPos(ImVec2(x, p.y + 2.0f * r + ApexUi::kSpace2 * u));
+            ApexUi::IconNote(IconId::TriangleAlert, error, VioletTheme::kWarning);
+        }
         const auto grid = [&] {
             static constexpr IconId choices[] = {
         IconId::House, IconId::Armchair, IconId::Fence, IconId::LandPlot, IconId::Trees, IconId::Flower2,
@@ -3609,9 +3614,13 @@ float PresetsFooter(float left, float right, float bottom, float pad, bool shown
         const bool taken=!applying && !exporting && ApexConfig::ProfileExists(name);
         if(!s.confirmReplace.empty() && s.confirmReplace!=name) s.confirmReplace.clear();
         const bool all=(s.saveParts&~kPartsExtra)==(s.available&~kPartsExtra);
+        const ProfileItem* shown=applying?OpenPreset():nullptr;
+        const bool nothing=shown && s.saveParts && !(s.saveParts&~shown->same); // (every chosen part is as it is now)
         const std::string text=!s.saveParts?std::string(I18n::Tr("Choose at least one part"))
                                :!s.confirmReplace.empty()?I18n::Trf("Replace your preset \"{}\"?",s.confirmReplace)
                                :!applying && name.empty()?std::string(I18n::Tr("Give it a name"))
+                               :importReady && taken?std::string(I18n::Tr("Choose another name"))
+                               :nothing?std::string(I18n::Tr("Already in use"))
                                :g_profilePickerBusy?std::string(I18n::Tr("Choose the file in the window that opened"))
                                :applying?picked==1?std::string(I18n::Tr("1 part to apply")):I18n::Trf("{} parts to apply",picked)
                                :exporting?picked==1?std::string(I18n::Tr("1 part to share")):I18n::Trf("{} parts to share",picked)
@@ -3622,19 +3631,18 @@ float PresetsFooter(float left, float right, float bottom, float pad, bool shown
         const char* second=importReady?"Add only":"Cancel";
         const float barW=ImGui::GetStyle().ScrollbarSize; // (the page keeps it free beside its column)
         const float gap=ApexUi::kSpace2*u, actionW=ApexUi::ButtonWidth(action,true), secondW=ApexUi::ButtonWidth(second,false);
-        const float y=top+(h-ImGui::GetFrameHeight())*0.5f, secondX=right-pad-barW-actionW-gap-secondW, room=secondX-ApexUi::kSpace3*u-left-pad;
+        const float y=top+(h-ImGui::GetFrameHeight())*0.5f, secondX=right-pad-barW-actionW-gap-secondW, thirdX=importReady?secondX-gap-ApexUi::ButtonWidth("Cancel",false):secondX, room=thirdX-ApexUi::kSpace3*u-left-pad;
         if(room>40.0f*u) {
             std::string fitted;
             const bool cut=ApexUi::FitClosedText(text,room,fitted);
-            dl->AddText(ImVec2(left+pad,top+(h-ImGui::GetTextLineHeight())*0.5f),ImGui::GetColorU32(Col(!s.confirmReplace.empty()?VioletTheme::kWarning:VioletTheme::kTextSoft)),(cut?fitted:text).c_str());
+            dl->AddText(ImVec2(left+pad,top+(h-ImGui::GetTextLineHeight())*0.5f),ImGui::GetColorU32(Col(!s.confirmReplace.empty() || (importReady && taken)?VioletTheme::kWarning:VioletTheme::kTextSoft)),(cut?fitted:text).c_str());
         }
-        const bool valid=s.saveParts && !Loading() && (applying || (!name.empty() && !(importReady && taken)));
+        const bool valid=s.saveParts && !Loading() && !nothing && (applying || (!name.empty() && !(importReady && taken)));
+        const auto cancel=[&] {s.dialog=ProfilesState::None; s.scrollTop=true; s.message.clear();};
+        if(importReady) {ImGui::SetCursorScreenPos(ImVec2(thirdX,y)); if(ApexUi::TextButton("Cancel")) cancel();}
         ImGui::SetCursorScreenPos(ImVec2(secondX,y));
         ImGui::BeginDisabled(importReady && !valid);
-        if(ApexUi::TextButton(second)) {
-            if(importReady) ImportPresetNow(false);
-            else s.dialog=ProfilesState::None, s.scrollTop=true, s.message.clear();
-        }
+        if(ApexUi::TextButton(second)) {if(importReady) ImportPresetNow(false); else cancel();}
         ImGui::EndDisabled();
         ImGui::SetCursorScreenPos(ImVec2(right-pad-barW-actionW,y));
         ImGui::BeginDisabled(!valid);
@@ -3765,7 +3773,7 @@ void PresetFlow() {
             DrawPresetRing(r.art,18.0f*u,at?at->icon:IconId::SlidersHorizontal,at?at->parts:s.exportSource==0?s.available:ApexConfig::kProfilePartsAll,at?at->same:~0u,false);
             if(r.clicked && s.exportSource!=i) ChooseExportSource(i);
         }
-        ApexUi::Gap(ApexUi::kSpace4);
+        ApexUi::CardGap();
         NameCard(nullptr);
         PartsCard("What to share","The other player's remaining settings stay as they are",0,false);
         ExportFileCard();
@@ -3797,7 +3805,6 @@ void PresetFlow() {
     default: break;
     }
     ImGui::EndDisabled();
-    ApexUi::Gap(ApexUi::kSpace2);
 }
 
 // ---- preset shortcuts (Presets page) ----
@@ -4029,7 +4036,7 @@ bool PresetValuesMatch(const toml::table& current, const toml::table& preset, st
 // them unchecked); for the last applied preset only the parts that were applied count. Twice a second at most.
 void UpdatePresetMatches(ProfilesState& s) {
     const double now=ImGui::GetTime();
-    if(s.matchedAt>=0.0 && now-s.matchedAt<0.5) return;
+    if(s.matchedAt>=0.0 && now-s.matchedAt<(g_page==PageProfiles?0.5:2.0)) return;
     s.matchedAt=now;
     toml::table current; ApexConfig::CaptureProfileState(current);
     s.importSame=0;
@@ -4121,13 +4128,17 @@ void PresetDetail(const ProfileItem& item) {
 }
 
 // A preset in the library: its ring, name and what it is for, its shortcut, and Apply. The tile opens its page.
-void PresetTile(const ProfileItem& item, float width, const std::string& keys) {
+std::string PresetAbout(const ProfileItem& item) {
+    return item.builtin>=0?std::string(I18n::Tr(ApexPresets::Get(item.builtin).description)):(item.parts&~kPartsExtra)==(ApexConfig::kProfilePartsAll&~kPartsExtra)?std::string(I18n::Tr("Your whole setup")):ProfilePartsText(item.parts&~kPartsExtra);
+}
+// (tall: a description of this group needs its second line)
+void PresetTile(const ProfileItem& item, float width, const std::string& keys, bool tall) {
     auto& s=g_profiles;
-    const float u=ApexUi::Unit(), h=164.0f*u, pad=ApexUi::kSpace4*u, r=24.0f*u;
+    const float u=ApexUi::Unit(), units=tall?180.0f:164.0f, h=units*u, pad=ApexUi::kSpace4*u, r=24.0f*u;
     const std::string key=item.Key(), name=PresetShownName(item);
-    const std::string about=item.builtin>=0?std::string(I18n::Tr(ApexPresets::Get(item.builtin).description)):(item.parts&~kPartsExtra)==(ApexConfig::kProfilePartsAll&~kPartsExtra)?std::string(I18n::Tr("Your whole setup")):ProfilePartsText(item.parts&~kPartsExtra);
+    const std::string about=PresetAbout(item);
     ImGui::PushID(key.c_str());
-    ApexUi::ChoiceTileOptions o; o.heightUnits=164.0f; o.selected=item.applied; o.bare=true; // (drawn here: the ring over the words)
+    ApexUi::ChoiceTileOptions o; o.heightUnits=units; o.selected=item.applied; o.bare=true; // (drawn here: the ring over the words)
     const ImVec2 p=ImGui::GetCursorScreenPos();
     if(s.focusTile && s.open==key) ImGui::SetKeyboardFocusHere(), s.focusTile=false; // (back from its page)
     const auto tile=ApexUi::ChoiceTile("##Tile",o,width);
@@ -4153,15 +4164,24 @@ void PresetTile(const ProfileItem& item, float width, const std::string& keys) {
     y+=ImGui::GetTextLineHeight()+2.0f*u;
     ImGui::PopFont();
     ImGui::PushFont(nullptr,VioletTheme::BaseFontSize()*ApexUi::kSmallScale);
-    std::string line; const bool shortened=ApexUi::FitClosedText(about,room,line);
-    dl->AddText(ImVec2(x,y),ImGui::GetColorU32(Col(VioletTheme::kTextMuted)),(shortened?line:about).c_str());
+    std::string_view rest=about;
+    if(tall && ImGui::CalcTextSize(about.c_str()).x>room) {
+        const char* end=ImGui::GetFont()->CalcWordWrapPosition(ImGui::GetFontSize(),about.data(),about.data()+about.size(),room);
+        dl->AddText(ImVec2(x,y),ImGui::GetColorU32(Col(VioletTheme::kTextMuted)),about.data(),end);
+        y+=ImGui::GetTextLineHeight();
+        rest.remove_prefix(size_t(end-about.data()));
+        while(!rest.empty() && rest.front()==' ') rest.remove_prefix(1);
+    }
+    std::string line; const bool shortened=ApexUi::FitClosedText(rest,room,line);
+    if(!shortened) line=rest;
+    dl->AddText(ImVec2(x,y),ImGui::GetColorU32(Col(VioletTheme::kTextMuted)),line.c_str());
     ImGui::PopFont();
     // the foot: how much of it is on now, and Apply
     const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
     const unsigned parts=item.parts&~kPartsExtra;
     const int n=std::popcount(parts), same=std::popcount(item.same&parts);
     const float applyW=ApexUi::ButtonWidth("Apply",false), footY=p.y+h-pad+2.0f*u-ImGui::GetFrameHeight();
-    const std::string state=item.applied?std::string(I18n::Tr("In use")):key==s.appliedKey?std::string(I18n::Tr("Changed by you")):!n?std::string(I18n::Tr("Empty")):same?I18n::Trf("{} of {} parts match",same,n):n==1?std::string(I18n::Tr("1 part")):I18n::Trf("{} parts",n);
+    const std::string state=item.applied?std::string(I18n::Tr("In use")):key==s.appliedKey?std::string(I18n::Tr("Changed by you")):!n?std::string(I18n::Tr("Empty")):I18n::Trf("{} of {} parts match",same,n);
     ImGui::PushFont(nullptr,VioletTheme::BaseFontSize()*ApexUi::kSmallScale);
     std::string foot; const float footRoom=room-(item.applied?0.0f:applyW+8.0f*u);
     bool footCut=ApexUi::FitClosedText(state,footRoom,foot);
@@ -4209,7 +4229,7 @@ void SetupHero() {
         if(item.applied && (!used || item.Key()==s.appliedKey)) used=&item;
         if(item.Key()==s.appliedKey) last=&item;
     }
-    const float u=ApexUi::Unit(), pad=20.0f*u, r=34.0f*u, w=ImGui::GetContentRegionAvail().x;
+    const float u=ApexUi::Unit(), pad=ApexUi::kSpace4*u, r=34.0f*u, w=ImGui::GetContentRegionAvail().x;
     const bool own=last && last->builtin<0 && !used;
     const char* first=used?"Save a copy":own?"Update preset":"Save as preset";
     const float firstW=ApexUi::ButtonWidth(first,true), secondW=own?ApexUi::ButtonWidth("Save as new",false)+ApexUi::kSpace2*u:0.0f;
@@ -4237,11 +4257,12 @@ void SetupHero() {
         ImGui::SetCursorScreenPos(ImVec2(q.x-pad-firstW-secondW,narrow?q.y-16.0f*u-ImGui::GetFrameHeight():cy-ImGui::GetFrameHeight()*0.5f));
         if(own) {if(ApexUi::TextButton("Save as new")) StartPresetDialog(ProfilesState::Save); ImGui::SameLine(0.0f,ApexUi::kSpace2*u);}
         if(ApexUi::IconTextButton(first,IconId::Save,nullptr,used?ButtonKind::Secondary:ButtonKind::Primary)) {
-            if(own) {const ProfileItem copy=*last; UpdatePreset(copy);} else StartPresetDialog(ProfilesState::Save);
+            if(own) {const ProfileItem copy=*last; StartPresetDialog(ProfilesState::Apply,&copy); s.confirmUpdate=copy.Key();} else StartPresetDialog(ProfilesState::Save);
         }
     }
     ImGui::SetCursorScreenPos(p);
     ImGui::Dummy(ImVec2(w,h));
+    ApexUi::CardGap();
 }
 
 void ReadPresetList(ProfilesState& s) {
@@ -4370,7 +4391,7 @@ void ProfilesTab() {
     ImGui::SameLine(0.0f,ApexUi::kSpace2*u);
     if(ApexUi::IconTextButton("Share",IconId::Share2,"Make a file another player can open")) StartPresetDialog(ProfilesState::Export);
     if(beside) {ImGui::SetCursorPos(ImVec2(startX,after)); ImGui::Dummy(ImVec2(0.0f,0.0f)); ImGui::SetCursorPosY(after);}
-    else ApexUi::Gap(ApexUi::kSpace3);
+    else ApexUi::CardGap();
     if(!s.message.empty() && s.messageError) ApexUi::IconNote(IconId::TriangleAlert,s.message.c_str(),VioletTheme::kError);
     Looks::OfferCard(); // after importing a preset whose look needs packs that are not here: Download or Not now
     SetupHero();
@@ -4379,8 +4400,11 @@ void ProfilesTab() {
     const bool any=std::any_of(s.list.begin(),s.list.end(),[](const ProfileItem& item) {return item.builtin<0;});
     for(const bool mine:{any,!any}) { // the player's own first, once there are some
         ApexUi::GalleryHeading(mine?IconId::Bookmark:IconId::Sparkles,mine?"My presets":"Apex presets");
-        if(mine && !any) {ImGui::Indent(ApexUi::kSpace4*u); ApexUi::MutedText("Presets you save or import appear here"); ImGui::Unindent(ApexUi::kSpace4*u); continue;}
+        if(mine && !any) {ImGui::Indent(ApexUi::kSpace4*u); ApexUi::MutedText("Presets you save or import appear here"); ImGui::Unindent(ApexUi::kSpace4*u); ApexUi::CardGap(); continue;}
         const int columns=ApexUi::TileColumns(150.0f,3,&width);
+        ImGui::PushFont(nullptr,VioletTheme::BaseFontSize()*ApexUi::kSmallScale);
+        const bool tall=std::any_of(s.list.begin(),s.list.end(),[&](const ProfileItem& item) {return (item.builtin<0)==mine && ImGui::CalcTextSize(PresetAbout(item).c_str()).x>width-2.0f*ApexUi::kSpace4*u;});
+        ImGui::PopFont();
         int n=0;
         for(size_t i=0;i<s.list.size() && !s.listDirty && s.dialog==ProfilesState::None;++i) {
             const auto& item=s.list[i];
@@ -4388,11 +4412,12 @@ void ProfilesTab() {
             if(n%columns) ImGui::SameLine(0.0f,gap);
             else if(n) ImGui::Dummy(ImVec2(0.0f,std::max(0.0f,gap-2.0f*ImGui::GetStyle().ItemSpacing.y)));
             ++n;
-            PresetTile(item,n%columns==0?ImGui::GetContentRegionAvail().x:width,Hotkeys::ComboText(PresetShortcut(presetKeys,item.Key())));
+            PresetTile(item,n%columns==0?ImGui::GetContentRegionAvail().x:width,Hotkeys::ComboText(PresetShortcut(presetKeys,item.Key())),tall);
         }
+        ApexUi::CardGap();
     }
-    ApexUi::Gap(ApexUi::kSpace3);
     if(ApexUi::IconTextButton("Open folder",IconId::ExternalLink,"The folder with your preset files")) OpenProfilesFolder();
+    ApexUi::CardGap();
     PresetShortcutEditor(); ImGui::PopID();
 }
 
@@ -4484,7 +4509,7 @@ void CompatibilityTab() {
         }
         if (Platform::SteamDeck()) { // the Deck's graphics share its memory bandwidth: the screen effects cost the most there
             if (ApexUi::BeginControlRow("Steam Deck", "The Performance preset turns off Ambient Occlusion, Depth Blur and the picture filters, which cost the most on "
-                                                      "the Steam Deck. Night Lights stays as it is.", ApexUi::ButtonWidth("Load Performance##Deck", true))) {
+                                                      "the Steam Deck. Lighting stays as it is.", ApexUi::ButtonWidth("Load Performance##Deck", true))) {
                 if (ApexUi::IconTextButton("Load Performance##Deck", IconId::SlidersHorizontal, "Loads the Performance preset, without its lighting part"))
                     LoadBuiltinProfileNow(0, ApexConfig::kPartColor | ApexConfig::kPartDepthBlur | ApexConfig::kPartEdgeSmoothing |
                                                  ApexConfig::kPartPerformance | ApexConfig::kPartAmbientOcclusion);
@@ -4550,21 +4575,23 @@ void AboutTab() {
                                  "Sims3SettingsSetter by sims3fiend: project origin and framework reference.",
                                  "Lot Streaming and the daytime bloom fixes: research and code by @idavidveiga.",
                                  "Scene update safety, new Performance and Ambient Occlusion options, and RTX Remix bridge fixes: contributions by @rodneypantonial.",
-                                 "Looks and Capture: contributed by @ModestPixels.",
+                                 "Shaders and Capture: contributed by @ModestPixels.",
                                  "Thanks to @boringbones for testing every build."}) CreditLine(line);
+        ApexUi::Gap(ApexUi::kSpace2);
         ApexUi::CardGroup("Techniques");
         for (const char* line : {"FXAA 3.11: Timothy Lottes (NVIDIA).",
                                  "FidelityFX CAS: AMD (MIT).",
                                  "Smooth flat surfaces in Ambient Occlusion: based on Intel's XeGTAO (MIT).",
                                  "Upper-floor ground light: Arro's technique, adapted in Apex Radiance.",
-                                 "Sun Shadows: inspired by LazyDuchess's Shadow Extender.",
+                                 "Shadows: inspired by LazyDuchess's Shadow Extender.",
                                  "Body hair fix: inspired by LazyDuchess's ShaderTweaks.",
                                  "Restart host: adapted from Dalexlol's wrapper in sims3-modernization."}) CreditLine(line);
+        ApexUi::Gap(ApexUi::kSpace2);
         ApexUi::CardGroup("Libraries and shaders");
         for (const char* line : {"RTX Remix bridge: NVIDIA (MIT), ported to The Sims 3 by dalexlol and alexvixell35-stack in sims3-modernization; DXVK by Philip Rebohle (zlib).",
-                                 "ReShade shaders in Looks: CeeJay.dk (SweetFX), bacondither, prod80, AMD (FidelityFX CAS), Daodan317081 (RetroTint).",
+                                 "Built-in ReShade shaders: CeeJay.dk (SweetFX), bacondither, prod80, AMD (FidelityFX CAS), Daodan317081 (RetroTint).",
                                  "ReShade FX compiler: crosire (BSD-3-Clause).",
-                                 "Shader packs: downloaded from their authors' GitHub, under each author's licence.",
+                                 "Shader packs: downloaded from their authors' GitHub, under each author's license.",
                                  "Libraries and licenses: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA - Jorge Jimenez et al. (MIT), miniz (MIT), Lucide icons (ISC)."}) CreditLine(line);
         if (ApexUi::BeginAdvanced("Licenses##About", "Third-party licenses")) {
             // Licence texts stay as written (untranslated); each title wraps too (narrow window, large text)
@@ -4635,11 +4662,11 @@ const SearchPart* SearchParts(int& count) {
         {"Shadows", nullptr, PageSkyLight, &g_skyPage, SkyAt(SkyPage::Shadows), [] { SkyPartContent(SkyAt(SkyPage::Shadows)); }},
         {"Atmosphere", "Hour & weather studio", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Hours), [] { SkyPartContent(SkyAt(SkyPage::Hours)); }},
         {"Water & Snow", nullptr, PageWaterSnow, nullptr, 0, WaterSnowContent},
-        {"Color", "Overview", PageColor, &g_colorTab, Picture::TabOverview, ColorOverview},
-        {"Color", "Basic", PageColor, &g_colorTab, Picture::TabBasic, [] { PictureRows(Picture::TabBasic); }},
-        {"Color", "Tones", PageColor, &g_colorTab, Picture::TabTones, [] { PictureRows(Picture::TabTones); }},
-        {"Color", "Color", PageColor, &g_colorTab, Picture::TabColor, [] { PictureRows(Picture::TabColor); }},
-        {"Color", "Detail", PageColor, &g_colorTab, Picture::TabDetail, [] { PictureRows(Picture::TabDetail); }},
+        {"Color", "Adjust", PageColor, &g_colorTab, Picture::TabOverview, ColorOverview},
+        {"Color", "Adjust", PageColor, &g_colorTab, Picture::TabBasic, [] { PictureRows(Picture::TabBasic); }},
+        {"Color", "Adjust", PageColor, &g_colorTab, Picture::TabTones, [] { PictureRows(Picture::TabTones); }},
+        {"Color", "Adjust", PageColor, &g_colorTab, Picture::TabColor, [] { PictureRows(Picture::TabColor); }},
+        {"Color", "Adjust", PageColor, &g_colorTab, Picture::TabDetail, [] { PictureRows(Picture::TabDetail); }},
         {"Color", "Filters", PageColor, &g_colorTab, Picture::TabFilters, [] { Picture::Get().RenderFiltersUI(); }},
         {"Color", "LUTs", PageColor, &g_colorTab, Picture::TabLuts, [] { Picture::Get().RenderFiltersUI(true); }},
         {"Shaders", "Look", PageShaders, &g_shadersTab, Looks::kTabLook, ShadersLookContent},
@@ -4796,11 +4823,6 @@ void MarkNewSeen(bool all) {
     ApexConfig::UiSettings ui = ApexConfig::GetUi();
     ui.newRowsSeen = seen; // [ui] new_rows_seen
     ApexConfig::SetUi(ui);
-}
-bool PageHasNew(int page) {
-    for (const NewTarget& t : NewTargets())
-        if (t.stop && t.stop->page == page && !NewTargetSeen(t)) return true;
-    return false;
 }
 
 int ChangeCount(const ApexChangelog::Release& r) {
@@ -5015,6 +5037,7 @@ void SeriesPicker(float lineTop, float lineH) {
 void ReleasesLink() {
     const char* label = "Every version on GitHub";
     if (ApexUi::IconTextButton(label, IconId::ExternalLink, "Opens the Apex Radiance releases page on GitHub in your browser")) OpenPage(kApexReleasesUrl);
+    ApexUi::CardGap();
 }
 
 // The featured card of an x.y.0 (5.0: Atmosphere): its icon, name and Beta chip, one line under them, and Open
@@ -5100,8 +5123,10 @@ void NewestSeriesPage(const ChangeSeries& s) {
     }
     if (const int total = ChangeCount(base)) {
         if (ApexUi::BeginCard("##AllChanges")) {
-            const std::string fold = std::string(I18n::Tr("All changes")) + "  " + std::to_string(total);
-            if (ApexUi::CardGroupToggle("##All", fold.c_str(), !base.highlights)) ReleaseLines(base);
+            static bool s_open = !base.highlights;
+            if (ApexUi::NavRow("##All", IconId::ListChecks, "All changes", I18n::Trf("{} changes", total).c_str(), nullptr, true, nullptr, nullptr, false,
+                               s_open ? IconId::ChevronUp : IconId::ChevronDown)) s_open = !s_open;
+            if (s_open) ReleaseLines(base);
         }
         ApexUi::EndCard();
     }
@@ -5275,13 +5300,23 @@ void CurrentPlace(int& workspace, int& section) {
                 if (pass ? all[w].sections[i].page == g_page : AtSection(all[w].sections[i])) { workspace = w, section = i; return; }
 }
 // Something unread there: What's new, or a page with a setting new in this version not opened yet
-bool SectionHasNew(const Section& s) { return s.page == PageWhatsNew ? WhatsNewUnread() : PageHasNew(s.page); }
+bool SectionHasNew(const Section& s) {
+    if (s.page == PageWhatsNew) return WhatsNewUnread();
+    for (const NewTarget& t : NewTargets()) {
+        if (!t.stop || t.stop->page != s.page || NewTargetSeen(t)) continue;
+        // (sections that share a page: only the one with the setting)
+        if (s.tab ? !t.stop->tab || (t.stop->tab == s.tab && t.stop->value == s.value)
+                  : !(t.stop->tab == &g_skyPage && t.stop->value == SkyAt(SkyPage::Shadows))) return true;
+    }
+    return false;
+}
 void OpenSection(const Section& s) {
     if (AtSection(s) && !g_search[0] && !WelcomeActive()) { // the open one again: back to its start (a drill-in's hub, the newest updates)
         if (s.page == PageSkyLight) g_skyPage = SkyAt(SkyPage::Hub);
         if (s.page == PageWhatsNew) g_wnSeries.clear(), g_wnTop = true;
     }
-    if (AtShadows() && s.page == PageSkyLight && !s.tab) g_skyPage = SkyAt(SkyPage::Hub);
+    if (s.page == PageSkyLight && !s.tab && g_skyPage == SkyAt(SkyPage::Shadows)) // (also after Shadows, then another page)
+        g_skyPage = SkyAt(SkyPage::Hub);
     Go(s.page, s.tab, s.value);
     HideWelcome(); // another page: the welcome is not shown again
     g_search[0] = '\0'; // leaving the search results
@@ -5455,7 +5490,7 @@ bool TopBar(ImVec2 origin, float w, float h, float searchInset) { // searchInset
         SaveState(saveX, top, c, edge() - gap - saveX);
     }
     ImGui::SetCursorScreenPos(ImVec2(eyeX, top));
-    ApexUi::IconButton("##Peek", IconId::Eye, I18n::Trf("Hold {} to hide the menu", ApexConfig::KeyChordText(ApexConfig::GetUi().peekKey)).c_str(), false, c / u);
+    ApexUi::IconButton("##Peek", IconId::EyeOff, I18n::Trf("Hold {} to hide the menu", ApexConfig::KeyChordText(ApexConfig::GetUi().peekKey)).c_str(), false, c / u);
     if (ImGui::IsItemActivated() && ImGui::IsMouseDown(ImGuiMouseButton_Left)) g_peekButton = true;
     ImGui::SetCursorScreenPos(ImVec2(closeX, top));
     const std::string closeTip = I18n::Trf("Close (Esc); {} opens it again", ApexConfig::KeyChordText(ApexConfig::GetUi().toggle));
@@ -5526,11 +5561,11 @@ void Rail(ImVec2 origin, float w, float h, bool names) {
 }
 
 // A page is off (its Home tile's switch): said beside its name in the places column
-bool PageIsOff(int page) {
+bool PageIsOff(const Section& s) {
     int n = 0;
     const OverviewTile* tiles = OverviewTiles(n);
     for (int i = 0; i < n; i++)
-        if (tiles[i].page == page && tiles[i].set && !tiles[i].tab) return !tiles[i].isOn();
+        if (tiles[i].page == s.page && tiles[i].set && (s.page == PageSkyLight ? tiles[i].tabIndex == (s.tab ? s.value : SkyAt(SkyPage::Hub)) : !tiles[i].tab)) return !tiles[i].isOn();
     return false;
 }
 // The places column (screen origin, width w, height h): the workspace's name, its sections, and the open one's parts
@@ -5555,7 +5590,7 @@ void Places(ImVec2 origin, float w, float h, const Workspace& ws) {
         item.icon = s.icon, item.label = s.label, item.badge = s.badge;
         item.selected = open, item.quiet = parts; // (its part holds the mark)
         item.dot = SectionHasNew(s);
-        item.state = PageIsOff(s.page) ? "Off" : nullptr;
+        item.state = PageIsOff(s) ? "Off" : nullptr;
         if (ApexUi::PlaceRow(item, rowW)) OpenSection(s);
         if (!parts) continue;
         ImGui::PushID(i);
@@ -5839,7 +5874,6 @@ void DrawPage() {
     ApexUi::SetNewRows({});
     ApexUi::SetPageIcon(IconId::None);
 }
-
 
 // The test notice is versioned independently of stable release notes.
 bool PublicTestPending() {
@@ -6170,7 +6204,7 @@ void MainWindow() {
         // Esc: clears the search, then closes the menu (never while a field is being
         // edited or the menu key is being chosen)
         // (on an Atmosphere drill-in page or an older What's new series Esc goes up a level first, as Backspace and the mouse's back button do)
-        const bool skyDrill = g_page == PageSkyLight && g_skyPage != SkyAt(SkyPage::Hub) && !g_search[0];
+        const bool skyDrill = g_page == PageSkyLight && g_skyPage != SkyAt(SkyPage::Hub) && !AtShadows() && !g_search[0];
         const bool wnDrill = g_page == PageWhatsNew && !g_wnSeries.empty() && !g_search[0]; // an older series page
         const bool presetDrill = g_page == PageProfiles && g_profiles.dialog != ProfilesState::None && !g_search[0]; // a flow, or a preset's page
         const auto goUp = [&] {
@@ -6181,6 +6215,9 @@ void MainWindow() {
         const bool idle = g_recRow < 0 && !ImGui::IsAnyItemActive() && !popupNow && !popupWas;
         if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && idle) {
             if (g_search[0]) g_search[0] = '\0';
+            else if (presetDrill && !(g_profiles.confirmDelete.empty() && g_profiles.confirmUpdate.empty() && g_profiles.confirmReplace.empty())) // an open question first
+                g_profiles.confirmDelete.clear(), g_profiles.confirmUpdate.clear(), g_profiles.confirmReplace.clear();
+            else if (g_confirmResetAll) g_confirmResetAll = false;
             else if (skyDrill || wnDrill || presetDrill) goUp();
             else closeRequested = true;
         } else if ((skyDrill || wnDrill || presetDrill) && idle && ((ImGui::IsKeyPressed(ImGuiKey_Backspace, false) && !io.WantTextInput) || ImGui::IsMouseClicked(ImGuiMouseButton_Middle + 1))) {

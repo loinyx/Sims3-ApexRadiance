@@ -2438,7 +2438,7 @@ std::string StyleStatus(const StyleSetting::State& cur, const StyleFacts& x) {
     std::string fact;
     if (x.edited) {
         const size_t n = LinesOn(FrameChanges(), 999, Page::Count).size(); // (the rows changed)
-        fact = n == 0 ? std::string(I18n::Tr("Changed")) : n == 1 ? std::string(I18n::Tr("1 style change")) : I18n::Trf("{} style changes", n);
+        fact = n == 0 ? std::string(I18n::Tr("Changed")) : n == 1 ? std::string(I18n::Tr("1 change by you")) : I18n::Trf("{} changes by you", n);
     } else if (x.leftOutCount) fact = x.leftOutCount == 1 ? std::string(I18n::Tr("1 part left out")) : I18n::Trf("{} parts left out", x.leftOutCount);
     else if (cur.style == kGameStyle) fact = I18n::Tr("the game's own sky and light");
     else if (b) fact = I18n::Tr(kBuiltinLine[b - kLooks]);
@@ -2616,8 +2616,8 @@ const StyleDial& DialOf(const std::string& style, const Edits* edits) {
             if (keys.size() >= 2) {
                 EvalKeys(keys.data(), keys.data() + keys.size(), 24.0f * i / kDialSteps, v);
                 for (int c = 0; c < 3; c++) v[c] /= top; // (the day's brightest hour at full light, so a dark curve still shows its hues)
-                out[i] = BandColour(v);
-            } else out[i] = ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kSelectedBg)); // (the game's sky, no world loaded)
+                out[i] = BandColour(v) | IM_COL32_A_MASK; // (kept for many frames: opaque, DayRing applies the menu's alpha)
+            } else out[i] = ImGui::ColorConvertFloat4ToU32(VioletTheme::Col(VioletTheme::kSelectedBg)); // (the game's sky, no world loaded)
         }
     };
     ring(kSky, d.sky), ring(kHorizon, d.horizon);
@@ -2729,18 +2729,19 @@ void StyleGallery(const StyleSetting::State& cur, const StyleFacts& x) {
     int columns = ApexUi::TileColumns(205.0f, 3, &width);
     if (columns == 2) columns = 1, width = ImGui::GetContentRegionAvail().x; // (three built in: a row or a list, never one left over)
     int column = 0, shown = 0;
+    bool tiles = false; // some drawn already
     bool openMenu = false;
     const auto place = [&] {
         if (column) ImGui::SameLine(0.0f, gap);
         else if (shown) ImGui::Dummy(ImVec2(0.0f, std::max(0.0f, gap - 2.0f * ImGui::GetStyle().ItemSpacing.y)));
-        column = (column + 1) % columns, ++shown;
+        column = (column + 1) % columns, ++shown, tiles = true;
     };
     const auto tile = [&](const std::string& id, const std::string& name, const std::string& line) {
         place();
         ApexUi::ChoiceTileOptions o;
         o.name = name.c_str(), o.line = line.c_str(), o.artUnits = 44.0f, o.heightUnits = 76.0f, o.wrap = true;
         o.selected = id == cur.style, o.more = id != kGameStyle;
-        const ApexUi::ChoiceTileResult r = ApexUi::ChoiceTile(id.c_str(), o, width);
+        const ApexUi::ChoiceTileResult r = ApexUi::ChoiceTile(id.c_str(), o, column ? width : ImGui::GetContentRegionAvail().x);
         DrawDial(r.art, 22.0f * u, DialOf(id, nullptr));
         if (r.more) g_tileStyle = id, g_tileName = name, openMenu = true;
         if (!r.clicked || id == cur.style) return;
@@ -2750,7 +2751,9 @@ void StyleGallery(const StyleSetting::State& cur, const StyleFacts& x) {
     const auto matches = [&](const std::string& name) { return !query[0] || ApexUi::MatchesQuery(query, name.c_str()); };
     int all = 0;
     const auto heading = [&](IconId icon, const char* text) {
-        if (std::exchange(column, 0), shown == 0) ApexUi::GalleryHeading(icon, text);
+        if (std::exchange(column, 0), shown != 0) return;
+        if (tiles) ApexUi::CardGap();
+        ApexUi::GalleryHeading(icon, text);
     };
     for (int i = 0; i < kLookCount; i++) {
         const std::string id = std::string("builtin:") + kLooks[i].id, name = ShownStyle(id);
@@ -2782,7 +2785,7 @@ void StyleGallery(const StyleSetting::State& cur, const StyleFacts& x) {
         place();
         ApexUi::ChoiceTileOptions o;
         o.icon = icon, o.name = name.c_str(), o.line = line, o.dashed = true, o.heightUnits = 72.0f;
-        return ApexUi::ChoiceTile(id, o, width).clicked;
+        return ApexUi::ChoiceTile(id, o, column ? width : ImGui::GetContentRegionAvail().x).clicked;
     };
     ImGui::BeginDisabled(g_importBusy.load());
     for (const std::string& pkg : g_packages)
@@ -2959,7 +2962,7 @@ void SkyLight::DrawStyleActions(bool openNow) {
         if (ApexUi::ActionMenuItem("Open the Sky styles folder", IconId::FolderOpen)) Files::ShowFolder(), done();
         if (x.edited) {
             ApexUi::MenuSeparator();
-            if (ApexUi::ActionMenuItem("Put back all changes", IconId::Undo2, live)) PutBackStyle(cur, x), done();
+            if (ApexUi::ActionMenuItem("Undo changes", IconId::Undo2, live)) PutBackStyle(cur, x), done();
         }
     }
     ApexUi::EndActionMenu();
@@ -3796,7 +3799,7 @@ void SkyLight::DrawFogPage() {
     const SkyRows r;
     ImGui::PushID("SkyFog");
     if (ApexUi::BeginCard("##Air")) {
-        CardTop(IconId::CloudFog, "Fog and haze", Page::Fog, {"Fog thickness", "Fog distance", "Haze", "Night haze"});
+        CardTop(IconId::Haze, "Fog and haze", Page::Fog, {"Fog thickness", "Fog distance", "Haze", "Night haze"});
         ApexUi::SetNextRowInfo("Strength of the fog, 0 to 200%, at every hour and in every weather", "FogDistance curve", true);
         r.Factor("fogThickness", "Fog thickness", "How dense the fog is");
         {
@@ -3824,7 +3827,7 @@ void SkyLight::DrawFogPage() {
     }
     ApexUi::EndCard();
     if (ApexUi::BeginCard("##Water")) {
-        CardTop(IconId::Fish, "Under water", Page::Fog, {"Underwater fog"});
+        CardTop(IconId::WavesHorizontal, "Under water", Page::Fog, {"Underwater fog"});
         ApexUi::SetNextRowInfo("Strength of the fog under water, 0 to 200%; higher brings it closer, in every weather",
                                "UnderSeaFogStartDist, UnderSeaFogEndDist", true);
         r.Factor("underwaterFog", "Underwater fog", "How far you can see when the camera is under water");
@@ -4398,11 +4401,11 @@ void PartPicker(const HourCtx& x) {
         ImGui::PushID(static_cast<int>(i));
         const bool picked = static_cast<int>(i) == g_sv.part;
         if (picked && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
-        if (ImGui::Selectable(I18n::Tr(q.name), picked)) SwitchPart(static_cast<int>(i));
+        if (ApexUi::DropdownItem(I18n::Tr(q.name), picked)) SwitchPart(static_cast<int>(i));
         ApexUi::Tooltip(q.help);
         if (PartChanged(x.cur.edits, x.saved, q, kAnyWeather)) {
             const ImVec2 mx = ImGui::GetItemRectMax(), mn = ImGui::GetItemRectMin();
-            ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(mx.x - 10.0f * u, (mn.y + mx.y) * 0.5f), 3.0f * u, U32(VioletTheme::kAccentText));
+            ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(mx.x - (picked ? 28.0f : 10.0f) * u, (mn.y + mx.y) * 0.5f), 3.0f * u, U32(VioletTheme::kAccentText));
         }
         ImGui::PopID();
     }

@@ -3972,9 +3972,9 @@ public:
             uint32_t kb = 0;
             for (const Pack& p : List())
                 if (Downloaded(p.folder)) { packs.push_back(&p); kb += p.downloadKB; }
-            std::string sub = packs.empty() ? std::string(I18n::Tr("No packs yet")) : packs.size() == 1 ? std::string(I18n::Tr("1 pack")) : I18n::Trf("{} packs", packs.size());
+            std::string sub = packs.empty() ? std::string(I18n::Tr("no packs installed")) : packs.size() == 1 ? std::string(I18n::Tr("1 pack")) : I18n::Trf("{} packs", packs.size());
             if (kb) sub += "  \xC2\xB7  " + SizeText(kb);
-            sub = I18n::Trf("{} built in", Looks::ShaderCount()) + "  \xC2\xB7  " + sub;
+            sub = I18n::Trf("{} built-in shaders", Looks::ShaderCount()) + "  \xC2\xB7  " + sub;
             bool check = false;
             ApexUi::HeaderExtra extra;
             extra.iconOff = extra.iconOn = IconId::RefreshCw;

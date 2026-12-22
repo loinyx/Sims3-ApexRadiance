@@ -1085,17 +1085,18 @@ bool RenderFpsTile(bool sideBySide) {
         const float lo = std::max(0.0f, std::min(bottom, top) * 0.8f), hi = std::max(top * 1.05f, lo + 1.0f);
         auto Y = [&](float v) { return p1.y - 2.0f * u - (h - 4.0f * u) * std::clamp((v - lo) / (hi - lo), 0.0f, 1.0f); };
         auto X = [&](int i) { return p0.x + w * static_cast<float>(kHistory - g_historyCount + i) / static_cast<float>(kHistory - 1); };
-        if (s.fps)
+        const bool drawn = g_historyCount >= kHistory / 10; // (a line, not a speck, in the first seconds)
+        if (s.fps && drawn)
             for (float x = p0.x; x < p1.x; x += 6.0f * u)
                 dl->AddLine(ImVec2(x, Y(static_cast<float>(s.fps))), ImVec2(std::min(x + 2.0f * u, p1.x), Y(static_cast<float>(s.fps))),
                             ImGui::GetColorU32(Col(VioletTheme::kAccent, 0.4f)), 1.0f * u);
-        for (int i = 1; i < g_historyCount; i++) {
+        for (int i = 1; drawn && i < g_historyCount; i++) {
             const float a = g_history[(g_historyNext - g_historyCount + i - 1 + kHistory) % kHistory], b = g_history[(g_historyNext - g_historyCount + i + kHistory) % kHistory];
             dl->AddLine(ImVec2(X(i - 1), Y(a)), ImVec2(X(i), Y(b)), ImGui::GetColorU32(Col(VioletTheme::kAccent)), 1.6f * u);
         }
     }
     if (sideBySide) ApexUi::StatusBand(); // (empty here: Game memory draws its bar in it; stacked, nothing to line up with)
-    const std::string footer = low > 0 ? I18n::Trf("1% low {} fps \xC2\xB7 varies {} ms \xC2\xB7 {} hitches in 4 min", std::format("{:.0f}", low),
+    const std::string footer = low > 0 ? I18n::Trf("1% low {} fps \xC2\xB7 varies {} ms \xC2\xB7 hitches in 4 min: {}", std::format("{:.0f}", low),
                                                    LocalNumber(g_measuredSpread.load(), 1), g_hitches.size())
                                        : std::string();
     ApexUi::StatusFooter(footer);

@@ -27,6 +27,9 @@ constexpr const char* k500Added[] = {
     nullptr};
 
 constexpr const char* k500Improved[] = {
+    "Menu: a new design in your Apex Launcher theme",
+    "Menu: pages in World, Image and Game",
+    "Presets: pick the parts to save, share or apply",
     "Shadows: reach farther, with softer edges",
     "Shadows: outside walls get soft edges too",
     "Shadows: Softness works without a restart",

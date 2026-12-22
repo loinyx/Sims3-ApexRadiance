@@ -3638,7 +3638,7 @@ class NightTerrainRelightPatch : public ApexPatch {
                 ObjectLightBridge::RequestRigRefresh();
                 NotifySettingChanged();
             }
-            if (g_simSmoothLight && !isEnabled.load()) ApexUi::IconNote(IconId::Info, "Needs Night Lights");
+            if (g_simSmoothLight && !isEnabled.load()) ApexUi::IconNote(IconId::Info, "Needs Lighting");
             else if (g_simSmoothLight && (!g_objLamps || !g_objPixel)) // (ObjectLightBridge's lamp hooks and RigTracker's rig tags)
                 ApexUi::IconNote(IconId::Info, I18n::Trf("Needs {}", I18n::Tr(!g_objLamps ? "Lamps light objects" : "Doors and windows stay lit")).c_str());
         }
@@ -3649,11 +3649,11 @@ class NightTerrainRelightPatch : public ApexPatch {
         using ApexUi::IconId;
         ImGui::PushID("NightSimLighting");
         if (ApexUi::BeginCard("##Card")) {
-            ApexUi::CardHeader(IconId::PersonStanding, "Sims", "How light and color fall on Sims", nullptr, nullptr);
+            ApexUi::CardHeader(IconId::Users, "Sims", "How light and color fall on Sims", nullptr, nullptr);
             ApexUi::CardDivider();
             if (ApexUi::SwitchRow("Natural Sim lighting", &g_naturalSims, "Sims take more of the color around them, indoors and out", false)) NotifySettingChanged();
             if (SunShadows::NaturalSimsNeedsRestart()) ApexUi::IconNote(IconId::RotateCcw, "Restart the game to apply");
-            if (g_naturalSims && !isEnabled.load()) ApexUi::IconNote(IconId::Info, "Indoors, the room's color on Sims needs Night Lights");
+            if (g_naturalSims && !isEnabled.load()) ApexUi::IconNote(IconId::Info, "Indoors, the room's color on Sims needs Lighting");
         }
         ApexUi::EndCard();
         ImGui::PopID();
@@ -3696,7 +3696,6 @@ class NightTerrainRelightPatch : public ApexPatch {
     void DrawGameFixes() {
         using ApexUi::IconId;
         ApexUi::IconNote(IconId::Info, "Fixes for game bugs. They are on by default; turn one off only to compare with the game.");
-        ApexUi::Gap(ApexUi::kSpace1);
         ImGui::PushID("NightGroundFixes");
         if (ApexUi::BeginCard("##Card")) {
             ApexUi::CardHeader(IconId::LandPlot, "Ground and lots", "Fixes for lamp light on grass, streets and lots", nullptr, nullptr);

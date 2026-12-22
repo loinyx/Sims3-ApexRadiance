@@ -8,7 +8,7 @@
 // Design tokens (docs/ui.md "Design tokens"):
 //  - spacing scale kSpace1..4 = 4 / 8 / 12 / 16 (x Unit());
 //  - type scale: page title 1.3x bold, card title 1.05x bold, row label 1x, description / value / end labels / chips 0.87x
-//    muted, group label inside a card 0.87x bold in the text colour, without artificial tracking;
+//    muted, group label inside a card 1.0x bold in the text colour, without artificial tracking;
 //  - rows: consecutive rows (switch, slider, segmented, control, overview) are kRowGap apart with a hairline divider in the
 //    middle; a group label or "Advanced" after a row is kGroupGap below it (the divider 12 under the row); any other
 //    element (note, button) keeps kSpace2 from a row above it.
@@ -137,7 +137,7 @@ inline constexpr float kMenuRow = 36.0f;      // an action menu's or a picker li
 inline constexpr float kCardTitleScale = 1.13f;
 inline constexpr float kDisplayScale = 1.73f; // the one name a page is about: the style, the preset in use, About
 inline constexpr float kMicroScale = 0.82f;   // the rail's names and the version
-inline constexpr float kSmallScale = 0.87f; // descriptions, values, end labels, pills, chips, group labels inside a card
+inline constexpr float kSmallScale = 0.87f; // descriptions, values, end labels, pills, chips
 
 // Icon sizes (x Unit())
 inline constexpr float kIconSmall = 14.0f;  // inline with text: notes, buttons, pills
@@ -448,8 +448,9 @@ bool SelectRow(const char* label, const char* description, const char* id, int* 
 bool SelectRowOpen();
 // The menu's dropdown on its own (SelectRow's closed control, for a list built by hand): `preview` (already the player's
 // language) cut with "…" before the chevron and shown whole on hover; width in pixels, -1 = the rest of the line. While it
-// returns true, submit ImGui::Selectable items, then ImGui::EndCombo().
+// returns true, submit DropdownItem rows, then ImGui::EndCombo().
 bool BeginDropdown(const char* id, const char* preview, float width);
+bool DropdownItem(const char* shown, bool selected); // one choice: the chosen one in the accent with a check
 
 // "Advanced" section: a hairline, then a muted chevron row, collapsed by default (the state is kept per id while the
 // game runs). The open contents are indented by kSpace4 and start kSpace2 under it; they use the same rows. When it
@@ -545,6 +546,7 @@ bool SliderFloat(const char* label, float* v, float min, float max, const char* 
 // out of view).
 bool BeginCard(const char* id, bool warning = false);
 void EndCard();
+void CardGap(); // the space a card leaves under itself, for a surface drawn by hand (tiles, a button at a page's end)
 // Between a card's header and its body: a hairline with kSpace3 above and below. Call it only when a body follows.
 void CardDivider();
 // An optional small toggle button left of the header's switch (Picture's before / after), and optionally a "hold"
@@ -594,7 +596,7 @@ bool OverviewRow(const char* id, IconId icon, const char* name, const char* phra
 // chevron, no hover fill, not focusable). tooltip: shown over a link row (a cut text shows its full text instead).
 // changedTip: the changed dot's tooltip. changedLine false: the dot only, the line stays `line`
 bool NavRow(const char* id, IconId icon, const char* name, const char* line, const char* changed = nullptr, bool link = true,
-            const char* tooltip = nullptr, const char* changedTip = "Changed from the style", bool changedLine = true);
+            const char* tooltip = nullptr, const char* changedTip = "Changed from the style", bool changedLine = true, IconId end = IconId::ChevronRight); // (end: a fold shows ChevronDown / ChevronUp)
 // A drill-in page's title line: a 36-unit soft square back button (quiet fill and outline, the accent on hover), centred on the title and subtitle, (tooltip "Back to <direct parent> (Esc)"), then the page's
 // name in the page title's bold, cut with "…" when it does not fit; on the right HeaderExtra's hold and extra buttons
 // (no switch). All names are already translated. The subtitle (one sentence) goes under the name. Returns count-1 when

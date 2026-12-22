@@ -629,7 +629,7 @@ void ReportLabel(const char* label, const char* format) {
 // The breadcrumb link above a matching row in the search results (and a hairline between results)
 void FilterCrumb() {
     const float u = Unit();
-    if (g_filter.drawn > 0) {
+    if (g_filter.drawn > 0 || FollowsRow(ImGui::GetCursorPosY())) { // (a page's row above the first result)
         ImGui::Dummy(ImVec2(0.0f, kSpace1 * u));
         const ImVec2 p = ImGui::GetCursorScreenPos();
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x, std::floor(p.y)), ImVec2(p.x + ImGui::GetContentRegionAvail().x, std::floor(p.y) + 1.0f),
@@ -1456,7 +1456,7 @@ void CardGroup(const char* text) {
     const float u = Unit();
     const float startX = ImGui::GetCursorPosX();
     ImGui::SetCursorPos(ImVec2(startX, GroupTop()));
-    PushSized(VioletTheme::BoldFont(), kSmallScale);
+    PushSized(VioletTheme::BoldFont(), 1.0f);
     ImGui::PushStyleColor(ImGuiCol_Text, Col(VioletTheme::kText));
     const std::string_view shown = I18n::TrLabel(text);
     ImGui::PushTextWrapPos(startX + ImGui::GetContentRegionAvail().x);
@@ -1480,7 +1480,7 @@ bool CardGroupToggle(const char* id, const char* text, bool openByDefault) {
     const float startX = ImGui::GetCursorPosX();
     const float width = ImGui::GetContentRegionAvail().x;
     const float top = GroupTop();
-    PushSized(VioletTheme::BoldFont(), kSmallScale);
+    PushSized(VioletTheme::BoldFont(), 1.0f);
     const float lineH = ImGui::GetTextLineHeight(), h = std::fmax(lineH, 24.0f * u);
     const float is = 12.0f * u, gap = 6.0f * u;
     // (the label where CardGroup's is; the 24-unit target reaches into the gaps above and below it)
@@ -2386,7 +2386,7 @@ void ChipImpl(const char* text, unsigned rgb) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p, ImVec2(p.x + size.x, p.y + size.y), U32(rgb, 0.14f), size.y * 0.5f);
     PushSized(nullptr, kSmallScale);
-    if (DrawFitted(dl, ImVec2(p.x + kChipPadX * u, p.y + (size.y - ImGui::GetFontSize()) * 0.5f), U32(rgb), T(text), size.x - 2.0f * kChipPadX * u)) {
+    if (DrawFitted(dl, ImVec2(p.x + kChipPadX * u, p.y + (size.y - ImGui::GetFontSize()) * 0.5f), ImGui::GetColorU32(VioletTheme::g_light ? Mix(Col(rgb), Col(VioletTheme::kText), 0.25f) : Col(rgb)), T(text), size.x - 2.0f * kChipPadX * u)) {
         ImGui::PopFont();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) FullTextTooltip(T(text));
         return;
@@ -3129,7 +3129,7 @@ void DayRing(ImDrawList* dl, ImVec2 centre, float radius, float thickness, const
     for (int i = 0; i <= steps; i++) {
         const float t = static_cast<float>(i) / steps, f = t * count;
         const int c0 = static_cast<int>(f) % count, c1 = (c0 + 1) % count;
-        const ImU32 c = ImGui::ColorConvertFloat4ToU32(ImLerp(ImGui::ColorConvertU32ToFloat4(colours[c0]), ImGui::ColorConvertU32ToFloat4(colours[c1]), f - std::floor(f)));
+        const ImU32 c = ImGui::GetColorU32(ImLerp(ImGui::ColorConvertU32ToFloat4(colours[c0]), ImGui::ColorConvertU32ToFloat4(colours[c1]), f - std::floor(f)));
         const float a = t * 2.0f * IM_PI + 0.5f * IM_PI, cs = std::cos(a), sn = std::sin(a); // (clockwise from the bottom)
         for (int k = 0; k < 4; k++) dl->PrimWriteVtx(ImVec2(centre.x + cs * at[k], centre.y + sn * at[k]), uv, k == 0 || k == 3 ? c & ~IM_COL32_A_MASK : c);
     }
@@ -3197,7 +3197,7 @@ bool PlaceRow(const PlaceItem& item, float width) {
     if (item.badge) {
         const ImVec2 cs = ChipSize(item.badge);
         const float want = textX + ImGui::CalcTextSize(T(item.label)).x + 7.0f * u;
-        if (want + cs.x <= right) BadgeChip(dl, ImVec2(want, cy - cs.y * 0.5f), item.badge);
+        if (want + cs.x <= right) right -= cs.x, BadgeChip(dl, ImVec2(right, cy - cs.y * 0.5f), item.badge), right -= 8.0f * u;
     }
     if (item.child) PushSized(nullptr, 0.93f);
     const bool cut = DrawFitted(dl, ImVec2(textX, CenteredTextY("H", cy)), ink, T(item.label), right - textX);
@@ -3490,6 +3490,18 @@ bool BeginDropdown(const char* id, const char* preview, float width) {
     return open;
 }
 
+bool DropdownItem(const char* shown, bool selected) {
+    const float u = Unit(), is = 14.0f * u, room = 26.0f * u;
+    if (selected) ImGui::PushStyleColor(ImGuiCol_Text, Col(VioletTheme::kAccentText));
+    const bool clicked = ImGui::Selectable(shown, selected, 0, ImVec2(std::fmax(ImGui::GetContentRegionAvail().x, ImGui::CalcTextSize(shown, nullptr, true).x + room), 0.0f));
+    if (selected) {
+        ImGui::PopStyleColor();
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        DrawIcon(ImGui::GetWindowDrawList(), IconId::Check, ImVec2(b.x - is - 6.0f * u, (a.y + b.y - is) * 0.5f), is, U32(VioletTheme::kAccentText));
+    }
+    return clicked;
+}
+
 bool SelectRow(const char* label, const char* description, const char* id, int* current, const char* const* labels, int count,
                float controlWidth, int defaultIndex, bool stacked) {
     g_selectOpen = false;
@@ -3541,7 +3553,7 @@ bool SelectRow(const char* label, const char* description, const char* id, int* 
              arrowSize, U32(comboOpen || comboHovered ? VioletTheme::kAccent : VioletTheme::kTextMuted));
     if (comboOpen) {
         for (int i = 0; i < count; ++i) {
-            if (ImGui::Selectable(I18n::Tr(labels[i]), *current == i)) {
+            if (DropdownItem(I18n::Tr(labels[i]), *current == i)) {
                 changed = *current != i;
                 *current = i;
             }
@@ -3753,7 +3765,8 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
     } else {
         // Under the text: the track kStackedTrack below it in an item kStackedHit tall (a full control frame left a gap
         // above the track and a deeper one below it than any other row has)
-        ImGui::SetCursorPos(ImVec2(startX, textBottom + (kStackedTrack - 0.5f * kStackedHit) * u));
+        ImGui::SetCursorPos(ImVec2(textX - kGrabHalf(), textBottom + (kStackedTrack - 0.5f * kStackedHit) * u)); // (from the words to the edge)
+        trackW = startX + width - textX + 2.0f * kGrabHalf();
     }
     const ImGuiCol hidden[] = {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_SliderGrab, ImGuiCol_SliderGrabActive};
     for (ImGuiCol c : hidden) ImGui::PushStyleColor(c, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
@@ -3810,10 +3823,12 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
                                        IM_COL32(0, 0, 255, 255),   IM_COL32(255, 0, 255, 255), IM_COL32(255, 0, 0, 255)};
         const float h = 1.5f * track;
         for (int i = 0; i < 6; i++) {
-            const float xa = x0 + (x1 - x0) * static_cast<float>(i) / 6.0f, xb = x0 + (x1 - x0) * static_cast<float>(i + 1) / 6.0f;
+            const float xa = x0 + h + (x1 - x0 - 2.0f * h) * static_cast<float>(i) / 6.0f, xb = x0 + h + (x1 - x0 - 2.0f * h) * static_cast<float>(i + 1) / 6.0f;
             const ImU32 ca = WithStyleAlpha(kHues[i]), cb = WithStyleAlpha(kHues[i + 1]);
             dl->AddRectFilledMultiColor(ImVec2(xa, cy - h), ImVec2(xb, cy + h), ca, cb, cb, ca);
         }
+        dl->AddRectFilled(ImVec2(x0, cy - h), ImVec2(x0 + h, cy + h), WithStyleAlpha(kHues[0]), h, ImDrawFlags_RoundCornersLeft);
+        dl->AddRectFilled(ImVec2(x1 - h, cy - h), ImVec2(x1, cy + h), WithStyleAlpha(kHues[6]), h, ImDrawFlags_RoundCornersRight);
     } else if (o.trackFrom && o.trackTo) {
         // A colour gradient over the whole track
         const float h = 1.5f * track;
@@ -3989,7 +4004,10 @@ void EndCard() {
     if (Hidden()) { g_filter.card.clear(); return; } // (rows after the card are not in it)
     ImGui::EndChild();
     // kSpace4 between cards, the row gap (the spacing after the card and after this dummy make up the rest)
-    ImGui::Dummy(ImVec2(0.0f, std::fmax(0.0f, kSpace4 * Unit() - 2.0f * Spacing())));
+    CardGap();
+}
+void CardGap() {
+    if (!Hidden()) ImGui::Dummy(ImVec2(0.0f, std::fmax(0.0f, kSpace4 * Unit() - 2.0f * Spacing())));
 }
 
 void OpenIconColumn() {
@@ -4393,7 +4411,7 @@ bool FeatureTile(const char* id, IconId icon, const char* name, const char* deta
 }
 
 bool NavRow(const char* id, IconId icon, const char* name, const char* line, const char* changed, bool link, const char* tooltip, const char* changedTip,
-            bool changedLine) {
+            bool changedLine, IconId end) {
     if (Hidden()) return false;
     const float u = Unit();
     ImGui::PushID(id);
@@ -4425,7 +4443,7 @@ bool NavRow(const char* id, IconId icon, const char* name, const char* line, con
         const float is = kIconMedium * u;
         DrawIcon(dl, icon, ImVec2(p.x + (iconBox - is) * 0.5f, p.y + (h - is) * 0.5f), is, U32(hovered && link ? VioletTheme::kText : VioletTheme::kTextSoft));
     }
-    if (link) DrawIcon(dl, IconId::ChevronRight, ImVec2(p.x + width - chev, p.y + (h - chev) * 0.5f), chev, U32(hovered ? VioletTheme::kText : VioletTheme::kTextMuted));
+    if (link) DrawIcon(dl, end, ImVec2(p.x + width - chev, p.y + (h - chev) * 0.5f), chev, U32(hovered ? VioletTheme::kText : VioletTheme::kTextMuted));
     const float x = p.x + (hasIcon ? iconBox + kSpace3 * u : 0.0f), textW = std::fmax(p.x + width - (link ? chev + kSpace3 * u : 0.0f) - x, 8.0f * u);
     const float y = p.y + (h - lineH - (hasLine ? 2.0f * u + smallH : 0.0f)) * 0.5f;
     const char* shown = T(name);
