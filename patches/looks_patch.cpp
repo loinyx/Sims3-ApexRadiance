@@ -1757,20 +1757,6 @@ void FxMessages(int missingFiles)
     }
 }
 
-// ---------------------------------------------------------------------------------------------- menu: wrapping controls
-// The lines a group of controls takes at `avail` (widths in order, `gap` apart), wrapping as ApexUi::SameLineIfFits does
-int WrapLines(std::initializer_list<float> widths, float avail, float gap)
-{
-    int lines = 1;
-    float x = -gap;
-    for (float w : widths)
-    {
-        if (x > 0.0f && x + gap + w > avail + 1.0f) { ++lines; x = w; }
-        else x += gap + w;
-    }
-    return lines;
-}
-
 // ---------------------------------------------------------------------------------------------- menu: the Look row
 std::vector<Looks::LookItem> g_list;
 bool g_listDirty = true;
@@ -1947,22 +1933,15 @@ bool NewLookModal(bool openNow)
         from = 0;
         ImGui::OpenPopup("##NewLook");
     }
-    const float u = ApexUi::Unit();
     bool changed = false;
     if (ApexUi::BeginModal("##NewLook", ApexUi::kModalNarrow))
     {
         {
             ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-            bool close = false;
-            ApexUi::HeaderExtra extra;
-            extra.iconOff = extra.iconOn = IconId::X;
-            extra.value = &close;
-            extra.tooltip = "Cancel";
-            ApexUi::CardHeader(IconId::Plus, "New look", "Saved in the Looks folder, then chosen", nullptr, nullptr, true, &extra);
-            ApexUi::CardDivider();
+            const bool close = ApexUi::ModalHeader(IconId::Plus, "New look", "Saved in the Looks folder, then chosen");
             if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
             ImGui::SetNextItemWidth(-1.0f);
-            const bool enter = ImGui::InputTextWithHint("##LookName", I18n::Tr("Name of the look"), name, sizeof(name), ImGuiInputTextFlags_EnterReturnsTrue);
+            const bool enter = ApexUi::NameField("##LookName", "Name of the look", name, sizeof(name), -1.0f, ImGuiInputTextFlags_EnterReturnsTrue);
             const std::string file = LookFileName(name);
             const bool taken = !file.empty() && ApexUtil::FileExists(Looks::LooksFolder() + ApexUtil::ToWide(file));
             if (taken) ApexUi::IconNote(IconId::TriangleAlert, "A look with this name exists already", VioletTheme::kWarning);
@@ -2002,7 +1981,6 @@ bool NewLookModal(bool openNow)
 // look was chosen or the favorites or a file name changed.
 bool LookRow()
 {
-    const float u = ApexUi::Unit();
     const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
     // (the shared control column, as every list: beside the label, a long name ends in an ellipsis; a narrow window has no
     // column (0), and the list takes the whole row under the label)
@@ -2111,24 +2089,23 @@ bool LookRow()
             settings = true;
         }
         if (!shown) ApexUi::PickerEmpty(g_list.empty() ? "No looks yet" : "No look matches");
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
+        ApexUi::MenuSeparator();
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ApexUi::Px(ApexUi::kSpace1)); // (kSpace2 under the line, as at the popup's edge)
         if (ApexUi::IconTextButton("New look", IconId::Plus, "A look of your own: start empty or from this one, then add its shaders"))
         {
             if (dirty) g_askNext = kAskNew; // the changes would be dropped: asked first
             else g_wantNewLook = true;
             ImGui::CloseCurrentPopup();
         }
-        ImGui::SameLine(0.0f, ApexUi::kSpace2 * u);
+        ImGui::SameLine(0.0f, ApexUi::Px(ApexUi::kSpace2));
         if (ApexUi::IconTextButton("Import", IconId::Download, "Copy a ReShade or GShade preset (.ini) into the Looks folder and choose it"))
         {
             if (dirty) g_askNext = kAskImport;
             else PickPreset();
             ImGui::CloseCurrentPopup();
         }
-        ImGui::SameLine(0.0f, ApexUi::kSpace2 * u);
-        if (ApexUi::IconButton("##LooksFolder", IconId::FolderOpen, "Open the Looks folder", false, ImGui::GetFrameHeight() / u)) { ShowLooksFolder(); ImGui::CloseCurrentPopup(); }
+        ImGui::SameLine(0.0f, ApexUi::Px(ApexUi::kSpace2));
+        if (ApexUi::IconButton("##LooksFolder", IconId::FolderOpen, "Open the Looks folder", false, VioletTheme::kControlCompact)) { ShowLooksFolder(); ImGui::CloseCurrentPopup(); }
         ImGui::EndCombo();
     }
     wasOpen = open;
@@ -2157,14 +2134,8 @@ bool AskSaveModal()
         bool go = false;
         {
             ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-            bool close = false;
-            ApexUi::HeaderExtra extra;
-            extra.iconOff = extra.iconOn = IconId::X;
-            extra.value = &close;
-            extra.tooltip = "Cancel";
             const std::string title = I18n::Trf("Save your changes to {}?", ShownName(g.preset));
-            ApexUi::CardHeader(IconId::Save, title.c_str(), "These changes are only in Apex until you save them to the look", nullptr, nullptr, true, &extra);
-            ApexUi::CardDivider();
+            const bool close = ApexUi::ModalHeader(IconId::Save, title.c_str(), "These changes are only in Apex until you save them to the look");
             for (const std::string& l : lines) ApexUi::BulletLine(l.c_str(), false);
             if (!error.empty()) ApexUi::IconNote(IconId::TriangleAlert, error.c_str(), VioletTheme::kError);
             ApexUi::CardDivider();
@@ -2246,11 +2217,11 @@ bool FieldsRow(const char* label, const char* desc, float* v, const float* def, 
     auto text = [&](float x) { return isFloat ? std::format("{:.3f}", x) : std::format("{}", (int)std::lround(x)); };
     float valueW = 0.0f, nameW = 0.0f;
     for (float x : { ranged ? pd.min : -1000.0f, ranged ? pd.max : 10000.0f, def[0] }) valueW = std::fmax(valueW, ImGui::CalcTextSize(text(x).c_str()).x);
-    for (const std::string& n : names) nameW = std::fmax(nameW, ImGui::CalcTextSize(n.c_str()).x + ApexUi::kSpace2 * u);
-    const float fw = std::clamp(valueW + nameW + 2.0f * ImGui::GetStyle().FramePadding.x + ApexUi::kSpace1 * u, 56.0f * u, 124.0f * u);
-    const float gap = ApexUi::kSpace2 * u, fh = ImGui::GetFrameHeight(), avail = ImGui::GetContentRegionAvail().x;
+    for (const std::string& n : names) nameW = std::fmax(nameW, ImGui::CalcTextSize(n.c_str()).x + ApexUi::Px(ApexUi::kSpace2));
+    const float fw = std::ceil(std::clamp(valueW + nameW + 2.0f * ImGui::GetStyle().FramePadding.x + ApexUi::Px(ApexUi::kSpace1), 56.0f * u, 124.0f * u));
+    const float gap = ApexUi::Px(ApexUi::kSpace2), fh = ImGui::GetFrameHeight(), avail = ImGui::GetContentRegionAvail().x;
     int per = comps; // fields per line: all of them beside the label, else as many as fit under it
-    if (avail - (comps * fw + (comps - 1) * gap) - ApexUi::kSpace3 * u < 120.0f * u) per = std::clamp((int)((avail + gap) / (fw + gap)), 1, comps);
+    if (avail - (comps * fw + (comps - 1) * gap) - ApexUi::Px(ApexUi::kSpace3) < 120.0f * u) per = std::clamp((int)((avail + gap) / (fw + gap)), 1, comps);
     const int lines = (comps + per - 1) / per;
     bool diff = false;
     for (int c = 0; c < comps; ++c) diff |= std::fabs(v[c] - def[c]) > 1e-5f * (std::max)(1.0f, std::fabs(def[c]));
@@ -2267,10 +2238,7 @@ bool FieldsRow(const char* label, const char* desc, float* v, const float* def, 
     const ImVec2 o = ImGui::GetCursorScreenPos();
     const float speed = pd.step > 0.0f ? pd.step : ranged ? (pd.max - pd.min) / 300.0f : isFloat ? 0.01f : 0.2f;
     bool edited = false;
-    // quiet fields on the panel: the card's tone, not the form fields' brighter fill
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, VioletTheme::Col(VioletTheme::kCardBg));
-    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, VioletTheme::Col(VioletTheme::kSelectedBg));
-    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, VioletTheme::Col(VioletTheme::kSelectedBg));
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, 0); // (its own edge says it has the keyboard, as NameField's)
     for (int c = 0; c < comps; ++c)
     {
         ImGui::SetCursorScreenPos(ImVec2(o.x + (c % per) * (fw + gap), o.y + (c / per) * (fh + gap)));
@@ -2288,9 +2256,10 @@ bool FieldsRow(const char* label, const char* desc, float* v, const float* def, 
             if (!isFloat) v[c] = (float)std::lround(v[c]);
             edited = true;
         }
+        ApexUi::FieldEdge(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetItemID(), ImGui::IsItemHovered(), ImGui::IsItemActive() || ImGui::IsItemFocused());
         ImGui::PopID();
     }
-    ImGui::PopStyleColor(3);
+    ImGui::PopStyleColor();
     ApexUi::EndControlRow();
     if (edited)
     {
@@ -2389,8 +2358,7 @@ bool IsNumber(const std::string& s)
 // A definition's value as typed text; it applies when the field is left (each change compiles the shader again)
 bool DefineField(const char* name, const char* desc, std::string& value, const std::string& def, bool numeric)
 {
-    const float u = ApexUi::Unit();
-    const float w = 120.0f * u;
+    const float w = ApexUi::Px(120.0f);
     ApexUi::SetNextRowDefault(value != def);
     ApexUi::SetNextRowUntranslated();
     if (!ApexUi::BeginControlRow(name, desc, w)) return false;
@@ -2399,8 +2367,7 @@ bool DefineField(const char* name, const char* desc, std::string& value, const s
     static char buf[260]; // the field being typed in (one at a time)
     const ImGuiID id = ImGui::GetID("##Value");
     if (ImGui::GetActiveID() != id) strncpy_s(buf, value.c_str(), _TRUNCATE);
-    ImGui::SetNextItemWidth(w);
-    ImGui::InputText("##Value", buf, sizeof buf, numeric ? ImGuiInputTextFlags_CharsScientific : 0);
+    ApexUi::NameField("##Value", nullptr, buf, sizeof buf, w, numeric ? ImGuiInputTextFlags_CharsScientific : 0);
     if (ImGui::IsItemDeactivatedAfterEdit())
     {
         std::string s = buf;
@@ -2511,7 +2478,7 @@ bool DefinesUi(size_t i, const Looks::Fx::Effect& fx)
     if (!ApexUi::FilterActive())
     {
         // the footer: the compile's state on the left, the reset on the right (under it when narrow)
-        ApexUi::Gap(ApexUi::kSpace2);
+        ApexUi::Gap(ApexUi::kSpace4);
         const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
         const char* reset = I18n::Tr("Put back the look's settings");
         const float resetW = ApexUi::ButtonWidth(reset, false);
@@ -2528,7 +2495,7 @@ bool DefinesUi(size_t i, const Looks::Fx::Effect& fx)
             ApexUi::BusySpinner(true);
             ImGui::AlignTextToFramePadding();
             ImGui::TextColored(VioletTheme::Col(VioletTheme::kAccentText), "%s", status);
-            if (ImGui::GetItemRectMax().x + ApexUi::kSpace3 * u + resetW <= right) ImGui::SameLine(right - resetW - ImGui::GetWindowPos().x);
+            if (ImGui::GetItemRectMax().x + ApexUi::Px(ApexUi::kSpace3) + resetW <= right) ImGui::SameLine(right - resetW - ImGui::GetWindowPos().x);
             else ImGui::SetCursorScreenPos(ImVec2(std::fmax(ImGui::GetCursorScreenPos().x, right - resetW), ImGui::GetCursorScreenPos().y));
         }
         else ImGui::SetCursorScreenPos(ImVec2(std::fmax(ImGui::GetCursorScreenPos().x, right - resetW), ImGui::GetCursorScreenPos().y)); // on the right
@@ -2650,12 +2617,12 @@ bool MissingRow(size_t i, const Looks::Packs::Batch& batch, std::vector<std::str
     const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
     const char* download = I18n::Tr("Download");
     const char* addFx = I18n::Tr("Add .fx files\xE2\x80\xA6");
-    const float h = ImGui::GetFrameHeight(), gap = ApexUi::kSpace2 * u;
+    const float h = ImGui::GetFrameHeight(), gap = ApexUi::Px(ApexUi::kSpace2);
     // the ⋯ menu in the shader rows' ⋯ column, then the action right-aligned in their switch and chevron's room (a wider
     // action moves the ⋯ left)
     const float slot = ApexUi::ToggleSwitchSize().x + gap + h;
     const float actW = act == Act::Download ? ApexUi::ButtonWidth(download, true) : act == Act::AddFx ? ApexUi::ButtonWidth(addFx, true)
-                     : act == Act::Spin     ? 12.0f * u : 0.0f;
+                     : act == Act::Spin     ? ApexUi::kSpinnerSize * u : 0.0f;
     const float controlW = h + gap + std::max(actW, slot);
     ImGui::PushID((int)i);
     ApexUi::SetNextRowUntranslated(); // the shader's own name; the description is already translated
@@ -2665,7 +2632,7 @@ bool MissingRow(size_t i, const Looks::Packs::Batch& batch, std::vector<std::str
     if (ApexUi::BeginControlRow(e.technique.c_str(), desc.c_str(), controlW, IconId::TriangleAlert))
     {
         // a shader that can't run can leave the look too (it stops counting as missing at once)
-        if (ApexUi::IconButton("##More", IconId::Ellipsis, "More options", false, h / u)) ImGui::OpenPopup("MissingActions");
+        if (ApexUi::IconButton("##More", IconId::Ellipsis, "More options", false, VioletTheme::kControlCompact)) ApexUi::OpenActionMenu("MissingActions");
         ImGui::SameLine(0.0f, gap);
         if (actW < slot)
         {
@@ -2730,7 +2697,7 @@ bool ShaderRow(size_t i)
     const LooksShader& d = Looks::Shader(e.shader);
     ImGui::PushID(EntryKey(e).c_str());
     ImGuiStorage* storage = ImGui::GetStateStorage();
-    const ImGuiID openId = ImGui::GetID("##Open");
+    const ImGuiID openId = ImGui::GetID("##ValuesOpen"); // (not the chevron's own id: its hover state is kept under that one)
     bool open = storage->GetBool(openId, false);
     const float left = ImGui::GetCursorScreenPos().x;
     const float width = ImGui::GetContentRegionAvail().x;
@@ -2744,8 +2711,8 @@ bool ShaderRow(size_t i)
     {
         // the grip (drag to reorder) on the left; the doubled effect's button, the switch and the chevron on the right
         const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact); // (the values keep their own size)
-        const float h = ImGui::GetFrameHeight(), gap = ApexUi::kSpace2 * u;
-        const float twinW = doubled ? ApexUi::ButtonWidth(twin.action.c_str(), false) + ApexUi::kSpace3 * u : 0.0f;
+        const float h = ImGui::GetFrameHeight(), gap = ApexUi::Px(ApexUi::kSpace2);
+        const float twinW = doubled ? ApexUi::ButtonWidth(twin.action.c_str(), false) + ApexUi::Px(ApexUi::kSpace3) : 0.0f;
         const float trashW = h + gap; // the ⋯ button
         ApexUi::SetNextRowIconColor(VioletTheme::kTextFaint);
         if (ApexUi::BeginControlRow(label.c_str(), description.c_str(), twinW + trashW + ApexUi::ToggleSwitchSize().x + gap + h, IconId::GripVertical))
@@ -2756,10 +2723,10 @@ bool ShaderRow(size_t i)
                 if (ApexUi::TextButton(twin.action.c_str())) { g_twin(label, twin, true); changed = true; }
                 controlsLeft = ImGui::GetItemRectMin().x;
                 controlsTop = ImGui::GetItemRectMin().y;
-                ImGui::SameLine(0.0f, ApexUi::kSpace3 * u);
+                ImGui::SameLine(0.0f, ApexUi::Px(ApexUi::kSpace3));
             }
             // the row's less frequent actions in one menu: the look's values back, removal (the grip moves it)
-            if (ApexUi::IconButton("##More", IconId::Ellipsis, "More options", false, h / u)) ImGui::OpenPopup("ShaderActions");
+            if (ApexUi::IconButton("##More", IconId::Ellipsis, "More options", false, VioletTheme::kControlCompact)) ApexUi::OpenActionMenu("ShaderActions");
             if (!doubled) controlsLeft = ImGui::GetItemRectMin().x;
             if (ApexUi::BeginActionMenu("ShaderActions", label.c_str()))
             {
@@ -2795,7 +2762,7 @@ bool ShaderRow(size_t i)
             switchMin.x = controlsLeft; // the name side ends before the buttons
             ImGui::SameLine(0.0f, gap);
             ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, switchMin.y + (ApexUi::ToggleSwitchSize().y - h) * 0.5f));
-            if (ApexUi::IconButton("##Open", open ? IconId::ChevronDown : IconId::ChevronRight, nullptr, false, h / u))
+            if (ApexUi::IconButton("##Open", open ? IconId::ChevronDown : IconId::ChevronRight, nullptr, false, VioletTheme::kControlCompact))
             {
                 open = !open;
                 storage->SetBool(openId, open);
@@ -2806,31 +2773,31 @@ bool ShaderRow(size_t i)
             ApexUi::LastControlRow(&top, &stacked);
             ApexUi::EndControlRow();
             const ImVec2 after = ImGui::GetCursorScreenPos();
-            const float bottom = stacked ? controlsTop - ApexUi::kSpace1 * u : after.y - ImGui::GetStyle().ItemSpacing.y;
-            const float gripW = ApexUi::kRowIconBox * u + ApexUi::kSpace2 * u; // the leading icon's box and part of its gap (clear of the text)
-            const float right = stacked ? left + width : switchMin.x - ApexUi::kSpace3 * u;
+            const float bottom = stacked ? controlsTop - ApexUi::Px(ApexUi::kSpace1) : after.y - ImGui::GetStyle().ItemSpacing.y;
+            const float gripLeft = left - ApexUi::IconColumn(); // the grip stands in the icon column, left of the words
+            const float right = stacked ? left + width : switchMin.x - ApexUi::Px(ApexUi::kSpace3);
             if (bottom > top && !ApexUi::FilterActive())
             {
                 // held by its grip, the whole row follows the pointer: it swaps with the row it passes, lit while held
-                ImGui::SetCursorScreenPos(ImVec2(left, top));
-                ImGui::InvisibleButton("##Grip", ImVec2(gripW, bottom - top));
+                ImGui::SetCursorScreenPos(ImVec2(gripLeft, top));
+                ImGui::InvisibleButton("##Grip", ImVec2(std::max(1.0f, left - gripLeft), bottom - top));
                 if (ImGui::IsItemHovered() || ImGui::IsItemActive()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
                 if (ImGui::IsItemActive())
                 {
                     const float rowBottom = after.y - ImGui::GetStyle().ItemSpacing.y;
-                    ImDrawList* dl = ImGui::GetWindowDrawList();
-                    dl->AddRectFilled(ImVec2(left - ApexUi::kSpace2 * u, top - ApexUi::kSpace1 * u), ImVec2(left + width + ApexUi::kSpace2 * u, rowBottom + ApexUi::kSpace1 * u),
-                                      ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kAccent, 0.12f)), 8.0f * u);
+                    const float pad = ApexUi::Px(ApexUi::kSpace2); // (the size of the row's hover light)
+                    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(gripLeft - pad, top - pad + 1.0f), ImVec2(left + width + pad, rowBottom + pad - 1.0f),
+                                                              ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kAccent, 0.12f)), VioletTheme::kRadiusControl * u);
                     const float y = ImGui::GetIO().MousePos.y;
                     const int dir = y < top ? -1 : y > rowBottom ? 1 : 0;
                     if (dir) g_dragMove = { i, dir }; // after the whole list is drawn: no row skipped this frame
                 }
             }
             // the name side (not the switch) opens and closes the values too; a keyboard stop
-            if (right > left + gripW && bottom > top)
+            if (right > left && bottom > top)
             {
-                ImGui::SetCursorScreenPos(ImVec2(left + gripW, top));
-                if (ImGui::InvisibleButton("##Toggle", ImVec2(right - left - gripW, bottom - top), ImGuiButtonFlags_EnableNav))
+                ImGui::SetCursorScreenPos(ImVec2(left, top));
+                if (ImGui::InvisibleButton("##Toggle", ImVec2(right - left, bottom - top), ImGuiButtonFlags_EnableNav))
                 {
                     open = !open;
                     storage->SetBool(openId, open);
@@ -2844,7 +2811,7 @@ bool ShaderRow(size_t i)
     if (open || ApexUi::FilterActive())
     {
         // the values in a rounded panel set into the card (the order and reset actions are in the row's ⋯)
-        ImGui::Indent(ApexUi::kSpace4 * u);
+        ApexUi::Gap(ApexUi::kSpace3);
         if (ApexUi::BeginInsetPanel("##Values"))
         {
             ImGui::BeginDisabled(IsOff(i));
@@ -2852,8 +2819,6 @@ bool ShaderRow(size_t i)
             ImGui::EndDisabled();
         }
         ImGui::EndChild();
-        ImGui::Unindent(ApexUi::kSpace4 * u);
-        ApexUi::Gap(ApexUi::kSpace2);
     }
     ImGui::PopID();
     return changed;
@@ -2949,7 +2914,7 @@ bool GroupHeader(const std::string& key, const std::string& shownTitle, int coun
     static std::map<std::string, bool> flipped; // clicked an odd number of times
     const float u = ApexUi::Unit();
     const float h = ImGui::GetFrameHeight();
-    const float folderW = mine ? h + ApexUi::kSpace2 * u : 0.0f;
+    const float folderW = mine ? h + ApexUi::Px(ApexUi::kSpace2) : 0.0f;
     const ImVec2 start = ImGui::GetCursorScreenPos();
     const float w = ImGui::GetContentRegionAvail().x;
     bool& flip = flipped[key];
@@ -2966,13 +2931,13 @@ bool GroupHeader(const std::string& key, const std::string& shownTitle, int coun
     const std::string title = shownTitle + "  \xC2\xB7  " + std::to_string(count);
     // cut with "…" short of the folder button, whole on hover
     std::string shown;
-    const float textX = start.x + icon + ApexUi::kSpace2 * u;
+    const float textX = start.x + icon + ApexUi::Px(ApexUi::kSpace2);
     if (ApexUi::FitClosedText(title, std::max(1.0f, start.x + w - folderW - textX), shown) && hovered) ApexUi::ShowFullText(title);
     dl->AddText(ImVec2(textX, start.y + (h - ImGui::GetTextLineHeight()) * 0.5f), col, shown.c_str());
     if (mine)
     {
-        ImGui::SameLine(0.0f, ApexUi::kSpace2 * u);
-        if (ApexUi::IconButton("##ShadersFolder", IconId::FolderOpen, "Open the Shaders folder", false, h / u)) ShowShadersFolder();
+        ImGui::SameLine(0.0f, ApexUi::Px(ApexUi::kSpace2));
+        if (ApexUi::IconButton("##ShadersFolder", IconId::FolderOpen, "Open the Shaders folder", false, VioletTheme::kControlCompact)) ShowShadersFolder();
     }
     ImGui::PopID();
     return open;
@@ -2999,21 +2964,13 @@ bool AddShadersModal(bool openNow)
         {
             Looks::Fx::BrowsePacks(); // the downloaded packs' shaders are checked (no network): their rows fill in
             ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-            bool close = false;
-            ApexUi::HeaderExtra extra;
-            extra.iconOff = extra.iconOn = IconId::X;
-            extra.value = &close;
-            extra.tooltip = "Close";
             const std::string sub = I18n::Trf("{} shaders run in The Sims 3", ShaderTotal());
-            ApexUi::CardHeader(IconId::Plus, "Add shaders", sub.c_str(), nullptr, nullptr, true, &extra);
-            ApexUi::CardDivider();
+            const bool close = ApexUi::ModalHeader(IconId::Plus, "Add shaders", sub.c_str(), "Close");
             if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
             ApexUi::SearchField("##ShaderSearch", "Search shaders", query, sizeof(query));
-            ApexUi::Gap(ApexUi::kSpace2);
             static const char* const kKinds[] = { "All kinds", "Color", "Sharpen", "Light", "Film & camera", "Stylized" };
             ApexUi::SelectRow("Kind", "Only shaders of this kind", "##ShaderKind", &kind, kKinds, IM_COUNTOF(kKinds));
             const std::string q = Lower(query);
-            ApexUi::Gap(ApexUi::kSpace2);
             // the list scrolls inside the card (hundreds of shaders), between two hairlines
             ApexUi::CardDivider();
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -3023,7 +2980,7 @@ bool AddShadersModal(bool openNow)
             static float chromeH = 0.0f, leadH = 0.0f;
             const bool showLead = display.y - 32.0f - chromeH - leadH >= 60.0f * u; // at least a row and a half of the list
             const float listH = std::clamp(display.y - 32.0f - chromeH - (showLead ? leadH : 0.0f), 12.0f * u, 420.0f * u); // (an 800 x 600 screen at 200% text still fits)
-            ImGui::BeginChild("##ShaderList", ImVec2(0.0f, listH), ImGuiChildFlags_AlwaysUseWindowPadding);
+            ImGui::BeginChild("##ShaderList", ImVec2(0.0f, listH), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
             ImGui::PopStyleVar();
             // the rows that match, per source: worked out again only when the search, the kind, the sources, the run list
             // or the language change (not every frame over hundreds of shaders)
@@ -3099,7 +3056,7 @@ bool AddShadersModal(bool openNow)
                     const char* button = added ? "Added" : "Add";
                     ApexUi::SetNextRowUntranslated();
                     auto known = rowHeight.find(key);
-                    if (known != rowHeight.end() && !ImGui::IsRectVisible(ImVec2(1.0f, known->second + ApexUi::kSpace4 * u)))
+                    if (known != rowHeight.end() && !ImGui::IsRectVisible(ImVec2(1.0f, known->second + ApexUi::Px(ApexUi::kSpace4))))
                         ApexUi::SkipControlRow(name, desc, known->second); // out of view: the same space, nothing drawn
                     else if (ApexUi::BeginControlRow(name, desc, ApexUi::ButtonWidth(I18n::Tr(button), false)))
                     {
@@ -3184,7 +3141,6 @@ bool AddShadersModal(bool openNow)
             ImGui::EndChild();
             ApexUi::CardDivider();
             // footer: when Apex goes online, then Import .fx at the left and Done at the right (stacked when narrow)
-            ApexUi::Gap(ApexUi::kSpace2);
             if (g.active && Looks::Fx::Scanning()) ApexUi::BusySpinner();
             if (g.active && Looks::Fx::Scanning()) ApexUi::MutedText(I18n::Tr("Checking your shaders\xE2\x80\xA6")); // nothing compiles while Looks is off
             if (showLead)
@@ -3194,8 +3150,8 @@ bool AddShadersModal(bool openNow)
                 leadH = ImGui::GetCursorPosY() - leadTop;
             }
             if (!g_fxMessage.empty()) ApexUi::IconNote(g_fxMessageError ? IconId::TriangleAlert : IconId::Info, g_fxMessage.c_str(), g_fxMessageError ? VioletTheme::kWarning : VioletTheme::kTextMuted);
-            ApexUi::Gap(ApexUi::kSpace3);
-            const float gap = ApexUi::kSpace3 * u, doneW = ApexUi::ButtonWidth(I18n::Tr("Done"), false);
+            ApexUi::Gap(ApexUi::kSpace4);
+            const float gap = ApexUi::Px(ApexUi::kSpace2), doneW = ApexUi::ButtonWidth(I18n::Tr("Done"), false);
             const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
             ImGui::BeginDisabled(g_addBusy.load()); // the file picker is open
             if (ApexUi::IconTextButton("Import .fx\xE2\x80\xA6", IconId::Plus, "Copy .fx, .fxh and texture files into the Shaders folder")) PickFxFiles();
@@ -3223,8 +3179,7 @@ std::string RunHere(const std::string& folder)
 void PackMenu(const Looks::Packs::Pack& p, bool downloaded)
 {
     using namespace Looks::Packs;
-    const float fh = ImGui::GetFrameHeight();
-    if (ApexUi::IconButton("##More", IconId::Ellipsis, "More options", false, fh / ApexUi::Unit())) ImGui::OpenPopup("PackActions");
+    if (ApexUi::IconButton("##More", IconId::Ellipsis, "More options", false, VioletTheme::kControlCompact)) ApexUi::OpenActionMenu("PackActions");
     if (ApexUi::BeginActionMenu("PackActions", p.name.c_str()))
     {
         const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
@@ -3306,10 +3261,11 @@ float PacksBarDraw(float left, float right, float bottomY)
     }
 
     const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact); // pushed on the window, popped after the bar's EndChild
-    const float padX = ApexUi::kSpace3 * u, padY = ApexUi::kSpace2 * u, gap = ApexUi::kSpace3 * u, btnGap = ApexUi::kSpace2 * u;
+    const float padX = ApexUi::Px(ApexUi::kSpace3), padY = ApexUi::Px(ApexUi::kSpace2), gap = padX, btnGap = padY;
+    const float trackH = ApexUi::Px(ApexUi::kSpace1); // the progress line's height, a slider track's
     const float fh = ImGui::GetFrameHeight(), lh = ImGui::GetTextLineHeight();
     const float width = std::max(1.0f, right - left), inner = std::max(1.0f, width - 2.0f * padX);
-    const float spinW = progress >= 0.0f ? 12.0f * u + ApexUi::kSpace2 * u : 0.0f;
+    const float spinW = progress >= 0.0f ? ApexUi::kSpinnerSize * u + ApexUi::Px(ApexUi::kSpace2) : 0.0f;
     std::vector<float> widths;
     float btnW = 0.0f;
     for (const Action& a : actions)
@@ -3322,27 +3278,29 @@ float PacksBarDraw(float left, float right, float bottomY)
     ImGui::PushFont(VioletTheme::BoldFont(), 0.0f);
     const float textW = ImGui::CalcTextSize(text.c_str()).x;
     ImGui::PopFont();
-    const float textH = lh + (warn.empty() ? 0.0f : ApexUi::kSpace1 * u + lh);
+    const float textH = lh + (warn.empty() ? 0.0f : ApexUi::Px(ApexUi::kSpace1) + lh);
     const bool oneRow = spinW + textW + gap + btnW <= inner; // else the buttons go under the text
     const float btnH = btnLines * fh + (btnLines - 1) * btnGap;
-    const float topH = oneRow ? std::max(fh, textH) : textH + ApexUi::kSpace2 * u + btnH;
-    const float barH = std::floor(2.0f * padY + topH + (progress >= 0.0f ? ApexUi::kSpace2 * u + 3.0f * u : 0.0f));
-    const float top = std::floor(bottomY - ApexUi::kSpace2 * u - barH);
+    const float topH = oneRow ? std::max(fh, textH) : textH + ApexUi::Px(ApexUi::kSpace2) + btnH;
+    const float barH = std::floor(2.0f * padY + topH + (progress >= 0.0f ? ApexUi::Px(ApexUi::kSpace2) + trackH : 0.0f));
+    const float top = std::floor(bottomY - ApexUi::Px(ApexUi::kSpace2) - barH);
 
     ImGui::SetCursorScreenPos(ImVec2(left, top));
     ImGui::PushStyleColor(ImGuiCol_ChildBg, VioletTheme::Col(VioletTheme::kSelectedBg));
     ImGui::PushStyleColor(ImGuiCol_Border, VioletTheme::Col(VioletTheme::kAccentSoft));
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f * u);
+    const float radius = VioletTheme::kRadiusControl * u;
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, radius);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    if (ImGui::BeginChild("##PacksBar", ImVec2(width, barH), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
+    if (ImGui::BeginChild("##PacksBar", ImVec2(width, barH), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
     {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 o = ImGui::GetWindowPos();
         // a soft shadow: rings just outside the bar, fading out (drawn past the child's clip rect)
-        dl->PushClipRect(ImVec2(o.x - 8.0f * u, o.y - 8.0f * u), ImVec2(o.x + width + 8.0f * u, o.y + barH + 8.0f * u), false);
+        const float reach = ApexUi::Px(ApexUi::kSpace2);
+        dl->PushClipRect(ImVec2(o.x - reach, o.y - reach), ImVec2(o.x + width + reach, o.y + barH + reach), false);
         for (int i = 1; i <= 5; ++i)
-            dl->AddRect(ImVec2(o.x - i * u, o.y - i * u + u), ImVec2(o.x + width + i * u, o.y + barH + i * u + u), IM_COL32(0, 0, 0, 40 - i * 7), 8.0f * u + i * u, 0, u);
+            dl->AddRect(ImVec2(o.x - i * u, o.y - i * u + u), ImVec2(o.x + width + i * u, o.y + barH + i * u + u), IM_COL32(0, 0, 0, 40 - i * 7), radius + i * u, 0, u);
         dl->PopClipRect();
         const float x0 = o.x + padX, y0 = o.y + padY;
         const float textTop = oneRow ? y0 + (topH - textH) * 0.5f : y0;
@@ -3361,9 +3319,9 @@ float PacksBarDraw(float left, float right, float bottomY)
             if (cut && ImGui::IsMouseHoveringRect(ImVec2(tx, y), ImVec2(textRight, y + lh))) ApexUi::ShowFullText(s);
         };
         line(textTop, text, VioletTheme::kText, true);
-        if (!warn.empty()) line(textTop + lh + ApexUi::kSpace1 * u, warn, VioletTheme::kWarning, false);
+        if (!warn.empty()) line(textTop + lh + ApexUi::Px(ApexUi::kSpace1), warn, VioletTheme::kWarning, false);
         float bx = x0 + inner - btnW;
-        float by = oneRow ? y0 + (topH - fh) * 0.5f : y0 + textH + ApexUi::kSpace2 * u;
+        float by = oneRow ? y0 + (topH - fh) * 0.5f : y0 + textH + ApexUi::Px(ApexUi::kSpace2);
         for (size_t k = 0; k < actions.size(); ++k)
         {
             const Action& a = actions[k];
@@ -3382,7 +3340,7 @@ float PacksBarDraw(float left, float right, float bottomY)
         }
         if (progress >= 0.0f) // the whole batch, thin, under the line
         {
-            const float py = y0 + topH + ApexUi::kSpace2 * u, ph = 3.0f * u;
+            const float py = y0 + topH + ApexUi::Px(ApexUi::kSpace2), ph = trackH;
             dl->AddRectFilled(ImVec2(x0, py), ImVec2(x0 + inner, py + ph), ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kAccentSoft)), ph * 0.5f);
             dl->AddRectFilled(ImVec2(x0, py), ImVec2(x0 + inner * std::clamp(progress, 0.0f, 1.0f), py + ph), ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kAccent)), ph * 0.5f);
         }
@@ -3391,7 +3349,7 @@ float PacksBarDraw(float left, float right, float bottomY)
     ImGui::EndChild();
     ImGui::PopStyleVar(3);
     ImGui::PopStyleColor(2);
-    g_packsBarH = barH + ApexUi::kSpace2 * u;
+    g_packsBarH = barH + ApexUi::Px(ApexUi::kSpace2);
     return top;
 }
 
@@ -3407,22 +3365,15 @@ bool SaveLookModal(bool openNow)
         error.clear();
         ImGui::OpenPopup("##SaveLook");
     }
-    const float u = ApexUi::Unit();
     bool changed = false;
     if (ApexUi::BeginModal("##SaveLook", ApexUi::kModalNarrow))
     {
         {
             ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-            bool close = false;
-            ApexUi::HeaderExtra extra;
-            extra.iconOff = extra.iconOn = IconId::X;
-            extra.value = &close;
-            extra.tooltip = "Cancel";
-            ApexUi::CardHeader(IconId::Save, "Save as a new look", "Saved in the Looks folder, then chosen", nullptr, nullptr, true, &extra);
-            ApexUi::CardDivider();
+            const bool close = ApexUi::ModalHeader(IconId::Save, "Save as a new look", "Saved in the Looks folder, then chosen");
             if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
             ImGui::SetNextItemWidth(-1.0f);
-            const bool enter = ImGui::InputTextWithHint("##LookName", I18n::Tr("Name of the look"), name, sizeof(name), ImGuiInputTextFlags_EnterReturnsTrue);
+            const bool enter = ApexUi::NameField("##LookName", "Name of the look", name, sizeof(name), -1.0f, ImGuiInputTextFlags_EnterReturnsTrue);
             const std::string file = LookFileName(name);
             if (!file.empty() && ApexUtil::FileExists(Looks::LooksFolder() + ApexUtil::ToWide(file)))
                 ApexUi::IconNote(IconId::TriangleAlert, "A look with this name exists; saving replaces it", VioletTheme::kWarning);
@@ -3866,13 +3817,14 @@ public:
             {
                 const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
                 const std::string all = DownloadLabel(getPacks);
+                ApexUi::Gap(ApexUi::kSpace4);
                 if (ApexUi::IconTextButton(all.c_str(), IconId::Download, nullptr, ApexUi::ButtonKind::Primary)) DownloadPacks(getPacks);
             }
             if (!g_fxMessage.empty() && !ApexUi::FilterActive())
                 ApexUi::IconNote(g_fxMessageError ? IconId::TriangleAlert : IconId::Info, g_fxMessage.c_str(), g_fxMessageError ? VioletTheme::kWarning : VioletTheme::kTextMuted);
             if (!ApexUi::FilterActive() && g.loaded)
             {
-                ApexUi::Gap(ApexUi::kSpace2);
+                ApexUi::Gap(ApexUi::kSpace4);
                 const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
                 // Add shaders at the left (its modal); Save at the right: the changes made here go into the look itself (a
                 // look of the Looks folder is written over; a GShade look is saved under its name in the Looks folder,
@@ -3881,7 +3833,7 @@ public:
                 const float saveW = ApexUi::ButtonWidth(I18n::Tr(saveTo), false);
                 const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
                 if (ApexUi::IconTextButton("Add shaders", IconId::Plus, "Shaders that run here, and those of packs you can download")) openAdd = true;
-                ApexUi::SameLineIfFits(saveW, ApexUi::kSpace3 * ApexUi::Unit(), right);
+                ApexUi::SameLineIfFits(saveW, ApexUi::Px(ApexUi::kSpace2), right);
                 ImGui::SetCursorScreenPos(ImVec2(right - saveW, ImGui::GetCursorScreenPos().y));
                 ImGui::BeginDisabled(!Dirty());
                 const bool mine = Looks::RefSource(g.preset) == Looks::Source::Mine;
@@ -3912,12 +3864,14 @@ public:
     }
 
     // Shaders > Installed shaders: the installed packs (ending with the built-in shaders' line), the player's own .fx
-    // files, each row with its trash button (the row turns into its confirmation), then Get more packs
+    // files, each row with its trash button (the row turns into its confirmation), then Get more packs. The three are lists
+    // of objects: an icon before each and a line between them
     void LibraryCard()
     {
         std::string& confirm = g_libraryConfirm;
         using namespace Looks::Packs;
-        const float u = ApexUi::Unit(), gap = ApexUi::kSpace2 * u;
+        const float gap = ApexUi::Px(ApexUi::kSpace2), spinW = ApexUi::kSpinnerSize * ApexUi::Unit();
+        const ApexUi::ListLinesScope lines;
         const Batch batch = Status();
         auto busy = [&](const std::string& folder) -> const Row* {
             for (const Row& r : batch.rows)
@@ -3931,25 +3885,10 @@ public:
             return names.empty() ? std::string() : names.size() == 1 ? I18n::Trf("{} leaves the look", names[0]) : I18n::Trf("{} shaders leave the look", names.size());
         };
         // a row's confirmation in its place: "Remove <name>?", what goes, Cancel and the red Remove; true on Remove
-        auto confirmRow = [&](const std::string& name, const std::string& what, bool warn) {
-            const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-            const float fh = ImGui::GetFrameHeight(), avail = ImGui::GetContentRegionAvail().x;
-            const float cw = ApexUi::ButtonWidth(I18n::Tr("Cancel"), false), rw = ApexUi::ButtonWidth(I18n::Tr("Remove"), true);
-            const int lines = WrapLines({ cw, rw }, avail, gap);
-            const float width = lines > 1 ? avail : cw + gap + rw;
-            const std::string label = I18n::Trf("Remove {}?", name);
-            bool removed = false;
-            ApexUi::SetNextRowUntranslated(); // translated here, with the name in it
-            if (warn) ApexUi::SetNextRowWarning();
-            if (ApexUi::BeginControlRow(label.c_str(), what.c_str(), width, IconId::None, lines > 1 ? lines * fh + (lines - 1) * ImGui::GetStyle().ItemSpacing.y : 0.0f))
-            {
-                const float right = ImGui::GetCursorScreenPos().x + width;
-                if (ApexUi::TextButton("Cancel")) confirm.clear();
-                ApexUi::SameLineIfFits(rw, gap, right);
-                if (ApexUi::IconTextButton("Remove", IconId::Trash2, nullptr, ApexUi::ButtonKind::Danger)) { confirm.clear(); removed = true; }
-                ApexUi::EndControlRow();
-            }
-            return removed;
+        auto confirmRow = [&](const std::string& name, const std::string& what, IconId icon, bool warn) {
+            const int answer = ApexUi::ConfirmRow(I18n::Trf("Remove {}?", name).c_str(), what.c_str(), "Remove", icon, warn);
+            if (answer) confirm.clear();
+            return answer == 2;
         };
         const char* const standardPack = "ReShade standard effects";
         Looks::Fx::BrowsePacks(); // the downloaded packs' shaders are checked (no network): "<x> of <y> run here"
@@ -4012,7 +3951,7 @@ public:
                     });
                     std::string what = standard ? std::string(I18n::Tr("Other packs need it")) : std::string();
                     if (!loss.empty()) what += (what.empty() ? "" : "  \xC2\xB7  ") + loss;
-                    if (confirmRow(p->name, what, !what.empty()))
+                    if (confirmRow(p->name, what, IconId::Package, !what.empty()))
                     {
                         Remove(p->folder);
                         g_fxMessage = I18n::Trf("{} removed", p->name); // no Undo brings it back: a quiet line, not the toast
@@ -4029,12 +3968,12 @@ public:
                     const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
                     const float fh = ImGui::GetFrameHeight();
                     ApexUi::SetNextRowUntranslated(); // a pack's name
-                    if (ApexUi::BeginControlRow(p->name.c_str(), line.c_str(), fh + gap + fh))
+                    if (ApexUi::BeginControlRow(p->name.c_str(), line.c_str(), fh + gap + fh, IconId::Package))
                     {
                         PackMenu(*p, true);
                         ImGui::SameLine(0.0f, gap);
                         ImGui::BeginDisabled(busy(p->folder) != nullptr); // not while it downloads again (Update)
-                        if (ApexUi::IconButton("##Remove", IconId::Trash2, "Remove", false, fh / u)) confirm = key;
+                        if (ApexUi::IconButton("##Remove", IconId::Trash2, "Remove", false, VioletTheme::kControlCompact)) confirm = key;
                         ImGui::EndDisabled();
                         ApexUi::EndControlRow();
                     }
@@ -4050,13 +3989,11 @@ public:
             const std::vector<std::wstring> files = Looks::Fx::OwnFiles();
             const std::string sub = files.empty() ? std::string(I18n::Tr("Import your own .fx files"))
                                   : files.size() == 1 ? std::string(I18n::Tr("1 file in the Shaders folder")) : I18n::Trf("{} files in the Shaders folder", files.size());
-            bool folder = false;
-            ApexUi::HeaderExtra extra;
-            extra.iconOff = extra.iconOn = IconId::FolderOpen;
-            extra.value = &folder;
-            extra.tooltip = "Open the Shaders folder";
-            ApexUi::CardHeader(IconId::FileCode, "Your shaders", sub.c_str(), nullptr, nullptr, true, &extra);
-            if (extra.clicked) ShowShadersFolder();
+            if (ApexUi::FilterActive()) ApexUi::CardHeader(IconId::FileCode, "Your shaders", sub.c_str(), nullptr, nullptr); // (names the results' card)
+            // (off while the file picker is open)
+            else if (ApexUi::CardStatusHeader(IconId::FileCode, "Your shaders", sub.c_str(), VioletTheme::kTextMuted, false, nullptr, "Import .fx\xE2\x80\xA6", IconId::Plus,
+                                              ApexUi::ButtonKind::Secondary, !g_addBusy.load()) == 1)
+                PickFxFiles();
             if (!ApexUi::FilterActive())
             {
                 ApexUi::CardDivider();
@@ -4075,7 +4012,7 @@ public:
                     const std::string loss = loses([&](const auto& e) { return IEqual(e.alt.empty() ? e.file : e.alt, name); });
                     std::string what = I18n::Tr("It goes to the Recycle Bin");
                     if (!loss.empty()) what = loss + "  \xC2\xB7  " + what;
-                    if (confirmRow(name, what, !loss.empty())) RecycleFx(path); // its result: the card's line (FxMessages)
+                    if (confirmRow(name, what, IconId::FileCode, !loss.empty())) RecycleFx(path); // its result: the card's line (FxMessages)
                     ImGui::PopID();
                     continue;
                 }
@@ -4120,10 +4057,10 @@ public:
                 const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
                 const char* download = I18n::Tr("Download");
                 const float fh = ImGui::GetFrameHeight();
-                const float lead = act == Act::Download ? ApexUi::ButtonWidth(download, true) + gap : act == Act::Spin ? 12.0f * u + gap : 0.0f;
+                const float lead = act == Act::Download ? ApexUi::ButtonWidth(download, true) + gap : act == Act::Spin ? spinW + gap : 0.0f;
                 ApexUi::SetNextRowUntranslated(); // a file name
                 if (warn) ApexUi::SetNextRowWarning();
-                if (ApexUi::BeginControlRow(name.c_str(), desc.c_str(), lead + fh))
+                if (ApexUi::BeginControlRow(name.c_str(), desc.c_str(), lead + fh, IconId::FileCode))
                 {
                     if (act == Act::Download)
                     {
@@ -4131,20 +4068,12 @@ public:
                         ImGui::SameLine(0.0f, gap);
                     }
                     else if (act == Act::Spin) ApexUi::BusySpinner(true); // goes on the same line by itself
-                    if (ApexUi::IconButton("##Remove", IconId::Trash2, "Move to the Recycle Bin", false, fh / u)) confirm = key;
+                    if (ApexUi::IconButton("##Remove", IconId::Trash2, "Move to the Recycle Bin", false, VioletTheme::kControlCompact)) confirm = key;
                     ApexUi::EndControlRow();
                 }
                 ImGui::PopID();
             }
-            if (!ApexUi::FilterActive())
-            {
-                ApexUi::Gap(ApexUi::kSpace2);
-                const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-                ImGui::BeginDisabled(g_addBusy.load()); // the file picker is open
-                if (ApexUi::IconTextButton("Import .fx\xE2\x80\xA6", IconId::Plus, "Copy .fx, .fxh and texture files into the Shaders folder", ApexUi::ButtonKind::Primary))
-                    PickFxFiles();
-                ImGui::EndDisabled();
-            }
+            if (ApexUi::LinkRow(IconId::FolderOpen, "Open the Shaders folder")) ShowShadersFolder();
         }
         ApexUi::EndCard();
 
@@ -4163,7 +4092,7 @@ public:
             {
                 ApexUi::CardDivider();
                 ApexUi::SearchField("##PackSearch", "Search packs", query, sizeof(query));
-                ApexUi::Gap(ApexUi::kSpace2);
+                ApexUi::Gap(ApexUi::kSpace3);
             }
             const std::string q = ApexUi::FilterActive() ? std::string() : Lower(query);
             const float fh = ImGui::GetFrameHeight();
@@ -4183,14 +4112,14 @@ public:
                     if (p->techniques) desc += (desc.empty() ? "" : "  \xC2\xB7  ") + (p->techniques == 1 ? std::string(I18n::Tr("1 shader")) : I18n::Trf("{} shaders", p->techniques));
                     if (p->downloadKB) desc += (desc.empty() ? "" : "  \xC2\xB7  ") + SizeText(p->downloadKB);
                 }
-                const float lead = r ? 12.0f * u + gap : fh + gap;
+                const float lead = r ? spinW + gap : fh + gap;
                 ApexUi::SetNextRowUntranslated(); // a pack's name
-                if (ApexUi::BeginControlRow(p->name.c_str(), desc.c_str(), lead + fh))
+                if (ApexUi::BeginControlRow(p->name.c_str(), desc.c_str(), lead + fh, IconId::Package))
                 {
                     if (r) ApexUi::BusySpinner(true); // goes on the same line by itself
                     else
                     {
-                        if (ApexUi::IconButton("##Download", IconId::Download, tip.c_str(), false, fh / u)) DownloadPacks({ p->folder });
+                        if (ApexUi::IconButton("##Download", IconId::Download, tip.c_str(), false, VioletTheme::kControlCompact)) DownloadPacks({ p->folder });
                         ImGui::SameLine(0.0f, gap);
                     }
                     PackMenu(*p, false);
@@ -4268,6 +4197,7 @@ void OfferCard()
         const std::string body = g_offer->preset ? I18n::Trf("This preset uses shaders from {}, which you don't have yet", PackNames(g_offer->packs))
                                                  : I18n::Trf("This look uses {} shaders from {}, which you don't have yet", g_offer->shaders, PackNames(g_offer->packs));
         ApexUi::CardHeader(IconId::Download, title.c_str(), body.c_str(), nullptr, nullptr);
+        ApexUi::CardDivider();
         const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
         const std::string dl = DownloadLabel(g_offer->packs);
         if (ApexUi::IconTextButton(dl.c_str(), IconId::Download, nullptr, ApexUi::ButtonKind::Primary))
@@ -4277,7 +4207,7 @@ void OfferCard()
         }
         else
         {
-            ApexUi::SameLineIfFits(ApexUi::ButtonWidth(I18n::Tr("Not now"), false), ApexUi::kSpace2 * ApexUi::Unit(), ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x);
+            ApexUi::SameLineIfFits(ApexUi::ButtonWidth(I18n::Tr("Not now"), false), ApexUi::Px(ApexUi::kSpace2), ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x);
             if (ApexUi::TextButton("Not now")) g_offer.reset();
         }
     }

@@ -1044,8 +1044,7 @@ void DrawFpsCounter() {
     char text[16];
     std::snprintf(text, sizeof text, "%.0f", fps);
     ImDrawList* dl = ImGui::GetForegroundDrawList();
-    const float u = ApexUi::Unit();
-    const ImVec2 p(ImGui::GetMainViewport()->Pos.x + 10.0f * u, ImGui::GetMainViewport()->Pos.y + 8.0f * u);
+    const ImVec2 p(ImGui::GetMainViewport()->Pos.x + ApexUi::Px(ApexUi::kSpace2), ImGui::GetMainViewport()->Pos.y + ApexUi::Px(ApexUi::kSpace1));
     for (const ImVec2 o : {ImVec2(-1, 0), ImVec2(1, 0), ImVec2(0, -1), ImVec2(0, 1)}) dl->AddText(ImVec2(p.x + o.x, p.y + o.y), IM_COL32(0, 0, 0, 200), text);
     dl->AddText(p, IM_COL32(255, 255, 255, 230), text);
 }

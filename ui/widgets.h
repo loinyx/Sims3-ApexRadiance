@@ -81,7 +81,7 @@ void SetNewRows(std::vector<std::string> labels);
 void FocusRow(const char* label, bool brief = false, const char* card = nullptr);
 // A row drawn without the row widgets (a list row): the FocusRow with this label scrolls to and pulses it as it does a
 // control row. Call right after drawing it, with its window-local top-left and bottom (GetCursorPos space)
-void FocusCustomRow(const char* label, ImVec2 localTopLeft, float localBottom);
+void FocusCustomRow(const char* label, ImVec2 localTopLeft, float localBottom, float width = 0.0f); // width: its own (a tile), else the whole row's
 // A FocusRow waits or pulses (a list can skip building its rows' labels otherwise)
 bool FocusPending();
 
@@ -234,6 +234,7 @@ void BulletLine(const char* text, bool translate = true);
 // starts with its own "1. " is shown without it (the bubble says the number).
 void NumberedSteps(const char* const* steps, int count);
 // A small turning arc on the text line, for work that is still running; the next item goes on the same line
+constexpr float kSpinnerSize = 12.0f; // the small spinner beside a line of text
 void BusySpinner(bool frameLine = false); // frameLine: centred on a line of buttons, else on a line of text
 // Group label inside a card: regular menu font, muted, without letter spacing
 // A label that opens a group of rows inside a card ("What stays sharp"): small bold text (wrapped), kGroupGap under a row

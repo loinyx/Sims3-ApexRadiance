@@ -1,7 +1,8 @@
 #!/usr/bin/perl
 # Apex Radiance menu audit (read-only). Usage: perl tools/menu_audit.pl [repo]
 # Reports: menu texts without a translation entry, copy-guideline breaks (docs/ui.md "Copy guidelines"), settings keys
-# missing from docs/, and settings not put back by a ResetDefaults() in the same file.
+# missing from docs/, settings not put back by a ResetDefaults() in the same file, and icons that do not tell the rows of a
+# card apart. Exits with 1 when a card repeats an icon.
 use strict; use warnings;
 use Cwd qw(abs_path);
 use File::Basename qw(dirname);
@@ -94,9 +95,53 @@ for my $f (@src) {
     }
 }
 
+# 4. a card's icons: no row has its header's icon, no two rows share one (a row's icon: its own, else ui/row_icons.h; not a
+#    state's mark, and not red, green and blue rows of one kind, which the icon's color tells apart)
+my %row_icon;
+my $row_table = slurp('ui/row_icons.h');
+$row_icon{$1} = $2 while $row_table =~ /\{"((?:[^"\\]|\\.)*)",\s*IconId::(\w+)\}/g;
+my @icons;
+my $not_rows = qr/^(?:CardGroup|CardGroupToggle|GroupLabel|IconNote|NoteAction|LinkRow|MutedText|Tooltip|TextButton|IconTextButton|IconButton|ButtonWidth|ReportChange|Tr|Trf|TrLabel|SetNext\w+|PushID|OpenPopup|OpenActionMenu|ActionMenuItem|BeginAdvanced|BeginCard|GalleryHeading|NavRow|Checkbox|if|for|while|switch|return|sizeof)$/;
+for my $f (@src) {
+    next if $f =~ m{ui/widgets\.cpp$};
+    my $d = slurp($f);
+    $d =~ s{(?<![:"])//[^\n]*}{}g;
+    my ($card, $head, %by) = ('', '');
+    my $next = sub { ($card, $head) = @_; %by = () };
+    # a card ends at EndCard, at the next header, at another tab's case and at the function's end
+    while ($d =~ /\b(EndCard)\(|^(\}|    \})|\b(case\s+\w+|default)\s*:|\b(\w+)\(/mg) {
+        if (!defined $4) { $next->('', ''); next }
+        my ($fn, $from) = ($4, pos $d);
+        next if $fn =~ $not_rows;
+        my ($depth, $quoted, $to) = (1, 0, $from);
+        for (; $depth && $to < length $d && $to < $from + 700; $to++) { # the call's own arguments, up to a lambda's body
+            my $ch = substr($d, $to, 1);
+            if ($quoted) { if ($ch eq '\\') { $to++ } elsif ($ch eq '"') { $quoted = 0 } next }
+            if ($ch eq '"') { $quoted = 1 } elsif ($ch eq '(') { $depth++ } elsif ($ch eq ')') { $depth-- } elsif ($ch eq '{') { last }
+        }
+        my $call = substr($d, $from, $to - $from);
+        if ($fn =~ /^(?:Card(?:Status)?Header|card)$/) {
+            next unless $call =~ /^[^,]*(?:,\s*)?(?:ApexUi::)?IconId::(\w+),\s*(?:\w+\s*\?\s*)?$lit/;
+            $next->($2, $1);
+            next;
+        }
+        next unless $call =~ /^\s*(?:[\w:]+\s*,\s*)?$lit/; # (the label is first, or second after the feature's name)
+        my $label = $1; $label =~ s/##.*//;
+        next unless $row_icon{$label};
+        my $icon = $call =~ /IconId::(\w+)/ ? $1 : $row_icon{$label};
+        next if $icon =~ /^(?:None|CircleCheck)$/;
+        push @icons, "$f: \"$label\" has its card's icon, $icon (\"$card\")" if $icon eq $head;
+        (my $kind = $label) =~ s/^(?:Red|Green|Blue) (?=dye|curve)//;
+        push @icons, "$f: \"$label\" and \"$by{$icon}\" share $icon" . ($card ? " (\"$card\")" : '') if defined $by{$icon} && $by{$icon} !~ /^(?:(?:Red|Green|Blue) )?\Q$kind\E$/;
+        $by{$icon} //= $label;
+    }
+}
+
 sub section { my ($t, @l) = @_; printf "== %s: %d\n", $t, scalar @l; print "   $_\n" for sort @l; }
 section('Menu texts without a translation entry (i18n/tr_*.cpp)', @missing);
 section('Copy guideline breaks (docs/ui.md "Copy guidelines")', @copy);
 section('Settings keys not in docs/ (add them to the feature doc settings table)', @undoc);
 section('Settings not put back by ResetDefaults() in their file', @noreset);
+section('Icons a card repeats (ui/row_icons.h)', @icons);
 print "(Texts built at run time, Trf formats and raw ImGui text are not seen here: check Developer > Language in game.)\n";
+exit(@icons ? 1 : 0);

@@ -1714,14 +1714,35 @@ std::string CopyNameOf(const std::string& name) {
     });
 }
 
-// A free name for a new style in the folder: base, then "base 2", "base 3"... (numbered: "base 1" first)
+// A free name for a new style in the folder: base, then "base 2", "base 3"... (numbered: "base 1" first); never a built-in's,
+// which would show twice in the list
 std::string FreeStyleName(const std::string& base, bool numbered = false) {
+    const auto builtin = [](const std::string& name) {
+        return std::any_of(std::begin(kLooks), std::end(kLooks), [&](const Look& l) {
+            const std::string id = std::string("builtin:") + l.id;
+            return _stricmp(name.c_str(), StyleName(id).c_str()) == 0 || _stricmp(name.c_str(), ShownStyle(id).c_str()) == 0;
+        });
+    };
     for (int n = 1; n < 1000; ++n) {
         const std::string name = n == 1 && !numbered ? base : base + " " + std::to_string(n);
         const std::string file = Files::FileNameFor(name);
-        if (!file.empty() && !Files::Exists(file)) return name;
+        if (!file.empty() && !Files::Exists(file) && !builtin(name)) return name;
     }
     return base;
+}
+
+// What the last Save did, said by the bar at the pages' end (ChangesBar), where most saves start: the style it went to, for a
+// few seconds, or why it failed, until the style changes again
+struct SaveResult {
+    std::string text; // translated
+    bool failed = false;
+    double at = 0.0;  // when
+    unsigned rev = 0; // failed: the state that is still not saved
+} g_save;
+constexpr double kSavedSeconds = 4.0;
+bool SaveSaid(std::string text, bool failed) {
+    g_save = {std::move(text), failed, ImGui::GetTime(), g_self->Style()->Rev()};
+    return !failed;
 }
 
 void PickStyle(const StyleSetting::State& cur, const std::string& id) {
@@ -1740,25 +1761,20 @@ bool SavesInPlace(const std::string& style) {
     return f && f->origin != "package" && !f->partial;
 }
 
-// [Save] / [Save as my style] (SavesInPlace) and chooses the copy. The result is the card's line (Undo would not undo a file).
+// [Save] / [Save as my style] (SavesInPlace) and chooses the copy; the bar says the result (Undo would not undo a file)
 bool SaveStyle(const StyleSetting::State& cur) {
     StyleFile data;
-    if (!Files::Snapshot(cur.style, data)) {
-        SetLine(I18n::Tr("This style's file is missing"), LineKind::Failure);
-        return false;
-    }
+    if (!Files::Snapshot(cur.style, data)) return SaveSaid(I18n::Tr("This style's file is missing"), true);
     data.edits = cur.edits;
     std::string why;
     const bool partial = IsFileStyle(cur.style) && data.partial; // (written over, the file would lose what this build left out)
     if (IsFileStyle(cur.style) && !partial && data.origin != "package") {
         if (!Files::Write(FileOfStyle(cur.style), data, &why)) {
             LOG_ERROR("[SkyLight] saving " + cur.style + " failed: " + why);
-            SetLine(I18n::Trf("Could not save {}", ShownStyle(cur.style)), LineKind::Failure, LineFix::OpenFolder);
-            return false;
+            return SaveSaid(I18n::Trf("Could not save {}", ShownStyle(cur.style)), true);
         }
         LOG_INFO("[SkyLight] saved the changes into " + cur.style);
-        SetLine(I18n::Trf("Saved to {}", ShownStyle(cur.style)));
-        return true;
+        return SaveSaid(I18n::Trf("Saved to {}", ShownStyle(cur.style)), false);
     }
     data.name = FreeStyleName(cur.style == kGameStyle ? I18n::Tr("My style") : ShownStyle(cur.style));
     if (!partial) data.origin = "mine";
@@ -1766,17 +1782,15 @@ bool SaveStyle(const StyleSetting::State& cur) {
     const std::string file = Files::FileNameFor(data.name);
     if (file.empty() || !Files::Store(file, data, stored, &why)) {
         LOG_ERROR("[SkyLight] saving a copy of " + cur.style + " failed: " + why);
-        SetLine(I18n::Trf("Could not save {}", data.name), LineKind::Failure, LineFix::OpenFolder);
-        return false;
+        return SaveSaid(I18n::Trf("Could not save {}", data.name), true);
     }
     LOG_INFO("[SkyLight] saved " + cur.style + " with its changes as Sky styles\\" + stored);
     StyleSetting::State s = cur;
     s.style = "file:" + stored;
     SetState(std::move(s));
     g_filesDirty = true;
-    SetLine(partial ? I18n::Trf("Saved as {}: the original keeps parts this version can't read", StyleName("file:" + stored))
-                    : I18n::Trf("Saved to {}", StyleName("file:" + stored)));
-    return true;
+    if (partial) SetLine(I18n::Trf("Saved as {}: the original keeps parts this version can't read", StyleName("file:" + stored)));
+    return SaveSaid(I18n::Trf("Saved as {} in My styles", StyleName("file:" + stored)), false);
 }
 
 // Duplicate: a file style's file copied as it is (what this build cannot read in it stays), a built-in's data written as a
@@ -2157,16 +2171,9 @@ void NewStyleModal(const StyleSetting::State& cur) {
     if (!ApexUi::BeginModal("##NewStyle", ApexUi::kModalNarrow)) return;
     {
         ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-        bool close = false;
-        ApexUi::HeaderExtra extra;
-        extra.iconOff = extra.iconOn = IconId::X;
-        extra.value = &close;
-        extra.tooltip = "Cancel";
-        ApexUi::CardHeader(IconId::Plus, "New style", "Saved in the Sky styles folder, then chosen", nullptr, nullptr, true, &extra);
-        ApexUi::CardDivider();
+        const bool close = ApexUi::ModalHeader(IconId::Plus, "New style", "Saved in the Sky styles folder, then chosen");
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-        ImGui::SetNextItemWidth(-1.0f);
-        const bool enter = ImGui::InputTextWithHint("##StyleName", I18n::Tr("Name of the style"), name, sizeof(name), ImGuiInputTextFlags_EnterReturnsTrue);
+        const bool enter = ApexUi::NameField("##StyleName", "Name of the style", name, sizeof(name), ImGui::GetContentRegionAvail().x, ImGuiInputTextFlags_EnterReturnsTrue);
         const std::string file = Files::FileNameFor(name);
         const bool taken = !file.empty() && Files::Exists(file);
         if (taken) ApexUi::IconNote(IconId::TriangleAlert, "A style with this name exists already", VioletTheme::kWarning);
@@ -2353,37 +2360,31 @@ void AskSaveModal(const StyleSetting::State& cur) {
         after = std::move(g_askLine);
         g_askLine.clear();
         lines = ChangeLines(cur.edits, SavedEdits(cur.style), 8);
-        SetLine({}); // (the dialog's line is its own Save's error only)
+        g_save = {}; // (the dialog shows its own Save's error only)
         ImGui::OpenPopup("##AskSaveStyle");
     }
-    if (!ApexUi::BeginModal("##AskSaveStyle", ApexUi::kModalNarrow)) return;
+    const auto cancelled = [] { // (the style asked for was imported all the same: say so)
+        if (!after.empty()) SetLine(std::exchange(after, {}), LineKind::Info, LineFix::None, true);
+    };
+    if (!ApexUi::BeginModal("##AskSaveStyle", ApexUi::kModalNarrow)) return cancelled(); // (Esc closes it too)
     bool go = false, closed = false;
     {
-        const float u = ApexUi::Unit();
         ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-        bool close = false;
-        ApexUi::HeaderExtra extra;
-        extra.iconOff = extra.iconOn = IconId::X;
-        extra.value = &close;
-        extra.tooltip = "Cancel";
-        const std::string title = I18n::Trf("Save your changes to {}?", ShownStyle(cur.style));
-        ApexUi::CardHeader(IconId::Save, title.c_str(), "These changes are only in Apex until you save them to the style", nullptr, nullptr, true, &extra);
-        ApexUi::CardDivider();
+        const bool inPlace = SavesInPlace(cur.style); // (else a copy of the player's own keeps them)
+        const std::string title = inPlace ? I18n::Trf("Save your changes to {}?", ShownStyle(cur.style)) : std::string(I18n::Tr("Keep your changes as a style?"));
+        const std::string sub = inPlace ? std::string(I18n::Tr("These changes are only in Apex until you save them to the style"))
+                                        : I18n::Trf("{} stays as it is; a copy goes to My styles", ShownStyle(cur.style));
+        const bool close = ApexUi::ModalHeader(IconId::Save, title.c_str(), sub.c_str());
         for (const std::string& l : lines) ApexUi::BulletLine(l.c_str(), false);
-        if (g_lineKind != LineKind::Info && !g_line.empty()) ApexUi::IconNote(IconId::TriangleAlert, g_line.c_str(), VioletTheme::kError);
+        if (g_save.failed) {
+            ApexUi::Gap(ApexUi::kSpace3);
+            ApexUi::IconNote(IconId::TriangleAlert, g_save.text.c_str(), VioletTheme::kError);
+        }
         ApexUi::CardDivider();
-        const ApexUi::ControlSizeScope footer(ApexUi::ControlSize::Compact);
-        const char* discard = "Discard them";
-        const char* save = SavesInPlace(cur.style) ? "Save" : "Save as my style";
-        const float discardW = ApexUi::ButtonWidth(discard, false), cancelW = ApexUi::ButtonWidth("Cancel", false), saveW = ApexUi::ButtonWidth(save, true);
-        const float sp = ImGui::GetStyle().ItemSpacing.x, available = ImGui::GetContentRegionAvail().x;
-        const bool oneRow = discardW + cancelW + saveW + 2.0f * sp + ApexUi::kSpace3 * u <= available;
-        const float x0 = ImGui::GetCursorPosX();
-        if (ApexUi::TextButton(discard)) go = closed = true, ImGui::CloseCurrentPopup();
-        if (oneRow) ImGui::SameLine(x0 + available - cancelW - sp - saveW); // Cancel then Save on the right
-        if (ApexUi::TextButton("Cancel") || close) closed = true, ImGui::CloseCurrentPopup();
-        ImGui::SameLine();
-        if (ApexUi::IconTextButton(save, IconId::Save, nullptr, ApexUi::ButtonKind::Primary) && SaveStyle(cur)) go = closed = true, ImGui::CloseCurrentPopup();
+        const int answer = ApexUi::SaveChangesFooter(inPlace ? "Save" : "Save as my style");
+        go = answer == 1 || (answer == 3 && SaveStyle(cur));
+        closed = go || answer == 2 || close;
+        if (closed) ImGui::CloseCurrentPopup();
     }
     ImGui::EndPopup();
     if (go) {
@@ -2391,7 +2392,7 @@ void AskSaveModal(const StyleSetting::State& cur) {
         ApexUi::ReportChange(after.empty() ? "Style changed" : after.c_str()); // ("<name> imported")
         after.clear();
     }
-    if (closed && !after.empty()) SetLine(std::move(after), LineKind::Info, LineFix::None, true), after.clear();
+    if (closed) cancelled();
 }
 
 // The built-in styles' lines in the list (kLooks order)
@@ -2512,8 +2513,8 @@ void StyleRow(const StyleSetting::State& cur, const StyleFacts& x, bool off) {
             if (selected && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
             if (ApexUi::PickerRow(kLooks[i].id, name, I18n::Tr(kBuiltinLine[i]), selected) == 0) pick(id);
         }
-        static const char* const kMenu[] = {"Rename", "Duplicate", "Export\xE2\x80\xA6", "Delete"};
-        static const IconId kMenuIcons[] = {IconId::Pencil, IconId::Copy, IconId::ExternalLink, IconId::Trash2};
+        static const char* const kMenu[] = {"Duplicate", "Rename", "Export\xE2\x80\xA6", "Delete"};
+        static const IconId kMenuIcons[] = {IconId::Copy, IconId::Pencil, IconId::Share2, IconId::Trash2};
         const bool menuOn[] = {true, true, !Files::ExportBusy(), true};
         for (const bool mods : {false, true}) { // My styles, then From mods
             bool header = false;
@@ -2530,13 +2531,13 @@ void StyleRow(const StyleSetting::State& cur, const StyleFacts& x, bool off) {
                 if (selected && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
                 switch (ApexUi::PickerRow(item.id.c_str(), item.name, mods ? item.sourceFile : std::string(), selected, kMenu, kMenuIcons, 4, menuOn)) {
                 case 0: pick(item.id); break;
-                case 1:
+                case 1: DuplicateStyle(item.id); break;
+                case 2:
                     std::snprintf(g_renameBuf, sizeof(g_renameBuf), "%s", item.name.c_str());
                     g_renaming = item.id;
                     g_renameFocus = true;
                     g_renameError = nullptr;
                     break;
-                case 2: DuplicateStyle(item.id); break;
                 case 3: ExportStyle(item.id, nullptr); break;
                 case 4: DeleteStyle(cur, item.id, item.name); break;
                 default: break;
@@ -2649,13 +2650,14 @@ void StyleTileMenu(const StyleSetting::State& cur) {
         const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
         const bool file = IsFileStyle(g_tileStyle);
         const auto done = [] { ImGui::CloseCurrentPopup(); };
+        if (ApexUi::ActionMenuItem("Duplicate", IconId::Copy)) DuplicateStyle(g_tileStyle), done();
         if (ApexUi::ActionMenuItem("Rename", IconId::Pencil, file)) {
             std::snprintf(g_renameBuf, sizeof(g_renameBuf), "%s", g_tileName.c_str());
             g_renaming = g_tileStyle, g_renameFocus = true, g_renameError = nullptr;
             done();
         }
-        if (ApexUi::ActionMenuItem("Duplicate", IconId::Copy)) DuplicateStyle(g_tileStyle), done();
-        if (ApexUi::ActionMenuItem("Export\xE2\x80\xA6", IconId::ExternalLink, !Files::ExportBusy())) ExportStyle(g_tileStyle, nullptr), done();
+        if (ApexUi::ActionMenuItem("Export\xE2\x80\xA6", IconId::Share2, !Files::ExportBusy())) ExportStyle(g_tileStyle, nullptr), done();
+        ApexUi::MenuSeparator();
         if (ApexUi::ActionMenuItem("Delete", IconId::Trash2, file)) DeleteStyle(cur, g_tileStyle, g_tileName), done();
     }
     ApexUi::EndActionMenu();
@@ -2663,13 +2665,38 @@ void StyleTileMenu(const StyleSetting::State& cur) {
 
 // The style in use: its dial with the hour it is in the game, its name, where it comes from, and its menu
 void StyleHero(const StyleSetting::State& cur, const StyleFacts& x, bool live) {
-    const float u = ApexUi::Unit(), h = 132.0f * u, pad = 16.0f * u, r = 50.0f * u, w = ImGui::GetContentRegionAvail().x;
-    const ImVec2 p = ImGui::GetCursorScreenPos(), q(p.x + w, p.y + h);
+    const float u = ApexUi::Unit(), w = ImGui::GetContentRegionAvail().x, pad = ApexUi::Px(ApexUi::kSpace4), more = ApexUi::Px(VioletTheme::kControlCompact);
+    const bool narrow = w < 360.0f * u; // (a smaller dial and name, so both stay whole)
+    const float r = ApexUi::Px(narrow ? 40.0f : 50.0f), nameSize = VioletTheme::BaseFontSize() * (narrow ? ApexUi::kPageTitleScale : ApexUi::kDisplayScale);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float left = p.x + pad + 2.0f * r + ApexUi::Px(narrow ? ApexUi::kSpace4 : ApexUi::kSpace5), right = p.x + w - pad;
+    const float room = std::max(1.0f, right - more - ApexUi::Px(ApexUi::kSpace2) - left);
+    // the words: the name, where the style comes from, what to know about it
+    const bool gone = x.missing || !x.known;
+    const std::string leftOut = x.leftOut.empty() ? std::string() : I18n::Trf("Left out of this mod: {}", x.leftOut);
+    const char* help = x.missing          ? I18n::Tr("Its file is no longer in the Sky styles folder, so the game's sky is shown")
+                       : !x.known         ? I18n::Tr("This style is not available, so the game's sky is shown")
+                       : x.edited && !live ? I18n::Tr("Turn Atmosphere on to save or put back your changes")
+                       : !leftOut.empty() ? leftOut.c_str()
+                                          : nullptr;
+    const std::string name = ShownStyle(cur.style), status = StyleStatus(cur, x);
+    std::string fitted;
+    ImGui::PushFont(VioletTheme::BoldFont(), nameSize);
+    const float nameH = ImGui::GetTextLineHeight();
+    const bool cut = ApexUi::FitClosedText(name, room, fitted);
+    ImGui::PopFont();
+    ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
+    const float statusH = ImGui::CalcTextSize(status.c_str(), nullptr, false, room).y;
+    const float helpH = help ? ApexUi::Px(ApexUi::kSpace1) + ImGui::CalcTextSize(help, nullptr, false, room).y : 0.0f;
+    ImGui::PopFont();
+    const float line = ApexUi::Px(ApexUi::kSpace1), buttonGap = ApexUi::Px(ApexUi::kSpace3);
+    const float textH = nameH + line + statusH + helpH + (gone ? buttonGap + ApexUi::Px(VioletTheme::kControlCompact) : 0.0f);
+    const float h = std::max(2.0f * r, std::ceil(textH)) + 2.0f * pad; // (long words on a narrow window make it taller)
+    const ImVec2 q(p.x + w, p.y + h), c(p.x + pad + r, p.y + h * 0.5f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p, q, ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kCardBg)), VioletTheme::kRadiusCard * u);
     dl->AddRect(p, q, ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kCardBorder)), VioletTheme::kRadiusCard * u);
     // the dial opens the studio
-    const ImVec2 c(p.x + pad + r, p.y + h * 0.5f);
     ImGui::SetCursorScreenPos(ImVec2(c.x - r, c.y - r));
     if (ImGui::InvisibleButton("##Dial", ImVec2(2.0f * r, 2.0f * r), ImGuiButtonFlags_EnableNav)) SkyLight::OpenStudio(Page::Hub, 7);
     const bool over = ImGui::IsItemHovered();
@@ -2686,50 +2713,39 @@ void StyleHero(const StyleSetting::State& cur, const StyleFacts& x, bool live) {
         dl->AddLine(from, to, ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kCardBg)), 6.0f * u);
         dl->AddLine(from, to, ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kText)), 2.0f * u);
         const std::string clock = ClockText(now);
-        const ImVec2 ts = ImGui::CalcTextSize(clock.c_str());
-        dl->AddText(ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kText)), clock.c_str());
+        ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * (narrow ? ApexUi::kSmallScale : 1.0f));
+        dl->AddText(ImVec2(std::round(c.x - ImGui::CalcTextSize(clock.c_str()).x * 0.5f), ApexUi::LabelTextY(clock, c.y)), ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kText)), clock.c_str());
+        ImGui::PopFont();
     } else {
-        const float is = 18.0f * u;
+        const float is = ApexUi::kIconMedium * u;
         ApexUi::DrawIcon(dl, IconId::CloudSun, ImVec2(c.x - is * 0.5f, c.y - is * 0.5f), is, ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kTextMuted)));
     }
-    const bool gone = x.missing || !x.known;
-    const float moreS = 32.0f, left = c.x + r + 20.0f * u, right = q.x - pad, room = right - left - (moreS + 8.0f) * u;
-    const std::string leftOut = x.leftOut.empty() ? std::string() : I18n::Trf("Left out of this mod: {}", x.leftOut);
-    const char* help = x.missing          ? I18n::Tr("Its file is no longer in the Sky styles folder, so the game's sky is shown")
-                       : !x.known         ? I18n::Tr("This style is not available, so the game's sky is shown")
-                       : x.edited && !live ? I18n::Tr("Turn Atmosphere on to save or put back your changes")
-                       : !leftOut.empty() ? leftOut.c_str()
-                                          : nullptr;
-    const std::string name = ShownStyle(cur.style), status = StyleStatus(cur, x);
-    ImGui::PushFont(VioletTheme::BoldFont(), VioletTheme::BaseFontSize() * ApexUi::kDisplayScale);
-    const float nameH = ImGui::GetTextLineHeight();
-    ImGui::PopFont();
-    const float bodyH = ImGui::CalcTextSize(status.c_str(), nullptr, false, room).y, helpH = help ? ImGui::CalcTextSize(help, nullptr, false, room).y + 4.0f * u : 0.0f;
-    const float buttonH = gone ? 12.0f * u + ImGui::GetFrameHeight() : 0.0f;
-    float y = p.y + (h - nameH - 4.0f * u - bodyH - helpH - buttonH) * 0.5f;
-    ImGui::PushFont(VioletTheme::BoldFont(), VioletTheme::BaseFontSize() * ApexUi::kDisplayScale);
-    std::string fitted;
-    const bool cut = ApexUi::FitClosedText(name, room, fitted);
+    float y = p.y + std::round((h - textH) * 0.5f);
+    ImGui::PushFont(VioletTheme::BoldFont(), nameSize);
     dl->AddText(ImVec2(left, y), ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kText)), (cut ? fitted : name).c_str());
     ImGui::PopFont();
-    y += nameH + 4.0f * u;
-    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(left, y), ImGui::GetColorU32(VioletTheme::Col(gone ? VioletTheme::kWarning : VioletTheme::kTextMuted)), status.c_str(), nullptr, room);
-    y += bodyH;
-    if (help) dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(left, y + 4.0f * u), ImGui::GetColorU32(VioletTheme::Col(gone ? VioletTheme::kWarning : VioletTheme::kTextMuted)), help, nullptr, room);
+    if (cut && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(ImVec2(left, y), ImVec2(left + room, y + nameH))) ApexUi::ShowFullText(name);
+    y += nameH + line;
+    const ImU32 ink = ImGui::GetColorU32(VioletTheme::Col(gone ? VioletTheme::kWarning : VioletTheme::kTextMuted));
+    ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
+    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(left, y), ink, status.c_str(), nullptr, room);
+    if (help) dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(left, y + statusH + ApexUi::Px(ApexUi::kSpace1)), ink, help, nullptr, room);
+    ImGui::PopFont();
     if (gone) {
-        ImGui::SetCursorScreenPos(ImVec2(left, y + helpH + 12.0f * u));
+        const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
+        ImGui::SetCursorScreenPos(ImVec2(left, y + statusH + helpH + buttonGap));
         if (ApexUi::IconTextButton("Use the game's sky", IconId::Undo2)) PutBackStyle(cur, x);
     }
-    ImGui::SetCursorScreenPos(ImVec2(right - moreS * u, c.y - moreS * 0.5f * u));
-    const bool more = ApexUi::IconButton("##StyleMore", IconId::Ellipsis, "More options", false, moreS);
-    SkyLight::DrawStyleActions(more);
+    ImGui::SetCursorScreenPos(ImVec2(right - more, std::round(c.y - more * 0.5f)));
+    const bool menu = ApexUi::IconButton("##StyleMore", IconId::Ellipsis, "More options", false, VioletTheme::kControlCompact);
+    SkyLight::DrawStyleActions(menu);
     ImGui::SetCursorScreenPos(p);
     ImGui::Dummy(ImVec2(w, h));
 }
 
 // Every style as a tile with its own dial: built in, the player's, from mods, and the ways to add one. A click uses it.
 void StyleGallery(const StyleSetting::State& cur, const StyleFacts& x) {
-    const float u = ApexUi::Unit(), gap = ApexUi::kSpace3 * u;
+    const float u = ApexUi::Unit(), gap = ApexUi::Px(ApexUi::kSpace3);
     static float s_looked = -1000.0f; // the folder is read again when it changed, looked at every few seconds
     static uint64_t s_folder = 1;
     if (const float at = static_cast<float>(ImGui::GetTime()); at - s_looked > 5.0f || at < s_looked) {
@@ -2738,15 +2754,14 @@ void StyleGallery(const StyleSetting::State& cur, const StyleFacts& x) {
     }
     static char query[96] = {};
     if (kLookCount + static_cast<int>(g_files.size()) > 9) {
-        ApexUi::Gap(ApexUi::kSpace2);
         ApexUi::SearchField("##StyleSearch", "Search styles", query, sizeof(query));
+        ApexUi::CardGap();
     } else query[0] = 0;
     float width = 0.0f;
     int columns = ApexUi::TileColumns(190.0f, 3, &width);
     if (columns == 2) columns = 1, width = ImGui::GetContentRegionAvail().x; // (three built in: a row or a list, never one left over)
     int column = 0, shown = 0;
     bool tiles = false; // some drawn already
-    bool openMenu = false;
     const auto place = [&] {
         if (column) ImGui::SameLine(0.0f, gap);
         else if (shown) ImGui::Dummy(ImVec2(0.0f, std::max(0.0f, gap - 2.0f * ImGui::GetStyle().ItemSpacing.y)));
@@ -2755,11 +2770,11 @@ void StyleGallery(const StyleSetting::State& cur, const StyleFacts& x) {
     const auto tile = [&](const std::string& id, const std::string& name, const std::string& line) {
         place();
         ApexUi::ChoiceTileOptions o;
-        o.name = name.c_str(), o.line = line.c_str(), o.artUnits = 44.0f, o.heightUnits = 76.0f, o.wrap = true;
+        o.name = name.c_str(), o.line = line.c_str(), o.artUnits = 44.0f, o.heightUnits = ApexUi::kTileTallH, o.wrap = true;
         o.selected = id == cur.style, o.more = id != kGameStyle;
         const ApexUi::ChoiceTileResult r = ApexUi::ChoiceTile(id.c_str(), o, column ? width : ImGui::GetContentRegionAvail().x);
         if (ImGui::IsRectVisible(ImGui::GetItemRectMin(), ImGui::GetItemRectMax())) DrawDial(r.art, 22.0f * u, DialOf(id, nullptr));
-        if (r.more) g_tileStyle = id, g_tileName = name, openMenu = true;
+        if (r.more) g_tileStyle = id, g_tileName = name, ApexUi::OpenActionMenu("StyleTile"); // (here: it hangs from this tile's own button)
         if (!r.clicked || id == cur.style) return;
         if (x.edited) g_askNext = id; // the changes would be dropped: asked first (AskSaveModal)
         else PickStyle(cur, id), ApexUi::ReportChange("Style changed");
@@ -2800,7 +2815,7 @@ void StyleGallery(const StyleSetting::State& cur, const StyleFacts& x) {
     const auto add = [&](const char* id, IconId icon, const std::string& name, const char* line) {
         place();
         ApexUi::ChoiceTileOptions o;
-        o.icon = icon, o.name = name.c_str(), o.line = line, o.dashed = true, o.heightUnits = 72.0f;
+        o.icon = icon, o.name = name.c_str(), o.line = line, o.dashed = true;
         return ApexUi::ChoiceTile(id, o, column ? width : ImGui::GetContentRegionAvail().x).clicked;
     };
     ImGui::BeginDisabled(g_importBusy.load());
@@ -2810,9 +2825,8 @@ void StyleGallery(const StyleSetting::State& cur, const StyleFacts& x) {
     if (add("##ImportStyle", IconId::Download, I18n::Tr("Import"), I18n::Tr("A lighting mod or style file"))) StartImport();
     ImGui::EndDisabled();
     if (add("##NewStyleTile", IconId::Plus, I18n::Tr("New style"), I18n::Tr("From this sky or the game's"))) g_wantNew = true;
-    if (openMenu) ApexUi::OpenActionMenu("StyleTile");
     StyleTileMenu(cur);
-    ImGui::Dummy(ImVec2(0.0f, ApexUi::kSpace2 * u));
+    ApexUi::CardGap();
 }
 
 // Why the style's pictures cannot show: 1 another mod holds the site, 2 not on this game version, 3 they failed; 0 none
@@ -2955,19 +2969,17 @@ bool SkyLight::DrawPageState(Page page) {
 void SkyLight::HoldGameSky(bool held) { g_holdUntil = held ? GetTickCount64() + 2000 : 0; }
 
 // The Style card's ⋯: keep (Save as my style, or Save a copy… for a style that saves in place), Duplicate, Rename and
-// Delete (a style of the player's: a second click deletes); Import…, Export… and the folder; Put back all changes while
-// there are some. Every item stays in its place, greyed where it does not apply
+// Export…; Import… and the folder; Undo changes while there are some; Delete last (a style of the player's; its toast has
+// Undo). Every item stays in its place, greyed where it does not apply
 void SkyLight::DrawStyleActions(bool openNow) {
     if (!g_self) return;
     const StyleSetting::State cur = g_self->Style()->Get();
     const StyleFacts x = Facts(cur);
     const bool file = IsFileStyle(cur.style) && !x.missing, there = x.known && !x.missing;
-    static std::string armed; // Delete clicked once: the style it asks about
     ImGui::PushID("SkyStyle");
     if (g_styleMenuView == 1) openNow = true, g_styleMenuView = 0;
     if (openNow) ApexUi::OpenActionMenu("StyleActions"); // (hanging from the ⋯ just drawn)
     if (!ApexUi::BeginActionMenu("StyleActions", I18n::Tr("Style"))) {
-        armed.clear();
         ImGui::PopID();
         return;
     }
@@ -2986,20 +2998,17 @@ void SkyLight::DrawStyleActions(bool openNow) {
             g_renameFocus = true;
             done();
         }
-        const bool asking = file && armed == cur.style;
-        if (ApexUi::ActionMenuItem(asking ? "Click again to delete" : "Delete", IconId::Trash2, file && live)) {
-            if (!asking) armed = cur.style; // (the menu stays open for the second click)
-            else DeleteStyle(cur, cur.style, StyleName(cur.style)), armed.clear(), done();
-        }
+        if (ApexUi::ActionMenuItem("Export\xE2\x80\xA6", IconId::Share2, (cur.style != kGameStyle || x.edited) && there && !Files::ExportBusy()))
+            ExportStyle(cur.style, &cur.edits), done();
         ApexUi::MenuSeparator();
         if (ApexUi::ActionMenuItem("Import a lighting mod or style file\xE2\x80\xA6", IconId::Download, live && !g_importBusy.load())) StartImport(), done();
-        if (ApexUi::ActionMenuItem("Export\xE2\x80\xA6", IconId::ExternalLink, (cur.style != kGameStyle || x.edited) && there && !Files::ExportBusy()))
-            ExportStyle(cur.style, &cur.edits), done();
         if (ApexUi::ActionMenuItem("Open the Sky styles folder", IconId::FolderOpen)) Files::ShowFolder(), done();
         if (x.edited) {
             ApexUi::MenuSeparator();
             if (ApexUi::ActionMenuItem("Undo changes", IconId::Undo2, live)) PutBackStyle(cur, x), done();
         }
+        ApexUi::MenuSeparator();
+        if (ApexUi::ActionMenuItem("Delete", IconId::Trash2, file && live)) DeleteStyle(cur, cur.style, StyleName(cur.style)), done();
     }
     ApexUi::EndActionMenu();
     ImGui::PopID();
@@ -3048,16 +3057,15 @@ void SkyLight::DrawStyleCard() {
                 std::lock_guard l(g_importMx);
                 importing = g_importName;
             }
-            if (g_importBusy.load() && g_importDialog.load()) { // the open dialog: where to look, and a way out
-                ApexUi::Gap(ApexUi::kSpace2);
+            const bool dialog = g_importBusy.load() && g_importDialog.load(), busy = !dialog && g_importBusy.load() && !importing.empty();
+            if (dialog || busy || !g_line.empty()) ApexUi::Gap(ApexUi::kSpace3);
+            if (dialog) { // the open dialog: where to look, and a way out
                 if (ApexUi::NoteAction(IconId::Info, "Choose the file in the window that opened", "Cancel##Import", IconId::X, true, VioletTheme::kTextMuted, true))
                     CancelImport();
-            } else if (g_importBusy.load() && !importing.empty()) {
-                ApexUi::Gap(ApexUi::kSpace2);
+            } else if (busy) {
                 ApexUi::BusySpinner();
                 ApexUi::MutedText(I18n::Trf("Importing {}\xE2\x80\xA6", importing).c_str());
             } else if (!g_line.empty()) {
-                ApexUi::Gap(ApexUi::kSpace2);
                 if (g_lineKind == LineKind::Info) ApexUi::IconNote(IconId::Info, g_line.c_str());
                 else {
                     const unsigned rgb = g_lineKind == LineKind::Fixable ? VioletTheme::kWarning : VioletTheme::kError;
@@ -3070,60 +3078,91 @@ void SkyLight::DrawStyleCard() {
             }
         }
     }
+    ApexUi::CardGap();
     StyleGallery(cur, x);
     ImGui::PopID();
 }
 
 // The changes not saved in the style yet, at the bottom of every Atmosphere page while there are some: how many (their list on
-// hover), Undo changes and Save, between the page's column edges (pad: from the band's). Returns its height; draws above `bottom`
+// hover), Undo changes and Save, between the page's column edges (pad: from the band's); then for a moment where they were
+// saved, or why they were not. Returns its height; draws above `bottom`
 int SkyLight::ChangeCount() { return static_cast<int>(LinesOn(FrameChanges(), 999, Page::Count).size()); }
 
 float SkyLight::ChangesBar(float left, float right, float bottom, float pad, bool shown) {
     if (!g_self) return 0.0f;
     const StyleSetting::State cur = g_self->Style()->Get();
     const StyleFacts x = Facts(cur);
-    const float u = ApexUi::Unit(), t = ApexUi::Fade(ImGui::GetID("##SkyChanges"), shown && x.edited && x.known && !x.missing && g_self->IsEnabled(), VioletTheme::kMotionBase);
+    const float u = ApexUi::Unit();
+    const bool edits = x.edited && x.known && !x.missing && g_self->IsEnabled(), failed = edits && g_save.failed && g_save.rev == g_self->Style()->Rev();
+    const bool saved = !edits && !g_save.failed && !g_save.text.empty() && ImGui::GetTime() - g_save.at < kSavedSeconds;
+    const float t = ApexUi::Fade(ImGui::GetID("##SkyChanges"), shown && (edits || saved), VioletTheme::kMotionBase);
     if (t <= 0.0f) return 0.0f;
-    const float h = std::floor(56.0f * u), top = bottom - h * t, column = right - pad - ImGui::GetStyle().ScrollbarSize;
+    // what it says, kept while it leaves
+    static std::string text;
+    static bool s_saved = false;
+    if (saved || failed) text = g_save.text;
+    else if (edits) {
+        const int n = ChangeCount();
+        text = n == 1 ? I18n::Trf("1 change to {}", ShownStyle(cur.style)) : n ? I18n::Trf("{} changes to {}", n, ShownStyle(cur.style)) : I18n::Trf("{} \xC2\xB7 changed", ShownStyle(cur.style));
+    }
+    if (edits || saved) s_saved = saved;
+    const float h = ApexUi::Px(ApexUi::kBottomBar), top = bottom - std::round(h * t);
+    const float column = right + 1.0f - pad - ImGui::GetStyle().ScrollbarSize; // (the page's right edge: right leaves out the window's border)
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImGui::PushClipRect(ImVec2(left, top), ImVec2(right, bottom), true);
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * t);
     dl->AddRectFilled(ImVec2(left, top), ImVec2(right, bottom), ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kCardBg)), ImGui::GetStyle().WindowRounding, ImDrawFlags_RoundCornersBottomRight);
     dl->AddRectFilled(ImVec2(left, top), ImVec2(right, top + 1.0f), ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kCardBorder)));
-    {
-        const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
+    const float cy = top + std::round(h * 0.5f);
+    float end = column; // where the words stop
+    if (!s_saved) {
+        const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Primary);
         const bool inPlace = SavesInPlace(cur.style), game = cur.style == kGameStyle;
-        const char* undo = game ? "Back to the game's light" : "Undo changes";
-        const char* save = inPlace ? "Save" : "Save as my style";
-        const float gap = ApexUi::kSpace2 * u, saveW = ApexUi::ButtonWidth(save, true), undoW = ApexUi::ButtonWidth(undo, true), fh = ImGui::GetFrameHeight();
-        const float y = top + (h - fh) * 0.5f, undoX = column - saveW - gap - undoW, textX = left + pad, room = undoX - ApexUi::kSpace3 * u - textX;
-        const int n = ChangeCount();
-        const std::string text = n == 1 ? I18n::Trf("1 change to {}", ShownStyle(cur.style)) : n ? I18n::Trf("{} changes to {}", n, ShownStyle(cur.style)) : I18n::Trf("{} \xC2\xB7 changed", ShownStyle(cur.style));
-        if (room > 120.0f * u) { // (less would cut it after a word: the dots in the places column still tell)
-            std::string fitted;
-            const bool cut = ApexUi::FitClosedText(text, room, fitted);
-            const std::string& line = cut ? fitted : text;
-            const ImVec2 ts = ImGui::CalcTextSize(line.c_str());
-            const ImVec2 at(textX, top + (h - ts.y) * 0.5f);
-            ImGui::SetCursorScreenPos(at);
-            ImGui::InvisibleButton("##SkyChangesText", ts);
-            dl->AddText(at, ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kTextSoft)), line.c_str());
-            {
-                std::string list = cut ? text : std::string();
-                for (const std::string& l : ChangeLines(cur.edits, SavedEdits(cur.style), 12)) list += (list.empty() ? "" : "\n") + l;
-                ApexUi::Tooltip(list.c_str());
-            }
-        }
-        ImGui::SetCursorScreenPos(ImVec2(undoX, y));
-        if (ApexUi::IconTextButton(undo, IconId::Undo2, game ? "Drop the changes made here and show the game's own sky" : "Undo the changes made here since the style was saved"))
-            PutBackStyle(cur, x);
-        ImGui::SetCursorScreenPos(ImVec2(column - saveW, y));
-        if (ApexUi::IconTextButton(save, IconId::Save, inPlace ? "Write the changes made here into the style" : "A copy with your changes goes to My styles; this style stays as it is", ApexUi::ButtonKind::Primary))
+        const char *undo = game ? "Back to the game's light" : "Undo changes", *folder = "Open folder", *save = inPlace ? "Save" : "Save as my style";
+        const float gap = ApexUi::Px(ApexUi::kSpace2), fh = ImGui::GetFrameHeight(), y = cy - std::round(fh * 0.5f), space = column - left - pad;
+        float saveW = ApexUi::ButtonWidth(save, true);
+        // (a narrow window, or a failure to read: Undo is its icon; then the folder's button and Save get shorter)
+        if (failed || ApexUi::ButtonWidth(undo, true) + gap + saveW > space) undo = "##Undo";
+        const float undoW = ApexUi::ButtonWidth(undo, true);
+        if (failed && undoW + gap + ApexUi::ButtonWidth(folder, true) + gap + saveW > space - 120.0f * u) folder = "##Folder", save = "Save", saveW = ApexUi::ButtonWidth(save, true);
+        const auto place = [&](float w) {
+            end -= w;
+            ImGui::SetCursorScreenPos(ImVec2(end, y));
+            end -= gap;
+        };
+        place(saveW);
+        if (ApexUi::IconTextButton(save, IconId::Save, inPlace ? "Write the changes made here into the style" : "A copy with your changes goes to My styles; this style stays as it is", ApexUi::ButtonKind::Primary) && edits)
             SaveStyle(cur);
+        if (failed) {
+            place(ApexUi::ButtonWidth(folder, true));
+            if (ApexUi::IconTextButton(folder, IconId::FolderOpen, "Open the Sky styles folder")) Files::ShowFolder();
+        }
+        place(undoW);
+        // (edits: a second click while the bar leaves would put the game's sky back)
+        if (ApexUi::IconTextButton(undo, IconId::Undo2, game ? "Drop the changes made here and show the game's own sky" : "Undo the changes made here since the style was saved") && edits)
+            PutBackStyle(cur, x);
+        end -= ApexUi::Px(ApexUi::kSpace1); // (kSpace3 from the buttons)
+    }
+    const bool mark = s_saved || failed;
+    const float is = ApexUi::kIconSmall * u, textX = left + pad + (mark ? is + ApexUi::Px(ApexUi::kSpace2) : 0.0f), room = end - textX;
+    if (mark && end >= left + pad + is)
+        ApexUi::DrawIcon(dl, failed ? IconId::TriangleAlert : IconId::Check, ImVec2(left + pad, cy - is * 0.5f), is, ImGui::GetColorU32(VioletTheme::Col(failed ? VioletTheme::kError : VioletTheme::kSuccess)));
+    const bool words = room > (mark ? 40.0f : 120.0f) * u; // (a count needs room for more than a word: the dots in the places column still tell)
+    std::string fitted;
+    const bool cut = !words || ApexUi::FitClosedText(text, room, fitted);
+    if (const float w = words ? ImGui::CalcTextSize((cut ? fitted : text).c_str()).x : mark ? is : 0.0f; w > 0.0f) {
+        const ImVec2 at(words ? textX : left + pad, ApexUi::LabelTextY(text, cy));
+        ImGui::SetCursorScreenPos(at);
+        ImGui::InvisibleButton("##SkyChangesText", ImVec2(w, ImGui::GetTextLineHeight()));
+        if (words) dl->AddText(at, ImGui::GetColorU32(VioletTheme::Col(failed ? VioletTheme::kError : VioletTheme::kTextSoft)), (cut ? fitted : text).c_str());
+        std::string list = cut ? text : std::string();
+        if (!mark)
+            for (const std::string& l : ChangeLines(cur.edits, SavedEdits(cur.style), 12)) list += (list.empty() ? "" : "\n") + l;
+        ApexUi::Tooltip(list.c_str());
     }
     ImGui::PopStyleVar();
     ImGui::PopClipRect();
-    return std::floor(h * t);
+    return std::round(h * t);
 }
 
 // The Style card's dialogs (Save your changes?, New style), drawn after the card so they are never greyed with it
@@ -3559,32 +3598,10 @@ void HazeByWeather() {
                              I18n::Trf("{} for this weather and these hours only. Moving the main {} row sets every weather again", name, name);
     PartsRow(kHazeRow, g_herePart ? 1u << (g_herePart - 1) : kHazeRow.mask, g_dayPick, label.c_str(), row.help, info.c_str());
 }
-// The accent link that ends a card with hourly parts, "Adjust … by hour in the studio →": opens the studio on the card's
+// The link that ends a card with hourly parts, "Adjust … by hour in the studio →": opens the studio on the card's
 // part (night: zoomed to the night); Back returns here
 void StudioLink(Page page, const char* text, int part, bool night = false) {
-    ApexUi::Gap(4.0f);
-    const float u = ApexUi::Unit(), is = ApexUi::kIconSmall * u, gap = 6.0f * u, pad = ApexUi::kSpace1 * u;
-    const char* shown = I18n::Tr(text);
-    const float w = ImGui::GetContentRegionAvail().x, wrap = std::max(1.0f, w - is - gap);
-    const ImVec2 ts = ImGui::CalcTextSize(shown, nullptr, false, wrap), p = ImGui::GetCursorScreenPos();
-    const float lineH = ImGui::GetTextLineHeight(), h = ts.y + 2.0f * pad;
-    ImGui::PushID(text);
-    const bool clicked = ImGui::InvisibleButton("##Studio", ImVec2(std::min(w, ts.x + gap + is), h), ImGuiButtonFlags_EnableNav);
-    ImGui::PopID();
-    const bool hovered = ImGui::IsItemHovered();
-    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    const ImU32 col = ImGui::GetColorU32(VioletTheme::Col(hovered ? VioletTheme::kText : VioletTheme::kAccentText));
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p.x, p.y + pad), col, shown, nullptr, wrap);
-    // the arrow after the text's last line
-    const char* last = shown;
-    for (const char* c = shown; *c; c++)
-        if (*c == '\n') last = c + 1;
-    const float lastW = ts.y > lineH * 1.5f ? ts.x : ImGui::CalcTextSize(last).x;
-    ApexUi::DrawIcon(dl, IconId::ArrowRight, ImVec2(p.x + lastW + gap, p.y + pad + ts.y - lineH + (lineH - is) * 0.5f), is, col);
-    ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
-    ApexUi::Tooltip("Opens the Hour & weather studio on this part");
-    if (clicked) OpenStudio(page, part, night ? 0 : -1);
+    if (ApexUi::LinkRow(IconId::Clock, text)) OpenStudio(page, part, night ? 0 : -1);
 }
 // Fog's Advanced summary: "Haze by weather and hour" (without Seasons "Haze by the hour"), or "Changed · <rows>" (changed: true)
 // from the haze's own per-weather and per-hour values (an edit for some hours of every weather shows as "Mixed" on its
@@ -4288,51 +4305,34 @@ float TableAt(const float* v, float h) {
 }
 
 ImU32 U32(unsigned rgb, float alpha = 1.0f) { return ImGui::GetColorU32(VioletTheme::Col(rgb, alpha)); }
-float SmallSize() { return ImGui::GetFontSize() * ApexUi::kSmallScale; }
+float SmallSize() { return std::round(ImGui::GetFontSize() * ApexUi::kSmallScale); } // (as ImGui rounds a pushed size)
 ImVec2 SmallText(const char* text) { return ImGui::GetFont()->CalcTextSizeA(SmallSize(), FLT_MAX, 0.0f, text); }
 void DrawSmall(ImDrawList* dl, ImVec2 p, ImU32 col, const char* text) { dl->AddText(ImGui::GetFont(), SmallSize(), p, col, text); }
-// text cut with "…" to fit w (small size or the current one)
-std::string Fit(const char* text, float w, bool smallSize) {
-    const float size = smallSize ? SmallSize() : ImGui::GetFontSize();
-    const auto width = [&](const char* b, const char* e) { return ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, b, e).x; };
-    const char* end = text + std::strlen(text);
-    if (width(text, end) <= w) return text;
-    const float dots = width("\xE2\x80\xA6", nullptr);
-    while (end > text && width(text, end) + dots > w) {
-        do --end;
-        while (end > text && (static_cast<unsigned char>(*end) & 0xC0) == 0x80);
-    }
-    return std::string(text, end) + "\xE2\x80\xA6";
-}
-void SmallMuted(const std::string& text) {
+// text cut with "…" to fit w, small
+std::string Fit(const char* text, float w) {
+    std::string out;
     ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
-    ImGui::PushStyleColor(ImGuiCol_Text, VioletTheme::Col(VioletTheme::kTextMuted));
-    ImGui::TextWrapped("%s", text.c_str());
-    ImGui::PopStyleColor();
+    const bool cut = ApexUi::FitClosedText(text, w, out);
     ImGui::PopFont();
+    return cut ? out : std::string(text);
 }
 // Places the cursor at screen p and ends the custom drawing above it with an item h tall
 void Advance(ImVec2 p, float w, float h) {
     ImGui::SetCursorScreenPos(p);
     ImGui::Dummy(ImVec2(w, h));
 }
-// A text link (an icon before it, or after it with iconAfter); muted: grey until hovered. True on a click
-bool Link(const char* id, const char* text, IconId icon = IconId::None, bool muted = false, bool iconAfter = false) {
-    const float u = ApexUi::Unit(), is = icon != IconId::None ? ApexUi::kIconSmall * u : 0.0f, gap = is > 0.0f ? 6.0f * u : 0.0f;
-    const ImVec2 ts = ImGui::CalcTextSize(text), p = ImGui::GetCursorScreenPos();
-    const float h = std::max(ts.y, is);
-    const bool clicked = ImGui::InvisibleButton(id, ImVec2(is + gap + ts.x, h), ImGuiButtonFlags_EnableNav);
-    const bool hovered = ImGui::IsItemHovered();
-    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    const ImU32 col = U32(hovered ? VioletTheme::kText : muted ? VioletTheme::kTextMuted : VioletTheme::kAccentText);
+// A quiet text link, small and muted until hovered. True on a click
+bool Link(const char* id, const char* text) {
+    const ImVec2 ts = SmallText(text), p = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton(id, ts, ImGuiButtonFlags_EnableNav);
+    if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    const float over = ApexUi::Fade(ImGui::GetItemID(), ImGui::IsItemHovered(), VioletTheme::kMotionFast);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float tx = iconAfter ? p.x : p.x + is + gap;
-    if (is > 0.0f) ApexUi::DrawIcon(dl, icon, ImVec2(iconAfter ? p.x + ts.x + gap : p.x, p.y + (h - is) * 0.5f), is, col);
-    dl->AddText(ImVec2(tx, p.y + (h - ts.y) * 0.5f), col, text);
+    DrawSmall(dl, p, U32(VioletTheme::kTextMuted, 1.0f - over), text);
+    DrawSmall(dl, p, U32(VioletTheme::kText, over), text);
     ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
     return clicked;
 }
-float LinkWidth(const char* text, bool icon) { return ImGui::CalcTextSize(text).x + (icon ? (ApexUi::kIconSmall + 6.0f) * ApexUi::Unit() : 0.0f); }
 
 void MomentRange(int i, float& lo, float& hi) {
     lo = kMoments[i].c;
@@ -4371,7 +4371,7 @@ void ViewTo(float a, float b, bool animate) {
 }
 void StepView() {
     if (g_sv.animAt < 0.0) return;
-    const float k = std::clamp(static_cast<float>((ImGui::GetTime() - g_sv.animAt) / 0.18), 0.0f, 1.0f);
+    const float k = std::clamp(static_cast<float>((ImGui::GetTime() - g_sv.animAt) / VioletTheme::kMotionBase), 0.0f, 1.0f);
     const float e = k >= 1.0f ? 1.0f : 1.0f - std::exp2(-10.0f * k); // expo-out
     g_sv.v0 = g_sv.f0 + (g_sv.to0 - g_sv.f0) * e, g_sv.v1 = g_sv.f1 + (g_sv.to1 - g_sv.f1) * e;
     if (k >= 1.0f) g_sv.animAt = -1.0;
@@ -4403,16 +4403,19 @@ void SwitchWeather(int w) {
     g_sv.weather = w;
 }
 
-// ---- The part: one dropdown, "<Group> · <Part>" (the group muted), its list grouped with a dot on changed parts;
-// Up and Down on the closed field step through the parts ----
+// ---- The part: the graph card's first row, "<Group> · <Part>" in its field (the part alone where both do not fit), the
+// list grouped with a dot on changed parts; Up and Down on the closed field step through the parts ----
 void PartPicker(const HourCtx& x) {
-    const float u = ApexUi::Unit();
+    const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
+    // (too narrow for the control column: the whole width under its words)
+    const float u = ApexUi::Unit(), column = ApexUi::ControlColumnWidth();
+    const float w = column > 0.0f ? column : ImGui::GetContentRegionAvail().x - ApexUi::Px(ApexUi::kRowIconBox + ApexUi::kSpace3);
     const std::span<const HourPart> parts = StudioParts();
     const HourPart& part = *x.part;
-    const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const float w = ImGui::GetContentRegionAvail().x, h = ImGui::GetFrameHeight();
-    ImDrawList* row = ImGui::GetWindowDrawList();
-    const bool open = ApexUi::BeginDropdown("##StudioPart", "", w);
+    if (!ApexUi::BeginControlRow("Color", part.help, w)) return;
+    std::string shown = std::string(I18n::Tr(kHourGroups[part.group])) + " \xC2\xB7 " + I18n::Tr(part.name);
+    if (ImGui::CalcTextSize(shown.c_str()).x > w - 2.0f * ImGui::GetStyle().FramePadding.x - (ApexUi::kIconSmall + ApexUi::kSpace1) * u) shown = I18n::Tr(part.name);
+    const bool open = ApexUi::BeginDropdown("##StudioPart", shown.c_str(), w);
     if (!open && ImGui::IsItemFocused()) {
         const ImGuiID id = ImGui::GetItemID();
         for (ImGuiKey k : {ImGuiKey_UpArrow, ImGuiKey_DownArrow}) ImGui::SetKeyOwner(k, id);
@@ -4420,73 +4423,70 @@ void PartPicker(const HourCtx& x) {
         if (ImGui::IsKeyPressed(ImGuiKey_UpArrow, ImGuiInputFlags_Repeat, id)) SwitchPart((g_sv.part + n - 1) % n);
         if (ImGui::IsKeyPressed(ImGuiKey_DownArrow, ImGuiInputFlags_Repeat, id)) SwitchPart((g_sv.part + 1) % n);
     }
-    {
-        // the field's text: the group muted, then the part (cut with "…" short of the chevron)
-        const float pad = ImGui::GetStyle().FramePadding.x, room = w - pad - 21.0f * u - ApexUi::kSpace1 * u;
-        const std::string group = std::string(I18n::Tr(kHourGroups[part.group])) + " \xC2\xB7 ";
-        const float gw = ImGui::CalcTextSize(group.c_str()).x, ty = pos.y + (h - ImGui::GetFontSize()) * 0.5f;
-        row->AddText(ImVec2(pos.x + pad, ty), U32(VioletTheme::kTextMuted), group.c_str());
-        const std::string name = Fit(I18n::Tr(part.name), std::max(0.0f, room - gw), false);
-        row->AddText(ImVec2(pos.x + pad + gw, ty), U32(VioletTheme::kText), name.c_str());
-    }
-    if (!open) return;
-    int groups = 0, last = -1;
-    for (size_t i = 0; i < parts.size(); i++) {
-        const HourPart& q = parts[i];
-        if (q.group != last) ApexUi::PickerGroup(kHourGroups[q.group], groups), last = q.group;
-        ImGui::PushID(static_cast<int>(i));
-        const bool picked = static_cast<int>(i) == g_sv.part;
-        if (picked && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
-        if (ApexUi::DropdownItem(I18n::Tr(q.name), picked)) SwitchPart(static_cast<int>(i));
-        ApexUi::Tooltip(q.help);
-        if (PartChanged(x.cur.edits, x.saved, q, kAnyWeather)) {
-            const ImVec2 mx = ImGui::GetItemRectMax(), mn = ImGui::GetItemRectMin();
-            ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(mx.x - (picked ? 28.0f : 10.0f) * u, (mn.y + mx.y) * 0.5f), 3.0f * u, U32(VioletTheme::kAccentText));
+    if (open) {
+        int groups = 0, last = -1;
+        for (size_t i = 0; i < parts.size(); i++) {
+            const HourPart& q = parts[i];
+            if (q.group != last) ApexUi::PickerGroup(kHourGroups[q.group], groups), last = q.group;
+            ImGui::PushID(static_cast<int>(i));
+            const bool picked = static_cast<int>(i) == g_sv.part;
+            if (picked && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
+            if (ApexUi::DropdownItem(I18n::Tr(q.name), picked)) SwitchPart(static_cast<int>(i));
+            ApexUi::Tooltip(q.help);
+            if (PartChanged(x.cur.edits, x.saved, q, kAnyWeather)) { // (its dot in the place of the check, or beside it)
+                const ImVec2 mx = ImGui::GetItemRectMax(), mn = ImGui::GetItemRectMin();
+                const float right = ApexUi::kSpace3 + VioletTheme::kControlIcon * 0.5f + (picked ? VioletTheme::kControlIcon + ApexUi::kSpace1 : 0.0f);
+                ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(mx.x - right * u, (mn.y + mx.y) * 0.5f), 3.0f * u, U32(VioletTheme::kAccentText));
+            }
+            ImGui::PopID();
         }
-        ImGui::PopID();
+        ImGui::EndCombo();
     }
-    ImGui::EndCombo();
+    ApexUi::EndControlRow();
 }
 
 // ---- The weather: Any | Clear | Cloudy | Overcast | Stormy, a dot on the weathers with edits of this part ----
+// (drawn here in the look of ApexUi::Segmented, which has no place for the dots and would stack five choices on a narrow window)
 void WeatherTabs(const HourCtx& x) {
-    const float u = ApexUi::Unit(), W = ImGui::GetContentRegionAvail().x, h = ImGui::GetFrameHeight(), pad = 2.0f * u;
+    const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
+    const float u = ApexUi::Unit(), W = ImGui::GetContentRegionAvail().x, h = ImGui::GetFrameHeight(), in = ApexUi::Px(ApexUi::kLineGap), pad = 5.0f * u, dot = 9.0f * u;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p, ImVec2(p.x + W, p.y + h), U32(VioletTheme::kPopupBg), 9.0f * u);
-    dl->AddRect(p, ImVec2(p.x + W, p.y + h), U32(VioletTheme::kCardBorder), 9.0f * u, 0, 1.0f);
+    dl->AddRectFilled(p, ImVec2(p.x + W, p.y + h), U32(VioletTheme::kFieldBg), VioletTheme::kRadiusControl * u);
+    dl->AddRect(p, ImVec2(p.x + W, p.y + h), U32(VioletTheme::kInputBorder), VioletTheme::kRadiusControl * u, 0, 1.0f);
     // each segment its label's room and an equal share of what is left (too narrow for that: five equal ones, cut with "…")
     float need[5], sum = 0.0f;
+    const auto weather = [](int i) { return i ? i - 1 : kAnyWeather; };
+    const auto changed = [&](int i) { return i && PartChanged(x.cur.edits, x.saved, *x.part, i - 1); };
+    for (int i = 0; i < 5; i++) sum += need[i] = SmallText(I18n::Tr(kWeatherTab[i])).x + 2.0f * pad + (changed(i) ? dot : 0.0f);
+    const float slack = (W - sum) / 5.0f;
+    float sx = p.x;
     for (int i = 0; i < 5; i++) {
-        const int w = i ? i - 1 : kAnyWeather;
-        need[i] = SmallText(I18n::Tr(kWeatherTab[i])).x + 10.0f * u + (w < 4 && PartChanged(x.cur.edits, x.saved, *x.part, w) ? 9.0f * u : 0.0f);
-        sum += need[i];
-    }
-    const float slack = (W - 2.0f * pad - sum) / 5.0f;
-    float sx = p.x + pad;
-    for (int i = 0; i < 5; i++) {
-        const int w = i ? i - 1 : kAnyWeather;
-        const float sw = slack >= 0.0f ? need[i] + slack : (W - 2.0f * pad) / 5.0f;
-        const ImVec2 a(sx, p.y + pad), b(a.x + sw, p.y + h - pad);
+        const float sw = slack >= 0.0f ? need[i] + slack : W / 5.0f;
+        const ImVec2 a(sx, p.y), b(sx + sw, p.y + h), ma(std::round(a.x) + in, a.y + in), mb(std::round(b.x) - in, b.y - in);
         sx += sw;
         ImGui::SetCursorScreenPos(a);
         ImGui::PushID(i);
-        if (ImGui::InvisibleButton("##Weather", ImVec2(sw, b.y - a.y), ImGuiButtonFlags_EnableNav)) SwitchWeather(w);
+        if (ImGui::InvisibleButton("##Weather", ImVec2(sw, h), ImGuiButtonFlags_EnableNav)) SwitchWeather(weather(i));
         ImGui::PopID();
-        const bool on = w == g_sv.weather, hovered = ImGui::IsItemHovered();
-        if (on) dl->AddRectFilled(a, b, U32(VioletTheme::kAccentSoft), 7.0f * u);
-        else if (hovered) dl->AddRectFilled(a, b, U32(VioletTheme::kText, 0.05f), 7.0f * u);
-        const bool changed = w < 4 && PartChanged(x.cur.edits, x.saved, *x.part, w);
-        const float dotW = changed ? 9.0f * u : 0.0f;
-        const std::string text = Fit(I18n::Tr(kWeatherTab[i]), sw - 10.0f * u - dotW, true);
+        const bool on = weather(i) == g_sv.weather, hovered = ImGui::IsItemHovered(), held = ImGui::IsItemActive();
+        const float over = ApexUi::Fade(ImGui::GetItemID(), hovered, VioletTheme::kMotionFast);
+        if (on) {
+            dl->AddRectFilled(ma, mb, U32(VioletTheme::g_light ? VioletTheme::kCardBg : VioletTheme::kSelectedBg), VioletTheme::kRadiusTag * u);
+            dl->AddRect(ma, mb, U32(VioletTheme::kInputBorderHover), VioletTheme::kRadiusTag * u, 0, 1.0f);
+        } else if (over > 0.0f || held) dl->AddRectFilled(ma, mb, U32(VioletTheme::kText, ApexUi::kHoverAlpha * (held ? 2.0f : over)), VioletTheme::kRadiusTag * u);
+        const float dotW = changed(i) ? dot : 0.0f;
+        const std::string text = Fit(I18n::Tr(kWeatherTab[i]), sw - 2.0f * pad - dotW);
         const ImVec2 ts = SmallText(text.c_str());
-        const float tx = a.x + (sw - ts.x - dotW) * 0.5f, ty = a.y + (b.y - a.y - ts.y) * 0.5f;
-        DrawSmall(dl, ImVec2(tx, ty), U32(on ? VioletTheme::kText : hovered ? VioletTheme::kText : VioletTheme::kTextMuted), text.c_str());
-        if (changed) dl->AddCircleFilled(ImVec2(tx + ts.x + 6.0f * u, (a.y + b.y) * 0.5f), 2.5f * u, U32(VioletTheme::kAccentText));
+        const float tx = std::round(a.x + (sw - ts.x - dotW) * 0.5f), cy = p.y + h * 0.5f;
+        ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
+        dl->AddText(ImVec2(tx, ApexUi::LabelTextY(text, cy)), U32(on || hovered ? VioletTheme::kText : VioletTheme::kTextMuted), text.c_str());
+        ImGui::PopFont();
+        if (dotW > 0.0f) dl->AddCircleFilled(ImVec2(tx + ts.x + 6.0f * u, cy), 2.5f * u, U32(VioletTheme::kAccentText));
         if (text != I18n::Tr(kWeatherTab[i])) ApexUi::Tooltip(kWeatherTab[i]);
         ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
     }
-    Advance(ImVec2(p.x, p.y + h), W, 0.0f);
+    Advance(p, W, h);
 }
 
 // The brightness of a point against the style's at its hour, in percent
@@ -4494,20 +4494,22 @@ float PercentOf(const DayTable& t, const HourCtx& x, const Key& k) {
     const float s = TableAt(t.sty, ClockOf(k.t, x.rise, x.set));
     return s > 1e-4f ? Luma(k.rgba) / s * 100.0f : 100.0f;
 }
-// A chip with a colour dot: "18:25 · 74%", its top-left at p
+// A chip with a colour dot: "18:25 · 74%", its top-left at p (a chip's height and padding; opaque, it lies on the graph)
+constexpr float kChipDot = 3.5f; // its radius (units)
 ImVec2 ChipSize(const std::string& text) {
     const float u = ApexUi::Unit();
-    const ImVec2 ts = SmallText(text.c_str());
-    return ImVec2(ts.x + 24.0f * u, ts.y + 8.0f * u);
+    return ImVec2(std::ceil(SmallText(text.c_str()).x + (2.0f * (VioletTheme::kControlIconGap + kChipDot) + VioletTheme::kControlIconGap) * u), SmallSize() + 2.0f * ApexUi::Px(4.0f));
 }
 void DrawChip(ImDrawList* dl, ImVec2 p, const std::string& text, ImU32 colour) {
-    const float u = ApexUi::Unit();
-    const ImVec2 s = ChipSize(text);
-    dl->AddRectFilled(p, ImVec2(p.x + s.x, p.y + s.y), U32(VioletTheme::kPopupBg), s.y * 0.5f);
-    dl->AddRect(p, ImVec2(p.x + s.x, p.y + s.y), U32(VioletTheme::kCardBorder), s.y * 0.5f, 0, 1.0f);
-    dl->AddCircleFilled(ImVec2(p.x + 10.0f * u, p.y + s.y * 0.5f), 3.5f * u, colour);
-    dl->AddCircle(ImVec2(p.x + 10.0f * u, p.y + s.y * 0.5f), 3.5f * u, IM_COL32(255, 255, 255, 70), 0, 1.0f);
-    DrawSmall(dl, ImVec2(p.x + 18.0f * u, p.y + 4.0f * u), U32(VioletTheme::kText), text.c_str());
+    const float u = ApexUi::Unit(), pad = VioletTheme::kControlIconGap * u, r = kChipDot * u;
+    const ImVec2 s = ChipSize(text), q(p.x + s.x, p.y + s.y), c(p.x + pad + r, p.y + s.y * 0.5f);
+    dl->AddRectFilled(p, q, U32(VioletTheme::kPopupBg), s.y * 0.5f);
+    dl->AddRect(p, q, U32(VioletTheme::kInputBorder), s.y * 0.5f, 0, 1.0f);
+    dl->AddCircleFilled(c, r, colour);
+    dl->AddCircle(c, r, U32(VioletTheme::kInputBorderHover), 0, 1.0f);
+    ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
+    dl->AddText(ImVec2(std::round(c.x + r + pad), ApexUi::LabelTextY(text, c.y)), U32(VioletTheme::kText), text.c_str());
+    ImGui::PopFont();
 }
 
 // ---- The graph card: the moments as bands with their names on top (a click zooms to one; "Whole day" back), the part's
@@ -4545,12 +4547,12 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
     Graph g;
     g.W = ImGui::GetContentRegionAvail().x;
     const bool narrow = g.W < 300.0f * u;
-    const float strip = SmallSize() + 8.0f * u;
-    g.GH = (narrow ? 120.0f : 150.0f) * u;
+    const float strip = SmallSize() + ApexUi::Px(ApexUi::kSpace2);
+    g.GH = ApexUi::Px(narrow ? 120.0f : 150.0f);
     const ImVec2 top = ImGui::GetCursorScreenPos();
     g.p = ImVec2(top.x, top.y + strip);
     g.plotT = g.p.y + 10.0f * u, g.plotB = g.p.y + g.GH - 8.0f * u;
-    g.px0 = g.p.x + 8.0f * u, g.pw = g.W - 16.0f * u; // (inset: the points at the view's ends stay whole)
+    g.px0 = g.p.x, g.pw = g.W; // (on the card's column; a point at the view's end reaches into its padding)
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
     // which band is picked: the zoomed moment, else the selected point's
@@ -4559,7 +4561,7 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
     {
         const bool zoomed = Zoomed();
         const char* whole = I18n::Tr("Whole day");
-        const float ww = LinkWidth(whole, false);
+        const float ww = SmallText(whole).x;
         const float stripR = zoomed ? top.x + g.W - ww - ApexUi::kSpace2 * u : top.x + g.W;
         // each band in view: tinted in the plot (the picked one, the others alternating), its name centred over it
         struct Band {
@@ -4575,7 +4577,7 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
             float a, b;
             MomentClock(x, i, a, b);
             for (const float shift : {-24.0f, 0.0f, 24.0f}) {
-                const float xa = std::max(g.px0, g.XOf(a + shift)), xb = std::min(g.px0 + g.pw, g.XOf(b + shift));
+                const float xa = std::round(std::max(g.px0, g.XOf(a + shift))), xb = std::round(std::min(g.px0 + g.pw, g.XOf(b + shift)));
                 if (xb - xa < 2.0f) continue;
                 const float alpha = i == bandPicked ? 0.16f : i % 2 ? 0.05f : 0.0f;
                 if (alpha > 0.0f) dl->AddRectFilled(ImVec2(xa, g.p.y), ImVec2(xb, g.p.y + g.GH), U32(VioletTheme::kAccent, alpha));
@@ -4633,10 +4635,8 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
                 ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
             }
         if (zoomed) {
-            ImGui::SetCursorScreenPos(ImVec2(top.x + g.W - ww, top.y + (strip - ImGui::GetTextLineHeight()) * 0.5f - 1.0f * u));
-            ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
-            if (Link("##Whole", whole, IconId::None, true)) ViewTo(0.0f, 24.0f, true), g_sv.zoomMoment = -1;
-            ImGui::PopFont();
+            ImGui::SetCursorScreenPos(ImVec2(top.x + g.W - ww, top.y + (strip - SmallSize()) * 0.5f - 1.0f * u));
+            if (Link("##Whole", whole)) ViewTo(0.0f, 24.0f, true), g_sv.zoomMoment = -1;
         }
     }
 
@@ -4659,8 +4659,9 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
     };
     sample();
 
-    ImGui::SetCursorScreenPos(g.p);
-    const bool pressed = ImGui::InvisibleButton("##Graph", ImVec2(g.W, g.GH), ImGuiButtonFlags_EnableNav);
+    const float reach = ApexUi::Px(ApexUi::kSpace2); // (a point at the view's end is taken by either half)
+    ImGui::SetCursorScreenPos(ImVec2(g.p.x - reach, g.p.y));
+    const bool pressed = ImGui::InvisibleButton("##Graph", ImVec2(g.W + 2.0f * reach, g.GH), ImGuiButtonFlags_EnableNav);
     const ImGuiID gid = ImGui::GetItemID();
     ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY); // (the wheel zooms the graph, not the page)
     const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive(), focused = ImGui::IsItemFocused();
@@ -4851,18 +4852,18 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
     // (one-pixel rects, not lines: a 1 px line is drawn from a texture and its brightness can vary along it)
     const auto hair = [&](float hx, ImU32 c) { dl->AddRectFilled(ImVec2(std::round(hx), g.p.y), ImVec2(std::round(hx) + 1.0f, g.p.y + g.GH), c); };
     if (x.now >= 0.0f)
-        if (float n; InView(g_sv.v0, g_sv.v1, x.now, n)) hair(g.XOf(n), IM_COL32(255, 255, 255, 60));
+        if (float n; InView(g_sv.v0, g_sv.v1, x.now, n)) hair(g.XOf(n), U32(VioletTheme::kTextFaint));
     const bool cursor = hovered && !active && over < 0 && mouse.x >= g.px0 && mouse.x <= g.px0 + g.pw;
-    if (cursor) hair(mouse.x, IM_COL32(255, 255, 255, 50));
+    if (cursor) hair(mouse.x, U32(VioletTheme::kInputBorderHover));
     // the style's, dashed amber, only where the line left it (else its dashes fray the line's edge)
     const auto leaves = [&](int i) { return std::fabs(g.YOf(cur[static_cast<size_t>(i)]) - g.YOf(sty[static_cast<size_t>(i)])) > 2.0f * u; };
     for (int i = 0; i < cols; i++)
         if (i % 3 != 2 && leaves(i) && leaves(i + 1))
             dl->AddLine(ImVec2(xi(i), g.YOf(sty[static_cast<size_t>(i)])), ImVec2(xi(i + 1), g.YOf(sty[static_cast<size_t>(i + 1)])), U32(VioletTheme::kWarning, 0.75f), 1.5f * u);
-    // the line (joined), the one before a part or weather switch fading out under it for 150 ms
+    // the line (joined), the one before a part or weather switch fading out under it
     float fadeIn = 1.0f;
     if (g_sv.fadeAt >= 0.0) {
-        const float k = static_cast<float>((ImGui::GetTime() - g_sv.fadeAt) / 0.15);
+        const float k = static_cast<float>((ImGui::GetTime() - g_sv.fadeAt) / VioletTheme::kMotionFast);
         if (k >= 1.0f || g_sv.fade.size() != static_cast<size_t>(cols + 1)) g_sv.fadeAt = -1.0;
         else {
             static std::vector<ImVec2> old;
@@ -4944,19 +4945,18 @@ void GraphCard(HourCtx& x, StyleSetting::State& st, bool& put) {
     ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, gid);
     // under it: the part's colour over the hours shown (gradient pieces, round ends), then the hours
     {
-        const float by = g.p.y + g.GH + ApexUi::kSpace1 * u, bh = 8.0f * u, r = bh * 0.5f;
+        const float by = g.p.y + g.GH + ApexUi::Px(ApexUi::kSpace1), bh = ApexUi::Px(8.0f), r = bh * 0.5f;
         const int n = std::clamp(static_cast<int>(g.W / (3.0f * u)), 8, 96);
         const auto colourAt = [&](float h) { return t->col[std::min(static_cast<int>(WrapHour(h) / 24.0f * kTableN + 0.5f), kTableN)]; };
         const float bx0 = g.p.x + r, bx1 = g.p.x + g.W - r;
-        const auto hourOfX = [&](float bx) { return g.HourAt(g.px0 + (bx - bx0) / (bx1 - bx0) * g.pw); };
-        dl->AddRectFilled(ImVec2(g.p.x, by), ImVec2(bx0 + 1.0f, by + bh), colourAt(hourOfX(bx0)), r, ImDrawFlags_RoundCornersLeft);
-        dl->AddRectFilled(ImVec2(bx1 - 1.0f, by), ImVec2(g.p.x + g.W, by + bh), colourAt(hourOfX(bx1)), r, ImDrawFlags_RoundCornersRight);
+        dl->AddRectFilled(ImVec2(g.p.x, by), ImVec2(bx0 + 1.0f, by + bh), colourAt(g.HourAt(bx0)), r, ImDrawFlags_RoundCornersLeft);
+        dl->AddRectFilled(ImVec2(bx1 - 1.0f, by), ImVec2(g.p.x + g.W, by + bh), colourAt(g.HourAt(bx1)), r, ImDrawFlags_RoundCornersRight);
         for (int i = 0; i < n; i++) {
             const float xa = bx0 + (bx1 - bx0) * static_cast<float>(i) / static_cast<float>(n), xb = bx0 + (bx1 - bx0) * static_cast<float>(i + 1) / static_cast<float>(n);
-            const ImU32 ca = colourAt(hourOfX(xa)), cb = colourAt(hourOfX(xb));
+            const ImU32 ca = colourAt(g.HourAt(xa)), cb = colourAt(g.HourAt(xb));
             dl->AddRectFilledMultiColor(ImVec2(xa, by), ImVec2(xb, by + bh), ca, cb, cb, ca);
         }
-        const float ly = by + bh + ApexUi::kSpace1 * u;
+        const float ly = by + bh + ApexUi::Px(ApexUi::kSpace1);
         // whole hours far enough apart to read; the ends start and finish at the band's edges
         const float labelW = SmallText("00:00").x + ApexUi::kSpace4 * u;
         int step = 1;
@@ -4990,34 +4990,59 @@ int TimeKeys(ImGuiInputTextCallbackData* d) {
     return 0;
 }
 
-// ---- The points in view, in time order, one row each: the changed dot, its hour, its colour (the shared colour field),
-// its brightness against the style's and remove. The selected row (the graph's point) has the accent fill; a row
-// hovered rings its point on the graph and a point hovered lights its row. Eight rows, then the list scrolls; points
-// outside a zoomed view are counted on a muted link that zooms out ----
-constexpr float kListLead = 14.0f; // the list's room left of the card's column: the changed dot (units)
-void PointRow(HourCtx& x, StyleSetting::State& st, bool& put, const DayTable& t, const Row& r, float rowW, float rowH) {
-    const float u = ApexUi::Unit();
+// ---- The points in view, in time order, one row each: the changed dot, its hour, its colour (the shared colour field), its
+// moment of the day, its brightness against the style's and remove, in fixed columns. The selected row (the graph's point)
+// has the accent fill; a row hovered rings its point on the graph and a point hovered lights its row. Eight rows, then the
+// list scrolls; points outside a zoomed view are counted on a muted link that zooms out ----
+// An ImGui field in the look of ApexUi::NameField (which takes no callback): draw draws it
+template <typename F> bool FieldLook(const char* id, F&& draw) {
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool typing = ImGui::GetActiveID() == ImGui::GetID(id);
+    if (typing) ImGui::PushStyleColor(ImGuiCol_NavCursor, 0); // (its own edge says it has the keyboard)
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, VioletTheme::Col(ApexUi::RestFill()));
+    const bool result = draw();
+    ImGui::PopStyleColor(typing ? 2 : 1);
+    ApexUi::FieldEdge(ImGui::GetWindowDrawList(), p, ImGui::GetItemRectMax(), ImGui::GetItemID(), ImGui::IsItemHovered(), ImGui::IsItemActive());
+    return result;
+}
+// The rows' columns (pixels): what stands left of the hour (the changed dot in it), the row from the hour to its end, the
+// fields' width, and the room of the moment's name (0: not shown, a narrow window has none for the longest)
+constexpr float kSwatchW = 44.0f, kSwatchH = 28.0f;     // units
+constexpr float kRowReachX = 4.0f, kRowReachY = 3.0f;   // how far a row's fill reaches past its fields (units)
+struct PointColumns {
+    float lead = 0.0f, rowW = 0.0f, rowH = 0.0f, field = 0.0f, name = 0.0f;
+};
+PointColumns ColumnsOf(float lead, float rowW, float rowH) {
+    const float u = ApexUi::Unit(), gap = ApexUi::Px(ApexUi::kSpace2);
+    PointColumns c{lead, rowW, rowH, ApexUi::Px(rowW < 300.0f * u ? 56.0f : 64.0f)};
+    float longest = 0.0f;
+    for (const Moment& m : kMoments) longest = std::max(longest, SmallText(I18n::Tr(m.name)).x);
+    const float room = rowW - 2.0f * c.field - ApexUi::Px(kSwatchW) - rowH - 3.0f * gap - ApexUi::Px(ApexUi::kSpace3);
+    if (room >= longest) c.name = room;
+    return c;
+}
+void PointRow(HourCtx& x, StyleSetting::State& st, bool& put, const DayTable& t, const Row& r, const PointColumns& col) {
+    const float u = ApexUi::Unit(), rowW = col.rowW, rowH = col.rowH, fieldW = col.field, gap = ApexUi::Px(ApexUi::kSpace2);
     const Key k = t.pts[r.i];
-    const float clock = ClockOf(k.t, x.rise, x.set), gap = ApexUi::kSpace2 * u;
-    const float fieldW = (rowW < 300.0f * u ? 56.0f : 64.0f) * u, bw = rowH;
-    const float barW = std::max(24.0f * u, rowW - 2.0f * fieldW - bw - 3.0f * gap);
+    const float clock = ClockOf(k.t, x.rise, x.set);
     const char* weatherName = I18n::Tr(kHourWeather[g_sv.weather]);
     const bool selected = std::fabs(k.t - g_sv.picked) < 1e-3f;
     ImGui::PushID(static_cast<int>(r.i)); // (the point's, not the row's place: a time stepped past midnight keeps its field)
-    ImGui::SetCursorPosX(kListLead * u); // (the fields on the card's column; the changed dot and the fill in the lead)
+    ImGui::SetCursorPosX(ImGui::GetCursorStartPos().x + col.lead);
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 a(p.x - (kListLead - 2.0f) * u, p.y - 2.0f * u), b(p.x + rowW + ApexUi::kSpace1 * u, p.y + rowH + 2.0f * u);
+    const ImVec2 reach(ApexUi::Px(kRowReachX), ApexUi::Px(kRowReachY));
+    const ImVec2 a(p.x - col.lead - reach.x, p.y - reach.y), b(p.x + rowW + reach.x, p.y + rowH + reach.y);
     // the row's own target under its fields: a click on its gaps picks the point
     ImGui::SetNextItemAllowOverlap();
     if (ImGui::InvisibleButton("##Row", ImVec2(rowW, rowH))) g_sv.picked = k.t, g_sv.timeAt = -1.0f;
     bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem);
     const bool lit = selected || std::fabs(k.t - g_sv.graphHover) < 1e-3f;
-    if (selected) dl->AddRectFilled(a, b, U32(VioletTheme::kAccent, 0.14f), 8.0f * u);
-    else if (lit || hovered) dl->AddRectFilled(a, b, U32(VioletTheme::kText, 0.04f), 8.0f * u);
-    // changed from the style's: the small dot before the hour
+    if (selected) dl->AddRectFilled(a, b, U32(VioletTheme::kAccentSoft), VioletTheme::kRadiusControl * u);
+    else if (lit || hovered) dl->AddRectFilled(a, b, U32(VioletTheme::kText, ApexUi::kHoverAlpha), VioletTheme::kRadiusControl * u);
+    // changed from the style's: the small dot before the hour, on the line of the cards' icons
     if (t.changed[r.i])
-        dl->AddCircleFilled(ImVec2(p.x - kListLead * 0.5f * u, p.y + rowH * 0.5f), 3.0f * u, U32(VioletTheme::kAccentText));
+        dl->AddCircleFilled(ImVec2(p.x - col.lead + std::min(col.lead, ApexUi::Px(ApexUi::kRowIconBox)) * 0.5f, p.y + rowH * 0.5f), 3.0f * u, U32(VioletTheme::kAccentText));
     float x0 = p.x;
     // the hour: typed ("18:24", "1824", "18.24"), Up and Down 5 minutes; a time that can't be read puts the old one back
     ImGui::SetCursorScreenPos(ImVec2(x0, p.y));
@@ -5029,8 +5054,9 @@ void PointRow(HourCtx& x, StyleSetting::State& st, bool& put, const DayTable& t,
         ImGui::SetNextItemWidth(fieldW);
         g_sv.timeStep = 0;
         float base = clock;
-        const bool enter = ImGui::InputText("##Time", buf, sizeof shown,
-                                            ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_CallbackHistory, TimeKeys, &base);
+        const bool enter = FieldLook("##Time", [&] {
+            return ImGui::InputText("##Time", buf, sizeof shown, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_CallbackHistory, TimeKeys, &base);
+        });
         hovered = hovered || ImGui::IsItemHovered();
         ApexUi::Tooltip("The point's hour: 18:24, 1824 or 18.24; Up and Down move it 5 minutes");
         if (ImGui::IsItemActivated()) {
@@ -5061,11 +5087,11 @@ void PointRow(HourCtx& x, StyleSetting::State& st, bool& put, const DayTable& t,
         spec.style = def;
         spec.maxValue = t.maxValue;
         for (float& v : rgb) v = std::clamp(v, 0.0f, spec.maxValue);
-        ImGui::SetCursorScreenPos(ImVec2(x0, p.y));
+        const ImVec2 swatch(ApexUi::Px(kSwatchW), ApexUi::Px(kSwatchH));
+        ImGui::SetCursorScreenPos(ImVec2(x0, p.y + std::round((rowH - swatch.y) * 0.5f)));
         if (selected && std::exchange(g_sv.openColour, false)) ApexUi::OpenNextColorBar();
         const std::string title = std::string(I18n::Tr(x.part->name)) + " \xC2\xB7 " + ClockText(clock);
-        ApexUi::SetNextRowUntranslated();
-        if (ApexUi::ColorBar(title.c_str(), ImVec2(barW, rowH), rgb, spec)) {
+        if (ApexUi::ColorBar(title.c_str(), swatch, rgb, spec)) {
             SetPartAt(st.edits, x, *x.part, k.t, rgb, std::memcmp(rgb, def, sizeof rgb) == 0);
             g_sv.picked = k.t;
             put = true;
@@ -5073,14 +5099,21 @@ void PointRow(HourCtx& x, StyleSetting::State& st, bool& put, const DayTable& t,
         hovered = hovered || ImGui::IsItemHovered();
         if (ImGui::IsItemActivated()) g_sv.picked = k.t;
     }
-    x0 += barW + gap;
+    // the moment of the day it is in
+    if (col.name > 0.0f) {
+        const char* name = I18n::Tr(kMoments[MomentAt(k.t)].name);
+        ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
+        dl->AddText(ImVec2(x0 + ApexUi::Px(kSwatchW) + ApexUi::Px(ApexUi::kSpace3), ApexUi::LabelTextY(name, p.y + rowH * 0.5f)), U32(VioletTheme::kTextMuted), name);
+        ImGui::PopFont();
+    }
+    x0 = p.x + rowW - rowH - gap - fieldW;
     // the brightness against the style's at that hour: dragged, or typed with a double-click
     {
         float pct = PercentOf(t, x, k);
         const float before = pct;
         ImGui::SetCursorScreenPos(ImVec2(x0, p.y));
         ImGui::SetNextItemWidth(fieldW);
-        if (ImGui::DragFloat("##Bright", &pct, 0.5f, 0.0f, 1600.0f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp) && std::fabs(pct - before) > 1e-3f) {
+        if (FieldLook("##Bright", [&] { return ImGui::DragFloat("##Bright", &pct, 0.5f, 0.0f, 1600.0f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp); }) && std::fabs(pct - before) > 1e-3f) {
             ScaleHour(st.edits, x, x.Slots(), k.t, before > 1e-3f ? pct / before : 1.0f, pct / 100.0f * TableAt(t.sty, clock));
             put = true;
             ApexUi::ReportChange(I18n::Trf("{} at {} \xC2\xB7 {}", I18n::Tr(x.part->name), ClockText(clock), WeatherWords(g_sv.weather)).c_str(), "SkyHourBright");
@@ -5089,7 +5122,7 @@ void PointRow(HourCtx& x, StyleSetting::State& st, bool& put, const DayTable& t,
         hovered = hovered || ImGui::IsItemHovered();
         ApexUi::Tooltip("Brightness against the style's at this hour: drag, or double-click to type");
     }
-    ImGui::SetCursorScreenPos(ImVec2(p.x + rowW - bw, p.y));
+    ImGui::SetCursorScreenPos(ImVec2(p.x + rowW - rowH, p.y));
     ImGui::BeginDisabled(t.pts.size() <= 2);
     if (ApexUi::IconButton("##Remove", IconId::X, t.pts.size() <= 2 ? "A curve needs two hours" : "Remove this point", false, rowH / u)) {
         const float next = NeighbourOf(t.pts, x.rise, x.set, k.t);
@@ -5106,26 +5139,30 @@ void PointRow(HourCtx& x, StyleSetting::State& st, bool& put, const DayTable& t,
     Advance(ImVec2(p.x, p.y), rowW, rowH);
 }
 
+float PointsLead() {
+    const float words = ImGui::GetCursorPosX() - ImGui::GetCursorStartPos().x;
+    return ImGui::GetContentRegionAvail().x < 264.0f * ApexUi::Unit() ? std::min(words, ApexUi::Px(ApexUi::kSpace4)) : words;
+}
 void PointList(HourCtx& x, StyleSetting::State& st, bool& put) {
-    const float u = ApexUi::Unit();
     const DayTable& t = Table(x, st.edits);
     const std::vector<Row> rows = RowsOf(t, x, g_sv.v0, g_sv.v1);
     g_sv.listHover = -1.0f;
     if (g_sv.picked >= 0.0f && NearPoint(t.pts, g_sv.picked, 1e-3f) < 0) g_sv.picked = -1.0f;
     if (g_sv.picked < 0.0f) g_sv.openColour = false;
-    const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-    const float rowH = ImGui::GetFrameHeight(), step = rowH + ApexUi::kSpace2 * u, W = ImGui::GetContentRegionAvail().x;
+    // (in a card under a header: the rows' fields on its words' column, nearer the edge where the card is narrow)
+    const float startX = ImGui::GetCursorStartPos().x, W = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - startX;
+    const float lead = PointsLead(), rowH = ImGui::GetFrameHeight(), step = rowH + ApexUi::Px(ApexUi::kSpace2);
+    const PointColumns col = ColumnsOf(lead, W - lead, rowH);
     const int shown = std::min<int>(static_cast<int>(rows.size()), 8);
-    // (a small inset: the selected row's fill reaches past the fields)
-    const float listH = shown > 0 ? static_cast<float>(shown) * step - ApexUi::kSpace2 * u + 4.0f * u : 0.0f;
+    const ImVec2 reach(ApexUi::Px(kRowReachX), ApexUi::Px(kRowReachY));
+    const float listH = shown > 0 ? static_cast<float>(shown) * step - ApexUi::Px(ApexUi::kSpace2) + 2.0f * reach.y : 0.0f;
     const bool scrolls = rows.size() > 8;
-    // the list reaches into the page's margins: its rows' fields stay on the card's column, the dot and the fill left of
-    // it, the scrollbar right of the card's edge
-    const float lead = kListLead * u, bar = scrolls ? ImGui::GetStyle().ScrollbarSize + ApexUi::kSpace1 * u : 0.0f;
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() - lead);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 2.0f * u));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, ApexUi::kSpace2 * u));
-    if (shown > 0 && ImGui::BeginChild("##Points", ImVec2(lead + W + ApexUi::kSpace1 * u + bar, listH), ImGuiChildFlags_AlwaysUseWindowPadding,
+    // (the fill reaches a little past the fields; the scrollbar stands in the card's padding, right of them)
+    const float bar = scrolls ? ImGui::GetStyle().ScrollbarSize + ApexUi::Px(ApexUi::kLineGap) : 0.0f;
+    ImGui::SetCursorPos(ImVec2(startX - reach.x, ImGui::GetCursorPosY() - reach.y));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, reach);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, ApexUi::Px(ApexUi::kSpace2)));
+    if (shown > 0 && ImGui::BeginChild("##Points", ImVec2(W + 2.0f * reach.x + bar, listH), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened,
                                        scrolls ? 0 : ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
         // only the rows in sight are drawn (the picked one always: its colour popover may be open)
         int sel = -1;
@@ -5137,69 +5174,67 @@ void PointList(HourCtx& x, StyleSetting::State& st, bool& put) {
         clip.Begin(static_cast<int>(rows.size()), step);
         if (sel >= 0) clip.IncludeItemByIndex(sel);
         while (clip.Step())
-            for (int k = clip.DisplayStart; k < clip.DisplayEnd; k++) PointRow(x, st, put, t, rows[static_cast<size_t>(k)], W, rowH);
+            for (int k = clip.DisplayStart; k < clip.DisplayEnd; k++) PointRow(x, st, put, t, rows[static_cast<size_t>(k)], col);
     }
     if (shown > 0) ImGui::EndChild();
     ImGui::PopStyleVar(2);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - reach.y); // (what follows is spaced from the fields, not from the fill's reach)
     // the points the zoom leaves out: a link back to the whole day
     if (const size_t out = t.pts.size() - std::min(t.pts.size(), rows.size()); out > 0 && Zoomed()) {
-        ApexUi::Gap(ApexUi::kSpace2);
+        ApexUi::Gap(ApexUi::kSpace3);
+        ImGui::SetCursorPosX(startX + lead);
         const std::string where = g_sv.zoomMoment >= 0 ? SkyLight::LowerInList(I18n::Tr(kMoments[g_sv.zoomMoment].name)) : std::string(I18n::Tr("this view"));
         const std::string text = out == 1 ? I18n::Trf("1 more outside {}", where) : I18n::Trf("{} more outside {}", out, where);
-        ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
-        if (Link("##Outside", text.c_str(), IconId::None, true)) ViewTo(0.0f, 24.0f, true), g_sv.zoomMoment = -1;
-        ImGui::PopFont();
+        if (Link("##Outside", text.c_str())) ViewTo(0.0f, 24.0f, true), g_sv.zoomMoment = -1;
     }
 }
 
-// ---- The footer: "+ Add a point" (in the largest gap of the hours shown) and "Put back the style" (this part, this
-// weather; asked first: "Put back? Yes / No" for 4 s, then the toast's Undo) ----
+// ---- The card's last line: Add a point (in the largest gap of the hours shown) and Put back the style (this part, this
+// weather; asked first: "Put back? No, Yes" for 4 s, then the toast's Undo), under it where both do not fit ----
 void Footer(HourCtx& x, StyleSetting::State& st, bool& put) {
-    const float u = ApexUi::Unit();
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const float W = ImGui::GetContentRegionAvail().x, h = ImGui::GetTextLineHeight();
-    if (Link("##Add", I18n::Tr("Add a point"), IconId::Plus)) {
-        const DayTable& t = Table(x, st.edits);
-        std::vector<float> clocks;
-        for (const Row& r : RowsOf(t, x, g_sv.v0, g_sv.v1)) clocks.push_back(r.clock);
-        float c = CurveTimeOf(WrapHour(LargestGap(clocks, g_sv.v0, g_sv.v1)), x.rise, x.set);
-        if (const int n = NearPoint(t.pts, c); n >= 0) c = NewPointTime(t.pts, static_cast<size_t>(n), t.wrap);
-        if (c >= 0.0f && KeepHour(st.edits, x, x.Slots(), c)) {
-            put = true;
-            g_sv.picked = c, g_sv.scrollList = true;
-            ApexUi::ReportChange(I18n::Trf("Hour added at {} \xC2\xB7 {}", ClockText(ClockOf(c, x.rise, x.set)), I18n::Tr(kHourWeather[g_sv.weather])).c_str());
-        }
+    ApexUi::Gap(ApexUi::kSpace4);
+    const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x, left = ImGui::GetCursorStartPos().x + PointsLead(), gap = ApexUi::Px(ApexUi::kSpace2);
+    ImGui::SetCursorPosX(left);
+    const DayTable& t = Table(x, st.edits);
+    std::vector<float> clocks;
+    for (const Row& r : RowsOf(t, x, g_sv.v0, g_sv.v1)) clocks.push_back(r.clock);
+    float c = CurveTimeOf(WrapHour(LargestGap(clocks, g_sv.v0, g_sv.v1)), x.rise, x.set);
+    if (const int n = NearPoint(t.pts, c); n >= 0) c = NewPointTime(t.pts, static_cast<size_t>(n), t.wrap);
+    ImGui::BeginDisabled(c < 0.0f);
+    if (ApexUi::IconTextButton("Add a point", IconId::Plus, c < 0.0f ? "The points shown are too close for one more" : "Adds a point keeping the curve's look (or double-click the graph)") &&
+        KeepHour(st.edits, x, x.Slots(), c)) {
+        put = true;
+        g_sv.picked = c, g_sv.scrollList = true;
+        ApexUi::ReportChange(I18n::Trf("Hour added at {} \xC2\xB7 {}", ClockText(ClockOf(c, x.rise, x.set)), I18n::Tr(kHourWeather[g_sv.weather])).c_str());
     }
-    ApexUi::Tooltip("Adds a point keeping the curve's look (or double-click the graph)");
+    ImGui::EndDisabled();
     bool changed = false;
     for (int w : x.edit) changed = changed || PartChanged(st.edits, x.saved, *x.part, w);
     const double now = ImGui::GetTime();
     if (g_sv.confirmAt >= 0.0 && (now - g_sv.confirmAt > 4.0 || !changed)) g_sv.confirmAt = -1.0;
-    if (g_sv.confirmAt < 0.0) {
-        const char* back = I18n::Tr("Put back the style");
-        ImGui::SetCursorScreenPos(ImVec2(p.x + W - LinkWidth(back, false), p.y));
+    const bool asking = g_sv.confirmAt >= 0.0;
+    const char *back = "Put back the style", *ask = I18n::Tr("Put back?");
+    const float askW = ImGui::CalcTextSize(ask).x + ApexUi::Px(ApexUi::kSpace3);
+    const float w = asking ? askW + ApexUi::ButtonWidth("No", false) + gap + ApexUi::ButtonWidth("Yes", false) : ApexUi::ButtonWidth(back, true);
+    if (left + ApexUi::ButtonWidth("Add a point", true) + gap + w <= right) ImGui::SameLine(right - w);
+    else ApexUi::Gap(ApexUi::kSpace2), ImGui::SetCursorPosX(left);
+    if (!asking) {
         ImGui::BeginDisabled(!changed);
-        if (Link("##PutBack", back, IconId::None, true)) g_sv.confirmAt = now;
+        if (ApexUi::IconTextButton(back, IconId::Undo2, changed ? "This part, in this weather, back to the style as saved" : "This part is as the style has it")) g_sv.confirmAt = now;
         ImGui::EndDisabled();
-        ApexUi::Tooltip(changed ? "This part, in this weather, back to the style as saved" : "This part is as the style has it");
-    } else {
-        const char *ask = I18n::Tr("Put back?"), *yes = I18n::Tr("Yes"), *no = I18n::Tr("No");
-        const float gap = ApexUi::kSpace3 * u, w = ImGui::CalcTextSize(ask).x + gap + LinkWidth(yes, false) + gap + LinkWidth(no, false);
-        float cx = p.x + W - w;
-        ImGui::GetWindowDrawList()->AddText(ImVec2(cx, p.y), U32(VioletTheme::kTextMuted), ask);
-        cx += ImGui::CalcTextSize(ask).x + gap;
-        ImGui::SetCursorScreenPos(ImVec2(cx, p.y));
-        if (Link("##Yes", yes)) {
-            PutBackSlots(st.edits, x.saved, x.Slots(), x.edit);
-            put = true;
-            g_sv.confirmAt = -1.0;
-            ApexUi::ReportChange(I18n::Trf("{} put back \xC2\xB7 {}", I18n::Tr(x.part->name), WeatherWords(g_sv.weather)).c_str(), "SkyPutBack");
-        }
-        cx += LinkWidth(yes, false) + gap;
-        ImGui::SetCursorScreenPos(ImVec2(cx, p.y));
-        if (Link("##No", no, IconId::None, true)) g_sv.confirmAt = -1.0;
+        return;
     }
-    Advance(ImVec2(p.x, p.y), W, h);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::GetWindowDrawList()->AddText(ImVec2(p.x, ApexUi::LabelTextY(ask, p.y + ImGui::GetFrameHeight() * 0.5f)), U32(VioletTheme::kTextMuted), ask);
+    ImGui::SetCursorScreenPos(ImVec2(p.x + askW, p.y));
+    if (ApexUi::TextButton("No")) g_sv.confirmAt = -1.0;
+    ImGui::SameLine(0.0f, gap);
+    if (ApexUi::TextButton("Yes", nullptr, ApexUi::ButtonKind::Primary)) {
+        PutBackSlots(st.edits, x.saved, x.Slots(), x.edit);
+        put = true;
+        g_sv.confirmAt = -1.0;
+        ApexUi::ReportChange(I18n::Trf("{} put back \xC2\xB7 {}", I18n::Tr(x.part->name), WeatherWords(g_sv.weather)).c_str(), "SkyPutBack");
+    }
 }
 
 // ---- The ⋯ (in the title line): copy this part or one moment to other weathers (a small dialog), make a weather like
@@ -5265,23 +5300,23 @@ void StudioMenu(HourCtx& x, StyleSetting::State& st, bool& put) {
         ImGui::EndPopup();
         return;
     }
-    bool close = false;
-    ApexUi::HeaderExtra extra;
-    extra.iconOff = extra.iconOn = IconId::X;
-    extra.value = &close;
-    extra.tooltip = "Cancel";
     const std::string title = g_sv.copy == 1 ? I18n::Trf("Copy {} to other weathers", I18n::Tr(x.part->name)) : std::string(I18n::Tr("Copy one moment to other weathers"));
     const std::string sub = I18n::Trf("From {}", I18n::Tr(kHourWeather[from]));
-    ApexUi::CardHeader(IconId::Copy, title.c_str(), sub.c_str(), nullptr, nullptr, true, &extra);
-    ApexUi::CardDivider();
+    const bool close = ApexUi::ModalHeader(IconId::Copy, title.c_str(), sub.c_str());
     ApexUi::SetChangeReporting(false); // (the dialog's choices are not settings)
     if (g_sv.copy == 2) {
         static const char* const kNames[] = {kMoments[0].name, kMoments[1].name, kMoments[2].name, kMoments[3].name, kMoments[4].name, kMoments[5].name};
         ApexUi::SelectRow("Moment", nullptr, "##CopyMoment", &g_sv.copyMoment, kNames, kMomentCount, 220.0f, ApexUi::kNoDefaultIndex, true);
-        ApexUi::Gap(ApexUi::kSpace2);
+        ApexUi::Gap(ApexUi::kSpace4);
     }
-    for (int w = 0; w < 4; w++)
-        if (w != from) ApexUi::Checkbox(I18n::Tr(kHourWeather[w]), &g_sv.copyTo[w]);
+    ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, ApexUi::Px(ApexUi::kSpace2));
+    const float words = ImGui::GetCursorStartPos().x + ApexUi::Px(ApexUi::kRowIconBox + ApexUi::kSpace3); // (on the header's and the row's words)
+    for (int w = 0; w < 4; w++) {
+        if (w == from) continue;
+        ImGui::SetCursorPosX(words);
+        ApexUi::Checkbox(I18n::Tr(kHourWeather[w]), &g_sv.copyTo[w]);
+    }
+    ImGui::PopStyleVar();
     ApexUi::SetChangeReporting(true);
     bool any = false;
     for (int w = 0; w < 4; w++) any = any || (g_sv.copyTo[w] && w != from);
@@ -5352,7 +5387,7 @@ int SkyLight::StudioChangedParts() {
     return n;
 }
 
-// The studio: the part, the weather, the graph card, the selected point's editor and the footer
+// The studio: a card with the part, the weather and the graph, then the card of its points
 void SkyLight::DrawHoursPage() {
     if (!g_self) return;
     ImGui::PushID("SkyHours");
@@ -5371,28 +5406,31 @@ void SkyLight::DrawHoursPage() {
     StyleSetting::State st = x.cur;
     bool put = false;
     StudioMenu(x, st, put);
-    PartPicker(x);
-    if (x.seasons) {
-        ApexUi::Gap(ApexUi::kSpace2);
-        WeatherTabs(x);
-    }
-    ApexUi::Gap(ApexUi::kSpace3);
-    {
+    if (ApexUi::BeginCard("##Graph")) {
+        PartPicker(x);
+        if (x.seasons) {
+            ApexUi::Gap(ApexUi::kSpace4);
+            WeatherTabs(x);
+        }
         const Edits edits = st.edits;
         x = MakeCtx(); // (the part or the weather may have changed above)
         x.cur.edits = edits;
-    }
-    const bool ok = Table(x, st.edits).ok;
-    if (ApexUi::BeginCard("##Graph")) {
-        if (!ok) ApexUi::IconNote(IconId::Info, "Load a save to see the game's colors");
-        else GraphCard(x, st, put);
+        if (Table(x, st.edits).ok) {
+            ApexUi::Gap(ApexUi::kSpace3);
+            GraphCard(x, st, put);
+        } else ApexUi::IconNote(IconId::Info, "Load a save to see the game's colors");
     }
     ApexUi::EndCard();
-    if (ok) {
+    if (const DayTable& t = Table(x, st.edits); t.ok) {
         x.cur.edits = st.edits;
-        PointList(x, st, put);
-        ApexUi::Gap(ApexUi::kSpace4);
-        Footer(x, st, put);
+        if (ApexUi::BeginCard("##PointsCard")) {
+            const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
+            ApexUi::CardHeader(IconId::Clock, "Points", I18n::Trf("{} through the day", t.pts.size()).c_str(), nullptr, nullptr);
+            ApexUi::CardDivider();
+            PointList(x, st, put);
+            Footer(x, st, put);
+        }
+        ApexUi::EndCard();
     }
     if (put) SetState(std::move(st));
     ImGui::PopID();

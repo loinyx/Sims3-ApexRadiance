@@ -1160,7 +1160,7 @@ const SkyPart kSkyParts[] = {
     {SkyPage::Shadows, IconId::SunDim, "Shadows", "Reach, length, softness and darkness", "The sun's and moon's shadows; they are the same in every style",
      SkyPage::Hub, ShadowsContent},
     // (its parent is the page that opened it: SkyParent)
-    {SkyPage::Hours, IconId::Clock, "Hour & weather studio", "Change any color at any hour", "Pick a part, then click an hour on the graph.", SkyPage::Hub,
+    {SkyPage::Hours, IconId::Clock, "Hour & weather studio", "Change any color at any hour", "Pick a part, then click an hour on the graph", SkyPage::Hub,
      SkyLight::DrawHoursPage},
 };
 const SkyPart* FindSkyPart(int page) {
@@ -1644,7 +1644,7 @@ const char* const kColorGroupNames[]={"Basic","Tones","Color","Detail","Filters"
 const char* const kColorGroupDescriptions[]={"Brightness, contrast, saturation, temperature and sharpness",
     "Midtones, shadows, highlights and blacks","Tint, vibrance, film tones and color mixer",
     "Clarity and darker corners","Film looks, light, camera and retro effects"};
-const IconId kColorGroupIcons[]={IconId::SunMedium,IconId::Contrast,IconId::Palette,IconId::Gem,IconId::Library};
+const IconId kColorGroupIcons[]={IconId::SlidersHorizontal,IconId::Contrast,IconId::Palette,IconId::Gem,IconId::Library};
 // The group's switch in its card header; Basic, Tones, Color and Detail draw their rows in the same card (they were two
 // cards, one holding only the switch). While Color is off, a note turns it on in place.
 void ColorGroupHeader(int tab) {
@@ -4809,8 +4809,8 @@ float PresetsFooter(float left, float right, float bottom, float pad, bool shown
     ImGui::PushID("PresetsFooter");
     int act=0;
     {
-        const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-        const float gap=ApexUi::kSpace2*u, end=right+1.0f-pad-ImGui::GetStyle().ScrollbarSize; // (the page's right edge: right leaves out the window's border)
+        const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Primary);
+        const float gap=ApexUi::Px(ApexUi::kSpace2), end=right+1.0f-pad-ImGui::GetStyle().ScrollbarSize; // (the page's right edge: right leaves out the window's border)
         size_t tight=0; // the first ones that are their icon alone
         const auto width=[&](const Button& b) {return size_t(&b-buttons.data())<tight?ImGui::GetFrameHeight():ApexUi::ButtonWidth(b.label,b.icon!=IconId::None);};
         const auto all=[&] {float w=0.0f; for(const auto& b:buttons) w+=width(b)+(w>0.0f?gap:0.0f); return w;};
@@ -6695,14 +6695,14 @@ void DrawToast(float bottomY, float left, float right) {
 
     ImGui::SetCursorScreenPos(pos);
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * std::fmin(std::fmax(fade, 0.0f), 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, Col(VioletTheme::kPopupBg));
-    ImGui::PushStyleColor(ImGuiCol_Border, Col(VioletTheme::kInputBorder));
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, VioletTheme::kRadiusTile * u);
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, 0);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    if (ImGui::BeginChild("##UndoToast", size, ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
-        const ImVec2 cp = ImGui::GetCursorScreenPos();
+    if (ImGui::BeginChild("##UndoToast", size, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+        const ImVec2 cp = ImGui::GetCursorScreenPos(), end(pos.x + size.x, pos.y + size.y);
         ImDrawList* dl = ImGui::GetWindowDrawList();
+        // (in its own list: ImGui may draw a child's own background into the window under it, behind the page's rows)
+        dl->AddRectFilled(pos, end, ImGui::GetColorU32(Col(VioletTheme::kPopupBg)), VioletTheme::kRadiusTile * u);
+        dl->AddRect(pos, end, ImGui::GetColorU32(Col(VioletTheme::kInputBorder)), VioletTheme::kRadiusTile * u, 0, 1.0f);
         const float cy = pos.y + size.y * 0.5f, in = ApexUi::Px(ApexUi::kSpace1);
         dl->AddText(ImVec2(cp.x + padX + lead, ApexUi::LabelTextY(text, cy)), ImGui::GetColorU32(Col(VioletTheme::kText)), text.c_str());
         if (g_toast.notice) ApexUi::DrawIcon(dl, IconId::Check, ImVec2(cp.x + padX, cy - is * 0.5f), is, ImGui::GetColorU32(Col(VioletTheme::kSuccess)));
@@ -6731,8 +6731,8 @@ void DrawToast(float bottomY, float left, float right) {
         }
     }
     ImGui::EndChild();
-    ImGui::PopStyleVar(4);
-    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor();
 }
 
 bool HoldShortcutDown(const ApexConfig::KeyChord& key) {

@@ -2190,10 +2190,15 @@ bool Picture::ParamsFromToml(const toml::table& qolTable, PictureParams& out) {
 // ---- UI (menu: Image > Color, tabs Basic / Tones / Color / Detail) ----
 
 namespace {
-// A hue's full colour, for a slider swatch
+// A hue as the menu shows it, for a slider's icon: softened with a third of grey, as the palette's own colours are, and
+// in a dark theme lifted until it reads on a card (about 4.5:1; blue alone is too dark). The setting keeps the pure hue
 ImU32 HueSwatch(float hueDeg) {
     float c[3];
     HueColour(hueDeg, c);
+    for (float& v : c) v += (0.757f - v) * 0.35f;
+    const auto luminance = [&] { return 0.2126f * std::pow(c[0], 2.2f) + 0.7152f * std::pow(c[1], 2.2f) + 0.0722f * std::pow(c[2], 2.2f); };
+    for (int i = 0; i < 10 && !VioletTheme::g_light && luminance() < 0.2f; i++)
+        for (float& v : c) v += (1.0f - v) * 0.1f;
     return ImGui::ColorConvertFloat4ToU32(ImVec4(c[0], c[1], c[2], 1.0f)); // the slider applies the style alpha
 }
 } // namespace
@@ -2256,7 +2261,7 @@ void Picture::RenderUI(int tab) {
         signedAmount("Vibrance", &q.vibrance, kDef.vibrance, "Boosts dull colors and keeps skin tones natural", nullptr, nullptr, IconId::Sparkles);
         ApexUi::CardGroup("Film tones");
         hue("Shadow color", &q.shadowHue, kDef.shadowHue, "Teal or blue is the classic film look", IconId::Moon);
-        percent("Shadow amount", &q.shadowTint, 0.0f, 1.0f, "How strongly shadows take that color; 0% is off", kDef.shadowTint, IconId::CircleDot);
+        percent("Shadow amount", &q.shadowTint, 0.0f, 1.0f, "How strongly shadows take that color; 0% is off", kDef.shadowTint, IconId::Circle);
         hue("Highlight color", &q.highlightHue, kDef.highlightHue, "Orange or gold is the classic film look", IconId::Sun);
         percent("Highlight amount", &q.highlightTint, 0.0f, 1.0f, "How strongly highlights take that color; 0% is off", kDef.highlightTint, IconId::CircleDot);
         ApexUi::CardGroup("Color mixer");
@@ -2278,7 +2283,7 @@ void Picture::RenderUI(int tab) {
         break;
     }
     case TabDetail: {
-        signedAmount("Clarity", &q.clarity, kDef.clarity, "More texture and depth on surfaces, or softer; no halos", "Softer", "Crisper", IconId::Gem);
+        signedAmount("Clarity", &q.clarity, kDef.clarity, "More texture and depth on surfaces, or softer; no halos", "Softer", "Crisper", IconId::Focus);
         ApexUi::SliderOptions o;
         o.format = "%.0f%%";
         o.displayScale = 125.0f; // 0..0.8 shown as 0..100%
@@ -2324,12 +2329,14 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         if (ApexUi::Slider(label, v, lo, hi, o)) changed = true;
         save |= ApexUi::SliderCommitted();
     };
-    auto percent = [&](const char* label, float* v, float lo, float hi, const char* desc, float def, float shown = 100.0f) {
+    // channel: 0 red, 1 green, 2 blue: three rows with one icon, told apart by its color
+    auto percent = [&](const char* label, float* v, float lo, float hi, const char* desc, float def, float shown = 100.0f, int channel = -1) {
         ApexUi::SliderOptions o;
         o.format = "%.0f%%";
         o.displayScale = shown;
         o.tooltip = desc;
         o.defaultValue = def;
+        if (channel >= 0) o.swatch = HueSwatch(120.0f * static_cast<float>(channel));
         slide(label, v, lo, hi, o);
     };
     auto signedAmount = [&](const char* label, float* v, float def, const char* desc, const char* left, const char* right) {
@@ -2397,7 +2404,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
             int off = 0;
             for (const auto& f : kFilters) off += f.family == index && !*f.on ? 1 : 0;
             tileAt = 0;
-            if (off && tileCount) ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (ApexUi::kSpace4 - ApexUi::kSpace3) * ApexUi::Unit()); // (16 under the tiles, as under a card)
+            if (off && tileCount) ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ApexUi::Px(ApexUi::kSpace4) - ApexUi::Px(ApexUi::kSpace3)); // (16 under the tiles, as under a card)
             if (off) ApexUi::GalleryHeading(kFamilyIcons[index], kFamilies[index]);
             if (off) tileCount = off;
             tileColumns = ApexUi::TileColumns(260.0f, 2, &tileW);
@@ -2407,19 +2414,24 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         ApexUi::GalleryHeading(kFamilyIcons[index], kFamilies[index]);
         familyVisible=ApexUi::BeginCard(kFamilies[index]); familyOpen=true;
     };
+    const char* cardName = ""; // the card whose controls are being drawn, for resetFilter's toast
     auto card = [&](const char* id, IconId icon, const char* name, const char* what, bool* on, auto&& controls) {
         if(lutOnly != (on==&q.lut)) return;
+        cardName = name;
         if (pass == kGallery) {
             if (*on) return;
-            if (tileAt++ % tileColumns) ImGui::SameLine(0.0f, ApexUi::kSpace3 * ApexUi::Unit());
+            if (tileAt++ % tileColumns) ImGui::SameLine(0.0f, ApexUi::Px(ApexUi::kSpace3));
             ApexUi::ChoiceTileOptions o;
-            o.icon = icon, o.name = I18n::Tr(name), o.line = I18n::Tr(what), o.wrap = true, o.heightUnits = 76.0f, o.trailing = IconId::Plus;
-            if (ApexUi::ChoiceTile(id, o, tileAt == tileCount || tileAt % tileColumns == 0 ? ImGui::GetContentRegionAvail().x : tileW).clicked) {
+            o.icon = icon, o.name = I18n::Tr(name), o.line = I18n::Tr(what), o.wrap = true, o.heightUnits = ApexUi::kTileTallH, o.trailing = IconId::Plus;
+            const ImVec2 top = ImGui::GetCursorPos();
+            // (a row's last tile takes the pixels the rounding left; one alone in its row keeps its column)
+            if (ApexUi::ChoiceTile(id, o, tileAt % tileColumns == 0 ? ImGui::GetContentRegionAvail().x : tileW).clicked) {
                 *on = q.enabled = q.filtersEnabled = true; // (turns Color on too)
                 changed = save = true;
                 s_added = id;
-                ApexUi::ReportChange(name);
+                ApexUi::ReportChange(I18n::Trf("{} added", I18n::Tr(name)).c_str());
             }
+            ApexUi::FocusCustomRow(name, top, top.y + ImGui::GetItemRectSize().y, ImGui::GetItemRectSize().x); // (a search result of a filter that is off leads here)
             return;
         }
         if (pass == kInUse) {
@@ -2427,7 +2439,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
             ImGui::PushID(id);
             if (s_added == id) ImGui::SetScrollHereY(0.0f), s_added.clear();
             if (ApexUi::BeginCard("##Filter")) {
-                if (ApexUi::CardHeader(icon, name, what, nullptr, on, q.enabled && groupEnabled)) { changed = save = true; ApexUi::ReportChange(name); }
+                if (ApexUi::CardHeader(icon, name, what, nullptr, on, q.enabled && groupEnabled)) changed = save = true;
                 ApexUi::CardDivider();
                 ImGui::BeginDisabled(!q.enabled || !groupEnabled);
                 controls();
@@ -2445,7 +2457,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
             controls(); ImGui::EndDisabled(); ImGui::PopID(); return;
         }
         if(lutOnly) {
-            if(ApexUi::CardHeader(icon,name,what,nullptr,on)) {if(*on) q.enabled=true; changed=save=true;ApexUi::ReportChange(name);}
+            if(ApexUi::CardHeader(icon,name,what,nullptr,on)) {if(*on) q.enabled=true; changed=save=true;}
             ApexUi::CardDivider();
             ImGui::BeginDisabled(!q.enabled); // (the LUT folder and the file are usable before the LUT is on)
             controls();
@@ -2457,7 +2469,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
     };
     // "Reset this filter": the given settings of the card back to their defaults (its switch stays as it is)
     auto resetFilter = [&](auto... fields) {
-        ApexUi::Gap(ApexUi::kSpace2);
+        ApexUi::Gap(ApexUi::kSpace4);
         if (ApexUi::IconTextButton("Reset this filter", IconId::RotateCcw, "Puts this filter's settings back to their defaults")) {
             auto put = [](auto& dst, const auto& src) {
                 if constexpr (std::is_array_v<std::remove_reference_t<decltype(dst)>>) std::copy(std::begin(src), std::end(src), std::begin(dst));
@@ -2465,7 +2477,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
             };
             (put(q.*fields, kDef.*fields), ...);
             changed = save = true;
-            ApexUi::ReportChange("Filter reset");
+            ApexUi::ReportChange(I18n::Trf("{} reset", I18n::Tr(cardName)).c_str());
         }
     };
     using P = PictureParams;
@@ -2491,9 +2503,9 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         percent("Saturation", &q.tech2Saturation, 0.0f, 2.0f, "How colorful the film is", kDef.tech2Saturation);
         signedAmount("Brightness", &q.tech2Brightness, kDef.tech2Brightness, "Film prints were often a little darker or brighter", "Darker", "Brighter");
         if (ApexUi::BeginAdvanced("Technicolor2Dyes", "Dyes")) {
-            percent("Red dye", &q.tech2Dye[0], 0.0f, 2.0f, "How strongly reds separate from the other colors", kDef.tech2Dye[0]);
-            percent("Green dye", &q.tech2Dye[1], 0.0f, 2.0f, "How strongly greens separate from the other colors", kDef.tech2Dye[1]);
-            percent("Blue dye", &q.tech2Dye[2], 0.0f, 2.0f, "How strongly blues separate from the other colors", kDef.tech2Dye[2]);
+            percent("Red dye", &q.tech2Dye[0], 0.0f, 2.0f, "How strongly reds separate from the other colors", kDef.tech2Dye[0], 100.0f, 0);
+            percent("Green dye", &q.tech2Dye[1], 0.0f, 2.0f, "How strongly greens separate from the other colors", kDef.tech2Dye[1], 100.0f, 1);
+            percent("Blue dye", &q.tech2Dye[2], 0.0f, 2.0f, "How strongly blues separate from the other colors", kDef.tech2Dye[2], 100.0f, 2);
             ApexUi::EndAdvanced();
         }
         resetFilter(&P::tech2Amount, &P::tech2Saturation, &P::tech2Brightness, &P::tech2Dye);
@@ -2503,9 +2515,9 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         percent("Contrast", &q.dpxContrast, 0.0f, 1.0f, "How steep the film curve is", kDef.dpxContrast);
         percent("Saturation", &q.dpxSaturation, 0.0f, 2.0f, "How colorful the film is", kDef.dpxSaturation);
         if (ApexUi::BeginAdvanced("DPXCurves", "Color curves")) {
-            percent("Red curve", &q.dpxCurve[0], 0.5f, 1.5f, "Contrast of the red layer; higher warms the shadows' edges", kDef.dpxCurve[0]);
-            percent("Green curve", &q.dpxCurve[1], 0.5f, 1.5f, "Contrast of the green layer", kDef.dpxCurve[1]);
-            percent("Blue curve", &q.dpxCurve[2], 0.5f, 1.5f, "Contrast of the blue layer; higher cools the shadows", kDef.dpxCurve[2]);
+            percent("Red curve", &q.dpxCurve[0], 0.5f, 1.5f, "Contrast of the red layer; higher warms the shadows' edges", kDef.dpxCurve[0], 100.0f, 0);
+            percent("Green curve", &q.dpxCurve[1], 0.5f, 1.5f, "Contrast of the green layer", kDef.dpxCurve[1], 100.0f, 1);
+            percent("Blue curve", &q.dpxCurve[2], 0.5f, 1.5f, "Contrast of the blue layer; higher cools the shadows", kDef.dpxCurve[2], 100.0f, 2);
             ApexUi::EndAdvanced();
         }
         resetFilter(&P::dpxAmount, &P::dpxContrast, &P::dpxSaturation, &P::dpxCurve);
@@ -2534,12 +2546,12 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         if (ApexUi::BeginAdvanced("FilmicPassCurves", "Color curves")) {
             const char* names[3] = {"Red curve", "Green curve", "Blue curve"};
             for (int i = 0; i < 3; i++)
-                percent(names[i], &q.filmicCurve[i], 0.5f, 1.5f, "Above 100% brightens this color in the look, below darkens it", kDef.filmicCurve[i]);
+                percent(names[i], &q.filmicCurve[i], 0.5f, 1.5f, "Above 100% brightens this color in the look, below darkens it", kDef.filmicCurve[i], 100.0f, i);
             ApexUi::EndAdvanced();
         }
         resetFilter(&P::filmicAmount, &P::filmicFade, &P::filmicContrast, &P::filmicBleach, &P::filmicSaturation, &P::filmicCurve);
     });
-    card("BlackAndWhite", IconId::Contrast, "Black and white", "Black and white photo, with a lens filter and an optional toning", &q.bw, [&] {
+    card("BlackAndWhite", IconId::Image, "Black and white", "Black and white photo, with a lens filter and an optional toning", &q.bw, [&] {
         percent("Amount", &q.bwAmount, 0.0f, 1.0f, "Partly colored, or fully black and white", kDef.bwAmount);
         hue("Filter color", &q.bwFilterHue, kDef.bwFilterHue, "Like a photographer's filter: red darkens skies, yellow softens skin, green lightens leaves");
         percent("Filter strength", &q.bwFilter, 0.0f, 1.0f, "How much the filter changes the greys; 0% is neutral", kDef.bwFilter);
@@ -2602,7 +2614,8 @@ void Picture::RenderFiltersUI(bool lutOnly) {
             listedAt = ImGui::GetTime();
         }
         if (files.empty()) {
-            ApexUi::IconNote(IconId::Info, "Put LUT files in the LUTs folder: 3D .cube files (up to 65) or PNG strips");
+            if (ApexUi::NoteAction(IconId::Info, "Put LUT files in the LUTs folder: 3D .cube files (up to 65) or PNG strips", "Open the LUTs folder", IconId::FolderOpen))
+                ShowLutFolder();
         } else {
             std::vector<const char*> names;
 
@@ -2620,7 +2633,10 @@ void Picture::RenderFiltersUI(bool lutOnly) {
                 }
             }
             percent("Amount", &q.lutAmount, 0.0f, 1.0f, "How much of the look is mixed in", kDef.lutAmount);
+            const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
             resetFilter(&P::lutAmount);
+            ApexUi::SameLineIfFits(ApexUi::ButtonWidth("Open the LUTs folder", true), ApexUi::Px(ApexUi::kSpace2), right);
+            if (ApexUi::IconTextButton("Open the LUTs folder", IconId::FolderOpen, "Opens Apex Radiance\\LUTs in Explorer (created if needed)")) ShowLutFolder();
             std::string status;
             {
                 std::lock_guard<std::mutex> lock(g_lutMutex);
@@ -2632,7 +2648,6 @@ void Picture::RenderFiltersUI(bool lutOnly) {
                 ApexUi::EndAdvanced();
             }
         }
-        if (ApexUi::IconTextButton("Open the LUTs folder", IconId::FolderOpen, "Opens Apex Radiance\\LUTs in Explorer (created if needed)")) ShowLutFolder();
     });
 
     family(2);
@@ -2781,7 +2796,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
     drawAll();
     if (pass == kInUse) {
         pass = kGallery;
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ApexUi::kSpace3 * ApexUi::Unit(), ApexUi::kSpace3 * ApexUi::Unit()));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ApexUi::Px(ApexUi::kSpace3), ApexUi::Px(ApexUi::kSpace3)));
         drawAll();
         ImGui::PopStyleVar();
         ApexUi::CardGap();

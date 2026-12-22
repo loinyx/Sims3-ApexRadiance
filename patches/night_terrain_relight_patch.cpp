@@ -3578,11 +3578,8 @@ class NightTerrainRelightPatch : public ApexPatch {
         ApexUi::CardDivider();
         Edit([] {
             static const char* const kStyleTips[] = {"Less light, more contrast at night", "Gentle light, medium contrast", "Brighter walls, trees and objects; the default"};
-            static LightStyle previous{};
-            static bool canUndo = false;
             int style = CurrentStyle();
             bool changed = false;
-            const float u = ApexUi::Unit();
             const ApexUi::IconId icons[] = {ApexUi::IconId::Moon, ApexUi::IconId::MoonStar, ApexUi::IconId::Lightbulb, ApexUi::IconId::SlidersHorizontal};
             for (int i = 0; i < 4; ++i) {
                 const bool selected = i == 3 ? style < 0 : style == i;
@@ -3591,23 +3588,13 @@ class NightTerrainRelightPatch : public ApexPatch {
                 ImGui::PushID(i);
                 const bool clicked = ApexUi::ProfileChoiceRow("LightingStyle", icons[i], name, tip, selected);
                 if (clicked && i < 3 && !selected) {
-                    for (int j = 0; j < kStyleValues; ++j) { previous.v[j] = *StyleValue(j); *StyleValue(j) = kStyles[i].v[j]; }
-                    canUndo = true;
+                    for (int j = 0; j < kStyleValues; ++j) *StyleValue(j) = kStyles[i].v[j];
                     style = i;
                     changed = true;
-                    ApexUi::ReportChange("Lighting balance changed");
+                    ApexUi::ReportChange("Lighting balance changed"); // (the toast has the Undo)
                 }
-                if (i == 3 && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", I18n::Tr("Custom lighting balance"));
+                if (i == 3) ApexUi::Tooltip("Custom lighting balance");
                 ImGui::PopID();
-            }
-            // (the last choice can be undone from a note right under the choices)
-            if (canUndo) {
-                if (ApexUi::NoteAction(ApexUi::IconId::Info, "Lighting balance changed", "Undo choice", ApexUi::IconId::Undo2)) {
-                    for (int j = 0; j < kStyleValues; ++j) *StyleValue(j) = previous.v[j];
-                    canUndo = false;
-                    changed = true;
-                    ApexUi::ReportChange("Lighting balance restored");
-                }
             }
             // (2.13.1) it shapes walls, trees and bushes, not only buildings: here, beside the balance
             ApexUi::CardDivider();
@@ -3851,7 +3838,7 @@ class NightTerrainRelightPatch : public ApexPatch {
     void DrawBuildingsCard() {
         ImGui::PushID("NightBuildings");
         if (ApexUi::BeginCard("##Card")) {
-            ApexUi::CardHeader(ApexUi::IconId::House, "Buildings", "Outside walls and roofs", nullptr, nullptr);
+            ApexUi::CardHeader(ApexUi::IconId::Building2, "Buildings", "Outside walls and roofs", nullptr, nullptr);
             ApexUi::CardDivider();
             Edit([] {
                 ApexUi::CardGroup("Walls");
@@ -4033,7 +4020,7 @@ class NightTerrainRelightPatch : public ApexPatch {
             ApexUi::CardDivider();
         // (a button's status beside it, on the button's centre line)
         const auto besideButton = [] {
-            ImGui::SameLine();
+            ImGui::SameLine(0.0f, ApexUi::Px(ApexUi::kSpace2));
             ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y - ImGui::GetTextLineHeight()) * 0.5f));
         };
         if (ApexUi::TextButton("Save light diagnostics")) LightDiag::RequestDump();
@@ -4114,7 +4101,7 @@ class NightTerrainRelightPatch : public ApexPatch {
                 NotifySettingChanged();
         }
         if (ApexUi::Checkbox("Smooth the ground light maps on the GPU (A/B: off = CPU worker)", &g_smoothMapsGpu)) NotifySettingChanged();
-        ImGui::SameLine();
+        ImGui::SameLine(0.0f, ApexUi::Px(ApexUi::kSpace2));
         if (ApexUi::TextButton("Compare GPU vs CPU (one chunk)")) LightmapSmooth::RequestCompare();
         if (ApexUi::BeginAdvanced("WaterHighlights", "Water highlights")) {
         if (ApexUi::SwitchRow("Stabilize lamp sparkles on water", &g_waterFilter, "Filters tiny highlights without temporal smoothing. Turn off to compare the original", true)) NotifySettingChanged();
@@ -4292,23 +4279,26 @@ void NightLighting::DrawRefreshCard() {
         ApexUi::CardDivider();
         // From the lightest to the strongest: what each refresh is for on the left, its buttons on the right (under the text when narrow)
         ApexUi::ControlSizeScope controls(ApexUi::ControlSize::Compact);
-        const float gap = ApexUi::kSpace2 * ApexUi::Unit();
+        const float gap = ApexUi::Px(ApexUi::kSpace2);
         const float terrainW = ApexUi::ButtonWidth("Refresh terrain", true), lotW = ApexUi::ButtonWidth("Refresh lots", true), lightsW = ApexUi::ButtonWidth("Refresh lights", true);
         const bool notReady = g_menuLevel.load() < 0.0f || !g_live || g_restart.active || g_restartRequested;
         // (greyed, a button says why on hover)
         const auto why = [&] { if (notReady && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_ForTooltip)) ApexUi::ShowFullText(I18n::Tr("Available once a lot has loaded and its lighting is ready")); };
         if (ApexUi::BeginControlRow("All lights", "Relights the ground, lots and rooms; try this first", lightsW)) {
             ImGui::BeginDisabled(notReady);
-            if (ApexUi::IconTextButton("Refresh lights", ApexUi::IconId::Lightbulb)) NightLighting::RefreshAll("button");
+            if (ApexUi::IconTextButton("Refresh lights", ApexUi::IconId::RefreshCw)) NightLighting::RefreshAll("button");
             why();
             ImGui::EndDisabled();
             ApexUi::EndControlRow();
         }
-        if (ApexUi::BeginControlRow("Only one part", "Relights just the ground or just the lots", terrainW + lotW + gap)) {
+        const bool oneLine = terrainW + gap + lotW <= ImGui::GetContentRegionAvail().x; // (else one under the other, inside the card)
+        if (ApexUi::BeginControlRow("Only one part", "Relights just the ground or just the lots", oneLine ? terrainW + gap + lotW : std::max(terrainW, lotW),
+                                    ApexUi::IconId::None, oneLine ? 0.0f : 2.0f * ImGui::GetFrameHeight() + gap)) {
             ImGui::BeginDisabled(notReady);
             if (ApexUi::IconTextButton("Refresh terrain", ApexUi::IconId::LandPlot)) g_kickRequested = true;
             why();
-            ImGui::SameLine(0.0f, gap);
+            if (oneLine) ImGui::SameLine(0.0f, gap);
+            else ApexUi::Gap(ApexUi::kSpace2);
             if (ApexUi::IconTextButton("Refresh lots", ApexUi::IconId::House)) g_relightLotsRequested = true;
             why();
             ImGui::EndDisabled();
@@ -4317,7 +4307,7 @@ void NightLighting::DrawRefreshCard() {
         if (ApexUi::BeginControlRow("Start over", "Clears the saved lighting and builds it again; your settings stay", ApexUi::ButtonWidth("Restart lighting", true))) {
             const bool waiting = g_menuLevel.load() < 0.0f || !g_live || !WorldSession::InWorld() || g_restart.active || g_restartRequested;
             ImGui::BeginDisabled(waiting);
-            if (ApexUi::IconTextButton("Restart lighting", ApexUi::IconId::RefreshCw)) NightLighting::Restart();
+            if (ApexUi::IconTextButton("Restart lighting", ApexUi::IconId::RotateCcw)) NightLighting::Restart();
             if (waiting && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_ForTooltip))
                 ApexUi::ShowFullText(I18n::Tr("Available once a lot has loaded and its lighting is ready"));
             ImGui::EndDisabled();

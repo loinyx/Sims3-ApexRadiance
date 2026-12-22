@@ -577,33 +577,42 @@ void TokenTooltip() {
         {"%TimeMS%", "Milliseconds"},             {"%PresetName%", "The look's preset name"}, {"%Look%", "Look on or off"},
         {"%Type%", "Screenshot or Video"},        {"%Part%", "Clip number of a long video"}, {"%Width%", "Picture width"},
         {"%Height%", "Picture height"}, {"%Counter%", "A number that goes up by one with each file"}};
-    if (!ImGui::BeginTooltip()) return;
+    ApexUi::PlaceTooltip(); // (inside the menu window, with a tooltip's own padding)
+    const ImVec2 pad(ApexUi::Px(VioletTheme::kControlPadding), ApexUi::Px(ApexUi::kSpace2));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, pad);
+    const bool shown = ImGui::BeginTooltip();
+    ImGui::PopStyleVar();
+    if (!shown) return;
     ImGui::TextUnformatted(I18n::Tr("Tokens for the folder and the file name"));
-    ImGui::Spacing();
+    ApexUi::Gap(ApexUi::kSpace3);
     float tokenW = 0.0f;
     for (const auto& t : kTokens) tokenW = std::fmax(tokenW, ImGui::CalcTextSize(t[0]).x);
-    const float gap = ImGui::GetFontSize();
     for (const auto& t : kTokens) {
-        ImGui::TextColored(VioletTheme::Col(VioletTheme::kAccent), "%s", t[0]);
-        ImGui::SameLine(tokenW + gap + ImGui::GetStyle().WindowPadding.x);
+        ImGui::TextColored(VioletTheme::Col(VioletTheme::kAccentText), "%s", t[0]);
+        ImGui::SameLine(std::round(pad.x + tokenW) + ApexUi::Px(ApexUi::kSpace4));
         ImGui::TextColored(VioletTheme::Col(VioletTheme::kTextMuted), "%s", I18n::Tr(t[1]));
     }
     ImGui::EndTooltip();
 }
 
-bool TextRow(const char* label, const char* desc, std::string& value, float width = 300.0f, bool tokens = false) {
+// A text field's width: a dropdown's and a slider's, so the edges of a card's controls line up; the words' width when narrow
+float FieldWidth() {
+    const float room = ImGui::GetContentRegionAvail().x, column = ApexUi::ControlColumnWidth();
+    return column > 0.0f ? column : room;
+}
+
+bool TextRow(const char* label, const char* desc, std::string& value, bool tokens = false) {
     static std::map<ImGuiID, std::string> editing; // by the row's ImGui id: the cards' settings are copies on the stack
     bool changed = false;
-    const float w = std::fmin(width * ApexUi::Unit(), ImGui::GetContentRegionAvail().x); // never past the card when narrow
+    const float w = FieldWidth();
     if (ApexUi::BeginControlRow(label, desc, w)) {
         const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
         char buf[512];
         const ImGuiID key = ImGui::GetID(label);
         auto it = editing.find(key);
         snprintf(buf, sizeof(buf), "%s", it != editing.end() ? it->second.c_str() : value.c_str());
-        ImGui::SetNextItemWidth(w);
         ImGui::PushID(&value);
-        ImGui::InputText("##t", buf, sizeof(buf));
+        ApexUi::NameField("##t", nullptr, buf, sizeof(buf), w);
         if (tokens) TokenTooltip();
         if (ImGui::IsItemActive()) editing[key] = buf;
         if (ImGui::IsItemDeactivated()) {
@@ -725,7 +734,6 @@ bool FolderRow(const char* label, const char* id, std::string& value, int slot, 
     std::string picked;
     if (TakePicked(slot, picked) && !picked.empty() && picked != value) { value = picked; changed = true; }
     ImGui::PushID(id);
-    const float u = ApexUi::Unit();
     const char* change = "Change##FolderPick";
     const float w = ApexUi::ButtonWidth(change, true);
     // the row's description is the folder itself (as set: tokens such as %Day% stay visible)
@@ -739,15 +747,14 @@ bool FolderRow(const char* label, const char* id, std::string& value, int slot, 
     // the plain text box, for typing a path or tokens, behind its own arrow
     if (ApexUi::BeginAdvanced("##TypeFolder", "Type a folder")) {
         static std::map<ImGuiID, std::string> editing;
-        const float bw = std::fmin(300.0f * u, ImGui::GetContentRegionAvail().x);
+        const float bw = FieldWidth();
         if (ApexUi::BeginControlRow("Folder path", "Hover the box for the tokens; applies when you leave the box", bw)) {
             const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
             const ImGuiID key = ImGui::GetID("##Path");
             char buf[512];
             auto it = editing.find(key);
             snprintf(buf, sizeof(buf), "%s", it != editing.end() ? it->second.c_str() : value.c_str());
-            ImGui::SetNextItemWidth(bw);
-            ImGui::InputText("##Path", buf, sizeof(buf));
+            ApexUi::NameField("##Path", nullptr, buf, sizeof(buf), bw);
             TokenTooltip();
             if (ImGui::IsItemActive()) editing[key] = buf;
             if (ImGui::IsItemDeactivated()) {
@@ -1238,10 +1245,10 @@ bool DrawTimer() {
         const float fs = ImGui::GetFontSize() * scale;
         const ImVec2 t1 = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, text.c_str());
         const ImVec2 t2 = extra.empty() ? ImVec2(0, 0) : font->CalcTextSizeA(fs, FLT_MAX, 0.0f, extra.c_str());
-        const float pad = 14.0f * u * scale, dotR = 5.0f * u * scale, gap = 10.0f * u * scale;
-        const float h = std::max(40.0f * u * scale, fs + 16.0f * u * scale);
-        const float w = pad + 2.0f * dotR + gap + t1.x + t2.x + pad;
-        const float margin = (ApexUi::kSpace4 + ApexUi::kSpace1) * u;
+        const float pad = ApexUi::Px(ApexUi::kSpace4 * scale), dotR = 5.0f * u * scale, gap = ApexUi::Px(ApexUi::kSpace2 * scale);
+        const float h = std::round(fs) + 2.0f * ApexUi::Px(ApexUi::kSpace3 * scale);
+        const float w = std::round(pad + 2.0f * dotR + gap + t1.x + t2.x + pad);
+        const float margin = ApexUi::Px(ApexUi::kSpace4 + ApexUi::kSpace1);
         const bool bottom = s.timerPosition >= kBottomLeft;
         const bool atLeft = s.timerPosition == kTopLeft || s.timerPosition == kBottomLeft;
         const bool atRight = s.timerPosition == kTopRight || s.timerPosition == kBottomRight;
@@ -1249,14 +1256,15 @@ bool DrawTimer() {
         if (atLeft) x = vp->Pos.x + margin;
         if (atRight) x = vp->Pos.x + vp->Size.x - margin - w;
         float y = bottom ? vp->Pos.y + vp->Size.y - margin - h : vp->Pos.y + margin;
-        if (!bottom && !atLeft && !atRight && Captures::CurrentNote().visible) y += 44.0f * u + ApexUi::kSpace2 * u; // under an Apex note
+        if (!bottom && !atLeft && !atRight && Captures::CurrentNote().visible) y += ApexUi::Px(44.0f + ApexUi::kSpace2); // under an Apex note (44 tall)
+        x = std::round(x), y = std::round(y);
         const ImVec2 p0(x, y), p1(x + w, y + h);
         dl->AddRectFilled(p0, p1, ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kWindowBg, 0.92f * alpha)), h * 0.5f);
         dl->AddRect(p0, p1, ImGui::GetColorU32(VioletTheme::Col(tint, 0.35f * alpha)), h * 0.5f, 0, 1.0f * u);
         const float pulse = s.timerBlink ? 0.45f + 0.55f * std::abs(std::cos(static_cast<float>(GetTickCount64() % 2000) * 3.14159265f / 2000.0f)) : 1.0f;
         const float cy = y + h * 0.5f;
         dl->AddCircleFilled(ImVec2(x + pad + dotR, cy), dotR, ImGui::GetColorU32(VioletTheme::Col(tint, pulse * alpha)), 16);
-        const float tx = x + pad + 2.0f * dotR + gap, ty = cy - t1.y * 0.5f;
+        const float tx = std::round(x + pad + 2.0f * dotR + gap), ty = std::round(cy - t1.y * 0.5f);
         dl->AddText(font, fs, ImVec2(tx, ty), ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kText, alpha)), text.c_str());
         if (!extra.empty())
             dl->AddText(font, fs, ImVec2(tx + t1.x, ty),
@@ -1409,7 +1417,7 @@ bool ScreenshotCard(bool lookOn) {
             ApexUi::CardGroup("File");
             if (s.shot.jpg) ch |= IntSlider("JPG quality", "Higher keeps more detail and makes larger files", s.shot.jpgQuality, 1, 100, def.shot.jpgQuality, "%.0f%%");
             ch |= IntSlider("Size", "Of the game's screen size", s.shot.sizePercent, 10, 100, def.shot.sizePercent, "%.0f%%");
-            ch |= TextRow("File name", kFileNameDesc, s.shot.fileName, 300.0f, true);
+            ch |= TextRow("File name", kFileNameDesc, s.shot.fileName, true);
             ApexUi::CardGroup("Also in the picture");
             ch |= ApexUi::SwitchRow("Include the Apex menu", &s.shot.includeMenu, "When the menu is open, it is in the picture", def.shot.includeMenu);
             ch |= ApexUi::SwitchRow("Include the mouse pointer", &s.shot.includePointer, "Where it was on screen, at the picture's size", def.shot.includePointer);
@@ -1502,7 +1510,7 @@ void VideoCard(bool lookOn, bool gameAa) {
             static const char* const kCodec[] = {"H.264", "HEVC"};
             int codec = v.hevc ? 1 : 0;
             if (Pick("Compression", "HEVC files are smaller; it needs a newer graphics card", "##CapCodec", codec, kCodec, 2, 0)) { v.hevc = codec == 1; ch = true; }
-            ch |= TextRow("File name", kFileNameDesc, v.fileName, 300.0f, true);
+            ch |= TextRow("File name", kFileNameDesc, v.fileName, true);
             ApexUi::CardGroup("Also in the video");
             ch |= ApexUi::SwitchRow("Include the Apex menu", &v.includeMenu, "When the menu is open, it is in the video", dv.includeMenu);
             ch |= ApexUi::SwitchRow("Include the mouse pointer", &v.includePointer, "The pointer moves in the video as on screen", dv.includePointer);

@@ -2228,24 +2228,13 @@ class SunShadowsPatch : public ApexPatch {
             const bool tooBig = cardMax > 0 && cardMax < 16384;
             const bool overLimit = tooBig && size_ == 4;
             const int fit = std::min(cardMax, 8192);
-            std::string detailDesc;
-            if (overLimit) {
-                ApexUi::SetNextRowWarning();
-                detailDesc = I18n::Trf("Your graphics card stops at {}, so {} is used", cardMax, fit);
-            }
             ApexUi::SetNextRowInfo("Size of the shadow map, from the game's option up to 16384", "mapSize");
-            changed |= ApexUi::SelectRow("Detail", overLimit ? detailDesc.c_str() : "Sharper shadows, using more graphics memory", "##Detail", &size_, kSizeLabels,
+            changed |= ApexUi::SelectRow("Detail", "Sharper shadows, using more graphics memory", "##Detail", &size_, kSizeLabels,
                                          tooBig && !overLimit ? 4 : 5, 220.0f, 0);
-            if (overLimit && !ApexUi::FilterActive()) {
-                // shortcut: the fix sits under the field, right-aligned; beside it needs a SelectRow slot for a button
-                const ApexUi::ControlSizeScope compact(ApexUi::ControlSize::Compact);
-                const std::string use = I18n::Trf("Use {}", fit) + "##UseFit";
-                const float w = ApexUi::ButtonWidth(use.c_str(), true);
-                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - w);
-                if (ApexUi::IconTextButton(use.c_str(), ApexUi::IconId::Check, "Sets Detail to the size your graphics card uses")) {
-                    size_ = fit >= 8192 ? 3 : fit >= 4096 ? 2 : 1;
-                    changed = true;
-                }
+            if (overLimit && ApexUi::NoteAction(ApexUi::IconId::TriangleAlert, I18n::Trf("Your graphics card stops at {}, so {} is used", cardMax, fit).c_str(),
+                                                (I18n::Trf("Use {}", fit) + "##UseFit").c_str(), ApexUi::IconId::Check, true, VioletTheme::kWarning)) {
+                size_ = fit >= 8192 ? 3 : fit >= 4096 ? 2 : 1;
+                changed = true;
             }
             ApexUi::SetNextRowInfo("Size of the blur on shadow edges, 0 to 100%, sun and moon", "softness");
             changed |= ApexUi::SliderPercent("Softness", &softness_, 0.0f, 1.0f, "How soft shadow edges are; 0% is the game's sharp edge", 0.5f);
@@ -2260,7 +2249,7 @@ class SunShadowsPatch : public ApexPatch {
                                   "Direction of moon shadows: from the moon you see instead of the game's mirrored sun", "followMoon", true);
             // Moonlight is Night Lights' setting (Atmosphere > Night)
             if (NightLighting::NoMoonlight() && SunShadows::g_moonLink &&
-                ApexUi::NoteAction(ApexUi::IconId::Moon, "Moonlight is off: night shadows show only at dusk and dawn", "Open##Moonlight", ApexUi::IconId::ArrowRight))
+                ApexUi::NoteAction(ApexUi::IconId::Info, "Moonlight is off: night shadows show only at dusk and dawn", "Open##Moonlight", ApexUi::IconId::ArrowRight))
                 SunShadows::g_moonLink();
         } else {
             changed |= partSwitch(Part::TreeReceive, "Shadows on trees", &treeReceive_, "Large trees and trunks receive sun and moon shadows",

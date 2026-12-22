@@ -350,7 +350,7 @@ float GroupTop(bool line = false) {
     return g_lastRowTop = std::round(top);
 }
 
-void FocusPulse(float startX, float bottom);
+void FocusPulse(float startX, float bottom, float width = 0.0f); // width: its own, else to the end of the row
 void RowHover(float bottom);
 bool g_rowFocused = false; // the row being drawn is the one FocusRow named
 bool g_rowStill = false; // the row says something and does nothing: no light under the pointer
@@ -654,12 +654,12 @@ ImVec2 ToScreen(float localX, float localY) {
 // cards are measured from the previous frame, so the row's y and the page's scroll range settle only after a few frames.
 // Then an accent outline and a faint fill pulse twice around it, a little outside the row (inside the card's padding,
 // clear of the dividers), and the request ends
-void FocusPulse(float startX, float bottom) {
+void FocusPulse(float startX, float bottom, float width) {
     ImGuiWindow* w = ImGui::GetCurrentWindow();
     const float u = Unit();
     const double now = ImGui::GetTime();
     const ImVec2 a = ToScreen(startX - 6.0f * u, g_lastRowTop - 6.0f * u);
-    const ImVec2 b(w->WorkRect.Max.x + 6.0f * u, ToScreen(0.0f, bottom + 6.0f * u).y);
+    const ImVec2 b((width > 0.0f ? ToScreen(startX + width, 0.0f).x : w->WorkRect.Max.x) + 6.0f * u, ToScreen(0.0f, bottom + 6.0f * u).y);
     if (g_focusStart < 0.0) {
         g_focusStart = now;
         g_focusFrames = 0;
@@ -1020,7 +1020,7 @@ bool SearchField(const char* id, const char* hint, char* buf, size_t size) {
         ImGui::SetCursorScreenPos(after);
     }
     ImGui::PopID();
-    if (ImGui::GetCurrentWindow()->Flags & ImGuiWindowFlags_Popup) Gap(kSpace2); // (over a list's entries)
+    if ((ImGui::GetCurrentWindow()->Flags & (ImGuiWindowFlags_Popup | ImGuiWindowFlags_Modal)) == ImGuiWindowFlags_Popup) Gap(kSpace2); // (over a dropdown's entries)
     return changed;
 }
 
@@ -1094,10 +1094,10 @@ void FocusRow(const char* label, bool brief, const char* card) {
     g_focusFrame = ImGui::GetFrameCount();
     g_focusStart = -1.0;
 }
-void FocusCustomRow(const char* label, ImVec2 localTopLeft, float localBottom) {
+void FocusCustomRow(const char* label, ImVec2 localTopLeft, float localBottom, float width) {
     if (g_filter.active || (!IsFocusRow(label) && !(FocusPending() && g_focusCard == label))) return;
     g_lastRowTop = localTopLeft.y;
-    FocusPulse(localTopLeft.x, localBottom);
+    FocusPulse(localTopLeft.x, localBottom, width);
 }
 bool FocusPending() { return !g_focus.empty(); }
 void SetNextRowUntranslated() { g_nextRaw = true; }
@@ -1571,7 +1571,7 @@ void DrawSpinner(ImDrawList* dl, ImVec2 c, float r) {
 
 void BusySpinner(bool frameLine) {
     if (Hidden()) return;
-    const float u = Unit(), r = 6.0f * u, h = frameLine ? ImGui::GetFrameHeight() : ImGui::GetTextLineHeight();
+    const float u = Unit(), r = kSpinnerSize * 0.5f * u, h = frameLine ? ImGui::GetFrameHeight() : ImGui::GetTextLineHeight();
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(2.0f * r, h));
     DrawSpinner(ImGui::GetWindowDrawList(), ImVec2(p.x + r, p.y + h * 0.5f), r);
@@ -2397,8 +2397,7 @@ bool FieldBody(const char* label, float v[3], const ColorFieldSpec& sp) {
         const float lw = ImGui::CalcTextSize(hexLabel).x;
         dl->AddText(ImVec2(p.x, LabelTextY(hexLabel, p.y + fh * 0.5f)), U32(VioletTheme::kTextMuted), hexLabel);
         ImGui::SetCursorScreenPos(ImVec2(p.x + lw + gap, p.y));
-        ImGui::SetNextItemWidth(std::fmax(w - lw - fh - 2.0f * gap, 60.0f * u));
-        const bool typed = ImGui::InputTextWithHint("##Hex", "RRGGBB", g_field.hex, 7, ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
+        const bool typed = NameField("##Hex", "RRGGBB", g_field.hex, 7, std::fmax(w - lw - fh - 2.0f * gap, 60.0f * u), ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
         if (!ImGui::IsItemActive()) std::memcpy(g_field.hex, hex, 7);
         else if (typed && std::strlen(g_field.hex) == 6) {
             unsigned x = 0;
@@ -2455,7 +2454,8 @@ bool SwatchPopover(const char* label, ImVec2 size, float value[3], const ColorFi
     dl->AddRect(p, q, U32(hovered ? VioletTheme::kAccent : VioletTheme::kInputBorder), r, 0, 1.0f);
     ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
     if (ImGui::IsPopupOpen("##ColorField")) {
-        // under the swatch, right edges lined up; above it when it would run past the page's bottom (the footer); inside
+        // under the swatch, right edges lined up (left ones where that would leave the page, as for a swatch that opens its
+        // row); above it when it would run past the page's bottom (the footer); inside
         // the menu window. Wide UI scales: at most the window's width.
         const ImGuiWindow* host = ImGui::GetCurrentWindow();
         while (host->ParentWindow && (host->ParentWindow->Flags & ImGuiWindowFlags_ChildWindow)) host = host->ParentWindow; // (out of an inset panel: the page)
@@ -2465,7 +2465,7 @@ bool SwatchPopover(const char* label, ImVec2 size, float value[3], const ColorFi
         const float below = q.y + kSpace1 * u, above = p.y - kSpace1 * u - ph;
         float y = below + ph > page.Max.y && above >= root.Min.y + margin ? above : below;
         y = std::clamp(y, root.Min.y + margin, std::fmax(root.Min.y + margin, root.Max.y - margin - ph));
-        const float x = std::clamp(q.x - pw, root.Min.x + margin, std::fmax(root.Min.x + margin, root.Max.x - margin - pw));
+        const float x = std::clamp(q.x - pw < page.Min.x ? p.x : q.x - pw, root.Min.x + margin, std::fmax(root.Min.x + margin, root.Max.x - margin - pw));
         ImGui::SetNextWindowPos(ImVec2(x, y));
         ImGui::SetNextWindowSize(ImVec2(pw, 0.0f));
     }
@@ -3535,8 +3535,8 @@ float SegmentPad() { return g_segPad >= 0.0f ? g_segPad : ImGui::GetStyle().Fram
 float SegmentsWidth(const char* const* labels, int count, const IconId* icons, float padX) {
     float natural = 0.0f;
     for (int i = 0; i < count; i++)
-        natural += ImGui::CalcTextSize(T(labels[i])).x + 2.0f * padX +
-                   (icons && icons[i] != IconId::None ? (VioletTheme::kControlIcon + VioletTheme::kControlIconGap) * Unit() : 0.0f);
+        natural += std::ceil(ImGui::CalcTextSize(T(labels[i])).x + 2.0f * padX +
+                             (icons && icons[i] != IconId::None ? (VioletTheme::kControlIcon + VioletTheme::kControlIconGap) * Unit() : 0.0f));
     return natural;
 }
 } // namespace
@@ -3553,7 +3553,7 @@ bool Segmented(const char* id, int* current, const char* const* labels, int coun
     std::vector<float> widths(static_cast<size_t>(count));
     float natural = 0.0f;
     for (int i = 0; i < count; i++) {
-        widths[i] = ImGui::CalcTextSize(T(labels[i])).x + 2.0f * padX + (hasIcon(i) ? is + iconGap : 0.0f);
+        widths[i] = std::ceil(ImGui::CalcTextSize(T(labels[i])).x + 2.0f * padX + (hasIcon(i) ? is + iconGap : 0.0f));
         natural += widths[i];
         if (compact) widths[i] = std::fmin(widths[i], std::fmax(avail, 1.0f)); // a pill never wider than the line
     }
@@ -3636,11 +3636,14 @@ bool Segmented(const char* id, int* current, const char* const* labels, int coun
             sx += (x / avail - sx) * k, sw += (w / avail - sw) * k;
             storage->SetFloat(markX, sx), storage->SetFloat(markW, sw);
             const float in = Px(kLineGap);
-            mark(ImVec2(origin.x + sx * avail + in, origin.y + in), ImVec2(origin.x + (sx + sw) * avail - in, origin.y + h - in), VioletTheme::kRadiusTag * u);
+            mark(ImVec2(std::round(origin.x + sx * avail) + in, origin.y + in), ImVec2(std::round(origin.x + (sx + sw) * avail) - in, origin.y + h - in), VioletTheme::kRadiusTag * u);
         }
+        float edge = 0.0f;
         for (int i = 0; i < count; i++) {
             if (i > 0) ImGui::SameLine(0.0f, 0.0f);
-            segment(i, ImVec2(widths[i] + extra, h), VioletTheme::kRadiusTag * u);
+            const float from = edge;
+            edge += widths[i] + extra;
+            segment(i, ImVec2(std::round(edge) - std::round(from), h), VioletTheme::kRadiusTag * u); // (whole pixels, adding up to the track)
         }
     } else {
         // Too wide for one row: one choice per line
@@ -4115,8 +4118,9 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
     const float track = 2.0f * u;
     if (o.hueTrack) {
         // The hue circle over the whole track (red, yellow, green, cyan, blue, magenta, red)
-        static const ImU32 kHues[7] = {IM_COL32(255, 0, 0, 255),   IM_COL32(255, 255, 0, 255), IM_COL32(0, 255, 0, 255), IM_COL32(0, 255, 255, 255),
-                                       IM_COL32(0, 0, 255, 255),   IM_COL32(255, 0, 255, 255), IM_COL32(255, 0, 0, 255)};
+        // softened with a third of grey, as the swatch beside it
+        static const ImU32 kHues[7] = {IM_COL32(233, 68, 68, 255), IM_COL32(233, 233, 68, 255), IM_COL32(68, 233, 68, 255), IM_COL32(68, 233, 233, 255),
+                                       IM_COL32(68, 68, 233, 255), IM_COL32(233, 68, 233, 255), IM_COL32(233, 68, 68, 255)};
         const float h = 1.5f * track;
         for (int i = 0; i < 6; i++) {
             const float xa = x0 + h + (x1 - x0 - 2.0f * h) * static_cast<float>(i) / 6.0f, xb = x0 + h + (x1 - x0 - 2.0f * h) * static_cast<float>(i + 1) / 6.0f;
@@ -4449,7 +4453,7 @@ bool CardHeader(IconId icon, const char* title, const char* subtitle, const char
         ImGui::SetCursorPos(ImVec2(extraX, std::round(startY + std::fmax(0.0f, (rowH - bs) * 0.5f))));
         ImGui::BeginDisabled(!extra->enabled);
         extra->clicked = IconButtonImpl("##HeaderExtra", *extra->value ? extra->iconOn : extra->iconOff, extra->tooltip, *extra->value, VioletTheme::kControlCompact);
-        if (extra->clicked) *extra->value = !*extra->value;
+        if (extra->clicked) *extra->value = !*extra->value, NoteMenuAnchor(); // (a menu it opens hangs from it)
         ImGui::EndDisabled();
     }
 
@@ -5034,6 +5038,7 @@ int ConfirmRow(const char* question, const char* detail, const char* action, Ico
 
 void SameLineIfFits(float w, float gap, float right) {
     if (ImGui::GetItemRectMax().x + gap + w <= right + 1.0f) ImGui::SameLine(0.0f, gap); // 1 px: rounding of measured widths
+    else ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::fmax(0.0f, Px(kSpace2) - ImGui::GetStyle().ItemSpacing.y)); // (as far apart as side by side)
 }
 
 // Profile choices share Overview typography, icon geometry and row spacing.
