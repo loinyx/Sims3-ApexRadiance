@@ -35,6 +35,7 @@ inline constexpr float kMotionFast = 0.12f;
 inline constexpr float kMotionBase = 0.20f;
 inline constexpr float kMotionSlow = 0.32f;
 inline constexpr float kMotionPage = 0.22f;   // a page opened or gone back from slides in
+inline constexpr float kMotionWindow = 14.0f; // per second: how fast the window clears for a drag or a peek
 inline constexpr float kMotionFollow = 20.0f; // per second: how fast a mark or a scroll follows its target
 
 // Colours (0xRRGGBB). Apex Launcher is their only source: it writes the theme the player chose there, dark or light, to

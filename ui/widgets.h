@@ -138,6 +138,8 @@ inline constexpr float kGroupGap = 2.0f * kSpace4; // from anything to the next 
 inline constexpr float kPageTitleScale = 1.5f;
 inline constexpr float kHeaderButton = 36.0f; // a drill-in header's square buttons (back, hold, more)
 inline constexpr float kPageTile = 44.0f; // the page's icon beside its title
+inline constexpr float kPageMark = 64.0f; // where the words beside that icon (or beside the way back) start
+inline constexpr float kBottomBar = 56.0f; // a bar pinned under the page (a style's changes, a preset's actions)
 inline constexpr float kMenuRow = 36.0f;      // an action menu's or a picker list's row (a wrapped label grows it)
 inline constexpr float kCardTitleScale = 1.13f;
 inline constexpr float kDisplayScale = 1.73f; // the one name a page is about: the style, the preset in use, About
@@ -199,6 +201,8 @@ bool HoverOrFocus();
 // Large bold page title and its muted subtitle, then the gap before the first card
 // The icon the next page title is drawn with (None: words alone)
 void SetPageIcon(IconId icon);
+// A window too low for much: page titles leave their second line out, so the first settings still show
+void SetLowWindow(bool low);
 void PageTitle(const char* title, const char* subtitle);
 // Every dialog in one shape: kModalNarrow (one field or a question) or kModalWide (a list or a grid) units wide (never
 // wider than the screen less 32 px), centred on the screen, a card's padding (kSpace4) and corners, its height following
@@ -206,6 +210,8 @@ void PageTitle(const char* title, const char* subtitle);
 // committing action). True while open: call ImGui::EndPopup() then, as with BeginPopupModal.
 inline constexpr float kModalNarrow = 440.0f, kModalWide = 560.0f;
 bool BeginModal(const char* id, float widthUnits, bool* open = nullptr);
+// A dialog's first line: its icon, title and what it is about, the X at the right, its divider. True: the X was clicked
+bool ModalHeader(IconId icon, const char* title, const char* line, const char* closeTip = "Cancel");
 // A dialog's footer: CardDivider, then its buttons on the right in one row (each under the other, right-aligned, when they
 // do not fit). Call ModalFooter with the first and the last button's widths (ButtonWidth), draw the first, then
 // ModalLastAction(lastWidth, oneRow) and the last. Inside a ControlSizeScope(Compact): footers use the compact size.
@@ -381,11 +387,10 @@ struct SectionItem {
     IconId icon;
     const char* label;
     const char* badge = nullptr;
+    const char* state = nullptr; // "Off": muted, after the name while there is room, else in its tooltip
 };
 inline constexpr float kSectionH = 32.0f;
 int SectionBar(const char* id, int current, const SectionItem* items, int count, float width);
-// A group's line above its tiles: a title, its state in muted words, one switch for all of them. True when switched
-bool GroupSwitch(IconId icon, const char* title, const char* state, const char* tooltip, bool* on, bool enabled);
 // A page as a tile (width in pixels, kTileH units high): icon, name and its state in one or two lines. A click opens it (*opened); on:
 // its switch (nullptr: none, a chevron). attention: the state in the warning colour. True when the switch was clicked
 inline constexpr float kTileH = 64.0f, kTileTallH = 76.0f; // (one line under the name; art, or a line that wraps)
@@ -608,10 +613,11 @@ bool CardHeader(IconId icon, const char* title, const char* subtitle, const char
 // A card header with a live status and one action (Image > Capture): violet icon, bold title (translated), the status
 // line under it as given (already translated) in statusRgb, with a small dot of that colour before it when dot, an
 // optional text link after it (translated; on its own line when it does not fit), and a compact button on the right
-// (under the text when the card is narrow; greyed out when !actionEnabled). Draws nothing in the search results.
+// (under the text when the card is narrow; greyed out when !actionEnabled). chip: a small badge after the title, while it
+// fits ("Beta"), with its tooltip. Draws nothing in the search results.
 // Returns 1 when the button was clicked, 2 when the link was, else 0.
 int CardStatusHeader(IconId icon, const char* title, const char* status, unsigned statusRgb, bool dot, const char* link, const char* action,
-                     IconId actionIcon, ButtonKind kind, bool actionEnabled);
+                     IconId actionIcon, ButtonKind kind, bool actionEnabled, const char* chip = nullptr, const char* chipTip = nullptr);
 // An overview row (Overview page, a list inside one card): icon, name (clickable: *nameClicked), muted phrase under it,
 // and on the right the switch (when on is not null) or a pill with rightText; chip (optional) left of them. Consecutive
 // rows get dividers. True on the frame the switch was clicked (it reports "<name> turned on/off").

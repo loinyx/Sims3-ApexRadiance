@@ -45,6 +45,10 @@ bool LoadSettled();
 // ---- menu: Lighting page (tabs Overview / Outside / Inside & floors / Game fixes) and Water & Snow page (tabs Water / Snow) ----
 // Overview tab: three balanced intensity choices, custom status and explicit choice undo.
 void DrawLightingBalance();
+// The lighting balance a set of saved values makes, by its name in the menu ("Custom balance" for none of them)
+inline constexpr int kBalanceValues = 6;
+inline constexpr const char* kBalanceKeys[kBalanceValues] = {"luzNoChao", "forcaNosObjetos", "forcaLuzPorPixelNosObjetos", "forcaNasCercas", "forcaNasParedes", "forcaNosTelhados"};
+const char* BalanceName(const float (&values)[kBalanceValues]);
 // Sky & Light > Night: Moonlight and Night color (still Night Lights' settings and keys) and, while the rooms follow Night
 // color, the note that says so with Open (openRooms: Lighting > Inside & floors)
 void DrawMoonRows(void (*openRooms)());

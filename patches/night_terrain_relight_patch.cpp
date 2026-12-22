@@ -3549,14 +3549,25 @@ class NightTerrainRelightPatch : public ApexPatch {
         float* const v[] = {&g_groundLight, &g_objStrength, &g_objPixelLightStrength, &g_fenceGroundStrength, &g_wallStrength, &g_roofStrengthSetting};
         return v[i];
     }
-    static int CurrentStyle() {
+    static int StyleOf(const float* values) {
         for (int s = 0; s < static_cast<int>(std::size(kStyles)); s++) {
             const float* want = kStyles[s].v;
             bool same = true;
-            for (int i = 0; i < kStyleValues && same; i++) same = std::fabs(*StyleValue(i) - want[i]) < 0.005f;
+            for (int i = 0; i < kStyleValues && same; i++) same = std::fabs(values[i] - want[i]) < 0.005f;
             if (same) return s;
         }
         return -1; // custom
+    }
+    static int CurrentStyle() {
+        float now[kStyleValues];
+        for (int i = 0; i < kStyleValues; i++) now[i] = *StyleValue(i);
+        return StyleOf(now);
+    }
+    static constexpr const char* kStyleNames[] = {"Subtle", "Soft", "Natural"};
+    static const char* BalanceName(const float* values) {
+        static_assert(kStyleValues == NightLighting::kBalanceValues); // (its keys in StyleValue's order)
+        const int style = StyleOf(values);
+        return style < 0 ? "Custom balance" : kStyleNames[style];
     }
 
     void DrawLightingBalance() {
@@ -3566,7 +3577,6 @@ class NightTerrainRelightPatch : public ApexPatch {
                            nullptr);
         ApexUi::CardDivider();
         Edit([] {
-            static const char* const kStyleNames[] = {"Subtle", "Soft", "Natural"};
             static const char* const kStyleTips[] = {"Less light, more contrast at night", "Gentle light, medium contrast", "Brighter walls, trees and objects; the default"};
             static LightStyle previous{};
             static bool canUndo = false;
@@ -4267,6 +4277,7 @@ namespace {
 NightTerrainRelightPatch* MenuPatch() { return ImGui::GetCurrentContext() ? NightTerrainRelightPatch::g_self : nullptr; }
 } // namespace
 
+const char* NightLighting::BalanceName(const float (&values)[kBalanceValues]) { return NightTerrainRelightPatch::BalanceName(values); }
 void NightLighting::DrawLightingBalance() {
     if (auto* p = MenuPatch()) p->DrawLightingBalance();
 }
