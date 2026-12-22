@@ -494,3 +494,30 @@ Night color; Shadows' *Set moonlight* opens the Night page.
 every version on GitHub), a featured Sky & Light card with Beta and Open, "Also in 5.0" rows that open their setting (a
 row with nothing to open has no chevron) and All changes folded under New, Improved and Fixed. Older series open as
 drill-in pages. The New chips and sidebar dots follow the newest series' x.y.0, so a patch with no highlights keeps them.
+
+### 2026-12-22: Menu redesign and one theme with the launcher
+
+**Context:** the menu was a dark window with one long sidebar of pages, colours of its own beside the launcher's accent,
+and controls spread over tabs, dialogs and rows that only led to another page. Apex Launcher had its own design system in
+dark and light.
+
+**Finding:** two programs of one mod read as two products, and a list of about twenty pages gave no place to start from.
+Tried and dropped during the redesign:
+
+- Strips of colour and pictures on the style tiles: noise at that size, and a picture promises a look the game's own
+  scene changes. A dial of the style's own day says the same in one shape.
+- Two sliders on one row: too short to aim with, and the labels were cut in long languages.
+- Headings floating over the cards with no icon: they read as stray text. A heading outside a card has an icon and a
+  hairline.
+- Sliders in boxes of their own: a box inside a card's box.
+- Rows that only pointed to another page (Moonlight and Night color on Lighting, water on Water & Snow): the rail and the
+  places column say where things are.
+
+**Outcome:** the menu's colours are design tokens the launcher writes, dark or light, and follow it while the game runs.
+A rail of workspaces (Home, World, Image, Game, Capture, Presets, Help, Settings) and a column with the open one's
+sections replace the sidebar; a narrow window has them as a bar. Shadows is a section of World. Home leads with the style
+and the preset in use; Atmosphere's hub is a gallery of styles with day dials, its unsaved changes in a bar at the
+bottom; Color has Adjust, Filters and LUTs; Performance says when it is off the recommended settings; Report a problem
+starts from the symptom; Presets is a library whose saving, sharing and importing are pages. Rows carry icons in one
+column under the card's own. The feature called "Night Lights" reads "Lighting" in the menu, and names are in sentence
+case. The current state is in [ui.md](../ui.md).

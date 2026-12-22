@@ -1,6 +1,6 @@
 # Presets
 
-Presets save a chosen set of Apex settings so it can be applied again or shared. The sidebar page lists personal presets first, followed by the built-in Apex presets: Performance, Balanced (a balance of looks and speed; not the code defaults, which each row's Reset restores) and Quality. The Performance part carries every switch of the Performance page and the lamp lighting mode. The built-in Performance preset sets lamp updates to Classic (easier on the graphics card); Balanced and Quality set Instant (GPU). Save, import and export use the same modal controls as the rest of the menu.
+Presets save a chosen set of Apex settings so it can be applied again or shared. The page lists personal presets first, followed by the built-in Apex presets: Performance, Balanced (a balance of looks and speed; not the code defaults, which each row's Reset restores) and Quality. The Performance part carries fifteen switches of the Performance page ([which](performance/README.md#compatibility-and-interactions)) and the lamp lighting mode. The built-in Performance preset sets lamp updates to Classic (easier on the graphics card); Balanced and Quality set Instant (GPU). Saving, sharing and importing are pages of the menu ([ui.md](../ui.md#presets)).
 
 ## Status
 
@@ -8,7 +8,7 @@ Presets save a chosen set of Apex settings so it can be applied again or shared.
 |---|---|
 | Availability | Dedicated page and portable ZIP packages: 2.12.0; shortcuts: Released in 2.12.2 Applied chip: Released in 2.18.0. One look on all three built-in presets, which differ only in what is on and in quality levels: Released in 3.0.0. Capture (bit 9, opt-in) and Shaders (bit 10) parts, packs a look needs named and offered on import: Released in 4.0.0. |
 | Default | Current settings; importing does not automatically apply a preset |
-| Menu | Presets, below What's new |
+| Menu | Presets (a workspace of its own on the rail) |
 | Configuration | TOML files in `Apex Radiance\Profiles\`; LUTs in `Apex Radiance\LUTs\`; looks in `Apex Radiance\Looks\`; shortcuts in `[ui.profile_shortcuts]` |
 | Source | `apex_config.cpp`, `apex_gui.cpp`, `hotkeys.cpp`, `key_combo.h`, `profile_package.h` |
 
@@ -18,21 +18,21 @@ A preset referencing a local LUT cannot reproduce its look on another computer u
 
 ## How Apex Radiance solves it
 
-Export packages the selected preset and its LUT in one ZIP when Color is included and a LUT is selected; a ReShade look from a file (the Shaders part, Image > Shaders) goes in the same way, as `Looks/<filename>`, with the player's own .fx files the look uses as `Shaders/...` when *Include my own .fx files* is ticked; the preset names the shader packs the look needs, and importing it offers to download those that are missing. Otherwise, the preset can be shared as TOML. Import reads the original Apex ZIP directly; manual extraction is unnecessary. A conflicting LUT or look filename is resolved without overwriting a different existing file, and the imported preset references the chosen local filename.
+Sharing packages the selected preset and its LUT in one ZIP when Color is included and a LUT is selected; a ReShade look from a file (the Shaders part, Image > Shaders) goes in the same way, as `Looks/<filename>`, with the player's own .fx files the look uses as `Shaders/...` when *My own shader files* is on; the preset names the shader packs the look needs, and importing it offers to download those that are missing. Otherwise, the preset can be shared as TOML. Import reads the original Apex ZIP directly; manual extraction is unnecessary. A conflicting LUT or look filename is resolved without overwriting a different existing file, and the imported preset references the chosen local filename.
 
 ## Settings
 
-The modals select the source preset, name, icon and setting categories. Shortcuts and Capture (the Image > Capture options, without the custom video folder and the file counter) are optional and start unchecked. Applying a preset changes only the selected categories. Personal preset rows show their categories under the name; their action menu sits before Apply. Apply applies them in one click (without Shortcuts, Capture and Developer); "Apply some parts…" in the menu chooses categories.
+The Save, Share and Import pages select the source preset, name, icon and setting categories. Shortcuts and Capture (the Capture options, without the custom video folder and the file counter) are optional and start unchecked. Applying a preset changes only the selected categories. Each preset is a tile with a ring of its parts. Apply applies them in one click (without Shortcuts, Capture and Developer); the tile opens the preset's page, where *What it changes* chooses categories.
 
-A green **Applied** chip follows the name of every preset whose values match the current setup (tooltip "Your current setup matches this preset"). The check runs at most twice a second while the page is drawn: it compares the preset's parts other than Shortcuts, Capture and Developer with `CaptureProfileState`, numbers within 1/100000, and for the preset applied last only the parts that were applied. Keys the current setup does not have (retired settings, ones the build leaves out) are skipped; when the last applied preset differs, the log names the first differing key once (`[Menu] Preset <name> differs from the current setup at <key>`). It is computed, not stored, so it stays right after a restart or a manual change. When the last applied preset no longer matches, its row shows the changed dot instead ("Changed since you applied it"); that memory lasts for the session.
+A preset whose values match the current setup reads **In use**. The check runs at most twice a second while the page is drawn: it compares the preset's parts other than Shortcuts, Capture and Developer with `CaptureProfileState`, numbers within 1/100000, and for the preset applied last only the parts that were applied. Keys the current setup does not have (retired settings, ones the build leaves out) are skipped; when the last applied preset differs, the log names the first differing key once (`[Menu] Preset <name> differs from the current setup at <key>`). It is computed, not stored, so it stays right after a restart or a manual change. When the last applied preset no longer matches, its tile reads "Changed by you"; that memory lasts for the session.
 
-Personal presets have **Update with current setup** at the top of their action menu. After the inline confirmation "Replace this preset with your current setup?", it saves the current values with the same parts, icon and shortcut.
+Personal presets have **Update with current setup** in their action menu. After the inline confirmation "Replace this preset with your current setup?", it saves the current values with the same parts, icon and shortcut.
 
 ## Shortcuts
 
-Each preset, personal or built-in, can have its own key combination. Right-clicking the row, or its ellipsis button,
-offers Assign/Change and Remove shortcut; a tag left of the ellipsis shows the keys, shortened at a `+` with the full
-combination on hover. The editor shows the keys as violet chips while they are held and records keys held together, such as Ctrl+A+S or F6, with optional
+Each preset, personal or built-in, can have its own key combination. Right-clicking the tile, or its ellipsis button,
+offers Assign/Change and Remove shortcut; a tag on the tile shows the keys, shortened at a `+` with the full
+combination on hover. The editor shows the keys as chips while they are held and records keys held together, such as Ctrl+A+S or F6, with optional
 Ctrl/Shift/Alt. Letters, digits, Space and punctuation need Ctrl or Alt, because without them they also type into the
 game's Sim, lot and save name fields; such combinations are refused in the editor and ignored when loaded. Save commits; Cancel, the close icon or Esc keep the previous keys. Keys used by another preset, the
 menu, search, peek, hold-to-compare, an Apex action or the game's F10 are refused. None are assigned by default.

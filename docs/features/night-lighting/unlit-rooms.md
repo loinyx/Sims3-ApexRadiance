@@ -12,7 +12,7 @@ tone. Part of [Night Lighting](README.md).
 |---|---|
 | Availability | Released (present since 2.1.0, the first version in this repository). The 10 to 80% Brightness range, the 0% Blue tint default, the structure-change recovery: Released in 2.6.0. The card's *Background light* and *Lamp light* groups: Released in 2.13.0. *Light bounces between rooms*: Released in 3.0.0. *Follow Night color*: Released in 5.0.0 |
 | Default | On; Brightness 20% (35% until 2.15.0); Blue tint 0%; Follow Night color off; the same in the Performance, Balanced and Quality presets |
-| Menu | Lighting > Inside & floors > Rooms at Night |
+| Menu | Lighting > Inside & floors > Rooms at night |
 | Configuration | `[patches.NightTerrainRelight]` in `ApexRadiance.toml` |
 | Source | [`features/unlit_rooms.cpp`](../../../features/unlit_rooms.cpp), [`features/room_ambient_policy.h`](../../../features/room_ambient_policy.h), [`framework/s3ss_detect.cpp`](../../../framework/s3ss_detect.cpp), [`framework/s3ss_ambient_policy.h`](../../../framework/s3ss_ambient_policy.h); furniture side in [`features/lot_light_bridge.cpp`](../../../features/lot_light_bridge.cpp) and [`features/shader_patches.cpp`](../../../features/shader_patches.cpp); card in [`patches/night_terrain_relight_patch.cpp`](../../../patches/night_terrain_relight_patch.cpp) (`DrawRoomsCard`) |
 
@@ -40,7 +40,7 @@ walls and floors on the next frame, without a new light solve where possible.
 3. **Live retint.** Rooms that hold a known colour get the new colour in place; rooms whose result needs a solve are sent
    to the game's queue once the slider rests.
 4. **Furniture.** In room-mode furniture draws, only the fill and [NoLight] rig lights and the ambient cube follow the
-   controls; lamps keep their colour and strength. With Natural Sim lighting on (Lighting > Overview > Sims, off by
+   controls; lamps keep their colour and strength. With Natural Sim lighting on (Lighting > Lamps & balance > Sims, off by
    default), Sims indoors get the same: the interior Sim skin shader sums its four
    rig lights one saturated slot at a time (`mul_sat rX.xyz, rN.<lane>, c4..c7`) and weights its ambient cube by a `.y`
    lane (SimLightingTweaks3), a layout the rig analysis now takes (152 of the 152 interior simskin pixel shaders), so

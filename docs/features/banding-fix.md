@@ -12,7 +12,7 @@ rounds it once, with one grain, so blended passes no longer add their own roundi
 |---|---|
 | Availability | Released in 2.2.0 (Experimental, with a "Still being tested" note on its page, until 2.15.0). Its own page, Smooth gradients off by default and copies made at a shader's first scene draw: Released in 2.7.0. Smooth gradients and Moving grain removed, High-precision scene on by default: Released in 2.16.0. Frames without a 3D scene drawn straight into the back buffer: Released in 3.2.3 |
 | Default | On for new configurations |
-| Menu | Image > Banding Fix (card *Banding Fix*: a before / after picture of a stepped and a smoothed gradient that follows the current state, then *Grain* with Strength and *Precision* with High-precision scene and its status; Live counters in the development build); Overview > Image > Banding Fix |
+| Menu | Image > Banding Fix (card *Banding Fix*: a before / after picture of a stepped and a smoothed gradient that follows the current state, then *Grain* with Strength and *Precision* with High-precision scene and its status; Live counters in the development build); Home > Image > Banding Fix |
 | Configuration | `[patches.SceneDither]` in `ApexRadiance.toml` |
 | Source | [`features/scene_dither.cpp`](../../features/scene_dither.cpp), [`features/shader_patches.cpp`](../../features/shader_patches.cpp) (`AddDither`, `AddDither2`, `AddScreenPosVs`) |
 

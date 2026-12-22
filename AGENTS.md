@@ -37,7 +37,7 @@ rules in this project remain authoritative.
   `.claude/skills/apex-menu`; keep them identical). After adding a feature or option, review the whole menu and run
   `perl tools/menu_audit.pl .`.
 - **Credits** follow the README Credits section: "Credits: @loinyx" ends each feature description shown on hover; other
-  credits live only in Settings > Credits and the README.
+  credits live only in Settings > About and the README.
 - **Never commit** game shader bytecode (`*_ref.h`), the untracked developer leftovers listed in `.gitignore`, build
   output (`Public/`, `Release/`) or captures.
 - **Build:** [docs/workflow.md](docs/workflow.md#1-build). Public releases use `ApexFlavorDefines=APEX_NO_DEV_TOOLS`.

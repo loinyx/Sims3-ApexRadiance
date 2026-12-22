@@ -27,6 +27,9 @@ of its own.
 - Dark and light follow Windows, or stay as chosen in Settings (`LauncherSettings.Mode`). The theme is
   `LauncherSettings.Theme`; `windows` follows Windows' accent.
 - To add a theme, add a line to `Theme.All` and its name to the translations.
+- The in-game menu wears the same theme, dark or light. `Palette`'s colours go to the menu's design tokens through
+  `MenuColours` (`Themes.cs`), which flattens the translucent ones over the card and writes them as `[ui] theme_ui_*` in
+  `ApexRadiance.toml`; the menu's side is in [ui.md](ui.md#design-tokens). A new token needs both sides.
 
 ## Space
 

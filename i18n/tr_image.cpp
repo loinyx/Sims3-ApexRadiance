@@ -14,7 +14,6 @@ const I18n::Entry kEntries[] = {
     {"Clarity and darker corners", "Clareza e cantos mais escuros", "Claridad y esquinas más oscuras", "Clarté et coins assombris"},
     {"Film looks, light, camera and retro effects", "Visuais de filme, luz, câmera e efeitos retrô", "Estilos de película, luz, cámara y efectos retro", "Styles de film, lumière, caméra et effets rétro"},
     {"Color is off; your adjustments are kept", "Cor está desligada; seus ajustes são mantidos", "Color está desactivado; se conservan tus ajustes", "Couleur est désactivée ; vos réglages sont conservés"},
-    {"Adjust this filter", "Ajustar este filtro", "Ajustar este filtro", "Régler ce filtre"},
     {"Assign shortcut", "Definir atalho", "Asignar atajo", "Définir un raccourci"},
     {"Change shortcut", "Alterar atalho", "Cambiar atajo", "Modifier le raccourci"},
     {"Remove shortcut", "Remover atalho", "Eliminar atajo", "Supprimer le raccourci"},
@@ -731,7 +730,6 @@ const I18n::Entry kEntries[] = {
     {"Shows the picture as seen with this color blindness, to check it", "Mostra a imagem como é vista com este daltonismo, para conferir", "Muestra la imagen como se ve con este daltonismo, para comprobarlo", "Montre l'image telle qu'on la voit avec ce daltonisme, pour vérifier"},
     // ---- Image > Banding Fix: the picture, Precision and the High-precision scene (apex_gui.cpp, scene_target.cpp) ----
     {"High-precision scene", "Cena de alta precisão", "Escena de alta precisión", "Scène haute précision"},
-    {"Draws the 3D world in 16-bit color and rounds it once: smoother light, more video memory", "Desenha o mundo 3D com cor de 16 bits e arredonda uma vez no fim: luz mais suave, mais memória de vídeo", "Dibuja el mundo 3D con color de 16 bits y lo redondea una vez al final: luz más suave, más memoria de video", "Dessine le monde 3D en couleur 16 bits et l'arrondit une seule fois à la fin : lumière plus douce, plus de mémoire vidéo"},
     {"Before", "Antes", "Antes", "Avant"},
     {"After", "Depois", "Después", "Après"},
     {"Off: lamp light shows color steps", "Desligado: a luz das lâmpadas mostra degraus de cor", "Desactivado: la luz de las lámparas muestra escalones de color", "Désactivé : la lumière des lampes montre des paliers de couleur"},
@@ -743,9 +741,6 @@ const I18n::Entry kEntries[] = {
     {"Active", "Ativo", "Activo", "Actif"},
     {"Starting", "Iniciando", "Iniciando", "Démarrage"},
     {"Unavailable", "Indisponível", "No disponible", "Indisponible"},
-    {"{} MB of video memory", "{} MB de memória de vídeo", "{} MB de memoria de video", "{} MB de mémoire vidéo"},
-    {"Uses no video memory while off", "Não usa memória de vídeo enquanto desligado", "No usa memoria de video mientras está desactivado", "N'utilise pas de mémoire vidéo quand désactivé"},
-    {"Starts with the next frame", "Começa no próximo quadro", "Empieza en el próximo fotograma", "Commence à la prochaine image"},
     {"Unavailable while the game's own Edge Smoothing is on", "Indisponível com a Suavização de bordas do próprio jogo ligada", "No disponible con el Suavizado de Bordes del propio juego activado", "Indisponible quand le Lissage des Bords du jeu est activé"},
     {"Unavailable with the game's screen format", "Indisponível com o formato de tela do jogo", "No disponible con el formato de pantalla del juego", "Indisponible avec le format d'écran du jeu"},
     {"Unavailable: not enough video memory", "Indisponível: memória de vídeo insuficiente", "No disponible: memoria de video insuficiente", "Indisponible : mémoire vidéo insuffisante"},
@@ -789,7 +784,6 @@ const I18n::Entry kEntries[] = {
     {"{} packs on ReShade's list", "{} pacotes na lista do ReShade", "{} paquetes en la lista de ReShade", "{} packs dans la liste de ReShade"},
     {"No shaders yet: use Add shaders to build this look", "Nenhum shader ainda: use Adicionar shaders para montar este visual", "Aún no hay shaders: usa Añadir shaders para crear este estilo", "Aucun shader pour l'instant : utilisez Ajouter des shaders pour construire ce rendu"},
     {"Shaders that run here, and those of packs you can download", "Shaders que rodam aqui e os de pacotes que você pode baixar", "Shaders que funcionan aquí y los de paquetes que puedes descargar", "Les shaders qui fonctionnent ici et ceux des packs à télécharger"},
-    {"Downloads it from its author's GitHub", "Baixa do GitHub do autor", "Lo descarga del GitHub de su autor", "Le télécharge depuis le GitHub de son auteur"},
     {"Installed shaders", "Shaders instalados", "Shaders instalados", "Shaders installés"},
     {"Add shaders", "Adicionar shaders", "Añadir shaders", "Ajouter des shaders"},
     {"A look of your own: start empty or from this one, then add its shaders", "Um visual seu: comece vazio ou a partir deste e depois adicione os shaders", "Un estilo propio: empieza vacío o desde este y luego añade sus shaders", "Un rendu à vous : partez de zéro ou de celui-ci, puis ajoutez ses shaders"},
@@ -993,7 +987,6 @@ const I18n::Entry kEntries[] = {
     {"{} of {} downloaded", "{} de {} baixados", "{} de {} descargados", "{} sur {} téléchargés"},
     {"Try again", "Tentar de novo", "Reintentar", "Réessayer"},
     {"Installed packs", "Pacotes instalados", "Paquetes instalados", "Packs installés"},
-    {"No packs yet", "Nenhum pacote ainda", "Aún no hay paquetes", "Aucun pack pour l'instant"},
     {"1 pack", "1 pacote", "1 paquete", "1 pack"},
     {"{} leaves the look", "{} sai do visual", "{} sale del estilo", "{} quitte le rendu"},
     {"{} shaders leave the look", "{} shaders saem do visual", "{} shaders salen del estilo", "{} shaders quittent le rendu"},
@@ -1012,7 +1005,6 @@ const I18n::Entry kEntries[] = {
     {"Needs {}", "Precisa de {}", "Necesita {}", "Nécessite {}"},
     {"Move to the Recycle Bin", "Mover para a Lixeira", "Mover a la Papelera de reciclaje", "Placer dans la Corbeille"},
     {"Import .fx…", "Importar .fx…", "Importar .fx…", "Importer .fx…"},
-    {"{} shaders built into Apex, always available", "{} shaders embutidos no Apex, sempre disponíveis", "{} shaders integrados en Apex, siempre disponibles", "{} shaders intégrés à Apex, toujours disponibles"},
     {"Get more packs ›", "Baixar mais pacotes ›", "Descargar más paquetes ›", "Obtenir d'autres packs ›"},
     {"Shaders turned on", "Shaders ligados", "Shaders activados", "Shaders activés"},
     {"Shaders turned off", "Shaders desligados", "Shaders desactivados", "Shaders désactivés"},
@@ -1054,7 +1046,6 @@ const I18n::Entry kEntries[] = {
     {"The pack could not be unpacked", "Não foi possível descompactar o pacote", "No se pudo descomprimir el paquete", "Le pack n'a pas pu être décompressé"},
     {"The pack could not be saved in the Shaders folder", "Não foi possível salvar o pacote na pasta Shaders", "No se pudo guardar el paquete en la carpeta Shaders", "Le pack n'a pas pu être enregistré dans le dossier Shaders"},
     {"The download failed", "O download falhou", "La descarga falló", "Le téléchargement a échoué"},
-    {"Shader packs: downloaded from their authors' GitHub, under each author's licence.", "Pacotes de shaders: baixados do GitHub dos autores, sob a licença de cada um.", "Paquetes de shaders: descargados del GitHub de sus autores, con la licencia de cada uno.", "Packs de shaders : téléchargés depuis le GitHub de leurs auteurs, sous la licence de chacun."},
 };
 const I18n::Table kTable(kEntries, std::size(kEntries));
 

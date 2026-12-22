@@ -16,7 +16,7 @@ for bit where the game would have read them (see [Deliberate deviations](#delibe
 |---|---|
 | Availability | Released in 5.0.0 |
 | Default | Game (nothing is patched or written) |
-| Menu | World > Atmosphere (a "Beta" chip on the sidebar item and the hub's title): a hub with the *Style* card and a parts card (Overall look, Shadows, Sun, Sky & clouds, Weather with Seasons, Fog, Water, Night, Lamps) and a second card (the Hour & weather studio, and Color while it is on and off its defaults), each row opening a drill-in page; the studio also opens from links on Sun, Sky & clouds, Water and Night. See [Menu](#menu); widgets and spacing in [ui.md](../ui.md) |
+| Menu | World > Atmosphere (a "Beta" chip on its section and the hub's title): a hub with the style in use and the style gallery, and a page per part (Overall look, Sun, Sky & clouds, Weather with Seasons, Fog, Water, Night, Lamps, Hour & weather studio), listed in the places column or, in a narrow window, on the hub; the studio also opens from links on Sun, Sky & clouds, Water and Night. See [Menu](#menu); widgets and spacing in [ui.md](../ui.md) |
 | Configuration | `[patches.SkyLight]` `enabled`, `style`, `edits` in `ApexRadiance.toml` (Settings below) |
 | Source | [`features/sky_light.cpp`](../../features/sky_light.cpp), [`features/sky_light_data.h`](../../features/sky_light_data.h), [`features/sky_style.cpp`](../../features/sky_style.cpp) (styles, edits, `Compile`), the generated [`sky_light_look_ethereal_glow.h`](../../features/sky_light_look_ethereal_glow.h) and [`sky_light_look_directors_cut.h`](../../features/sky_light_look_directors_cut.h), the lamps [`features/sky_light_lamps.cpp`](../../features/sky_light_lamps.cpp) / [`.h`](../../features/sky_light_lamps.h) and the generated [`sky_light_lamps_directors_cut.h`](../../features/sky_light_lamps_directors_cut.h), [`tools/sky_light/`](../../tools/sky_light) |
 | Game versions | Steam 1.67.2: every site below is byte-checked, otherwise the page's header switch is disabled and the reason shows under the page title. Other builds (retail, EA app; unverified): the addresses come from the signature scan, groups `SkyLight` / `SkyTextures` / `SkyWater` / `SkyLamps` ([game-versions.md](../engine/game-versions.md#sky--light-addresses)) |
@@ -36,11 +36,11 @@ these timings has been seen in game yet ([Not verified](#not-verified)).
 | *Weather chances*, *Weather changes every* | The game's next weather pick | The weather already picked stays |
 | Water rows, a style's sea and ponds | Next frame (the sea's tick) | WaterDepthFactor: the sea mesh is rebuilt next frame, lakes (the world's water bodies) only at the next load; with another mod's map view open the lakes and the sea mesh rebuild wait for it to close |
 | Sky pictures | Next frame | `Sky_Sun` and `Sky_SunHalo` are swapped when each is a grey 128 px, 8-level chain; any other picture stays the game's |
-| A style's lamps, *Use the style's lamps* | Placed again live, 16 objects a frame | Lamps the recorder never saw placed (page turned on in a world) wait for a reload; the Style row's "Reload save" chip and the Lamps page's clock note say when lamps cannot be placed again live |
+| A style's lamps, *Use the style's lamps* | Placed again live, 16 objects a frame | Lamps the recorder never saw placed (page turned on in a world) wait for a reload; the Lamps page's clock note says when lamps cannot be placed again live |
 | Lamp light rows, a style's single-lamp edits (`[[lamp]]`) | Once a slider is let go, or when the style is applied | Reach of light types 9 / 10 keeps the game's |
 | Import, a style file | As soon as it is chosen | |
-| Night page's Moonlight and Night color | Next frame | Night Lights' settings: they need Night Lights on. Night color also sets the rooms' tone while Lighting > Inside & floors > Rooms at Night's *Follow Night color* is on (description "How blue the night is, outdoors and in rooms") |
-| Atmosphere > Shadows > Softness ([sun-shadows.md](sun-shadows.md)) | Next shadow draw, also when Sun Shadows is turned on after the game made its shaders | |
+| Night page's Moonlight and Night color | Next frame | Night Lights' settings: they need Night Lights on. Night color also sets the rooms' tone while Lighting > Inside & floors > Rooms at night's *Follow Night color* is on (description "How blue the night is, outdoors and in rooms") |
+| Shadows > Softness ([sun-shadows.md](sun-shadows.md)) | Next shadow draw, also when Sun Shadows is turned on after the game made its shaders | |
 
 ## Menu
 
@@ -51,49 +51,50 @@ Every page follows one anatomy, the Shaders page's:
   while off, unsupported or on Game unchanged) and the page switch; off, the subtitle is "Off · your changes are kept". No ⋯
   on the title line. Under it the state notes, and
   with no world loaded "Load a save to see your changes; they are kept".
-- **Style card.** No header: the card opens with the *Style* row, the shared picker field in the control column with
-  the card's ⋯ beside it (*Export…*, *Open the Sky styles folder*). The list has the groups *Built in*, *My styles*,
-  *From mods* and *Found in Sky styles* (a lighting mod put in the folder by hand, one click converts it); a file's ⋯ has
-  Rename, Export… and Delete; its footer New style, Import and the folder. Under the field a muted line
-  "<source> · <fact>" (source *Built-in*, *My style* or *From a mod*; fact "1 style change" / "<n> style changes" (the rows changed on the style's pages; Shadows is not in the style), "<n> parts left out", the built-in's own line, "in the Sky styles folder").
-  The row's description says the state: "Pick one, or import a lighting mod", on a first run (Game, unchanged, no style
-  of the player's) "Pick a ready-made look, or import a lighting mod" with an *Import a lighting mod…* button under the
-  line, "Your changes, on top of the style" (while the area is off "Turn Atmosphere on to save or put back your changes"),
-  "Left out of this mod: <parts>", or in amber "Its file is no longer in the Sky styles folder, so the game's sky is shown" /
-  "This style is not available, so the game's sky is shown". The amber "Reload save" chip sits on it while placed lamps
-  cannot change live. While the style's package is still in Mods, an amber row "<file> is still in Mods" ("The game loads
-  it too, so the sky changes twice") with *Show the file*. One message slot: the open dialog ("Choose the file in the
-  window that opened" with Cancel), "Importing <name>…" with a spinner, or the last result ("Saved to <style>") or problem
-  (amber with *Try another file* or *Open folder*, red when a save failed). The footer shows only while there is something
-  to commit: *Put back* on the left (*Back to the game's light* on Game or for a missing style), and on the right the
-  primary *Save* (the player's own file) or *Save as my style* (a built-in or an import: a copy with the edits goes to
-  My styles). The Save your changes and New style dialogs are drawn after the card, never greyed with it.
-- **Parts card.** `NavRow`s with no group labels (greyed while the area is off): *Overall look* "Brightness, color and
+- **Style in use.** Its day dial (the sky's colours outside, the horizon's inside, noon at the top; the game's hour as a
+  hand; a click opens the studio), its name, "<source> · <fact>" (source *Built-in*, *My style* or *From a mod*; fact "1
+  style change" / "<n> style changes" (the rows changed on the style's pages), "<n> parts left out", the built-in's own
+  line, "in the Sky styles folder") and, when there is something to say, one line: "Left out of this mod: <parts>", while
+  the area is off "Turn Atmosphere on to save or put back your changes", or in amber "Its file is no longer in the Sky
+  styles folder, so the game's sky is shown" / "This style is not available, so the game's sky is shown" with *Use the
+  game's sky*. Its ⋯ saves a copy, duplicates, renames, deletes, imports, exports, opens the folder and undoes the
+  changes. While the style's package is still in Mods, an amber row "<file> is still in Mods" ("The game loads it too, so
+  the sky changes twice") with *Show the file*. One message slot: the open dialog ("Choose the file in the window that
+  opened" with Cancel), "Importing <name>…" with a spinner, or the last result ("Saved to <style>") or problem (amber with
+  *Try another file* or *Open folder*, red when a save failed).
+- **Style gallery.** Tiles with each style's dial, under *Built in*, *My styles* and *From mods*; a click uses a style, a
+  file's ⋯ has Rename, Duplicate, Export… and Delete. *Add a style* has the lighting mods put in the folder by hand (one
+  click converts one), *Import* and *New style*. The Save your changes and New style dialogs are drawn after the gallery,
+  never greyed with it.
+- **Changes bar.** At the bottom of every page of the area while there is something to commit: "<n> changes to <style>",
+  *Undo changes* (*Back to the game's light* on Game) and the primary *Save* (the player's own file) or *Save as my style*
+  (a built-in or an import: a copy with the edits goes to My styles).
+- **Adjust it.** Only without the places column, which lists the same pages with a dot on the changed ones: `NavRow`s
+  (greyed while the area is off): *Overall look* "Brightness, color and
   glow of all light", *Sun* "Sunlight, shaded side, the sun and day hours", *Sky & clouds* "Sky color, clouds and wind",
   *Weather* (Seasons only; line "<weather> most often · a new weather every <n> h", "All four equally often · …" or
   "<weather> every time · …"), *Fog* "Fog and haze in the distance", *Water* "Color and waves of the sea and lakes",
-  *Night* "How dark it gets, moon and stars", *Lamps* "Street lamps and lamps on lots".
-- **Second card.** *Hour & weather studio* ("Hour studio" without Seasons; line "Change any color at any hour", changed
-  "<n> parts change at certain hours" / "1 part changes at certain hours" with the changed dot), then *Shadows* "The same
-  in every style" ([sun-shadows.md](sun-shadows.md); live while the area is off) and, only while Color is on and off its
-  defaults, *Color* "How the game's picture looks" (it opens Image > Color). A row with changes gets the changed dot and
-  "Changed · <up to three rows>" in sentence case ("Reach, softness, darkness"; German keeps its capitals).
-- **Drill-in pages.** `BreadcrumbHeader`: the back arrow ("Back to Atmosphere (Esc)"; Esc, Backspace and the mouse's back
-  button go up), the page name, the hold eye (not on Lamps and Shadows) and the page's ⋯ (*Put back <Page>*, greyed while unchanged or off, and on
+  *Night* "How dark it gets, moon and stars", *Lamps* "Street lamps and lamps on lots"; *Hour & weather studio* ("Hour studio" without Seasons; line "Change any color at any hour", changed "<n> parts
+  change at certain hours" / "1 part changes at certain hours" with the changed dot); and, only while Color is on and off
+  its defaults, *Color* "How the game's picture looks" (it opens Image > Color). A row with changes gets the changed dot
+  and "Changed · <up to three rows>" in sentence case ("Reach, softness, darkness"; German keeps its capitals).
+- **Drill-in pages.** `BreadcrumbHeader`: without the places column the back arrow ("Back to Atmosphere (Esc)"; Esc, Backspace and the mouse's back
+  button go up), the page name, the hold eye (not on Lamps) and the page's ⋯ (*Put back <Page>*, greyed while unchanged or off, and on
   Sun, Sky & clouds, Water and Night *Adjust by hour in the studio*; the studio's own ⋯ is below). Under it the
   page's one sentence, then one state line, first that applies: off "Atmosphere is off, so these rows change nothing yet"
-  with *Turn on* (not on Shadows; on Night above its second card), no world "Load a save to see your changes; they are kept",
+  with *Turn on* (on Night above its second card), no world "Load a save to see your changes; they are kept",
   then the time of day (Sun at night "It is night in your game: these show at dawn"; Night by day "It is day in your game:
   these show after dusk"; Lamps by day "It is day in your game: street lamps come on at dusk"). Every card opens with a
   `CardStatusHeader` (18 icon, a title naming the thing, and a status only when there is something to say: "Changed · <up
   to three rows>" in the light accent, or a card's own fact; nothing while it is as the style has it or while Atmosphere is
   off, which the page's off line already says) and a `CardDivider`; group labels only when a card has two groups or more. Every row has an
-  info icon whose tooltip gives the effect and the game key; percent rows add "100% is the style as it came". Every slider on these pages (Shadows and Night's Night Lights rows
-  too), once moved, has a quiet grey tick on its track at the style's value, or the default (`ApexUi::MarkDefaultsScope`; kept inside the track's round ends), so
+  info icon whose tooltip gives the effect and the game key; percent rows add "100% is the style as it came". Every slider on these pages (Night's Lighting rows and
+  World > Shadows' too), once moved, has a quiet grey tick on its track at the style's value, or the default (`ApexUi::MarkDefaultsScope`; kept inside the track's round ends), so
   100% reads the same wherever its range puts it. A grade row
   whose style differs by weather or part of the day shows the value "Mixed" (muted, no dot); its info says so and that
-  moving it sets them all. *Put back <Page>* is in the page's ⋯ (toast "<Page> put back as saved"). Shadows' puts Sun Shadows' rows back to their
-  defaults; the studio has none (its ⋯ and footer hold its put backs). No page has a footer. Each page keeps its own scroll when you come back up, and
+  moving it sets them all. *Put back <Page>* is in the page's ⋯ (toast "<Page> put back as saved").
+  The studio has none (its ⋯ and footer hold its put backs). While the style has unsaved
+  changes every page has the changes bar. Each page keeps its own scroll when you come back up, and
   the keyboard focus goes to the back button going down and to the row you came from going up.
 - **Studio links.** An accent text link with an arrow opens the studio on the page's part: "Adjust daylight by hour in
   the studio" ends Sun's Daylight card (Sunlight), "Adjust the sky by hour in the studio" Sky & clouds' Sky card
@@ -588,7 +589,7 @@ pictures (from the RCDATA) and lamp rows; the offline check asserts it reads bac
 The Style card's file actions copy Shaders' look files: **Save** writes the edits into the file's `[edits]` (a
 temporary file, then an atomic replace); **Save as my style** (a built-in or an import) stores a copy with the edits in My styles ("<Style>", then
 "<Style> 2" ...; Game's is "My style") and chooses it; the card line says "Saved to <Style>" (no toast: Undo would not
-undo a file). **New style** (from the list's footer):
+undo a file). **New style** (from the gallery's Add a style):
 *Current sky* is the chosen style's data with the edits made here, *Game's sky* an empty style (the world's own sky
 everywhere); never overwrites. **Rename** only moves the file (a taken name fails; the text inside is never rewritten, so
 parts this build does not read stay); the choice follows. **Delete** hides it at once with the grouped undo toast; the file goes to the Recycle Bin when the toast is gone
@@ -807,7 +808,7 @@ Nothing here has been seen in game yet:
   code written then), a live style switch and its 5 s fade, the hold eye's 0.25 s fade both ways, and the page switch,
   Turn off Apex, Settings > Reset all and a preset's Atmosphere part putting the game's sky, water, pictures and lamps
   back live.
-- Night's Moonlight and Night color after the move, live with the page off, and Lighting > Overview's and
+- Night's Moonlight and Night color after the move, live with the page off, and Lighting > Lamps & balance's and
   Shadows' *Open* / *Set moonlight* landing on it with the Moonlight row pulsed.
 - Rooms at Night's *Follow Night color*: the rooms retinting live as Night color moves (tone only, their brightness
   unchanged), and its note's *Open* landing here with the Night color row pulsed.

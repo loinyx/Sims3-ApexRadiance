@@ -3908,9 +3908,9 @@ class NightTerrainRelightPatch : public ApexPatch {
             if (g_unlitOn && ApexUi::SliderPercent("Brightness##Unlit", &g_unlitLight, 0.1f, 0.8f, "How bright that background light is, on walls and furniture", 0.20f))
                 NotifySettingChanged();
             if (g_unlitOn) DrawRoomToneRows(openNightColor);
-            // S3SS's saved room colour: Rooms at Night already uses the game's blue in its place; removing it is on the Attention page
+            // S3SS's saved room colour: Rooms at Night already uses the game's blue in its place
             if (g_unlitOn && S3SSDetect::SavedRoomAmbientOverride())
-                ApexUi::IconNote(ApexUi::IconId::Puzzle, "Sims3SettingsSetter saves its own room color; this replaces it (Attention page)");
+                ApexUi::IconNote(ApexUi::IconId::Puzzle, "Sims3SettingsSetter saves its own room color; this replaces it");
             // 14/10, the approved player structure: lamp light through openings and its look. Each switch is one setting; the
             // parts inside them (roofed rooms taking the story below's lamps; the fade at the light cut, the dither and the
             // smooth reads) stay switchable only on Developer > Tester, on by default.
@@ -4084,7 +4084,7 @@ class NightTerrainRelightPatch : public ApexPatch {
                 ObjectLightBridge::RequestRigRefresh();
         }
         // Lamp lighting is chosen on Lighting > Overview (Lamp lighting card); read-only here
-        ApexUi::IconNote(ApexUi::IconId::Lamp, g_lampMode == kLampInstant ? "Lamp lighting: Instant (Lighting > Overview)" : "Lamp lighting: Classic (Lighting > Overview)");
+        ApexUi::IconNote(ApexUi::IconId::Lamp, g_lampMode == kLampInstant ? "Lamp lighting: Instant (Lighting > Lamps & balance)" : "Lamp lighting: Classic (Lighting > Lamps & balance)");
         if (g_lampMode == kLampInstant && ApexUi::SwitchRow("Check quick lamp edits", &g_outdoorDeltaCheck,
                                                             "Solves those floors in full again later and logs the largest texel difference", false))
             NotifySettingChanged();

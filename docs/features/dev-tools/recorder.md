@@ -3,7 +3,7 @@
 The recorder captures up to 60 seconds of lighting activity while the player reproduces a problem. Every line carries
 its clock time and the lines are sorted together: the log, the room light solves, status changes of the lighting
 modules, every indoor object (furniture) whose drawing changes, every indoor room whose light changes, and Light Probe
-captures. Players start it as **Record a few seconds** on the Report a problem page or with its shortcut; each
+captures. Players start it with **Start recording** on the Report a problem page or with its shortcut; each
 recording goes to its own capture folder, with a `Wall seams.csv` of the wall light at the floor lines.
 
 ## Status
@@ -12,7 +12,7 @@ recording goes to its own capture folder, with a `Wall seams.csv` of the wall li
 |---|---|
 | Availability | Released in 2.5.0 as a player capture (Report a problem). `Wall seams.csv`: Released in 2.6.0. Light update trace (screen pixels, room solve ends, lamp edits, per-edit summary): Released in 2.7.0. Released in 3.0.0: up to 60 seconds, the 8 s settle before saving, `[camera]`, `[effect]`, `[ran]`, `[cube]` and `[settle]` lines, frame times in the CSV, a crash file copied only when recent. |
 | Default | Idle; no switch |
-| Menu | System > Report a problem > Save a capture > Record a few seconds (Start / Stop) |
+| Menu | Help > Report a problem > What went wrong? > It flickers, stutters or jumps |
 | Configuration | No feature table. Shortcut `[ui] recorder_key` in `ApexRadiance.toml` (see [ui.md](../../ui.md#shortcuts)) |
 | Source | [`features/recorder.cpp`](../../../features/recorder.cpp), [`features/recorder.h`](../../../features/recorder.h) |
 
@@ -34,7 +34,7 @@ settings as they were at the start.
 
 | Control | Where | Effect |
 |---|---|---|
-| Record a few seconds, Start / Stop | Report a problem > Save a capture | `Recorder::RequestToggle()`; disabled while loading, saving, probing or while another capture runs |
+| It flickers, stutters or jumps, Start recording / Stop | Report a problem > What went wrong? | `Recorder::RequestToggle()`; disabled while loading, saving, probing or while another capture runs |
 | Shortcut (`[ui] recorder_key`; preset `X`, `6` or `F6`) | In game | Same toggle (`Hotkeys::Take(Action::Recorder)`) |
 | Include a screenshot (`[ui] capture_screenshot`, default true) | Report a problem | Adds `Screenshot.png` to the folder |
 

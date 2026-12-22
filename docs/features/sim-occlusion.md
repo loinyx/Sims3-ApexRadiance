@@ -10,7 +10,7 @@ from looking dirty under the scene shade while furniture and rooms keep their fu
 |---|---|
 | Availability | Released in 2.6.0; on by default since 2.7.0 (Sims 28%, hair 0%, at most 11%) |
 | Default | On (with Ambient Occlusion) |
-| Menu | Image > Ambient Occlusion > *Sim Occlusion* card |
+| Menu | Image > Ambient Occlusion > *Sim occlusion* card |
 | Configuration | `[patches.AmbientOcclusion]` in `ApexRadiance.toml` (shared with Ambient Occlusion) |
 | Requires | [Ambient Occlusion](ambient-occlusion.md) on |
 | Source | [`patches/ambient_occlusion_patch.cpp`](../../patches/ambient_occlusion_patch.cpp), [`shaders/sim_receiver_ids.h`](../../shaders/sim_receiver_ids.h) |

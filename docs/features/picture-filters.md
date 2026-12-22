@@ -10,7 +10,7 @@ film-style split toning, a per-colour mixer, sharpness, clarity and a vignette, 
 looks (film stocks, colour moods, glow and haze, camera effects, retro screens and a colour-blind mode), each with its
 own strength. Only the 3D scene is graded; the game's menus, pie menus, tooltips, the HUD and the Apex menu keep their
 own colours. Grading adds no banding of its own. A before / after split and a hold-to-compare button show the difference
-at any time. In the menu the **Color > Overview** tab owns the *Picture* master switch and comparison tools. Each adjustment tab has its own switch.
+at any time. In the menu the **Color** page's title line has the *Picture* master switch and comparison tools. Each adjustment group has its own switch.
 
 ## Status
 
@@ -18,7 +18,7 @@ at any time. In the menu the **Color > Overview** tab owns the *Picture* master 
 |---|---|
 | Availability | Released in 2.1.0 or earlier (present in the first version in this repository). Filters tab and LUT files: Released in 2.7.0. The frame copy shared with the other screen passes: Released in 2.15.3 |
 | Default | Off; every filter off |
-| Menu | Image > Color (tabs Overview, Basic, Tones, Color, Detail, Filters, LUTs); Overview > Image > Picture |
+| Menu | Image > Color (Adjust with the cards Basic, Tones, Color and Detail; Filters; LUTs); Home > Image > Color |
 | Configuration | `[qol.picture]` and `[qol.picture.filters]` in `ApexRadiance.toml`; compare key `[ui] picture_compare_key`; LUT files in `Documents\Electronic Arts\The Sims 3\Apex Radiance\LUTs\` |
 | Source | [`features/picture.cpp`](../../features/picture.cpp), [`features/picture.h`](../../features/picture.h), [`framework/d3d9_bootstrap.cpp`](../../framework/d3d9_bootstrap.cpp) (fire points), [`apex_gui.cpp`](../../apex_gui.cpp) (`ColorPage`, `BandingPage`) |
 
@@ -149,9 +149,9 @@ older value in metres) is reset to the default when loaded.
 
 ### Color groups
 
-The Overview tab presents the master switch, GPU cost and
-comparison tools once, followed by five clickable group rows. There are no profiles in this overview. Per-tab
-headers control only their group; the global master still gates all Color processing. Stored values are not reset
+The page's title line has the master switch, GPU cost and
+comparison tools once. Adjust has one card per group, whose header switches only that group; Filters has its group switch
+in the first card; the global master still gates all Color processing. Stored values are not reset
 when a group is disabled. Basic, Tones, Color and Detail neutralise only their respective shader inputs; Filters
 disables the 24 filter branches (not the LUT).
 
@@ -168,17 +168,14 @@ shortcuts of 2.11.0 to 2.12.1 (`filter_shortcuts`) moved to presets ([presets.md
 that saves only Color reproduces one filter, and a key switches the whole look. Older `filter_shortcuts` tables
 are ignored with one log line and dropped at the next save.
 
-Each filter row keeps its disclosure arrow and switch on the right, with the native switch geometry and an 8-unit gap.
-Expanded sliders retain every existing label, range, default, reset and setter. Search traverses collapsed filter
-controls without opening them.
+A filter in use is a card with its switch and controls; the others are tiles by family, and a click turns one on. Search
+traverses every filter's controls, on or off.
 
 The menus-tinted diagnostic also accepts a successful pre-UI Color boundary as evidence of scene isolation,
 and does not diagnose the main menu as an active-world colour failure. The warning is retained for the actual
-missing-isolation fallback; it is shown once on Overview, not repeated on every adjustment tab.
+missing-isolation fallback; it is shown once, under the page title.
 
-The Overview card uses the tab's title and remains the master Color switch. While it is off, overview/group-header
-switches display off and are disabled; saved group preferences are not overwritten, and return when the master is on.
-Filter disclosure buttons point down when closed and up when open.
+While the master switch is off, the group switches display off and are disabled; saved group preferences are not overwritten, and return when the master is on.
 
 ## Compatibility and interactions
 
@@ -205,7 +202,7 @@ Filter disclosure buttons point down when closed and up when open.
   other effects, without saving. A configuration saved meanwhile still stores Picture as on.
 - **Profiles** carry `[qol.picture]` (filters included) in their Color part. Applying a profile goes through
   `SetParams`.
-- **All effects** (Overview) includes Picture.
+- **All effects** (Home) includes Picture.
 - **Resolution changes and borderless modes:** sizes come from the back-buffer description, not the window.
 - **Device reset** (alt-tab, resolution change): resources are released before the reset and recreated at the next
   pass; the LUT is loaded again.

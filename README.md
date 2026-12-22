@@ -243,7 +243,7 @@ Atmosphere > Shadows gives the sun longer, softer shadows: **Reach**, **Shadow l
 
 ### Sims
 
-- **Natural Sim lighting** (Lighting > Overview > Sims): Sims take more of the color around them, indoors and out.
+- **Natural Sim lighting** (Lighting > Lamps & balance > Sims): Sims take more of the color around them, indoors and out.
 - **Body hair fix** (Lighting > Game fixes > Sims, on by default): faint body hair and skin details show again, and eyes keep their catch light.
 
 <div align="right">
@@ -571,7 +571,7 @@ Apex includes a profile system for saving and sharing configurations.
 - Import ZIP packages containing a preset and its associated assets.
 - Assign optional keyboard shortcuts to presets.
 
-Built-in presets include **Performance**, **Balanced** and **Quality**. Personal presets appear above the built-in Apex presets in the sidebar.
+Built-in presets include **Performance**, **Balanced** and **Quality**. Personal presets appear below the built-in ones on the Presets page.
 
 Existing TOML presets remain supported.
 
@@ -604,7 +604,7 @@ Once a world has loaded, press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F11</kb
 The interface includes:
 
 - Searchable settings and organized feature pages.
-- Overview controls for the main effects.
+- Home switches for the main effects.
 - Saved profiles and presets.
 - Selective profile application.
 - Undo for changes and restore-to-default controls.
@@ -712,7 +712,7 @@ Some combinations of graphics injectors or shader replacements may conflict. Avo
 
 Apex includes integrated diagnostics to make bug reports more useful.
 
-Open **System → Report a problem** in the Apex menu to:
+Open **Help → Report a problem** in the Apex menu to:
 
 - Save a report containing logs and settings.
 - Record a short reproduction session.

@@ -13,7 +13,7 @@ same fixes apply to the snowy winter variants and to the fences that share the b
 |---|---|
 | Availability | Released in 1.0.0. The daytime curve on foliage lamp colours and garden lamps blocked by buildings: Released in 2.13.0. Per-vertex lamps and crown shade on lot ground: Released in 2.14.0. Trees kept on the normal light rig instead of the underground one: Released in 2.15.3. Lamp brightness and saturation aligned with dusk and dawn: Released in 2.15.6. Released in 2.18.4: copies of one crown merged, no crown shade for a lamp inside it. |
 | Default | On |
-| Menu | Lighting > Outside > Objects > *Objects* card; the reach law also needs *Realistic lamp reach* (Lighting > Overview) and *Outdoor light between floors* (Lighting > Inside & floors > Stories) |
+| Menu | Lighting > Outside > Objects > *Objects* card; the reach law also needs *Realistic lamp reach* (Lighting > Lamps & balance) and *Outdoor light between floors* (Lighting > Inside & floors > Floors) |
 | Configuration | `[patches.NightTerrainRelight]` in `ApexRadiance.toml` |
 | Source | [`features/lot_light_bridge.cpp`](../../../features/lot_light_bridge.cpp) (`DrawObjectRig`, `FoliageVsFor`, `FoliageVertexVsFor`, `DrawLeafShadow`, `NoteCrown`, `CrownsIn`), [`features/shader_patches.cpp`](../../../features/shader_patches.cpp) (`PatchFoliageVs`, `PatchLeafShadow`), [`features/foliage_vertex_lamps.h`](../../../features/foliage_vertex_lamps.h), [`features/foliage_canopy.h`](../../../features/foliage_canopy.h) |
 
@@ -191,7 +191,7 @@ mask is built on the GPU, or off the render thread on the CPU ([lot-light-pass.m
 | Menu label | TOML key | Type | Default | Range | Effect |
 |---|---|---|---|---|---|
 | Lamps light objects | `postesNosObjetos` | bool | on | | Turns on the rig boost, the moon-shadow replacement, the wrap-light vertex shaders and the winter leaf-shadow patch. Live |
-| Brightness (Objects card) | `forcaNosObjetos` | float | 100% | 25 to 300% | Scales the rig boost that fills the per-instance lamp colours. On the reach law (below) the rig's outdoor lamps take no boost: their colours follow the walls' brightness x *Seamless light brightness* |
+| Brightness (Objects card) | `forcaNosObjetos` | float | 100% | 25 to 300% | Scales the rig boost that fills the per-instance lamp colours. On the reach law (below) the rig's outdoor lamps take no boost: their colours follow the walls' brightness x *Lamp light on objects* |
 | No setting | | | | | Per-vertex lamps: at night, on rigs on the reach law (`LotLightBridge::ObjectReachLawScale` >= 0), which needs *Lamps light objects*, *Doors and windows stay lit*, *Seamless light on pieces*, *Realistic lamp reach* and *Outdoor light between floors* (the reach law runs in `LevelLightShare`). Crown shade: the crowns are noted only in those draws, so it needs the same reach law, and also *Walls shade lamp light near the ground* |
 
 There is no foliage-specific strength. The Lighting balance styles set `forcaNosObjetos` to 67.5% (Subtle), 75% (Soft)

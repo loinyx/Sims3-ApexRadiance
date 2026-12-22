@@ -3,7 +3,7 @@
 The menu is described in [ui.md](../ui.md). It must:
 
 - Stay closed, with no shortcut or notice, until a world is loaded and settled, and close again during a load.
-- Draw every page in all four languages and at every text size without clipped text, missing translations or ImGui
+- Draw every page in all 21 languages and at every text size without clipped text, missing translations or ImGui
   assertions.
 - Keep controls of the same role at the same height, with popups restoring the parent's style.
 - Never change a saved key, preset or setting by opening a page.
@@ -14,7 +14,7 @@ The menu is described in [ui.md](../ui.md). It must:
 |---|---|---|---|
 | [`tools/loading_gate_test`](../../tools/loading_gate_test/run.ps1) | The real `WorldSession` reader and the extracted startup hint and Depth Blur loading guards against mocked game state | `run.ps1` | x86 MSVC |
 | [`tools/report_check/overlay_check.cpp`](../../tools/report_check/overlay_check.cpp) | Overlay clock and the extracted menu availability gate against simulated load and unload | [README](../../tools/report_check/README.md) | x86 MSVC, ImGui |
-| [`tools/report_check/control_layout_check.cpp`](../../tools/report_check/control_layout_check.cpp) | Shared control geometry and the profile picker: popup style stacks, adjacent heights, text ink centres, EN/PT/ES/FR at two scales | README | x86 MSVC, ImGui |
+| [`tools/report_check/control_layout_check.cpp`](../../tools/report_check/control_layout_check.cpp) | Shared control geometry and an open dropdown: popup style stacks, adjacent heights, text ink centres, EN/PT/ES/FR at two scales | README | x86 MSVC, ImGui |
 | [`tools/report_check/menu_253_check.cpp`](../../tools/report_check/menu_253_check.cpp) | The Report page and the notice layout (24 cases: four languages, three widths, two font sizes) | README | x86 MSVC, ImGui |
 | [`tools/i18n_check`](../../tools/i18n_check/i18n_check.cpp) | Translation tables: conflicting duplicates, missing languages, placeholder mismatches | Build line in the source header | x86 MSVC |
 | [`tools/s3pp_settings_test`](../../tools/s3pp_settings_test/run.ps1) | The `Sims3Performance.ini` reader and the two-line change behind the Compatibility item (sections, case, comments, duplicates, unchanged bytes); in the Smoke suite | `run.ps1` | x86 MSVC |
@@ -27,6 +27,10 @@ Native checks are geometric evidence; they do not replace inspecting every page 
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2026-12-22 | Menu redesign (branch, before release) | The whole menu built with MinGW and drawn by a software renderer under Wine, with the game's state mocked | 36 pages in 20 translated languages at 960 units and 100%, and at 700 units and 140%: no missing translation; the texts still cut are long ones with the full text on hover. Thai needs a look on Windows (no Thai font here). The flows for saving, sharing, importing, applying, updating and deleting a preset, the styles, the confirmations and the search passed by clicks and keys | Wine / None |
+| 2026-12-22 | Menu redesign (branch, before release) | The launcher's palettes written to the settings file and read back by the menu | 12 themes (6 accents, dark and light), 312 colors, no difference | None |
+| 2026-12-22 | Menu redesign (branch, before release) | `tools/i18n_check` | OK, 4220 keys | Wine |
+| 2026-12-22 | Menu redesign (branch, before release) | `control_layout_check`, `public_test_notice_test` | 40 and 84 cases passed | Wine |
 | 2026-10-29 | `f613873` (2.18.0 release, What's new fixes) | Release x86 build, in-game check of the What's new popover (maintainer) | One scrollbar, inside the list and clear of the rounded corners; outlined release boxes with a visible hover; no empty space under the footer; the popover appears at its final height and keeps it | Windows, DXVK |
 | 2026-10-29 | `3839ebc` (2.18.0 release) | `tools/i18n_check` (built as a DLL: new executables were blocked on the test machine), `menu_audit.pl`, Release x86 build, in-game start | OK, 2426 of 2426 keys in every language; menu audit: 4 copy guideline notes, all older than this release; the footer shows 2.18.0 and What's new lists the 2.18.0 lines | Windows, DXVK |
 | 2026-10-28 | `28dc5b3` (2.17.2 release) | `tools/i18n_check`, CPU Smoke suite with `tools/s3pp_settings_test`, `menu_audit.pl`, Release and public x86 builds | OK, 2340 of 2340 keys; Smoke passed, 10 of 10 ini checks; no audit finding on the new texts; both built | MSBuild / None |
@@ -45,8 +49,8 @@ Native checks are geometric evidence; they do not replace inspecting every page 
 3. Travel to another world or return to the main menu. **Expected:** the menu closes during loading and the shortcuts do
    nothing until the new world settles.
 4. Visit every page at text sizes 80%, 100% and 200% in each language. **Expected:** no clipped or overlapping text;
-   controls of one role share a height; the sidebar collapses to icons and back.
-5. Search "night lights", "blur" and a translated word. **Expected:** live rows with breadcrumbs; clicking a breadcrumb
+   controls of one role share a height; the rail collapses to icons and back.
+5. Search "lighting", "blur" and a translated word. **Expected:** live rows with breadcrumbs; clicking a breadcrumb
    opens the page and clears the search.
 6. Change a slider, then Undo from the toast. **Expected:** the previous value returns; the changed dot and the hover
    Reset work on that row.
@@ -73,6 +77,10 @@ Native checks are geometric evidence; they do not replace inspecting every page 
 - Startup hint timing after the world loads (PR #2), on EA and Steam installs, with Night Lights on and off.
 - Final in-game screenshot review of the 30/36 control sizes, the profile selection card and the Shortcuts tab.
 - Notice priority and the 140 / 120 ms animation at high text sizes.
+- The menu redesign in the game: input over the game's own interface, Windows' fonts, frame time with the menu open, and
+  the launcher's theme changing while the game runs.
+- `menu_253_check` and the menu part of `profile_package_test` no longer compile: the first against the current settings
+  structure, the second against the Presets pages.
 - The "Reset all settings" description still mentions "window mode"; there is no window mode any more (code text to
   update).
 

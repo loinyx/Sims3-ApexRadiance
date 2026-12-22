@@ -1,13 +1,13 @@
 # Screenshots and video
 
 Code: `features/apex_capture.cpp/.h` (settings, the Capture page's cards, video control), `features/video_mp4.cpp/.h`
-(MP4 writer), `features/captures.cpp` (`RequestPlayerScreenshot`, the screenshot jobs). Menu: Image > Capture, tabs
-**Screenshots** and **Video**; the keys are on Settings > Shortcuts (Take a filtered screenshot, Record a video, The other
+(MP4 writer), `features/captures.cpp` (`RequestPlayerScreenshot`, the screenshot jobs). Menu: Capture, pages
+**Screenshots** and **Video**; the keys are on Settings > Shortcuts (Take a screenshot, Record a video, The other
 app's key). Validation: [validation/screenshots-and-video.md](../validation/screenshots-and-video.md).
 
 ## Menu
 
-Page "Capture" (Lucide `camera`, after Display), subtitle "Screenshots and videos with your effects". Each tab is one
+The Capture workspace (Lucide `camera`) has two pages, "Screenshots" and "Video". Each is one
 card. Its header (`ApexUi::CardStatusHeader`) has one status line and one action; the action moves under the text when
 the card is narrow.
 

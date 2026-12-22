@@ -27,6 +27,7 @@ bool IconTextButton(const char* label,IconId icon,const char* tip,ButtonKind kin
  return clicked;
 }
 }
+using VioletTheme::Col;
 #include "notice_under_test.inc"
 
 void RasterizeNotice() {

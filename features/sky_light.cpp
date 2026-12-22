@@ -3063,7 +3063,7 @@ float SkyLight::ChangesBar(float left, float right, float bottom, float pad, boo
         const float y = top + (h - fh) * 0.5f, undoX = column - saveW - gap - undoW, textX = left + pad, room = undoX - ApexUi::kSpace3 * u - textX;
         const int n = ChangeCount();
         const std::string text = n == 1 ? I18n::Trf("1 change to {}", ShownStyle(cur.style)) : n ? I18n::Trf("{} changes to {}", n, ShownStyle(cur.style)) : I18n::Trf("{} \xC2\xB7 changed", ShownStyle(cur.style));
-        if (room > 40.0f * u) {
+        if (room > 120.0f * u) { // (less would cut it after a word: the dots in the places column still tell)
             std::string fitted;
             const bool cut = ApexUi::FitClosedText(text, room, fitted);
             const std::string& line = cut ? fitted : text;

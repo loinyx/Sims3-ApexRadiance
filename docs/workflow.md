@@ -180,7 +180,7 @@ In addition:
   ([removed-features.md](removed-features.md)). Ambient Occlusion is a standalone GTAO feature
   ([features/ambient-occlusion.md](features/ambient-occlusion.md)).
 - **License:** the project is MIT licensed ([LICENSE](../LICENSE)). The framework was written from scratch after the
-  design of sims3fiend's Sims3SettingsSetter, credited in the README and Settings > Credits; no upstream files are
+  design of sims3fiend's Sims3SettingsSetter, credited in the README and Settings > About; no upstream files are
   included.
 
 ---

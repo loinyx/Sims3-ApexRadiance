@@ -2,9 +2,13 @@
 // ApexRadiance.toml: Apex Radiance's own configuration, in Documents\...\Apex Radiance\ (never S3SS.toml).
 //   [meta]               version, the build that wrote it, the one-time migration from S3SS.toml, lighting_defaults (apex_lighting_defaults.h)
 //   [ui]                 toggle_key, font_scale, shortcuts and screenshot capture settings, legacy welcome_done/key_chosen, start_profile_done, sidebar_collapsed, changelog_seen, new_rows_seen, profile_shortcuts,
-//                        and Apex Launcher's colour theme for the menu: theme, theme_accent, theme_accent_dark, theme_accent_light, theme_segment_on,
-//                        theme_gradient_from, theme_gradient_to, theme_ink
-//                        (written by the launcher, read before the menu is made, kept as they are on save)
+//                        and Apex Launcher's colours for the menu: theme, theme_ui_mode ("dark" or "light") and one theme_ui_* key per
+//                        design token (content, pane, card, raised, hover, pill, selected, card_border, input_border,
+//                        input_border_hover, text, soft_text, muted, icon_muted, accent, on_accent, accent_text, accent_soft,
+//                        accent_line, gradient_from, gradient_to, ink, error, warning, success)
+//                        (written by the launcher, read before the menu is made and again when the file changes, kept as they
+//                        are on save); for Apex before 5.0.0 also theme_accent, theme_accent_dark, theme_accent_light,
+//                        theme_segment_on, theme_gradient_from, theme_gradient_to, theme_ink
 //   [qol.picture]        Picture filters (same keys as the combined build)
 //   [qol.frame_profiler] Frame Profiler (development build)
 //   [patches.<Name>]     one table per feature: enabled + its settings (same keys as before the split)

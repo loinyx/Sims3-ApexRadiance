@@ -10,7 +10,7 @@ and can switch, reorder and tune the preset's shaders, then save the result as a
 |---|---|
 | Availability | Released in 4.0.0, Experimental. ReShade Effect Shader Toggler `.ini` files and On Sims' hair: Released in 4.0.13; ReShade 6.8.0 rules, float images and `.cube` LUTs: Released in 4.3.4 |
 | Default | Off |
-| Menu | Image > Shaders (Lucide `swatch-book`, after Color), the switch beside the page title; tab *Look*: the look card, then *Shaders in this look* (its *Add shaders* opens a modal); tab *Installed shaders*: *Installed packs*, *Your shaders*, then *Get more packs*. The Overview's Effects card has a Shaders row |
+| Menu | Image > Shaders (Lucide `swatch-book`), the switch beside the page title; tab *Look*: the look card, then *Shaders in this look* (its *Add shaders* opens a modal); tab *Installed shaders*: *Installed packs*, *Your shaders*, then *Get more packs*. Home has a Shaders tile |
 | Configuration | `[patches.Looks]` in `ApexRadiance.toml` (an older `[patches.GShadeLooks]` is read once and written under the new name) |
 | Folders | `Documents\Electronic Arts\The Sims 3\Apex Radiance\Looks\` (the player's looks; created on first use); `Game\Bin\1. Shader Presets\` (GShade's, read-only, listed only when it exists); `Documents\Electronic Arts\The Sims 3\Apex Radiance\Shaders\` (the player's .fx files, see [Your shaders](#your-shaders)), with `Packs\<pack>\` (downloaded packs, see [Shader packs](#shader-packs)) |
 | Presets | The Shaders part (bit 10); the look's .ini travels in an exported ZIP, the player's own .fx files when asked |
@@ -56,7 +56,7 @@ first here). Its `timeout` starts again when the look changes or the effect come
    preset; with it on, shaders that read depth run at the scene boundary, before the interface.
 5. Holding the card's eye, the picture-compare key (B) or the menu's eye in the Color header skips the look for as
    long as it is held; *Compare with the game* turns it off with the other Apex effects, and so do *Turn off Apex* and
-   the Overview's *All effects* (both turn it back on with the rest).
+   all effects' switch on Home (both turn it back on with the rest).
 
 ## Menu
 
@@ -161,7 +161,7 @@ exists already", or cannot be a file name, "Use letters, digits and spaces for t
 Looks\<name>.ini with no technique and chooses it; Copy this look saves the current one, its changes included, as
 *Save as a new look…* does. The change note reads "<name> created".
 
-**Download bar**: a rounded bar floating just above the footer, on any page (`Looks::PacksBar`): while downloading, a spinner, "Downloading <i> of <n> · <pack>", *Stop* and a thin bar for the whole batch; when done, "<n>
+**Download bar**: a rounded bar floating at the bottom of any page (`Looks::PacksBar`): while downloading, a spinner, "Downloading <i> of <n> · <pack>", *Stop* and a thin bar for the whole batch; when done, "<n>
 downloaded" or "<i> of <n> downloaded" with the first failure in amber, *Try again* (when one can be retried) and *OK*.
 It clears by itself 4 s after a batch that had no failure; with a failure it stays until OK or Try again. Its buttons go
 under the text when narrow, each on its own line when they still do not fit. The page keeps the bar's height free at its

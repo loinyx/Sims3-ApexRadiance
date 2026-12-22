@@ -3054,7 +3054,8 @@ ChoiceTileResult ChoiceTile(const char* id, const ChoiceTileOptions& o, float wi
     if (o.selected && !showMore) DrawIcon(dl, IconId::Check, ImVec2(q.x - pad - 18.0f * u, cy - 9.0f * u), 18.0f * u, U32(VioletTheme::kAccentText));
     const float room = std::fmax(slot - kSpace2 * u - x, 8.0f * u);
     PushSized(nullptr, kSmallScale);
-    const bool wraps = o.wrap && o.line && *o.line && ImGui::CalcTextSize(o.line).x > room && ImGui::CalcTextSize(o.line, nullptr, false, room).y <= 2.0f * ImGui::GetTextLineHeight() + 1.0f;
+    const bool wraps = o.wrap && o.line && *o.line && ImGui::CalcTextSize(o.line).x > room;
+    const bool longer = wraps && ImGui::CalcTextSize(o.line, nullptr, false, room).y > 2.0f * ImGui::GetTextLineHeight() + 1.0f; // (the second line ends in "...")
     const float smallH = o.line && *o.line ? ImGui::GetTextLineHeight() * (wraps ? 2.0f : 1.0f) : 0.0f;
     ImGui::PopFont();
     const float lineH = ImGui::GetTextLineHeight(), y = cy - (lineH + (smallH > 0.0f ? smallH + 2.0f * u : 0.0f)) * 0.5f;
@@ -3064,7 +3065,13 @@ ChoiceTileResult ChoiceTile(const char* id, const ChoiceTileOptions& o, float wi
     if (o.chip) BadgeChip(dl, ImVec2(x + std::fmin(ImGui::CalcTextSize(o.name).x, nameRoom) + 6.0f * u, y + (lineH - chip.y) * 0.5f), o.chip);
     if (smallH > 0.0f) {
         PushSized(nullptr, kSmallScale);
-        if (wraps) dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(x, y + lineH + 2.0f * u), U32(VioletTheme::kTextMuted), o.line, nullptr, EvenWrap(o.line, room));
+        if (longer) {
+            const char* end = o.line + std::strlen(o.line);
+            const char* next = ImGui::GetFont()->CalcWordWrapPosition(ImGui::GetFontSize(), o.line, end, room);
+            dl->AddText(ImVec2(x, y + lineH + 2.0f * u), U32(VioletTheme::kTextMuted), o.line, next);
+            while (next < end && *next == ' ') next++;
+            cut = DrawFitted(dl, ImVec2(x, y + lineH + 2.0f * u + ImGui::GetTextLineHeight()), U32(VioletTheme::kTextMuted), std::string_view(next, static_cast<size_t>(end - next)), room) || cut;
+        } else if (wraps) dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(x, y + lineH + 2.0f * u), U32(VioletTheme::kTextMuted), o.line, nullptr, EvenWrap(o.line, room));
         else cut = DrawFitted(dl, ImVec2(x, y + lineH + 2.0f * u), U32(o.warning ? VioletTheme::kWarning : o.lineAccent ? VioletTheme::kAccentText : VioletTheme::kTextMuted), o.line, room) || cut;
         ImGui::PopFont();
     }
@@ -3180,8 +3187,13 @@ bool PlaceRow(const PlaceItem& item, float width) {
     float right = b.x - 8.0f * u;
     if (item.dot) { // something unread there (a dot on a row means changed)
         const ImVec2 cs = ChipSize("New");
-        right -= cs.x;
-        BadgeChip(dl, ImVec2(right, cy - cs.y * 0.5f), "New");
+        if (textX + ImGui::CalcTextSize(T(item.label)).x + 7.0f * u + cs.x <= right) {
+            right -= cs.x;
+            BadgeChip(dl, ImVec2(right, cy - cs.y * 0.5f), "New");
+        } else { // (the name matters more than the word: a dot, as the rail's)
+            right -= 6.0f * u;
+            dl->AddCircleFilled(ImVec2(right + 3.0f * u, cy), 3.0f * u, U32(VioletTheme::kAccentText));
+        }
         right -= 8.0f * u;
     }
     const float changedX = right - 3.0f * u; // (in the column of the other rows' ends)

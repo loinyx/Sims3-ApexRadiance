@@ -11,7 +11,7 @@ Report a problem tools stay available to every player in both modes.
 |---|---|
 | Availability | Released in 2.5.5. Tester tab: Developer mode, since 2.13.0 |
 | Default | Off (`[ui] developer_mode = false`) |
-| Menu | Settings > Menu > Settings and maintenance > Enable developer mode. Developer page in the sidebar (System group) while active |
+| Menu | Settings > Menu > Saving, reset and recovery > Enable developer mode. Developer workspace at the bottom of the rail while active |
 | Configuration | `[ui] developer_mode` and the `[developer]` table in `ApexRadiance.toml`; optional Developer part in profiles |
 | Source | [`build_flavor.h`](../../build_flavor.h), [`apex_config.cpp`](../../apex_config.cpp) (`LoadDeveloperMode`, `ApplyDeveloperPreferences`), [`apex_gui.cpp`](../../apex_gui.cpp) (`DeveloperModeRow`, `DeveloperConfirmation`, `DeveloperPage`) |
 
@@ -65,7 +65,7 @@ Gated by developer mode (normal mode skips or ignores them):
 
 | Area | Normal-mode behaviour |
 |---|---|
-| Developer page | Hidden from the sidebar; a stored Developer page selection falls back to Overview |
+| Developer page | Not on the rail; a stored Developer page selection falls back to Home |
 | Frame Capture | `Install` fails with "Enable developer mode and restart the game first"; `[patches.FrameCapture]` is not loaded; its shortcut is skipped |
 | Frame profiler | Cannot start; `[qol.frame_profiler]` is kept but not rewritten |
 | Address-space monitor | Not started (`AddressSpace::Start`) |

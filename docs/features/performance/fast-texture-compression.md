@@ -10,7 +10,7 @@ blocks at once, optionally on several processor cores, and produces exactly the 
 |---|---|
 | Availability | Exact repeated-strip reuse and bounded verification storage: Released in 2.14.0. Released in 2.1.0 or earlier; on by default since 2.5.5 |
 | Default | On; *Use several cores* on |
-| Menu | System > Performance > Textures and Sims > *Faster texture compression* |
+| Menu | Game > Performance > Textures and Sims > *Faster texture compression* |
 | Configuration | `[patches.FastTextureCompression]` in `ApexRadiance.toml` |
 | Source | [`features/dxt_codec.{h,cpp}`](../../../features/dxt_codec.cpp), [`features/fast_dxt.{h,cpp}`](../../../features/fast_dxt.cpp), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) |
 

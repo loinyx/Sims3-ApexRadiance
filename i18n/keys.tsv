@@ -648,47 +648,25 @@ Restarts graphics resources while keeping your settings. This does not uninstall
 Restart Apex	tr_menu.cpp:kEntries	Reiniciar Apex	Reiniciar Apex	Redémarrer Apex	
 Restart pending	tr_menu.cpp:kEntries	Reinicialização pendente	Reinicio pendiente	Redémarrage en attente	
 Customize content	tr_menu.cpp:kEntries	Personalizar conteúdo	Personalizar contenido	Personnaliser le contenu	
-Create a preset with your current settings	tr_menu.cpp:kEntries	Crie um preset com seus ajustes atuais	Crea un preajuste con tus ajustes actuales	Créez un préréglage avec vos réglages actuels	
-Open a shared TOML or ZIP preset	tr_menu.cpp:kEntries	Abra um preset compartilhado em TOML ou ZIP	Abre un preajuste compartido en TOML o ZIP	Ouvrez un préréglage TOML ou ZIP partagé	
-Share your preset with other players	tr_menu.cpp:kEntries	Compartilhe seu preset com outros jogadores	Comparte tu preajuste con otros jugadores	Partagez votre préréglage avec d’autres joueurs	
-Current settings	tr_menu.cpp:kEntries	Configurações atuais	Ajustes actuales	Réglages actuels	
 Presets	tr_menu.cpp:kEntries	Presets	Preajustes	Préréglages	
 My presets	tr_menu.cpp:kEntries	Meus presets	Mis preajustes	Mes préréglages	
 Apex presets	tr_menu.cpp:kEntries	Presets do Apex	Preajustes de Apex	Préréglages Apex	
-Save current	tr_menu.cpp:kEntries	Salvar atual	Guardar actual	Enregistrer les réglages actuels	
 Import	tr_menu.cpp:kEntries	Importar	Importar	Importer	
-Export	tr_menu.cpp:kEntries	Exportar	Exportar	Exporter	
 Save preset	tr_menu.cpp:kEntries	Salvar preset	Guardar preajuste	Enregistrer un préréglage	
-Import preset	tr_menu.cpp:kEntries	Importar preset	Importar preajuste	Importer un préréglage	
-Export preset	tr_menu.cpp:kEntries	Exportar preset	Exportar preajuste	Exporter un préréglage	
-Apply preset	tr_menu.cpp:kEntries	Aplicar preset	Aplicar preajuste	Appliquer un préréglage	
 Choose file	tr_menu.cpp:kEntries	Escolher arquivo	Elegir archivo	Choisir un fichier	
 Preset name	tr_menu.cpp:kEntries	Nome do preset	Nombre del preajuste	Nom du préréglage	
-Choose the settings to include	tr_menu.cpp:kEntries	Escolha os ajustes a incluir	Elige los ajustes que incluir	Choisissez les réglages à inclure	
-Apply after import	tr_menu.cpp:kEntries	Aplicar após importar	Aplicar tras importar	Appliquer après l’importation	
-No saved presets yet	tr_menu.cpp:kEntries	Nenhum preset salvo ainda	Aún no hay preajustes guardados	Aucun préréglage enregistré	
-Open the presets folder	tr_menu.cpp:kEntries	Abrir a pasta de presets	Abrir la carpeta de preajustes	Ouvrir le dossier des préréglages	
-Delete this preset?	tr_menu.cpp:kEntries	Excluir este preset?	¿Eliminar este preajuste?	Supprimer ce préréglage ?	
 Applied	tr_menu.cpp:kEntries	Aplicado	Aplicado	Appliqué	
-Your current setup matches this preset	tr_menu.cpp:kEntries	Seu setup atual corresponde a este preset	Tu configuración actual coincide con este preajuste	Votre configuration actuelle correspond à ce préréglage	
-Changed since you applied it	tr_menu.cpp:kEntries	Alterado desde que você o aplicou	Cambiado desde que lo aplicaste	Modifié depuis son application	
 Update with current setup	tr_menu.cpp:kEntries	Atualizar com o setup atual	Actualizar con la configuración actual	Mettre à jour avec la configuration actuelle	
-Replace this preset with your current setup?	tr_menu.cpp:kEntries	Substituir este preset pelo seu setup atual?	¿Reemplazar este preajuste por tu configuración actual?	Remplacer ce préréglage par votre configuration actuelle ?	
 Update	tr_menu.cpp:kEntries	Atualizar	Actualizar	Mettre à jour	
 Updated "{}"	tr_menu.cpp:kEntries	"{}" atualizado	"{}" actualizado	"{}" mis à jour	{}
-Choose a new preset name	tr_menu.cpp:kEntries	Escolha outro nome para o preset	Elige otro nombre para el preajuste	Choisissez un autre nom de préréglage	
 LUTs	tr_menu.cpp:kEntries	LUTs	LUTs	LUTs	
 Applies a color treatment defined in a file	tr_menu.cpp:kEntries	Aplica um tratamento de cor definido em um arquivo	Aplica un tratamiento de color definido en un archivo	Applique un traitement des couleurs défini dans un fichier	
 About LUTs	tr_menu.cpp:kEntries	Sobre LUTs	Acerca de las LUT	À propos des LUT	
-Preset exported	tr_menu.cpp:kEntries	Preset exportado	Preajuste exportado	Préréglage exporté	
 Could not open the file dialog	tr_menu.cpp:kEntries	Não foi possível abrir a janela de arquivos	No se pudo abrir la ventana de archivos	Impossible d’ouvrir la fenêtre de fichiers	
 Could not save the imported preset	tr_menu.cpp:kEntries	Não foi possível salvar o preset importado	No se pudo guardar el preajuste importado	Impossible d’enregistrer le préréglage importé	
 Menu, compatibility and credits	tr_menu.cpp:kEntries	Menu, compatibilidade e créditos	Menú, compatibilidad y créditos	Menu, compatibilité et crédits	
-This preset is exported as a TOML file.	tr_menu.cpp:kEntries	Este preset é exportado como um arquivo TOML.	Este preajuste se exporta como un archivo TOML.	Ce préréglage est exporté dans un fichier TOML.	
-The preset and its LUT are exported together as one ZIP file.	tr_menu.cpp:kEntries	O preset e sua LUT são exportados juntos em um único ZIP.	El preajuste y su LUT se exportan juntos en un único ZIP.	Le préréglage et sa LUT sont exportés ensemble dans un seul ZIP.	
 A LUT remaps colors to create a particular look. Put a 3D CUBE or PNG LUT in the LUTs folder, choose it here, then adjust Amount.	tr_menu.cpp:kEntries	Uma LUT transforma as cores para criar um visual. Coloque uma LUT CUBE 3D ou PNG na pasta LUTs, escolha aqui e ajuste a Intensidade.	Una LUT transforma los colores para crear un aspecto. Pon una LUT CUBE 3D o PNG en la carpeta LUTs, elígela aquí y ajusta la Intensidad.	Une LUT transforme les couleurs pour créer un rendu. Placez une LUT CUBE 3D ou PNG dans le dossier LUTs, sélectionnez-la ici, puis réglez l’Intensité.	
 Could not export the preset. Check the selected LUT and folder access.	tr_menu.cpp:kEntries	Não foi possível exportar o preset. Confira a LUT escolhida e o acesso à pasta.	No se pudo exportar el preajuste. Comprueba la LUT seleccionada y el acceso a la carpeta.	Impossible d’exporter le préréglage. Vérifiez la LUT choisie et l’accès au dossier.	
-Could not import the preset. Choose a TOML file or the original ZIP exported by Apex.	tr_menu.cpp:kEntries	Não foi possível importar o preset. Escolha um TOML ou o ZIP original exportado pelo Apex.	No se pudo importar el preajuste. Elige un TOML o el ZIP original exportado por Apex.	Impossible d’importer le préréglage. Choisissez un TOML ou le ZIP original exporté par Apex.	
 Removed Temporal smoothing and Thin object detail from Ambient Occlusion	tr_menu.cpp:kEntries	Removidas Suavização temporal e Detalhe de objetos finos da Oclusão de ambiente	Se eliminaron Suavizado temporal y Detalle de objetos finos de la oclusión ambiental	Lissage temporel et Détail des objets fins retirés de l’occlusion ambiante	
 Ambient Occlusion and Sim Occlusion remain available	tr_menu.cpp:kEntries	Oclusão de ambiente e Oclusão dos Sims continuam disponíveis	La oclusión ambiental y la oclusión de los Sims siguen disponibles	L’occlusion ambiante et celle des Sims restent disponibles	
 Apply	tr_menu.cpp:kEntries	Aplicar	Aplicar	Appliquer	
@@ -696,8 +674,6 @@ Choose what to apply	tr_menu.cpp:kEntries	Escolha o que aplicar	Elige qué aplic
 Deletes this new capture and closes the form	tr_menu.cpp:kEntries	Exclui esta nova captura e fecha o formulário	Elimina esta nueva captura y cierra el formulario	Supprime cette nouvelle capture et ferme le formulaire	
 Could not delete the capture. Check folder access and try again	tr_menu.cpp:kEntries	Não foi possível excluir a captura. Verifique o acesso à pasta e tente novamente	No se pudo eliminar la captura. Revisa el acceso a la carpeta e inténtalo de nuevo	Impossible de supprimer la capture. Vérifiez l'accès au dossier et réessayez	
 Choose the settings to include in this profile.	tr_menu.cpp:kEntries	Escolha os ajustes para incluir neste perfil.	Elige los ajustes que incluir en este perfil.	Choisissez les réglages à inclure dans ce profil.	
-Shortcuts, Capture and Developer are optional and start unchecked	tr_menu.cpp:kEntries	Atalhos, Capturar e Desenvolvimento são opcionais e começam desmarcados	Atajos, Captura y Desarrollador son opcionales y empiezan sin marcar	Raccourcis, Capture et Développeur sont facultatifs et commencent décochés	
-Choose a preset icon	tr_menu.cpp:kEntries	Escolher ícone do preset	Elegir icono del preajuste	Choisir une icône de préréglage	
 Saved profiles	tr_menu.cpp:kEntries	Perfis salvos	Perfiles guardados	Profils enregistrés	
 Welcome to Apex Radiance	tr_menu.cpp:kEntries	Bem-vindo ao Apex Radiance	Bienvenido a Apex Radiance	Bienvenue dans Apex Radiance	
 Choose how you want to start	tr_menu.cpp:kEntries	Escolha como quer começar	Elige cómo quieres empezar	Choisissez comment commencer	
@@ -729,7 +705,6 @@ Choose which saved settings to apply	tr_menu.cpp:kEntries	Escolha quais ajustes 
 Title (required)	tr_menu.cpp:kEntries	Título (obrigatório)	Título (obligatorio)	Titre (obligatoire)	
 Enter a title to finish. The description is optional; your capture files are already saved.	tr_menu.cpp:kEntries	Digite um título para concluir. A descrição é opcional; os arquivos já estão salvos.	Escribe un título para finalizar. La descripción es opcional; los archivos ya están guardados.	Saisissez un titre pour terminer. La description est facultative ; les fichiers sont déjà enregistrés.	
 Image	tr_menu.cpp:kEntries	Imagem	Imagen	Image	
-Your individual lighting settings are active	tr_menu.cpp:kEntries	Seus ajustes individuais de iluminação estão ativos	Tus ajustes individuales de iluminación están activos	Vos réglages d'éclairage individuels sont actifs	
 Press {} to save one screenshot with Apex's effects	tr_menu.cpp:kEntries	Aperte {} para salvar uma captura com os efeitos do Apex	Pulsa {} para guardar una captura con los efectos de Apex	Appuyez sur {} pour enregistrer une capture avec les effets d'Apex	{}
 Apex Radiance folder	tr_menu.cpp:kEntries	Pasta do Apex Radiance	Carpeta de Apex Radiance	Dossier d'Apex Radiance	
 Any folder you choose, for example on another drive	tr_menu.cpp:kEntries	Qualquer pasta que você escolher, por exemplo em outro disco	Cualquier carpeta que elijas, por ejemplo en otra unidad	N'importe quel dossier de votre choix, par exemple sur un autre disque	
@@ -776,7 +751,6 @@ The blur starts at a middle distance	tr_menu.cpp:kEntries	O desfoque começa a u
 The default; smoother	tr_menu.cpp:kEntries	O padrão; mais suave	El predeterminado; más suave	Par défaut ; plus doux	
 Smoother still	tr_menu.cpp:kEntries	Ainda mais suave	Aún más suave	Encore plus doux	
 SCREENSHOTS	tr_menu.cpp:kEntries	CAPTURAS	CAPTURAS	CAPTURES	
-Take a filtered screenshot	tr_menu.cpp:kEntries	Capturar com filtros	Tomar una captura con filtros	Prendre une capture avec les filtres	
 Saves the finished game image after Apex's visual effects	tr_menu.cpp:kEntries	Salva a imagem final do jogo após os efeitos visuais do Apex	Guarda la imagen final del juego después de los efectos visuales de Apex	Enregistre l'image finale du jeu après les effets visuels d'Apex	
 Use Apex screenshot shortcut	tr_menu.cpp:kEntries	Usar atalho de captura do Apex	Usar el atajo de captura de Apex	Utiliser le raccourci de capture d'Apex	
 Replace a game key with a screenshot after Apex's visual effects	tr_menu.cpp:kEntries	Substitui uma tecla do jogo por uma captura após os efeitos visuais do Apex	Sustituye una tecla del juego por una captura después de los efectos visuales de Apex	Remplace une touche du jeu par une capture après les effets visuels d'Apex	
@@ -876,13 +850,9 @@ Files and objects	tr_menu.cpp:kEntries	Arquivos e objetos	Archivos y objetos	Fic
 Less repeated searching as content loads	tr_menu.cpp:kEntries	Menos buscas repetidas ao carregar conteúdo	Menos búsquedas repetidas al cargar contenido	Moins de recherches répétées au chargement du contenu	
 Textures and Sims	tr_menu.cpp:kEntries	Texturas e Sims	Texturas y Sims	Textures et Sims	
 Fewer pauses when textures and Sims are built	tr_menu.cpp:kEntries	Menos pausas ao preparar texturas e Sims	Menos pausas al preparar texturas y Sims	Moins de pauses lors de la préparation des textures et Sims	
-Memory handling	tr_menu.cpp:kEntries	Gerenciamento de memória	Gestión de memoria	Gestion de la mémoire	
 Less overhead when the game creates temporary data	tr_menu.cpp:kEntries	Menos trabalho ao criar dados temporários do jogo	Menos trabajo al crear datos temporales del juego	Moins de travail lors de la création de données temporaires	
 Overview	tr_menu.cpp:kEntries	Visão geral	Resumen	Vue d'ensemble	
 Everything at a glance; click a name to open its page	tr_menu.cpp:kEntries	Tudo num relance; clique num nome para abrir a página	Todo de un vistazo; haz clic en un nombre para abrir su página	Tout en un coup d'œil ; cliquez sur un nom pour ouvrir sa page	
-WORLD	tr_menu.cpp:kEntries	MUNDO	MUNDO	MONDE	
-IMAGE	tr_menu.cpp:kEntries	IMAGEM	IMAGEN	IMAGE	
-SYSTEM	tr_menu.cpp:kEntries	SISTEMA	SISTEMA	SYSTÈME	
 Lighting	tr_menu.cpp:kEntries	Iluminação	Iluminación	Éclairage	
 Warm lamp light around your lots at night	tr_menu.cpp:kEntries	Luz quente das lâmpadas nos seus lotes à noite	Luz cálida de lámparas en tus solares de noche	Une lumière chaude de lampes autour de vos terrains la nuit	
 Lamps	tr_menu.cpp:kEntries	Lâmpadas	Lámparas	Lampes	
@@ -910,7 +880,6 @@ About	tr_menu.cpp:kEntries	Sobre	Acerca de	À propos
 Expand the sidebar	tr_menu.cpp:kEntries	Expandir a barra lateral	Expandir la barra lateral	Déplier la barre latérale	
 Collapse the sidebar	tr_menu.cpp:kEntries	Recolher a barra lateral	Contraer la barra lateral	Replier la barre latérale	
 for The Sims 3	tr_menu.cpp:kEntries	para The Sims 3	para Los Sims 3	pour Les Sims 3	
-Search settings	tr_menu.cpp:kEntries	Buscar configurações	Buscar ajustes	Rechercher un paramètre	
 Clear the search (Esc)	tr_menu.cpp:kEntries	Limpar a busca (Esc)	Borrar la búsqueda (Esc)	Effacer la recherche (Esc)	
 Night	tr_menu.cpp:kEntries	Noite	Noche	Nuit	
 Day	tr_menu.cpp:kEntries	Dia	Día	Jour	
@@ -924,9 +893,8 @@ Sims3SettingsSetter detected	tr_menu.cpp:kEntries	Sims3SettingsSetter detectado	
 Sims3SettingsSetter not installed	tr_menu.cpp:kEntries	Sims3SettingsSetter não instalado	Sims3SettingsSetter no instalado	Sims3SettingsSetter non installé	
 Undo	tr_menu.cpp:kEntries	Desfazer	Deshacer	Annuler	
 Search	tr_menu.cpp:kEntries	Busca	Búsqueda	Recherche	
-Settings that match; click a page name to open it	tr_menu.cpp:kEntries	Configurações encontradas; clique no nome de uma página para abri-la	Ajustes que coinciden; haz clic en el nombre de una página para abrirla	Paramètres correspondants ; cliquez sur le nom d'une page pour l'ouvrir	
 No settings match "{}"	tr_menu.cpp:kEntries	Nenhuma configuração corresponde a "{}"	Ningún ajuste coincide con "{}"	Aucun paramètre ne correspond à "{}"	{}
-Water Reflections	tr_menu.cpp:kEntries	Reflexos na água	Reflejos en el agua	Reflets dans l'eau	
+Water reflections	tr_menu.cpp:kEntries	Reflexos na água	Reflejos en el agua	Reflets dans l'eau	
 Ponds and lakes mirror the trees, houses and lamps along their shore, on top of the game's sky reflection. Needs Night Lights and Depth Blur, with the game's own Edge Smoothing off. Part of Apex Radiance. Credits: @loinyx	tr_menu.cpp:kEntries	Lagos e lagoas refletem as árvores, casas e lâmpadas da margem, além do reflexo do céu do jogo. Precisa de Luzes noturnas e Desfoque de profundidade, com a Suavização de bordas do próprio jogo desligada. Parte do Apex Radiance. Créditos: @loinyx	Estanques y lagos reflejan los árboles, casas y lámparas de la orilla, además del reflejo del cielo del juego. Necesita Luces Nocturnas y Desenfoque de Profundidad, con el Suavizado de Bordes del propio juego desactivado. Parte de Apex Radiance. Créditos: @loinyx	Les étangs et les lacs reflètent les arbres, maisons et lampes de leur rive, en plus du reflet du ciel du jeu. Nécessite Lumières Nocturnes et Flou de Profondeur, avec le lissage des bords du jeu désactivé. Fait partie d'Apex Radiance. Crédits : @loinyx	
 Error: {}	tr_menu.cpp:kEntries	Erro: {}	Error: {}	Erreur : {}	{}
 Starting…	tr_menu.cpp:kEntries	Iniciando…	Iniciando…	Démarrage…	
@@ -937,7 +905,6 @@ walls and roofs	tr_menu.cpp:kEntries	as paredes e os telhados	las paredes y los 
 walls, roofs and rooms	tr_menu.cpp:kEntries	as paredes, os telhados e os cômodos	las paredes, los techos y las habitaciones	les murs, les toits et les pièces	
 the stories	tr_menu.cpp:kEntries	os andares	los pisos	les étages	
 snow	tr_menu.cpp:kEntries	a neve	la nieve	la neige	
-Turn on Night Lights	tr_menu.cpp:kEntries	Ligar Luzes noturnas	Activar Luces Nocturnas	Activer les Lumières Nocturnes	
 Night Lights turned on	tr_menu.cpp:kEntries	Luzes noturnas ligadas	Luces Nocturnas activadas	Lumières Nocturnes activées	
 Turn on Depth Blur	tr_menu.cpp:kEntries	Ligar Desfoque de profundidade	Activar Desenfoque de Profundidad	Activer le Flou de Profondeur	
 Depth Blur turned on	tr_menu.cpp:kEntries	Desfoque de profundidade ligado	Desenfoque de Profundidad activado	Flou de Profondeur activé	
@@ -961,7 +928,6 @@ Edge Smoothing	tr_menu.cpp:kEntries	Suavização de bordas	Suavizado de bordes	L
 Clean edges on the world; menus stay sharp	tr_menu.cpp:kEntries	Bordas limpas no mundo; os menus continuam nítidos	Bordes limpios en el mundo; los menús siguen nítidos	Des bords propres dans le monde ; les menus restent nets	
 Smooths jagged edges on objects, walls and Sims	tr_menu.cpp:kEntries	Suaviza os serrilhados de objetos, paredes e Sims	Suaviza los bordes dentados de objetos, paredes y Sims	Adoucit les bords crénelés des objets, des murs et des Sims	
 Lamps light up your neighborhood at night	tr_menu.cpp:kEntries	Lâmpadas iluminam seu bairro à noite	Las lámparas iluminan tu barrio de noche	Les lampes éclairent votre quartier la nuit	
-Needs Night Lights	tr_menu.cpp:kEntries	Precisa de Luzes noturnas	Necesita Luces Nocturnas	Nécessite Lumières Nocturnes	
 Needs Depth Blur	tr_menu.cpp:kEntries	Precisa de Desfoque de profundidade	Necesita Desenfoque de Profundidad	Nécessite Flou de Profondeur	
 Ponds mirror their shore	tr_menu.cpp:kEntries	Lagos refletem a margem	Los estanques reflejan la orilla	Les étangs reflètent leur rive	
 Brightness, color and sharpness	tr_menu.cpp:kEntries	Brilho, cor e nitidez	Brillo, color y nitidez	Luminosité, couleur et netteté	
@@ -1003,7 +969,6 @@ Smoother	tr_menu.cpp:kEntries,tr_image.cpp:kEntries	Mais suave	Más suave	Plus d
 Lights sooner	tr_menu.cpp:kEntries	Acende antes	Ilumina antes	Éclaire plus tôt	
 Lot lighting time while moving	tr_menu.cpp:kEntries	Tempo de iluminação do lote em movimento	Tiempo de iluminación del solar en movimiento	Temps d'éclairage du terrain en mouvement	
 Wall shading waits while moving	tr_menu.cpp:kEntries	Sombreamento das paredes só ao parar	Sombreado de paredes al detenerte	Ombrage des murs à l'arrêt	
-Fewer mouse picks when still	tr_menu.cpp:kEntries	Menos verificações do mouse quando parado	Menos comprobaciones del ratón en reposo	Moins de détections de la souris à l'arrêt	
 Walls of new lots get their shading when you stop	tr_menu.cpp:kEntries	Paredes de lotes novos ganham sombreamento quando você para	Las paredes de solares nuevos reciben su sombreado al detenerte	Les murs des nouveaux terrains reçoivent leur ombrage à l'arrêt	
 Faster texture compression	tr_menu.cpp:kEntries	Compressão de texturas mais rápida	Compresión de texturas más rápida	Compression des textures plus rapide	
 Fewer hitches when the game builds terrain, Sim and lot textures	tr_menu.cpp:kEntries	Menos travadas quando o jogo cria texturas de terreno, Sims e lotes	Menos tirones cuando el juego crea texturas de terreno, Sims y solares	Moins de saccades quand le jeu crée les textures du relief, des Sims et des terrains	
@@ -1038,10 +1003,7 @@ Runs the game on Vulkan through the RTX Remix bridge: fewer stutters and about 6
 Opens the DXVK releases page on GitHub in your browser	tr_menu.cpp:kEntries	Abre a página de versões do DXVK no GitHub no seu navegador	Abre la página de versiones de DXVK en GitHub en tu navegador	Ouvre la page des versions de DXVK sur GitHub dans votre navigateur	
 Choose keys for the menu and Apex actions	tr_menu.cpp:kEntries	Escolha teclas para o menu e as ações do Apex	Elige teclas para el menú y las acciones de Apex	Choisissez les touches du menu et des actions d'Apex	
 Choose a preset or click a shortcut to edit it	tr_menu.cpp:kEntries	Escolha um preset ou clique em um atalho para editar	Elige un preset o haz clic en un atajo para editarlo	Choisissez un preset ou cliquez sur un raccourci pour le modifier	
-Shortcut preset	tr_menu.cpp:kEntries	Preset de atalhos	Preset de atajos	Preset de raccourcis	
-Switch the main shortcuts together	tr_menu.cpp:kEntries	Troque os atalhos principais juntos	Cambia los atajos principales juntos	Changez les raccourcis principaux ensemble	
 F10 always hides the game interface	tr_menu.cpp:kEntries	F10 sempre oculta a interface do jogo	F10 siempre oculta la interfaz del juego	F10 masque toujours l’interface du jeu	
-Shortcuts for recording and lighting captures	tr_menu.cpp:kEntries	Atalhos para gravação e capturas de iluminação	Atajos para grabación y capturas de iluminación	Raccourcis pour l’enregistrement et les captures d’éclairage	
 Keyboard map	tr_menu.cpp:kEntries	Mapa do teclado	Mapa del teclado	Carte du clavier	
 Choose a preset, then click an assigned key to record a new shortcut	tr_menu.cpp:kEntries	Escolha um preset e clique numa tecla atribuída para gravar um novo atalho	Elige un ajuste y haz clic en una tecla asignada para grabar un nuevo atajo	Choisissez un préréglage, puis cliquez sur une touche attribuée pour enregistrer un raccourci	
 Letters	tr_menu.cpp:kEntries	Letras	Letras	Lettres	
@@ -1086,13 +1048,8 @@ Letters (recommended)	tr_menu.cpp:kEntries	Letras (recomendado)	Letras (recomend
 Mine	tr_menu.cpp:kEntries	Meus	Míos	Les miens	
 Open the menu	tr_menu.cpp:kEntries	Abrir o menu	Abrir el menú	Ouvrir le menu	
 Opens and closes the Apex Radiance menu	tr_menu.cpp:kEntries	Abre e fecha o menu do Apex Radiance	Abre y cierra el menú de Apex Radiance	Ouvre et ferme le menu d'Apex Radiance	
-Collects lighting activity and settings for troubleshooting	tr_menu.cpp:kEntries	Reúne dados de atividade da iluminação e configurações para diagnóstico	Recopila actividad de iluminación y ajustes para diagnosticar problemas	Recueille l'activité de l'éclairage et les réglages pour le diagnostic	
-Captures lighting at a point you choose	tr_menu.cpp:kEntries	Captura a iluminação no ponto que você escolher	Captura la iluminación en el punto que elijas	Capture l'éclairage au point choisi	
-Saves a snapshot of the lighting state	tr_menu.cpp:kEntries	Salva um instantâneo do estado da iluminação	Guarda una instantánea del estado de iluminación	Enregistre un instantané de l'état de l'éclairage	
 Frame Capture	tr_menu.cpp:kEntries	Captura de quadro	Captura de fotograma	Capture d'image	
 Records draw calls for troubleshooting	tr_menu.cpp:kEntries	Registra chamadas de desenho para diagnóstico	Registra llamadas de dibujo para diagnosticar problemas	Enregistre les appels de rendu pour le diagnostic	
-Focuses the settings search field	tr_menu.cpp:kEntries	Foca o campo de busca das configurações	Enfoca el campo de búsqueda de ajustes	Place le curseur dans la recherche des paramètres	
-Hold the key over the menu to bypass Picture	tr_menu.cpp:kEntries	Segure a tecla sobre o menu para ignorar os filtros de imagem	Mantén la tecla sobre el menú para omitir los filtros de imagen	Maintenez la touche sur le menu pour ignorer les filtres d'image	
 Choose one key without modifiers for this hold action	tr_menu.cpp:kEntries	Escolha uma tecla sem modificadores para esta ação	Elige una sola tecla, sin modificadores, para esta acción	Choisissez une seule touche sans modificateur pour cette action	
 Windows keys are reserved by Windows	tr_menu.cpp:kEntries	As teclas Windows são reservadas pelo Windows	Las teclas Windows están reservadas por Windows	Les touches Windows sont réservées par Windows	
 Press the keys…	tr_menu.cpp:kEntries	Aperte as teclas…	Pulsa las teclas…	Appuyez sur les touches…	
@@ -1110,7 +1067,6 @@ IN THE MENU	tr_menu.cpp:kEntries	DENTRO DO MENU	DENTRO DEL MENÚ	DANS LE MENU
 DEVELOPER TOOLS	tr_menu.cpp:kEntries	FERRAMENTAS DE DESENVOLVEDOR	HERRAMIENTAS DE DESARROLLADOR	OUTILS DE DÉVELOPPEMENT	
 Search the settings	tr_menu.cpp:kEntries	Buscar nas configurações	Buscar en los ajustes	Chercher dans les paramètres	
 Hold Alt	tr_menu.cpp:kEntries	Segurar Alt	Mantener Alt	Maintenir Alt	
-Compare the picture without its filters	tr_menu.cpp:kEntries	Comparar a imagem sem os filtros	Comparar la imagen sin sus filtros	Comparer l'image sans ses filtres	
 Hold B	tr_menu.cpp:kEntries	Segurar B	Mantener B	Maintenir B	
 Show the note again	tr_menu.cpp:kEntries	Mostrar o aviso de novo	Mostrar el aviso otra vez	Montrer l'avis à nouveau	
 Shows the shortcuts note at the top center of the screen at the next start	tr_menu.cpp:kEntries	Mostra o aviso de atalhos no alto, ao centro da tela, na próxima abertura	Muestra el aviso de atajos arriba, en el centro de la pantalla, en el próximo inicio	Affiche l'avis des raccourcis en haut au centre de l'écran au prochain démarrage	
@@ -1147,12 +1103,10 @@ Save settings	tr_menu.cpp:kEntries	Salvar configurações	Guardar ajustes	Enregi
 Changes also save by themselves after a second	tr_menu.cpp:kEntries	As mudanças também são salvas sozinhas após um segundo	Los cambios también se guardan solos tras un segundo	Les modifications s'enregistrent aussi d'elles-mêmes après une seconde	
 Save now	tr_menu.cpp:kEntries	Salvar agora	Guardar ahora	Enregistrer	
 Saved to {}	tr_menu.cpp:kEntries	Salvo em {}	Guardado en {}	Enregistré dans {}	{}
-Save your setup and switch between them	tr_menu.cpp:kEntries	Salve suas configurações e alterne entre elas	Guarda tu configuración y cambia entre ellas	Enregistrez vos réglages et passez de l'un à l'autre	
 SAVE CURRENT SETUP	tr_menu.cpp:kEntries	SALVAR CONFIGURAÇÃO ATUAL	GUARDAR CONFIGURACIÓN ACTUAL	ENREGISTRER LES RÉGLAGES ACTUELS	
 Night Lights, Color, Depth Blur, Edge Smoothing and window mode	tr_menu.cpp:kEntries	Luzes noturnas, Cor, Desfoque de profundidade, Suavização de bordas e modo de janela	Luces Nocturnas, Color, Desenfoque de Profundidad, Suavizado de Bordes y modo de ventana	Lumières Nocturnes, Couleur, Flou de Profondeur, Lissage des Bords et mode fenêtre	
 Profile name	tr_menu.cpp:kEntries	Nome do perfil	Nombre del perfil	Nom du profil	
 Save	tr_menu.cpp:kEntries	Salvar	Guardar	Enregistrer	
-"{}" already exists; replace it?	tr_menu.cpp:kEntries	"{}" já existe; substituir?	"{}" ya existe; ¿reemplazarlo?	"{}" existe déjà ; le remplacer ?	{}
 Replace	tr_menu.cpp:kEntries	Substituir	Reemplazar	Remplacer	
 Cancel	tr_menu.cpp:kEntries	Cancelar	Cancelar	Annuler	
 SAVED	tr_menu.cpp:kEntries	SALVOS	GUARDADOS	ENREGISTRÉS	
@@ -1178,14 +1132,12 @@ Moves DXVK into its own 64-bit process: the game keeps about 600 MB more free me
 Opens the Apex Radiance releases page on GitHub, where the bridge is a separate download	tr_menu.cpp:kEntries	Abre a página de versões do Apex Radiance no GitHub, onde a ponte é um download separado	Abre la página de versiones de Apex Radiance en GitHub, donde el puente es una descarga aparte	Ouvre la page des versions d'Apex Radiance sur GitHub, où le pont est un téléchargement à part	
 RTX Remix bridge: NVIDIA (MIT), ported to The Sims 3 by dalexlol and alexvixell35-stack in sims3-modernization; DXVK by Philip Rebohle (zlib).	tr_menu.cpp:kEntries	RTX Remix bridge: NVIDIA (MIT), adaptada para The Sims 3 por dalexlol e alexvixell35-stack no sims3-modernization; DXVK por Philip Rebohle (zlib).	Puente RTX Remix: NVIDIA (MIT), adaptado a Los Sims 3 por dalexlol y alexvixell35-stack en sims3-modernization; DXVK de Philip Rebohle (zlib).	Pont RTX Remix : NVIDIA (MIT), adapté aux Sims 3 par dalexlol et alexvixell35-stack dans sims3-modernization ; DXVK par Philip Rebohle (zlib).	
 Not installed	tr_menu.cpp:kEntries	Não instalado	No instalado	Non installé	
-Features	tr_menu.cpp:kEntries	Recursos	Funciones	Fonctions	
 Turn all effects on or off together; Room to save stays on	tr_menu.cpp:kEntries	Liga ou desliga todos os efeitos de uma vez; o Espaço para salvar continua ligado	Activa o desactiva todos los efectos a la vez; Espacio para guardar sigue activo	Active ou dÃ©sactive tous les effets en une fois ; Place pour sauvegarder reste actif	
 One switch for every option on the Performance page	tr_menu.cpp:kEntries	Um só interruptor para todas as opções da página Desempenho	Un solo interruptor para todas las opciones de la página Rendimiento	Un seul interrupteur pour toutes les options de la page Performances	
 Easier on the graphics card; light updates once you let go of a lamp	tr_menu.cpp:kEntries	Mais leve para a placa de vídeo; a luz atualiza quando você solta a lâmpada	Más ligero para la tarjeta gráfica; la luz se actualiza al soltar la lámpara	Plus léger pour la carte graphique ; la lumière se met à jour quand vous lâchez la lampe	
 After a lamp edit, floors change together instead of one by one	tr_menu.cpp:kEntries	Depois de mexer numa lâmpada, os andares mudam juntos em vez de um por um	Tras editar una lámpara, las plantas cambian a la vez en lugar de una por una	Après une modification de lampe, les étages changent ensemble plutôt qu'un par un	
 Time the current lot gets each frame while the camera moves; 15 ms is the game's	tr_menu.cpp:kEntries	Tempo que o lote atual recebe a cada quadro com a câmera em movimento; 15 ms é o padrão do jogo	Tiempo que recibe el solar actual en cada fotograma con la cámara en movimiento; 15 ms es el del juego	Temps accordé au terrain actuel à chaque image pendant que la caméra bouge ; 15 ms est la valeur du jeu	
 New lots' walls get their shading when you stop (at most 2 s)	tr_menu.cpp:kEntries	As paredes de lotes novos recebem o sombreamento quando você para (no máximo 2 s)	Las paredes de los solares nuevos reciben su sombreado al detenerte (como máximo 2 s)	Les murs des nouveaux terrains reçoivent leur ombrage à l'arrêt (2 s au plus)	
-The object under the mouse is checked less often while nothing moves; a click then waits for a new check	tr_menu.cpp:kEntries	O objeto sob o mouse é verificado com menos frequência enquanto nada se move; um clique então espera uma nova verificação	El objeto bajo el ratón se comprueba con menos frecuencia mientras nada se mueve; un clic espera entonces una nueva comprobación	L'objet sous la souris est vérifié moins souvent quand rien ne bouge ; un clic attend alors une nouvelle vérification	
 Fewer hitches while a lot streams in; objects may appear a frame later	tr_menu.cpp:kEntries	Menos travadas enquanto um lote carrega; objetos podem aparecer um quadro depois	Menos tirones mientras se carga un solar; los objetos pueden aparecer un fotograma después	Moins de saccades pendant le chargement d'un terrain ; les objets peuvent apparaître une image plus tard	
 Less waiting on memory, and room left for saving in long sessions	tr_menu.cpp:kEntries	Menos espera pela memória, e espaço para salvar em sessões longas	Menos esperas por la memoria y espacio para guardar en sesiones largas	Moins d'attente sur la mémoire, et de la place pour sauvegarder lors des longues sessions	
 Keeps memory free for saving (Error 12); clears the game's idle cache when low	tr_menu.cpp:kEntries	Guarda memória livre para salvar (Erro 12); limpa o cache ocioso do jogo quando falta memória	Guarda memoria libre para guardar (Error 12); vacía la caché inactiva del juego cuando falta memoria	Garde de la mémoire libre pour sauvegarder (Erreur 12) ; vide le cache inutilisé du jeu quand elle manque	
@@ -1197,12 +1149,10 @@ How strongly ponds mirror their shore	tr_menu.cpp:kEntries	Quanto os lagos refle
 The Performance preset turns off Ambient Occlusion, Depth Blur and the picture filters, which cost the most on the Steam Deck. Night Lights stays as it is.	tr_menu.cpp:kEntries	O preset Desempenho desliga a Oclusão de ambiente, o Desfoque de profundidade e os filtros de imagem, que mais pesam no Steam Deck. As Luzes noturnas ficam como estão.	El preajuste Rendimiento desactiva la Oclusión Ambiental, el Desenfoque de Profundidad y los filtros de imagen, lo que más cuesta en el Steam Deck. Las Luces Nocturnas se quedan como están.	Le préréglage Performances désactive l'Occlusion Ambiante, le Flou de Profondeur et les filtres d'image, les plus coûteux sur le Steam Deck. Les Lumières Nocturnes restent telles quelles.	
 Loads the Performance preset, without its lighting part	tr_menu.cpp:kEntries	Carrega o preset Desempenho, sem a parte de iluminação	Carga el preajuste Rendimiento, sin su parte de iluminación	Charge le préréglage Performances, sans sa partie éclairage	
 Steam Deck: the Performance preset is recommended, for a steadier frame rate.	tr_menu.cpp:kEntries	Steam Deck: o preset Desempenho é recomendado, para uma taxa de quadros mais estável.	Steam Deck: se recomienda el preajuste Rendimiento, para una tasa de fotogramas más estable.	Steam Deck : le préréglage Performances est recommandé, pour une fréquence d'images plus stable.	
-Ground light on outdoor objects; lamps follow the walls' brightness	tr_menu.cpp:kEntries	Luz do chão nos objetos externos; as lâmpadas seguem o brilho das paredes	Luz del suelo en los objetos exteriores; las lámparas siguen el brillo de las paredes	Lumière du sol sur les objets extérieurs ; les lampes suivent la luminosité des murs	
 Lamp light on outside walls; trees and objects too with Realistic lamp reach	tr_menu.cpp:kEntries	Luz das lâmpadas nas paredes externas; também em árvores e objetos com Alcance realista das lâmpadas	Luz de las lámparas en las paredes exteriores; también en árboles y objetos con Alcance realista de las lámparas	Lumière des lampes sur les murs extérieurs ; aussi sur les arbres et objets avec Portée réaliste des lampes	
-Lamp light on outdoor objects and trees, over the walls' brightness	tr_menu.cpp:kEntries	Luz das lâmpadas em objetos externos e árvores, sobre o brilho das paredes	Luz de las lámparas en objetos exteriores y árboles, sobre el brillo de las paredes	Lumière des lampes sur les objets extérieurs et les arbres, en plus de la luminosité des murs	
 Trees, bushes and outdoor objects take lamp light, even in moon shadow	tr_menu.cpp:kEntries	Árvores, arbustos e objetos externos recebem a luz das lâmpadas, mesmo na sombra da lua	Árboles, arbustos y objetos exteriores reciben la luz de las lámparas, incluso a la sombra de la luna	Arbres, buissons et objets extérieurs reçoivent la lumière des lampes, même dans l'ombre de la lune	
 If a room looks wrong, use Refresh lights (Overview tab)	tr_menu.cpp:kEntries	Se um cômodo parecer errado, use Atualizar luzes (aba Visão geral)	Si una habitación se ve mal, usa Actualizar luces (pestaña Resumen)	Si une pièce semble incorrecte, utilisez Actualiser les lumières (onglet Vue d'ensemble)	
-Sims3SettingsSetter saves its own room color; this replaces it (Attention page)	tr_menu.cpp:kEntries	O Sims3SettingsSetter salva sua própria cor de cômodo; isto a substitui (página Atenção)	Sims3SettingsSetter guarda su propio color de habitación; esto lo reemplaza (página Atención)	Sims3SettingsSetter enregistre sa propre couleur de pièce ; ceci la remplace (page Attention)	
+Sims3SettingsSetter saves its own room color; this replaces it	tr_menu.cpp:kEntries	O Sims3SettingsSetter salva sua própria cor de cômodo; isto a substitui	Sims3SettingsSetter guarda su propio color de habitación; esto lo reemplaza	Sims3SettingsSetter enregistre sa propre couleur de pièce ; ceci la remplace	
 Steam Deck and Linux: Proton is detected, effects need no shader compiler, and the Deck suggests the Performance preset	tr_menu.cpp:kEntries	Steam Deck e Linux: o Proton é detectado, os efeitos não precisam de compilador de shaders e o Deck sugere o preset Desempenho	Steam Deck y Linux: se detecta Proton, los efectos no necesitan compilador de shaders y el Deck sugiere el preajuste Rendimiento	Steam Deck et Linux : Proton est détecté, les effets n'ont pas besoin de compilateur de shaders et le Deck propose le préréglage Performances	
 Furniture takes the color of its room's lamps, like the walls	tr_menu.cpp:kEntries	Os móveis pegam a cor das lâmpadas do cômodo, como as paredes	Los muebles toman el color de las lámparas de su habitación, como las paredes	Les meubles prennent la couleur des lampes de leur pièce, comme les murs	
 Ambient Occlusion and Depth Blur show why they are not running	tr_menu.cpp:kEntries	A Oclusão de ambiente e o Desfoque de profundidade mostram por que não estão funcionando	La Oclusión Ambiental y el Desenfoque de Profundidad muestran por qué no están funcionando	L'Occlusion Ambiante et le Flou de Profondeur indiquent pourquoi ils ne fonctionnent pas	
@@ -1254,9 +1204,7 @@ FidelityFX CAS: AMD (MIT).	tr_menu.cpp:kEntries	FidelityFX CAS: AMD (MIT).	Fidel
 Smooth flat surfaces in Ambient Occlusion: based on Intel's XeGTAO (MIT).	tr_menu.cpp:kEntries	Superfícies planas suaves na Oclusão de ambiente: baseado no XeGTAO da Intel (MIT).	Superficies planas suaves en la Oclusión Ambiental: basado en XeGTAO de Intel (MIT).	Surfaces planes lisses de l'Occlusion Ambiante : basé sur XeGTAO d'Intel (MIT).	
 Upper-floor ground light: Arro's technique, adapted in Apex Radiance.	tr_menu.cpp:kEntries	Luz dos andares superiores no chão: técnica de Arro, adaptada no Apex Radiance.	Luz de los pisos superiores en el suelo: técnica de Arro, adaptada en Apex Radiance.	Lumière des étages supérieurs au sol : technique d'Arro, adaptée dans Apex Radiance.	
 Libraries and licenses: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA - Jorge Jimenez et al. (MIT), miniz (MIT), Lucide icons (ISC).	tr_menu.cpp:kEntries	Bibliotecas e licenças: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA - Jorge Jimenez et al. (MIT), miniz (MIT), ícones Lucide (ISC).	Bibliotecas y licencias: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA - Jorge Jimenez et al. (MIT), miniz (MIT), iconos Lucide (ISC).	Bibliothèques et licences : Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA - Jorge Jimenez et al. (MIT), miniz (MIT), icônes Lucide (ISC).	
-ReShade shaders in Looks: CeeJay.dk (SweetFX), bacondither, prod80, AMD (FidelityFX CAS), Daodan317081 (RetroTint).	tr_menu.cpp:kEntries	Shaders do ReShade em Looks: CeeJay.dk (SweetFX), bacondither, prod80, AMD (FidelityFX CAS), Daodan317081 (RetroTint).	Shaders de ReShade en Looks: CeeJay.dk (SweetFX), bacondither, prod80, AMD (FidelityFX CAS), Daodan317081 (RetroTint).	Shaders ReShade de Looks : CeeJay.dk (SweetFX), bacondither, prod80, AMD (FidelityFX CAS), Daodan317081 (RetroTint).	
 ReShade FX compiler: crosire (BSD-3-Clause).	tr_menu.cpp:kEntries	Compilador ReShade FX: crosire (BSD-3-Clause).	Compilador ReShade FX: crosire (BSD-3-Clause).	Compilateur ReShade FX : crosire (BSD-3-Clause).	
-Looks and Capture: contributed by @ModestPixels.	tr_menu.cpp:kEntries	Looks e Capture: contribuição de @ModestPixels.	Looks y Capture: contribución de @ModestPixels.	Looks et Capture : contribution de @ModestPixels.	
 Third-party licenses	tr_menu.cpp:kEntries	Licenças de terceiros	Licencias de terceros	Licences tierces	
 Welcome · step {} of {}	tr_menu.cpp:kEntries	Boas-vindas · passo {} de {}	Bienvenida · paso {} de {}	Bienvenue · étape {} sur {}	{} {}
 A companion mod by sims3fiend	tr_menu.cpp:kEntries	Um mod parceiro do sims3fiend	Un mod complementario de sims3fiend	Un mod compagnon de sims3fiend	
@@ -1284,8 +1232,6 @@ Open the Profiles folder	tr_menu.cpp:kEntries	Abrir a pasta dos perfis	Abrir la 
 Copy profile files from there to share them or to use them on another PC	tr_menu.cpp:kEntries	Copie os arquivos de perfil de lá para compartilhar ou usar em outro PC	Copia los archivos de perfil desde ahí para compartirlos o usarlos en otro PC	Copiez les fichiers de profil depuis ce dossier pour les partager ou les utiliser sur un autre PC	
 Spread new objects over frames	tr_menu.cpp:kEntries	Espalhar objetos novos entre quadros	Repartir objetos nuevos entre fotogramas	Répartir les nouveaux objets sur plusieurs images	
 Frame Deadline While Moving	tr_menu.cpp:kEntries	Prazo do quadro em movimento	Plazo del fotograma en movimiento	Échéance d'image en mouvement	
-Frame deadline while moving	tr_menu.cpp:kEntries	Prazo do quadro em movimento	Plazo del fotograma en movimiento	Échéance d'image en mouvement	
-Work that can wait stops at a set point in a slow frame and continues in the next	tr_menu.cpp:kEntries	O trabalho que pode esperar para num ponto fixo de um quadro lento e continua no próximo	El trabajo que puede esperar se detiene en un punto fijo de un fotograma lento y sigue en el siguiente	Le travail qui peut attendre s'arrête à un point fixe d'une image lente et reprend à la suivante	
 Fewer hitches when a lot streams in while the camera moves	tr_menu.cpp:kEntries	Menos travadas quando um lote carrega com a câmera em movimento	Menos tirones cuando un solar se carga con la cámara en movimiento	Moins de saccades quand un terrain se charge pendant que la caméra bouge	
 Reset all settings	tr_menu.cpp:kEntries	Restaurar todas as configurações	Restablecer todos los ajustes	Réinitialiser tous les réglages	
 Reset all	tr_menu.cpp:kEntries	Restaurar tudo	Restablecer todo	Tout réinitialiser	
@@ -1305,11 +1251,9 @@ Save a capture	tr_menu.cpp:kEntries	Salvar uma captura	Guardar una captura	Enreg
 Each one goes into its own dated folder; nothing is ever overwritten	tr_menu.cpp:kEntries	Cada uma vai para uma pasta própria com data; nada é sobrescrito	Cada una va a su propia carpeta con fecha; nada se sobrescribe	Chacune va dans son propre dossier daté ; rien n'est jamais écrasé	
 Save a report	tr_menu.cpp:kEntries	Salvar um relatório	Guardar un informe	Enregistrer un rapport	
 The log and your settings. Good for any problem, and after a crash	tr_menu.cpp:kEntries	O log e as suas configurações. Serve para qualquer problema, e depois de um travamento	El registro y tus ajustes. Sirve para cualquier problema, y después de un cierre	Le journal et vos réglages. Utile pour tout problème, et après un plantage	
-Record a few seconds	tr_menu.cpp:kEntries	Gravar alguns segundos	Grabar unos segundos	Enregistrer quelques secondes	
 Writes down what the lighting does for up to 60 seconds while you make the problem happen: lights that turn on late, flicker or light the wrong room. Key: {}	tr_menu.cpp:kEntries	Anota o que a iluminação faz por até 60 segundos enquanto você faz o problema acontecer: luzes que acendem atrasadas, piscam ou iluminam o cômodo errado. Tecla: {}	Anota lo que hace la iluminación durante hasta 60 segundos mientras haces que ocurra el problema: luces que se encienden tarde, parpadean o iluminan la habitación equivocada. Tecla: {}	Note ce que fait l'éclairage pendant 60 secondes au plus pendant que vous reproduisez le problème : lumières qui s'allument en retard, clignotent ou éclairent la mauvaise pièce. Touche : {}	{}
 Start	tr_menu.cpp:kEntries	Começar	Empezar	Démarrer	
 Stop	tr_menu.cpp:kEntries	Parar	Detener	Arrêter	
-Capture the light at a spot	tr_menu.cpp:kEntries	Capturar a luz de um ponto	Capturar la luz de un punto	Capturer la lumière d'un point	
 Close the menu, point the mouse at the spot that looks wrong and press {}: saves what paints that spot, with its textures. Good for a wrong color, a dark patch or a light in the wrong place.	tr_menu.cpp:kEntries	Feche o menu, aponte o mouse para o ponto que parece errado e aperte {}: salva o que pinta esse ponto, com as texturas. Serve para uma cor errada, uma mancha escura ou uma luz no lugar errado.	Cierra el menú, apunta el ratón al punto que se ve mal y pulsa {}: guarda lo que pinta ese punto, con sus texturas. Sirve para un color equivocado, una mancha oscura o una luz en el lugar equivocado.	Fermez le menu, pointez la souris sur l'endroit qui semble faux et appuyez sur {} : enregistre ce qui peint cet endroit, avec ses textures. Utile pour une mauvaise couleur, une tache sombre ou une lumière mal placée.	{}
 Lighting snapshot	tr_menu.cpp:kEntries	Retrato da iluminação	Instantánea de la iluminación	Instantané de l'éclairage	
 Every lamp and room of the loaded lots, as they are now. Good when a room or a lamp has the wrong light. Key: {}	tr_menu.cpp:kEntries	Todas as lâmpadas e cômodos dos lotes carregados, como estão agora. Serve quando um cômodo ou uma lâmpada está com a luz errada. Tecla: {}	Todas las lámparas y habitaciones de los solares cargados, tal como están ahora. Sirve cuando una habitación o una lámpara tiene la luz equivocada. Tecla: {}	Toutes les lampes et pièces des terrains chargés, telles qu'elles sont. Utile quand une pièce ou une lampe a la mauvaise lumière. Touche : {}	{}
@@ -1437,7 +1381,6 @@ A world save needs one large block of the game's memory, and little is left. Sav
 You can turn this note off in Overview › Game memory	tr_menu.cpp:kEntries	Você pode desligar este aviso em Visão geral › Memória do jogo	Puedes desactivar este aviso en Resumen › Memoria del juego	Vous pouvez désactiver cet avis dans Vue d'ensemble › Mémoire du jeu	
 A small card at the top of the screen reminds you to save	tr_menu.cpp:kEntries	Um cartão pequeno no topo da tela lembra você de salvar	Una tarjeta pequeña arriba de la pantalla te recuerda guardar	Une petite carte en haut de l'écran vous rappelle de sauvegarder	
 of {} GB	tr_menu.cpp:kEntries	de {} GB	de {} GB	sur {} Go	{}
-1% low {} fps · varies {} ms · {} hitches in 4 min	tr_menu.cpp:kEntries	1% mínimo {} fps · varia {} ms · {} engasgos em 4 min	1% mínimo {} fps · varía {} ms · {} tirones en 4 min	1 % bas {} fps · varie de {} ms · {} saccades en 4 min	{} {} {}
 Largest free block {} GB · peak {} GB	tr_menu.cpp:kEntries	Maior bloco livre {} GB · pico {} GB	Bloque libre más grande {} GB · pico {} GB	Plus grand bloc libre {} Go · pic {} Go	{} {}
 Effects	tr_menu.cpp:kEntries	Efeitos	Efectos	Effets	
 Turns every page below on or off; each page remembers its own options	tr_menu.cpp:kEntries	Liga ou desliga todas as páginas abaixo; cada uma lembra suas opções	Activa o desactiva todas las páginas de abajo; cada una recuerda sus opciones	Active ou désactive toutes les pages ci-dessous ; chacune garde ses options	
@@ -1547,9 +1490,6 @@ Lamp glow and sparkles on ponds	tr_menu.cpp:kEntries	Brilho e cintilação das l
 How bright lamps are at night	tr_menu.cpp:kEntries	O quanto as lâmpadas iluminam à noite	Cuánto iluminan las lámparas de noche	La force de l'éclairage des lampes la nuit	
 Delete capture	tr_menu.cpp:kEntries	Excluir captura	Eliminar captura	Supprimer la capture	
 Off · your settings are kept	tr_menu.cpp:kEntries	Desligado · suas configurações ficam guardadas	Desactivado · tus ajustes se conservan	Désactivé · vos réglages sont conservés	
-TOOLS	tr_menu.cpp:kEntries	FERRAMENTAS	HERRAMIENTAS	OUTILS	
-Opens Overview, where it stays until everything is fixed	tr_menu.cpp:kEntries	Abre a Visão geral, onde fica até tudo estar resolvido	Abre la Vista general, donde se queda hasta que todo esté resuelto	Ouvre la Vue d'ensemble, où cela reste jusqu'à ce que tout soit réglé	
-Some game settings stop a few effects; fix them now or later on Overview	tr_menu.cpp:kEntries	Algumas configurações do jogo impedem alguns efeitos; corrija agora ou depois na Visão geral	Algunos ajustes del juego impiden algunos efectos; corrígelos ahora o más tarde en la Vista general	Certains réglages du jeu bloquent quelques effets ; corrigez-les maintenant ou plus tard dans la Vue d'ensemble	
 Session (1 capture)	tr_menu.cpp:kEntries	Sessão (1 captura)	Sesión (1 captura)	Session (1 capture)	
 Show all ({})	tr_menu.cpp:kEntries	Mostrar todas ({})	Mostrar todas ({})	Tout afficher ({})	{}
 Show fewer	tr_menu.cpp:kEntries	Mostrar menos	Mostrar menos	Afficher moins	
@@ -1577,11 +1517,8 @@ The game's own Edge Smoothing is on; turn it off to record (Options › Graphics
 The game is low on free memory for a video; save and restart the game	tr_menu.cpp:kEntries	O jogo está com pouca memória livre para um vídeo; salve e reinicie o jogo	Al juego le queda poca memoria libre para un vídeo; guarda y reinicia el juego	Le jeu manque de mémoire libre pour une vidéo ; sauvegardez et redémarrez le jeu	
 In the picture	tr_menu.cpp:kEntries	Na imagem	En la imagen	Dans l'image	
 Hides the game interface for the photo, then restores it	tr_menu.cpp:kEntries	Esconde a interface do jogo para a foto e depois a mostra de novo	Oculta la interfaz del juego para la foto y luego la restaura	Masque l'interface du jeu pour la photo, puis la rétablit	
-With	tr_menu.cpp:kEntries	Com	Con	Avec	
-Without	tr_menu.cpp:kEntries	Sem	Sin	Sans	
 Both	tr_menu.cpp:kEntries	Os dois	Ambas	Les deux	
 Look	tr_menu.cpp:kEntries	Visual	Estilo	Rendu	
-Both also saves the picture without it	tr_menu.cpp:kEntries	Os dois também salva a imagem sem o visual	Ambas también guarda la imagen sin el estilo	Les deux enregistre aussi l'image sans le rendu	
 Also in the picture	tr_menu.cpp:kEntries	Também na imagem	También en la imagen	Aussi dans l'image	
 Save the look's preset too	tr_menu.cpp:kEntries	Salvar também o preset do visual	Guardar también el preajuste del estilo	Enregistrer aussi le préréglage du rendu	
 A copy of the look's .ini next to the picture	tr_menu.cpp:kEntries	Uma cópia do .ini do visual ao lado da imagem	Una copia del .ini del estilo junto a la imagen	Une copie du .ini du rendu à côté de l'image	
@@ -1594,7 +1531,6 @@ about {} MB a minute	tr_menu.cpp:kEntries	cerca de {} MB por minuto	unos {} MB p
 Another app records these videos; set their folder and quality in that app	tr_menu.cpp:kEntries	Outro app grava estes vídeos; a pasta e a qualidade são definidas nele	Otra app graba estos vídeos; la carpeta y la calidad se eligen en ella	Une autre appli enregistre ces vidéos ; réglez leur dossier et leur qualité dans celle-ci	
 In the video	tr_menu.cpp:kEntries	No vídeo	En el vídeo	Dans la vidéo	
 Game sound	tr_menu.cpp:kEntries	Som do jogo	Sonido del juego	Son du jeu	
-Without records the game without your look	tr_menu.cpp:kEntries	Sem grava o jogo sem o seu visual	Sin graba el juego sin tu estilo	Sans enregistre le jeu sans votre rendu	
 Best	tr_menu.cpp:kEntries	Melhor	Mejor	Meilleure	
 {}p · {} fps · about {} MB a minute	tr_menu.cpp:kEntries	{}p · {} fps · cerca de {} MB por minuto	{}p · {} fps · unos {} MB por minuto	{}p · {} i/s · environ {} Mo par minute	{} {} {}
 Custom bitrate	tr_menu.cpp:kEntries	Taxa de bits personalizada	Tasa de bits personalizada	Débit personnalisé	
@@ -1602,9 +1538,6 @@ Megabits per second; higher keeps more detail and makes larger files	tr_menu.cpp
 Also in the video	tr_menu.cpp:kEntries	Também no vídeo	También en el vídeo	Aussi dans la vidéo	
 Length	tr_menu.cpp:kEntries	Duração	Duración	Durée	
 Timer on screen	tr_menu.cpp:kEntries	Cronômetro na tela	Temporizador en pantalla	Minuteur à l'écran	
-Looks on or off	tr_menu.cpp:kEntries	Ligar ou desligar o visual	Activar o desactivar el estilo	Activer ou désactiver le rendu	
-Switches the look off (no GPU cost) and back on	tr_menu.cpp:kEntries	Desliga o visual (sem custo na GPU) e liga de novo	Desactiva el estilo (sin coste de GPU) y lo vuelve a activar	Désactive le rendu (sans coût GPU) puis le réactive	
-The preset and its files are exported together as one ZIP file.	tr_menu.cpp:kEntries	O preset e os arquivos dele são exportados juntos em um arquivo ZIP.	El preajuste y sus archivos se exportan juntos en un archivo ZIP.	Le préréglage et ses fichiers sont exportés ensemble dans un fichier ZIP.	
 Licenses	tr_menu.cpp:kEntries	Licenças	Licencias	Licences	
 Developer	tr_developer.inc:kDeveloperEntries	Desenvolvimento	Desarrollo	Développement	
 Start here	tr_developer.inc:kDeveloperEntries	Comece aqui	Empieza aquí	Commencer ici	
@@ -2112,11 +2045,8 @@ Recording {}:{:02}	tr_menu.cpp:kDirectReportEntries	Gravação {}:{:02}	Grabaci�
 Saving in a few seconds. Stop saves it now	tr_menu.cpp:kDirectReportEntries	Salvando em alguns segundos. Parar salva agora	Se guardará en unos segundos. Detener lo guarda ahora	Sauvegarde dans quelques secondes. Arrêter l'enregistre maintenant	
 Make it happen now. Recording stops after a minute	tr_menu.cpp:kDirectReportEntries	Faça acontecer agora. A gravação para após um minuto	Haz que ocurra ahora. La grabación se detiene al minuto	Reproduisez-le maintenant. L'enregistrement s'arrête après une minute	
 Nothing captured yet. Your log and settings always go with it	tr_menu.cpp:kDirectReportEntries	Nada capturado ainda. O log e suas configurações sempre vão junto	Aún no hay nada capturado. Tu registro y tus ajustes siempre se incluyen	Rien de capturé pour l'instant. Votre journal et vos réglages sont toujours inclus	
-Pick the one that matches what you see. Each one goes into your report	tr_menu.cpp:kDirectReportEntries	Escolha a que combina com o que você vê. Cada uma entra no seu relatório	Elige la que coincida con lo que ves. Cada una va a tu informe	Choisissez celle qui correspond à ce que vous voyez. Chacune est ajoutée à votre rapport	
-For a lamp or a room that stays lit wrong. It saves every lamp and room around you as they are now. Key: {}	tr_menu.cpp:kDirectReportEntries	Para uma lâmpada ou um cômodo que continua com a luz errada. Salva todas as lâmpadas e cômodos ao seu redor como estão agora. Tecla: {}	Para una lámpara o una habitación que sigue mal iluminada. Guarda todas las lámparas y habitaciones a tu alrededor tal como están ahora. Tecla: {}	Pour une lampe ou une pièce qui reste mal éclairée. Enregistre toutes les lampes et pièces autour de vous telles qu'elles sont maintenant. Touche : {}	{}
 Shows the game without Apex Radiance until you press it again. If the problem goes away, it comes from the mod. Key: {}	tr_menu.cpp:kDirectReportEntries	Mostra o jogo sem o Apex Radiance até você pressionar de novo. Se o problema sumir, ele vem do mod. Tecla: {}	Muestra el juego sin Apex Radiance hasta que lo vuelvas a pulsar. Si el problema desaparece, viene del mod. Tecla: {}	Affiche le jeu sans Apex Radiance jusqu'à ce que vous appuyiez de nouveau. Si le problème disparaît, il vient du mod. Touche : {}	{}
 Compare	tr_menu.cpp:kDirectReportEntries	Comparar	Comparar	Comparer	
-Point	tr_menu.cpp:kDirectReportEntries	Apontar	Señalar	Pointer	
 Turn on	tr_menu.cpp:kDirectReportEntries	Ligar	Activar	Activer	
 1 capture since {}	tr_menu.cpp:kDirectReportEntries	1 captura desde {}	1 captura desde las {}	1 capture depuis {}	{}
 {} captures since {}	tr_menu.cpp:kDirectReportEntries	{} capturas desde {}	{} capturas desde las {}	{} captures depuis {}	{} {}
@@ -2138,8 +2068,6 @@ Deletes this report for good	tr_menu.cpp:kDirectReportEntries	Apaga este relató
 Show what went wrong, then send it	tr_menu.cpp:kDirectReportEntries	Mostre o que deu errado e depois envie	Muestra qué salió mal y luego envíalo	Montrez ce qui ne va pas, puis envoyez-le	
 Get Apex Launcher	tr_menu.cpp:kDirectReportEntries	Baixar o Apex Launcher	Obtener Apex Launcher	Obtenir Apex Launcher	
 Apex Launcher sends your reports for you. Opens the Apex Radiance releases page on GitHub	tr_menu.cpp:kDirectReportEntries	O Apex Launcher envia seus relatórios por você. Abre a página de versões do Apex Radiance no GitHub	Apex Launcher envía tus informes por ti. Abre la página de versiones de Apex Radiance en GitHub	Apex Launcher envoie vos rapports pour vous. Ouvre la page des versions d'Apex Radiance sur GitHub	
-For something that goes wrong while you play: flicker, stutters, lights or effects that jump or change. It records the log, the frame times and what the lighting and effects do for up to a minute; it is not a video. Key: {}	tr_menu.cpp:kDirectReportEntries	Para algo que dá errado enquanto você joga: luz piscando, travadas, luzes ou efeitos que saltam ou mudam. Grava o log, o tempo dos quadros e o que a iluminação e os efeitos fazem por até um minuto; não é um vídeo. Tecla: {}	Para algo que sale mal mientras juegas: parpadeos, tirones, luces o efectos que saltan o cambian. Graba el registro, el tiempo de los fotogramas y lo que hacen la iluminación y los efectos durante hasta un minuto; no es un vídeo. Tecla: {}	Pour un problème qui survient pendant que vous jouez : scintillement, saccades, lumières ou effets qui sautent ou changent. Enregistre le journal, le temps d'image et ce que font l'éclairage et les effets pendant une minute au maximum ; ce n'est pas une vidéo. Touche : {}	{}
-For one object or surface that looks wrong, such as a dark wall, a strange texture or a glitch. Click Point, then click it in the game. Key: {}	tr_menu.cpp:kDirectReportEntries	Para um objeto ou superfície que parece errado, como uma parede escura, uma textura estranha ou uma falha. Clique em Apontar e depois clique nele no jogo. Tecla: {}	Para un objeto o una superficie que se ve mal, como una pared oscura, una textura extraña o un fallo. Haz clic en Señalar y luego haz clic en él en el juego. Tecla: {}	Pour un objet ou une surface qui semble anormal, comme un mur sombre, une texture étrange ou un bug d'affichage. Cliquez sur Pointer, puis cliquez dessus dans le jeu. Touche : {}	{}
 Adds more detail to the log, so your reports show more of what happened	tr_menu.cpp:kDirectReportEntries	Grava mais detalhes no log, para seus relatórios mostrarem melhor o que aconteceu	Escribe más detalles en el registro, para que tus informes muestren mejor lo que pasó	Écrit plus de détails dans le journal, pour que vos rapports montrent mieux ce qui s'est passé	
 Record a video too	tr_menu.cpp:kDirectReportEntries	Gravar um vídeo também	Grabar también un vídeo	Enregistrer aussi une vidéo	
 A recording also keeps a video of the screen, without sound, at about 11 MB a minute	tr_menu.cpp:kDirectReportEntries	A gravação também guarda um vídeo da tela, sem som, com cerca de 11 MB por minuto	Una grabación también guarda un vídeo de la pantalla, sin sonido, de unos 11 MB por minuto	Un enregistrement conserve aussi une vidéo de l'écran, sans son, d'environ 11 Mo par minute	
@@ -2161,7 +2089,6 @@ Game fixes	tr_menu.cpp:kOrganizationEntries	Correções do jogo	Correcciones del
 New	tr_menu.cpp:kOrganizationEntries	Novo	Nuevo	Nouveau	
 Improved	tr_menu.cpp:kOrganizationEntries	Melhorado	Mejorado	Amélioré	
 Needs "Street lamps light lots", a lighting fix	tr_menu.cpp:kOrganizationEntries	Requer "Postes iluminam os lotes", uma correção de iluminação	Requiere "Las farolas iluminan los solares", una corrección de iluminación	Nécessite « Les réverbères éclairent les terrains », une correction d'éclairage	
-Lamp Glow, Water Reflections and Snow need Night Lights	tr_menu.cpp:kOrganizationEntries	Brilho das lâmpadas, Reflexos na água e Neve precisam de Luzes noturnas	Brillo de lámparas, Reflejos en el agua y Nieve necesitan Luces nocturnas	Lueur des lampes, Reflets sur l'eau et Neige nécessitent Lumières de nuit	
 Fine grain and 16-bit color against color steps	tr_menu.cpp:kOrganizationEntries	Grão fino e cor de 16 bits contra degraus de cor	Grano fino y color de 16 bits contra los escalones de color	Grain fin et couleur 16 bits contre les paliers de couleur	
 Every option on this page is experimental: if anything looks wrong or the game crashes, turn it off	tr_menu.cpp:kOrganizationEntries	Todas as opções desta página são experimentais: se algo parecer errado ou o jogo travar, desligue-as	Todas las opciones de esta página son experimentales: si algo se ve mal o el juego se cierra, desactívalas	Toutes les options de cette page sont expérimentales : si quelque chose semble faux ou si le jeu plante, désactivez-les	
 Handled by Sims3SettingsSetter, so Apex leaves it alone	tr_menu.cpp:kOrganizationEntries	Já feito pelo Sims3SettingsSetter, então o Apex não mexe	Ya lo hace Sims3SettingsSetter, así que Apex no lo toca	Déjà géré par Sims3SettingsSetter, Apex n'y touche pas	
@@ -2172,21 +2099,18 @@ While you play	tr_menu.cpp:kOrganizationEntries	Enquanto você joga	Mientras jue
 All effects are off; Room to save stays on	tr_menu.cpp:kOrganizationEntries	Todos os efeitos estão desligados; Espaço para salvar continua ligado	Todos los efectos están desactivados; Espacio para guardar sigue activo	Tous les effets sont désactivés ; Place pour sauvegarder reste activé	
 Some effects are on; off: {}	tr_menu.cpp:kOrganizationEntries	Alguns efeitos estão ligados; desligados: {}	Algunos efectos están activados; desactivados: {}	Certains effets sont activés ; désactivés : {}	{}
 Saving, reset and recovery	tr_menu.cpp:kOrganizationEntries	Salvar, redefinir e recuperar	Guardar, restablecer y recuperar	Sauvegarde, réinitialisation et récupération	
-Menu, shortcuts, compatibility and credits	tr_menu.cpp:kOrganizationEntries	Menu, atalhos, compatibilidade e créditos	Menú, atajos, compatibilidad y créditos	Menu, raccourcis, compatibilité et crédits	
 Steam Deck	tr_menu.cpp:kOrganizationEntries	Steam Deck	Steam Deck	Steam Deck	
 Credits	tr_menu.cpp:kOrganizationEntries	Créditos	Créditos	Crédits	
 Turn on Color	tr_menu.cpp:kOrganizationEntries	Ligar Cor	Activar Color	Activer Couleur	
 Color turned on	tr_menu.cpp:kOrganizationEntries	Cor ligada	Color activado	Couleur activée	
 In use	tr_menu.cpp:kOrganizationEntries	Em uso	En uso	Utilisés	
 No filter is on	tr_menu.cpp:kOrganizationEntries	Nenhum filtro ligado	Ningún filtro activado	Aucun filtre activé	
-{} ({} on)	tr_menu.cpp:kOrganizationEntries	{} ({} ligados)	{} ({} activados)	{} ({} activés)	{} {}
 Film looks	tr_menu.cpp:kOrganizationEntries	Visuais de filme	Looks de película	Looks cinéma	
 Color and mood	tr_menu.cpp:kOrganizationEntries	Cor e clima	Color y ambiente	Couleur et ambiance	
 Light and detail	tr_menu.cpp:kOrganizationEntries	Luz e detalhe	Luz y detalle	Lumière et détail	
 Camera	tr_menu.cpp:kOrganizationEntries	Câmera	Cámara	Caméra	
 Retro and style	tr_menu.cpp:kOrganizationEntries	Retrô e estilo	Retro y estilo	Rétro et style	
 Accessibility	tr_menu.cpp:kOrganizationEntries	Acessibilidade	Accesibilidad	Accessibilité	
-Apply some parts…	tr_menu.cpp:kOrganizationEntries	Aplicar só algumas partes…	Aplicar solo algunas partes…	Appliquer seulement certaines parties…	
 {} applied	tr_menu.cpp:kOrganizationEntries	{} aplicado	{} aplicado	{} appliqué	{}
 How the shade looks	tr_menu.cpp:kOrganizationEntries	Como a sombra fica	Cómo se ve la sombra	L'aspect de l'ombre	
 Distance and quality	tr_menu.cpp:kOrganizationEntries	Distância e qualidade	Distancia y calidad	Distance et qualité	
@@ -2211,8 +2135,6 @@ Balance roads against the surrounding ground	tr_menu.cpp:kOrganizationEntries	Eq
 Ground light cast by street lamps	tr_menu.cpp:kOrganizationEntries	Luz dos postes sobre o solo	Luz de las farolas sobre el suelo	Lumière des lampadaires sur le sol	
 Ground light cast by lamps on lots	tr_menu.cpp:kOrganizationEntries	Luz das lâmpadas dos lotes sobre o solo	Luz de las lámparas de los solares sobre el suelo	Lumière des lampes des terrains sur le sol	
 Intensity on counters and modular pieces	tr_menu.cpp:kOrganizationEntries	Intensidade em bancadas e peças modulares	Intensidad en encimeras y piezas modulares	Intensité sur les plans de travail et les éléments modulaires	
-Balance fences against the surrounding ground	tr_menu.cpp:kOrganizationEntries	Equilibre as cercas com o solo ao redor	Equilibra las vallas con el suelo circundante	Équilibrez les clôtures avec le sol environnant	
-Intensity of lamp light on roofs	tr_menu.cpp:kOrganizationEntries	Intensidade da luz das lâmpadas nos telhados	Intensidad de la luz de las lámparas en los tejados	Intensité de la lumière des lampes sur les toits	
 Set the ambient glow indoors, with lamps on or off	tr_menu.cpp:kOrganizationEntries	Ajuste a luz ambiente interna, com lâmpadas acesas ou apagadas	Ajusta la luz ambiental interior, con lámparas encendidas o apagadas	Réglez la lumière ambiante intérieure, lampes allumées ou éteintes	
 Intensity of lamp glow and sparkles on ponds	tr_menu.cpp:kOrganizationEntries	Intensidade do brilho e dos reflexos das lâmpadas nos lagos	Intensidad del brillo y los destellos de las lámparas en los estanques	Intensité de la lueur et des scintillements des lampes sur les étangs	
 Startup menu hint	tr_menu.cpp:kOrganizationEntries	Dica do menu ao iniciar	Ayuda del menú al iniciar	Rappel du menu au démarrage	
@@ -2256,16 +2178,11 @@ Validation run	tr_menu.cpp:kDeveloperCounterEntries	Teste de validação	Prueba 
 Adds comparison work while the test is active	tr_menu.cpp:kDeveloperCounterEntries	Adiciona trabalho de comparação enquanto o teste está ativo	Añade trabajo de comparación mientras la prueba está activa	Ajoute du travail de comparaison pendant le test	
 Lighting restarted; some areas use the game's maps	tr_menu.cpp:kRefreshLightingCardEntries	Iluminação reiniciada; algumas áreas usam os mapas do jogo	Iluminación reiniciada; algunas zonas usan los mapas del juego	Éclairage réinitialisé ; certaines zones utilisent les cartes du jeu	
 Restart lighting	tr_menu.cpp:kRefreshLightingCardEntries	Reiniciar iluminação	Reiniciar iluminación	Réinitialiser l’éclairage	
-Discard cached lighting and rebuild it without changing settings	tr_menu.cpp:kRefreshLightingCardEntries	Descarta a iluminação em cache e a recalcula sem alterar suas configurações	Descarta la iluminación en caché y la recalcula sin cambiar los ajustes	Supprime l’éclairage en cache et le recalcule sans modifier les réglages	
-Rebuilding lighting: {} / {} stories queued	tr_menu.cpp:kRefreshLightingCardEntries	Refazendo iluminação: {} / {} andares na fila	Recalculando iluminación: {} / {} plantas en cola	Calcul de l’éclairage : {} / {} étages en attente	{} {}
 Waiting for lighting calculations	tr_menu.cpp:kRefreshLightingCardEntries	Aguardando os cálculos de iluminação	Esperando los cálculos de iluminación	En attente des calculs d’éclairage	
 Lighting restarted	tr_menu.cpp:kRefreshLightingCardEntries	Iluminação reiniciada	Iluminación reiniciada	Éclairage réinitialisé	
 Lighting restart unavailable	tr_menu.cpp:kRefreshLightingCardEntries	Reinício da iluminação indisponível	Reinicio de iluminación no disponible	Réinitialisation de l’éclairage indisponible	
 Refresh lights	tr_menu.cpp:kRefreshLightingCardEntries	Atualizar luzes	Actualizar luces	Actualiser les lumières	
 Recalculate lighting if something looks wrong	tr_menu.cpp:kRefreshLightingCardEntries	Recalcule a iluminação se algo parecer errado	Recalcula la iluminación si algo se ve mal	Recalculez l’éclairage si quelque chose semble incorrect	
-Terrain and lots	tr_menu.cpp:kRefreshLightingCardEntries	Terreno e lotes	Terreno y solares	Terrain et parcelles	
-All lighting	tr_menu.cpp:kRefreshLightingCardEntries	Toda a iluminação	Toda la iluminación	Tout l’éclairage	
-Use when light on the ground or a lot looks incorrect or has not updated	tr_menu.cpp:kRefreshLightingCardEntries	Use se a luz no terreno ou em um lote parecer errada ou não tiver atualizado	Úsalo si la luz en el terreno o en un solar se ve mal o no se ha actualizado	Utilisez si l’éclairage du terrain ou d’une parcelle semble incorrect ou ne s’est pas actualisé	
 Refresh terrain	tr_menu.cpp:kRefreshLightingCardEntries	Atualizar terreno	Actualizar terreno	Actualiser le terrain	
 Refresh lots	tr_menu.cpp:kRefreshLightingCardEntries	Atualizar lotes	Actualizar solares	Actualiser les parcelles	
 Screen effects preserve transparency and restore graphics state	tr_menu.cpp:kWhatsNewEntries	Efeitos de tela preservam a transparência e restauram o estado gráfico	Los efectos de pantalla conservan la transparencia y restauran el estado gráfico	Les effets préservent la transparence et restaurent l’état graphique	
@@ -2323,7 +2240,6 @@ Lamp light no longer leaks through walls or into raised rooms on other stories	t
 Effects keep working when the game interface is hidden	tr_menu.cpp:kWhatsNewEntries	Os efeitos continuam funcionando com a interface do jogo escondida	Los efectos siguen funcionando con la interfaz del juego oculta	Les effets restent actifs quand l’interface du jeu est masquée	
 Typing in the cheat console no longer triggers Apex shortcuts	tr_menu.cpp:kWhatsNewEntries	Digitar no console de cheats não aciona mais os atalhos do Apex	Escribir en la consola de trucos ya no activa los atajos de Apex	Taper dans la console de codes ne déclenche plus les raccourcis d’Apex	
 Show the sidebar labels	tr_menu.cpp:kWhatsNewEntries	Mostrar os nomes na barra lateral	Mostrar los nombres en la barra lateral	Afficher les noms dans la barre latérale	
-Show only the sidebar icons	tr_menu.cpp:kWhatsNewEntries	Mostrar só os ícones na barra lateral	Mostrar solo los iconos en la barra lateral	N’afficher que les icônes dans la barre latérale	
 Filters in Color: 26 looks to stack, each with its own strength	tr_menu.cpp:kWhatsNewEntries	Filtros em Cor: 26 visuais para combinar, cada um com sua intensidade	Filtros en Color: 26 estilos para combinar, cada uno con su intensidad	Filtres dans Couleur : 26 rendus à combiner, chacun avec son intensité	
 LUT filter: your own look-up tables from the LUTs folder	tr_menu.cpp:kWhatsNewEntries	Filtro LUT: suas próprias tabelas de cor da pasta LUTs	Filtro LUT: tus propias tablas de color de la carpeta LUTs	Filtre LUT : vos propres tables de couleurs du dossier LUTs	
 Lamp switches all at once: rooms, furniture and ground change together	tr_menu.cpp:kWhatsNewEntries	Troca de luz de uma vez só: cômodos, móveis e chão mudam juntos	Cambio de luces de una vez: habitaciones, muebles y suelo cambian juntos	Lampes changées d'un coup : pièces, meubles et sol changent ensemble	
@@ -2388,13 +2304,235 @@ GPU time of the last lamp edit	tr_menu.cpp:kLampLightingEntries	Tempo de GPU da 
 Not available: Instant works only on The Sims 3 Steam 1.67.2	tr_menu.cpp:kLampLightingEntries	Indisponível: o modo Instantâneo só funciona no The Sims 3 Steam 1.67.2	No disponible: el modo Instantáneo solo funciona en The Sims 3 Steam 1.67.2	Indisponible : le mode Instantané ne fonctionne qu'avec Les Sims 3 Steam 1.67.2	
 Instant needs "Outdoor light between floors" (Lighting > Stories)	tr_menu.cpp:kLampLightingEntries	O modo Instantâneo precisa de "Luz externa entre andares" (Iluminação > Andares)	El modo Instantáneo necesita "Luz exterior entre pisos" (Iluminación > Pisos)	Le mode Instantané nécessite « Lumière extérieure entre étages » (Éclairage > Étages)	
 Instant could not start its outdoor lamp edits; see ApexRadiance_LOG.txt	tr_menu.cpp:kLampLightingEntries	O modo Instantâneo não conseguiu iniciar as edições das lâmpadas externas; veja ApexRadiance_LOG.txt	El modo Instantáneo no pudo iniciar las ediciones de lámparas exteriores; consulta ApexRadiance_LOG.txt	Le mode Instantané n'a pas pu démarrer les modifications des lampes extérieures ; voir ApexRadiance_LOG.txt	
+Menu: a new design in your Apex Launcher theme	tr_menu.cpp:kPlacesEntries	Menu: um novo visual no tema do seu Apex Launcher	Menú: un nuevo diseño con el tema de tu Apex Launcher	Menu : un nouveau design aux couleurs de votre Apex Launcher	
+Menu: pages in World, Image and Game	tr_menu.cpp:kPlacesEntries	Menu: páginas em Mundo, Imagem e Jogo	Menú: páginas en Mundo, Imagen y Juego	Menu : des pages dans Monde, Image et Jeu	
+Presets: pick the parts to save, share or apply	tr_menu.cpp:kPlacesEntries	Presets: escolha as partes para salvar, compartilhar ou aplicar	Preajustes: elige las partes que guardar, compartir o aplicar	Préréglages : choisissez les parties à enregistrer, partager ou appliquer	
+Ponds and lakes mirror the trees, houses and lamps along their shore, on top of the game's sky reflection. Needs Lighting, plus Depth Blur or Ambient Occlusion, with the game's own Edge Smoothing off. Part of Apex Radiance. Credits: @loinyx	tr_menu.cpp:kPlacesEntries	Lagos e lagoas refletem as árvores, casas e lâmpadas da margem, além do reflexo do céu do jogo. Precisa de Iluminação e de Desfoque de profundidade ou Oclusão de ambiente, com a Suavização de bordas do próprio jogo desligada. Parte do Apex Radiance. Créditos: @loinyx	Estanques y lagos reflejan los árboles, casas y lámparas de la orilla, además del reflejo del cielo del juego. Necesita Iluminación y Desenfoque de profundidad u Oclusión ambiental, con el Suavizado de bordes del propio juego desactivado. Parte de Apex Radiance. Créditos: @loinyx	Les étangs et les lacs reflètent les arbres, maisons et lampes de leur rive, en plus du reflet du ciel du jeu. Nécessite Éclairage, ainsi que Flou de profondeur ou Occlusion ambiante, avec le Lissage des bords du jeu désactivé. Fait partie d'Apex Radiance. Crédits : @loinyx	
+Sun, sky, weather, fog and nights	tr_menu.cpp:kPlacesEntries	Sol, céu, clima, neblina e noites	Sol, cielo, clima, niebla y noches	Soleil, ciel, météo, brouillard et nuits	
+World	tr_menu.cpp:kPlacesEntries	Mundo	Mundo	Monde	
+Occlusion	tr_menu.cpp:kPlacesEntries	Oclusão	Oclusión	Occlusion	
+Blur	tr_menu.cpp:kPlacesEntries	Desfoque	Desenfoque	Flou	
+Edges	tr_menu.cpp:kPlacesEntries	Bordas	Bordes	Bords	
+Home	tr_menu.cpp:kPlacesEntries	Início	Inicio	Accueil	
+Lamps & balance	tr_menu.cpp:kPlacesEntries	Lâmpadas e equilíbrio	Lámparas y equilibrio	Lampes et équilibre	
+Needs Lighting	tr_menu.cpp:kPlacesEntries	Precisa de Iluminação	Necesita Iluminación	Nécessite Éclairage	
+Turn on Lighting	tr_menu.cpp:kPlacesEntries	Ligar Iluminação	Activar Iluminación	Activer Éclairage	
+Lighting turned on	tr_menu.cpp:kPlacesEntries	Iluminação ligada	Iluminación activada	Éclairage activé	
+Lamp glow, Water reflections and Snow need Lighting	tr_menu.cpp:kPlacesEntries	Brilho das lâmpadas, Reflexos na água e Neve precisam de Iluminação	Resplandor de lámparas, Reflejos en el agua y Nieve necesitan Iluminación	Lueur des lampes, Reflets dans l'eau et Neige nécessitent Éclairage	
+Lighting · off	tr_menu.cpp:kPlacesEntries	Iluminação · desligada	Iluminación · desactivada	Éclairage · désactivé	
+Moonlight and Night color need Lighting	tr_menu.cpp:kPlacesEntries	Luar e Cor da noite precisam de Iluminação	Luz de luna y Color de la noche necesitan Iluminación	Clair de lune et Couleur de la nuit nécessitent Éclairage	
+Adjust it	tr_menu.cpp:kPlacesEntries	Ajustar	Ajustar	Ajuster	
+The sun's and moon's shadows; the same in every style	tr_menu.cpp:kPlacesEntries	As sombras do sol e da lua; iguais em todos os estilos	Las sombras del sol y de la luna; iguales en todos los estilos	Les ombres du soleil et de la lune ; les mêmes dans tous les styles	
+Smoother light and sky from 16-bit color; uses more video memory	tr_menu.cpp:kPlacesEntries	Luz e céu mais suaves com cor de 16 bits; usa mais memória de vídeo	Luz y cielo más suaves con color de 16 bits; usa más memoria de vídeo	Lumière et ciel plus doux grâce à la couleur 16 bits ; utilise plus de mémoire vidéo	
+Adjust	tr_menu.cpp:kPlacesEntries	Ajustar	Ajustar	Ajuster	
+Reach and sharpness	tr_menu.cpp:kPlacesEntries	Alcance e nitidez	Alcance y nitidez	Portée et netteté	
+Steadier frames while the camera moves and lots light up	tr_menu.cpp:kPlacesEntries	Quadros mais estáveis quando a câmera se move e os lotes se iluminam	Fotogramas más estables cuando la cámara se mueve y los solares se iluminan	Des images plus régulières quand la caméra bouge et que les terrains s'éclairent	
+Fewer mouse checks when still	tr_menu.cpp:kPlacesEntries	Menos verificações do mouse com tudo parado	Menos comprobaciones del ratón en reposo	Moins de vérifications de la souris à l'arrêt	
+The game checks what is under the mouse less often while nothing moves	tr_menu.cpp:kPlacesEntries	O jogo verifica menos vezes o que está sob o mouse enquanto nada se move	El juego comprueba con menos frecuencia qué hay bajo el ratón mientras nada se mueve	Le jeu vérifie moins souvent ce qui est sous la souris quand rien ne bouge	
+Delay work in slow frames	tr_menu.cpp:kPlacesEntries	Adiar trabalho em quadros lentos	Aplazar trabajo en fotogramas lentos	Différer le travail des images lentes	
+While the camera moves, work that can wait continues in the next frame	tr_menu.cpp:kPlacesEntries	Com a câmera em movimento, o que pode esperar continua no quadro seguinte	Con la cámara en movimiento, lo que puede esperar sigue en el fotograma siguiente	Quand la caméra bouge, ce qui peut attendre continue à l'image suivante	
+Fewer stutters when files and objects load	tr_menu.cpp:kPlacesEntries	Menos travadas ao carregar arquivos e objetos	Menos tirones al cargar archivos y objetos	Moins de saccades au chargement des fichiers et des objets	
+Fewer hitches when textures and outfits are made	tr_menu.cpp:kPlacesEntries	Menos travadas ao criar texturas e roupas	Menos tirones al crear texturas y ropa	Moins de saccades à la création des textures et des tenues	
+Memory	tr_menu.cpp:kPlacesEntries	Memória	Memoria	Mémoire	
+Less waiting, and enough free memory to save	tr_menu.cpp:kPlacesEntries	Menos espera e memória livre suficiente para salvar	Menos esperas y memoria libre suficiente para guardar	Moins d'attente, et assez de mémoire libre pour sauvegarder	
+Less work in every frame	tr_menu.cpp:kPlacesEntries	Menos trabalho em cada quadro	Menos trabajo en cada fotograma	Moins de travail à chaque image	
+All options are on the recommended setting	tr_menu.cpp:kPlacesEntries	Todas as opções estão no ajuste recomendado	Todas las opciones tienen el ajuste recomendado	Toutes les options sont sur le réglage recommandé	
+1 of {} options is not as recommended	tr_menu.cpp:kPlacesEntries	1 de {} opções está fora do recomendado	1 de {} opciones no está como se recomienda	1 option sur {} diffère du réglage recommandé	{}
+{} of {} options are not as recommended	tr_menu.cpp:kPlacesEntries	{} de {} opções estão fora do recomendado	{} de {} opciones no están como se recomienda	{} options sur {} diffèrent du réglage recommandé	{} {}
+Use recommended	tr_menu.cpp:kPlacesEntries	Usar recomendado	Usar recomendado	Réglages recommandés	
+Record the game with your effects	tr_menu.cpp:kPlacesEntries	Grave o jogo com seus efeitos	Graba el juego con tus efectos	Enregistrez le jeu avec vos effets	
+Pictures of the game with your effects	tr_menu.cpp:kPlacesEntries	Imagens do jogo com seus efeitos	Imágenes del juego con tus efectos	Des images du jeu avec vos effets	
+It flickers, stutters or jumps	tr_menu.cpp:kPlacesEntries	Pisca, trava ou dá saltos	Parpadea, da tirones o salta	Ça scintille, saccade ou saute	
+Apex records what the lighting and effects do while you make it happen, for up to a minute	tr_menu.cpp:kPlacesEntries	O Apex registra o que a iluminação e os efeitos fazem enquanto você provoca o problema, por até um minuto	Apex registra lo que hacen la iluminación y los efectos mientras provocas el problema, durante hasta un minuto	Apex enregistre ce que font l'éclairage et les effets pendant que vous reproduisez le problème, une minute au maximum	
+It records the log and the frame times; it is not a video	tr_menu.cpp:kPlacesEntries	Grava o log e o tempo dos quadros; não é um vídeo	Graba el registro y el tiempo de los fotogramas; no es un vídeo	Enregistre le journal et la durée des images ; ce n'est pas une vidéo	
+A lamp or room is lit wrong	tr_menu.cpp:kPlacesEntries	Uma lâmpada ou cômodo com a luz errada	Una lámpara o habitación con mala luz	Une lampe ou une pièce est mal éclairée	
+Saves every lamp and room around you as they are now	tr_menu.cpp:kPlacesEntries	Salva todas as lâmpadas e cômodos ao seu redor como estão agora	Guarda todas las lámparas y habitaciones de tu alrededor tal como están ahora	Enregistre toutes les lampes et pièces autour de vous dans leur état actuel	
+Save a snapshot	tr_menu.cpp:kPlacesEntries	Salvar um retrato	Guardar una instantánea	Enregistrer un instantané	
+One object looks wrong	tr_menu.cpp:kPlacesEntries	Um objeto parece errado	Un objeto se ve mal	Un objet semble anormal	
+A dark wall, a strange texture or a glitch: click it in the game	tr_menu.cpp:kPlacesEntries	Uma parede escura, uma textura estranha ou uma falha: clique nela no jogo	Una pared oscura, una textura extraña o un fallo: haz clic en ello en el juego	Un mur sombre, une texture étrange ou un bug d'affichage : cliquez dessus dans le jeu	
+Point at an object	tr_menu.cpp:kPlacesEntries	Apontar um objeto	Señalar un objeto	Pointer un objet	
+Before you send	tr_menu.cpp:kPlacesEntries	Antes de enviar	Antes de enviar	Avant l'envoi	
+Check whether it comes from Apex, and what goes with each capture	tr_menu.cpp:kPlacesEntries	Veja se o problema vem do Apex e o que vai em cada captura	Comprueba si el problema viene de Apex y qué incluye cada captura	Vérifiez si le problème vient d'Apex et ce que contient chaque capture	
+Off: icons alone, with more room for the pages	tr_menu.cpp:kPlacesEntries	Desligado: só os ícones, com mais espaço para as páginas	Desactivado: solo los iconos, con más espacio para las páginas	Désactivé : les icônes seules, avec plus de place pour les pages	
+Same as now	tr_menu.cpp:kPlacesEntries	Igual a agora	Igual que ahora	Comme maintenant	
+Changes your setup	tr_menu.cpp:kPlacesEntries	Muda sua configuração	Cambia tu configuración	Modifie votre configuration	
+Left as it is	tr_menu.cpp:kPlacesEntries	Fica como está	Se queda como está	Reste inchangé	
+Main	tr_menu.cpp:kPlacesEntries	Principais	Principales	Principales	
+Extras	tr_menu.cpp:kPlacesEntries	Extras	Extras	Extras	
+{} included	tr_menu.cpp:kPlacesEntries	Incluídos: {}	Incluidos: {}	Inclus : {}	{}
+Not included	tr_menu.cpp:kPlacesEntries	Não incluídos	No incluidos	Non inclus	
+Extra	tr_menu.cpp:kPlacesEntries	Extra	Extra	Extra	
+Name	tr_menu.cpp:kPlacesEntries	Nome	Nombre	Nom	
+Change the icon	tr_menu.cpp:kPlacesEntries	Trocar o ícone	Cambiar el icono	Changer l'icône	
+My setup	tr_menu.cpp:kPlacesEntries	Meu preset	Mi preajuste	Ma configuration	
+This file could not be opened. Choose a .zip or .toml file exported by Apex	tr_menu.cpp:kPlacesEntries	Não foi possível abrir este arquivo. Escolha um arquivo .zip ou .toml exportado pelo Apex	No se pudo abrir este archivo. Elige un archivo .zip o .toml exportado por Apex	Impossible d'ouvrir ce fichier. Choisissez un fichier .zip ou .toml exporté par Apex	
+Added "{}"	tr_menu.cpp:kPlacesEntries	"{}" adicionado	"{}" añadido	« {} » ajouté	{}
+Choose at least one part	tr_menu.cpp:kPlacesEntries	Escolha pelo menos uma parte	Elige al menos una parte	Choisissez au moins une partie	
+Replace your preset "{}"?	tr_menu.cpp:kPlacesEntries	Substituir seu preset "{}"?	¿Reemplazar tu preajuste "{}"?	Remplacer votre préréglage « {} » ?	{}
+Give it a name	tr_menu.cpp:kPlacesEntries	Dê um nome	Ponle un nombre	Donnez-lui un nom	
+Choose another name	tr_menu.cpp:kPlacesEntries	Escolha outro nome	Elige otro nombre	Choisissez un autre nom	
+Already in use	tr_menu.cpp:kPlacesEntries	Já em uso	Ya en uso	Déjà utilisé	
+1 part to apply	tr_menu.cpp:kPlacesEntries	1 parte para aplicar	1 parte para aplicar	1 partie à appliquer	
+{} parts to apply	tr_menu.cpp:kPlacesEntries	{} partes para aplicar	{} partes para aplicar	{} parties à appliquer	{}
+1 part to share	tr_menu.cpp:kPlacesEntries	1 parte para compartilhar	1 parte para compartir	1 partie à partager	
+{} parts to share	tr_menu.cpp:kPlacesEntries	{} partes para compartilhar	{} partes para compartir	{} parties à partager	{}
+1 part to add	tr_menu.cpp:kPlacesEntries	1 parte para adicionar	1 parte para añadir	1 partie à ajouter	
+{} parts to add	tr_menu.cpp:kPlacesEntries	{} partes para adicionar	{} partes para añadir	{} parties à ajouter	{}
+1 part to save	tr_menu.cpp:kPlacesEntries	1 parte para salvar	1 parte para guardar	1 partie à enregistrer	
+{} parts to save	tr_menu.cpp:kPlacesEntries	{} partes para salvar	{} partes para guardar	{} parties à enregistrer	{}
+Apply these parts	tr_menu.cpp:kPlacesEntries	Aplicar estas partes	Aplicar estas partes	Appliquer ces parties	
+Save file…	tr_menu.cpp:kPlacesEntries	Salvar arquivo…	Guardar archivo…	Enregistrer le fichier…	
+Add and apply	tr_menu.cpp:kPlacesEntries	Adicionar e aplicar	Añadir y aplicar	Ajouter et appliquer	
+Add only	tr_menu.cpp:kPlacesEntries	Só adicionar	Solo añadir	Ajouter seulement	
+What goes in the file	tr_menu.cpp:kPlacesEntries	O que vai no arquivo	Qué incluye el archivo	Ce que contient le fichier	
+One .zip file with everything the preset needs	tr_menu.cpp:kPlacesEntries	Um arquivo .zip com tudo o que o preset precisa	Un archivo .zip con todo lo que necesita el preajuste	Un fichier .zip avec tout ce qu'il faut au préréglage	
+One small .toml file	tr_menu.cpp:kPlacesEntries	Um pequeno arquivo .toml	Un pequeño archivo .toml	Un petit fichier .toml	
+Your settings	tr_menu.cpp:kPlacesEntries	Suas configurações	Tus ajustes	Vos réglages	
+The color file (LUT)	tr_menu.cpp:kPlacesEntries	O arquivo de cor (LUT)	El archivo de color (LUT)	Le fichier de couleur (LUT)	
+The ReShade look	tr_menu.cpp:kPlacesEntries	O visual do ReShade	El estilo de ReShade	Le rendu ReShade	
+The Atmosphere style	tr_menu.cpp:kPlacesEntries	O estilo de Atmosfera	El estilo de Atmósfera	Le style d'Atmosphère	
+My own shader files	tr_menu.cpp:kPlacesEntries	Meus próprios arquivos de shader	Mis propios archivos de shaders	Mes propres fichiers de shaders	
+1 .fx file this look uses	tr_menu.cpp:kPlacesEntries	1 arquivo .fx que este visual usa	1 archivo .fx que usa este estilo	1 fichier .fx utilisé par ce rendu	
+{} .fx files this look uses	tr_menu.cpp:kPlacesEntries	{} arquivos .fx que este visual usa	{} archivos .fx que usa este estilo	{} fichiers .fx utilisés par ce rendu	{}
+Save your setup	tr_menu.cpp:kPlacesEntries	Salve sua configuração	Guarda tu configuración	Enregistrez votre configuration	
+Import a preset	tr_menu.cpp:kPlacesEntries	Importar um preset	Importar un preajuste	Importer un préréglage	
+Share a preset	tr_menu.cpp:kPlacesEntries	Compartilhar um preset	Compartir un preajuste	Partager un préréglage	
+Name it, and come back to it whenever you like	tr_menu.cpp:kPlacesEntries	Dê um nome e volte a ela quando quiser	Ponle un nombre y vuelve a ella cuando quieras	Donnez-lui un nom et retrouvez-la quand vous voulez	
+Open a file someone shared with you	tr_menu.cpp:kPlacesEntries	Abra um arquivo que alguém compartilhou com você	Abre un archivo que alguien compartió contigo	Ouvrez un fichier qu'on a partagé avec vous	
+One file with everything another player needs	tr_menu.cpp:kPlacesEntries	Um arquivo com tudo o que outro jogador precisa	Un archivo con todo lo que necesita otro jugador	Un fichier avec tout ce qu'il faut à un autre joueur	
+Send this file to another player; they open it with Import	tr_menu.cpp:kPlacesEntries	Envie este arquivo a outro jogador; ele abre com Importar	Envía este archivo a otro jugador; lo abrirá con Importar	Envoyez ce fichier à un autre joueur ; il l'ouvre avec Importer	
+One of your presets	tr_menu.cpp:kPlacesEntries	Um dos seus presets	Uno de tus preajustes	Un de vos préréglages	
+You already have a preset with this name; saving replaces it	tr_menu.cpp:kPlacesEntries	Você já tem um preset com este nome; salvar vai substituí-lo	Ya tienes un preajuste con este nombre; al guardar se reemplaza	Vous avez déjà un préréglage de ce nom ; l'enregistrement le remplace	
+The preset only ever changes what it holds	tr_menu.cpp:kPlacesEntries	O preset só muda o que está nele	El preajuste solo cambia lo que contiene	Le préréglage ne change que ce qu'il contient	
+Choose a preset file	tr_menu.cpp:kPlacesEntries	Escolha um arquivo de preset	Elige un archivo de preajuste	Choisissez un fichier de préréglage	
+A .zip or .toml file exported by Apex. You see what is in it before anything changes	tr_menu.cpp:kPlacesEntries	Um arquivo .zip ou .toml exportado pelo Apex. Você vê o que há nele antes de qualquer mudança	Un archivo .zip o .toml exportado por Apex. Verás lo que contiene antes de que cambie nada	Un fichier .zip ou .toml exporté par Apex. Vous voyez son contenu avant tout changement	
+Choose file…	tr_menu.cpp:kPlacesEntries	Escolher arquivo…	Elegir archivo…	Choisir un fichier…	
+You already have a preset with this name: choose another	tr_menu.cpp:kPlacesEntries	Você já tem um preset com este nome: escolha outro	Ya tienes un preajuste con este nombre: elige otro	Vous avez déjà un préréglage de ce nom : choisissez-en un autre	
+The file you opened	tr_menu.cpp:kPlacesEntries	O arquivo que você abriu	El archivo que has abierto	Le fichier ouvert	
+Choose another file	tr_menu.cpp:kPlacesEntries	Escolher outro arquivo	Elegir otro archivo	Choisir un autre fichier	
+Download the shader packs it needs	tr_menu.cpp:kPlacesEntries	Baixar os pacotes de shaders necessários	Descargar los paquetes de shaders que necesita	Télécharger les packs de shaders nécessaires	
+What it changes	tr_menu.cpp:kPlacesEntries	O que ele muda	Qué cambia	Ce qu'il change	
+Turn off anything you want to keep as it is	tr_menu.cpp:kPlacesEntries	Desligue o que você quer manter como está	Desactiva lo que quieras dejar como está	Désactivez ce que vous voulez garder tel quel	
+What do you want to share?	tr_menu.cpp:kPlacesEntries	O que você quer compartilhar?	¿Qué quieres compartir?	Que voulez-vous partager ?	
+Your setup now	tr_menu.cpp:kPlacesEntries	Sua configuração atual	Tu configuración actual	Votre configuration actuelle	
+As it is on screen	tr_menu.cpp:kPlacesEntries	Como está na tela	Tal como se ve en pantalla	Telle qu'à l'écran	
+Apex preset	tr_menu.cpp:kPlacesEntries	Preset do Apex	Preajuste de Apex	Préréglage Apex	
+My preset	tr_menu.cpp:kPlacesEntries	Meu preset	Mi preajuste	Mon préréglage	
+What to share	tr_menu.cpp:kPlacesEntries	O que compartilhar	Qué compartir	Quoi partager	
+The other player's remaining settings stay as they are	tr_menu.cpp:kPlacesEntries	As outras configurações do jogador ficam como estão	Los demás ajustes del otro jugador se quedan como están	Les autres réglages de l'autre joueur restent inchangés	
+{} is ready	tr_menu.cpp:kPlacesEntries	{} está pronto	{} está listo	{} est prêt	{}
+Show in folder	tr_menu.cpp:kPlacesEntries	Mostrar na pasta	Mostrar en la carpeta	Afficher dans le dossier	
+This preset	tr_menu.cpp:kPlacesEntries	Este preset	Este preajuste	Ce préréglage	
+Set	tr_menu.cpp:kPlacesEntries	Definir	Asignar	Définir	
+Change	tr_menu.cpp:kPlacesEntries	Alterar	Cambiar	Modifier	
+Shortcut	tr_menu.cpp:kPlacesEntries	Atalho	Atajo	Raccourci	
+Apply it with a key, even with the menu closed	tr_menu.cpp:kPlacesEntries	Aplique com uma tecla, mesmo com o menu fechado	Aplícalo con una tecla, incluso con el menú cerrado	Appliquez-le avec une touche, même menu fermé	
+Share	tr_menu.cpp:kPlacesEntries	Compartilhar	Compartir	Partager	
+Make a file another player can open	tr_menu.cpp:kPlacesEntries	Cria um arquivo que outro jogador pode abrir	Crea un archivo que otro jugador puede abrir	Crée un fichier qu'un autre joueur peut ouvrir	
+Share…	tr_menu.cpp:kPlacesEntries	Compartilhar…	Compartir…	Partager…	
+Its settings are replaced with your setup now	tr_menu.cpp:kPlacesEntries	As configurações dele são trocadas pela sua configuração atual	Sus ajustes se reemplazan por tu configuración actual	Ses réglages sont remplacés par votre configuration actuelle	
+Replace its settings with your setup now	tr_menu.cpp:kPlacesEntries	Trocar as configurações dele pela sua configuração atual	Reemplazar sus ajustes por tu configuración actual	Remplacer ses réglages par votre configuration actuelle	
+This cannot be undone	tr_menu.cpp:kPlacesEntries	Isso não pode ser desfeito	Esto no se puede deshacer	Cette action est irréversible	
+Remove it from My presets	tr_menu.cpp:kPlacesEntries	Remover de Meus presets	Quitar de Mis preajustes	Retirer de Mes préréglages	
+Your whole setup	tr_menu.cpp:kPlacesEntries	Sua configuração completa	Toda tu configuración	Toute votre configuration	
+Changed by you	tr_menu.cpp:kPlacesEntries	Alterado por você	Cambiado por ti	Modifié par vous	
+Empty	tr_menu.cpp:kPlacesEntries	Vazio	Vacío	Vide	
+{} of {} parts match	tr_menu.cpp:kPlacesEntries	{} de {} partes correspondem	{} de {} partes coinciden	{} parties sur {} correspondent	{} {}
+Save a copy	tr_menu.cpp:kPlacesEntries	Salvar uma cópia	Guardar una copia	Enregistrer une copie	
+Update preset	tr_menu.cpp:kPlacesEntries	Atualizar preset	Actualizar preajuste	Mettre à jour	
+Save as preset	tr_menu.cpp:kPlacesEntries	Salvar como preset	Guardar como preajuste	Enregistrer comme préréglage	
+Save as new	tr_menu.cpp:kPlacesEntries	Salvar como novo	Guardar como nuevo	Enregistrer comme nouveau	
+{}, with changes	tr_menu.cpp:kPlacesEntries	{}, com mudanças	{}, con cambios	{}, avec modifications	{}
+Custom setup	tr_menu.cpp:kPlacesEntries	Configuração personalizada	Configuración personalizada	Configuration personnalisée	
+Your setup matches this preset	tr_menu.cpp:kPlacesEntries	Sua configuração corresponde a este preset	Tu configuración coincide con este preajuste	Votre configuration correspond à ce préréglage	
+Different now: {}	tr_menu.cpp:kPlacesEntries	Diferente agora: {}	Diferente ahora: {}	Différent actuellement : {}	{}
+Not saved yet	tr_menu.cpp:kPlacesEntries	Ainda não salvo	Aún sin guardar	Pas encore enregistré	
+In use now	tr_menu.cpp:kPlacesEntries	Em uso agora	En uso ahora	Utilisé actuellement	
+1 change by you	tr_menu.cpp:kPlacesEntries	1 mudança sua	1 cambio tuyo	1 modification de votre part	
+{} changes by you	tr_menu.cpp:kPlacesEntries	{} mudanças suas	{} cambios tuyos	{} modifications de votre part	{}
+The game's sky	tr_menu.cpp:kPlacesEntries	O céu do jogo	El cielo del juego	Le ciel du jeu	
+Save how the game looks now and switch looks in one click	tr_menu.cpp:kPlacesEntries	Salve o visual atual do jogo e troque de visual com um clique	Guarda el aspecto actual del juego y cambia de estilo con un clic	Enregistrez l'aspect actuel du jeu et changez de rendu en un clic	
+Open a preset file someone shared	tr_menu.cpp:kPlacesEntries	Abra um arquivo de preset que alguém compartilhou	Abre un archivo de preajuste que alguien compartió	Ouvrez un fichier de préréglage partagé	
+Presets you save or import appear here	tr_menu.cpp:kPlacesEntries	Os presets que você salvar ou importar aparecem aqui	Los preajustes que guardes o importes aparecen aquí	Les préréglages enregistrés ou importés apparaissent ici	
+The folder with your preset files	tr_menu.cpp:kPlacesEntries	A pasta com seus arquivos de preset	La carpeta con tus archivos de preajustes	Le dossier de vos fichiers de préréglages	
+The Performance preset turns off Ambient Occlusion, Depth Blur and the picture filters, which cost the most on the Steam Deck. Lighting stays as it is.	tr_menu.cpp:kPlacesEntries	O preset Desempenho desliga a Oclusão de ambiente, o Desfoque de profundidade e os filtros de imagem, que são os que mais pesam no Steam Deck. A Iluminação fica como está.	El preajuste Rendimiento desactiva la Oclusión ambiental, el Desenfoque de profundidad y los filtros de imagen, que son lo que más cuesta en Steam Deck. La Iluminación se queda como está.	Le préréglage Performances désactive l'Occlusion ambiante, le Flou de profondeur et les filtres d'image, les plus coûteux sur le Steam Deck. L'Éclairage reste inchangé.	
+The people and projects behind Apex Radiance	tr_menu.cpp:kPlacesEntries	As pessoas e os projetos por trás do Apex Radiance	Las personas y los proyectos detrás de Apex Radiance	Les personnes et les projets derrière Apex Radiance	
+People	tr_menu.cpp:kPlacesEntries	Pessoas	Personas	Personnes	
+Shaders and Capture: contributed by @ModestPixels.	tr_menu.cpp:kPlacesEntries	Shaders e Captura: contribuição de @ModestPixels.	Shaders y Captura: contribución de @ModestPixels.	Shaders et Capture : contribution de @ModestPixels.	
+Techniques	tr_menu.cpp:kPlacesEntries	Técnicas	Técnicas	Techniques	
+Shadows: inspired by LazyDuchess's Shadow Extender.	tr_menu.cpp:kPlacesEntries	Sombras: inspirado no Shadow Extender de LazyDuchess.	Sombras: inspirado en Shadow Extender de LazyDuchess.	Ombres : inspiré de Shadow Extender de LazyDuchess.	
+Libraries and shaders	tr_menu.cpp:kPlacesEntries	Bibliotecas e shaders	Bibliotecas y shaders	Bibliothèques et shaders	
+Built-in ReShade shaders: CeeJay.dk (SweetFX), bacondither, prod80, AMD (FidelityFX CAS), Daodan317081 (RetroTint).	tr_menu.cpp:kPlacesEntries	Shaders do ReShade incluídos: CeeJay.dk (SweetFX), bacondither, prod80, AMD (FidelityFX CAS), Daodan317081 (RetroTint).	Shaders de ReShade incluidos: CeeJay.dk (SweetFX), bacondither, prod80, AMD (FidelityFX CAS), Daodan317081 (RetroTint).	Shaders ReShade intégrés : CeeJay.dk (SweetFX), bacondither, prod80, AMD (FidelityFX CAS), Daodan317081 (RetroTint).	
+Shader packs: downloaded from their authors' GitHub, under each author's license.	tr_menu.cpp:kPlacesEntries	Pacotes de shaders: baixados do GitHub dos autores, sob a licença de cada um.	Paquetes de shaders: descargados del GitHub de sus autores, con la licencia de cada uno.	Packs de shaders : téléchargés depuis le GitHub de leurs auteurs, sous la licence de chacun.	
+Language, size and what the menu shows	tr_menu.cpp:kPlacesEntries	Idioma, tamanho e o que o menu mostra	Idioma, tamaño y lo que muestra el menú	Langue, taille et contenu du menu	
+The keys Apex Radiance listens to	tr_menu.cpp:kPlacesEntries	As teclas que o Apex Radiance usa	Las teclas que usa Apex Radiance	Les touches qu'utilise Apex Radiance	
+What runs beside Apex Radiance on this PC	tr_menu.cpp:kPlacesEntries	O que roda junto com o Apex Radiance neste PC	Lo que funciona junto a Apex Radiance en este PC	Ce qui tourne à côté d'Apex Radiance sur ce PC	
+Who made it, and with what	tr_menu.cpp:kPlacesEntries	Quem fez, e com o quê	Quién lo hizo y con qué	Qui l'a créé, et avec quoi	
+Pages and settings that match; click a page name to open it	tr_menu.cpp:kPlacesEntries	Páginas e configurações encontradas; clique no nome de uma página para abri-la	Páginas y ajustes que coinciden; haz clic en el nombre de una página para abrirla	Pages et paramètres trouvés ; cliquez sur le nom d'une page pour l'ouvrir	
+Help	tr_menu.cpp:kPlacesEntries	Ajuda	Ayuda	Aide	
+Search settings and pages	tr_menu.cpp:kPlacesEntries	Buscar configurações e páginas	Buscar ajustes y páginas	Rechercher un paramètre ou une page	
+Some game settings stop a few effects; fix them now or later on Home	tr_menu.cpp:kPlacesEntries	Algumas configurações do jogo impedem alguns efeitos; corrija agora ou depois em Início	Algunos ajustes del juego impiden algunos efectos; corrígelos ahora o más tarde en Inicio	Certains réglages du jeu bloquent quelques effets ; corrigez-les maintenant ou plus tard dans Accueil	
+Opens Home, where it stays until everything is fixed	tr_menu.cpp:kPlacesEntries	Abre o Início, onde o aviso fica até tudo ser corrigido	Abre Inicio, donde el aviso sigue hasta que todo esté corregido	Ouvre Accueil, où l'avis reste jusqu'à ce que tout soit corrigé	
+Take a screenshot	tr_menu.cpp:kPlacesEntries	Capturar a tela	Hacer una captura	Prendre une capture d'écran	
+Record a problem	tr_menu.cpp:kPlacesEntries	Registrar um problema	Registrar un problema	Enregistrer un problème	
+Shaders on or off	tr_menu.cpp:kPlacesEntries	Ligar ou desligar os shaders	Activar o desactivar los shaders	Activer ou désactiver les shaders	
+Compare without Color	tr_menu.cpp:kPlacesEntries	Comparar sem Cor	Comparar sin Color	Comparer sans Couleur	
+For flicker, stutter or jumps; up to a minute	tr_menu.cpp:kPlacesEntries	Para luz piscando, travadas ou saltos; até um minuto	Para parpadeos, tirones o saltos; hasta un minuto	Pour un scintillement, des saccades ou des sauts ; une minute au maximum	
+For one object that looks wrong	tr_menu.cpp:kPlacesEntries	Para um objeto que parece errado	Para un objeto que se ve mal	Pour un objet qui semble anormal	
+For a lamp or room that is lit wrong	tr_menu.cpp:kPlacesEntries	Para uma lâmpada ou cômodo com a luz errada	Para una lámpara o habitación con mala luz	Pour une lampe ou une pièce mal éclairée	
+Opens the search box	tr_menu.cpp:kPlacesEntries	Abre a caixa de busca	Abre el cuadro de búsqueda	Ouvre la zone de recherche	
+Turns your shaders off and back on	tr_menu.cpp:kPlacesEntries	Desliga seus shaders e liga de novo	Desactiva tus shaders y los vuelve a activar	Désactive puis réactive vos shaders	
+Hold the key over the menu to see the game without Color	tr_menu.cpp:kPlacesEntries	Segure a tecla sobre o menu para ver o jogo sem Cor	Mantén la tecla sobre el menú para ver el juego sin Color	Maintenez la touche sur le menu pour voir le jeu sans Couleur	
+Each applies its preset, even with the menu closed	tr_menu.cpp:kPlacesEntries	Cada um aplica seu preset, mesmo com o menu fechado	Cada uno aplica su preajuste, incluso con el menú cerrado	Chacun applique son préréglage, même menu fermé	
+Main shortcuts	tr_menu.cpp:kPlacesEntries	Atalhos principais	Atajos principales	Raccourcis principaux	
+They work while you play	tr_menu.cpp:kPlacesEntries	Funcionam enquanto você joga	Funcionan mientras juegas	Ils fonctionnent pendant que vous jouez	
+Changes the main shortcuts together	tr_menu.cpp:kPlacesEntries	Altera os atalhos principais de uma vez	Cambia los atajos principales a la vez	Modifie les raccourcis principaux d'un seul coup	
+The three captures on the Report a problem page	tr_menu.cpp:kPlacesEntries	As três capturas da página Relatar um problema	Las tres capturas de la página Informar un problema	Les trois captures de la page Signaler un problème	
+Press {} while you play	tr_menu.cpp:kPlacesEntries	Aperte {} enquanto joga	Pulsa {} mientras juegas	Appuyez sur {} en jouant	{}
+Shaders in the picture	tr_menu.cpp:kPlacesEntries	Shaders na imagem	Shaders en la imagen	Shaders sur l'image	
+Both saves two pictures, with and without shaders	tr_menu.cpp:kPlacesEntries	Os dois salva duas imagens, com e sem shaders	Ambas guarda dos imágenes, con y sin shaders	Les deux enregistre deux images, avec et sans shaders	
+Shaders in the video	tr_menu.cpp:kPlacesEntries	Shaders no vídeo	Shaders en el vídeo	Shaders dans la vidéo	
+Off records the game without your shaders	tr_menu.cpp:kPlacesEntries	Desligado grava o jogo sem seus shaders	Desactivado graba el juego sin tus shaders	Désactivé enregistre le jeu sans vos shaders	
+1% low {} fps · varies {} ms · hitches in 4 min: {}	tr_menu.cpp:kPlacesEntries	1% mínimo {} fps · varia {} ms · travadas em 4 min: {}	1% mínimo {} fps · varía {} ms · tirones en 4 min: {}	1 % bas {} fps · varie de {} ms · saccades en 4 min : {}	{} {} {}
+The sky's colors around the clock, noon at the top; click to change them by the hour	tr_menu.cpp:kPlacesEntries	As cores do céu ao longo do dia, com o meio-dia no topo; clique para mudá-las hora a hora	Los colores del cielo a lo largo del día, con el mediodía arriba; haz clic para cambiarlos hora a hora	Les couleurs du ciel au fil du jour, midi en haut ; cliquez pour les changer heure par heure	
+Use the game's sky	tr_menu.cpp:kPlacesEntries	Usar o céu do jogo	Usar el cielo del juego	Utiliser le ciel du jeu	
+Add a style	tr_menu.cpp:kPlacesEntries	Adicionar um estilo	Añadir un estilo	Ajouter un style	
+A lighting mod or style file	tr_menu.cpp:kPlacesEntries	Um mod de iluminação ou arquivo de estilo	Un mod de iluminación o archivo de estilo	Un mod d'éclairage ou un fichier de style	
+From this sky or the game's	tr_menu.cpp:kPlacesEntries	A partir deste céu ou do céu do jogo	A partir de este cielo o el del juego	À partir de ce ciel ou de celui du jeu	
+Undo changes	tr_menu.cpp:kPlacesEntries	Desfazer mudanças	Deshacer cambios	Annuler les modifications	
+1 change to {}	tr_menu.cpp:kPlacesEntries	1 mudança em {}	1 cambio en {}	1 modification dans {}	{}
+{} changes to {}	tr_menu.cpp:kPlacesEntries	{} mudanças em {}	{} cambios en {}	{} modifications dans {}	{} {}
+no packs installed	tr_menu.cpp:kPlacesEntries	nenhum pacote instalado	ningún paquete instalado	aucun pack installé	
+{} built-in shaders	tr_menu.cpp:kPlacesEntries	{} shaders incluídos	{} shaders incluidos	{} shaders intégrés	{}
+Download it from its author's GitHub	tr_menu.cpp:kPlacesEntries	Baixe do GitHub do autor	Descárgalo del GitHub de su autor	Téléchargez-le depuis le GitHub de son auteur	
+Gentle light, medium contrast	tr_menu.cpp:kPlacesEntries	Luz delicada, contraste médio	Luz suave, contraste medio	Lumière douce, contraste moyen	
+Brighter walls, trees and objects; the default	tr_menu.cpp:kPlacesEntries	Paredes, árvores e objetos mais claros; o padrão	Paredes, árboles y objetos más claros; el predeterminado	Murs, arbres et objets plus lumineux ; par défaut	
+Your own brightness sliders are in use	tr_menu.cpp:kPlacesEntries	Seus próprios ajustes de brilho estão em uso	Se usan tus propios ajustes de brillo	Vos propres réglages de luminosité sont utilisés	
+Used when you move a brightness slider yourself	tr_menu.cpp:kPlacesEntries	Usado quando você mesmo mexe em um controle de brilho	Se usa cuando mueves tú un control de brillo	Utilisé quand vous déplacez vous-même un curseur de luminosité	
+Indoors, the room's color on Sims needs Lighting	tr_menu.cpp:kPlacesEntries	Em ambientes internos, a cor do cômodo nos Sims precisa de Iluminação	En interiores, el color de la habitación en los Sims necesita Iluminación	En intérieur, la couleur de la pièce sur les Sims nécessite Éclairage	
+Floors	tr_menu.cpp:kPlacesEntries	Andares	Pisos	Étages	
+How lamp light moves between floors	tr_menu.cpp:kPlacesEntries	Como a luz das lâmpadas passa entre os andares	Cómo pasa la luz de las lámparas entre pisos	Comment la lumière des lampes passe d'un étage à l'autre	
+Walls block light outdoors	tr_menu.cpp:kPlacesEntries	Paredes bloqueiam a luz ao ar livre	Las paredes bloquean la luz en exteriores	Les murs bloquent la lumière en extérieur	
+Lamp light on objects	tr_menu.cpp:kPlacesEntries	Luz das lâmpadas nos objetos	Luz de las lámparas en los objetos	Lumière des lampes sur les objets	
+How bright lamps make outdoor objects and trees, on top of the Walls brightness	tr_menu.cpp:kPlacesEntries	O quanto as lâmpadas clareiam objetos externos e árvores, além do brilho de Paredes	Cuánto iluminan las lámparas los objetos exteriores y los árboles, además del brillo de Paredes	À quel point les lampes éclairent les objets extérieurs et les arbres, en plus de la luminosité de Murs	
+Higher makes fences and stairs brighter than the ground around them	tr_menu.cpp:kPlacesEntries	Valores maiores deixam cercas e escadas mais claras que o chão em volta	Un valor más alto deja las vallas y escaleras más claras que el suelo de alrededor	Une valeur plus haute rend clôtures et escaliers plus lumineux que le sol autour	
+How much light outdoor objects take from the lit ground	tr_menu.cpp:kPlacesEntries	Quanta luz os objetos externos recebem do chão iluminado	Cuánta luz reciben los objetos exteriores del suelo iluminado	La quantité de lumière que les objets extérieurs prennent au sol éclairé	
+How bright lamp light is on roofs	tr_menu.cpp:kPlacesEntries	O quanto a luz das lâmpadas brilha nos telhados	Cuánto brilla la luz de las lámparas en los tejados	L'intensité de la lumière des lampes sur les toits	
+All lights	tr_menu.cpp:kPlacesEntries	Todas as luzes	Todas las luces	Toutes les lumières	
+Relights the ground, lots and rooms; try this first	tr_menu.cpp:kPlacesEntries	Refaz a luz do chão, dos lotes e dos cômodos; tente isto primeiro	Rehace la luz del suelo, los solares y las habitaciones; prueba esto primero	Refait l'éclairage du sol, des terrains et des pièces ; à essayer en premier	
+Only one part	tr_menu.cpp:kPlacesEntries	Só uma parte	Solo una parte	Une seule partie	
+Relights just the ground or just the lots	tr_menu.cpp:kPlacesEntries	Refaz só a luz do chão ou só a dos lotes	Rehace solo la luz del suelo o solo la de los solares	Refait seulement l'éclairage du sol ou celui des terrains	
+Start over	tr_menu.cpp:kPlacesEntries	Começar do zero	Empezar de cero	Repartir de zéro	
+Clears the saved lighting and builds it again; your settings stay	tr_menu.cpp:kPlacesEntries	Apaga a iluminação salva e a refaz; suas configurações ficam	Borra la iluminación guardada y la vuelve a crear; tus ajustes se conservan	Efface l'éclairage enregistré et le recalcule ; vos réglages sont conservés	
+Rebuilding lighting: {} / {} floors queued	tr_menu.cpp:kPlacesEntries	Refazendo a iluminação: {} / {} andares na fila	Rehaciendo la iluminación: {} / {} pisos en cola	Recalcul de l'éclairage : {} / {} étages en file d'attente	{} {}
+Shades	tr_menu.cpp:kPlacesEntries	Tons	Tonos	Teintes	
+RTX Remix bridge	tr_menu.cpp:kPlacesEntries	RTX Remix bridge	RTX Remix bridge	RTX Remix bridge	
 Brightness, contrast, saturation, temperature and sharpness	tr_image.cpp:kEntries	Brilho, contraste, saturação, temperatura e nitidez	Brillo, contraste, saturación, temperatura y nitidez	Luminosité, contraste, saturation, température et netteté	
 Midtones, shadows, highlights and blacks	tr_image.cpp:kEntries	Meios-tons, sombras, altas luzes e pretos	Medios tonos, sombras, luces y negros	Tons moyens, ombres, hautes lumières et noirs	
 Tint, vibrance, film tones and color mixer	tr_image.cpp:kEntries	Matiz, vivacidade, tons de filme e mistura de cores	Matiz, intensidad, tonos de película y mezcla de colores	Teinte, vibrance, tons de film et mélangeur de couleurs	
 Clarity and darker corners	tr_image.cpp:kEntries	Clareza e cantos mais escuros	Claridad y esquinas más oscuras	Clarté et coins assombris	
 Film looks, light, camera and retro effects	tr_image.cpp:kEntries	Visuais de filme, luz, câmera e efeitos retrô	Estilos de película, luz, cámara y efectos retro	Styles de film, lumière, caméra et effets rétro	
 Color is off; your adjustments are kept	tr_image.cpp:kEntries	Cor está desligada; seus ajustes são mantidos	Color está desactivado; se conservan tus ajustes	Couleur est désactivée ; vos réglages sont conservés	
-Adjust this filter	tr_image.cpp:kEntries	Ajustar este filtro	Ajustar este filtro	Régler ce filtre	
 Assign shortcut	tr_image.cpp:kEntries	Definir atalho	Asignar atajo	Définir un raccourci	
 Change shortcut	tr_image.cpp:kEntries	Alterar atalho	Cambiar atajo	Modifier le raccourci	
 Remove shortcut	tr_image.cpp:kEntries	Remover atalho	Eliminar atajo	Supprimer le raccourci	
@@ -2624,7 +2762,7 @@ Muted	tr_image.cpp:kEntries	Apagado	Apagado	Terne
 Vivid	tr_image.cpp:kEntries	Vivo	Vivo	Vif	
 Protect bright colors	tr_image.cpp:kEntries	Proteger cores fortes	Proteger colores fuertes	Protéger les couleurs vives	
 Keeps strong and bright colors from going over the top	tr_image.cpp:kEntries	Evita que cores fortes e claras exagerem	Evita que los colores fuertes y claros se excedan	Empêche les couleurs fortes et claires d'en faire trop	
-Night Mode	tr_image.cpp:kEntries	Modo noturno	Modo nocturno	Mode nuit	
+Night mode	tr_image.cpp:kEntries	Modo noturno	Modo nocturno	Mode nuit	
 A cooler, darker evening tone; lamp light stays warm	tr_image.cpp:kEntries	Um tom de noite mais frio e escuro; a luz das lâmpadas continua quente	Un tono de noche más frío y oscuro; la luz de las lámparas sigue cálida	Une ambiance de soirée plus froide et sombre ; la lumière des lampes reste chaude	
 Darkness	tr_image.cpp:kEntries	Escuridão	Oscuridad	Obscurité	
 How much darker the night gets	tr_image.cpp:kEntries	Quanto a noite fica mais escura	Cuánto más oscura se vuelve la noche	À quel point la nuit s'assombrit	
@@ -2815,7 +2953,7 @@ the game's back buffer could not be read	tr_image.cpp:kEntries	não foi possíve
 the game ends its frames on another render target	tr_image.cpp:kEntries	o jogo termina os quadros em outro alvo de desenho	el juego termina los fotogramas en otro destino de dibujo	le jeu termine ses images sur une autre cible de rendu	
 its resources could not be created	tr_image.cpp:kEntries	não foi possível criar os recursos dela	no se pudieron crear sus recursos	ses ressources n'ont pas pu être créées	
 Color also tints the game's menus here, because the game draws its picture in a way Apex can't split; turning off the game's own Edge Smoothing (Options › Graphics) usually fixes it	tr_image.cpp:kEntries	A Cor também tinge os menus do jogo aqui, porque o jogo desenha a imagem de um jeito que o Apex não consegue separar; desligar a Suavização de bordas do próprio jogo (Opções › Gráficos) costuma resolver	El Color también tiñe los menús del juego aquí, porque el juego dibuja la imagen de una forma que Apex no puede separar; desactivar el Suavizado de Bordes del propio juego (Opciones › Gráficos) suele solucionarlo	La Couleur teinte aussi les menus du jeu ici, car le jeu dessine l'image d'une façon qu'Apex ne peut pas séparer ; désactiver le Lissage des Bords du jeu (Options › Graphismes) règle généralement le problème	
-Sim Occlusion	tr_image.cpp:kEntries	Oclusão dos Sims	Oclusión de los Sims	Occlusion des Sims	
+Sim occlusion	tr_image.cpp:kEntries	Oclusão dos Sims	Oclusión de los Sims	Occlusion des Sims	
 Softer shade on Sims and hair	tr_image.cpp:kEntries	Sombras mais suaves nos Sims e no cabelo	Sombras más suaves en Sims y cabello	Ombres plus douces sur les Sims et les cheveux	
 Adjust occlusion on Sims separately from the scene	tr_image.cpp:kEntries	Ajusta a oclusão dos Sims separadamente do cenário	Ajusta la oclusión de los Sims por separado del escenario	Ajuste l’occlusion des Sims séparément de la scène	
 Needs Ambient Occlusion	tr_image.cpp:kEntries	Precisa da Oclusão de ambiente	Necesita Oclusión Ambiental	Nécessite l’Occlusion Ambiante	
@@ -2901,7 +3039,6 @@ Color grain	tr_image.cpp:kEntries	Grão colorido	Grano de color	Grain coloré
 Simulate	tr_image.cpp:kEntries	Simular	Simular	Simuler	
 Shows the picture as seen with this color blindness, to check it	tr_image.cpp:kEntries	Mostra a imagem como é vista com este daltonismo, para conferir	Muestra la imagen como se ve con este daltonismo, para comprobarlo	Montre l'image telle qu'on la voit avec ce daltonisme, pour vérifier	
 High-precision scene	tr_image.cpp:kEntries	Cena de alta precisão	Escena de alta precisión	Scène haute précision	
-Draws the 3D world in 16-bit color and rounds it once: smoother light, more video memory	tr_image.cpp:kEntries	Desenha o mundo 3D com cor de 16 bits e arredonda uma vez no fim: luz mais suave, mais memória de vídeo	Dibuja el mundo 3D con color de 16 bits y lo redondea una vez al final: luz más suave, más memoria de video	Dessine le monde 3D en couleur 16 bits et l'arrondit une seule fois à la fin : lumière plus douce, plus de mémoire vidéo	
 Before	tr_image.cpp:kEntries	Antes	Antes	Avant	
 After	tr_image.cpp:kEntries	Depois	Después	Après	
 Off: lamp light shows color steps	tr_image.cpp:kEntries	Desligado: a luz das lâmpadas mostra degraus de cor	Desactivado: la luz de las lámparas muestra escalones de color	Désactivé : la lumière des lampes montre des paliers de couleur	
@@ -2913,9 +3050,6 @@ Status	tr_image.cpp:kEntries	Estado	Estado	État
 Active	tr_image.cpp:kEntries	Ativo	Activo	Actif	
 Starting	tr_image.cpp:kEntries	Iniciando	Iniciando	Démarrage	
 Unavailable	tr_image.cpp:kEntries	Indisponível	No disponible	Indisponible	
-{} MB of video memory	tr_image.cpp:kEntries	{} MB de memória de vídeo	{} MB de memoria de video	{} MB de mémoire vidéo	{}
-Uses no video memory while off	tr_image.cpp:kEntries	Não usa memória de vídeo enquanto desligado	No usa memoria de video mientras está desactivado	N'utilise pas de mémoire vidéo quand désactivé	
-Starts with the next frame	tr_image.cpp:kEntries	Começa no próximo quadro	Empieza en el próximo fotograma	Commence à la prochaine image	
 Unavailable while the game's own Edge Smoothing is on	tr_image.cpp:kEntries	Indisponível com a Suavização de bordas do próprio jogo ligada	No disponible con el Suavizado de Bordes del propio juego activado	Indisponible quand le Lissage des Bords du jeu est activé	
 Unavailable with the game's screen format	tr_image.cpp:kEntries	Indisponível com o formato de tela do jogo	No disponible con el formato de pantalla del juego	Indisponible avec le format d'écran du jeu	
 Unavailable: not enough video memory	tr_image.cpp:kEntries	Indisponível: memória de vídeo insuficiente	No disponible: memoria de video insuficiente	Indisponible : mémoire vidéo insuffisante	
@@ -2956,7 +3090,6 @@ Get more packs	tr_image.cpp:kEntries	Baixar mais pacotes	Obtener más paquetes	O
 {} packs on ReShade's list	tr_image.cpp:kEntries	{} pacotes na lista do ReShade	{} paquetes en la lista de ReShade	{} packs dans la liste de ReShade	{}
 No shaders yet: use Add shaders to build this look	tr_image.cpp:kEntries	Nenhum shader ainda: use Adicionar shaders para montar este visual	Aún no hay shaders: usa Añadir shaders para crear este estilo	Aucun shader pour l'instant : utilisez Ajouter des shaders pour construire ce rendu	
 Shaders that run here, and those of packs you can download	tr_image.cpp:kEntries	Shaders que rodam aqui e os de pacotes que você pode baixar	Shaders que funcionan aquí y los de paquetes que puedes descargar	Les shaders qui fonctionnent ici et ceux des packs à télécharger	
-Downloads it from its author's GitHub	tr_image.cpp:kEntries	Baixa do GitHub do autor	Lo descarga del GitHub de su autor	Le télécharge depuis le GitHub de son auteur	
 Installed shaders	tr_image.cpp:kEntries	Shaders instalados	Shaders instalados	Shaders installés	
 Add shaders	tr_image.cpp:kEntries	Adicionar shaders	Añadir shaders	Ajouter des shaders	
 A look of your own: start empty or from this one, then add its shaders	tr_image.cpp:kEntries	Um visual seu: comece vazio ou a partir deste e depois adicione os shaders	Un estilo propio: empieza vacío o desde este y luego añade sus shaders	Un rendu à vous : partez de zéro ou de celui-ci, puis ajoutez ses shaders	
@@ -3159,7 +3292,6 @@ Downloading {} of {} · {}	tr_image.cpp:kEntries	Baixando {} de {} · {}	Descarg
 {} of {} downloaded	tr_image.cpp:kEntries	{} de {} baixados	{} de {} descargados	{} sur {} téléchargés	{} {}
 Try again	tr_image.cpp:kEntries	Tentar de novo	Reintentar	Réessayer	
 Installed packs	tr_image.cpp:kEntries	Pacotes instalados	Paquetes instalados	Packs installés	
-No packs yet	tr_image.cpp:kEntries	Nenhum pacote ainda	Aún no hay paquetes	Aucun pack pour l'instant	
 1 pack	tr_image.cpp:kEntries	1 pacote	1 paquete	1 pack	
 {} leaves the look	tr_image.cpp:kEntries	{} sai do visual	{} sale del estilo	{} quitte le rendu	{}
 {} shaders leave the look	tr_image.cpp:kEntries	{} shaders saem do visual	{} shaders salen del estilo	{} shaders quittent le rendu	{}
@@ -3178,7 +3310,6 @@ Needs {}, which is in {}	tr_image.cpp:kEntries	Precisa de {}, que está em {}	Ne
 Needs {}	tr_image.cpp:kEntries	Precisa de {}	Necesita {}	Nécessite {}	{}
 Move to the Recycle Bin	tr_image.cpp:kEntries	Mover para a Lixeira	Mover a la Papelera de reciclaje	Placer dans la Corbeille	
 Import .fx…	tr_image.cpp:kEntries	Importar .fx…	Importar .fx…	Importer .fx…	
-{} shaders built into Apex, always available	tr_image.cpp:kEntries	{} shaders embutidos no Apex, sempre disponíveis	{} shaders integrados en Apex, siempre disponibles	{} shaders intégrés à Apex, toujours disponibles	{}
 Get more packs ›	tr_image.cpp:kEntries	Baixar mais pacotes ›	Descargar más paquetes ›	Obtenir d'autres packs ›	
 Shaders turned on	tr_image.cpp:kEntries	Shaders ligados	Shaders activados	Shaders activés	
 Shaders turned off	tr_image.cpp:kEntries	Shaders desligados	Shaders desactivados	Shaders désactivés	
@@ -3220,12 +3351,9 @@ GitHub sent the download somewhere else	tr_image.cpp:kEntries	O GitHub mandou o 
 The pack could not be unpacked	tr_image.cpp:kEntries	Não foi possível descompactar o pacote	No se pudo descomprimir el paquete	Le pack n'a pas pu être décompressé	
 The pack could not be saved in the Shaders folder	tr_image.cpp:kEntries	Não foi possível salvar o pacote na pasta Shaders	No se pudo guardar el paquete en la carpeta Shaders	Le pack n'a pas pu être enregistré dans le dossier Shaders	
 The download failed	tr_image.cpp:kEntries	O download falhou	La descarga falló	Le téléchargement a échoué	
-Shader packs: downloaded from their authors' GitHub, under each author's licence.	tr_image.cpp:kEntries	Pacotes de shaders: baixados do GitHub dos autores, sob a licença de cada um.	Paquetes de shaders: descargados del GitHub de sus autores, con la licencia de cada uno.	Packs de shaders : téléchargés depuis le GitHub de leurs auteurs, sous la licence de chacun.	
 Choose the intensity	tr_lighting.cpp:kEntries	Escolha a intensidade	Elige la intensidad	Choisissez l’intensité	
 Ground, objects and buildings are already balanced together	tr_lighting.cpp:kEntries	Chão, objetos e construções já estão equilibrados entre si	El suelo, los objetos y los edificios ya están equilibrados	Le sol, les objets et les bâtiments sont déjà équilibrés ensemble	
 Less light, more contrast at night	tr_lighting.cpp:kEntries	Menos luz, mais contraste à noite	Menos luz, más contraste por la noche	Moins de lumière, plus de contraste la nuit	
-Gentle, balanced lighting	tr_lighting.cpp:kEntries	Luz delicada e equilibrada	Luz suave y equilibrada	Une lumière douce et équilibrée	
-The original Apex lighting balance	tr_lighting.cpp:kEntries	O equilíbrio padrão de iluminação do Apex	El equilibrio de iluminación original de Apex	L’équilibre d’éclairage d’origine d’Apex	
 Custom lighting balance	tr_lighting.cpp:kEntries	Equilíbrio personalizado	Equilibrio personalizado	Équilibre personnalisé	
 Current balance: {}	tr_lighting.cpp:kEntries	Equilíbrio atual: {}	Equilibrio actual: {}	Équilibre actuel : {}	{}
 What does this choice change?	tr_lighting.cpp:kEntries	O que essa escolha altera?	¿Qué cambia esta elección?	Que modifie ce choix ?	
@@ -3287,7 +3415,7 @@ Not available on this game version	tr_lighting.cpp:kEntries	Não disponível nes
 Reset Night Lights	tr_lighting.cpp:kEntries	Restaurar Luzes noturnas	Restablecer Luces Nocturnas	Réinitialiser Lumières Nocturnes	
 Put every Night Lights setting back to default	tr_lighting.cpp:kEntries	Volta todas as opções de Luzes noturnas ao padrão	Devuelve todos los ajustes de Luces Nocturnas a sus valores predeterminados	Remet tous les réglages de Lumières Nocturnes par défaut	
 Night Lights reset	tr_lighting.cpp:kEntries	Luzes noturnas restauradas	Luces Nocturnas restablecidas	Lumières Nocturnes réinitialisées	
-Ground & Lots	tr_lighting.cpp:kEntries	Chão e lotes	Suelo y solares	Sol et terrains	
+Ground and lots	tr_lighting.cpp:kEntries	Chão e lotes	Suelo y solares	Sol et terrains	
 Lamp light on grass, streets and lots	tr_lighting.cpp:kEntries	Luz das lâmpadas na grama, ruas e lotes	Luz de lámparas en césped, calles y solares	Lumière des lampes sur l'herbe, les rues et les terrains	
 Street lamps light lots	tr_lighting.cpp:kEntries	Postes iluminam os lotes	Las farolas iluminan los solares	Les réverbères éclairent les terrains	
 Street lamp light flows onto lots with no hard edge	tr_lighting.cpp:kEntries	A luz dos postes entra nos lotes sem borda marcada	La luz de las farolas entra en los solares sin bordes marcados	La lumière des réverbères s'étend sur les terrains sans bord net	
@@ -3295,12 +3423,9 @@ Lot lamps light the street	tr_lighting.cpp:kEntries	Lâmpadas do lote iluminam a
 Outdoor lot lamps also light the grass and street nearby	tr_lighting.cpp:kEntries	Lâmpadas externas do lote também iluminam a grama e a rua ao lado	Las lámparas exteriores del solar también iluminan el césped y la calle cercanos	Les lampes extérieures du terrain éclairent aussi l'herbe et la rue proches	
 Outdoor light between floors	tr_lighting.cpp:kEntries	Luz externa entre andares	Luz exterior entre pisos	Lumière extérieure entre étages	
 Outdoor lamps light the floors above and below, with no hard edge	tr_lighting.cpp:kEntries	Lâmpadas de fora iluminam os andares de cima e de baixo, sem borda marcada	Las lámparas exteriores iluminan los pisos de arriba y de abajo, sin bordes marcados	Les lampes extérieures éclairent les étages au-dessus et en dessous, sans bord net	
-Stories	tr_lighting.cpp:kEntries	Andares	Pisos	Étages	
-Lamp light between the floors of a house	tr_lighting.cpp:kEntries	Luz das lâmpadas entre os andares de uma casa	Luz de las lámparas entre los pisos de una casa	Lumière des lampes entre les étages d'une maison	
 Needs "Outdoor light between floors"	tr_lighting.cpp:kEntries	Requer "Luz externa entre andares"	Requiere "Luz exterior entre pisos"	Nécessite "Lumière extérieure entre étages"	
 Indoor light between floors	tr_lighting.cpp:kEntries	Luz interna entre andares	Luz interior entre pisos	Lumière intérieure entre étages	
 Lamps inside shine through stairwells and open floors; light bounces up the stairs	tr_lighting.cpp:kEntries	Lâmpadas de dentro passam por vãos de escada e pisos abertos; a luz rebate escada acima	Las lámparas interiores pasan por huecos de escalera y pisos abiertos; la luz rebota escalera arriba	Les lampes intérieures passent par les trémies d'escalier et les sols ouverts ; la lumière rebondit vers le haut	
-Walls block light on floors	tr_lighting.cpp:kEntries	Paredes bloqueiam a luz nos pisos	Las paredes bloquean la luz en los suelos	Les murs bloquent la lumière sur les sols	
 Decks and yards without a roof stay dark behind a wall	tr_lighting.cpp:kEntries	Decks e pátios sem telhado ficam escuros atrás de uma parede	Las terrazas y patios sin techo quedan oscuros tras una pared	Les terrasses et cours sans toit restent sombres derrière un mur	
 Light through doors and windows	tr_lighting.cpp:kEntries	Luz por portas e janelas	Luz por puertas y ventanas	Lumière par portes et fenêtres	
 Lamps light walled yards only through openings or over the walls	tr_lighting.cpp:kEntries	Lâmpadas iluminam pátios murados só pelas aberturas ou por cima dos muros	Las lámparas iluminan patios cerrados solo por las aberturas o por encima de los muros	Les lampes n'éclairent les cours fermées que par les ouvertures ou par-dessus les murs	
@@ -3333,7 +3458,7 @@ Rooms may take a few seconds to update; if one lags, change floors	tr_lighting.c
 Seamless walls between floors	tr_lighting.cpp:kEntries	Paredes sem emenda entre andares	Paredes sin corte entre pisos	Murs sans raccord entre étages	
 Every floor in full detail	tr_lighting.cpp:kEntries	Todos os andares em detalhe	Todos los pisos en detalle	Tous les étages en détail	
 Changing floors keeps the light; entering a lot takes a little longer	tr_lighting.cpp:kEntries	Trocar de andar mantém a luz; entrar num lote demora um pouco mais	Cambiar de piso mantiene la luz; entrar en un solar tarda un poco más	Changer d'étage garde la lumière ; entrer sur un terrain prend un peu plus de temps	
-Rooms at Night	tr_lighting.cpp:kEntries	Cômodos à noite	Habitaciones de noche	Pièces la nuit	
+Rooms at night	tr_lighting.cpp:kEntries	Cômodos à noite	Habitaciones de noche	Pièces la nuit	
 Adjust the background light	tr_lighting.cpp:kEntries	Ajustar a luz de fundo	Ajustar la luz de fondo	Régler la lumière de fond	
 Replaces the game's strong blue glow indoors with the light set below, lamps on or off	tr_lighting.cpp:kEntries	Troca o brilho azul forte do jogo dentro de casa pela luz ajustada abaixo, com lâmpadas acesas ou não	Cambia el fuerte brillo azul del juego en interiores por la luz ajustada abajo, con lámparas encendidas o no	Remplace la forte lueur bleue du jeu à l'intérieur par la lumière réglée ci-dessous, lampes allumées ou non	
 S3SS compatibility	tr_lighting.cpp:kEntries	Compatibilidade com o S3SS	Compatibilidad con S3SS	Compatibilité avec S3SS	
@@ -3357,9 +3482,6 @@ Blue tint	tr_lighting.cpp:kEntries	Tom azulado	Tono azulado	Teinte bleutée
 Follow Night color	tr_lighting.cpp:kEntries	Seguir a Cor da noite	Seguir el Color de la noche	Suivre la Couleur de la nuit	
 Rooms take the night's tone from Night color; their brightness stays their own	tr_lighting.cpp:kEntries	Os cômodos pegam o tom da noite da Cor da noite; o brilho continua o deles	Las habitaciones toman el tono de la noche del Color de la noche; su brillo sigue siendo el suyo	Les pièces prennent la teinte de la nuit de la Couleur de la nuit ; leur luminosité reste la leur	
 Blue tint follows Night color, on the Atmosphere page	tr_lighting.cpp:kEntries	O tom azulado segue a Cor da noite, na página Atmosfera	El tono azulado sigue el Color de la noche, en la página Atmósfera	La teinte bleutée suit la Couleur de la nuit, sur la page Atmosphère	
-If a room or its furniture looks wrong: rooms, lots and objects light again	tr_lighting.cpp:kEntries	Se um cômodo ou seus móveis parecerem errados: cômodos, lotes e objetos são iluminados de novo	Si una habitación o sus muebles se ven mal: habitaciones, solares y objetos se iluminan de nuevo	Si une pièce ou ses meubles semblent faux : pièces, terrains et objets sont éclairés à nouveau	
-Refresh	tr_lighting.cpp:kEntries	Atualizar	Actualizar	Actualiser	
-The same as its shortcut	tr_lighting.cpp:kEntries	O mesmo que o atalho	Lo mismo que su atajo	La même chose que son raccourci	
 Walls above and below the floor line meet with no step in the light	tr_lighting.cpp:kEntries	As paredes de cima e de baixo da linha do piso se encontram sem degrau na luz	Las paredes de arriba y de abajo de la línea del piso se unen sin escalón en la luz	Les murs au-dessus et au-dessous de la ligne du plancher se rejoignent sans palier dans la lumière	
 Smooth ground light	tr_lighting.cpp:kEntries	Luz suave no chão	Luz suave en el suelo	Lumière douce au sol	
 Soft lamp light on the ground, without blocky steps or specks	tr_lighting.cpp:kEntries	Luz suave das lâmpadas no chão, sem degraus quadriculados nem manchas	Luz suave de lámparas en el suelo, sin escalones pixelados ni manchas	Lumière douce des lampes au sol, sans paliers en blocs ni taches	
@@ -3402,7 +3524,6 @@ Windows take outdoor light	tr_lighting.cpp:kEntries	Janelas recebem a luz de for
 The outer side of windows lit by the room takes the outdoor light	tr_lighting.cpp:kEntries	O lado de fora das janelas iluminadas pelo cômodo recebe a luz de fora	El lado exterior de las ventanas iluminadas por la habitación recibe la luz exterior	Le côté extérieur des fenêtres éclairées par la pièce reçoit la lumière extérieure	
 Seamless light on pieces	tr_lighting.cpp:kEntries	Luz sem emendas nas peças	Luz sin cortes en las piezas	Lumière uniforme sur les éléments	
 Counters and modular pieces outside show no color steps	tr_lighting.cpp:kEntries	Balcões e peças modulares externas sem degraus de cor	Encimeras y piezas modulares exteriores sin saltos de color	Comptoirs et éléments modulaires extérieurs sans paliers de couleur	
-Seamless light brightness	tr_lighting.cpp:kEntries	Brilho da luz sem emendas	Brillo de la luz sin cortes	Luminosité de la lumière uniforme	
 How bright that light is; 100% is the default	tr_lighting.cpp:kEntries	O brilho dessa luz; 100% é o padrão	Qué tan brillante es esa luz; 100% es el predeterminado	Intensité de cette lumière ; 100% par défaut	
 Fences and stairs catch light	tr_lighting.cpp:kEntries	Cercas e escadas recebem luz	Cercas y escaleras reciben luz	Clôtures et escaliers captent la lumière	
 Fences, posts, stairs and their snow match the lit ground	tr_lighting.cpp:kEntries	Cercas, postes, escadas e a neve neles acompanham o chão iluminado	Cercas, postes, escaleras y su nieve igualan el suelo iluminado	Clôtures, poteaux, escaliers et leur neige suivent le sol éclairé	
@@ -3423,7 +3544,7 @@ ROOFS	tr_lighting.cpp:kEntries	TELHADOS	TECHOS	TOITS
 Lamps light roofs	tr_lighting.cpp:kEntries	Lâmpadas iluminam telhados	Las lámparas iluminan los techos	Les lampes éclairent les toits	
 Roofs no longer stay black at night; softer roof shadows too	tr_lighting.cpp:kEntries	Telhados não ficam mais pretos à noite; sombras mais suaves também	Los techos ya no quedan negros de noche; sombras más suaves también	Les toits ne restent plus noirs la nuit ; ombres plus douces aussi	
 How bright lit roofs get; 60% is the default	tr_lighting.cpp:kEntries	Brilho dos telhados iluminados; 60% é o padrão	Brillo de los techos iluminados; 60% es el predeterminado	Luminosité des toits éclairés ; 60% par défaut	
-Lamp Glow	tr_lighting.cpp:kEntries	Brilho das lâmpadas	Resplandor de lámparas	Lueur des lampes	
+Lamp glow	tr_lighting.cpp:kEntries	Brilho das lâmpadas	Resplandor de lámparas	Lueur des lampes	
 Lamp light on ponds at night	tr_lighting.cpp:kEntries	Luz das lâmpadas nos lagos à noite	Luz de lámparas en los estanques de noche	Lumière des lampes sur les étangs la nuit	
 Lamps glow on ponds	tr_lighting.cpp:kEntries	Lâmpadas brilham nos lagos	Las lámparas brillan en los estanques	Les lampes luisent sur les étangs	
 Ponds glow and sparkle near lamps at night	tr_lighting.cpp:kEntries	Lagos brilham e cintilam perto das lâmpadas à noite	Los estanques brillan y destellan cerca de las lámparas de noche	Les étangs luisent et scintillent près des lampes la nuit	
@@ -3443,7 +3564,6 @@ Buildings block lamp light on trees and objects	tr_lighting.cpp:kEntries	Prédio
 Trees, objects and fences behind a wall or balcony get no lamp light	tr_lighting.cpp:kEntries	Árvores, objetos e cercas atrás de uma parede ou sacada não recebem luz das lâmpadas	Los árboles, objetos y vallas tras una pared o un balcón no reciben luz de las lámparas	Les arbres, objets et clôtures derrière un mur ou un balcon ne reçoivent pas la lumière des lampes	
 How far and how soft the sun's shadows are	tr_lighting.cpp:kEntries	Até onde vão e quão suaves são as sombras do sol	Hasta dónde llegan y lo suaves que son las sombras del sol	Jusqu'où portent les ombres du soleil et leur douceur	
 Sun Shadows	tr_lighting.cpp:kEntries	Sombras do sol	Sombras del sol	Ombres du soleil	
-Sun shadows	tr_lighting.cpp:kEntries	Sombras do sol	Sombras del sol	Ombres du soleil	
 Shadows put back to their defaults	tr_lighting.cpp:kEntries	Sombras de volta ao padrão	Sombras restablecidas a sus valores predeterminados	Ombres remises par défaut	
 Off · the game's own shadows	tr_lighting.cpp:kEntries	Desligado · as sombras do próprio jogo	Desactivado · las sombras del propio juego	Désactivé · les ombres du jeu	
 Reach and detail	tr_lighting.cpp:kEntries	Alcance e detalhe	Alcance y detalle	Portée et détail	
@@ -3483,7 +3603,6 @@ Fixes for how Sims are drawn and lit	tr_lighting.cpp:kEntries	Correções em com
 Smooth lamp light on Sims	tr_lighting.cpp:kEntries	Luz suave das lâmpadas nos Sims	Luz suave de las lámparas en los Sims	Lumière douce des lampes sur les Sims	
 Lamps fade in on Sims as they walk closer, with no sudden jump	tr_lighting.cpp:kEntries	As lâmpadas acendem aos poucos nos Sims conforme eles se aproximam, sem salto brusco	Las lámparas iluminan a los Sims poco a poco al acercarse, sin saltos bruscos	Les lampes éclairent les Sims progressivement quand ils s'approchent, sans saut brusque	
 How light and color fall on Sims	tr_lighting.cpp:kEntries	Como a luz e a cor caem sobre os Sims	Cómo caen la luz y el color sobre los Sims	Comment la lumière et la couleur tombent sur les Sims	
-Indoors, the room's color on Sims needs Night Lights	tr_lighting.cpp:kEntries	Dentro de casa, a cor do cômodo nos Sims precisa do Night Lights	En interiores, el color de la habitación en los Sims necesita Night Lights	À l'intérieur, la couleur de la pièce sur les Sims nécessite Night Lights	
 Sims take more of the color around them, indoors and out	tr_lighting.cpp:kEntries	Os Sims pegam mais da cor ao redor, dentro e fora de casa	Los Sims toman más del color que los rodea, dentro y fuera	Les Sims prennent davantage la couleur qui les entoure, dedans comme dehors	
 Follow the moon	tr_lighting.cpp:kEntries	Seguir a lua	Seguir la luna	Suivre la lune	
 Shadow length	tr_lighting.cpp:kEntries	Comprimento das sombras	Longitud de las sombras	Longueur des ombres	
@@ -3532,7 +3651,6 @@ How long it stays	tr_lighting.cpp:kEntries	Quanto tempo fica	Cuánto dura	Combie
 Under water	tr_lighting.cpp:kEntries	Debaixo d'água	Bajo el agua	Sous l'eau	
 Moonlight and night color	tr_lighting.cpp:kEntries	Luar e cor da noite	Luz de luna y color de la noche	Clair de lune et couleur de la nuit	
 The same in every style	tr_lighting.cpp:kEntries	Igual em todos os estilos	Igual en todos los estilos	Identique dans tous les styles	
-Night Lights · off	tr_lighting.cpp:kEntries	Luzes noturnas · desligado	Luces nocturnas · desactivado	Lumières nocturnes · désactivé	
 Darkness, moon and stars	tr_lighting.cpp:kEntries	Escuridão, lua e estrelas	Oscuridad, luna y estrellas	Obscurité, lune et étoiles	
 Moon and stars	tr_lighting.cpp:kEntries	Lua e estrelas	Luna y estrellas	Lune et étoiles	
 Rooms keep their own night tint	tr_lighting.cpp:kEntries	Os cômodos mantêm o próprio tom noturno	Las habitaciones mantienen su propio tono nocturno	Les pièces gardent leur propre teinte de nuit	
@@ -3542,15 +3660,12 @@ The style's sun pictures	tr_lighting.cpp:kEntries	As imagens de sol do estilo	La
 By hour	tr_lighting.cpp:kEntries	Por hora	Por hora	Par heure	
 Sky	tr_lighting.cpp:kEntries	Céu	Cielo	Ciel	
 Nights	tr_lighting.cpp:kEntries	Noites	Noches	Nuits	
-Moonlight and Night color need Night Lights	tr_lighting.cpp:kEntries	Luar e Cor da noite precisam das Luzes noturnas	Luz de luna y Color de la noche necesitan Luces nocturnas	Clair de lune et Couleur de la nuit nécessitent Lumières nocturnes	
-Moonlight and Night color are on the Atmosphere page	tr_lighting.cpp:kEntries	Luar e Cor da noite estão na página Atmosfera	Luz de luna y Color de la noche están en la página Atmósfera	Clair de lune et Couleur de la nuit sont sur la page Atmosphère	
 Sky style	tr_lighting.cpp:kEntries	Estilo de céu	Estilo de cielo	Style de ciel	
 Built in	tr_lighting.cpp:kEntries	Incluídos	Integrados	Intégrés	
 Export…	tr_lighting.cpp:kEntries	Exportar…	Exportar…	Exporter…	
 Duplicate	tr_lighting.cpp:kEntries	Duplicar	Duplicar	Dupliquer	
 Save a copy…	tr_lighting.cpp:kEntries	Salvar uma cópia…	Guardar una copia…	Enregistrer une copie…	
 Import a lighting mod or style file…	tr_lighting.cpp:kEntries	Importar um mod de iluminação ou arquivo de estilo…	Importar un mod de iluminación o archivo de estilo…	Importer un mod d'éclairage ou un fichier de style…	
-Put back all changes	tr_lighting.cpp:kEntries	Desfazer todas as mudanças	Restablecer todos los cambios	Rétablir toutes les modifications	
 {} copy	tr_lighting.cpp:kEntries	{} cópia	{} copia	{} copie	{}
 Your changes, on top of the style	tr_lighting.cpp:kEntries	Suas mudanças, por cima do estilo	Tus cambios, sobre el estilo	Vos modifications, par-dessus le style	
 Turn Atmosphere on to save or put back your changes	tr_lighting.cpp:kEntries	Ligue a Atmosfera para salvar ou desfazer suas mudanças	Activa Atmósfera para guardar o deshacer tus cambios	Activez Atmosphère pour enregistrer ou annuler vos modifications	
@@ -3606,8 +3721,6 @@ the game's own sky and light	tr_lighting.cpp:kEntries	o céu e a luz do próprio
 in the Sky styles folder	tr_lighting.cpp:kEntries	na pasta Sky styles	en la carpeta Sky styles	dans le dossier Sky styles	
 {} parts left out	tr_lighting.cpp:kEntries	{} partes ficaram de fora	{} partes se dejaron fuera	{} parties laissées de côté	{}
 1 part left out	tr_lighting.cpp:kEntries	1 parte ficou de fora	1 parte se dejó fuera	1 partie laissée de côté	
-{} style changes	tr_lighting.cpp:kEntries	{} mudanças no estilo	{} cambios en el estilo	{} modifications du style	{}
-1 style change	tr_lighting.cpp:kEntries	1 mudança no estilo	1 cambio en el estilo	1 modification du style	
 file missing	tr_lighting.cpp:kEntries	arquivo não encontrado	falta el archivo	fichier introuvable	
 Not available	tr_lighting.cpp:kEntries	Indisponível	No disponible	Non disponible	
 Pick a ready-made look, or import a lighting mod	tr_lighting.cpp:kEntries	Escolha um visual pronto ou importe um mod de iluminação	Elige un aspecto listo o importa un mod de iluminación	Choisissez un rendu prêt à l'emploi ou importez un mod d'éclairage	
@@ -3727,7 +3840,6 @@ Sea, lakes and ponds	tr_lighting.cpp:kEntries	Mar, lagos e lagoas	Mar, lagos y e
 Water surface	tr_lighting.cpp:kEntries	Superfície da água	Superficie del agua	Surface de l'eau	
 Waves and ripples are held by another mod	tr_lighting.cpp:kEntries	Ondas e ondulações estão com outro mod	Otro mod controla las olas y las ondulaciones	Un autre mod gère les vagues et les ondulations	
 Waves and ripples can't be changed on this game version	tr_lighting.cpp:kEntries	Ondas e ondulações não podem ser mudadas nesta versão do jogo	Las olas y las ondulaciones no se pueden cambiar en esta versión del juego	Les vagues et les ondulations ne peuvent pas être modifiées sur cette version du jeu	
-Water color and waves are on Atmosphere	tr_lighting.cpp:kEntries	A cor da água e as ondas ficam em Atmosfera	El color del agua y las olas están en Atmósfera	La couleur de l'eau et les vagues sont dans Atmosphère	
 Reflection blur	tr_lighting.cpp:kEntries	Desfoque do reflexo	Desenfoque del reflejo	Flou des reflets	
 How sharp or soft reflections on the water look	tr_lighting.cpp:kEntries	Quão nítidos ou suaves ficam os reflexos na água	Lo nítidos o suaves que se ven los reflejos en el agua	Des reflets nets ou doux sur l'eau	
 Ripples	tr_lighting.cpp:kEntries	Ondulações	Ondulaciones	Ondulations	
@@ -3799,7 +3911,6 @@ Horizon dark, second layer	tr_lighting.cpp:kEntries	Horizonte escuro, segunda ca
 Sun on water	tr_lighting.cpp:kEntries	Sol na água	Sol en el agua	Soleil sur l'eau	
 Load a save to see the game's colors	tr_lighting.cpp:kEntries	Carregue um save para ver as cores do jogo	Carga una partida para ver los colores del juego	Chargez une partie pour voir les couleurs du jeu	
 Gives the sky, the sun and the daylight the look of a lighting mod, or keeps the game's own. Part of Apex Radiance. Credits: @loinyx	tr_lighting.cpp:kEntries	Dá ao céu, ao sol e à luz do dia o visual de um mod de iluminação, ou mantém o do próprio jogo. Parte do Apex Radiance. Créditos: @loinyx	Da al cielo, al sol y a la luz del día el aspecto de un mod de iluminación, o conserva el del propio juego. Parte de Apex Radiance. Créditos: @loinyx	Donne au ciel, au soleil et à la lumière du jour l'aspect d'un mod d'éclairage, ou garde celui du jeu. Fait partie d'Apex Radiance. Crédits : @loinyx	
-Sun Shadows: inspired by LazyDuchess's Shadow Extender.	tr_lighting.cpp:kEntries	Sombras do sol: inspirado no Shadow Extender de LazyDuchess.	Sombras del sol: inspirado en Shadow Extender de LazyDuchess.	Ombres du soleil : inspiré de Shadow Extender de LazyDuchess.	
 Body hair fix: inspired by LazyDuchess's ShaderTweaks.	tr_lighting.cpp:kEntries	Correção dos pelos do corpo: inspirada no ShaderTweaks de LazyDuchess.	Corrección del vello corporal: inspirada en ShaderTweaks de LazyDuchess.	Correction de la pilosité : inspirée de ShaderTweaks de LazyDuchess.	
 The sun's and moon's shadows reach farther from the camera, with sharper detail and softer edges; trees keep their shadows in map view. Part of Apex Radiance. Credits: @loinyx	tr_lighting.cpp:kEntries	As sombras do sol e da lua vão mais longe da câmera, com mais detalhe e bordas mais suaves; as árvores mantêm as sombras na visão de mapa. Parte do Apex Radiance. Créditos: @loinyx	Las sombras del sol y la luna llegan más lejos de la cámara, con más detalle y bordes más suaves; los árboles conservan sus sombras en la vista de mapa. Parte de Apex Radiance. Créditos: @loinyx	Les ombres du soleil et de la lune portent plus loin de la caméra, avec plus de détail et des bords plus doux ; les arbres gardent leurs ombres en vue de la carte. Fait partie d'Apex Radiance. Crédits : @loinyx	
 Strength of the sky light at night, 5 steps, in every weather; Normal is the style's own	tr_lighting.cpp:kEntries	Força da luz do céu à noite, em 5 passos, em todo clima; Normal é o do próprio estilo	Fuerza de la luz del cielo de noche, en 5 pasos, en todo clima; Normal es el del propio estilo	Force de la lumière du ciel la nuit, en 5 paliers, par tous les temps ; Normal est celle du style	
@@ -3826,7 +3937,6 @@ Shaded side at night	tr_lighting.cpp:kEntries	Lado na sombra à noite	Lado en so
 How bright the shaded side of things is at night	tr_lighting.cpp:kEntries	O brilho do lado sombreado das coisas à noite	El brillo del lado en sombra de las cosas de noche	La luminosité du côté ombragé des choses la nuit	
 Strength of the sky light that fills shadows in the Night hours, 0 to 200%; how dark moonlit shadows are is on Shadows › Moon shadow darkness	tr_lighting.cpp:kEntries	Força da luz do céu que preenche as sombras nas horas da noite, de 0 a 200%; o quão escuras ficam as sombras do luar está em Sombras › Força das sombras da lua	Fuerza de la luz del cielo que rellena las sombras en las horas de noche, de 0 a 200%; lo oscuras que son las sombras de la luna está en Sombras › Oscuridad de las sombras de la luna	Force de la lumière du ciel qui remplit les ombres aux heures de nuit, de 0 à 200% ; l'obscurité des ombres sous la lune se règle dans Ombres › Obscurité des ombres de la lune	
 Night haze	tr_lighting.cpp:kEntries	Névoa da noite	Bruma nocturna	Brume de la nuit	
-Night haze is on the Night page	tr_lighting.cpp:kEntries	A névoa da noite fica em Noite	La bruma nocturna está en Noche	La brume de la nuit est dans Nuit	
 Pick Dawn, Day or Dusk to change the haze there	tr_lighting.cpp:kEntries	Escolha Amanhecer, Dia ou Entardecer para mudar a névoa ali	Elige Amanecer, Día o Atardecer para cambiar la bruma ahí	Choisissez Aube, Jour ou Crépuscule pour y modifier la brume	
 How hazy the distance looks at night	tr_lighting.cpp:kEntries	O quão enevoada a distância parece à noite	Lo brumosa que se ve la distancia de noche	À quel point le lointain paraît brumeux la nuit	
 Strength of the haze in the Night hours, 0 to 200%, in every weather	tr_lighting.cpp:kEntries	Força da névoa nas horas da noite, de 0 a 200%, em todo clima	Fuerza de la bruma en las horas de noche, de 0 a 200%, en todo clima	Force de la brume aux heures de nuit, de 0 à 200%, par tous les temps	
@@ -3881,7 +3991,6 @@ Scales the big-wave heights of the sea and lakes; ponds have none	tr_lighting.cp
 Scales how much the ripples bend reflections	tr_lighting.cpp:kEntries	Escala o quanto as ondulações distorcem os reflexos	Escala cuánto deforman los reflejos las ondas	Ajuste à quel point les ondulations déforment les reflets	
 Sharp	tr_lighting.cpp:kEntries	Nítido	Nítido	Net	
 Scales the ripple texture size, 25 to 200 %	tr_lighting.cpp:kEntries	Escala o tamanho da textura das ondulações, de 25 a 200 %	Escala el tamaño de la textura de las ondas, de 25 a 200 %	Ajuste la taille de la texture des ondulations, de 25 à 200 %	
-Water reflections are on Water & Snow	tr_lighting.cpp:kEntries	Os reflexos na água ficam em Água e neve	Los reflejos del agua están en Agua y nieve	Les reflets de l'eau sont dans Eau et neige	
 Strength of the stars, 0 to 200%, in every weather	tr_lighting.cpp:kEntries	Força das estrelas, de 0 a 200%, em todo clima	Fuerza de las estrellas, de 0 a 200%, en todo clima	Force des étoiles, de 0 à 200%, par tous les temps	
 Size of the moon disc, 0 to 200%	tr_lighting.cpp:kEntries	Tamanho do disco da lua, de 0 a 200%	Tamaño del disco de la luna, de 0 a 200%	Taille du disque de la lune, de 0 à 200%	
 The night alone	tr_lighting.cpp:kEntries	Só a noite	Solo la noche	La nuit seule	
@@ -3900,7 +4009,6 @@ Rooms take this tone at night, not its brightness	tr_lighting.cpp:kEntries	Os c�
 Uses this picture of the style; off: the game's own	tr_lighting.cpp:kEntries	Usa esta imagem do estilo; desligado: a do jogo	Usa esta imagen del estilo; desactivado: la del juego	Utilise cette image du style ; désactivé : celle du jeu	
 Soft, warm and dreamy	tr_lighting.cpp:kEntries	Suave, quente e sonhador	Suave, cálido y de ensueño	Doux, chaud et rêveur	
 Deep nights, film colors	tr_lighting.cpp:kEntries	Noites profundas, cores de cinema	Noches profundas, colores de cine	Nuits profondes, couleurs de cinéma	
-Import a lighting mod…	tr_lighting.cpp:kEntries	Importar um mod de iluminação…	Importar un mod de iluminación…	Importer un mod d'éclairage…	
 Sun color	tr_lighting.cpp:kEntries	Cor do sol	Color del sol	Couleur du soleil	
 The color sunlit sides of things take	tr_lighting.cpp:kEntries	A cor que os lados ao sol das coisas ganham	El color que toman los lados al sol de las cosas	La couleur que prennent les faces au soleil	
 Color of direct sunlight from dawn to dusk, in every weather; its strength is Sunlight	tr_lighting.cpp:kEntries	Cor da luz direta do sol do amanhecer ao entardecer, em todos os climas; a força é Luz do sol	Color de la luz directa del sol del amanecer al atardecer, con todo clima; su fuerza es Luz del sol	Couleur de la lumière directe du soleil de l'aube au crépuscule, par tous les temps ; sa force est Lumière du soleil	

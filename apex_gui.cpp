@@ -786,6 +786,7 @@ void SetApexOff(bool off) {
     std::vector<const char*> names(std::begin(kOverviewMainPatches), std::end(kOverviewMainPatches));
     names.push_back(kUpperFloors);
     names.insert(names.end(), std::begin(kOverviewPerformancePatches), std::end(kOverviewPerformancePatches));
+    names.push_back(Performance::kStringTableIndexName); // (outside Home's Performance switch, but a feature of Apex all the same)
     names.insert(names.end(), std::begin(kOverviewLotPatches), std::end(kOverviewLotPatches));
     if (off) {
         std::vector<std::string> wasOn;
@@ -2363,12 +2364,16 @@ bool ProblemTile(const char* id, IconId icon, const char* name, const char* text
     ImGui::PushFont(VioletTheme::BoldFont(), VioletTheme::BaseFontSize()), line(name, VioletTheme::kText), ImGui::PopFont();
     ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
     line(text, VioletTheme::kTextMuted);
-    std::string cut;
-    const bool cutShort = ApexUi::FitClosedText(action, wrap, cut);
-    dl->AddText(ImVec2(p.x + pad, p.y + height - pad - ImGui::GetTextLineHeight()), ImGui::GetColorU32(Col(VioletTheme::kAccentText)), (cutShort ? cut : action).c_str());
+    std::string shown = action, cut;
+    const size_t key = action.rfind(" \xC2\xB7 ");
+    const bool noKey = key != std::string::npos && ImGui::CalcTextSize(action.c_str()).x > wrap; // a long language: what it does, the key in the tooltip
+    if (noKey) shown.resize(key);
+    if (ApexUi::FitClosedText(shown, wrap, cut)) shown = cut;
+    dl->AddText(ImVec2(p.x + pad, p.y + height - pad - ImGui::GetTextLineHeight()), ImGui::GetColorU32(Col(VioletTheme::kAccentText)), shown.c_str());
     ImGui::PopFont();
     ImGui::EndDisabled();
-    if (r.hovered && !tooltip.empty()) ApexUi::ShowFullText(tooltip);
+    const std::string more = noKey ? tooltip.empty() ? action : action + "\n" + tooltip : tooltip;
+    if (r.hovered && !more.empty()) ApexUi::ShowFullText(more);
     return r.clicked;
 }
 
@@ -3318,7 +3323,7 @@ void PartsCard(const char* title, const char* subtitle, unsigned same, bool comp
         PartRows("Main", &s.saveParts, s.available & ~kPartsExtra, same, compare);
         if (const unsigned extra = s.available & kPartsExtra) {
             const int on = std::popcount(s.saveParts & extra);
-            if (ApexUi::BeginAdvanced("##Extras", "Extras", on ? I18n::Trf("{} included", on).c_str() : "Not included", on > 0)) {
+            if (ApexUi::BeginAdvanced("##Extras", "Extras", on ? I18n::Trf("{} included", on).c_str() : I18n::Tr("Not included"), on > 0)) {
                 PartRows("Extra", &s.saveParts, extra, same, compare);
                 ApexUi::EndAdvanced();
             }
@@ -5326,28 +5331,33 @@ void OpenSection(const Section& s) {
 int PageMatches() {
     int n = 0;
     const auto row = [&](const Section& s, const char* name, IconId icon, const std::string& where, int part) {
-        if (!ApexUi::MatchesQuery(g_search, I18n::Tr(name))) return;
+        if (!ApexUi::MatchesQuery(g_search, I18n::Tr(name)) && !ApexUi::MatchesQuery(g_search, name)) return; // (as the rows: in the menu's language or in English)
         ImGui::PushID(n++);
         if (ApexUi::NavRow("##Page", icon, name, where.c_str(), "", true)) {
             OpenSection(s);
-            if (part >= 0) *s.partTab = part;
+            if (part >= 0 && s.page == PageSkyLight && part == SkyAt(SkyPage::Hours)) SkyLight::OpenStudio(SkyLight::Page::Hub, 7); // (as the places column)
+            else if (part >= 0) *s.partTab = part;
         }
         ImGui::PopID();
     };
     for (const Workspace& w : Workspaces())
         for (const Section& s : w.sections) {
             row(s, s.label, s.icon, w.sections.size() > 1 ? I18n::Tr(w.label) : "", -1);
-            for (const SectionPart& part : s.parts)
-                row(s, part.label, part.icon == IconId::None ? s.icon : part.icon, std::string(I18n::Tr(w.label)) + " \xE2\x80\xBA " + I18n::Tr(s.label), part.value);
+            for (const SectionPart& part : s.parts) {
+                const bool sky = s.page == PageSkyLight, seasons = SkyLight::SeasonsInstalled();
+                if (sky && part.value == SkyAt(SkyPage::Weather) && !seasons) continue;
+                row(s, sky && part.value == SkyAt(SkyPage::Hours) && !seasons ? "Hour studio" : part.label, part.icon == IconId::None ? s.icon : part.icon, std::string(I18n::Tr(w.label)) + " \xE2\x80\xBA " + I18n::Tr(s.label), part.value);
+            }
         }
     return n;
 }
 
 // ---- the window: rail | top bar, section bar, page. Sizes in units (ApexUi::Unit()) ----
 constexpr float kRailW = 74.0f;       // the rail with its names
-constexpr float kRailMostW = 96.0f;   // with a longer language's names
+constexpr float kRailMostW = 118.0f;  // with a longer language's names
 constexpr float kRailNarrowW = 52.0f; // icons only ([ui] sidebar_collapsed)
 constexpr float kPlacesW = 186.0f;    // the places column (the open workspace's sections and their parts)
+constexpr float kPlacesMostW = 232.0f; // ... at most, where a language needs longer names
 constexpr float kPlacesFrom = 760.0f; // from this window width on; a narrower one has the section bar and the pages' tabs
 constexpr float kTopBarH = 54.0f;     // search, status, close
 constexpr float kSectionsGap = 10.0f; // under the section bar
@@ -6279,7 +6289,18 @@ void MainWindow() {
 
         const bool several = Workspaces()[g_place[0]].sections.size() > 1 && !g_search[0] && !WelcomeActive();
         g_placesShown = several && ws.x >= kPlacesFrom * u;
-        const float placesW = g_placesShown ? std::floor(kPlacesW * u) : 0.0f;
+        float placesW = g_placesShown ? std::floor(kPlacesW * u) : 0.0f;
+        if (g_placesShown) { // wide enough for the longest section in this language, the same in every workspace, while the page keeps its room
+            float longest = 0.0f;
+            for (const Workspace& w : Workspaces())
+                if (w.sections.size() > 1)
+                    for (const Section& s : w.sections) {
+                        longest = std::fmax(longest, ImGui::CalcTextSize(I18n::Tr(s.label)).x);
+                        for (const SectionPart& part : s.parts) longest = std::fmax(longest, ImGui::CalcTextSize(I18n::Tr(part.label)).x * 0.93f);
+                    }
+            const float most = std::fmin(kPlacesMostW * u, ws.x - railW - (kPlacesFrom - kRailW - kPlacesW) * u);
+            placesW = std::fmax(placesW, std::floor(std::fmin(longest + 68.0f * u, most))); // (68: the row's padding, icon and gaps)
+        }
         if (g_placesShown) {
             const float x = wp.x + railW + 1.0f;
             dl->AddRectFilled(ImVec2(x, wp.y + 1.0f), ImVec2(x + placesW, wp.y + ws.y - 1.0f), ImGui::GetColorU32(Col(VioletTheme::kSidebarBg, 0.45f)));

@@ -12,7 +12,7 @@ Color's *Emphasize* and Water Reflections read.
 |---|---|
 | Availability | Released in 2.1.0 or earlier (present in the first version in this repository). Loaded-world and loading-window guard: Released in 2.6.0. The shared world gate (the world drawn) and the frozen-screen pause: Released in 2.7.0. The full-resolution colour copy shared with the other screen passes: Released in 2.15.3 |
 | Default | On for new configurations; Auto focus |
-| Menu | Image > Depth Blur; Overview > Image > Depth Blur |
+| Menu | Image > Depth Blur; Home > Image > Depth Blur |
 | Configuration | `[patches.DepthBlur]` in `ApexRadiance.toml` |
 | Source | [`patches/depth_blur_patch.cpp`](../../patches/depth_blur_patch.cpp), [`features/post_scene.cpp`](../../features/post_scene.cpp), [`features/world_session.h`](../../features/world_session.h), [`features/map_view.cpp`](../../features/map_view.cpp), [`framework/d3d9_extra_hooks.cpp`](../../framework/d3d9_extra_hooks.cpp) |
 
@@ -69,7 +69,7 @@ keys with their defaults.
 ## Compatibility and interactions
 
 - **The game's Edge Smoothing (MSAA)** must be off: a multisampled depth buffer cannot be sampled in Direct3D 9. The
-  status reads "Edge Smoothing is on: turn it off in the game's Options > Graphics", the Overview row shows *Waiting for
+  status reads "Edge Smoothing is on: turn it off in the game's Options > Graphics", the Home tile shows *Waiting for
   game settings*, and the shared amber compatibility card appears (see
   [edge-smoothing.md](edge-smoothing.md#compatibility-and-interactions)).
 - **Post-scene order:** Ambient Occlusion (10), Edge Smoothing (20), then Depth Blur (30), so the blur works on the

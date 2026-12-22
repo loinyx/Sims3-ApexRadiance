@@ -10,7 +10,7 @@ work on top; the work runs in the next frames.
 |---|---|
 | Availability | Released in 4.0.7 |
 | Default | On |
-| Menu | System > Performance > Camera and lighting > *Frame deadline while moving* |
+| Menu | Game > Performance > Camera and lighting > *Frame deadline while moving* |
 | Configuration | `[patches.DeadlineSlicing]` in `ApexRadiance.toml` |
 | Needs | *Spread lot lighting while moving* (its camera motion detector) |
 | Source | [`features/deadline_slicing.{h,cpp}`](../../../features/deadline_slicing.cpp), [`features/scene_budget.cpp`](../../../features/scene_budget.cpp), [`features/lot_build_share.cpp`](../../../features/lot_build_share.cpp), [`features/lot_build_share_policy.h`](../../../features/lot_build_share_policy.h) |

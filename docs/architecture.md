@@ -606,7 +606,7 @@ Every feature ("patch") derives from `ApexPatch` ([framework/patch_base.h](../fr
 | `ApplyTableLive(table)` | Applies a table while the game runs (profiles, looks, Undo; render thread): settings that differ, then `enabled` (Install / Uninstall when it differs); missing keys stay as they are |
 | `DefaultsToToml` | Every setting at its default |
 | `GpuCostMs()` | GPU time per frame from timestamp queries (< 0 = not measured) |
-| `OverviewSummary()` | Cheap read-only summary for the Overview page |
+| `OverviewSummary()` | Cheap read-only summary for the Home page |
 | `NotifySettingChanged()` | Schedules the debounced reinstall and marks the config dirty |
 
 - **Registration:** `APEX_REGISTER_FEATURE(Class, {.displayName, .description, .category, .experimental,
@@ -682,9 +682,9 @@ When the folder of Windows' language is in use by another edition (it has an `Op
 
 ### 5.4 Menu
 
-The menu is one window titled "Apex Radiance" (`APEX_PRODUCT_NAME`) in the Violet layout: a sidebar of pages, feature
-cards, Advanced areas for tuning, a Developer page in developer mode. Pages, widgets, banners, profiles and shortcuts
-are documented in [ui.md](ui.md). Menu changes follow the [apex-menu](../.agents/skills/apex-menu/SKILL.md) skill.
+The menu is one window titled "Apex Radiance" (`APEX_PRODUCT_NAME`) in the Violet layout: a rail of workspaces, the open
+one's sections beside it, feature cards, Advanced areas for tuning, a Developer page in developer mode. Pages, widgets,
+banners, presets and shortcuts are documented in [ui.md](ui.md). Menu changes follow the [apex-menu](../.agents/skills/apex-menu/SKILL.md) skill.
 
 ---
 
@@ -946,7 +946,7 @@ one line for the log and the compatibility page.
   on its prologue (section 2.1). Apex never detaches at process exit.
 - S3SS's registry registers nothing; Apex's `CallOriginal*` paths may pass through S3SS's empty dispatch when S3SS is
   inner. This is harmless.
-- Apex changes present parameters only while System > Display sets a window mode or resolution
+- Apex changes present parameters only while Game > Display sets a window mode or resolution
   ([Display](features/display.md)). Its CreateDevice / Reset hook is normally inner (Apex loads first), so its request
   replaces S3SS's borderless one; with *Game setting* the parameters pass through unchanged.
 - The Picture pass runs at Apex's EndScene. For SDR either order is correct: with Apex outer, S3SS's menu draws after
@@ -1101,8 +1101,12 @@ ASI. It never hooks the game; it meets Apex Radiance only through files:
   `Game\Bin\Apex Radiance backup\setup.json` ([components](features/installer.md)).
 - It reads `ApexRadiance.toml` in the Documents folder the installed ASI uses (section 5.3) for the capture folders
   ([Gallery](features/launcher/gallery.md)) and writes only `[ui] restart_host` and `[screen] fps_limit`, each in a
-  restore point, and the launcher's colour theme for the menu (`[ui] theme` and `theme_accent`, `theme_accent_dark`,
-  `theme_accent_light`, `theme_segment_on`, `theme_gradient_from`, `theme_gradient_to`, `theme_ink`), at its start, when the theme changes and before Play.
+  restore point, and the menu's colours (`[ui] theme`, `theme_ui_mode` = `dark` or `light`, and one `theme_ui_*` key per
+  design token of the menu, in [ui.md](ui.md#design-tokens)), at its start, when the theme or the mode changes and before
+  Play. The menu reads them at the game's start and again while the game runs, within a second or two of a change. The
+  former accent keys (`theme_accent`, `theme_accent_dark`, `theme_accent_light`, `theme_segment_on`,
+  `theme_gradient_from`, `theme_gradient_to`, `theme_ink`) are still written for Apex Radiance before 5.0.0. The colours
+  need no restore point, and go only into an `ApexRadiance.toml` that exists.
 - It reads Apex Radiance's log and crash report for Health's stability timeline ([Health](features/launcher/health.md)).
 - It starts the game's exe itself, optionally with `-worldFile`; the ASI's [Save name fix](features/save-name-fix.md)
   keeps such a save's name.
