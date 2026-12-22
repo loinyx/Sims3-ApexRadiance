@@ -971,7 +971,7 @@ void SetApexOff(bool off) {
         for (const std::string& n : wasOn) // (also what LoadFeatures held while Apex was off)
             if (ApexPatch* p = n[0] == '#' ? nullptr : Find(n.c_str()); p && Switchable(p) && !p->IsEnabled()) SetPatch(p, true);
         if (had("#picture")) ColorSet(true);
-        if (had("#shore")) SetShore(true);
+        if (had("#shore") && !ShoreOn()) SetShore(true); // (on by hand meanwhile: its strength stays)
         int screen[6] = {};
         if (OverviewRestore::Screen(screen)) {
             Screen::Settings s;
@@ -5458,7 +5458,7 @@ void AboutHero() {
     ImGui::TextWrapped("%s", APEX_PRODUCT_NAME);
     ImGui::PopFont();
     ImGui::PushStyleColor(ImGuiCol_Text, Col(VioletTheme::kTextMuted));
-    ImGui::TextWrapped("%s", APEX_PRODUCT_TAGLINE);
+    ImGui::TextWrapped("%s", I18n::Tr(APEX_PRODUCT_TAGLINE));
     ImGui::TextWrapped("%s", I18n::Trf(kPublicBuild ? "Version {}" : "Version {} · Developer mode", APEX_VERSION_STRING).c_str());
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
