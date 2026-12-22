@@ -7,14 +7,14 @@
 | Harness | Covers | Run | Needs |
 |---|---|---|---|
 | `tools/profile_package_test/` | Package parsing, CRC, paths, collisions, rollback and production import/export backend | See harness sources | Windows, TOML headers |
-| `tools/developer_mode_check/` | Public build ignores Development and remains in normal mode | See harness sources | Windows, C++20 |
+| `tools/developer_mode_check/` | Public build ignores Development and remains in normal mode; the part bits, Shadows included | See harness sources | Windows, C++20 |
 | `tools/settings_migration_test/` | The one-time move to the new lighting defaults | `run.ps1` | MSVC x86 |
 
 ## Latest results
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
-| 2026-12-22 | Menu refinement (branch, before release) | `profile_package_test` | 4,049 checks passed | clang x86 under Wine |
+| 2026-12-22 | Menu refinement (branch, before release) | `profile_package_test` | 4,055 checks passed | clang x86 under Wine |
 | 2026-11-05 | `1f76e83` with the 3.0.0 working tree | `settings_migration_test` | 30 passed; `ApexLightingDefaults::Apply` on 75 real tomls of older versions | MSVC x86 |
 | 2026-10-09 | 7ddaa214 (release source) | Production package/backend fixture | 3,869 checks passed | Windows files |
 | 2026-10-09 | 7ddaa214 | Public developer-mode fixture | Passed | Win32 public |
@@ -29,6 +29,7 @@
 6. Type the combination in an Apex text field and in the cheat console. Expected: no preset is applied.
 7. Import a ReShade `.ini`, a lighting mod `.package` and a ZIP with both. Expected: the page says what each changes before anything is saved; *Add and apply* shows it in the game and Undo restores the setup.
 8. Apply a preset, change one of its settings and choose *Undo*, then *Save changes*. Expected: the first restores the preset's values, the second keeps the new one in the preset.
+9. Save a preset, change *Reach* and *Detail* on World > Shadows, then open Presets. Expected: *What you changed* names both rows. Choose *Apply* on the preset's row: the shadows return to the saved ones at once, and *Undo* in the notice brings the new ones back. A preset saved before Shadows were a part leaves them alone.
 
 ## Confirmed in game
 

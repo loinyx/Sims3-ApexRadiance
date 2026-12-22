@@ -4172,6 +4172,7 @@ const I18n::Pair kPairs[] = {
     {"What you changed", "自分で変更した内容"},
     {"Compared with this preset", "このプリセットとの比較"},
     {"All parts", "すべての項目"},
+    {"All but {}", "すべて（{}以外）"},
     {"Already on your PC", "PC にあるファイル"},
     {"Found in the Mods folder and the game's folder", "Mods フォルダーとゲームのフォルダーで見つかったもの"},
     {"Also in the file", "ファイルに入るその他のもの"},
@@ -4226,6 +4227,7 @@ const I18n::Pair kPairs[] = {
     {"This ZIP has no preset, ReShade preset or lighting mod", "この ZIP にはプリセット、ReShade プリセット、ライティングMODがありません"},
     {"This file could not be opened. Choose a preset, a ReShade preset or a lighting mod", "このファイルを開けませんでした。プリセット、ReShade プリセット、ライティングMODのいずれかを選んでください"},
     {"This preset then holds the game as you see it", "今見えているゲームの状態がこのプリセットに入ります"},
+    {"Only the parts it already has", "すでに入っている項目だけを更新します"},
     {"Turns on 1 effect", "1 個の効果をオンにします"},
     {"Turns on {} effects", "{} 個の効果をオンにします"},
     {"Update \"{}\"?", "「{}」を更新しますか？"},
@@ -4283,7 +4285,7 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex; if the problem goes away, it comes from the mod", "Apex なしのゲームを表示します。問題が消えるなら、原因は Mod です"},
     {"Resets features, colors, menu preferences and shortcuts; saved files stay", "機能、カラー、メニューの設定、ショートカットを元に戻します。保存ファイルはそのままです"},
     {"Tools for testing and diagnostics; needs a game restart", "テストと診断のためのツール。ゲームの再起動が必要です"},
-    {"Applying it changes only these parts; Shadows are not saved in presets", "適用すると、これらの項目だけが変わります。シャドウはプリセットに保存されません"},
+    {"Applying it changes only these parts", "適用すると、これらの項目だけが変わります"},
 };
 const I18n::LangTable kTable(I18n::Lang::Japanese, kPairs, std::size(kPairs));
 

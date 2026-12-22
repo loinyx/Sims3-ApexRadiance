@@ -4173,6 +4173,7 @@ const I18n::Pair kPairs[] = {
     {"What you changed", "Mitä muutit"},
     {"Compared with this preset", "Verrattuna tähän esiasetukseen"},
     {"All parts", "Kaikki osat"},
+    {"All but {}", "Kaikki paitsi {}"},
     {"Already on your PC", "Jo tietokoneellasi"},
     {"Found in the Mods folder and the game's folder", "Löytyi Mods-kansiosta ja pelin kansiosta"},
     {"Also in the file", "Myös tiedostossa"},
@@ -4227,6 +4228,7 @@ const I18n::Pair kPairs[] = {
     {"This ZIP has no preset, ReShade preset or lighting mod", "Tässä ZIPissä ei ole esiasetusta, ReShade-esiasetusta eikä valaistusmodia"},
     {"This file could not be opened. Choose a preset, a ReShade preset or a lighting mod", "Tätä tiedostoa ei voitu avata. Valitse esiasetus, ReShade-esiasetus tai valaistusmodi"},
     {"This preset then holds the game as you see it", "Sen jälkeen esiasetus sisältää pelin sellaisena kuin sen näet"},
+    {"Only the parts it already has", "Vain osat, jotka siinä jo ovat"},
     {"Turns on 1 effect", "Ottaa käyttöön 1 tehosteen"},
     {"Turns on {} effects", "Ottaa käyttöön {} tehostetta"},
     {"Update \"{}\"?", "Päivitetäänkö \"{}\"?"},
@@ -4284,7 +4286,7 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex; if the problem goes away, it comes from the mod", "Näyttää pelin ilman Apexia; jos ongelma katoaa, se johtuu modista"},
     {"Resets features, colors, menu preferences and shortcuts; saved files stay", "Palauttaa ominaisuudet, värit, valikon asetukset ja pikanäppäimet; tallennetut tiedostot säilyvät"},
     {"Tools for testing and diagnostics; needs a game restart", "Työkaluja testaukseen ja diagnostiikkaan; vaatii pelin uudelleenkäynnistyksen"},
-    {"Applying it changes only these parts; Shadows are not saved in presets", "Käyttöönotto muuttaa vain näitä osia; varjoja ei tallenneta esiasetuksiin"},
+    {"Applying it changes only these parts", "Käyttöönotto muuttaa vain näitä osia"},
 };
 const I18n::LangTable kTable(I18n::Lang::Finnish, kPairs, std::size(kPairs));
 

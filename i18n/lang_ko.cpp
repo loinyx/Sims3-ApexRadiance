@@ -4173,6 +4173,7 @@ const I18n::Pair kPairs[] = {
     {"What you changed", "직접 변경한 내용"},
     {"Compared with this preset", "이 프리셋과 비교"},
     {"All parts", "모든 항목"},
+    {"All but {}", "{} 외 모두"},
     {"Already on your PC", "이미 PC에 있는 파일"},
     {"Found in the Mods folder and the game's folder", "Mods 폴더와 게임 폴더에서 찾음"},
     {"Also in the file", "파일에 함께 담기는 것"},
@@ -4227,6 +4228,7 @@ const I18n::Pair kPairs[] = {
     {"This ZIP has no preset, ReShade preset or lighting mod", "이 ZIP에는 프리셋, ReShade 프리셋, 조명 모드가 없어요"},
     {"This file could not be opened. Choose a preset, a ReShade preset or a lighting mod", "이 파일을 열 수 없어요. 프리셋, ReShade 프리셋 또는 조명 모드를 선택하세요"},
     {"This preset then holds the game as you see it", "지금 보이는 게임 모습이 이 프리셋에 담겨요"},
+    {"Only the parts it already has", "이미 담긴 항목만 바뀌어요"},
     {"Turns on 1 effect", "효과 1개를 켜요"},
     {"Turns on {} effects", "효과 {}개를 켜요"},
     {"Update \"{}\"?", "\"{}\"을(를) 업데이트할까요?"},
@@ -4284,7 +4286,7 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex; if the problem goes away, it comes from the mod", "Apex 없이 게임을 보여 줘요. 문제가 사라지면 원인은 모드예요"},
     {"Resets features, colors, menu preferences and shortcuts; saved files stay", "기능, 색상, 메뉴 환경 설정, 단축키를 복원해요. 저장된 파일은 유지돼요"},
     {"Tools for testing and diagnostics; needs a game restart", "테스트와 진단을 위한 도구. 게임을 다시 시작해야 해요"},
-    {"Applying it changes only these parts; Shadows are not saved in presets", "적용하면 이 항목만 바뀌어요. 그림자는 프리셋에 저장되지 않아요"},
+    {"Applying it changes only these parts", "적용하면 이 항목만 바뀌어요"},
 };
 const I18n::LangTable kTable(I18n::Lang::Korean, kPairs, std::size(kPairs));
 

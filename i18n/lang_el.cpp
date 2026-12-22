@@ -4173,6 +4173,7 @@ const I18n::Pair kPairs[] = {
     {"What you changed", "Τι άλλαξες"},
     {"Compared with this preset", "Σε σύγκριση με αυτή την προρύθμιση"},
     {"All parts", "Όλα τα μέρη"},
+    {"All but {}", "Όλα εκτός από: {}"},
     {"Already on your PC", "Ήδη στον υπολογιστή σου"},
     {"Found in the Mods folder and the game's folder", "Βρέθηκαν στον φάκελο Mods και στον φάκελο του παιχνιδιού"},
     {"Also in the file", "Επίσης στο αρχείο"},
@@ -4227,6 +4228,7 @@ const I18n::Pair kPairs[] = {
     {"This ZIP has no preset, ReShade preset or lighting mod", "Αυτό το ZIP δεν έχει προρύθμιση, προρύθμιση ReShade ή mod φωτισμού"},
     {"This file could not be opened. Choose a preset, a ReShade preset or a lighting mod", "Δεν ήταν δυνατό το άνοιγμα αυτού του αρχείου. Διάλεξε μια προρύθμιση, μια προρύθμιση ReShade ή ένα mod φωτισμού"},
     {"This preset then holds the game as you see it", "Η προρύθμιση θα κρατά το παιχνίδι όπως το βλέπεις"},
+    {"Only the parts it already has", "Μόνο τα μέρη που περιέχει ήδη"},
     {"Turns on 1 effect", "Ενεργοποιεί 1 εφέ"},
     {"Turns on {} effects", "Ενεργοποιεί {} εφέ"},
     {"Update \"{}\"?", "Ενημέρωση «{}»;"},
@@ -4284,7 +4286,7 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex; if the problem goes away, it comes from the mod", "Δείχνει το παιχνίδι χωρίς το Apex· αν το πρόβλημα φύγει, προέρχεται από το mod"},
     {"Resets features, colors, menu preferences and shortcuts; saved files stay", "Επαναφορά λειτουργιών, χρωμάτων, προτιμήσεων μενού και συντομεύσεων· τα αποθηκευμένα αρχεία μένουν"},
     {"Tools for testing and diagnostics; needs a game restart", "Εργαλεία για δοκιμές και διαγνωστικά· απαιτεί επανεκκίνηση του παιχνιδιού"},
-    {"Applying it changes only these parts; Shadows are not saved in presets", "Η εφαρμογή της αλλάζει μόνο αυτά τα μέρη· οι σκιές δεν αποθηκεύονται στις προρυθμίσεις"},
+    {"Applying it changes only these parts", "Η εφαρμογή της αλλάζει μόνο αυτά τα μέρη"},
 };
 const I18n::LangTable kTable(I18n::Lang::Greek, kPairs, std::size(kPairs));
 

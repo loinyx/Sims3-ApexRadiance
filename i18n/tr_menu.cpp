@@ -2677,6 +2677,8 @@ const I18n::Entry kPlacesEntries[] = {
      "Par rapport à ce préréglage"},
     {"All parts", "Todas as partes", "Todas las partes",
      "Toutes les parties"},
+    {"All but {}", "Tudo menos {}", "Todo menos {}",
+     "Tout sauf {}"},
     {"Already on your PC", "Já no seu PC", "Ya en tu PC",
      "Déjà sur votre PC"},
     {"Found in the Mods folder and the game's folder", "Encontrados na pasta Mods e na pasta do jogo", "Encontrados en la carpeta Mods y en la del juego",
@@ -2785,6 +2787,8 @@ const I18n::Entry kPlacesEntries[] = {
      "Impossible d'ouvrir ce fichier. Choisissez un préréglage, un préréglage ReShade ou un mod d'éclairage"},
     {"This preset then holds the game as you see it", "O preset passa a guardar o jogo como você o vê", "El preajuste guardará el juego tal como lo ves",
      "Ce préréglage contiendra le jeu tel que vous le voyez"},
+    {"Only the parts it already has", "Só as partes que ele já tem", "Solo las partes que ya tiene",
+     "Seulement les parties qu'il contient déjà"},
     {"Turns on 1 effect", "Liga 1 efeito", "Activa 1 efecto",
      "Active 1 effet"},
     {"Turns on {} effects", "Liga {} efeitos", "Activa {} efectos",
@@ -2899,8 +2903,8 @@ const I18n::Entry kPlacesEntries[] = {
      "Restaure les fonctions, couleurs, menu et raccourcis ; conserve les fichiers enregistrés"},
     {"Tools for testing and diagnostics; needs a game restart", "Ferramentas para testes e diagnóstico; é preciso reiniciar o jogo", "Herramientas para pruebas y diagnóstico; hay que reiniciar el juego",
      "Outils de test et de diagnostic ; nécessite de relancer le jeu"},
-    {"Applying it changes only these parts; Shadows are not saved in presets", "Ao aplicar, só estas partes mudam; as sombras não são salvas em presets", "Al aplicarlo solo cambian estas partes; las sombras no se guardan en los preajustes",
-     "L'appliquer ne change que ces parties ; les ombres ne sont pas enregistrées dans les préréglages"},
+    {"Applying it changes only these parts", "Ao aplicar, só estas partes mudam", "Al aplicarlo solo cambian estas partes",
+     "L'appliquer ne change que ces parties"},
 };
 const I18n::Table kPlacesTable(kPlacesEntries, std::size(kPlacesEntries));
 }

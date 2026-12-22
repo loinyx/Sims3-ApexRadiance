@@ -4173,6 +4173,7 @@ const I18n::Pair kPairs[] = {
     {"What you changed", "Twoje zmiany"},
     {"Compared with this preset", "W porównaniu z tym presetem"},
     {"All parts", "Wszystkie części"},
+    {"All but {}", "Wszystko oprócz: {}"},
     {"Already on your PC", "Już na Twoim komputerze"},
     {"Found in the Mods folder and the game's folder", "Znalezione w folderze Mods i folderze gry"},
     {"Also in the file", "Także w pliku"},
@@ -4227,6 +4228,7 @@ const I18n::Pair kPairs[] = {
     {"This ZIP has no preset, ReShade preset or lighting mod", "W tym pliku ZIP nie ma presetu, presetu ReShade ani moda oświetlenia"},
     {"This file could not be opened. Choose a preset, a ReShade preset or a lighting mod", "Nie udało się otworzyć tego pliku. Wybierz preset, preset ReShade lub mod oświetlenia"},
     {"This preset then holds the game as you see it", "Ten preset zachowa wtedy grę taką, jaką widzisz"},
+    {"Only the parts it already has", "Tylko części, które już zawiera"},
     {"Turns on 1 effect", "Włącza 1 efekt"},
     {"Turns on {} effects", "Włączane efekty: {}"},
     {"Update \"{}\"?", "Zaktualizować „{}”?"},
@@ -4284,7 +4286,7 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex; if the problem goes away, it comes from the mod", "Pokazuje grę bez Apex; jeśli problem zniknie, pochodzi od moda"},
     {"Resets features, colors, menu preferences and shortcuts; saved files stay", "Przywraca funkcje, kolory, preferencje menu i skróty; zapisane pliki zostają"},
     {"Tools for testing and diagnostics; needs a game restart", "Narzędzia do testów i diagnostyki; wymaga ponownego uruchomienia gry"},
-    {"Applying it changes only these parts; Shadows are not saved in presets", "Zastosowanie zmienia tylko te części; cienie nie są zapisywane w presetach"},
+    {"Applying it changes only these parts", "Zastosowanie zmienia tylko te części"},
 };
 const I18n::LangTable kTable(I18n::Lang::Polish, kPairs, std::size(kPairs));
 

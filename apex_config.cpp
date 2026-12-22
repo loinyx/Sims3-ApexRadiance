@@ -690,6 +690,7 @@ constexpr const char* kLampModeKey = "lampLightingMode";
 unsigned FeaturePart(const std::string& name) {
     if (name == "NightTerrainRelight" || name == "SplitLevelGroundLight") return kPartNightLights;
     if (name == "SkyLight") return kPartSkyLight; // Sky & Light's switch, style and edits (its table: older presets need no migration)
+    if (name == "SunShadows") return kPartShadows; // World > Shadows (its table: older presets leave Shadows as they are)
     if (name == "AmbientOcclusion") return kPartAmbientOcclusion;
     if (name == "SceneDither") return kPartColor; // the Color page's Banding Fix
     if (name == "Looks") return kPartShaders; // Image > Shaders (KeepProfileParts: older presets' Color part too)
@@ -880,7 +881,7 @@ void ApplyFeatureState(const toml::table& state) {
 // ---- profiles ----
 
 const char* ProfilePartName(int index) {
-    static const char* const kNames[kProfilePartCount] = {"Lighting", "Color", "Depth Blur", "Edge Smoothing", "", "Performance", "Shortcuts", "Ambient Occlusion", "Developer", "Capture", "Shaders", "Atmosphere"};
+    static const char* const kNames[kProfilePartCount] = {"Lighting", "Color", "Depth Blur", "Edge Smoothing", "", "Performance", "Shortcuts", "Ambient Occlusion", "Developer", "Capture", "Shaders", "Atmosphere", "Shadows"};
     return index >= 0 && index < kProfilePartCount ? kNames[index] : "";
 }
 

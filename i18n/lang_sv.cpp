@@ -4173,6 +4173,7 @@ const I18n::Pair kPairs[] = {
     {"What you changed", "Vad du har ändrat"},
     {"Compared with this preset", "Jämfört med den här förinställningen"},
     {"All parts", "Alla delar"},
+    {"All but {}", "Allt utom {}"},
     {"Already on your PC", "Finns redan på din dator"},
     {"Found in the Mods folder and the game's folder", "Hittades i mappen Mods och spelets mapp"},
     {"Also in the file", "Också i filen"},
@@ -4227,6 +4228,7 @@ const I18n::Pair kPairs[] = {
     {"This ZIP has no preset, ReShade preset or lighting mod", "Den här ZIP-filen har ingen förinställning, ReShade-förinställning eller ljusmod"},
     {"This file could not be opened. Choose a preset, a ReShade preset or a lighting mod", "Filen kunde inte öppnas. Välj en förinställning, en ReShade-förinställning eller en ljusmod"},
     {"This preset then holds the game as you see it", "Förinställningen innehåller sedan spelet som du ser det"},
+    {"Only the parts it already has", "Bara de delar som den redan har"},
     {"Turns on 1 effect", "Slår på 1 effekt"},
     {"Turns on {} effects", "Slår på {} effekter"},
     {"Update \"{}\"?", "Uppdatera \"{}\"?"},
@@ -4284,7 +4286,7 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex; if the problem goes away, it comes from the mod", "Visar spelet utan Apex; om problemet försvinner kommer det från modden"},
     {"Resets features, colors, menu preferences and shortcuts; saved files stay", "Återställer funktioner, färger, menyinställningar och kortkommandon; sparade filer finns kvar"},
     {"Tools for testing and diagnostics; needs a game restart", "Verktyg för testning och diagnostik; kräver omstart av spelet"},
-    {"Applying it changes only these parts; Shadows are not saved in presets", "När den används ändras bara de här delarna; skuggor sparas inte i förinställningar"},
+    {"Applying it changes only these parts", "När den används ändras bara de här delarna"},
 };
 const I18n::LangTable kTable(I18n::Lang::Swedish, kPairs, std::size(kPairs));
 

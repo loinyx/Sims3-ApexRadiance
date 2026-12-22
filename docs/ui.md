@@ -531,15 +531,18 @@ in `apex_presets.cpp` (no file; not renamed, updated or deleted).
 | 9 | Capture | `[capture]` (Capture: screenshot and video options), without the custom video folder and the file counter, which keep their current values when applied | Unchecked |
 | 10 | Shaders | `Looks` (Image > Shaders: the look, its strength and your changes) plus `packs`, the names of the packs the look needs (written by `CaptureProfileState` from `Looks::NeededPacks`). A `Looks` table without `packs` comes from a 3.3.0 development build, whose Color part carried it: it is kept when Color or Shaders is applied | Checked |
 | 11 | Atmosphere | `SkyLight` (World > Atmosphere: the page switch, the style id and its unsaved edits; icon `cloud-sun`; a style file goes in the preset ZIP as `Sky styles/<file>` and is stored on import, identical bytes reusing the file). A preset carries it when it has a `SkyLight` table, so older presets, whose Lighting part held that table, show it with no migration | Checked |
+| 12 | Shadows | `SunShadows` (World > Shadows: the page switch and its rows; icon `sun-dim`). A preset saved before it has no such table and leaves Shadows as they are | Checked |
 
-Parts are shown in the order Lighting, Atmosphere, Color, Shaders (icon `swatch-book`), Ambient Occlusion, Depth Blur,
+Parts are shown in the order Lighting, Atmosphere, Shadows, Color, Shaders (icon `swatch-book`), Ambient Occlusion, Depth Blur,
 Edge Smoothing, Performance, Shortcuts, Capture (icon `camera`), Developer, one row each (`PartRows`: icon, name, a line
-and a switch); Shortcuts, Capture and Developer are folded under *Extras* when saving. *What to save* says that Shadows
-are in no part.
+and a switch); Shortcuts, Capture and Developer are folded under *Extras* when saving. A preset with every other part is
+"All parts" in the list, one that lacks a single part "All but Shadows". A row that needs two lines breaks at its dot or
+comma ("In use," / "1 change by you"), inside a phrase
+only when the phrase is wider than the row.
 
 **What changes.** `NotePart` compares a part with the setup now and names the values that differ ("FXAA · Balanced →
 FXAA · High", "and 1 more setting"); the first new value always shows whole, the old one and then the name giving way
-(all of it in the tooltip). Atmosphere draws the day of both styles (`SkyLight::DrawDialOf`). Parts equal to the
+(all of it in the tooltip). Shadows names every row that differs, as its page writes it. Atmosphere draws the day of both styles (`SkyLight::DrawDialOf`). Parts equal to the
 setup are one line at the end ("No change: ..."). A part turned off "stays as it is now".
 
 **The bar at the window's bottom** (`PresetsFooter`) says what is about to happen in one line, what to know about it in a
@@ -547,8 +550,9 @@ second, and has the actions at the right. Every question (replace, update, delet
 closes an open question, then goes back.
 
 - **A preset's page:** *Share*, *Rename* and *Delete* on the title line; *What changes*, with a switch per part; its
-  shortcut; *Update with your setup now*. The bar has *Apply*, and *Save my setup first* while the setup is in no preset,
-  which comes back to the preset once saved. When the preset was applied and then adjusted, the card reads *What you
+  shortcut; *Update with your setup now*. The bar has *Apply*, and *Save my setup first* while the setup, or a part it
+  changes, is in no preset, which comes back to the preset once saved. *Update with your setup now* keeps the parts of the
+  preset and says so when it lacks one. When the preset was applied and then adjusted, the card reads *What you
   changed* and the bar offers *Undo* and *Save changes* (*Save as new* for a built-in one).
 - **Save your setup:** the icon (its button opens the 60 icons, in as many columns as the menu has room for) and the name, then *What to save*. A name already in use
   asks before it is replaced. *Share* there exports the setup without saving it.

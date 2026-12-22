@@ -4173,6 +4173,7 @@ const I18n::Pair kPairs[] = {
     {"What you changed", "Hva du har endret"},
     {"Compared with this preset", "Sammenlignet med denne forhåndsinnstillingen"},
     {"All parts", "Alle deler"},
+    {"All but {}", "Alt unntatt {}"},
     {"Already on your PC", "Allerede på PC-en din"},
     {"Found in the Mods folder and the game's folder", "Funnet i mappen Mods og spillets mappe"},
     {"Also in the file", "Også i filen"},
@@ -4227,6 +4228,7 @@ const I18n::Pair kPairs[] = {
     {"This ZIP has no preset, ReShade preset or lighting mod", "Denne ZIP-filen har ingen forhåndsinnstilling, ReShade-forhåndsinnstilling eller lysmod"},
     {"This file could not be opened. Choose a preset, a ReShade preset or a lighting mod", "Filen kunne ikke åpnes. Velg en forhåndsinnstilling, en ReShade-forhåndsinnstilling eller en lysmod"},
     {"This preset then holds the game as you see it", "Forhåndsinnstillingen inneholder da spillet slik du ser det"},
+    {"Only the parts it already has", "Bare delene den allerede har"},
     {"Turns on 1 effect", "Slår på 1 effekt"},
     {"Turns on {} effects", "Slår på {} effekter"},
     {"Update \"{}\"?", "Oppdatere \"{}\"?"},
@@ -4284,7 +4286,7 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex; if the problem goes away, it comes from the mod", "Viser spillet uten Apex; hvis problemet forsvinner, kommer det fra moden"},
     {"Resets features, colors, menu preferences and shortcuts; saved files stay", "Gjenoppretter funksjoner, farger, menyvalg og snarveier; lagrede filer beholdes"},
     {"Tools for testing and diagnostics; needs a game restart", "Verktøy for testing og diagnose; krever omstart av spillet"},
-    {"Applying it changes only these parts; Shadows are not saved in presets", "Når den brukes, endres bare disse delene; skygger lagres ikke i forhåndsinnstillinger"},
+    {"Applying it changes only these parts", "Når den brukes, endres bare disse delene"},
 };
 const I18n::LangTable kTable(I18n::Lang::Norwegian, kPairs, std::size(kPairs));
 

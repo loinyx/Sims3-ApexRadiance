@@ -2478,6 +2478,7 @@ What it holds	tr_menu.cpp:kPlacesEntries	O que ele contém	Qué contiene	Ce qu'i
 What you changed	tr_menu.cpp:kPlacesEntries	O que você mudou	Lo que cambiaste	Ce que vous avez modifié	
 Compared with this preset	tr_menu.cpp:kPlacesEntries	Em comparação com este preset	En comparación con este preajuste	Par rapport à ce préréglage	
 All parts	tr_menu.cpp:kPlacesEntries	Todas as partes	Todas las partes	Toutes les parties	
+All but {}	tr_menu.cpp:kPlacesEntries	Tudo menos {}	Todo menos {}	Tout sauf {}	{}
 Already on your PC	tr_menu.cpp:kPlacesEntries	Já no seu PC	Ya en tu PC	Déjà sur votre PC	
 Found in the Mods folder and the game's folder	tr_menu.cpp:kPlacesEntries	Encontrados na pasta Mods e na pasta do jogo	Encontrados en la carpeta Mods y en la del juego	Trouvés dans le dossier Mods et celui du jeu	
 Also in the file	tr_menu.cpp:kPlacesEntries	Também no arquivo	También en el archivo	Aussi dans le fichier	
@@ -2532,6 +2533,7 @@ This ZIP file is damaged	tr_menu.cpp:kPlacesEntries	Este arquivo ZIP está danif
 This ZIP has no preset, ReShade preset or lighting mod	tr_menu.cpp:kPlacesEntries	Este ZIP não tem preset, preset do ReShade nem mod de iluminação	Este ZIP no tiene preajustes, preajustes de ReShade ni mods de iluminación	Ce ZIP ne contient ni préréglage, ni préréglage ReShade, ni mod d'éclairage	
 This file could not be opened. Choose a preset, a ReShade preset or a lighting mod	tr_menu.cpp:kPlacesEntries	Não foi possível abrir este arquivo. Escolha um preset, um preset do ReShade ou um mod de iluminação	No se pudo abrir este archivo. Elige un preajuste, un preajuste de ReShade o un mod de iluminación	Impossible d'ouvrir ce fichier. Choisissez un préréglage, un préréglage ReShade ou un mod d'éclairage	
 This preset then holds the game as you see it	tr_menu.cpp:kPlacesEntries	O preset passa a guardar o jogo como você o vê	El preajuste guardará el juego tal como lo ves	Ce préréglage contiendra le jeu tel que vous le voyez	
+Only the parts it already has	tr_menu.cpp:kPlacesEntries	Só as partes que ele já tem	Solo las partes que ya tiene	Seulement les parties qu'il contient déjà	
 Turns on 1 effect	tr_menu.cpp:kPlacesEntries	Liga 1 efeito	Activa 1 efecto	Active 1 effet	
 Turns on {} effects	tr_menu.cpp:kPlacesEntries	Liga {} efeitos	Activa {} efectos	Active {} effets	{}
 Update "{}"?	tr_menu.cpp:kPlacesEntries	Atualizar "{}"?	¿Actualizar "{}"?	Mettre à jour « {} » ?	{}
@@ -2589,7 +2591,7 @@ Nothing captured yet; your log and settings always go with it	tr_menu.cpp:kPlace
 Shows the game without Apex; if the problem goes away, it comes from the mod	tr_menu.cpp:kPlacesEntries	Mostra o jogo sem o Apex; se o problema sumir, ele vem do mod	Muestra el juego sin Apex; si el problema desaparece, viene del mod	Affiche le jeu sans Apex ; si le problème disparaît, il vient du mod	
 Resets features, colors, menu preferences and shortcuts; saved files stay	tr_menu.cpp:kPlacesEntries	Restaura recursos, cores, menu e atalhos; mantém os arquivos salvos	Restaura funciones, colores, menú y atajos; conserva los archivos guardados	Restaure les fonctions, couleurs, menu et raccourcis ; conserve les fichiers enregistrés	
 Tools for testing and diagnostics; needs a game restart	tr_menu.cpp:kPlacesEntries	Ferramentas para testes e diagnóstico; é preciso reiniciar o jogo	Herramientas para pruebas y diagnóstico; hay que reiniciar el juego	Outils de test et de diagnostic ; nécessite de relancer le jeu	
-Applying it changes only these parts; Shadows are not saved in presets	tr_menu.cpp:kPlacesEntries	Ao aplicar, só estas partes mudam; as sombras não são salvas em presets	Al aplicarlo solo cambian estas partes; las sombras no se guardan en los preajustes	L'appliquer ne change que ces parties ; les ombres ne sont pas enregistrées dans les préréglages	
+Applying it changes only these parts	tr_menu.cpp:kPlacesEntries	Ao aplicar, só estas partes mudam	Al aplicarlo solo cambian estas partes	L'appliquer ne change que ces parties	
 Brightness, contrast, saturation, temperature and sharpness	tr_image.cpp:kEntries	Brilho, contraste, saturação, temperatura e nitidez	Brillo, contraste, saturación, temperatura y nitidez	Luminosité, contraste, saturation, température et netteté	
 Midtones, shadows, highlights and blacks	tr_image.cpp:kEntries	Meios-tons, sombras, altas luzes e pretos	Medios tonos, sombras, luces y negros	Tons moyens, ombres, hautes lumières et noirs	
 Tint, vibrance, film tones and color mixer	tr_image.cpp:kEntries	Matiz, vivacidade, tons de filme e mistura de cores	Matiz, intensidad, tonos de película y mezcla de colores	Teinte, vibrance, tons de film et mélangeur de couleurs	

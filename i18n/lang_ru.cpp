@@ -4173,6 +4173,7 @@ const I18n::Pair kPairs[] = {
     {"What you changed", "Что вы изменили"},
     {"Compared with this preset", "По сравнению с этим пресетом"},
     {"All parts", "Все части"},
+    {"All but {}", "Всё, кроме: {}"},
     {"Already on your PC", "Уже на вашем ПК"},
     {"Found in the Mods folder and the game's folder", "Найдено в папке Mods и папке игры"},
     {"Also in the file", "Также в файле"},
@@ -4227,6 +4228,7 @@ const I18n::Pair kPairs[] = {
     {"This ZIP has no preset, ReShade preset or lighting mod", "В этом ZIP нет пресета, пресета ReShade или мода освещения"},
     {"This file could not be opened. Choose a preset, a ReShade preset or a lighting mod", "Не удалось открыть этот файл. Выберите пресет, пресет ReShade или мод освещения"},
     {"This preset then holds the game as you see it", "Этот пресет сохранит игру такой, какой вы её видите"},
+    {"Only the parts it already has", "Только те части, что в нём уже есть"},
     {"Turns on 1 effect", "Включает 1 эффект"},
     {"Turns on {} effects", "Включает эффектов: {}"},
     {"Update \"{}\"?", "Обновить «{}»?"},
@@ -4284,7 +4286,7 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex; if the problem goes away, it comes from the mod", "Показывает игру без Apex; если проблема исчезнет, её причина в моде"},
     {"Resets features, colors, menu preferences and shortcuts; saved files stay", "Сбрасывает функции, цвета, настройки меню и сочетания клавиш; сохранённые файлы останутся"},
     {"Tools for testing and diagnostics; needs a game restart", "Инструменты для тестов и диагностики; нужен перезапуск игры"},
-    {"Applying it changes only these parts; Shadows are not saved in presets", "Применение изменит только эти части; тени в пресетах не сохраняются"},
+    {"Applying it changes only these parts", "Применение изменит только эти части"},
 };
 const I18n::LangTable kTable(I18n::Lang::Russian, kPairs, std::size(kPairs));
 

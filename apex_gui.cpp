@@ -201,7 +201,7 @@ struct Toast {
     unsigned undoPresetParts = 0;
 };
 Toast g_toast, g_notice; // the last change with its Undo; what was done that has none (it never takes the other's place)
-bool g_presetForget = false; // Reset all: read by the presets, declared below
+void ForgetAppliedPreset(); // below, with the presets
 constexpr double kToastSeconds = 10.0, kNoticeSeconds = 4.0;
 constexpr double kGroupToastSeconds = 6.0; // a group (removals) stays longer: more to read, more to undo
 constexpr double kSkyToastSeconds = 5.0;
@@ -1407,22 +1407,22 @@ std::string SkyChangedList(const std::vector<const char*>& rows) {
     for (size_t i = 0; i < rows.size() && i < 3; i++) s += i ? ", " + SkyLight::LowerInList(I18n::Tr(rows[i])) : std::string(I18n::Tr(rows[i]));
     return s;
 }
-// Sun Shadows' rows changed from their defaults, translated ("Reach, Shadow length"; "" when none); group: only that
-// card's rows (SunShadows::DrawGroup), -1 every row
+// Sun Shadows' rows, the most seen first; group: the card they are in (SunShadows::DrawGroup)
+struct ShadowRow { const char* key; const char* label; int group; };
+constexpr ShadowRow kShadowRows[] = {
+    {"reach", "Reach", 0}, {"shadowLength", "Shadow length", 1}, {"mapSize", "Detail", 0}, {"softness", "Softness", 0}, {"darkness", "Shadow darkness", 1},
+    {"nightDarkness", "Moon shadow darkness", 1}, {"hairShadows", "Hair shadows", 2}, {"followMoon", "Follow the moon", 1},
+    {"mapViewTrees", "Tree shadows in map view", 2}, {"treeCasters", "Tree shadows on plants", 2}, {"bushCasters", "Bush shadows", 2},
+    {"treeReceive", "Shadows on trees", 2}};
+// Those changed from their defaults, translated ("Reach, Shadow length"; "" when none); group: only that card's, -1 every row
 std::string ShadowsChanges(int group = -1) {
-    struct Row { const char* key; const char* label; int group; };
-    static constexpr Row kRows[] = {
-        {"reach", "Reach", 0}, {"shadowLength", "Shadow length", 1}, {"mapSize", "Detail", 0}, {"softness", "Softness", 0}, {"darkness", "Shadow darkness", 1},
-        {"nightDarkness", "Moon shadow darkness", 1}, {"hairShadows", "Hair shadows", 2}, {"followMoon", "Follow the moon", 1},
-        {"mapViewTrees", "Tree shadows in map view", 2}, {"treeCasters", "Tree shadows on plants", 2}, {"bushCasters", "Bush shadows", 2},
-        {"treeReceive", "Shadows on trees", 2}};
     const ApexPatch* p = Find(SunShadows::kName);
     if (!p) return {};
     toml::table now, def;
     p->SaveToToml(now);
     p->DefaultsToToml(def);
     std::vector<const char*> rows;
-    for (const Row& row : kRows)
+    for (const ShadowRow& row : kShadowRows)
         if ((group < 0 || row.group == group) && now[row.key] != def[row.key]) rows.push_back(row.label);
     return SkyChangedList(rows);
 }
@@ -3224,11 +3224,11 @@ void ResetAllRow() {
             ApexConfig::SetUi(uiDefaults);
             Screen::ResetDefaults(); // Game > Display
             OverviewRestore::Forget(OverviewRestore::Scope::Display); // (its switch has nothing to put back)
-            g_presetForget = true; // (no preset is the last applied one any more)
             LOG_INFO("[Menu] All settings reset to their defaults");
             ShowToast(I18n::Tr("All settings reset"), std::move(before), "All settings reset");
             g_toast.own.emplace(previous, OwnState::Now());
             g_toast.allUi = true;
+            ForgetAppliedPreset();
             g_confirmResetAll = false;
         }
     }
@@ -3373,6 +3373,7 @@ struct PartNote {
     std::vector<Change> shown;
     int more = 0;        // differing values not in `shown`
     std::string style;   // Atmosphere: the style it brings (its dial)
+    bool back = false;   // from the preset to the setup now ("What you changed")
 };
 struct ProfilesState {
     enum Dialog { None, Save, Import, Export, Exported, kDialogs } dialog = None; // the right side: the preset `open`, or a task
@@ -3418,6 +3419,10 @@ struct ProfilesState {
     int myShaderFiles = -1;     // the player's shader files the shared look uses (-1 = not counted yet)
 };
 ProfilesState g_profiles;
+void ForgetAppliedPreset() { // Reset all: no preset is the last applied one any more (its Undo brings it back)
+    g_toast.hasPreset=true, g_toast.undoPresetKey=std::exchange(g_profiles.appliedKey,{}), g_toast.undoPresetParts=g_profiles.appliedParts;
+    g_profiles.matchedAt=-1.0;
+}
 bool g_presetsColumn = false; // the list has its own column (MainWindow); else it is a page of its own
 // The answer of a thread of this page: the file dialog's (path) or a file read (import)
 struct ProfilePickerResult { bool save=false; std::wstring path; HRESULT status=S_OK; bool read=false; std::string error; ApexConfig::ProfileImport import; };
@@ -3504,7 +3509,7 @@ int ProfileNameFilter(ImGuiInputTextCallbackData* data) {
 }
 
 // The order the parts are shown in is independent of the stable category bits
-constexpr int kPartOrder[] = {0, 11, 1, 10, 7, 2, 3, 5, 6, 9, 8};
+constexpr int kPartOrder[] = {0, 11, 12, 1, 10, 7, 2, 3, 5, 6, 9, 8};
 // "Lighting, Atmosphere, Color" in the menu's language
 std::string ProfilePartsText(unsigned parts) {
     std::string s;
@@ -3516,8 +3521,9 @@ std::string ProfilePartsText(unsigned parts) {
     return s;
 }
 
-constexpr IconId kPartIcons[] = {IconId::Lightbulb, IconId::CloudSun, IconId::Palette, IconId::SwatchBook, IconId::Contrast, IconId::Aperture,
-                                 IconId::Spline, IconId::Gauge, IconId::Keyboard, IconId::Camera, IconId::Wrench};
+constexpr IconId kPartIcons[] = {IconId::Lightbulb, IconId::CloudSun, IconId::SunDim, IconId::Palette, IconId::SwatchBook, IconId::Contrast,
+                                 IconId::Aperture, IconId::Spline, IconId::Gauge, IconId::Keyboard, IconId::Camera, IconId::Wrench};
+static_assert(std::size(kPartIcons) == std::size(kPartOrder));
 constexpr unsigned kPartsExtra = ApexConfig::kPartsOptIn | ApexConfig::kPartDeveloper; // off until asked for
 
 // A preset as a ring: a segment per part it has, lit where the setup now is the same; its icon inside
@@ -3581,6 +3587,10 @@ bool PresetValuesMatch(const toml::table& current, const toml::table& preset, st
     if(mismatch && !first.empty()) *mismatch=first[0];
     return first.empty();
 }
+// Color as applying it leaves it: the filters a file does not name go back to their defaults
+void FillColor(toml::table& state) {
+    if(auto* qol=state["qol"].as_table()) if(PictureParams p; Picture::ParamsFromToml(*qol,p)) Picture::ParamsToToml(p,*qol);
+}
 
 // ---- what a part does, in words ----
 std::string FileStem(std::string file) {
@@ -3615,6 +3625,7 @@ std::string PartValue(int part, const toml::table& state, const toml::table& now
         const std::string look=at("patches.Looks.preset").value_or(std::string());
         return !on("patches.Looks.enabled")?std::string(I18n::Tr("Off")):look.empty()?std::string(I18n::Tr("No look")):FileStem(look);
     }
+    case 12: return I18n::Tr(on("patches.SunShadows.enabled")?"On":"Off");
     case 11: return on("patches.SkyLight.enabled")?SkyLight::NameOf(at("patches.SkyLight.style").value_or(std::string("game"))):std::string(I18n::Tr("The game's sky"));
     case 5: { // how many of its features are on
         int n=0, of=0;
@@ -3645,12 +3656,19 @@ constexpr NamedSetting kNamedSettings[]={
     {1,"qol.picture.contrast","Contrast",false}, {1,"qol.picture.saturation","Saturation",false}, {1,"qol.picture.temperature","Temperature",true},
     {2,"patches.DepthBlur.quantidade","Blur amount",false}, {7,"patches.AmbientOcclusion.forca","Strength",false}, {10,"patches.Looks.mix","Strength",false},
 };
+// A row of Shadows, as its page shows it
+std::string ShadowText(const ShadowRow& row, const toml::table& state) {
+    const auto v=state["patches"][SunShadows::kName][row.key];
+    if(const auto* on=v.as_boolean()) return I18n::Tr(on->get()?"On":"Off");
+    if(const auto* name=v.as_string()) return name->get()=="game"?I18n::Tr(std::string_view(row.key)=="reach"?"Game":"Game setting"):name->get()=="far"?I18n::Tr("Far"):name->get()=="veryFar"?I18n::Tr("Very far"):name->get();
+    return std::format("{:.0f}%",100.0*v.value_or(0.0));
+}
 PartNote NotePart(int part, const toml::table& now, const toml::table& next) {
     PartNote note;
     std::vector<std::string> paths;
     PresetDiff(now,next,paths,1000);
     const auto drop=[&](std::string_view path) {return std::erase_if(paths,[&](const std::string& p) {return p==path;})>0;};
-    const std::string from=part==5?std::string():PartValue(part,now,now), to=part==5?std::string():PartValue(part,next,now); // (Performance names its features)
+    const std::string from=part==5?std::string():PartValue(part,now,next), to=part==5?std::string():PartValue(part,next,now); // (Performance names its features)
     const bool ends=to==I18n::Tr("Off") || part==11 && to==I18n::Tr("The game's sky");
     if(part==11) note.style=next.at_path("patches.SkyLight.enabled").value_or(false)?next.at_path("patches.SkyLight.style").value_or(std::string("game")):"game";
     if(from!=to) {
@@ -3658,7 +3676,7 @@ PartNote NotePart(int part, const toml::table& now, const toml::table& next) {
         // (what the value was made of)
         static constexpr const char* kIn[]={"patches.NightTerrainRelight.enabled","qol.picture.enabled","qol.picture.filters_enabled","qol.picture.filters.lut","qol.picture.filters.lut_file","patches.DepthBlur.enabled","patches.DepthBlur.focoAuto",
             "patches.EdgeSmoothing.enabled","patches.EdgeSmoothing.metodo","patches.EdgeSmoothing.qualidade","patches.EdgeSmoothing.qualidadeSmaa","patches.AmbientOcclusion.enabled","patches.AmbientOcclusion.qualidade",
-            "patches.Looks.enabled","patches.Looks.preset","patches.SkyLight.enabled","patches.SkyLight.style"};
+            "patches.Looks.enabled","patches.Looks.preset","patches.SkyLight.enabled","patches.SkyLight.style","patches.SunShadows.enabled"};
         for(const char* path:kIn) drop(path);
         if(ends) return note; // (turned off: the rest is not seen)
         if(part==11) return note; // (another style, with its own edits)
@@ -3679,6 +3697,10 @@ PartNote NotePart(int part, const toml::table& now, const toml::table& next) {
         const auto text=[&](const toml::table& t) {const double v=100.0*t.at_path(s.path).value_or(0.0); return s.sign?std::format("{:+.0f}",v):std::format("{:.0f}%",v);};
         const std::string a=text(now), b=text(next);
         if(a!=b) note.shown.push_back({I18n::Tr(s.label),a,b}),drop(s.path); // (a change too small to read is one of the others)
+    }
+    if(part==12) for(const ShadowRow& row:kShadowRows) {
+        const std::string a=ShadowText(row,now), b=ShadowText(row,next);
+        if(a!=b && drop("patches.SunShadows."+std::string(row.key))) note.shown.push_back({I18n::Tr(row.label),a,b});
     }
     if(const auto* patches=next["patches"].as_table(); patches && (part==5 || part==0 || part==1)) // a part of several features: the ones switched
         for(const auto& [key,value]:*patches) {
@@ -3714,7 +3736,11 @@ struct InkLine {
 };
 std::string NoteText(const PartNote& note) { // the whole of it, for the tooltip
     std::string s;
-    for(const auto& c:note.shown) s+=(s.empty()?"":"\n")+(c.label.empty()?std::string():c.label+": ")+c.to+(c.from.empty()?"":" ("+I18n::Trf("now {}",c.from)+")");
+    for(const auto& c:note.shown) {
+        const bool back=note.back && !c.from.empty();
+        const std::string &value=back?c.from:c.to, &now=back?c.to:c.from;
+        s+=(s.empty()?"":"\n")+(c.label.empty()?std::string():c.label+": ")+value+(now.empty()?"":" ("+I18n::Trf("now {}",now)+")");
+    }
     if(note.more) s+=(s.empty()?"":"\n")+(note.shown.empty()?PartsCount(note.more,"1 setting changes","{} settings change"):PartsCount(note.more,"and 1 more setting","and {} more settings"));
     return s;
 }
@@ -3793,7 +3819,7 @@ void PartRows(const char* id, unsigned* parts, unsigned which, const PartNote* n
             const float r=15.0f*u; const std::string style=state.at_path("patches.SkyLight.enabled").value_or(false)?state.at_path("patches.SkyLight.style").value_or(std::string("game")):"game";
             SkyLight::DrawDialOf(style,right-r,cy,r); right-=2.0f*r+ApexUi::kSpace3*u;
         }
-        const std::string value=note?std::string():PartValue(i,state,state);
+        const std::string value=note?std::string():PartValue(i,state,g_profiles.now);
         const bool line=note || !value.empty() || !on;
         const float y=std::round(cy-(lineH+(line?smallH+ApexUi::kLineGap*u:0.0f))*0.5f);
         dl->AddText(ImVec2(x,y),ImGui::GetColorU32(Col(on?VioletTheme::kText:VioletTheme::kTextMuted)),I18n::Tr(ApexConfig::ProfilePartName(i)));
@@ -4055,10 +4081,13 @@ const ProfileItem* PresetByKey(const std::string& key) {
 }
 const ProfileItem* OpenPreset() { return PresetByKey(g_profiles.open); } // the preset shown (null: gone)
 std::string PresetShownName(const ProfileItem& item) { return item.builtin>=0?std::string(I18n::Tr(item.name.c_str())):item.name; }
-// The preset the setup matches (the last applied first), or null: the setup is in none
+// The preset the setup matches (the last applied first, else the one with the most parts), or null: the setup is in none.
+// After a change to the last one applied, another takes its place only when it holds every part that one did
 const ProfileItem* PresetInUse() {
-    const ProfileItem* used=nullptr;
-    for(const auto& item:g_profiles.list) if(item.applied && (!used || item.Key()==g_profiles.appliedKey)) used=&item;
+    const ProfileItem *last=PresetByKey(g_profiles.appliedKey), *used=nullptr;
+    if(last && last->applied) return last;
+    const unsigned held=last?PresetParts(g_profiles.appliedParts):0;
+    for(const auto& item:g_profiles.list) if(item.applied && !(held&~item.parts) && (!used || std::popcount(PresetParts(item.parts))>std::popcount(PresetParts(used->parts)))) used=&item;
     return used;
 }
 const ProfileItem* PresetChanged() { // the last one applied, changed since (null: in use as it is, or none)
@@ -4128,6 +4157,7 @@ void StartPresetShare(const ProfileItem* item) { // null: the setup now
     const IconId icon=item?item->icon:IconId::Bookmark;
     if(!ShowPresetView(ProfilesState::Export)) return;
     auto& s=g_profiles;
+    FillColor(state);
     s.shareKey=key; s.exportState=std::move(state); s.withMyShaders=false; s.myShaderFiles=-1;
     RefreshShareState();
     SetDraft(s.Now(),name,icon,ApexConfig::ProfilePartsOf(s.exportState));
@@ -4169,7 +4199,7 @@ void SaveProfileNow(std::string name) {
     std::string err;
     const unsigned parts=s.Now().parts;
     if(!ApexConfig::SaveProfile(name,parts,&err,ApexUi::IconName(s.Now().icon))) {s.message=I18n::Trf("Could not save \"{}\": {}",name,err); s.confirmReplace.clear(); return;}
-    s.appliedKey=name; s.appliedParts=parts;
+    if(PresetParts(parts)) s.appliedKey=name,s.appliedParts=parts; // (Shortcuts or Capture alone: never "in use")
     ReadPresetList(s);
     const std::string back=s.returnTo; const unsigned backParts=s.returnParts;
     if(const auto* item=back.empty()?nullptr:PresetByKey(back)) {if(OpenPresetPage(*item)) s.Now().parts=backParts;} // the setup is safe: on with the preset
@@ -4197,8 +4227,7 @@ void ApplyProfileState(const std::string& name, const std::string& shown, const 
     g_toast.own.emplace(own, OwnState::Now());
     g_toast.hasPreset = true, g_toast.undoPresetKey = g_profiles.appliedKey, g_toast.undoPresetParts = g_profiles.appliedParts;
     g_profiles.message.clear();
-    g_profiles.appliedKey = key;
-    g_profiles.appliedParts = parts;
+    if (PresetParts(parts)) g_profiles.appliedKey = key, g_profiles.appliedParts = parts;
     g_profiles.matchedAt = -1.0;
 }
 
@@ -4215,10 +4244,11 @@ void LoadProfileItem(const ProfileItem& item, unsigned parts) { LoadProfileItem(
 void UpdatePreset(const ProfileItem& item) {
     auto& s=g_profiles;
     std::string error;
-    const unsigned parts=item.Key()==s.appliedKey && !item.applied?item.parts&s.appliedParts:item.parts;
+    const unsigned parts=item.Key()==s.appliedKey && !PresetInUse()?item.parts&s.appliedParts:item.parts;
     if(ApexConfig::UpdateProfile(item.name,parts,ApexUi::IconName(item.icon),&error)) {
         ShowNotice(I18n::Trf("Updated \"{}\"",item.name));
-        s.appliedKey=item.Key(); s.appliedParts=parts; s.message.clear();
+        if(PresetParts(parts)) s.appliedKey=item.Key(),s.appliedParts=parts;
+        s.message.clear();
     } else s.message=I18n::Trf("Could not save \"{}\": {}",item.name,error);
     s.confirmUpdate.clear(); s.listDirty=true;
 }
@@ -4266,6 +4296,7 @@ void TakePickedFile() {
         if(FAILED(picked->status)) {LOG_ERROR("[Profiles] Import: "+picked->error); if(s.importPath.empty()) ShowPresetView(ProfilesState::Import); s.message=file+": "+ImportError(picked->error); return;}
         ShowPresetView(ProfilesState::Import);
         s.importPath=picked->path; s.imported=std::move(picked->import); s.downloadPacks=true;
+        FillColor(s.imported.state);
         if(s.imported.kind==ApexConfig::ProfileImport::Kind::ReShade) { // the packs its effects come from
             toml::array packs; for(const auto& p:Looks::NeededPacksOf(s.imported.lookBytes)) packs.push_back(p);
             s.imported.state["patches"][Looks::kPatchName].as_table()->insert_or_assign("packs",std::move(packs));
@@ -4353,7 +4384,6 @@ void ReadPresetList(ProfilesState& s);
 // unchecked); for the last applied preset only the parts that were applied count
 void UpdatePresetMatches(ProfilesState& s) {
     const double now=ImGui::GetTime();
-    if(std::exchange(g_presetForget,false)) s.appliedKey.clear(),s.matchedAt=-1.0;
     if(s.matchedAt>=0.0 && now-s.matchedAt<(g_page==PageProfiles?0.5:2.0)) return;
     s.matchedAt=now; s.notesFor.clear();
     WIN32_FILE_ATTRIBUTE_DATA folder{}; // (a preset put in the folder, or taken out, outside the menu)
@@ -4395,7 +4425,7 @@ void UpdateNotes(const std::string& key, const toml::table& state, unsigned avai
         toml::table part=state; ApexConfig::KeepProfileParts(part,1u<<i);
         if(back) {
             toml::table now=s.now; ApexConfig::KeepProfileParts(now,1u<<i);
-            s.notes[i]=NotePart(i,part,now); s.notes[i].style.clear();
+            s.notes[i]=NotePart(i,part,now); s.notes[i].style.clear(); s.notes[i].back=true;
         } else s.notes[i]=NotePart(i,s.now,part);
         if(same && s.importNew>>i&1 && s.notes[i].shown.empty() && !s.notes[i].more) { // the same name, another file
             const std::string name=PartValue(i,part,s.now); s.notes[i].shown.push_back({{},name,I18n::Trf("{} (from this file)",name)});
@@ -4408,6 +4438,7 @@ void UpdateNotes(const std::string& key, const toml::table& state, unsigned avai
 void ReadPresetList(ProfilesState& s) {
     s.list.clear();
     const auto split=[](ProfileItem& item) {
+        FillColor(item.state);
         for(int i:kPartOrder) if(item.parts>>i&1) {toml::table part=item.state; ApexConfig::KeepProfileParts(part,1u<<i); item.byPart.push_back({1u<<i,std::move(part)});}
     };
     for(const auto& name:ApexConfig::ListProfiles()) {
@@ -4421,19 +4452,27 @@ void ReadPresetList(ProfilesState& s) {
         ProfileItem item{preset.name,ApexUi::IconFromName(preset.icon),parts,i,std::move(state)};
         split(item); s.list.push_back(std::move(item));
     }
+    if(const auto* last=PresetByKey(s.appliedKey); !last || !(PresetParts(last->parts)&s.appliedParts)) s.appliedKey.clear(); // (gone, or without what was applied: a later one of its name is another)
     s.listDirty=false;
     s.matchedAt=-1.0;
 }
 
-std::string PresetWhole(const ProfileItem& item, unsigned parts) { // every part: told apart by its Atmosphere
-    const std::string all=I18n::Tr("All parts");
-    return item.state.at_path("patches.SkyLight.enabled").value_or(false)?PartValue(11,item.state,item.state)+" \xC2\xB7 "+all:all;
+std::string PresetWhole(const ProfileItem& item, unsigned missing) { // every part, or all but one: told apart by its Atmosphere
+    std::string all=missing?I18n::Trf("All but {}",ProfilePartsText(missing)):I18n::Tr("All parts");
+    if(!item.state.at_path("patches.SkyLight.enabled").value_or(false)) return all; // (alone, it breaks between its words)
+    for(size_t i=0; (i=all.find(' ',i))!=std::string::npos; ++i) if(!i || all[i-1]!=',') all.replace(i,1,"\xC2\xA0"); // (a row's two lines break at the dot)
+    return PartValue(11,item.state,item.state)+" \xC2\xB7 "+all;
 }
 std::string PresetAbout(const ProfileItem& item) {
-    const unsigned parts=PresetParts(item.parts);
-    return item.builtin>=0?std::string(I18n::Tr(ApexPresets::Get(item.builtin).description)):!parts?std::string(I18n::Tr("Empty")):parts==PresetParts(ApexConfig::kProfilePartsAll)?PresetWhole(item,parts):ProfilePartsText(parts);
+    const unsigned parts=PresetParts(item.parts), missing=PresetParts(ApexConfig::kProfilePartsAll)&~parts;
+    return item.builtin>=0?std::string(I18n::Tr(ApexPresets::Get(item.builtin).description)):!parts?(item.parts?ProfilePartsText(item.parts):std::string(I18n::Tr("Empty"))):std::popcount(missing)<2?PresetWhole(item,missing):ProfilePartsText(parts);
 }
 void EditPresetShortcut(const ProfileItem& item) { g_presetKeyEditing=item.Key(); g_presetKeyEditingName=PresetShownName(item); g_presetKeyOpenEditor=true; }
+
+std::string BreakAtComma(std::string line) { // a row's two lines: "In use," and "1 change by you"
+    for(size_t i=line.find(", ");i!=std::string::npos && (i=line.find(' ',i+2))!=std::string::npos;) line.replace(i,1,"\xC2\xA0");
+    return line;
+}
 
 // One line of the list: its icon, name and what it is, and at the right end its key, or Apply while the pointer is on it
 float PresetRowWords() { return ApexUi::Px(ApexUi::kSpace2)+ApexUi::Px(ApexUi::kRowIconBox)+ApexUi::Px(ApexUi::kSpace3); } // where its words start
@@ -4593,9 +4632,11 @@ void PresetList(float w) {
             if((item.builtin<0)!=mine) continue;
             const std::string key=item.Key();
             const bool on=&item==used || &item==changed;
-            const std::string line=&item==used?std::string(I18n::Tr("In use")):on?item.changes==1?std::string(I18n::Tr("In use, 1 change by you")):I18n::Trf("In use, {} changes by you",item.changes):PresetAbout(item);
+            const std::string line=&item==used?std::string(I18n::Tr("In use")):on?BreakAtComma(item.changes==1?std::string(I18n::Tr("In use, 1 change by you")):I18n::Trf("In use, {} changes by you",item.changes)):PresetAbout(item);
             const bool shown=s.open==key && (s.dialog==ProfilesState::None || (s.dialog>=ProfilesState::Export && s.shareKey==key)) && g_presetsColumn;
             rows.push_back({&item,{.id=key,.icon=item.icon,.name=PresetShownName(item),.line=line,.selected=shown,.on=on,.key=Hotkeys::ComboText(PresetShortcut(keys,key)),.apply=PresetParts(item.parts) && !Loading() && !item.applied}});
+            if(auto& row=rows.back().second; PresetRowLines(row,w,true)>2) // (a phrase wider than the row breaks where it can)
+                for(size_t i;(i=row.line.find("\xC2\xA0"))!=std::string::npos;) row.line.replace(i,2," ");
         }
     }
     const auto some=[](const auto& rows,auto&& test) {return std::any_of(rows.begin(),rows.end(),[&](const auto& row) {return test(row.second);});};
@@ -4823,7 +4864,7 @@ void PresetPage(const ProfileItem& item) {
             if(ApexUi::IconTextButton(set,IconId::Pencil)) EditPresetShortcut(item);
             ApexUi::EndControlRow();
         }
-        if(mine && !(item.applied && item.Whole()) && !adjusted && ApexUi::BeginControlRow("Update with your setup now","This preset then holds the game as you see it",ApexUi::ButtonWidth("Update",true),IconId::RefreshCw)) {
+        if(mine && !(item.applied && item.Whole()) && !adjusted && ApexUi::BeginControlRow("Update with your setup now",PresetParts(ApexConfig::kProfilePartsAll)&~item.parts?"Only the parts it already has":"This preset then holds the game as you see it",ApexUi::ButtonWidth("Update",true),IconId::RefreshCw)) {
             if(ApexUi::IconTextButton("Update",IconId::Save)) s.confirmUpdate=key,s.confirmDelete.clear();
             ApexUi::EndControlRow();
         }
@@ -4852,7 +4893,7 @@ void SavePage() {
         else if(d.parts && NameTaken(name) && s.confirmReplace!=name) s.confirmReplace=name;
         else if(d.parts) {SaveProfileNow(name); s.focusAction=0; return;}
     }
-    PartsCard("What to save","Applying it changes only these parts; Shadows are not saved in presets",nullptr,0,s.now);
+    PartsCard("What to save","Applying it changes only these parts",nullptr,0,s.now);
 }
 
 // Import, nothing opened yet: what can be opened, the button, and what is already on this PC
@@ -5013,6 +5054,9 @@ float PresetsFooter(float left, float right, float bottom, float pad, bool shown
     const auto name=ApexConfig::SanitizeProfileName(d.name);
     const int picked=std::popcount(d.parts);
     const ProfileItem* item=OpenPreset();
+    unsigned kept=0; // the parts of the setup now that some preset holds
+    for(const auto& other:s.list) kept|=other.same;
+    const auto unsaved=[&](unsigned change) {return !PresetInUse() || (PresetParts(change)&~kept);};
     if(shown && (g_presetsColumn || s.detail || s.dialog!=ProfilesState::None)) switch(s.dialog) {
     case ProfilesState::None: {
         if(!item) break;
@@ -5031,7 +5075,7 @@ float PresetsFooter(float left, float right, float bottom, float pad, bool shown
             const bool changed=item==PresetChanged();
             text=!n?std::string(I18n::Tr("Nothing to change")):PartsCount(n,"1 part will change","{} parts will change");
             if(n) brief=PartsCount(n,"1 part","{} parts");
-            small_=I18n::Tr(!PresetInUse()?"Your setup now is not saved":"The others stay as they are");
+            small_=I18n::Tr(unsaved(change)?"Your setup now is not saved":"The others stay as they are");
             if(changed) { // applied, then adjusted: the changes stay in it, or go
                 text=item->changes==1?std::string(I18n::Tr("You made 1 change")):I18n::Trf("You made {} changes",item->changes);
                 brief=PartsCount(item->changes,"1 change","{} changes");
@@ -5040,7 +5084,7 @@ float PresetsFooter(float left, float right, float bottom, float pad, bool shown
                 buttons.push_back({item->builtin<0?"Save changes":"Save as new",IconId::Save,ButtonKind::Primary,true,item->builtin<0?AskUpdate:SaveNew});
                 break;
             }
-            if(!PresetInUse() && n) buttons.push_back({"Save my setup first",IconId::Save,ButtonKind::Secondary,true,SaveFirst});
+            if(n && unsaved(change)) buttons.push_back({"Save my setup first",IconId::Save,ButtonKind::Secondary,true,SaveFirst});
             buttons.push_back({"Apply",IconId::Check,ButtonKind::Primary,n>0 && !Loading(),Apply});
         }
         break;
@@ -5071,7 +5115,7 @@ float PresetsFooter(float left, float right, float bottom, float pad, bool shown
             buttons={{"Discard",IconId::None,ButtonKind::Secondary,true,Discard},{"Add to my presets",IconId::Plus,ButtonKind::Primary,can,Add}};
             break;
         }
-        small_=I18n::Tr(!PresetInUse()?"Your setup now is not saved":"The others stay as they are");
+        small_=I18n::Tr(unsaved(d.parts&~s.importSame)?"Your setup now is not saved":"The others stay as they are");
         buttons={{"Discard",IconId::None,ButtonKind::Secondary,true,Discard},{"Add only",IconId::Plus,ButtonKind::Secondary,can,Add},{"Add and apply",IconId::Check,ButtonKind::Primary,can && !Loading(),AddApply}};
         break;
     }
@@ -5199,18 +5243,13 @@ void NowTiles() {
     auto& s = g_profiles;
     if (s.listDirty) ReadPresetList(s);
     UpdatePresetMatches(s);
-    const ProfileItem *used = nullptr, *last = nullptr;
-    for (const auto& item : s.list) {
-        if (item.applied && (!used || item.Key() == s.appliedKey)) used = &item;
-        if (item.Key() == s.appliedKey) last = &item;
-    }
+    const ProfileItem *used = PresetInUse(), *shown = used ? used : PresetChanged();
     const float u = ApexUi::Unit(), pad = ApexUi::kSpace4 * u, width = ImGui::GetContentRegionAvail().x;
     const bool sky = SkyOn();
     const int changes = sky && SkyLight::StyleEdited() ? SkyLight::ChangeCount() : 0;
     const std::string style = sky ? SkyLight::StyleName() : std::string(I18n::Tr("The game's sky"));
     const std::string state = !sky ? I18n::Tr("Off") : !SkyLight::StyleEdited() ? I18n::Tr("In use") : changes == 0 ? I18n::Tr("Changed by you") : changes == 1 ? I18n::Tr("1 change by you") : I18n::Trf("{} changes by you", changes);
-    const ProfileItem* shown = used ? used : last;
-    const std::string preset = shown ? PresetShownName(*shown) : std::string(I18n::Tr("Your setup now")), kept = I18n::Tr(used ? "In use" : last ? "Changed by you" : "Not saved yet");
+    const std::string preset = shown ? PresetShownName(*shown) : std::string(I18n::Tr("Your setup now")), kept = I18n::Tr(used ? "In use" : shown ? "Changed by you" : "Not saved yet");
     // beside each other only where the words of both fit, with the large marks only where they still do; else one under the
     // other
     const float end = ApexUi::Px(VioletTheme::kControlCompact);

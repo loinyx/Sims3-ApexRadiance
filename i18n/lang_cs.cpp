@@ -4173,6 +4173,7 @@ const I18n::Pair kPairs[] = {
     {"What you changed", "Tvoje změny"},
     {"Compared with this preset", "Ve srovnání s touto předvolbou"},
     {"All parts", "Všechny části"},
+    {"All but {}", "Vše kromě: {}"},
     {"Already on your PC", "Už ve tvém počítači"},
     {"Found in the Mods folder and the game's folder", "Nalezeno ve složce Mods a ve složce hry"},
     {"Also in the file", "Také v souboru"},
@@ -4227,6 +4228,7 @@ const I18n::Pair kPairs[] = {
     {"This ZIP has no preset, ReShade preset or lighting mod", "V tomto ZIP není předvolba, předvolba ReShade ani mod osvětlení"},
     {"This file could not be opened. Choose a preset, a ReShade preset or a lighting mod", "Tento soubor nelze otevřít. Vyber předvolbu, předvolbu ReShade nebo mod osvětlení"},
     {"This preset then holds the game as you see it", "Tato předvolba pak uchová hru tak, jak ji vidíš"},
+    {"Only the parts it already has", "Jen části, které už obsahuje"},
     {"Turns on 1 effect", "Zapne 1 efekt"},
     {"Turns on {} effects", "Zapnuté efekty: {}"},
     {"Update \"{}\"?", "Aktualizovat \"{}\"?"},
@@ -4284,7 +4286,7 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex; if the problem goes away, it comes from the mod", "Ukáže hru bez Apex; pokud problém zmizí, způsobuje ho mod"},
     {"Resets features, colors, menu preferences and shortcuts; saved files stay", "Obnoví funkce, barvy, předvolby nabídky a zkratky; uložené soubory zůstanou"},
     {"Tools for testing and diagnostics; needs a game restart", "Nástroje pro testování a diagnostiku; vyžaduje restart hry"},
-    {"Applying it changes only these parts; Shadows are not saved in presets", "Použití změní jen tyto části; stíny se do předvoleb neukládají"},
+    {"Applying it changes only these parts", "Použití změní jen tyto části"},
 };
 const I18n::LangTable kTable(I18n::Lang::Czech, kPairs, std::size(kPairs));
 

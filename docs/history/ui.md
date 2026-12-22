@@ -604,3 +604,17 @@ changed:
 
 **Outcome:** 221 drawings in a 48 KB font built from the SVG files by `tools/fluent_icons.py`. The names presets save are
 unchanged.
+
+### 2026-12-22: Shadows in presets
+
+**Context:** Sun Shadows became a page of its own in 5.0.0, and no preset part held it. The save page said so in a line.
+
+**Finding:** a preset of a whole look came back with other shadows than it was saved with, and a line that explains a gap
+does not fill it.
+
+**Outcome:** a part of its own, bit 12, saved unless switched off. Files need no migration: a preset without the table
+leaves Shadows as they are, and the list calls a preset that lacks one part "All but Shadows". The three built-in presets
+do not hold it, as with Atmosphere. A change of Shadows also showed that a preset of the other parts still matched and
+took over "In use"; now only a preset that holds every part of the last one applied can. For the same reason *Save my setup
+first* asks whether each part about to change is in some preset, not whether the setup matches one: every preset made
+before this part matched, and none of them held the Shadows an apply would replace.

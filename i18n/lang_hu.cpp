@@ -4172,6 +4172,7 @@ const I18n::Pair kPairs[] = {
     {"What you changed", "Amit módosítottál"},
     {"Compared with this preset", "Ehhez az előbeállításhoz képest"},
     {"All parts", "Minden rész"},
+    {"All but {}", "{} kivételével minden"},
     {"Already on your PC", "Már a gépeden van"},
     {"Found in the Mods folder and the game's folder", "A Mods mappában és a játék mappájában találtuk"},
     {"Also in the file", "Szintén a fájlban"},
@@ -4226,6 +4227,7 @@ const I18n::Pair kPairs[] = {
     {"This ZIP has no preset, ReShade preset or lighting mod", "Ebben a ZIP-ben nincs előbeállítás, ReShade-előbeállítás vagy világítási mod"},
     {"This file could not be opened. Choose a preset, a ReShade preset or a lighting mod", "Ezt a fájlt nem sikerült megnyitni. Válassz egy előbeállítást, ReShade-előbeállítást vagy világítási modot"},
     {"This preset then holds the game as you see it", "Az előbeállítás ezután a most látott játékképet tartalmazza"},
+    {"Only the parts it already has", "Csak azok a részek, amelyek már benne vannak"},
     {"Turns on 1 effect", "1 effektust kapcsol be"},
     {"Turns on {} effects", "{} effektust kapcsol be"},
     {"Update \"{}\"?", "Frissíted: „{}”?"},
@@ -4283,7 +4285,7 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex; if the problem goes away, it comes from the mod", "Az Apex nélkül mutatja a játékot; ha a probléma eltűnik, a mod okozza"},
     {"Resets features, colors, menu preferences and shortcuts; saved files stay", "Funkciók, színek, menübeállítások és gyorsbillentyűk visszaállítása; a mentett fájlok megmaradnak"},
     {"Tools for testing and diagnostics; needs a game restart", "Eszközök teszteléshez és diagnosztikához; a játék újraindítását igényli"},
-    {"Applying it changes only these parts; Shadows are not saved in presets", "Alkalmazáskor csak ezek a részek változnak; az árnyékok nem kerülnek az előbeállításokba"},
+    {"Applying it changes only these parts", "Alkalmazáskor csak ezek a részek változnak"},
 };
 const I18n::LangTable kTable(I18n::Lang::Hungarian, kPairs, std::size(kPairs));
 

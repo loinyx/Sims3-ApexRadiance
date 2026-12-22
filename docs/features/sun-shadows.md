@@ -319,7 +319,9 @@ missing, the feature stays off and says why.
 The developer build shows the found parts, the shadow map's current size and the soft-edge counters (shaders
 rewritten, left as the game's, baked shadows darkened, lifted by lamps, specular shadowed, walls widened, own depth
 tests softened) and the body-hair masks and eye catch lights fixed under the card. Turn off Apex and the Compare
-shortcut turn it off with the other effects; presets do not carry it.
+shortcut turn it off with the other effects. Presets carry the switch and every row in their own part, Shadows (bit 12,
+found from the `SunShadows` table); a preset without that table, such as one saved before it or a built-in one, leaves
+Shadows as they are.
 
 ## Lamp mesh shadows (planned)
 

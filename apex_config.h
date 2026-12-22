@@ -162,8 +162,9 @@ enum ProfilePart : unsigned {
     kPartCapture = 1u << 9,       // [capture]: screenshot and video options; not saved by default
     kPartShaders = 1u << 10,      // Image > Shaders: the ReShade look ([patches.Looks]; Color carried it in 3.3.0 development builds)
     kPartSkyLight = 1u << 11,     // World > Sky & Light: its switch, style and edits ([patches.SkyLight]; Lighting carried it before 5.0.0)
+    kPartShadows = 1u << 12,      // World > Shadows: its switch and rows ([patches.SunShadows]; no preset before 5.0.0 has it)
 };
-inline constexpr int kProfilePartCount = 12;
+inline constexpr int kProfilePartCount = 13;
 // Parts a preset carries only when picked: unchecked when saving, left out of a one-click Apply
 inline constexpr unsigned kPartsOptIn = kPartShortcuts | kPartCapture;
 inline constexpr unsigned kProfilePartsAll = ((1u << kProfilePartCount) - 1) & ~(1u << 4);

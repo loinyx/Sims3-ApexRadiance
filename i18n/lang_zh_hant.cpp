@@ -4173,6 +4173,7 @@ const I18n::Pair kPairs[] = {
     {"What you changed", "你的變更"},
     {"Compared with this preset", "與此預設相比"},
     {"All parts", "所有部分"},
+    {"All but {}", "除{}外的全部"},
     {"Already on your PC", "你的電腦上已有"},
     {"Found in the Mods folder and the game's folder", "在 Mods 資料夾和遊戲資料夾中找到"},
     {"Also in the file", "檔案中還包含"},
@@ -4227,6 +4228,7 @@ const I18n::Pair kPairs[] = {
     {"This ZIP has no preset, ReShade preset or lighting mod", "此 ZIP 中沒有預設、ReShade 預設或照明模組"},
     {"This file could not be opened. Choose a preset, a ReShade preset or a lighting mod", "無法開啟此檔案。請選擇預設、ReShade 預設或照明模組"},
     {"This preset then holds the game as you see it", "此預設將儲存你現在看到的遊戲畫面"},
+    {"Only the parts it already has", "只更新已包含的部分"},
     {"Turns on 1 effect", "開啟 1 個效果"},
     {"Turns on {} effects", "開啟 {} 個效果"},
     {"Update \"{}\"?", "更新「{}」？"},
@@ -4284,7 +4286,7 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex; if the problem goes away, it comes from the mod", "顯示沒有 Apex 的遊戲畫面；如果問題消失，就是模組造成的"},
     {"Resets features, colors, menu preferences and shortcuts; saved files stay", "還原功能、色彩、選單偏好與快速鍵；已儲存的檔案不受影響"},
     {"Tools for testing and diagnostics; needs a game restart", "用於測試與診斷的工具；需要重新啟動遊戲"},
-    {"Applying it changes only these parts; Shadows are not saved in presets", "套用時只會變更這些部分；陰影不會儲存到預設中"},
+    {"Applying it changes only these parts", "套用時只會變更這些部分"},
 };
 const I18n::LangTable kTable(I18n::Lang::ChineseTraditional, kPairs, std::size(kPairs));
 

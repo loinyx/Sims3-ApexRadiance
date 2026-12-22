@@ -4173,6 +4173,7 @@ const I18n::Pair kPairs[] = {
     {"What you changed", "Was du geändert hast"},
     {"Compared with this preset", "Verglichen mit dieser Voreinstellung"},
     {"All parts", "Alle Teile"},
+    {"All but {}", "Alles außer {}"},
     {"Already on your PC", "Schon auf deinem PC"},
     {"Found in the Mods folder and the game's folder", "Im Ordner Mods und im Spielordner gefunden"},
     {"Also in the file", "Auch in der Datei"},
@@ -4227,6 +4228,7 @@ const I18n::Pair kPairs[] = {
     {"This ZIP has no preset, ReShade preset or lighting mod", "Diese ZIP enthält keine Voreinstellung, ReShade-Voreinstellung oder Beleuchtungsmod"},
     {"This file could not be opened. Choose a preset, a ReShade preset or a lighting mod", "Diese Datei konnte nicht geöffnet werden. Wähle eine Voreinstellung, eine ReShade-Voreinstellung oder eine Beleuchtungsmod"},
     {"This preset then holds the game as you see it", "Diese Voreinstellung enthält dann das Spiel, wie du es siehst"},
+    {"Only the parts it already has", "Nur die Teile, die sie schon enthält"},
     {"Turns on 1 effect", "Schaltet 1 Effekt ein"},
     {"Turns on {} effects", "Schaltet {} Effekte ein"},
     {"Update \"{}\"?", "„{}“ aktualisieren?"},
@@ -4284,7 +4286,7 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex; if the problem goes away, it comes from the mod", "Zeigt das Spiel ohne Apex; verschwindet das Problem, kommt es vom Mod"},
     {"Resets features, colors, menu preferences and shortcuts; saved files stay", "Setzt Funktionen, Farben, Menüeinstellungen und Tastenkürzel zurück; gespeicherte Dateien bleiben"},
     {"Tools for testing and diagnostics; needs a game restart", "Werkzeuge für Tests und Diagnose; das Spiel muss neu gestartet werden"},
-    {"Applying it changes only these parts; Shadows are not saved in presets", "Beim Anwenden ändern sich nur diese Teile; Schatten werden nicht in Voreinstellungen gespeichert"},
+    {"Applying it changes only these parts", "Beim Anwenden ändern sich nur diese Teile"},
 };
 const I18n::LangTable kTable(I18n::Lang::German, kPairs, std::size(kPairs));
 

@@ -4173,6 +4173,7 @@ const I18n::Pair kPairs[] = {
     {"What you changed", "Wat je hebt gewijzigd"},
     {"Compared with this preset", "Vergeleken met deze voorinstelling"},
     {"All parts", "Alle onderdelen"},
+    {"All but {}", "Alles behalve {}"},
     {"Already on your PC", "Al op je pc"},
     {"Found in the Mods folder and the game's folder", "Gevonden in de map Mods en de spelmap"},
     {"Also in the file", "Ook in het bestand"},
@@ -4227,6 +4228,7 @@ const I18n::Pair kPairs[] = {
     {"This ZIP has no preset, ReShade preset or lighting mod", "Deze ZIP bevat geen voorinstelling, ReShade-voorinstelling of verlichtingsmod"},
     {"This file could not be opened. Choose a preset, a ReShade preset or a lighting mod", "Dit bestand kon niet worden geopend. Kies een voorinstelling, een ReShade-voorinstelling of een verlichtingsmod"},
     {"This preset then holds the game as you see it", "Deze voorinstelling bevat dan het spel zoals je het ziet"},
+    {"Only the parts it already has", "Alleen de onderdelen die er al in zitten"},
     {"Turns on 1 effect", "Zet 1 effect aan"},
     {"Turns on {} effects", "Zet {} effecten aan"},
     {"Update \"{}\"?", "\"{}\" bijwerken?"},
@@ -4284,7 +4286,7 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex; if the problem goes away, it comes from the mod", "Toont het spel zonder Apex; als het probleem verdwijnt, komt het door de mod"},
     {"Resets features, colors, menu preferences and shortcuts; saved files stay", "Herstelt functies, kleuren, menuvoorkeuren en sneltoetsen; opgeslagen bestanden blijven"},
     {"Tools for testing and diagnostics; needs a game restart", "Hulpmiddelen voor testen en diagnose; vereist een herstart van het spel"},
-    {"Applying it changes only these parts; Shadows are not saved in presets", "Toepassen wijzigt alleen deze onderdelen; schaduwen worden niet in voorinstellingen bewaard"},
+    {"Applying it changes only these parts", "Toepassen wijzigt alleen deze onderdelen"},
 };
 const I18n::LangTable kTable(I18n::Lang::Dutch, kPairs, std::size(kPairs));
 

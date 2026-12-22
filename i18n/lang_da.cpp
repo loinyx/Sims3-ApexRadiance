@@ -4173,6 +4173,7 @@ const I18n::Pair kPairs[] = {
     {"What you changed", "Hvad du har ændret"},
     {"Compared with this preset", "Sammenlignet med denne forudindstilling"},
     {"All parts", "Alle dele"},
+    {"All but {}", "Alt undtagen {}"},
     {"Already on your PC", "Allerede på din pc"},
     {"Found in the Mods folder and the game's folder", "Fundet i mappen Mods og spillets mappe"},
     {"Also in the file", "Også i filen"},
@@ -4227,6 +4228,7 @@ const I18n::Pair kPairs[] = {
     {"This ZIP has no preset, ReShade preset or lighting mod", "Denne ZIP har ingen forudindstilling, ReShade-forudindstilling eller lysmod"},
     {"This file could not be opened. Choose a preset, a ReShade preset or a lighting mod", "Filen kunne ikke åbnes. Vælg en forudindstilling, en ReShade-forudindstilling eller et lysmod"},
     {"This preset then holds the game as you see it", "Forudindstillingen indeholder derefter spillet, som du ser det"},
+    {"Only the parts it already has", "Kun de dele, den allerede har"},
     {"Turns on 1 effect", "Slår 1 effekt til"},
     {"Turns on {} effects", "Slår {} effekter til"},
     {"Update \"{}\"?", "Opdater \"{}\"?"},
@@ -4284,7 +4286,7 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex; if the problem goes away, it comes from the mod", "Viser spillet uden Apex; hvis problemet forsvinder, skyldes det modden"},
     {"Resets features, colors, menu preferences and shortcuts; saved files stay", "Gendanner funktioner, farver, menupræferencer og genveje; gemte filer bevares"},
     {"Tools for testing and diagnostics; needs a game restart", "Værktøjer til test og diagnose; kræver genstart af spillet"},
-    {"Applying it changes only these parts; Shadows are not saved in presets", "Når den anvendes, ændres kun disse dele; skygger gemmes ikke i forudindstillinger"},
+    {"Applying it changes only these parts", "Når den anvendes, ændres kun disse dele"},
 };
 const I18n::LangTable kTable(I18n::Lang::Danish, kPairs, std::size(kPairs));
 

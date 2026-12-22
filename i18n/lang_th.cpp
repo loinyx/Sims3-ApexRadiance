@@ -4173,6 +4173,7 @@ const I18n::Pair kPairs[] = {
     {"What you changed", "สิ่งที่คุณเปลี่ยน"},
     {"Compared with this preset", "เทียบกับค่าที่ตั้งไว้นี้"},
     {"All parts", "ทุกส่วน"},
+    {"All but {}", "ทั้งหมด ยกเว้น {}"},
     {"Already on your PC", "มีอยู่ในพีซีของคุณแล้ว"},
     {"Found in the Mods folder and the game's folder", "พบในโฟลเดอร์ Mods และโฟลเดอร์ของเกม"},
     {"Also in the file", "มีในไฟล์ด้วย"},
@@ -4227,6 +4228,7 @@ const I18n::Pair kPairs[] = {
     {"This ZIP has no preset, ReShade preset or lighting mod", "ZIP นี้ไม่มีค่าที่ตั้งไว้ ค่าที่ตั้งไว้ของ ReShade หรือม็อดแสง"},
     {"This file could not be opened. Choose a preset, a ReShade preset or a lighting mod", "เปิดไฟล์นี้ไม่ได้ เลือกค่าที่ตั้งไว้ ค่าที่ตั้งไว้ของ ReShade หรือม็อดแสง"},
     {"This preset then holds the game as you see it", "ค่าที่ตั้งไว้นี้จะเก็บเกมตามที่คุณเห็นอยู่"},
+    {"Only the parts it already has", "เฉพาะส่วนที่มีอยู่แล้ว"},
     {"Turns on 1 effect", "เปิด 1 เอฟเฟกต์"},
     {"Turns on {} effects", "เปิด {} เอฟเฟกต์"},
     {"Update \"{}\"?", "อัปเดต \"{}\" ไหม"},
@@ -4284,7 +4286,7 @@ const I18n::Pair kPairs[] = {
     {"Shows the game without Apex; if the problem goes away, it comes from the mod", "แสดงเกมโดยไม่มี Apex ถ้าปัญหาหายไป แสดงว่ามาจากม็อด"},
     {"Resets features, colors, menu preferences and shortcuts; saved files stay", "คืนค่าฟีเจอร์ สี การตั้งค่าเมนู และปุ่มลัด ไฟล์ที่บันทึกไว้ยังอยู่"},
     {"Tools for testing and diagnostics; needs a game restart", "เครื่องมือสำหรับการทดสอบและวินิจฉัย ต้องเริ่มเกมใหม่"},
-    {"Applying it changes only these parts; Shadows are not saved in presets", "เมื่อใช้จะเปลี่ยนเฉพาะส่วนเหล่านี้ เงามืดจะไม่ถูกบันทึกในค่าที่ตั้งไว้"},
+    {"Applying it changes only these parts", "เมื่อใช้จะเปลี่ยนเฉพาะส่วนเหล่านี้"},
 };
 const I18n::LangTable kTable(I18n::Lang::Thai, kPairs, std::size(kPairs));
 
