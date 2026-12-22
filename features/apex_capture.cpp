@@ -33,6 +33,7 @@
 
 
 namespace ApexCapture {
+std::wstring NameFrom(const std::string& pattern, bool video, int width, int height, bool example); // (below)
 using ApexUi::IconId;
 namespace {
 
@@ -94,12 +95,13 @@ std::mutex g_lock;
 Settings g_s;
 std::atomic<unsigned> g_sVersion{1}; // changes with g_s (under g_lock): VideoNow copies the settings again
 
-// %Counter%: the next number, then one more (saved with the settings)
-int NextCounter() {
+// %Counter%: the next number, then one more (saved with the settings); look: only read
+int NextCounter(bool look) {
     int n = 1;
     {
         std::lock_guard<std::mutex> lk(g_lock);
         n = g_s.counter;
+        if (look) return n;
         g_s.counter = n >= 99999999 ? 1 : n + 1;
     }
     ApexConfig::RequestSave();
@@ -601,19 +603,24 @@ float FieldWidth() {
     return column > 0.0f ? column : room;
 }
 
-bool TextRow(const char* label, const char* desc, std::string& value, bool tokens = false) {
+// name: the file name's row, whose description is the name it gives ("For example: ...png")
+struct NameOf { const char* ext; bool video; };
+bool TextRow(const char* label, const char* desc, std::string& value, const NameOf* name = nullptr) {
     static std::map<ImGuiID, std::string> editing; // by the row's ImGui id: the cards' settings are copies on the stack
     bool changed = false;
     const float w = FieldWidth();
+    char buf[512];
+    const ImGuiID key = ImGui::GetID(label);
+    auto it = editing.find(key);
+    snprintf(buf, sizeof(buf), "%s", it != editing.end() ? it->second.c_str() : value.c_str());
+    std::string example;
+    if (name) example = I18n::Trf("For example: {}", ApexUtil::ToUtf8(NameFrom(buf, name->video, 0, 0, true)) + "." + name->ext), desc = example.c_str();
+    if (name) ApexUi::SetNextRowInfo("Hover the box for all its codes: date, time, look name and more", nullptr);
     if (ApexUi::BeginControlRow(label, desc, w)) {
         const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-        char buf[512];
-        const ImGuiID key = ImGui::GetID(label);
-        auto it = editing.find(key);
-        snprintf(buf, sizeof(buf), "%s", it != editing.end() ? it->second.c_str() : value.c_str());
-        ImGui::PushID(&value);
+        ImGui::PushID(label);
         ApexUi::NameField("##t", nullptr, buf, sizeof(buf), w);
-        if (tokens) TokenTooltip();
+        if (name) TokenTooltip();
         if (ImGui::IsItemActive()) editing[key] = buf;
         if (ImGui::IsItemDeactivated()) {
             if (value != buf) { value = buf; changed = true; }
@@ -952,9 +959,11 @@ std::filesystem::path CaptureFolder(bool video, FolderResult& r) {
     return {};
 }
 
-std::filesystem::path NewFile(const std::filesystem::path& folder, const std::string& pattern, const char* ext, bool video, int width, int height) {
+// A file's name from its pattern. example: the one the menu shows (at this minute, so that it stands still; no number is used up)
+std::wstring NameFrom(const std::string& pattern, bool video, int width, int height, bool example) {
     SYSTEMTIME t{};
     GetLocalTime(&t);
+    if (example) t.wSecond = t.wMilliseconds = 0;
     std::wstring n = ApexUtil::ToWide(pattern.empty() ? std::string(kDefaultShotName) : pattern);
     n = TimeTokens(n, t);
     if (n.find(L'%') != std::wstring::npos) {
@@ -963,7 +972,7 @@ std::filesystem::path NewFile(const std::filesystem::path& folder, const std::st
         std::wstring presetName = std::filesystem::path(preset).stem().wstring();
         if (presetName.empty()) presetName = L"Apex";
         int w = width ? width : g_bbW, h = height ? height : g_bbH; // screenshots pass the back buffer's size
-        if (n.find(L"%Counter%") != std::wstring::npos) n = Replace(n, L"%Counter%", std::format(L"{:04}", NextCounter()));
+        if (n.find(L"%Counter%") != std::wstring::npos) n = Replace(n, L"%Counter%", std::format(L"{:04}", NextCounter(example)));
         if (!video) { const int sc = Get().shot.sizePercent; w = w * sc / 100; h = h * sc / 100; }
         n = Replace(n, L"%Type%", video ? L"Video" : L"Screenshot");
         n = Replace(n, L"%Part%", std::format(L"{:02}", video ? std::max(1, g_clipPart) : 1));
@@ -973,7 +982,11 @@ std::filesystem::path NewFile(const std::filesystem::path& folder, const std::st
         n = Replace(n, L"%Look%", look ? L"on" : L"off");
     }
     n = SafeName(n);
-    if (n.empty()) n = L"Apex";
+    return n.empty() ? std::wstring(L"Apex") : n;
+}
+
+std::filesystem::path NewFile(const std::filesystem::path& folder, const std::string& pattern, const char* ext, bool video, int width, int height) {
+    const std::wstring n = NameFrom(pattern, video, width, height, false);
     const std::wstring e = L"." + ApexUtil::ToWide(ext);
     // names already handed out count as taken: a picture's file is written later, on another thread, so a burst or two
     // quick presses in one second would otherwise get the same name
@@ -1314,7 +1327,7 @@ bool WhereRows(bool video, int& mode, std::string& custom) {
     if (const size_t last = where.find_last_of("\\/"); last != std::string::npos && last > 0)
         if (const size_t before = where.find_last_of("\\/", last - 1); before != std::string::npos)
             shown = "\xE2\x80\xA6" + where.substr(before);
-    ApexUi::SetNextRowAction(IconId::FolderOpen, "Open the folder");
+    ApexUi::SetNextRowAction(IconId::ExternalLink, "Open the folder");
     if (ApexUi::SegmentedRow("Save to", shown.c_str(), video ? "##VideoWhere" : "##ShotWhere", &m, kWhere, 3, video ? nullptr : kShotTips, nullptr, kFolderGame)) {
         // Other starts from the folder in use; type over it or press Change
         if (m == kFolderCustom && Trim(custom).empty()) custom = ApexUtil::ToUtf8(DefaultFolder(mode == kFolderApex ? kFolderApex : kFolderGame, video).wstring());
@@ -1349,7 +1362,6 @@ bool WhenSavedRows(Settings& s, bool& play) {
     return ch;
 }
 
-constexpr const char* kFileNameDesc = "Date, time and look name; hover the box for the tokens";
 } // namespace
 
 std::filesystem::path LastSaved(bool video) {
@@ -1395,7 +1407,7 @@ bool ScreenshotCard(bool lookOn) {
         bool ch = false, uiCh = false, play = false;
         const std::filesystem::path last = LastSaved(false);
         const std::string status = WithLast(I18n::Trf("Press {} while you play", ApexConfig::KeyChordText(ui.screenshotKey)), last);
-        const int hit = ApexUi::CardStatusHeader(IconId::Camera, "Take a screenshot", status.c_str(), VioletTheme::kTextMuted, false,
+        const int hit = ApexUi::CardStatusHeader(IconId::Image, "Take a screenshot", status.c_str(), VioletTheme::kTextMuted, false,
                                                  last.empty() ? nullptr : "Show", "Take one", IconId::Camera, ApexUi::ButtonKind::Primary, true);
         if (hit == 1) take = true;
         if (hit == 2) ShowInExplorer(last);
@@ -1417,7 +1429,8 @@ bool ScreenshotCard(bool lookOn) {
             ApexUi::CardGroup("File");
             if (s.shot.jpg) ch |= IntSlider("JPG quality", "Higher keeps more detail and makes larger files", s.shot.jpgQuality, 1, 100, def.shot.jpgQuality, "%.0f%%");
             ch |= IntSlider("Size", "Of the game's screen size", s.shot.sizePercent, 10, 100, def.shot.sizePercent, "%.0f%%");
-            ch |= TextRow("File name", kFileNameDesc, s.shot.fileName, true);
+            const NameOf file{s.shot.jpg ? "jpg" : "png", false};
+            ch |= TextRow("File name", nullptr, s.shot.fileName, &file);
             ApexUi::CardGroup("Also in the picture");
             ch |= ApexUi::SwitchRow("Include the Apex menu", &s.shot.includeMenu, "When the menu is open, it is in the picture", def.shot.includeMenu);
             ch |= ApexUi::SwitchRow("Include the mouse pointer", &s.shot.includePointer, "Where it was on screen, at the picture's size", def.shot.includePointer);
@@ -1461,8 +1474,8 @@ void VideoCard(bool lookOn, bool gameAa) {
         }
         if (why) status = I18n::Tr(why); // in the header, in amber, with Record off
         const bool showLink = !rec && !finishing && !last.empty() && !why;
-        const int hit = ApexUi::CardStatusHeader(IconId::Video, rec ? "Recording" : "Record a video", status.c_str(), rec ? VioletTheme::kError : why ? VioletTheme::kWarning : VioletTheme::kTextMuted, rec,
-                                                 showLink ? "Show" : nullptr, rec ? "Stop" : "Record", rec ? IconId::X : IconId::Video,
+        const int hit = ApexUi::CardStatusHeader(IconId::Film, rec ? "Recording" : "Record a video", status.c_str(), rec ? VioletTheme::kError : why ? VioletTheme::kWarning : VioletTheme::kTextMuted, rec,
+                                                 showLink ? "Show" : nullptr, rec ? "Stop" : "Record", rec ? IconId::Square : IconId::Video,
                                                  rec ? ApexUi::ButtonKind::Secondary : ApexUi::ButtonKind::Primary, rec || (!finishing && !why));
         if (hit == 1) ToggleRecording();
         if (hit == 2) ShowInExplorer(last);
@@ -1505,12 +1518,13 @@ void VideoCard(bool lookOn, bool gameAa) {
                 ch |= IntSlider("Custom bitrate", "Megabits per second; higher keeps more detail and makes larger files", v.customMbps, 1, 100, dv.customMbps);
             ApexUi::CardGroup("File");
             static const char* const kCont[] = {"MP4", "Crash-safe MP4", "MKV"};
-            ch |= Pick("Format", "Crash-safe keeps the video if the game crashes; MKV is made from it when the video stops", "##CapCont", v.container, kCont, 3, dv.container);
+            ch |= Pick("Format##Video", "Crash-safe keeps the video if the game crashes; MKV is made from it when the video stops", "##CapCont", v.container, kCont, 3, dv.container);
             if (v.container == kContainerMkv) ch |= ApexUi::SwitchRow("Keep the MP4 too", &v.keepMp4, "Saves the same video as MP4 next to the MKV", dv.keepMp4);
             static const char* const kCodec[] = {"H.264", "HEVC"};
             int codec = v.hevc ? 1 : 0;
             if (Pick("Compression", "HEVC files are smaller; it needs a newer graphics card", "##CapCodec", codec, kCodec, 2, 0)) { v.hevc = codec == 1; ch = true; }
-            ch |= TextRow("File name", kFileNameDesc, v.fileName, true);
+            const NameOf file{v.container == kContainerMkv ? "mkv" : "mp4", true};
+            ch |= TextRow("File name", nullptr, v.fileName, &file);
             ApexUi::CardGroup("Also in the video");
             ch |= ApexUi::SwitchRow("Include the Apex menu", &v.includeMenu, "When the menu is open, it is in the video", dv.includeMenu);
             ch |= ApexUi::SwitchRow("Include the mouse pointer", &v.includePointer, "The pointer moves in the video as on screen", dv.includePointer);

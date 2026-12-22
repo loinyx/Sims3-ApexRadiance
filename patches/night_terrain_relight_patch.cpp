@@ -3545,6 +3545,7 @@ class NightTerrainRelightPatch : public ApexPatch {
         {{1.0f, 0.75f, 0.75f, 0.75f, 0.30f, 0.45f}},      // Soft reference (walls 30%)
         {{0.8966f, 1.0f, 1.0f, 1.0f, 0.56f, 0.6f}},       // Natural (the defaults; walls 56%)
     };
+    static constexpr const LightStyle& kNatural = kStyles[2]; // what the rows go back to
     static float* StyleValue(int i) {
         float* const v[] = {&g_groundLight, &g_objStrength, &g_objPixelLightStrength, &g_fenceGroundStrength, &g_wallStrength, &g_roofStrengthSetting};
         return v[i];
@@ -3572,7 +3573,7 @@ class NightTerrainRelightPatch : public ApexPatch {
 
     void DrawLightingBalance() {
         // Its header: what the choice changes is the header's tooltip (no disclosure in the middle of the card)
-        ApexUi::CardHeader(ApexUi::IconId::Sunset, "Lighting balance", "How bright lamps are at night",
+        ApexUi::CardHeader(ApexUi::IconId::Scale, "Lighting balance", "How bright lamps are at night",
                            "Changes lamp intensity on the Lighting page. Water settings, lamp colors and room background light stay as they are.",
                            nullptr);
         ApexUi::CardDivider();
@@ -3580,7 +3581,7 @@ class NightTerrainRelightPatch : public ApexPatch {
             static const char* const kStyleTips[] = {"Less light, more contrast at night", "Gentle light, medium contrast", "Brighter walls, trees and objects; the default"};
             int style = CurrentStyle();
             bool changed = false;
-            const ApexUi::IconId icons[] = {ApexUi::IconId::Moon, ApexUi::IconId::MoonStar, ApexUi::IconId::Lightbulb, ApexUi::IconId::SlidersHorizontal};
+            const ApexUi::IconId icons[] = {ApexUi::IconId::Moon, ApexUi::IconId::CloudMoon, ApexUi::IconId::SunMedium, ApexUi::IconId::SlidersHorizontal};
             for (int i = 0; i < 4; ++i) {
                 const bool selected = i == 3 ? style < 0 : style == i;
                 const char* name = i == 3 ? "Custom balance" : kStyleNames[i]; // (its own key: "Personalizada" agrees with the balance in Portuguese)
@@ -3754,10 +3755,10 @@ class NightTerrainRelightPatch : public ApexPatch {
                 ImGui::EndDisabled();
                 changed |= ApexUi::SwitchRow("Seamless light on pieces", &g_objPixelLights, "Counters and modular pieces outside show no color steps", true);
                 if (g_objPixelLights)
-                    changed |= ApexUi::SliderPercent("Lamp light on objects", &g_objPixelLightStrength, 0.25f, 3.0f, "How bright lamps make outdoor objects and trees, on top of the Walls brightness", 0.75f);
+                    changed |= ApexUi::SliderPercent("Lamp light on objects", &g_objPixelLightStrength, 0.25f, 3.0f, "How bright lamps make outdoor objects and trees, on top of the Walls brightness", kNatural.v[2]);
                 changed |= ApexUi::SwitchRow("Fences and stairs catch light", &g_fenceGround, "Fences, posts, stairs and their snow match the lit ground", true);
                 if (g_fenceGround)
-                    changed |= ApexUi::SliderPercent("Fence brightness", &g_fenceGroundStrength, 0.25f, 2.0f, "Higher makes fences and stairs brighter than the ground around them", 0.75f);
+                    changed |= ApexUi::SliderPercent("Fence brightness", &g_fenceGroundStrength, 0.25f, 2.0f, "Higher makes fences and stairs brighter than the ground around them", kNatural.v[3]);
                 ImGui::EndDisabled();
                 changed |= ApexUi::SwitchRow("Smooth indoor light", &g_edgePad, "Stairs, curtains and furniture take their room's light and color smoothly; no dark sides", true);
                 return changed;
@@ -3804,7 +3805,7 @@ class NightTerrainRelightPatch : public ApexPatch {
                 // The ground and road gains are applied in the draws of "Street lamps light lots"
                 if (!g_bridge) ApexUi::IconNote(ApexUi::IconId::Info, "Needs \"Street lamps light lots\" (Game fixes tab)");
                 ImGui::BeginDisabled(!g_bridge);
-                const bool changed = ApexUi::SliderPercent("Ground light", &g_groundLight, 0.25f, 3.0f, "Lamp light on grass, roads, sidewalks, lots, patios and snow", 1.0f);
+                const bool changed = ApexUi::SliderPercent("Ground light", &g_groundLight, 0.25f, 3.0f, "Lamp light on grass, roads, sidewalks, lots, patios and snow", kNatural.v[0]);
                 ImGui::EndDisabled();
                 return changed;
             });
@@ -3824,7 +3825,7 @@ class NightTerrainRelightPatch : public ApexPatch {
             Edit([] {
                 bool changed = ApexUi::SwitchRow("Lamps light objects", &g_objLamps, "Trees, bushes and outdoor objects take lamp light, even in moon shadow", true);
                 if (g_objLamps)
-                    changed |= ApexUi::SliderPercent("Brightness##Objects", &g_objStrength, 0.25f, 3.0f, "How much light outdoor objects take from the lit ground", 0.75f);
+                    changed |= ApexUi::SliderPercent("Brightness##Objects", &g_objStrength, 0.25f, 3.0f, "How much light outdoor objects take from the lit ground", kNatural.v[1]);
                 changed |= ApexUi::SwitchRow("Buildings block lamp light on trees and objects", &g_objectWalls, "Trees, objects and fences behind a wall or balcony get no lamp light", true);
                 return changed;
             });
@@ -3844,11 +3845,11 @@ class NightTerrainRelightPatch : public ApexPatch {
                 ApexUi::CardGroup("Walls");
                 bool changed = ApexUi::SwitchRow("Lamps light walls", &g_walls, "Outside walls near lamps get brighter; off keeps the game's dim walls", true);
                 if (g_walls)
-                    changed |= ApexUi::SliderPercent("Brightness##Walls", &g_wallStrength, 0.25f, 4.0f, "Lamp light on outside walls; trees and objects too with Realistic lamp reach", 0.30f);
+                    changed |= ApexUi::SliderPercent("Brightness##Walls", &g_wallStrength, 0.25f, 4.0f, "Lamp light on outside walls; trees and objects too with Realistic lamp reach", kNatural.v[4]);
                 ApexUi::CardGroup("Roofs");
                 changed |= ApexUi::SwitchRow("Lamps light roofs", &g_roofs, "Roofs no longer stay black at night; softer roof shadows too", true);
                 if (g_roofs)
-                    changed |= ApexUi::SliderPercent("Brightness##Roofs", &g_roofStrengthSetting, 0.05f, 2.0f, "How bright lamp light is on roofs", 0.45f);
+                    changed |= ApexUi::SliderPercent("Brightness##Roofs", &g_roofStrengthSetting, 0.05f, 2.0f, "How bright lamp light is on roofs", kNatural.v[5]);
                 return changed;
             });
         }
@@ -3962,7 +3963,7 @@ class NightTerrainRelightPatch : public ApexPatch {
         if (ApexUi::BeginCard("##Card")) {
             // The on / off sits in the header, like Water Reflections (the former "Lamps glow on ponds" row)
             Edit([] {
-                bool changed = ApexUi::CardHeader(ApexUi::IconId::WavesHorizontal, "Lamp glow", "Ponds glow and sparkle near lamps at night", nullptr, &g_water);
+                bool changed = ApexUi::CardHeader(ApexUi::IconId::Lightbulb, "Lamp glow", "Ponds glow and sparkle near lamps at night", nullptr, &g_water);
                 if (g_water) {
                     ApexUi::CardDivider();
                     // (shown as a share of the strongest glow, 25-100%: the stored 0.1-0.4 read "40%" at the far right)
@@ -4291,15 +4292,16 @@ void NightLighting::DrawRefreshCard() {
             ImGui::EndDisabled();
             ApexUi::EndControlRow();
         }
-        const bool oneLine = terrainW + gap + lotW <= ImGui::GetContentRegionAvail().x; // (else one under the other, inside the card)
-        if (ApexUi::BeginControlRow("Only one part", "Relights just the ground or just the lots", oneLine ? terrainW + gap + lotW : std::max(terrainW, lotW),
+        const float room = ImGui::GetContentRegionAvail().x;
+        const bool oneLine = terrainW + gap + lotW <= room; // (else one under the other, below the words)
+        if (ApexUi::BeginControlRow("Only one part", "Relights just the ground or just the lots", oneLine ? terrainW + gap + lotW : room,
                                     ApexUi::IconId::None, oneLine ? 0.0f : 2.0f * ImGui::GetFrameHeight() + gap)) {
             ImGui::BeginDisabled(notReady);
-            if (ApexUi::IconTextButton("Refresh terrain", ApexUi::IconId::LandPlot)) g_kickRequested = true;
+            if (ApexUi::IconTextButton("Refresh terrain", ApexUi::IconId::RefreshCw)) g_kickRequested = true;
             why();
             if (oneLine) ImGui::SameLine(0.0f, gap);
             else ApexUi::Gap(ApexUi::kSpace2);
-            if (ApexUi::IconTextButton("Refresh lots", ApexUi::IconId::House)) g_relightLotsRequested = true;
+            if (ApexUi::IconTextButton("Refresh lots", ApexUi::IconId::RefreshCw)) g_relightLotsRequested = true;
             why();
             ImGui::EndDisabled();
             ApexUi::EndControlRow();

@@ -42,6 +42,8 @@ void OverrideSeasons(int on);
 // message, Import a lighting mod… on the first run and the footer (Put back, Save or Save as my style) while there is
 // something to commit
 void DrawStyleCard();
+// Under it: every style as a tile, and the ways to add one
+void DrawStyleGallery();
 // The bar with the changes not saved in the style yet (Undo changes, Save), at the bottom of an Atmosphere page (shown);
 // screen coordinates, its height returned (0: nothing to say)
 int ChangeCount(); // how many settings of the style in use the player changed
@@ -92,6 +94,8 @@ Page HoursFrom();
 void OpenHoursMenu();
 // Esc on the studio: closes Put back's question, else lets the selected point go; false when there was neither
 bool HoursBack();
+// Esc on Atmosphere: closes the rename field of a style's tile; false when none is open
+bool CancelRename();
 // The studio on a part, a weather (0..3, 4 Any), zoomed to a moment (-1: the whole day), the point nearest pickHour
 // (clock hour at 6/18 sun times; -1: none), menu 1 its ⋯, 2 Copy this part, 3 Copy one moment; confirm: Put back's
 // question. The snapshot's views

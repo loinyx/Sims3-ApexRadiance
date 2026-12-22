@@ -1121,8 +1121,8 @@ class EdgeSmoothingPatch : public ApexPatch {
     // Overview row and card header chip (the smoothing pass, timed with timestamp queries)
     float GpuCostMs() const override { return (isEnabled.load() && g.ready && g.gpuMs >= 0.0f) ? g.gpuMs : -1.0f; }
     const char* OverviewSummary() const override {
-        static const char* const smaa[] = {"SMAA - Low", "SMAA - Medium", "SMAA - High", "SMAA - Ultra", "SMAA - Extreme"};
-        static const char* const fxaa[] = {"FXAA - Fast", "FXAA - Balanced", "FXAA - High", "FXAA - Extreme"};
+        static const char* const smaa[] = {"SMAA \xC2\xB7 Low", "SMAA \xC2\xB7 Medium", "SMAA \xC2\xB7 High", "SMAA \xC2\xB7 Ultra", "SMAA \xC2\xB7 Extreme"};
+        static const char* const fxaa[] = {"FXAA \xC2\xB7 Fast", "FXAA \xC2\xB7 Balanced", "FXAA \xC2\xB7 High", "FXAA \xC2\xB7 Extreme"};
         return g.p.method == 1 ? smaa[std::clamp(g.p.smaaQuality, 0, 4)] : fxaa[std::clamp(g.p.quality, 0, 3)];
     }
 

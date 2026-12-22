@@ -55,7 +55,7 @@ constexpr const char* k500HighlightLines[] = {
     "Shadow length, softer walls, bushes", "Night color, Moonlight, moon shadows", "Natural Sim lighting, hair shadows",
     "No more flicker as day turns to night", nullptr};
 
-constexpr const char* k500HighlightIcons[] = {"sun", "moon", "person-standing", "sunset", nullptr};
+constexpr const char* k500HighlightIcons[] = {"sun-dim", "moon", "person-standing", "sunset", nullptr};
 
 constexpr const char* k500Targets[] = {
     "shadows|Shadow length", "sky-night|Night color", "lighting-lamps|Natural Sim lighting", "", nullptr};

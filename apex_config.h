@@ -34,6 +34,7 @@ struct KeyChord {
     bool ctrl = true;
     bool shift = true;
     bool alt = false;
+    bool operator==(const KeyChord&) const = default;
 };
 
 // A key combination that applies a preset ([ui.profile_shortcuts]: the preset's key = its virtual-key codes). Kept in the
@@ -127,6 +128,9 @@ bool SavePending();
 // comparison is never saved (review 30/09, H2). Empty = none.
 void SetCompareOverride(const std::vector<std::string>& patches, bool picture);
 void CaptureFeatureState(toml::table& out, bool profileFeaturesOnly = false);
+// The strength of Water Reflections (above 0) from before its switch or Turn off Apex set it to 0, put back with it
+float LastShoreReflection();
+void KeepShoreReflection(float strength);
 // Applies such a table live, like changes in the menu: only the sections that differ from the current state (feature
 // settings and on / off through ApexPatch::ApplyTableLive, Picture through SetParams); sections the table does not have stay as they are. Marks unsaved changes and requests a save.
 void ApplyFeatureState(const toml::table& state);
@@ -137,9 +141,11 @@ void DefaultFeatureState(toml::table& out);
 // ---- profiles: Documents\...\Apex Radiance\Profiles\<name>.toml ----
 // Each file is CaptureFeatureState(profile features), limited to the parts chosen when it was saved, plus [meta] (the
 // build that wrote it). Loading applies the parts the user picks among those the file has (KeepProfileParts). Names: letters, digits,
-// space, - and _ only, at most 32 characters (SanitizeProfileName; empty = not usable).
-inline constexpr int kProfileNameMax = 32;
+// space, - and _ only (letters of any script), at most 64 bytes of UTF-8 (SanitizeProfileName; empty = not usable).
+inline constexpr int kProfileNameMax = 64;
 std::string SanitizeProfileName(const std::string& raw);
+std::string CutProfileName(const std::string& name, size_t bytes); // at most that long, never inside a letter
+bool SameProfileName(const std::string& a, const std::string& b);  // the same file (upper and lower case alike)
 std::vector<std::string> ListProfiles(); // sorted by name (case-insensitive)
 bool ProfileExists(const std::string& name);
 // The parts of a profile, as bit flags (index i = bit 1 << i)

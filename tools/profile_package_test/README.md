@@ -10,7 +10,7 @@ The fixture checks stored ZIP interoperability, checksums, malformed archives, l
 handling, rollback, preservation of existing files, the Capture part, the Shaders part (bit 10) with the migration of
 3.3.0 development presets whose Color part carried `[patches.Looks]`, its `packs` names, and the player's own shader files
 in the ZIP (`Shaders/Shaders/`, `Shaders/Textures/`: layout, opt-in, reuse, numbered names, unsafe and orphan entries).
-It also checks the files Import takes besides Apex's own (`.ini`, `.apexsky`, `.package`), ZIPs of them and of Apex
+It also checks preset names in other scripts, the setup captured while Turn off Apex holds effects off, the files Import takes besides Apex's own (`.ini`, `.apexsky`, `.package`), ZIPs of them and of Apex
 presets (packages compressed again, damaged and unsupported entries, names in the OEM code page, equal names, the limits
 on the work done), installed files that differ, `RenameProfile` when a step fails, `UpdateProfile` part by part and the
 optional shortcut keys. Generated files live under the supplied test output directory.

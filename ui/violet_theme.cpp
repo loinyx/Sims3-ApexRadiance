@@ -284,7 +284,7 @@ void ApplyStyle(ImGuiStyle& style) {
     c[ImGuiCol_Header] = Col(kSelectedBg);
     c[ImGuiCol_HeaderHovered] = Col(kSelectedBg);
     c[ImGuiCol_HeaderActive] = Col(kAccentSoft);
-    c[ImGuiCol_Separator] = Col(kCardBorder);
+    c[ImGuiCol_Separator] = Col(kInputBorder); // (drawn in popups and dialogs: the cards' lines are kCardBorder)
     c[ImGuiCol_SeparatorHovered] = Col(kAccentSoft);
     c[ImGuiCol_SeparatorActive] = Col(kAccent);
     c[ImGuiCol_ResizeGrip] = Col(0, 0.0f);
@@ -433,10 +433,10 @@ void UpdateFonts(ImGuiIO& io) {
     // Only between frames, and only when the backend uploads atlas changes itself (a locked atlas cannot change)
     if (!g_fontsLoaded || io.Fonts->Locked || (io.BackendFlags & ImGuiBackendFlags_RendererHasTextures) == 0) return;
     if (WantedScripts() == g_loadedScripts) return;
-    // ClearFonts drops every font and source (the file data with them); the atlas texture is kept and repacked, and
-    // ImGui re-binds io.FontDefault at the next NewFrame. Nothing keeps an ImFont* across frames (RegularFont() and
-    // BoldFont() are read at each use).
-    io.Fonts->ClearFonts();
+    // Clear drops every font and source (the file data with them) and starts a new texture: with ClearFonts the old one kept
+    // the lines and corners ImGui bakes into it, and drew them wrong from then on. ImGui re-binds io.FontDefault at the next
+    // NewFrame. Nothing keeps an ImFont* across frames (RegularFont() and BoldFont() are read at each use).
+    io.Fonts->Clear();
     g_regular = g_bold = g_icons = nullptr;
     g_baseSize = 13.0f;
     io.FontDefault = nullptr;

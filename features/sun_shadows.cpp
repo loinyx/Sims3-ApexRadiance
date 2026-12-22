@@ -2249,7 +2249,7 @@ class SunShadowsPatch : public ApexPatch {
                                   "Direction of moon shadows: from the moon you see instead of the game's mirrored sun", "followMoon", true);
             // Moonlight is Night Lights' setting (Atmosphere > Night)
             if (NightLighting::NoMoonlight() && SunShadows::g_moonLink &&
-                ApexUi::NoteAction(ApexUi::IconId::Info, "Moonlight is off: night shadows show only at dusk and dawn", "Open##Moonlight", ApexUi::IconId::ArrowRight))
+                ApexUi::NoteAction(ApexUi::IconId::Info, "Moonlight is off: night shadows show only at dusk and dawn", "Night##Moonlight", ApexUi::IconId::ArrowRight))
                 SunShadows::g_moonLink();
         } else {
             changed |= partSwitch(Part::TreeReceive, "Shadows on trees", &treeReceive_, "Large trees and trunks receive sun and moon shadows",

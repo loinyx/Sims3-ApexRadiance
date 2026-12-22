@@ -1016,8 +1016,7 @@ void RenderUI() {
     if (const float fps = g_measuredFps.load(); fps > 0) {
         const std::string value = I18n::Trf("{} fps, varies by {} ms", LocalNumber(fps, 1), LocalNumber(g_measuredSpread.load(), 1));
         if (ApexUi::BeginControlRow("Measured", "Frames per second and how much the frame time varies", ImGui::CalcTextSize(value.c_str()).x)) {
-            ImGui::AlignTextToFramePadding();
-            ApexUi::MutedText(value.c_str());
+            ApexUi::RowValue(value.c_str());
             ApexUi::EndControlRow();
         }
     }

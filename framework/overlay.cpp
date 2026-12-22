@@ -302,6 +302,7 @@ void Init(IDirect3DDevice9* device, HWND window) {
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = ApexPaths::ImGuiIniFileUtf8(); // never the default imgui.ini in Game\Bin (S3SS's)
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NoMouseCursorChange;
+    io.ConfigErrorRecoveryEnableTooltip = kDevToolsBuild; // (Dear ImGui's red note about a mistake in the menu's code: for its developers)
     VioletTheme::TakeColours();
     VioletTheme::ApplyStyle(ImGui::GetStyle()); // Apex's own context: the Violet style is global here
     VioletTheme::LoadFonts(io);                   // before the first frame (the DX9 backend builds the atlas lazily)

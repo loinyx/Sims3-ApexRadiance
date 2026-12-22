@@ -20,6 +20,7 @@ struct Item {
     std::string id;         // "file:<file name>"
     std::string name;       // the file name without .apexsky
     std::string sourceFile; // From mods: the package it came from
+    std::string copiedFrom; // the built-in's id it started as ("": none)
     bool fromMods = false;  // origin = "package"
 };
 // The folder's styles (at most 2000), sorted by name; only each file's first 4 KB is read

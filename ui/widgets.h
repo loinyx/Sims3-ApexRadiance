@@ -78,12 +78,20 @@ void SetNewRows(std::vector<std::string> labels);
 // over 1 s, and the page scrolls only when the row is out of sight (a page gone back to, its scroll kept)
 // card (optional): the row's card. Where the row itself is not drawn (a filter that is off), the FocusCustomRow with the
 // card's name answers instead
-void FocusRow(const char* label, bool brief = false, const char* card = nullptr);
+void FocusRow(const char* label, bool brief = false, const char* card = nullptr, const char* group = nullptr);
+std::string SetRowCard(std::string card); // the next rows are in this one (a shader's values), until another; returns the one before
+float FocusedRowLeft();
 // A row drawn without the row widgets (a list row): the FocusRow with this label scrolls to and pulses it as it does a
 // control row. Call right after drawing it, with its window-local top-left and bottom (GetCursorPos space)
 void FocusCustomRow(const char* label, ImVec2 localTopLeft, float localBottom, float width = 0.0f); // width: its own (a tile), else the whole row's
+// A list row that opens (a shader's values): `open`, or true while a FocusRow looks for a row that may be inside. Draw the
+// contents, then call EndAdvanced(); the one that holds the row stays open (key: its bool in the window's state storage)
+bool OpensForFocus(ImGuiID key, bool open);
 // A FocusRow waits or pulses (a list can skip building its rows' labels otherwise)
 bool FocusPending();
+void DropOldFocus(); // another page: a row asked for on the one before is no longer waited for
+// The top of the row it shows, on the screen (-1: none, or not drawn yet)
+float FocusedRowTop();
 
 // ---- search filter (the menu's search results) ----
 // While a filter is on, the rows draw only when every word of the query (case-insensitive) appears in their label or
@@ -91,12 +99,13 @@ bool FocusPending();
 // buttons, group labels, page titles, tab bars and "Advanced" rows draw nothing; a card header with a switch draws as a
 // switch row when its title or subtitle matches. Render thread only; not nestable.
 void BeginFilter(const char* query);
-// The breadcrumb ("Lighting › Lamps") shown above the following matching rows; id is returned by EndFilter when clicked
+// The breadcrumb ("Lighting › Lamps") shown above the following matching rows; id is returned by EndFilter when clicked.
+// Over a greyed row it ends in "· Off", and its tooltip says where to turn it on
 void SetFilterCrumb(const char* crumb, int id);
 // Ends filter mode; returns the number of rows drawn. *clickedCrumb = the id of a clicked breadcrumb, else -1;
 // *clickedRow = the English label of the row under that breadcrumb, *clickedCard its card's title (for FocusRow on the page
 // it opens)
-int EndFilter(int* clickedCrumb, std::string* clickedRow = nullptr, std::string* clickedCard = nullptr);
+int EndFilter(int* clickedCrumb, std::string* clickedRow = nullptr, std::string* clickedCard = nullptr, std::string* clickedGroup = nullptr);
 bool FilterActive();
 // Every word of query appears in text (case-insensitive); an empty query matches everything
 bool MatchesQuery(const char* query, const char* text);
@@ -108,6 +117,13 @@ bool MatchesQuery(const char* query, const char* text);
 // group (optional): changes of one kind made one after another (removals). While the toast of that group still shows,
 // a report of the same group keeps the toast's Undo (the state before the group's first change) and replaces its text.
 void ReportChange(const char* text, const char* group = nullptr);
+// What was done that Undo does not take back (a file renamed, exported), translated: the menu shows it for a moment
+void ReportNotice(std::string text);
+bool TakeNotice(std::string& text);
+// The open toast goes: a gesture called off (Esc while dragging, its reports' group), or, whatever it shows, a save that
+// takes the change its Undo is about
+void WithdrawChange(const char* group = nullptr);
+bool TakeWithdrawn();
 // True while the undo toast shows a change of this group: the caller keeps adding to it (see ReportChange)
 bool ChangeGroupOpen(const char* group);
 // The menu sets the group of the toast it shows each frame ("" when none)
@@ -203,7 +219,7 @@ bool HoverOrFocus();
 void SetPageIcon(IconId icon);
 // A window too low for much: page titles leave their second line out, so the first settings still show
 void SetLowWindow(bool low);
-void PageTitle(const char* title, const char* subtitle);
+void PageTitle(const char* title, const char* subtitle, float reserve = 0.0f); // reserve: pixels kept free at the right end, for what the page puts there
 // Every dialog in one shape: kModalNarrow (one field or a question) or kModalWide (a list or a grid) units wide (never
 // wider than the screen less 32 px), centred on the screen, a card's padding (kSpace4) and corners, its height following
 // its content. Then CardHeader + CardDivider, the body, and CardDivider + the buttons on the right (Cancel, then the
@@ -298,6 +314,9 @@ bool SwitchRow(const char* label, bool* v, const char* tooltip = nullptr, BoolDe
 // nestable.
 bool BeginControlRow(const char* label, const char* description, float controlsWidth, IconId icon = IconId::None, float controlsHeight = 0.0f);
 void EndControlRow();
+// The row's control is a value to read (translated, maybe with an icon before it), not something to use: beside the name on its
+// line, or right under it as a description would be
+void RowValue(const char* text, IconId icon = IconId::None, unsigned iconRgb = VioletTheme::kTextMuted);
 // The next BeginControlRow has a default: the changed dot while `changed`, and on hover the row's Reset button.
 // ControlRowReset(): that Reset was clicked (read between BeginControlRow and EndControlRow; the caller puts the value
 // back and reports it). The caller gives the row a unique ID scope (PushID).
@@ -380,6 +399,9 @@ float ButtonWidth(const char* label, bool withIcon, float minWidth = 0.0f);
 // A custom control's closed text cut with "…" to maxW like the select rows (true when cut), and the full-text tooltip
 bool FitClosedText(std::string_view text, float maxW, std::string& out);
 void ShowFullText(std::string_view text);
+// A name in `width` pixels with the current font: as it is, or cut with "…" before a number at its end ("Ethereal G… 7"),
+// which tells it apart from the names beside it
+std::string FitNameEnd(std::string_view text, float width);
 // A place of the window's rail: icon over name (withLabel false: icon only, the name its tooltip). size in pixels
 bool RailItem(const char* id, IconId icon, const char* label, bool selected, bool withLabel, bool dot, ImVec2 size);
 // The places of one workspace as a row of 32 units. A narrower bar keeps the chosen place's icon alone, then takes a second row.
@@ -392,10 +414,13 @@ struct SectionItem {
 };
 inline constexpr float kSectionH = 32.0f;
 int SectionBar(const char* id, int current, const SectionItem* items, int count, float width);
+int SectionBarRows(int current, const SectionItem* items, int count, float width); // how many rows it takes
 // A page as a tile (width in pixels, kTileH units high): icon, name and its state in one or two lines. A click opens it (*opened); on:
 // its switch (nullptr: none, a chevron). attention: the state in the warning colour. True when the switch was clicked
 inline constexpr float kTileH = 64.0f, kTileTallH = 76.0f; // (one line under the name; art, or a line that wraps)
-bool FeatureTile(const char* id, IconId icon, const char* name, const char* detail, bool* on, bool enabled, bool attention, float width, bool* opened);
+bool FeatureTile(const char* id, IconId icon, const char* name, const char* detail, bool* on, bool enabled, bool attention, float width, bool* opened, bool tall = false);
+// Its line would wrap at that width: the tiles of one group are then all `tall` (kTileTallH)
+bool FeatureTileWraps(const char* detail, bool switched, float width);
 // A thing to choose from a gallery (a style, a preset): a mark at the left (the icon, or artUnits kept free for the caller's
 // own drawing, centred on Result::art), its name and one line (both already translated), a check while selected, and "more"
 // (a menu button that shows on hover or focus; a right-click asks for it too): call OpenActionMenu then, and the menu hangs from
@@ -418,6 +443,7 @@ struct ChoiceTileResult {
     ImU32 surface = 0;
 };
 ChoiceTileResult ChoiceTile(const char* id, const ChoiceTileOptions& o, float width);
+bool ChoiceTileFits(const ChoiceTileOptions& o, float width); // its words are whole at that width
 // Tiles side by side: how many of at least minUnits fit in the content width (at most max), and the width of each
 int TileColumns(float minUnits, int max, float* width);
 // A heading over a group of tiles, level with their edge; count: a muted number after it (-1: none)
@@ -437,7 +463,8 @@ private:
 // A thing said, with nothing to set: icon, name and one line (already translated, may be null)
 void FactRow(IconId icon, const char* name, const char* line);
 // One line of the places column: a section (icon and name), or one of its parts (child: smaller, on a guide line).
-// quiet: open, but a part of it holds the mark. state: a word at the right end ("Off"). True when clicked
+// quiet: open, but a part of it holds the mark. state: a word at the right end ("Off"). Where the line is too narrow for
+// all of it the name stays whole: "New" gives way to a dot, then the badge and the state (told in the tooltip). True when clicked
 struct PlaceItem {
     IconId icon = IconId::None;
     const char* label = "";
@@ -482,10 +509,10 @@ bool SelectRowOpen();
 // language) cut with "…" before the chevron and shown whole on hover; width in pixels, -1 = the rest of the line. While it
 // returns true, submit DropdownItem rows, then ImGui::EndCombo().
 bool BeginDropdown(const char* id, const char* preview, float width);
-bool DropdownItem(const char* shown, bool selected); // one choice: the chosen one in the accent with a check
+bool DropdownItem(const char* shown, bool selected); // one choice, its words under the field's: the chosen one on the selected ground with a check
 
 // "Advanced" section: a hairline, then a muted chevron row, collapsed by default (the state is kept per id while the
-// game runs). The open contents are indented by kSpace4 and start kSpace2 under it; they use the same rows. When it
+// game runs). The open contents keep the card's columns and start kSpace4 under it; they use the same rows. When it
 // returns true, submit the contents and call EndAdvanced().
 // summary (optional, already translated): what is chosen inside, muted after the label ("Advanced  ·  PNG, 100%"), cut
 // with "…" when it does not fit (whole on hover or focus); summaryChanged: in the light accent ("Changed · …")
@@ -501,7 +528,8 @@ bool AdvancedNode(const char* label);
 // the menu). `tooltip` is the description (always visible). defaultValue = the default (changed dot + Reset; kNoDefault =
 // none). The track is violet up to the grab, or a colour gradient (trackFrom -> trackTo) or the hue circle (hueTrack,
 // the range is 0..360 degrees) over its whole length. Same return value as ImGui::SliderFloat, plus true when its Reset
-// button was clicked; SliderCommitted() is IsItemDeactivatedAfterEdit of the last slider (or its Reset).
+// button was clicked; SliderCommitted() is IsItemDeactivatedAfterEdit of the last slider (or its Reset). Esc during a drag puts
+// the value of the press back: true once with it, never SliderCommitted(), nothing reported.
 struct SliderOptions {
     const char* format = "%.2f";
     float displayScale = 1.0f;
@@ -550,6 +578,11 @@ const SliderProbe& ProbedSlider();
 bool SliderCommitted();
 // The last Slider changed through its hover Reset (to defaultValue)
 bool SliderWasReset();
+// Esc just called off the drag of the last Slider, ColorField or DragNumber: its value is the press's (a row that shows one value for
+// several puts back its own)
+bool DragCalledOff();
+// A number dragged in place, or typed after a double-click (ImGui::DragFloat); Esc calls the drag off
+bool DragNumber(const char* id, float* v, float speed, float min, float max, const char* format, ImGuiSliderFlags flags = 0);
 // Shorthand: percentage display (*v x 100, "%.0f%%"); tooltip = the description; def = the default; valueText (optional,
 // translated here) replaces the number ("Mixed")
 bool SliderPercent(const char* label, float* v, float min, float max, const char* tooltip = nullptr, float def = kNoDefault, IconId icon = IconId::None,
@@ -560,15 +593,19 @@ void LocaleDecimal(char* s);
 // A text that starts with an ISO date ("yyyy-mm-dd", optionally with a time) with that date in the menu language's own order
 // and separators (dd/mm/yyyy in Portuguese, dd.mm.yyyy in German); English, Swedish and the CJK languages keep it.
 std::string LocaleDate(std::string_view text);
+// Where to wrap a text (translated, in the current font) in `avail` pixels so that it ends evenly: no one-word last line
+// (a two- or three-line text whose last line is short wraps at the narrowest width that keeps its line count), no word cut
+// in the middle and no number apart from its unit
+float EvenWrap(const char* text, float avail);
 // The shared control column's width for a row as wide as the space left here (pixels; 0 when too narrow): where
 // sliders, dropdowns and segmented choices start, for custom controls that should line up with them
 float ControlColumnWidth();
 // A search field across the space left (the menu header's look in a card): the search icon inside its left end, the hint
 // (translated), and a clear button inside its right end while it has text. True when the text changed.
-bool SearchField(const char* id, const char* hint, char* buf, size_t size);
+bool SearchField(const char* id, const char* hint, char* buf, size_t size, bool* entered = nullptr);
 // A one-line text field in the same dress (hint translated, may be null; width in pixels, -1: the next item's own). Returns what
 // ImGui::InputText does; the item asked after it is the field
-bool NameField(const char* id, const char* hint, char* buf, size_t size, float width = -1.0f, int flags = 0);
+bool NameField(const char* id, const char* hint, char* buf, size_t size, float width = -1.0f, int flags = 0, int (*filter)(ImGuiInputTextCallbackData*) = nullptr);
 // A rounded block set into the card (an open shader's values, an open lamp's rows): the window background, a hairline
 // border, padding kSpace3 x kSpace2, as tall as its contents. ALWAYS call ImGui::EndChild(), whatever it returned.
 bool BeginInsetPanel(const char* id);
@@ -625,8 +662,8 @@ int CardStatusHeader(IconId icon, const char* title, const char* status, unsigne
 bool OverviewRow(const char* id, IconId icon, const char* name, const char* phrase, const char* tooltip, bool* on, bool enabled, const char* rightText,
                  bool* nameClicked, const char* chip = nullptr, const char* summary = nullptr, bool attention = false);
 // A row that opens a page (Sky & Light's hub, a link row inside a card): the icon (None: no icon box), the name with the
-// changed dot (tooltip "Changed from the style") while `changed` is set, one muted line under it (cut with "…", whole on
-// hover), a chevron at the right; the whole row is one target with a hover fill and the nav focus ring. changed (already
+// changed dot (tooltip "Changed from the style") while `changed` is set, a muted line under it (over two lines where one is too
+// short, then cut with "…" and whole on hover), a chevron at the right; the whole row is one target with a hover fill and the nav focus ring. changed (already
 // translated, may be empty): the line reads "Changed · <changed>", the word in the light accent. Draws nothing in the
 // search results. FocusRow(name) pulses it. True when clicked. link false: the same row with nothing to open (no
 // chevron, no hover fill, not focusable). tooltip: shown over a link row (a cut text shows its full text instead).
@@ -639,7 +676,7 @@ bool NavRow(const char* id, IconId icon, const char* name, const char* line, con
 // (no switch). All names are already translated. The subtitle (one sentence) goes under the name. Returns count-1 when
 // the back button is clicked, else -1. Draws nothing in the search results.
 bool HeaderSquare(const char* id, IconId icon, const char* tooltip, bool on = false, bool* held = nullptr, float sideUnits = kHeaderButton);
-int BreadcrumbHeader(const char* const* parents, int count, const char* page, const char* subtitle, HeaderExtra* extra = nullptr);
+int BreadcrumbHeader(const char* const* parents, int count, const char* page, const char* subtitle, HeaderExtra* extra = nullptr, float reserve = 0.0f);
 // The sidebar's badge chip ("Beta", translated) with its top-left at pos; returns its size. Not an item.
 ImVec2 BadgeChip(ImDrawList* dl, ImVec2 pos, const char* text);
 // Text of a GPU cost chip ("~0.4 ms") into buf; false (buf empty) when not measured (ms < 0)
@@ -655,6 +692,12 @@ namespace ApexUi {
 // next item gets the keyboard focus when it opens (the search field). While it returns true, fill the list and call
 // ImGui::EndCombo().
 bool BeginPickerField(const char* id, const std::string& current, float fieldW, IconId lead = IconId::None, unsigned leadRgb = VioletTheme::kWarning);
+// A list with a search over its rows and buttons under them: only the rows, drawn between these two, scroll (a row picked
+// there does not close the list by itself). EndPickerRows draws the line over the buttons and returns their right edge
+// (SameLineIfFits); then the buttons, and EndPicker in place of ImGui::EndCombo
+void BeginPickerRows();
+float EndPickerRows();
+void EndPicker();
 // The next BeginPickerField opens its list this frame, as if clicked (a menu's Rename shows the field in the list)
 void OpenNextPicker();
 // The next PickerRow that has a menu opens it this frame (the offline snapshot's view of a list item's ⋯)
@@ -663,8 +706,8 @@ void OpenNextPickerRowMenu();
 void PickerGroup(const char* label, int& groups);
 // The list's empty line (translated here)
 void PickerEmpty(const char* text);
-// One file of the list: 36 units high (with `detail`, already translated, muted under the name), the chosen one with the
-// accent veil and a check, the name cut with "…" and whole on hover or focus. lead (optional): its own button at the
+// One file of the list: 36 units high (with `detail`, already translated, muted under the name), the chosen one on the
+// selected ground with a check, the name cut with "…" and whole on hover or focus. lead (optional): its own button at the
 // row's left end in leadRgb, or faint and the text colour on hover when leadRgb is 0 (a favorite star; *leadClicked when
 // clicked, leadTip on hover). menu (optional): the ellipsis
 // button at the right end with these items (English, translated here; menuEnabled optional). Returns -1 for nothing,
@@ -673,15 +716,16 @@ int PickerRow(const char* id, const std::string& name, const std::string& detail
               const IconId* menuIcons = nullptr, int menuCount = 0, const bool* menuEnabled = nullptr, IconId lead = IconId::None,
               unsigned leadRgb = 0, bool* leadClicked = nullptr, const char* leadTip = nullptr);
 // A row of the list turned into its rename field (as tall as the rows) with Cancel and Rename. focus: set to focus the
-// field (cleared here). *edited: the text changed this frame. Returns 0 for nothing, 1 for Cancel or Esc, 2 for Rename
-// or Enter.
-int PickerRenameRow(char* buf, size_t size, bool& focus, bool* edited = nullptr);
+// field (cleared here). *edited: the text changed this frame. problem: why this name can't be used (English), under the
+// field, with Rename disabled. Returns 0 for nothing, 1 for Cancel or Esc, 2 for Rename or Enter.
+int PickerRenameRow(char* buf, size_t size, bool& focus, bool* edited = nullptr, const char* problem = nullptr);
 // The footer of the "Save your changes to …?" dialog: CardDivider is the caller's; Discard them on the left, Cancel and
 // the primary save (its label) on the right, one under the other when narrow. Returns 0 for nothing, 1 Discard them,
 // 2 Cancel, 3 save.
 int SaveChangesFooter(const char* saveLabel);
 // The question before something no Undo brings back, in the place of the thing's own row: `question` and `detail` (both already
-// translated), Cancel and the red action. Returns 0 for nothing, 1 Cancel, 2 the action
+// translated), Cancel and the red action. It scrolls into view when it appears; asked with the keyboard, its Cancel has the
+// focus and the button that asked gets it back. Returns 0 for nothing, 1 Cancel, 2 the action
 int ConfirmRow(const char* question, const char* detail, const char* action, IconId icon = IconId::None, bool warn = false);
 // Before the next control of a wrapping group: on the same line when it still ends before `right` (screen x), else on
 // the next

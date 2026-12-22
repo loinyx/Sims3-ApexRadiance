@@ -66,6 +66,7 @@ using ApexUi::IconId;
 constexpr int kOrderAfterColor = 45;  // after Apex's Picture (40)
 constexpr int kOrderBeforeColor = 35; // before Apex's Picture
 constexpr size_t kMaxListEntries = 256; // off / extra / runOrder entries read from the settings
+constexpr char kDot[] = "\xC2\xA0\xC2\xB7 "; // between two facts: a line breaks after the dot
 constexpr size_t kMaxTweaks = 64;       // shaders with edited values read from the settings
 
 // ---------------------------------------------------------------------------------------------- shaders
@@ -133,7 +134,7 @@ struct State
     bool restConfig = false;   // run shaders where a ReShade Effect Shader Toggler .ini says (looks_rest.h)
     float mix = 1.0f;
     std::set<std::string> off; // techniques switched off here (still in the list: the .ini's or added here)
-    std::map<std::string, float> hair; // technique -> how much of it Sims' hair takes, below 1 (features/sim_mask.h)
+    std::map<std::string, float> hair; // technique -> how much of it Sims' hair takes, moved here (features/sim_mask.h)
     std::set<std::string> on;  // techniques the look's file keeps listed but off (ApexOff=), switched on here
     std::set<std::string> removed; // lower-case "tech@file.fx" taken out here: listed with Restore until the look is saved
     std::map<std::string, std::vector<float>> tweaks; // technique -> 4 floats per param
@@ -146,6 +147,7 @@ struct State
     std::vector<Looks::PresetEntry> iniOrder;  // the .ini's own enabled techniques, in its order
     std::set<std::string> iniKeys;             // lower-case "tech@file.fx" of those
     std::set<std::string> iniOff;              // lower-case keys the file lists switched off (ApexOff=, written by Apex)
+    std::map<std::string, float> iniHair;      // technique -> its hair amount in the file, below 1 (ApexHair=, written by Apex)
     std::vector<Looks::PresetEntry> order;     // the run list: the .ini's, plus added ones, in my order
     std::vector<std::vector<float>> iniValues; // per run-list entry (built-in ones)
     Looks::Runner runner;
@@ -170,6 +172,10 @@ bool InIni(const std::string& key) { return g.iniKeys.count(Lower(key)) != 0; }
 bool Runnable(size_t i) { return i < g.order.size() && g.order[i].shader >= 0; }
 bool IsRemoved(size_t i) { return g.removed.count(Lower(EntryKey(g.order[i]))) != 0; }
 bool OffInFile(size_t i) { return g.iniOff.count(Lower(EntryKey(g.order[i]))) != 0; }
+// How much of a shader Sims' hair takes, as the file has it and as it runs (1 = all of it, exactly)
+float FileHair(const std::string& technique) { const auto it = g.iniHair.find(technique); return it != g.iniHair.end() ? it->second : 1.0f; }
+float HairOf(const std::string& technique) { const auto it = g.hair.find(technique); return it != g.hair.end() ? it->second : FileHair(technique); }
+float HairAmount(double x) { return x < 0.999 ? (float)std::clamp(x, 0.0, 1.0) : 1.0f; }
 // Off = not run: switched off (here, or in the file and not switched on here) or removed here
 bool IsOff(size_t i)
 {
@@ -305,7 +311,20 @@ void LoadPreset()
     else if (Looks::LookText(g.preset, text, &g.error)) Looks::ParsePreset(text, g.ini);
     g.loaded = g.error.empty() && g.ini.error.empty();
     if (!g.ini.error.empty()) g.error = g.ini.error;
-    // ApexOff= (Apex's own key, ignored by ReShade): shaders the look keeps in its list switched off; they are not in
+    // ApexHair=Tech@File.fx:0.45,... (Apex's own key, ignored by ReShade): the shaders Sims' hair takes only a part of
+    g.iniHair.clear();
+    if (auto top = g.ini.sections.find(""); top != g.ini.sections.end())
+        for (const auto& [name, value] : top->second)
+            if (_stricmp(name.c_str(), "ApexHair") == 0)
+                for (const std::string& item : Looks::SplitList(value))
+                {
+                    const size_t at = item.find('@'), colon = item.rfind(':');
+                    if (at == std::string::npos || at == 0 || colon == std::string::npos || colon < at || g.iniHair.size() >= kMaxListEntries) continue;
+                    char* end = nullptr;
+                    const double x = strtod(item.c_str() + colon + 1, &end);
+                    if (end != item.c_str() + colon + 1 && std::isfinite(x) && x < 0.999) g.iniHair[item.substr(0, at)] = HairAmount(x);
+                }
+    // ApexOff= (Apex's own key too): shaders the look keeps in its list switched off; they are not in
     // Techniques=, so ReShade does not run them either. They join the .ini's entries at their TechniqueSorting place.
     g.iniOff.clear();
     if (auto top = g.ini.sections.find(""); top != g.ini.sections.end())
@@ -928,7 +947,7 @@ void OnPresent(IDirect3DDevice9* dev)
     if (Looks::Fx::Poll(bd.Width, bd.Height)) ResolveShaders(); // a scan of the Shaders folder finished (part of it)
     bool wantHair = false;
     for (size_t i = 0; g.active && !wantHair && i < g.order.size(); ++i)
-        wantHair = Runnable(i) && !IsOff(i) && g.hair.count(g.order[i].technique);
+        wantHair = Runnable(i) && !IsOff(i) && HairOf(g.order[i].technique) < 1.0f;
     SimMask::Want(wantHair);
     SyncDepth(g.active);
     if (dev && SUCCEEDED(dev->GetRenderTarget(0, &s)) && s) { g_curRT0 = s; s->Release(); }
@@ -1019,9 +1038,9 @@ void EffectImpl(IDirect3DDevice9* dev, bool atEndScene, unsigned mask, int restG
     {
         if (!Runnable(i) || IsOff(i)) continue;
         if (!inPart(i)) { if (atEndScene && restGroup == kRestNone) ++keptOffUi; continue; } // depth shaders: world only, never over the UI
-        const auto hair = g.hair.find(g.order[i].technique);
-        steps.push_back({ g.order[i].shader, ValuesFor(i), hair != g.hair.end() ? hair->second : 1.0f });
-        anySkipHair |= hair != g.hair.end();
+        const float hair = HairOf(g.order[i].technique);
+        steps.push_back({ g.order[i].shader, ValuesFor(i), hair });
+        anySkipHair |= hair < 1.0f;
         if (restGroup != kRestNone && i < g_rest.ran.size()) g_rest.ran[i] = 1; // once a frame, also when it does not draw
         userFx |= Looks::IsUserShader(g.order[i].shader);
     }
@@ -1139,9 +1158,25 @@ bool LooksRoom(uint64_t running, uint64_t more, std::string* why) { return Platf
 void RestartEffects(IDirect3DDevice9*) { ReleaseGpu(); }
 
 // ---------------------------------------------------------------------------------------------- changes
-// A newly chosen look starts as its .ini has it
+std::string g_message; // translated: what went wrong, under the Look row
+
+// Deleted looks leave the list at once but reach the Recycle Bin only when their toast is gone, so its Undo needs no
+// Recycle Bin. The list is part of the Looks table (Undo puts back the one from before the group); never read from a file.
+std::vector<std::string> g_pendingDelete;
+const char* const kDeleteGroup = "looks.delete"; // that toast's group (ApexUi::ReportChange)
+bool PendingDelete(const std::string& ref) { return std::find(g_pendingDelete.begin(), g_pendingDelete.end(), ref) != g_pendingDelete.end(); }
+
+// Two references to one file (Windows: "look a.ini" is "Look A.ini")
+bool SameLook(const std::string& a, const std::string& b)
+{
+    return CompareStringOrdinal(ApexUtil::ToWide(a).c_str(), -1, ApexUtil::ToWide(b).c_str(), -1, TRUE) == CSTR_EQUAL;
+}
+
+// A newly chosen look starts as its .ini has it. One saved, imported or picked while its deletion waits is wanted again.
 void SelectLook(const std::string& ref)
 {
+    std::erase_if(g_pendingDelete, [&](const std::string& r) { return SameLook(r, ref); });
+    g_message.clear(); // (it was about the look before)
     g.preset = ref;
     g.off.clear(); g.on.clear(); g.removed.clear(); g.extra.clear(); g.runOrder.clear(); g.tweaks.clear(); g.defs.clear(); g.hair.clear();
     LoadPreset();
@@ -1173,18 +1208,32 @@ void RemoveEntry(size_t i, bool removed)
 
 // Changes to the run list asked for by a row are applied after the whole list is drawn: a row keeps references
 // into g.order while it draws, and rebuilding the list under it read freed memory
-struct DragMove { size_t i = 0; int dir = 0; } g_dragMove; // a row held by its grip (or Run earlier / later) passed a neighbour
+struct DragMove { size_t i = 0; int dir = 0; } g_dragMove; // a row held by its grip passed a neighbour
+// The list when a grip was pressed; back: the row is let go with nothing to keep (Esc, or the order is the same again)
+struct DragStart { std::vector<std::string> order, runOrder; bool back = false; } g_dragStart;
 
-// Swaps run-list entry i with the runnable entry before (dir -1) or after (dir +1) it
-void Move(size_t i, int dir)
+std::vector<std::string> OrderKeys()
+{
+    std::vector<std::string> keys;
+    for (const auto& e : g.order) keys.push_back(EntryKey(e));
+    return keys;
+}
+
+// Swaps run-list entry i with the runnable entry before (dir -1) or after (dir +1) it; false at the list's end
+int Neighbour(size_t i, int dir) // the next row shown with a position, -1: none
 {
     int j = (int)i;
-    do j += dir; while (j >= 0 && j < (int)g.order.size() && (!Runnable((size_t)j) || IsRemoved((size_t)j))); // the rows shown with a position
-    if (j < 0 || j >= (int)g.order.size()) return;
-    g.runOrder.clear();
-    for (auto& e : g.order) g.runOrder.push_back(EntryKey(e));
+    do j += dir; while (j >= 0 && j < (int)g.order.size() && (!Runnable((size_t)j) || IsRemoved((size_t)j)));
+    return j < (int)g.order.size() ? j : -1;
+}
+bool Move(size_t i, int dir)
+{
+    const int j = Neighbour(i, dir);
+    if (j < 0) return false;
+    g.runOrder = OrderKeys();
     std::swap(g.runOrder[i], g.runOrder[(size_t)j]);
     RebuildOrder();
+    return true;
 }
 
 // Adds a shader at the end of the run list (or switches the .ini's own one back on). A pack's shader not compiled yet
@@ -1199,8 +1248,7 @@ void AddShader(const std::string& technique, const std::string& file)
     if (InIni(key)) return;
     RemoveExtra(key);
     g.extra.push_back(key);
-    g.runOrder.clear();
-    for (auto& e : g.order) g.runOrder.push_back(EntryKey(e));
+    g.runOrder = OrderKeys();
     g.runOrder.push_back(key);
     RebuildOrder();
 }
@@ -1236,17 +1284,46 @@ int EditedValues(size_t i)
 // Run-list entry i's file has quality settings (definitions) edited here
 bool DefsEdited(size_t i) { return g.defs.count(Lower(g.order[i].alt.empty() ? g.order[i].file : g.order[i].alt)) != 0; }
 
-bool AnyEdited()
+// Its amount on Sims' hair is not the file's
+bool HairEdited(size_t i) { return g.hair.count(g.order[i].technique) && std::fabs(HairOf(g.order[i].technique) - FileHair(g.order[i].technique)) > 0.0005f; }
+
+bool EntryEdited(size_t i) { return EditedValues(i) || DefsEdited(i) || HairEdited(i); }
+
+// Two shaders the file has too stand the other way round here (one added here is a change of its own, wherever it stands)
+bool OrderChanged()
 {
-    for (size_t i = 0; i < g.order.size(); ++i) if (EditedValues(i)) return true;
-    return !g.defs.empty();
+    if (g.runOrder.empty()) return false;
+    size_t last = 0;
+    for (size_t i = 0; i < g.order.size(); ++i)
+    {
+        if (IsRemoved(i)) continue;
+        const std::string key = Lower(EntryKey(g.order[i]));
+        const auto at = std::find_if(g.iniOrder.begin(), g.iniOrder.end(), [&](const Looks::PresetEntry& e) { return Lower(EntryKey(e)) == key; });
+        if (at == g.iniOrder.end()) continue;
+        const size_t pos = (size_t)(at - g.iniOrder.begin());
+        if (pos < last) return true;
+        last = pos;
+    }
+    return false;
+}
+
+// What Save would do to run-list entry i of the file
+enum class EntryChange { None, Removed, Added, TurnedOff, TurnedOn, Edited };
+EntryChange ChangeOf(size_t i)
+{
+    const bool inFile = InIni(EntryKey(g.order[i]));
+    if (IsRemoved(i)) return inFile ? EntryChange::Removed : EntryChange::None; // (added and taken out again: as the file)
+    if (!inFile) return EntryChange::Added;
+    if (const bool off = IsOff(i); off != OffInFile(i)) return off ? EntryChange::TurnedOff : EntryChange::TurnedOn;
+    return EntryEdited(i) ? EntryChange::Edited : EntryChange::None;
 }
 
 // The look differs from its file: anything switched, added, removed, moved, or a value or quality setting edited here.
 // These changes live in Apex's settings (saved by itself); the file changes only with Save.
 bool Dirty()
 {
-    return !g.off.empty() || !g.on.empty() || !g.extra.empty() || !g.runOrder.empty() || !g.removed.empty() || !g.hair.empty() || AnyEdited();
+    for (size_t i = 0; i < g.order.size(); ++i) if (ChangeOf(i) != EntryChange::None) return true;
+    return OrderChanged();
 }
 
 // Back to the look as its file has it (the undo toast can bring the changes back)
@@ -1264,13 +1341,17 @@ std::vector<std::string> ChangeLines(size_t max)
     for (size_t i = 0; i < g.order.size(); ++i)
     {
         const std::string& t = g.order[i].technique;
-        const bool fileOff = OffInFile(i);
-        if (IsRemoved(i)) add(I18n::Trf("{} removed", t));
-        else if (!InIni(EntryKey(g.order[i]))) add(I18n::Trf("{} added", t));
-        else if (IsOff(i) != fileOff) add(I18n::Trf(IsOff(i) ? "{} turned off" : "{} turned on", t));
-        else if (EditedValues(i) || DefsEdited(i)) add(I18n::Trf("{} changed", t));
+        switch (ChangeOf(i))
+        {
+        case EntryChange::Removed: add(I18n::Trf("{} removed", t)); break;
+        case EntryChange::Added: add(I18n::Trf("{} added", t)); break;
+        case EntryChange::TurnedOff: add(I18n::Trf("{} turned off", t)); break;
+        case EntryChange::TurnedOn: add(I18n::Trf("{} turned on", t)); break;
+        case EntryChange::Edited: add(I18n::Trf("{} changed", t)); break;
+        case EntryChange::None: break;
+        }
     }
-    if (!g.runOrder.empty()) add(I18n::Tr("Order changed"));
+    if (OrderChanged()) add(I18n::Tr("Order changed"));
     return out;
 }
 
@@ -1304,7 +1385,7 @@ std::string LookAsText(bool* read = nullptr)
             if (l.size() > key.size() && l.compare(0, key.size(), key) == 0 && l[key.size()] == '=') { l = key + "=" + value; return; }
         lines.push_back(key + "=" + value);
     };
-    std::string on, offList, sorting;
+    std::string on, offList, hairList, sorting;
     std::set<std::string> listed;
     for (size_t i = 0; i < g.order.size(); ++i)
     {
@@ -1312,6 +1393,7 @@ std::string LookAsText(bool* read = nullptr)
         const std::string k = EntryKey(g.order[i]);
         if (!IsOff(i)) on += (on.empty() ? "" : ",") + k;
         else offList += (offList.empty() ? "" : ",") + k; // listed switched off: Apex shows it, ReShade does not run it
+        if (const float hair = HairOf(g.order[i].technique); hair < 1.0f) hairList += (hairList.empty() ? "" : ",") + std::format("{}:{:.3f}", k, hair);
         sorting += (sorting.empty() ? "" : ",") + k;
         listed.insert(Lower(k));
     }
@@ -1319,16 +1401,17 @@ std::string LookAsText(bool* read = nullptr)
         if (listed.insert(Lower(s)).second) sorting += (sorting.empty() ? "" : ",") + s;
     setLine(top, "Techniques", on);
     setLine(top, "TechniqueSorting", sorting);
-    // any earlier ApexOff line (also a hand-edited "apexoff = ...") goes; the current one is written last
+    // any earlier ApexOff or ApexHair line (also a hand-edited "apexoff = ...") goes; the current ones are written last
     top.erase(std::remove_if(top.begin(), top.end(), [](const std::string& l) {
         const size_t eq = l.find('=');
         if (eq == std::string::npos) return false;
         std::string k = l.substr(0, eq);
         while (!k.empty() && (k.back() == ' ' || k.back() == '\t')) k.pop_back();
         while (!k.empty() && (k.front() == ' ' || k.front() == '\t')) k.erase(0, 1);
-        return _stricmp(k.c_str(), "ApexOff") == 0;
+        return _stricmp(k.c_str(), "ApexOff") == 0 || _stricmp(k.c_str(), "ApexHair") == 0;
     }), top.end());
     if (!offList.empty()) top.push_back("ApexOff=" + offList);
+    if (!hairList.empty()) top.push_back("ApexHair=" + hairList);
     for (size_t i = 0; i < g.order.size(); ++i)
     {
         if (!Runnable(i) || IsRemoved(i)) continue;
@@ -1393,7 +1476,9 @@ bool SaveAsNewLook(const std::string& name, std::string& error)
     bool read = false;
     const std::string text = LookAsText(&read);
     if (!read) { error = I18n::Trf("Could not save {}", file); LOG_ERROR("[Looks] saving " + file + " refused: " + g.preset + " could not be read"); return false; }
-    if (!ApexUtil::WriteFileAtomic(Looks::LooksFolder() + ApexUtil::ToWide(file), text, &why))
+    const std::wstring path = Looks::LooksFolder() + ApexUtil::ToWide(file);
+    CopyFileW(path.c_str(), (path + L".bak").c_str(), FALSE); // (a look it replaces, as it was)
+    if (!ApexUtil::WriteFileAtomic(path, text, &why))
     {
         LOG_ERROR("[Looks] saving " + file + " failed: " + why);
         error = I18n::Trf("Could not save {}", file);
@@ -1407,8 +1492,7 @@ bool SaveAsNewLook(const std::string& name, std::string& error)
 // "Save to this look": a look of the Looks folder is written over (the previous file kept as <name>.ini.bak); Apex
 // writes nowhere else, so a GShade look is saved in the Looks folder under its own name and chosen there (My
 // looks). When a look of that name is already there, nothing is written the first time: the error says saving replaces
-// it, and the same Save again (replace = true, for the same look) does.
-std::string g_replaceArmed; // the look whose Save already warned that it replaces a look in My looks
+// it, and Save again while it shows does. error: the caller's line on screen, in and out.
 bool SaveToLook(std::string& error)
 {
     if (g.preset.empty() || !g.loaded) { error = I18n::Tr("Choose a look first"); return false; }
@@ -1417,13 +1501,16 @@ bool SaveToLook(std::string& error)
         std::string name = Looks::RefName(g.preset);
         if (const size_t slash = name.find_last_of("\\/"); slash != std::string::npos) name.erase(0, slash + 1);
         const std::string file = LookFileName(name);
-        if (!file.empty() && ApexUtil::FileExists(Looks::LooksFolder() + ApexUtil::ToWide(file)) && g_replaceArmed != g.preset)
+        static double warnedAt = 0.0; // (a double click on Save is one answer, not two)
+        const char* const replaces = I18n::Tr("A look with this name exists; saving replaces it");
+        const bool warned = error == replaces;
+        if (!file.empty() && ApexUtil::FileExists(Looks::LooksFolder() + ApexUtil::ToWide(file)) &&
+            (!warned || ImGui::GetTime() - warnedAt < ImGui::GetIO().MouseDoubleClickTime))
         {
-            g_replaceArmed = g.preset; // the next Save of this look replaces it
-            error = I18n::Tr("A look with this name exists; saving replaces it");
+            if (!warned) warnedAt = ImGui::GetTime();
+            error = replaces;
             return false;
         }
-        g_replaceArmed.clear();
         return SaveAsNewLook(name, error);
     }
     const std::wstring path = Looks::RefPath(g.preset);
@@ -1441,6 +1528,14 @@ bool SaveToLook(std::string& error)
     LOG_INFO("[Looks] saved the changes to " + g.preset);
     SelectLook(g.preset); // read back: the file now holds every change
     return true;
+}
+
+// Written to the disk, which Undo does not take back: what an open Undo is about is in the file now, so its toast goes
+// (a deletion's stays, unless the save wrote over the look it waits for)
+void ReportSaved(std::string text)
+{
+    if (!ApexUi::ChangeGroupOpen(kDeleteGroup) || g_pendingDelete.empty()) ApexUi::WithdrawChange(nullptr);
+    ApexUi::ReportNotice(std::move(text));
 }
 
 // ---------------------------------------------------------------------------------------------- shader packs
@@ -1511,6 +1606,28 @@ std::string SizeText(uint32_t kb)
     return s;
 }
 
+// "9 shaders", "1.5 MB": a fact that never breaks between its number and its unit
+std::string Whole(std::string fact)
+{
+    for (size_t at = 0; (at = fact.find(' ', at)) != std::string::npos; at += 2) fact.replace(at, 1, "\xC2\xA0");
+    return fact;
+}
+
+// The drawing beside a built-in shader: its kind's; a pack's or a player's file has none known
+ApexUi::IconId KindIcon(int shader)
+{
+    if (shader < 0) return IconId::FileCode;
+    switch (Looks::Shader(shader).kind)
+    {
+    case LooksShaderKind::Color: return IconId::Palette;
+    case LooksShaderKind::Sharpen: return IconId::Triangle;
+    case LooksShaderKind::Light: return IconId::Sun;
+    case LooksShaderKind::Film: return IconId::Film;
+    case LooksShaderKind::Stylized: return IconId::PaintRoller;
+    }
+    return IconId::FileCode;
+}
+
 // Starts downloads; the player stays where they are (the download bar and the rows that wait show the progress)
 void DownloadPacks(const std::vector<std::string>& folders)
 {
@@ -1521,8 +1638,6 @@ void DownloadPacks(const std::vector<std::string>& folders)
 std::mutex g_pickLock;
 std::optional<std::wstring> g_picked;
 std::atomic<bool> g_pickBusy{ false };
-std::string g_message;     // translated, under the Look row
-bool g_messageError = false;
 Looks::TwinFn g_twin = nullptr; // SetTwinCheck
 void (*g_cardRows)() = nullptr;  // SetCardRows
 
@@ -1567,7 +1682,7 @@ void PickPreset()
 // Copies the picked .ini into Looks\ (a numbered name on a clash with another file; the same file is reused) and selects it
 bool ImportPicked(const std::wstring& path)
 {
-    auto fail = [](const std::string& text) { g_message = text; g_messageError = true; return false; };
+    auto fail = [](const std::string& text) { g_message = text; return false; };
     std::string bytes;
     WIN32_FILE_ATTRIBUTE_DATA info{};
     if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &info) || info.nFileSizeHigh || info.nFileSizeLow > Looks::kMaxPresetBytes ||
@@ -1588,8 +1703,7 @@ bool ImportPicked(const std::wstring& path)
     }
     LOG_INFO("[Looks] imported " + ApexUtil::ToUtf8(path) + " as Looks\\" + stored);
     SelectLook("looks:" + stored);
-    g_message = I18n::Trf("Imported as {}", Looks::RefName("looks:" + stored));
-    g_messageError = false;
+    ApexUi::ReportChange(I18n::Trf("Imported as {}", Looks::RefName("looks:" + stored)).c_str());
     ImportOffer offer;
     offer.look = Looks::RefName("looks:" + stored);
     offer.packs = MissingPacks(&offer.shaders);
@@ -1777,7 +1891,9 @@ const char* const kAskImport = "\x01import";
 // The list's rename: one look at a time, in its own row
 std::string g_renaming;
 char g_renameBuf[128] = {};
+std::string g_renameRefused; // the name Windows did not take
 bool g_renameFocus = false;
+std::string g_rowFocus; // the look whose row the keyboard goes back to, after its rename field
 std::optional<std::pair<std::string, bool>> g_lookRecycled; // RecycleLook's look name and whether it reached the Recycle Bin
 
 // The player's .ini of Looks\ (a looks: reference) to the Recycle Bin, off the render thread; the result goes to
@@ -1809,7 +1925,6 @@ void RecycleLook(const std::string& ref)
 // Removals one after another join one undo toast (ApexUi::ReportChange's group): the names of the toast's group so far
 std::vector<std::string> g_removedNames, g_deletedNames;
 const char* const kRemoveGroup = "looks.remove";
-const char* const kDeleteGroup = "looks.delete";
 
 // The toast text with one more name of a group: "<a> removed", "<a> and <b> removed", then "<n> shaders removed"
 std::string GroupText(std::vector<std::string>& names, const char* group, const std::string& name, const char* one, const char* two, const char* many)
@@ -1819,11 +1934,6 @@ std::string GroupText(std::vector<std::string>& names, const char* group, const 
     return names.size() == 1 ? I18n::Trf(one, names[0]) : names.size() == 2 ? I18n::Trf(two, names[0], names[1]) : I18n::Trf(many, names.size());
 }
 
-// Deleted looks leave the list at once but reach the Recycle Bin only when their toast is gone, so its Undo needs no
-// Recycle Bin. The list is part of the Looks table (Undo puts back the one from before the group); never read from a file.
-std::vector<std::string> g_pendingDelete;
-bool PendingDelete(const std::string& ref) { return std::find(g_pendingDelete.begin(), g_pendingDelete.end(), ref) != g_pendingDelete.end(); }
-
 int g_deleteFrame = -1; // the frame of the last delete: its toast's group opens only at the end of that frame
 
 void FlushDeletes()
@@ -1831,6 +1941,7 @@ void FlushDeletes()
     if (g_pendingDelete.empty() || ApexUi::ChangeGroupOpen(kDeleteGroup) || g_deleteFrame == ImGui::GetFrameCount()) return;
     for (const std::string& ref : g_pendingDelete)
     {
+        if (SameLook(ref, g.preset)) continue; // (a preset applied meanwhile uses it: it stays)
         RecycleLook(ref);
         g_favorites.erase(std::remove(g_favorites.begin(), g_favorites.end(), ref), g_favorites.end());
     }
@@ -1849,7 +1960,7 @@ RowAction LookListRow(const Looks::LookItem& item, bool selected)
     const bool mine = item.source == Looks::Source::Mine, fav = IsFavorite(item.ref);
     bool star = false;
     const int picked = ApexUi::PickerRow(item.ref.c_str(), ShownName(item.ref), {}, selected, mine ? kMenu : nullptr, kMenuIcons, mine ? 2 : 0, nullptr,
-                                         IconId::Star, fav ? VioletTheme::kWarning : 0u, &star,
+                                         fav ? IconId::Star : IconId::StarOutline, fav ? VioletTheme::kWarning : 0u, &star,
                                          fav ? "Remove from favorites" : "Add to favorites");
     if (star) return RowAction::Favorite;
     return picked == 0 ? RowAction::Pick : picked == 1 ? RowAction::Rename : picked == 2 ? RowAction::Delete : RowAction::None;
@@ -1858,29 +1969,41 @@ RowAction LookListRow(const Looks::LookItem& item, bool selected)
 // A row of the list turned into its rename field: Enter or Rename renames the file, Esc or Cancel keeps it
 void RenameRow(const Looks::LookItem& item, bool& settings)
 {
-    const int done = ApexUi::PickerRenameRow(g_renameBuf, sizeof(g_renameBuf), g_renameFocus);
-    if (done == 1) { g_renaming.clear(); return; }
-    if (done != 2) return;
     std::string stem = g_renameBuf;
     while (!stem.empty() && stem.back() == ' ') stem.pop_back();
     while (!stem.empty() && stem.front() == ' ') stem.erase(0, 1);
     std::string before = ShownName(item.ref);
-    before.erase(0, before.find_last_of("\\/") + 1);
+    const std::string folder = before.substr(0, before.find_last_of("\\/") + 1); // (it stays in its folder)
+    before.erase(0, folder.size());
+    const std::string file = LookFileName(stem);
+    if (!file.empty()) stem = file.substr(0, file.size() - 4);
+    if (stem != g_renameRefused) g_renameRefused.clear();
+    const char* problem = stem.empty() ? nullptr : file.empty() ? "Use letters, digits and spaces for the name"
+                          : _stricmp(stem.c_str(), before.c_str()) != 0 && ApexUtil::FileExists(Looks::RefPath("looks:" + folder + file)) ? "A look with this name exists already"
+                          : !g_renameRefused.empty() ? "That name is taken or can't be used" : nullptr;
+    const int done = ApexUi::PickerRenameRow(g_renameBuf, sizeof(g_renameBuf), g_renameFocus, nullptr, problem);
+    if (done && !ImGui::GetIO().MouseReleased[ImGuiMouseButton_Left]) g_rowFocus = item.ref;
+    if (done == 1) { g_renaming.clear(); return; }
+    if (done != 2) return;
     if (stem.empty() || stem == before) { g_renaming.clear(); return; } // unchanged
     std::string newRef;
     if (!Looks::RenameLook(item.ref, stem, newRef))
     {
-        g_message = I18n::Tr("That name is taken or can't be used");
-        g_messageError = true;
+        g_renameRefused = stem;
+        g_renameFocus = true;
+        g_rowFocus.clear();
         return; // the field stays for another name
     }
     LOG_INFO("[Looks] renamed " + item.ref + " to " + newRef);
-    if (g.preset == item.ref) g.preset = newRef; // the changes made here stay with it
+    if (!g_rowFocus.empty()) g_rowFocus = newRef;
+    // (an Undo would bring back the old name: the look in use, the one before it or a favorite; a deletion's stays while it waits)
+    if (!ApexUi::ChangeGroupOpen(kDeleteGroup) || g_pendingDelete.empty() || SameLook(g.preset, item.ref) || IsFavorite(item.ref)) ApexUi::WithdrawChange(nullptr);
+    if (SameLook(g.preset, item.ref)) g.preset = newRef; // the changes made here stay with it
     std::replace(g_favorites.begin(), g_favorites.end(), item.ref, newRef);
     g_renaming.clear();
     g_listDirty = true;
-    g_message = I18n::Trf("Renamed to {}", ShownName(newRef));
-    g_messageError = false;
+    g_message.clear();
+    ApexUi::ReportNotice(I18n::Trf("Renamed to {}", ShownName(newRef)));
     settings = true;
 }
 
@@ -1944,6 +2067,7 @@ bool NewLookModal(bool openNow)
             const bool enter = ApexUi::NameField("##LookName", "Name of the look", name, sizeof(name), -1.0f, ImGuiInputTextFlags_EnterReturnsTrue);
             const std::string file = LookFileName(name);
             const bool taken = !file.empty() && ApexUtil::FileExists(Looks::LooksFolder() + ApexUtil::ToWide(file));
+            if (enter && (file.empty() || taken)) ImGui::SetKeyboardFocusHere(-1); // (Enter let go of the field: another name is wanted)
             if (taken) ApexUi::IconNote(IconId::TriangleAlert, "A look with this name exists already", VioletTheme::kWarning);
             else if (file.empty() && name[0]) ApexUi::IconNote(IconId::TriangleAlert, "Use letters, digits and spaces for the name", VioletTheme::kWarning);
             if (g.loaded)
@@ -1964,8 +2088,7 @@ bool NewLookModal(bool openNow)
                 (from == 1 ? SaveAsNewLook(name, error) : NewEmptyLook(name, error)))
             {
                 g_listDirty = true;
-                ApexUi::ReportChange(I18n::Trf("{} created", Looks::RefName(g.preset)).c_str());
-                g_message.clear();
+                ReportSaved(I18n::Trf("{} created", Looks::RefName(g.preset)));
                 changed = true;
                 ImGui::CloseCurrentPopup();
             }
@@ -2006,11 +2129,7 @@ bool LookRow()
         if (recycled)
         {
             g_listDirty = true;
-            if (!recycled->second) // the toast already said it was deleted: only a failure is news
-            {
-                g_messageError = true;
-                g_message = I18n::Trf("{} could not be moved to the Recycle Bin", recycled->first);
-            }
+            if (!recycled->second) g_message = I18n::Trf("{} could not be moved to the Recycle Bin", recycled->first); // the toast already said it was deleted: only a failure is news
         }
     }
     const std::string current = g.preset.empty() ? std::string(I18n::Tr("Choose a look")) : ShownName(g.preset);
@@ -2020,12 +2139,14 @@ bool LookRow()
     if (open)
     {
         if (!wasOpen || g_listDirty) { g_list = Looks::ListLooks(); g_listDirty = false; }
-        if (!wasOpen) { query[0] = 0; g_renaming.clear(); }
-        ApexUi::SearchField("##LookSearch", "Search looks", query, sizeof(query));
+        if (!wasOpen) { query[0] = 0; g_renaming.clear(); g_rowFocus.clear(); }
+        bool entered = false; // Enter in the search: its first result
+        ApexUi::SearchField("##LookSearch", "Search looks", query, sizeof(query), &entered);
         const std::string q = Lower(query);
         int shown = 0, groups = 0;
         std::string starred; // the look whose star was clicked this frame
         std::set<std::string> drawn; // each look once a frame, even when a rename or a star moved it to a later group
+        ApexUi::BeginPickerRows();
         // Favorites first (any source), then My looks and GShade without them; a search shows one plain list
         for (int part = 0; part < 3; ++part)
         {
@@ -2047,15 +2168,24 @@ bool LookRow()
                 }
                 ++shown;
                 drawn.insert(item.ref);
-                if (g_renaming == item.ref) { RenameRow(item, settings); continue; }
-                const bool selected = item.ref == g.preset;
+                if (g_renaming == item.ref)
+                {
+                    RenameRow(item, settings);
+                    if (g_listDirty) query[0] = 0; // (renamed: the search it was found by may no longer match)
+                    continue;
+                }
+                const bool selected = IEqual(item.ref, g.preset); // (an import may name the file in other letters)
+                if (g_rowFocus == item.ref) ImGui::SetKeyboardFocusHere(1), g_rowFocus.clear(); // (past its star)
+                RowAction action = LookListRow(item, selected);
                 if (selected && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
-                switch (LookListRow(item, selected))
+                if (std::exchange(entered, false)) action = RowAction::Pick;
+                switch (action)
                 {
                 case RowAction::Pick:
+                    ImGui::CloseCurrentPopup();
                     if (selected) break;
                     if (dirty) g_askNext = item.ref; // the changes would be dropped: asked first (AskSaveModal)
-                    else { SelectLook(item.ref); g_message.clear(); changed = true; }
+                    else { SelectLook(item.ref); changed = true; }
                     break;
                 case RowAction::Favorite: starred = item.ref; break; // after the list: the look moves to another group
                 case RowAction::Rename:
@@ -2064,18 +2194,20 @@ bool LookRow()
                     stem.erase(0, stem.find_last_of("\\/") + 1);
                     strncpy_s(g_renameBuf, stem.c_str(), _TRUNCATE);
                     g_renaming = item.ref;
+                    g_renameRefused.clear();
                     g_renameFocus = true;
                     break;
                 }
                 case RowAction::Delete:
                     // gone from the list now, in the Recycle Bin when the toast is (Undo brings it back before that)
                     g_renaming.clear();
-                    if (g.preset == item.ref) SelectLook(""); // the look in use goes: none is chosen
+                    if (SameLook(g.preset, item.ref)) SelectLook(""); // the look in use goes: none is chosen
                     g_pendingDelete.push_back(item.ref);
                     g_deleteFrame = ImGui::GetFrameCount();
                     ApexUi::ReportChange(GroupText(g_deletedNames, kDeleteGroup, ShownName(item.ref), "{} deleted", "{} and {} deleted", "{} looks deleted").c_str(),
                                          kDeleteGroup);
                     settings = true;
+                    ImGui::CloseCurrentPopup(); // (its toast with Undo is under the list)
                     break;
                 default: break;
                 }
@@ -2089,24 +2221,23 @@ bool LookRow()
             settings = true;
         }
         if (!shown) ApexUi::PickerEmpty(g_list.empty() ? "No looks yet" : "No look matches");
-        ApexUi::MenuSeparator();
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ApexUi::Px(ApexUi::kSpace1)); // (kSpace2 under the line, as at the popup's edge)
+        const float right = ApexUi::EndPickerRows(), between = ApexUi::Px(ApexUi::kSpace2);
         if (ApexUi::IconTextButton("New look", IconId::Plus, "A look of your own: start empty or from this one, then add its shaders"))
         {
             if (dirty) g_askNext = kAskNew; // the changes would be dropped: asked first
             else g_wantNewLook = true;
             ImGui::CloseCurrentPopup();
         }
-        ImGui::SameLine(0.0f, ApexUi::Px(ApexUi::kSpace2));
-        if (ApexUi::IconTextButton("Import", IconId::Download, "Copy a ReShade or GShade preset (.ini) into the Looks folder and choose it"))
+        ApexUi::SameLineIfFits(ApexUi::ButtonWidth("Import", true), between, right);
+        if (ApexUi::IconTextButton("Import", IconId::Import, "Copy a ReShade or GShade preset (.ini) into the Looks folder and choose it"))
         {
             if (dirty) g_askNext = kAskImport;
             else PickPreset();
             ImGui::CloseCurrentPopup();
         }
-        ImGui::SameLine(0.0f, ApexUi::Px(ApexUi::kSpace2));
+        ApexUi::SameLineIfFits(ApexUi::Px(VioletTheme::kControlCompact), between, right);
         if (ApexUi::IconButton("##LooksFolder", IconId::FolderOpen, "Open the Looks folder", false, VioletTheme::kControlCompact)) { ShowLooksFolder(); ImGui::CloseCurrentPopup(); }
-        ImGui::EndCombo();
+        ApexUi::EndPicker();
     }
     wasOpen = open;
     ApexUi::EndControlRow();
@@ -2161,7 +2292,6 @@ bool AskSaveModal()
             else
             {
                 SelectLook(next);
-                g_message.clear();
                 ApexUi::ReportChange("Look changed");
                 changed = true;
             }
@@ -2237,7 +2367,8 @@ bool FieldsRow(const char* label, const char* desc, float* v, const float* def, 
     }
     const ImVec2 o = ImGui::GetCursorScreenPos();
     const float speed = pd.step > 0.0f ? pd.step : ranged ? (pd.max - pd.min) / 300.0f : isFloat ? 0.01f : 0.2f;
-    bool edited = false;
+    bool dragged = false, typed = false;
+    const std::string group = std::format("Typed{:08x}", ImGui::GetID(label));
     ImGui::PushStyleColor(ImGuiCol_NavCursor, 0); // (its own edge says it has the keyboard, as NameField's)
     for (int c = 0; c < comps; ++c)
     {
@@ -2251,21 +2382,19 @@ bool FieldsRow(const char* label, const char* desc, float* v, const float* def, 
             for (size_t k = 0; (k = n.find('%', k)) != std::string::npos; k += 2) n.insert(k, "%");
             fmt = n + "  " + fmt;
         }
-        if (ImGui::DragFloat("##Value", &v[c], speed, ranged ? pd.min : 0.0f, ranged ? pd.max : 0.0f, fmt.c_str(), ranged ? ImGuiSliderFlags_AlwaysClamp : 0))
+        if (ApexUi::DragNumber("##Value", &v[c], speed, ranged ? pd.min : 0.0f, ranged ? pd.max : 0.0f, fmt.c_str(), ranged ? ImGuiSliderFlags_AlwaysClamp : 0))
         {
             if (!isFloat) v[c] = (float)std::lround(v[c]);
-            edited = true;
+            changed = true;
+            typed |= !ImGui::IsMouseDown(ImGuiMouseButton_Left); // (typed, or stepped with the arrows: one change from the first key on)
         }
+        dragged |= ImGui::IsItemDeactivatedAfterEdit() && ImGui::IsMouseReleased(ImGuiMouseButton_Left); // (said once it is let go, as a slider)
         ApexUi::FieldEdge(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetItemID(), ImGui::IsItemHovered(), ImGui::IsItemActive() || ImGui::IsItemFocused());
         ImGui::PopID();
     }
     ImGui::PopStyleColor();
     ApexUi::EndControlRow();
-    if (edited)
-    {
-        ApexUi::ReportChange(I18n::Trf("{} changed", label).c_str());
-        changed = true;
-    }
+    if (dragged || typed) ApexUi::ReportChange(I18n::Trf("{} changed", label).c_str(), typed ? group.c_str() : nullptr);
     return changed;
 }
 
@@ -2481,7 +2610,7 @@ bool DefinesUi(size_t i, const Looks::Fx::Effect& fx)
         ApexUi::Gap(ApexUi::kSpace4);
         const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
         const char* reset = I18n::Tr("Put back the look's settings");
-        const float resetW = ApexUi::ButtonWidth(reset, false);
+        const float resetW = ApexUi::ButtonWidth(reset, true);
         const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
         const bool compiling = !Looks::Fx::MacrosMatch(fx, DefinesFor(file));
         if (!compiling) // these run: the ones a setting that breaks the file goes back to (MissingRow)
@@ -2500,7 +2629,7 @@ bool DefinesUi(size_t i, const Looks::Fx::Effect& fx)
         }
         else ImGui::SetCursorScreenPos(ImVec2(std::fmax(ImGui::GetCursorScreenPos().x, right - resetW), ImGui::GetCursorScreenPos().y)); // on the right
         ImGui::BeginDisabled(!g.defs.count(key));
-        if (ApexUi::TextButton(reset))
+        if (ApexUi::IconTextButton(reset, IconId::Undo2))
         {
             g.defs.erase(key);
             PushDefines();
@@ -2543,16 +2672,18 @@ bool ValuesUi(size_t i)
     }
     if (!EditedValues(i) && !ImGui::IsAnyItemActive()) g.tweaks.erase(e.technique); // back at the .ini: not "edited"
     {
-        const auto it = g.hair.find(e.technique);
-        float amount = it != g.hair.end() ? it->second : 1.0f;
+        ApexUi::SetRowCard(e.technique); // (not in the last group)
+        const float saved = FileHair(e.technique);
+        float amount = HairOf(e.technique);
         if (ApexUi::SliderPercent("On Sims' hair", &amount, 0.0f, 1.0f,
-                                  "How much of this shader Sims' hair takes: lower it for outline shaders such as Comic, which draw lines inside hairstyles", 1.0f))
+                                  "How much of this shader Sims' hair takes: lower it for outline shaders such as Comic, which draw lines inside hairstyles", saved))
         {
-            if (amount < 0.999f) g.hair[e.technique] = amount;
-            else g.hair.erase(e.technique);
+            amount = HairAmount(amount);
+            if (std::fabs(amount - saved) > 0.0005f) g.hair[e.technique] = amount;
+            else g.hair.erase(e.technique); // back at the look's: not "edited"
             changed = true;
         }
-        if (amount < 0.999f)
+        if (amount < 1.0f)
             if (const char* why = SimMask::Unavailable()) ApexUi::IconNote(IconId::TriangleAlert, I18n::Tr(why), VioletTheme::kWarning);
     }
     if (Looks::IsUserShader(e.shader))
@@ -2580,26 +2711,26 @@ bool MissingRow(size_t i, const Looks::Packs::Batch& batch, std::vector<std::str
     if (Looks::Fx::Pending(used)) { desc = I18n::Tr("Checking the file\xE2\x80\xA6"); act = Act::Spin; }
     else if (pack && downloading)
     {
-        desc = pack->name + "  \xC2\xB7  " + (row->state == Looks::Packs::RowState::Waiting ? std::string(I18n::Tr("Waiting"))
+        desc = pack->name + kDot + (row->state == Looks::Packs::RowState::Waiting ? std::string(I18n::Tr("Waiting"))
                                                                                             : I18n::Trf("Downloading {}%", (int)(row->progress * 100.0f)));
         act = Act::Spin;
     }
     else if (pack && !gone)
     {
-        desc = row && row->state == Looks::Packs::RowState::Failed ? pack->name + "  \xC2\xB7  " + I18n::Tr(FailureText(row->failure))
+        desc = row && row->state == Looks::Packs::RowState::Failed ? pack->name + kDot + I18n::Tr(FailureText(row->failure))
                                                                   : I18n::Trf("Needs the {} pack", pack->name);
-        if (pack->downloadKB && !(row && row->state == Looks::Packs::RowState::Failed)) desc += "  \xC2\xB7  " + SizeText(pack->downloadKB);
+        if (pack->downloadKB && !(row && row->state == Looks::Packs::RowState::Failed)) desc += kDot + SizeText(pack->downloadKB);
         act = Act::Download;
         if (std::find(getPacks.begin(), getPacks.end(), pack->folder) == getPacks.end()) getPacks.push_back(pack->folder);
     }
     else if (!Looks::Fx::HasFile(used))
     {
-        desc = e.file + "  \xC2\xB7  " + (gone ? I18n::Tr(FailureText(row->failure)) : I18n::Tr("Not in your Shaders folder"));
+        desc = e.file + kDot + (gone ? I18n::Tr(FailureText(row->failure)) : I18n::Tr("Not in your Shaders folder"));
         act = Act::AddFx;
     }
     else
     {
-        desc = e.file + "  \xC2\xB7  " + I18n::Tr("Doesn't run in The Sims 3");
+        desc = e.file + kDot + I18n::Tr("Doesn't run in The Sims 3");
         // a quality setting edited here broke it (FXAA_HLSL_4 asks for Direct3D 10): back to the settings it last ran with
         // (only an edit of this session: settings saved with the look stay when the file fails for another reason)
         if (const std::string key = Lower(used); g.defs.count(key) && g_editedDefs.erase(key))
@@ -2628,7 +2759,7 @@ bool MissingRow(size_t i, const Looks::Packs::Batch& batch, std::vector<std::str
     ApexUi::SetNextRowUntranslated(); // the shader's own name; the description is already translated
     if (act != Act::Spin) ApexUi::SetNextRowWarning();
     // the alert sits in the grip's column, so the name lines up with the shader rows
-    ApexUi::SetNextRowIconColor(act == Act::Spin ? VioletTheme::kTextFaint : VioletTheme::kWarning);
+    ApexUi::SetNextRowIconColor(act == Act::Spin ? VioletTheme::kTextMuted : VioletTheme::kWarning);
     if (ApexUi::BeginControlRow(e.technique.c_str(), desc.c_str(), controlW, IconId::TriangleAlert))
     {
         // a shader that can't run can leave the look too (it stops counting as missing at once)
@@ -2674,7 +2805,7 @@ bool RemovedRow(size_t i)
     ImGui::PushID(EntryKey(g.order[i]).c_str());
     ApexUi::SetNextRowUntranslated(); // the shader's own name; the description is translated here
     ApexUi::SetNextRowWarning();
-    if (ApexUi::BeginControlRow(label.c_str(), I18n::Tr("Leaves the look when you save"), ApexUi::ButtonWidth(I18n::Tr("Restore"), true)))
+    if (ApexUi::BeginControlRow(label.c_str(), I18n::Tr("Leaves the look when you save"), ApexUi::ButtonWidth(I18n::Tr("Restore"), true), IconId::Trash2))
     {
         if (ApexUi::IconTextButton("Restore", IconId::Undo2))
         {
@@ -2701,7 +2832,7 @@ bool ShaderRow(size_t i)
     bool open = storage->GetBool(openId, false);
     const float left = ImGui::GetCursorScreenPos().x;
     const float width = ImGui::GetContentRegionAvail().x;
-    if (EditedValues(i) || DefsEdited(i)) ApexUi::SetNextRowChangedDot("Changed from the look");
+    if (EntryEdited(i)) ApexUi::SetNextRowChangedDot("Changed from the look");
     ApexUi::SetNextRowUntranslated(); // the shader's own name
     const std::string label = e.technique;
     Looks::Twin twin;
@@ -2714,7 +2845,7 @@ bool ShaderRow(size_t i)
         const float h = ImGui::GetFrameHeight(), gap = ApexUi::Px(ApexUi::kSpace2);
         const float twinW = doubled ? ApexUi::ButtonWidth(twin.action.c_str(), false) + ApexUi::Px(ApexUi::kSpace3) : 0.0f;
         const float trashW = h + gap; // the ⋯ button
-        ApexUi::SetNextRowIconColor(VioletTheme::kTextFaint);
+        ApexUi::SetNextRowIconColor(VioletTheme::kTextMuted);
         if (ApexUi::BeginControlRow(label.c_str(), description.c_str(), twinW + trashW + ApexUi::ToggleSwitchSize().x + gap + h, IconId::GripVertical))
         {
             float controlsLeft = 0.0f, controlsTop = FLT_MAX; // the controls' top (stacked under the text: the name side ends above)
@@ -2731,13 +2862,22 @@ bool ShaderRow(size_t i)
             if (ApexUi::BeginActionMenu("ShaderActions", label.c_str()))
             {
                 const ApexUi::ControlSizeScope menuSize(ApexUi::ControlSize::Compact);
-                if (ApexUi::ActionMenuItem("Put back the look's values", IconId::Undo2, EditedValues(i)))
+                if (ApexUi::ActionMenuItem("Put back the look's values", IconId::Undo2, EditedValues(i) || HairEdited(i)))
                 {
                     g.tweaks.erase(e.technique);
+                    g.hair.erase(e.technique);
                     ApexUi::ReportChange(I18n::Trf("{} values put back", e.technique).c_str());
                     changed = true;
                     ImGui::CloseCurrentPopup();
                 }
+                // (what the grip does, for the keyboard too)
+                for (const int dir : { -1, 1 })
+                    if (ApexUi::ActionMenuItem(dir < 0 ? "Move up" : "Move down", dir < 0 ? IconId::ArrowUp : IconId::ArrowDown, Neighbour(i, dir) >= 0))
+                    {
+                        g_dragMove = { i, dir }; // after the whole list is drawn
+                        ApexUi::ReportChange("Shader order changed");
+                        ImGui::CloseCurrentPopup();
+                    }
                 if (ApexUi::ActionMenuItem("Remove from the look", IconId::Trash2))
                 {
                     RemoveEntry(i, true); // only a set changes: this row and the list stay valid for the rest of the frame
@@ -2782,7 +2922,16 @@ bool ShaderRow(size_t i)
                 ImGui::SetCursorScreenPos(ImVec2(gripLeft, top));
                 ImGui::InvisibleButton("##Grip", ImVec2(std::max(1.0f, left - gripLeft), bottom - top));
                 if (ImGui::IsItemHovered() || ImGui::IsItemActive()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
-                if (ImGui::IsItemActive())
+                const ImGuiID grip = ImGui::GetItemID();
+                if (ImGui::IsItemActivated()) g_dragStart = { OrderKeys(), g.runOrder };
+                // (a held row owns Esc until it is let go: the keyboard nav would drop the row, and the menu close)
+                if (ImGui::IsItemActive()) ImGui::SetKeyOwner(ImGuiKey_Escape, grip, ImGuiInputFlags_LockUntilRelease);
+                if (ImGui::IsItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape, ImGuiInputFlags_None, grip))
+                {
+                    g_dragStart.back = true;
+                    ImGui::ClearActiveID();
+                }
+                else if (ImGui::IsItemActive())
                 {
                     const float rowBottom = after.y - ImGui::GetStyle().ItemSpacing.y;
                     const float pad = ApexUi::Px(ApexUi::kSpace2); // (the size of the row's hover light)
@@ -2791,6 +2940,15 @@ bool ShaderRow(size_t i)
                     const float y = ImGui::GetIO().MousePos.y;
                     const int dir = y < top ? -1 : y > rowBottom ? 1 : 0;
                     if (dir) g_dragMove = { i, dir }; // after the whole list is drawn: no row skipped this frame
+                }
+                if (ImGui::IsItemDeactivated() && !g_dragStart.order.empty() && !g_dragStart.back)
+                {
+                    if (OrderKeys() == g_dragStart.order) g_dragStart.back = true;
+                    else
+                    {
+                        ApexUi::ReportChange("Shader order changed"); // (let go: one step to undo)
+                        g_dragStart = {};
+                    }
                 }
             }
             // the name side (not the switch) opens and closes the values too; a keyboard stop
@@ -2805,21 +2963,28 @@ bool ShaderRow(size_t i)
                 ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
                 if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             }
-            ImGui::SetCursorScreenPos(after);
+            ImGui::SetCursorScreenPos(ImVec2(after.x, after.y - ImGui::GetStyle().ItemSpacing.y));
+            ImGui::Dummy(ImVec2(0.0f, 0.0f)); // (an item at the row's end: in a search nothing may follow)
         }
     }
+    open = ApexUi::OpensForFocus(openId, open);
     if (open || ApexUi::FilterActive())
     {
-        // the values in a rounded panel set into the card (the order and reset actions are in the row's ⋯)
-        ApexUi::Gap(ApexUi::kSpace3);
-        if (ApexUi::BeginInsetPanel("##Values"))
+        // the values in a rounded panel set into the card (the order and reset actions are in the row's ⋯); a search draws
+        // no panel, its rows go straight into the results
+        const bool panel = !ApexUi::FilterActive();
+        if (panel) ApexUi::Gap(ApexUi::kSpace3);
+        if (!panel || ApexUi::BeginInsetPanel("##Values"))
         {
             ImGui::BeginDisabled(IsOff(i));
+            const std::string card = ApexUi::SetRowCard(label); // (its values' place in the search's crumbs: many shaders have a "Strength")
             changed |= ValuesUi(i);
+            ApexUi::SetRowCard(card);
             ImGui::EndDisabled();
         }
-        ImGui::EndChild();
+        if (panel) ImGui::EndChild();
     }
+    ApexUi::EndAdvanced();
     ImGui::PopID();
     return changed;
 }
@@ -2928,7 +3093,7 @@ bool GroupHeader(const std::string& key, const std::string& shownTitle, int coun
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImU32 col = ImGui::GetColorU32(VioletTheme::Col(hovered ? VioletTheme::kText : VioletTheme::kTextMuted));
     ApexUi::DrawIcon(dl, open ? IconId::ChevronDown : IconId::ChevronRight, ImVec2(start.x, start.y + (h - icon) * 0.5f), icon, col);
-    const std::string title = shownTitle + "  \xC2\xB7  " + std::to_string(count);
+    const std::string title = shownTitle + kDot + std::to_string(count);
     // cut with "…" short of the folder button, whole on hover
     std::string shown;
     const float textX = start.x + icon + ApexUi::Px(ApexUi::kSpace2);
@@ -2979,7 +3144,11 @@ bool AddShadersModal(bool openNow)
             // (chromeH without the online line; on a screen too short for both, the line goes and the buttons stay)
             static float chromeH = 0.0f, leadH = 0.0f;
             const bool showLead = display.y - 32.0f - chromeH - leadH >= 60.0f * u; // at least a row and a half of the list
-            const float listH = std::clamp(display.y - 32.0f - chromeH - (showLead ? leadH : 0.0f), 12.0f * u, 420.0f * u); // (an 800 x 600 screen at 200% text still fits)
+            // (and inside the menu while that leaves 200 units)
+            const ImGuiWindow* menu = ImGui::FindWindowByName("###ApexWindow");
+            const float rest = chromeH + (showLead ? leadH : 0.0f);
+            const float most = menu ? std::clamp(menu->Size.y - 2.0f * ApexUi::Px(ApexUi::kSpace4) - rest, 200.0f * u, 420.0f * u) : 420.0f * u;
+            const float listH = std::clamp(display.y - 32.0f - rest, 12.0f * u, most); // (an 800 x 600 screen at 200% text still fits)
             ImGui::BeginChild("##ShaderList", ImVec2(0.0f, listH), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
             ImGui::PopStyleVar();
             // the rows that match, per source: worked out again only when the search, the kind, the sources, the run list
@@ -3058,10 +3227,10 @@ bool AddShadersModal(bool openNow)
                     auto known = rowHeight.find(key);
                     if (known != rowHeight.end() && !ImGui::IsRectVisible(ImVec2(1.0f, known->second + ApexUi::Px(ApexUi::kSpace4))))
                         ApexUi::SkipControlRow(name, desc, known->second); // out of view: the same space, nothing drawn
-                    else if (ApexUi::BeginControlRow(name, desc, ApexUi::ButtonWidth(I18n::Tr(button), false)))
+                    else if (ApexUi::BeginControlRow(name, desc, ApexUi::ButtonWidth(I18n::Tr(button), true), KindIcon(r->shader)))
                     {
                         ImGui::BeginDisabled(added);
-                        if (ApexUi::TextButton(button))
+                        if (ApexUi::IconTextButton(button, added ? IconId::Check : IconId::Plus))
                         {
                             AddShader(built ? std::string(Looks::Shader(r->shader).technique) : r->technique, built ? std::string(Looks::Shader(r->shader).file) : r->file);
                             ApexUi::ReportChange(I18n::Trf("{} added", name).c_str());
@@ -3106,10 +3275,10 @@ bool AddShadersModal(bool openNow)
                     };
                     if (!q.empty()) { collect(); if (rows.empty()) continue; }
                     if (!label) { ApexUi::CardGroup(I18n::Tr("Downloaded when you add one")); label = true; }
-                    std::string title = p.downloadKB ? p.name + "  \xC2\xB7  " + SizeText(p.downloadKB) : p.name;
+                    std::string title = p.downloadKB ? p.name + kDot + SizeText(p.downloadKB) : p.name;
                     for (const Looks::Packs::Row& r : batch.rows)
                         if (IEqual(r.folder, p.folder) && (r.state == Looks::Packs::RowState::Waiting || r.state == Looks::Packs::RowState::Downloading))
-                            title = p.name + "  \xC2\xB7  " + (r.state == Looks::Packs::RowState::Waiting ? std::string(I18n::Tr("Waiting")) : I18n::Trf("Downloading {}%", (int)(r.progress * 100.0f)));
+                            title = p.name + kDot + (r.state == Looks::Packs::RowState::Waiting ? std::string(I18n::Tr("Waiting")) : I18n::Trf("Downloading {}%", (int)(r.progress * 100.0f)));
                     if (!GroupHeader("pack:" + p.folder, title, q.empty() ? p.techniques : (int)rows.size(), !q.empty(), false, true)) continue;
                     if (q.empty()) collect();
                     const std::string tip = I18n::Trf("Adds it and downloads {} from its author's GitHub", p.name);
@@ -3120,10 +3289,10 @@ bool AddShadersModal(bool openNow)
                         const bool added = InRunList(tech, file);
                         const char* button = added ? "Added" : "Add";
                         ApexUi::SetNextRowUntranslated();
-                        if (ApexUi::BeginControlRow(tech.c_str(), file, ApexUi::ButtonWidth(I18n::Tr(button), true)))
+                        if (ApexUi::BeginControlRow(tech.c_str(), file, ApexUi::ButtonWidth(I18n::Tr(button), true), IconId::FileCode))
                         {
                             ImGui::BeginDisabled(added);
-                            if (ApexUi::IconTextButton(button, IconId::Download, tip.c_str()))
+                            if (ApexUi::IconTextButton(button, added ? IconId::Check : IconId::Download, tip.c_str()))
                             {
                                 AddShader(tech, file);
                                 DownloadPacks({ p.folder });
@@ -3154,7 +3323,7 @@ bool AddShadersModal(bool openNow)
             const float gap = ApexUi::Px(ApexUi::kSpace2), doneW = ApexUi::ButtonWidth(I18n::Tr("Done"), false);
             const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
             ImGui::BeginDisabled(g_addBusy.load()); // the file picker is open
-            if (ApexUi::IconTextButton("Import .fx\xE2\x80\xA6", IconId::Plus, "Copy .fx, .fxh and texture files into the Shaders folder")) PickFxFiles();
+            if (ApexUi::IconTextButton("Import .fx\xE2\x80\xA6", IconId::Import, "Copy .fx, .fxh and texture files into the Shaders folder")) PickFxFiles();
             ImGui::EndDisabled();
             ApexUi::SameLineIfFits(doneW, gap, right);
             ImGui::SetCursorScreenPos(ImVec2(right - doneW, ImGui::GetCursorScreenPos().y));
@@ -3225,7 +3394,7 @@ float PacksBarDraw(float left, float right, float bottomY)
     const size_t n = batch.rows.size();
     std::string text, warn; // the bold line; the first failure, amber
     float progress = -1.0f;
-    struct Action { std::string label; int id; bool primary; };
+    struct Action { std::string label; int id; bool primary; IconId icon = IconId::None; };
     std::vector<Action> actions;
     std::vector<std::string> retry;
     {
@@ -3250,12 +3419,12 @@ float PacksBarDraw(float left, float right, float bottomY)
             text = I18n::Trf("Downloading {} of {} \xC2\xB7 {}", std::min(done + 1, n), n, current ? PackName(current->folder) : std::string());
             progress = (done + (current ? current->progress : 0.0f)) / std::max<size_t>(n, 1);
             warn.clear();
-            actions.push_back({ I18n::Tr("Stop"), 1, false });
+            actions.push_back({ I18n::Tr("Stop"), 1, false, IconId::Square });
         }
         else
         {
             text = failed ? I18n::Trf("{} of {} downloaded", n - failed, n) : I18n::Trf("{} downloaded", n);
-            if (!retry.empty()) actions.push_back({ I18n::Tr("Try again"), 2, false });
+            if (!retry.empty()) actions.push_back({ I18n::Tr("Try again"), 2, false, IconId::RefreshCw });
             actions.push_back({ I18n::Tr("OK"), 3, true });
         }
     }
@@ -3270,7 +3439,7 @@ float PacksBarDraw(float left, float right, float bottomY)
     float btnW = 0.0f;
     for (const Action& a : actions)
     {
-        widths.push_back(ApexUi::ButtonWidth(a.label.c_str(), false));
+        widths.push_back(ApexUi::ButtonWidth(a.label.c_str(), a.icon != IconId::None));
         btnW += widths.back() + (btnW > 0.0f ? btnGap : 0.0f);
     }
     // the buttons on one line at the right, else each on its own line, right-aligned (at the left edge when wider)
@@ -3329,7 +3498,7 @@ float PacksBarDraw(float left, float right, float bottomY)
             ImGui::SetCursorScreenPos(ImVec2(bx, by));
             ImGui::PushID(a.id);
             const ApexUi::ButtonKind kind = a.primary ? ApexUi::ButtonKind::Primary : ApexUi::ButtonKind::Secondary;
-            const bool clicked = ApexUi::TextButton(a.label.c_str(), nullptr, kind);
+            const bool clicked = a.icon == IconId::None ? ApexUi::TextButton(a.label.c_str(), nullptr, kind) : ApexUi::IconTextButton(a.label.c_str(), a.icon, nullptr, kind);
             ImGui::PopID();
             if (btnLines > 1) by += fh + btnGap;
             else bx += widths[k] + btnGap;
@@ -3375,20 +3544,23 @@ bool SaveLookModal(bool openNow)
             ImGui::SetNextItemWidth(-1.0f);
             const bool enter = ApexUi::NameField("##LookName", "Name of the look", name, sizeof(name), -1.0f, ImGuiInputTextFlags_EnterReturnsTrue);
             const std::string file = LookFileName(name);
-            if (!file.empty() && ApexUtil::FileExists(Looks::LooksFolder() + ApexUtil::ToWide(file)))
-                ApexUi::IconNote(IconId::TriangleAlert, "A look with this name exists; saving replaces it", VioletTheme::kWarning);
+            const bool taken = !file.empty() && ApexUtil::FileExists(Looks::LooksFolder() + ApexUtil::ToWide(file));
+            if (enter && (file.empty() || taken)) ImGui::SetKeyboardFocusHere(-1); // (Enter let go of the field: another name, or Replace, is wanted)
+            if (taken) ApexUi::IconNote(IconId::TriangleAlert, "A look with this name exists; saving replaces it", VioletTheme::kWarning);
             if (!error.empty()) ApexUi::IconNote(IconId::TriangleAlert, error.c_str(), VioletTheme::kError);
             const ApexUi::ControlSizeScope footer(ApexUi::ControlSize::Compact);
-            const float saveW = ApexUi::ButtonWidth("Save", true);
+            // (over another look: the button says so, and Enter alone never does it)
+            const char* save = taken ? "Replace" : "Save";
+            const float saveW = ApexUi::ButtonWidth(save, true);
             const bool oneRow = ApexUi::ModalFooter(ApexUi::ButtonWidth("Cancel", false), saveW);
             if (ApexUi::TextButton("Cancel") || close) ImGui::CloseCurrentPopup();
             ApexUi::ModalLastAction(saveW, oneRow);
             ImGui::BeginDisabled(file.empty());
-            if ((ApexUi::IconTextButton("Save", IconId::Save, nullptr, ApexUi::ButtonKind::Primary) || (enter && !file.empty())) && SaveAsNewLook(name, error))
+            if ((ApexUi::IconTextButton(save, IconId::Save, nullptr, taken ? ApexUi::ButtonKind::Danger : ApexUi::ButtonKind::Primary) || (enter && !file.empty() && !taken)) &&
+                SaveAsNewLook(name, error))
             {
                 g_listDirty = true;
-                ApexUi::ReportChange(I18n::Trf("Saved as {}", Looks::RefName(g.preset)).c_str());
-                g_message.clear();
+                ReportSaved(I18n::Trf(taken ? "Saved to {}" : "Saved as {}", ShownName(g.preset)));
                 changed = true;
                 ImGui::CloseCurrentPopup();
             }
@@ -3579,7 +3751,7 @@ public:
         {
             g.hair.clear();
             for (auto& [k, v] : *t)
-                if (const double x = v.value_or(1.0); std::isfinite(x) && x < 0.999 && g.hair.size() < kMaxTweaks) g.hair[std::string(k.str())] = (float)std::clamp(x, 0.0, 1.0);
+                if (const double x = v.value_or(1.0); std::isfinite(x) && g.hair.size() < kMaxTweaks) g.hair[std::string(k.str())] = HairAmount(x);
             any = true;
         }
         if (const toml::table* t = table["tweaks"].as_table())
@@ -3643,8 +3815,10 @@ public:
             }), g_pendingDelete.end());
             if (g_pendingDelete.size() != before) g_listDirty = true;
         }
+        const std::string before = g.preset;
         if (LoadLookKeys(table))
         {
+            if (g.preset != before) g_message.clear(); // (it was about the look before)
             if (isEnabled) { LoadPreset(); g.runner.Release(); }
             NotifySettingChanged();
         }
@@ -3666,15 +3840,13 @@ public:
             {
                 g_listDirty = true;
                 changed = true;
-                ApexUi::ReportChange(g_message.c_str()); // "Imported as <name>": the floating note with Undo, not a line in the card
-                g_message.clear();
             }
         }
         changed |= LookRow();
         changed |= AskSaveModal();
         changed |= NewLookModal(std::exchange(g_wantNewLook, false));
         if (!g_message.empty() && !ApexUi::FilterActive())
-            ApexUi::IconNote(g_messageError ? IconId::TriangleAlert : IconId::Info, g_message.c_str(), g_messageError ? VioletTheme::kError : VioletTheme::kTextMuted);
+            ApexUi::IconNote(IconId::TriangleAlert, g_message.c_str(), VioletTheme::kError);
         else if (!g.preset.empty() && !g.error.empty() && !ApexUi::FilterActive())
             ApexUi::IconNote(IconId::TriangleAlert, I18n::Trf("This look can't be read: {}", g.error).c_str(), VioletTheme::kWarning);
 
@@ -3725,7 +3897,7 @@ public:
                 for (auto& k : g.skipped) s += k + "  ";
                 ApexUi::IconNote(IconId::Info, s.c_str(), VioletTheme::kWarning);
             }
-            if (ApexUi::TextButton("Reload", "Read the look's .ini again and compile the Shaders folder again"))
+            if (ApexUi::IconTextButton("Reload", IconId::RefreshCw, "Read the look's .ini again and compile the Shaders folder again"))
             {
                 LoadPreset();
                 ReleaseGpu();
@@ -3761,7 +3933,10 @@ public:
         if (g.preset.empty() && !total && !ApexUi::FilterActive()) { ImGui::PopID(); return; } // no look yet: nothing to list
         if (ApexUi::BeginCard("##Card"))
         {
-            const std::string sub = cant.empty() ? I18n::Trf("{} of {} on", onN, total) : I18n::Trf("{} of {} on \xC2\xB7 {} missing", onN, total, cant.size());
+            bool listed = false; // any shader in the list, runnable or not
+            for (size_t i = 0; i < g.order.size(); ++i) listed |= !IsRemoved(i);
+            const bool empty = g.loaded && !listed; // (one line says it, not "0 of 0 on" too)
+            const std::string sub = empty ? std::string(I18n::Tr("No shaders yet: use Add shaders to build this look")) : cant.empty() ? I18n::Trf("{} of {} on", onN, total) : I18n::Trf("{} of {} on \xC2\xB7 {} missing", onN, total, cant.size());
             bool more = false;
             ApexUi::HeaderExtra extra;
             extra.iconOff = extra.iconOn = IconId::Ellipsis;
@@ -3795,12 +3970,9 @@ public:
             }
             if (!ApexUi::FilterActive()) ApexUi::CardDivider();
 
-            bool listed = false; // any shader in the list, runnable or not
-            for (size_t i = 0; i < g.order.size(); ++i) listed |= !IsRemoved(i);
-            if (total == 0 && !ApexUi::FilterActive())
+            if (total == 0 && !empty && !ApexUi::FilterActive())
                 // (off, the chosen look isn't read: its list shows once Shaders is on)
                 ApexUi::MutedText(I18n::Tr(!g.loaded ? (!isEnabled && !g.preset.empty() ? "Turn on Shaders to see this look's shaders" : "Choose a look to see its shaders")
-                                           : !listed  ? "No shaders yet: use Add shaders to build this look"
                                                       : "No shader of this look can run here"));
             std::vector<std::string> getPacks; // packs a Download of the missing rows would fetch (Download all)
             const Looks::Packs::Batch batch = Looks::Packs::Status();
@@ -3812,7 +3984,12 @@ public:
                 if (!Runnable(i)) { if (!ApexUi::FilterActive()) changed |= MissingRow(i, batch, getPacks); continue; } // in its place
                 changed |= ShaderRow(i);
             }
-            if (g_dragMove.dir) { Move(g_dragMove.i, g_dragMove.dir); g_dragMove = {}; changed = true; }
+            if (g_dragMove.dir) { changed |= Move(g_dragMove.i, g_dragMove.dir); g_dragMove = {}; }
+            if (g_dragStart.back)
+            {
+                if (g.runOrder != g_dragStart.runOrder) { g.runOrder = g_dragStart.runOrder; RebuildOrder(); changed = true; }
+                g_dragStart = {};
+            }
             if (getPacks.size() >= 2 && !ApexUi::FilterActive())
             {
                 const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
@@ -3830,27 +4007,25 @@ public:
                 // look of the Looks folder is written over; a GShade look is saved under its name in the Looks folder,
                 // where Apex writes). Save as a new look is in the card's menu.
                 const char* saveTo = "Save";
-                const float saveW = ApexUi::ButtonWidth(I18n::Tr(saveTo), false);
+                const float saveW = ApexUi::ButtonWidth(I18n::Tr(saveTo), true);
                 const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
                 if (ApexUi::IconTextButton("Add shaders", IconId::Plus, "Shaders that run here, and those of packs you can download")) openAdd = true;
                 ApexUi::SameLineIfFits(saveW, ApexUi::Px(ApexUi::kSpace2), right);
                 ImGui::SetCursorScreenPos(ImVec2(right - saveW, ImGui::GetCursorScreenPos().y));
                 ImGui::BeginDisabled(!Dirty());
                 const bool mine = Looks::RefSource(g.preset) == Looks::Source::Mine;
-                if (ApexUi::TextButton(saveTo, mine ? "Write the changes made here into the look's file"
+                if (ApexUi::IconTextButton(saveTo, IconId::Save, mine ? "Write the changes made here into the look's file"
                                                     : "Save the look with your changes in the Looks folder (My looks), under the same name",
                                        ApexUi::ButtonKind::Primary))
                 {
-                    std::string error;
-                    const std::string before = ShownName(g.preset);
+                    std::string error = g_message;
                     if (SaveToLook(error))
                     {
                         g_listDirty = true;
-                        g_message = I18n::Trf("Saved to {}", before); // a note, not the undo toast: Undo would not undo the file
-                        g_messageError = false;
+                        ReportSaved(I18n::Trf("Saved to {}", ShownName(g.preset)));
                         changed = true;
                     }
-                    else { g_message = error; g_messageError = true; }
+                    else g_message = error;
                 }
                 ImGui::EndDisabled();
                 if (!mine && Dirty()) ApexUi::MutedText(I18n::Tr("It's a GShade look, so Save keeps a copy in My looks"));
@@ -3912,8 +4087,8 @@ public:
             for (const Pack& p : List())
                 if (Downloaded(p.folder)) { packs.push_back(&p); kb += p.downloadKB; }
             std::string sub = packs.empty() ? std::string(I18n::Tr("no packs installed")) : packs.size() == 1 ? std::string(I18n::Tr("1 pack")) : I18n::Trf("{} packs", packs.size());
-            if (kb) sub += "  \xC2\xB7  " + SizeText(kb);
-            sub = I18n::Trf("{} built-in shaders", Looks::ShaderCount()) + "  \xC2\xB7  " + sub;
+            if (kb) sub += kDot + SizeText(kb);
+            sub = I18n::Trf("{} built-in shaders", Looks::ShaderCount()) + kDot + sub;
             bool check = false;
             ApexUi::HeaderExtra extra;
             extra.iconOff = extra.iconOn = IconId::RefreshCw;
@@ -3950,7 +4125,7 @@ public:
                         return false;
                     });
                     std::string what = standard ? std::string(I18n::Tr("Other packs need it")) : std::string();
-                    if (!loss.empty()) what += (what.empty() ? "" : "  \xC2\xB7  ") + loss;
+                    if (!loss.empty()) what += (what.empty() ? "" : kDot) + loss;
                     if (confirmRow(p->name, what, IconId::Package, !what.empty()))
                     {
                         Remove(p->folder);
@@ -3962,8 +4137,8 @@ public:
                 else
                 {
                     std::string line = RunHere(p->folder);
-                    auto add = [&](const std::string& s) { if (!s.empty()) line += (line.empty() ? "" : "  \xC2\xB7  ") + s; };
-                    if (p->downloadKB) add(SizeText(p->downloadKB));
+                    auto add = [&](const std::string& s) { if (!s.empty()) line += (line.empty() ? "" : kDot) + s; };
+                    if (p->downloadKB) add(Whole(SizeText(p->downloadKB)));
                     if (standard) add(I18n::Tr("other packs need it"));
                     const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
                     const float fh = ImGui::GetFrameHeight();
@@ -3991,7 +4166,7 @@ public:
                                   : files.size() == 1 ? std::string(I18n::Tr("1 file in the Shaders folder")) : I18n::Trf("{} files in the Shaders folder", files.size());
             if (ApexUi::FilterActive()) ApexUi::CardHeader(IconId::FileCode, "Your shaders", sub.c_str(), nullptr, nullptr); // (names the results' card)
             // (off while the file picker is open)
-            else if (ApexUi::CardStatusHeader(IconId::FileCode, "Your shaders", sub.c_str(), VioletTheme::kTextMuted, false, nullptr, "Import .fx\xE2\x80\xA6", IconId::Plus,
+            else if (ApexUi::CardStatusHeader(IconId::FileCode, "Your shaders", sub.c_str(), VioletTheme::kTextMuted, false, nullptr, "Import .fx\xE2\x80\xA6", IconId::Import,
                                               ApexUi::ButtonKind::Secondary, !g_addBusy.load()) == 1)
                 PickFxFiles();
             if (!ApexUi::FilterActive())
@@ -4011,7 +4186,7 @@ public:
                 {
                     const std::string loss = loses([&](const auto& e) { return IEqual(e.alt.empty() ? e.file : e.alt, name); });
                     std::string what = I18n::Tr("It goes to the Recycle Bin");
-                    if (!loss.empty()) what = loss + "  \xC2\xB7  " + what;
+                    if (!loss.empty()) what = loss + kDot + what;
                     if (confirmRow(name, what, IconId::FileCode, !loss.empty())) RecycleFx(path); // its result: the card's line (FxMessages)
                     ImGui::PopID();
                     continue;
@@ -4043,7 +4218,7 @@ public:
                     desc = pack ? I18n::Trf("Needs {}, which is in {}", header, pack->name) : I18n::Trf("Needs {}", header);
                     if (const Row* r = pack ? busy(pack->folder) : nullptr)
                     {
-                        desc = pack->name + "  \xC2\xB7  " + (r->state == RowState::Waiting ? std::string(I18n::Tr("Waiting")) : I18n::Trf("Downloading {}%", (int)(r->progress * 100.0f)));
+                        desc = pack->name + kDot + (r->state == RowState::Waiting ? std::string(I18n::Tr("Waiting")) : I18n::Trf("Downloading {}%", (int)(r->progress * 100.0f)));
                         act = Act::Spin;
                         warn = false;
                     }
@@ -4052,7 +4227,7 @@ public:
                 else
                 {
                     warn = true;
-                    desc = std::string(I18n::Tr("Doesn't run in The Sims 3")) + (reason.empty() ? "" : "  \xC2\xB7  " + reason);
+                    desc = std::string(I18n::Tr("Doesn't run in The Sims 3")) + (reason.empty() ? "" : kDot + reason);
                 }
                 const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
                 const char* download = I18n::Tr("Download");
@@ -4109,8 +4284,8 @@ public:
                 else
                 {
                     desc = p->author;
-                    if (p->techniques) desc += (desc.empty() ? "" : "  \xC2\xB7  ") + (p->techniques == 1 ? std::string(I18n::Tr("1 shader")) : I18n::Trf("{} shaders", p->techniques));
-                    if (p->downloadKB) desc += (desc.empty() ? "" : "  \xC2\xB7  ") + SizeText(p->downloadKB);
+                    if (p->techniques) desc += (desc.empty() ? "" : kDot) + Whole(p->techniques == 1 ? std::string(I18n::Tr("1 shader")) : I18n::Trf("{} shaders", p->techniques));
+                    if (p->downloadKB) desc += (desc.empty() ? "" : kDot) + Whole(SizeText(p->downloadKB));
                 }
                 const float lead = r ? spinW + gap : fh + gap;
                 ApexUi::SetNextRowUntranslated(); // a pack's name
@@ -4150,8 +4325,8 @@ std::string LookName() { return g.preset.empty() ? std::string() : ShownName(g.p
 
 std::string StatusLine(const char* cost)
 {
-    if (!g.active) return I18n::Tr("Off");
     if (g.preset.empty()) return I18n::Tr("No look chosen");
+    if (!g.active) return I18n::Tr("Off");
     if (!g.loaded) return I18n::Tr("This look can't be read");
     const int n = RunnableCount(true);
     std::string s = n == 1 ? std::string(I18n::Tr("1 shader")) : I18n::Trf("{} shaders", n);
@@ -4164,6 +4339,13 @@ void HoldBypass() { g_holdUntil = GetTickCount64() + 150; }
 void ShadersCard()
 {
     if (g_patch) g_patch->ShadersCard();
+}
+
+bool CancelQuestion()
+{
+    if (g_libraryConfirm.empty()) return false;
+    g_libraryConfirm.clear();
+    return true;
 }
 
 void LibraryCards()

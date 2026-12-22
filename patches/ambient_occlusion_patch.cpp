@@ -1792,16 +1792,16 @@ class AmbientOcclusionPatch : public ApexPatch {
         ApexUi::CardGroup("Map view");
         changed |= ApexUi::SwitchRow("Also in map view", &g.p.inMapView, "Soft shade around houses and trees when the map view is open", kDefaults.inMapView);
         if (ApexUi::BeginAdvanced("AoOptions", "Advanced")) {
-            changed |= ApexUi::SwitchRow("Fewer directions when far", &g.p.zoomSlices,
-                                         "Fewer directions per pixel when the camera looks far away; lighter on the graphics card",
+            changed |= ApexUi::SwitchRow("Faster when far away", &g.p.zoomSlices,
+                                         "Slightly rougher shade when the camera looks far away; lighter on the graphics card",
                                          kDefaults.zoomSlices);
             ImGui::BeginDisabled(!g.p.zoomSlices);
-            changed |= ApexUi::SwitchRow("Steady direction count", &g.p.zoomHysteresis,
-                                         "Keeps the direction count steady while the camera rests near a switch distance",
+            changed |= ApexUi::SwitchRow("No flicker while zooming", &g.p.zoomHysteresis,
+                                         "The shade does not switch back and forth when the camera rests between near and far",
                                          kDefaults.zoomHysteresis);
             ImGui::EndDisabled();
-            changed |= ApexUi::SwitchRow("Fewer directions in the open", &g.p.blockSlices,
-                                         "Fewer directions where nothing is near enough to cast shade; lighter on the graphics card",
+            changed |= ApexUi::SwitchRow("Faster in open areas", &g.p.blockSlices,
+                                         "Less work where nothing is near enough to cast shade; lighter on the graphics card",
                                          kDefaults.blockSlices);
             changed |= ApexUi::SwitchRow("Smooth flat surfaces", &g.p.blendNormals,
                                          "Removes faint dashed shade lines along the edges of counters, floors and flat surfaces", kDefaults.blendNormals);

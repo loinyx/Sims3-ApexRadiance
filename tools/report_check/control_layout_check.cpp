@@ -20,7 +20,7 @@ int main(){
  I18n::SetChoice(lang);ImGui::GetStyle().FontScaleMain=scale;ImGui::NewFrame();
  ImGui::SetNextWindowSize(ImVec2(900,600));ImGui::Begin("Controls");
  {ApexUi::ControlSizeScope primary(ApexUi::ControlSize::Primary);
- const float expected=VioletTheme::kControlPrimary*scale;const int stack=ImGui::GetCurrentContext()->StyleVarStack.Size;
+ const float expected=ApexUi::Px(VioletTheme::kControlPrimary);const int stack=ImGui::GetCurrentContext()->StyleVarStack.Size;
  // a dropdown kept open over the frames, its field beside the others
  if(frame==0)ImGui::OpenPopupEx(ImHashStr("##ComboPopup",0,ImGui::GetID("##Choice")));
  if(ApexUi::BeginDropdown("##Choice","Moonlight",200.0f*scale)){for(int i=0;i<3;i++){ImGui::PushID(i);ApexUi::DropdownItem("Moonlight",i==1);ImGui::PopID();}ImGui::EndCombo();opened++;}

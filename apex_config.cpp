@@ -712,6 +712,9 @@ void SetCompareOverride(const std::vector<std::string>& patches, bool picture) {
     g_comparePictureOff = picture;
 }
 
+float LastShoreReflection() { return OverviewRestore::Shore(); }
+void KeepShoreReflection(float strength) { if (strength > 0.0f) OverviewRestore::KeepShore(strength); }
+
 void CaptureFeatureState(toml::table& out, bool profileFeaturesOnly) {
     out = toml::table{};
     toml::table patches;
@@ -725,6 +728,8 @@ void CaptureFeatureState(toml::table& out, bool profileFeaturesOnly) {
     out.insert_or_assign("patches", std::move(patches));
     toml::table qol;
     Picture::Get().SaveToToml(qol);
+    if (g_comparePictureOff)
+        if (toml::table* pic = qol["picture"].as_table()) pic->insert_or_assign("enabled", true);
     out.insert_or_assign("qol", std::move(qol));
     if (!profileFeaturesOnly) ApexCapture::ToToml(ApexCapture::Get(), out); // [capture]: undo and Reset all, never profiles
     if (!profileFeaturesOnly || !kPublicBuild || GetUi().developerMode) {
@@ -947,16 +952,28 @@ bool IsReservedName(const std::string& name) {
 
 } // namespace
 
+std::string CutProfileName(const std::string& name, size_t bytes) {
+    if (name.size() <= bytes) return name;
+    while (bytes && (static_cast<unsigned char>(name[bytes]) & 0xC0) == 0x80) --bytes; // (not inside a letter)
+    return name.substr(0, bytes);
+}
+
+bool SameProfileName(const std::string& a, const std::string& b) {
+    const std::wstring x = ApexUtil::ToWide(a), y = ApexUtil::ToWide(b);
+    return CompareStringOrdinal(x.c_str(), -1, y.c_str(), -1, TRUE) == CSTR_EQUAL;
+}
+
 std::string SanitizeProfileName(const std::string& raw) {
     std::string out;
     for (const char c : raw) {
-        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == '-' || c == '_';
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == '-' || c == '_' ||
+                        static_cast<unsigned char>(c) >= 0x80; // (UTF-8: a letter of another script)
         if (!ok) continue;
         if (c == ' ' && (out.empty() || out.back() == ' ')) continue; // no leading or double spaces
         out.push_back(c);
     }
     while (!out.empty() && out.back() == ' ') out.pop_back();
-    if (out.size() > static_cast<size_t>(kProfileNameMax)) out.resize(static_cast<size_t>(kProfileNameMax));
+    out = CutProfileName(out, static_cast<size_t>(kProfileNameMax));
     while (!out.empty() && out.back() == ' ') out.pop_back();
     if (IsReservedName(out)) return {};
     return out;
@@ -986,6 +1003,12 @@ bool ProfileExists(const std::string& name) {
 
 void CaptureProfileState(toml::table& root) {
         CaptureFeatureState(root, true);
+        // While Apex is off, the player's setup is what Turn off Apex keeps
+        for (const std::string& name : OverviewRestore::Names(OverviewRestore::Scope::Apex)) {
+            if (name == "#shore") {
+                if (toml::table* t = root["patches"]["NightTerrainRelight"].as_table(); t && (*t)["reflexoNoLago"].value_or(1.0) <= 0.0) t->insert_or_assign("reflexoNoLago", LastShoreReflection());
+            } else if (toml::table* t = (name == "#picture" ? root["qol"]["picture"] : root["patches"][name]).as_table()) t->insert_or_assign("enabled", true);
+        }
         { // the shortcuts (the menu's [ui] keys), removed below unless picked
             const UiSettings u = GetUi();
             toml::table sc;
@@ -1535,7 +1558,7 @@ bool EnsureProfilesDirectory() {
 
 bool RenameProfile(const std::string& name, const std::string& newName, const std::string& icon, std::string* error) {
     const std::string from = SanitizeProfileName(name), to = SanitizeProfileName(newName);
-    const bool sameFile = _stricmp(from.c_str(), to.c_str()) == 0; // (only the case or the icon changes)
+    const bool sameFile = SameProfileName(from, to); // (only the case or the icon changes)
     toml::table state;
     if (from.empty() || to.empty() || (!sameFile && ProfileExists(to))) {
         if (error) *error = "the name is taken or cannot be used";
@@ -1550,9 +1573,14 @@ bool RenameProfile(const std::string& name, const std::string& newName, const st
     // All or nothing: a step that fails puts the earlier one back
     const std::wstring oldFile = ProfileFile(from), newFile = ProfileFile(to);
     const bool newCase = sameFile && from != to;
-    if (newCase && !MoveFileExW(oldFile.c_str(), newFile.c_str(), MOVEFILE_WRITE_THROUGH)) {
-        if (error) *error = "the file could not be renamed";
-        return false;
+    if (newCase) { // (through another name: Wine leaves the name of a move that only changes the case)
+        const std::wstring aside = oldFile + L".case";
+        const bool away = MoveFileExW(oldFile.c_str(), aside.c_str(), MOVEFILE_WRITE_THROUGH);
+        if (!away || !MoveFileExW(aside.c_str(), newFile.c_str(), MOVEFILE_WRITE_THROUGH)) {
+            if (away) MoveFileExW(aside.c_str(), oldFile.c_str(), MOVEFILE_WRITE_THROUGH);
+            if (error) *error = "the file could not be renamed";
+            return false;
+        }
     }
     std::string err;
     if (!ApexUtil::WriteFileAtomic(newFile, Serialize(state), &err)) {

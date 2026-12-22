@@ -96,7 +96,8 @@ for my $f (@src) {
 }
 
 # 4. a card's icons: no row has its header's icon, no two rows share one (a row's icon: its own, else ui/row_icons.h; not a
-#    state's mark, and not red, green and blue rows of one kind, which the icon's color tells apart)
+#    state's mark, and not red, green and blue rows of one kind, which the icon's color tells apart); no row has the icon of
+#    its own button; and no filter of the Color page has the icon of its family's heading
 my %row_icon;
 my $row_table = slurp('ui/row_icons.h');
 $row_icon{$1} = $2 while $row_table =~ /\{"((?:[^"\\]|\\.)*)",\s*IconId::(\w+)\}/g;
@@ -120,13 +121,14 @@ for my $f (@src) {
             if ($ch eq '"') { $quoted = 1 } elsif ($ch eq '(') { $depth++ } elsif ($ch eq ')') { $depth-- } elsif ($ch eq '{') { last }
         }
         my $call = substr($d, $from, $to - $from);
-        if ($fn =~ /^(?:Card(?:Status)?Header|card)$/) {
+        if ($fn =~ /^(?:Card(?:Status)?Header|CardTop|card)$/) {
             next unless $call =~ /^[^,]*(?:,\s*)?(?:ApexUi::)?IconId::(\w+),\s*(?:\w+\s*\?\s*)?$lit/;
             $next->($2, $1);
             next;
         }
         next unless $call =~ /^\s*(?:[\w:]+\s*,\s*)?$lit/; # (the label is first, or second after the feature's name)
         my $label = $1; $label =~ s/##.*//;
+        $label = $2 if !$row_icon{$label} && $call =~ /^\s*$lit\s*,\s*$lit/; # (a style row: its key, then its label)
         next unless $row_icon{$label};
         my $icon = $call =~ /IconId::(\w+)/ ? $1 : $row_icon{$label};
         next if $icon =~ /^(?:None|CircleCheck)$/;
@@ -134,6 +136,27 @@ for my $f (@src) {
         (my $kind = $label) =~ s/^(?:Red|Green|Blue) (?=dye|curve)//;
         push @icons, "$f: \"$label\" and \"$by{$icon}\" share $icon" . ($card ? " (\"$card\")" : '') if defined $by{$icon} && $by{$icon} !~ /^(?:(?:Red|Green|Blue) )?\Q$kind\E$/;
         $by{$icon} //= $label;
+    }
+}
+
+for my $f (@src) {
+    my $d = slurp($f);
+    while ($d =~ /\bBeginControlRow\($lit(.*?)\bEndControlRow\(/sg) {
+        my ($label, $body) = ($1, $2);
+        my $icon = $body =~ /^[^;{]*IconId::(\w+)\)/ ? $1 : $row_icon{$label} // next;
+        while ($body =~ /\bIconTextButton\($lit,\s*(?:ApexUi::)?IconId::(\w+)/g) {
+            push @icons, "$f: \"$label\" has the icon of its button \"$1\", $2" if $2 eq $icon && $1 !~ /^##/;
+        }
+    }
+}
+
+{
+    my $d = slurp('features/picture.cpp');
+    my @heads = ($d =~ /kFamilyIcons\[\]\s*=\s*\{([^}]*)\}/)[0] =~ /IconId::(\w+)/g;
+    my %family;
+    $family{$1} = $2 while $d =~ /\{"([^"]+)", &q\.\w+, (\d)\}/g;
+    while ($d =~ /\bcard\("\w+", IconId::(\w+), "([^"]+)"/g) {
+        push @icons, "features/picture.cpp: \"$2\" has its heading's icon, $1" if defined $family{$2} && $heads[$family{$2}] eq $1;
     }
 }
 

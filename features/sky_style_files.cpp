@@ -17,6 +17,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <set>
 
 namespace SkyLight::Files {
 namespace {
@@ -55,6 +56,9 @@ void Post(Result r, std::string name) {
     std::lock_guard l(g_resultMx);
     g_result.emplace(r, std::move(name));
 }
+
+std::mutex g_goingMx;
+std::set<std::string> g_going; // on their way to the Recycle Bin: no longer listed (a file is there until Windows has moved it)
 
 std::atomic<bool> g_exportBusy{false};
 
@@ -103,12 +107,17 @@ std::vector<Item> List() {
     WIN32_FIND_DATAW fd;
     const HANDLE h = FindFirstFileW((dir + L"*.apexsky").c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE) return out;
+    std::set<std::string> going;
+    {
+        std::lock_guard l(g_goingMx);
+        going = g_going;
+    }
     do {
         if (fd.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) continue;
         const std::string file = ApexUtil::ToUtf8(fd.cFileName);
-        if (!Looks::ValidFileNameWith(file, kExt) || _stricmp(file.c_str() + file.size() - 8, kExt) != 0) continue;
-        Item it{"file:" + file, Stem(file), {}, false};
-        // the header only: origin and [source] file sit before the first curve (SerializeStyle's order)
+        if (!Looks::ValidFileNameWith(file, kExt) || _stricmp(file.c_str() + file.size() - 8, kExt) != 0 || going.count(file)) continue;
+        Item it{"file:" + file, Stem(file), {}, {}, false};
+        // the header only: origin, copiedFrom and [source] file sit before the first curve (SerializeStyle's order)
         const HANDLE f = CreateFileW((dir + fd.cFileName).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
         if (f != INVALID_HANDLE_VALUE) {
             char buf[4096];
@@ -127,11 +136,12 @@ std::vector<Item> List() {
                         inSource = line == "[source]";
                         continue;
                     }
-                    const bool origin = !inSource && line.starts_with("origin"), source = inSource && line.starts_with("file");
-                    if (!origin && !source) continue;
+                    const bool origin = !inSource && line.starts_with("origin"), copied = !inSource && line.starts_with("copiedFrom"), source = inSource && line.starts_with("file");
+                    if (!origin && !copied && !source) continue;
                     try {
                         const toml::table t = toml::parse(line);
                         if (origin) it.fromMods = t["origin"].value_or(std::string()) == "package";
+                        else if (copied) it.copiedFrom = t["copiedFrom"].value_or(std::string()).substr(0, 60);
                         else it.sourceFile = t["file"].value_or(std::string()).substr(0, 200);
                     } catch (const toml::parse_error&) {
                     }
@@ -296,7 +306,13 @@ bool Copy(const std::string& id, const std::string& newName, std::string& newId)
 void Recycle(const std::string& id) {
     const std::wstring path = PathOf(FileOf(id));
     if (path.empty()) return;
-    HookGuard::StartDetached("SkyLight: move a style to the Recycle Bin", [path, name = Stem(FileOf(id))] {
+    const auto going = [file = FileOf(id)](bool on) {
+        std::lock_guard l(g_goingMx);
+        if (on) g_going.insert(file);
+        else g_going.erase(file);
+    };
+    going(true);
+    if (!HookGuard::StartDetached("SkyLight: move a style to the Recycle Bin", [path, going, name = Stem(FileOf(id))] {
         const DWORD attr = GetFileAttributesW(path.c_str());
         bool ok = false;
         if (attr != INVALID_FILE_ATTRIBUTES && !(attr & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) {
@@ -311,8 +327,10 @@ void Recycle(const std::string& id) {
             if (SUCCEEDED(com)) CoUninitialize();
         }
         LOG_INFO("[SkyLight] style " + name + (ok ? " moved to the Recycle Bin" : " could not be moved to the Recycle Bin"));
+        going(false);
         if (!ok) Post(Result::RecycleFailed, name);
-    });
+    }))
+        going(false);
 }
 
 void Export(const std::string& suggestedName, const std::string& fileName, std::string text) {

@@ -4,6 +4,8 @@
 #endif
 #include <windows.h>
 #include <filesystem>
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <random>
 #include "profile_package.h"
@@ -11,6 +13,7 @@
 #include "apex_capture.h"
 #include "looks.h"
 #include "looks_preset.h"
+#include "overview_restore.h"
 #include "sky_style.h"
 #include "sky_style_import.h"
 #include "hook_guard.h"
@@ -35,9 +38,12 @@ void ToToml(const Settings&,toml::table& root) {root.insert_or_assign("capture",
 }
 toml::table setup;          // the current setup's features and Color
 ApexConfig::UiSettings ui;  // and its shortcuts
+std::vector<std::string> kept; // what Turn off Apex keeps
+namespace OverviewRestore { std::vector<std::string> Names(Scope) {return kept;} }
 namespace ApexConfig {
 void CaptureFeatureState(toml::table& out,bool) {out=setup;}
 UiSettings GetUi() {return ui;}
+float LastShoreReflection() {return .4f;}
 }
 int checks=0, failures=0;
 void Check(bool ok,const char* what) {++checks;if(!ok){++failures;printf("FAIL %s\n",what);}}
@@ -145,6 +151,28 @@ void ForeignFiles() {
     Check(read(L"oem.zip",oem,in,1) && in.name==cafe && in.skyName==cafe+".apexsky" && SaveImportedProfile("Oem sky",in,kPartSkyLight,"sun",&error) && ReadProfile("Oem sky",loaded,&error),"OEM lighting mod");
     Check(read(L"utf8.zip",MakeZip({{"Caf\xC3\xA9.ini",ini}}),in) && in.lookName=="Caf\xC3\xA9.ini","UTF-8 name kept");
 }
+void Names() {
+    using namespace ApexConfig;
+    std::string error; toml::table t;
+    const std::string long64(64,'a');
+    Check(SanitizeProfileName(" T\xD1\x91plyj  /\\:*?\"<>|.#% ")=="T\xD1\x91plyj","letters of any script stay, what a file name cannot have goes");
+    Check(SanitizeProfileName(long64+"b")==long64,"64 bytes at most");
+    Check(SanitizeProfileName(std::string(63,'a')+"\xD1\x91")==std::string(63,'a'),"a name is never cut inside a letter");
+    const std::string name="\xD0\xA2\xD1\x91\xD0\xBF\xD0\xBB\xD0\xBE"; // Cyrillic
+    const auto listed=[&](const std::string& n){const auto all=ListProfiles();return std::find(all.begin(),all.end(),n)!=all.end();};
+    Check(EnsureProfilesDirectory() && ApexUtil::WriteFileAtomic(testRoot+L"Profiles\\"+ApexUtil::ToWide(name)+L".toml","[qol.picture]\nenabled=true\n",&error) && listed(name) && ReadProfile(name,t,&error),"a preset with a Cyrillic name is listed and read");
+    const std::string lower="\xD1\x82\xD1\x91\xD0\xBF\xD0\xBB\xD0\xBE";
+    Check(SameProfileName(name,lower) && !SameProfileName(name,"T"),"upper and lower case are one name in any script");
+    Check(DeleteProfile(name,&error) && !listed(name),"and is deleted");
+    // Turn off Apex: the setup saved and compared is the one it keeps
+    setup=toml::parse("[qol.picture]\nenabled=false\n[patches.DepthBlur]\nenabled=false\n[patches.EdgeSmoothing]\nenabled=false\n[patches.NightTerrainRelight]\nenabled=false\nreflexoNoLago=0.0\n");
+    kept={"#shore","#picture","DepthBlur","NightTerrainRelight","NotHere"};
+    CaptureProfileState(t);
+    Check(t["qol"]["picture"]["enabled"].value_or(false) && t["patches"]["DepthBlur"]["enabled"].value_or(false) && t["patches"]["NightTerrainRelight"]["enabled"].value_or(false) &&
+          std::fabs(t["patches"]["NightTerrainRelight"]["reflexoNoLago"].value_or(0.0)-.4)<1e-6,"while Apex is off, what it keeps counts as on");
+    Check(!t["patches"]["EdgeSmoothing"]["enabled"].value_or(true) && !t["patches"].as_table()->contains("NotHere"),"and what was off stays off");
+    kept.clear();
+}
 void RenameAndUpdate() {
     using namespace ApexConfig;
     std::string error; toml::table t;
@@ -152,11 +180,6 @@ void RenameAndUpdate() {
     const auto put=[&](const char* name,const std::string& text) {EnsureProfilesDirectory(); Check(ApexUtil::WriteFileAtomic(file(name),text,&error),"test preset written");};
     const auto names=ListProfiles().size();
     const auto listed=[](const char* name) {const auto all=ListProfiles(); return std::count(all.begin(),all.end(),name)==1;};
-    // Wine reports success for a move that only changes the case and leaves the name: the spelling is checked on Windows only
-    ApexUtil::WriteFileAtomic(testRoot+L"case.tmp","x",&error); MoveFileExW((testRoot+L"case.tmp").c_str(),(testRoot+L"CASE.tmp").c_str(),0);
-    WIN32_FIND_DATAW probe{}; const HANDLE found=FindFirstFileW((testRoot+L"case.tmp").c_str(),&probe); FindClose(found);
-    const bool cases=std::wstring(probe.cFileName)==L"CASE.tmp";
-    if(!cases) printf("the case of a file name cannot be changed here: 2 spelling checks skipped\n");
     // the file open in another program that does not share deletion: it can be read, not renamed or deleted
     const auto hold=[&](const char* name) {return CreateFileW(file(name).c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,0,nullptr);};
     const std::string text="[meta]\nprofile='Mine'\nicon='sun'\nkeep=1\n[qol.picture]\ncontrast=1.5\n";
@@ -166,13 +189,13 @@ void RenameAndUpdate() {
     Check(!RenameProfile("Yours","Taken","moon",&error) && !RenameProfile("Yours","tAKEN","moon",&error) && error=="the name is taken or cannot be used" && ProfileExists("Yours"),"a taken name is refused");
     Check(!RenameProfile("Yours","..","moon",&error) && !RenameProfile("Missing","New","moon",&error) && !ProfileExists("New"),"an unusable name and a missing preset");
     Check(RenameProfile("Yours","YOURS","moon",&error) && ReadProfile("YOURS",t,&error) && t["meta"]["profile"].value_or(std::string())=="YOURS","only the case changes");
-    if(cases) Check(listed("YOURS") && !listed("Yours"),"the file takes the new spelling");
+    Check(listed("YOURS") && !listed("Yours"),"the file takes the new spelling");
     Check(RenameProfile("YOURS","YOURS","star",&error) && ReadProfile("YOURS",t,&error) && t["meta"]["icon"].value_or(std::string())=="star","only the icon changes");
     std::string before,after; ApexUtil::ReadFileBytes(file("YOURS"),before);
     HANDLE h=hold("YOURS"); Check(h!=INVALID_HANDLE_VALUE,"preset held open");
     Check(!RenameProfile("YOURS","New","sun",&error) && error=="the file could not be renamed" && !ProfileExists("New"),"a rename that cannot remove the old file leaves no second preset");
     Check(!RenameProfile("YOURS","yours","sun",&error) && error=="the file could not be renamed","a case change that fails is reported");
-    if(cases) Check(listed("YOURS"),"and the old spelling stays");
+    Check(listed("YOURS"),"and the old spelling stays");
     CloseHandle(h); ApexUtil::ReadFileBytes(file("YOURS"),after); Check(before==after && ListProfiles().size()==names+2,"a failed rename changes nothing");
 
     // UpdateProfile: the parts named take the current setup, the others keep theirs
@@ -318,6 +341,7 @@ int wmain(int argc,wchar_t** argv) {
     Check(ApexConfig::ProfilePartsOf(capture)==ApexConfig::kPartCapture,"capture part found");
     ApexConfig::KeepProfileParts(capture,ApexConfig::kPartColor);Check(!capture.contains("capture"),"capture part dropped unless picked");
     ForeignFiles();
+    Names();
     RenameAndUpdate();
     printf("%d checks, %d failures\n",checks,failures);return failures?1:0;
 }

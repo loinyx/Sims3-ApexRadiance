@@ -17,6 +17,7 @@ out = '''#include <windows.h>
 #include "performance.h"
 #include "looks.h"
 #include "looks_preset.h"
+#include "overview_restore.h"
 #include "sky_style.h"
 #include "sky_style_files.h"
 #include "sky_style_import.h"
