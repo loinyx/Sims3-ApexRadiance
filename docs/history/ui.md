@@ -618,3 +618,17 @@ do not hold it, as with Atmosphere. A change of Shadows also showed that a prese
 took over "In use"; now only a preset that holds every part of the last one applied can. For the same reason *Save my setup
 first* asks whether each part about to change is in some preset, not whether the setup matches one: every preset made
 before this part matched, and none of them held the Shadows an apply would replace.
+
+### 2026-12-22: The design checked by drawing the menu
+
+**Context:** the redesign was measured page by page with a program outside the repository, which draws the menu without the
+game. A feature added later had only the written rules, and the skill still described the menu before the redesign.
+
+**Finding:** rules that only a reader applies drift. What the measurements had shown (words at 64 units, icons centred at
+34, controls ending 16 from the side, rows 16 apart, the theme's colors) can be checked by a script on what the menu draws.
+Comparing pictures with stored ones was not chosen: every deliberate change would need new pictures, and captures do not
+belong in the repository.
+
+**Outcome:** `tools/menu_check`, with 19 rules, a list of deliberate exceptions and a page to copy from. Each rule has its
+mistake on a second page, so a rule that stops working fails too. `tools/menu_audit.pl` counts what is still drawn by hand,
+and both run on pull requests.

@@ -350,9 +350,14 @@ and inspect new remote commits before pushing and never force-push over someone 
 maintainer actions.
 
 The [apex-menu](../.agents/skills/apex-menu/SKILL.md) skill (discovery copy in `.claude/skills/apex-menu`, kept
-identical) covers menu changes. Its audit, `perl tools/menu_audit.pl .`, reports untranslated texts, copy-guideline
-breaks, undocumented keys and settings missing from ResetDefaults; it is heuristic, so check runtime text and
-persistence by hand.
+identical) covers menu changes. Two tools prove them, on a contributor's machine and in the "Menu design" check of every
+pull request that touches the menu:
+
+- `perl tools/menu_audit.pl .` reads the code: untranslated texts, copy-guideline breaks, undocumented keys, settings
+  missing from ResetDefaults, repeated or missing icons, raw ImGui controls and colors outside the theme. The last three
+  fail. It is heuristic, so check runtime text and persistence by hand.
+- `python3 tools/menu_check/run.py` draws every page of the real menu outside the game and measures it
+  ([README](../tools/menu_check/README.md)). The check keeps the pictures and the report as the artifact `menu-check`.
 
 ## See also
 

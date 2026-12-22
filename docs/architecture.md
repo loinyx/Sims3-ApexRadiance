@@ -1073,7 +1073,8 @@ thread and adds no game-memory hook or light polling.
    on the render thread. Atomics for values the UI writes and hooks read.
 8. **UI:** follow the [apex-menu](../.agents/skills/apex-menu/SKILL.md) skill: main controls on the card with hints,
    tuning under Advanced, developer diagnostics in `RenderDeveloperUI`, English source text with translations in
-   `i18n/tr_*.cpp`, no visible credit lines. Run the audit.
+   `i18n/tr_*.cpp`, no visible credit lines. Copy the page from `Model()` in `tools/menu_check/model.cpp`, then run the
+   audit and `tools/menu_check`.
 9. **Logging:** a `[XName]` prefix. Log install success with the resolved addresses. Warning for "pattern not found /
    bytes differ", Info for state changes. `LOG_DEBUG` does not reach the file unless verbose logging is on.
 10. **Test:** offline harness in `tools/` where possible ([workflow.md, Testing](workflow.md#4-testing)), then in game.

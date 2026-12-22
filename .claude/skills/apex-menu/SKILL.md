@@ -1,61 +1,133 @@
 ---
 name: apex-menu
-description: Plan or review Apex Radiance in-game menu changes. Use when adding or changing a setting, feature card, menu copy, translation, or before reviewing a release that changes the UI.
+description: Design, build or review anything the player sees in the Apex Radiance in-game menu - a new feature's page, a setting, a card, a dialog, a text, a translation. Use before writing UI code, for every feature that adds a setting, and before reviewing a change or a release that touches the menu.
 ---
 
 # Apex Radiance menu
 
-Read only the relevant sections of `docs/ui.md` and the affected feature documentation. Preserve its page and card structure, English source copy, translations, search behavior, settings reset, profile persistence, and documentation. Review the whole affected card after changing it; don't add a page for one setting or repeat nearby labels.
+The menu has one design. A new feature is made of the parts that already exist, placed as every other page places them,
+and proved by a check that draws it. `docs/ui.md` has every measure and part; this skill is the way from a feature to a
+finished page.
 
-## Adding or changing a setting
+## 1. No feature ships without its standard pass
 
-- Place it on the page and in the card that match what the player controls. Keep common controls visible; put infrequent tuning in the existing advanced area and developer-only controls behind the developer UI.
-- Use the existing `ApexUi` row widgets, stable TOML keys, documented defaults and ranges. Check enabled/disabled dependencies, changed indicators, reset behavior, profiles, presets, and light styles where applicable.
-- Write UI copy in English and add Brazilian Portuguese, Spanish, and French entries in `i18n/tr_*.cpp`. Check raw ImGui and runtime text as well as translated row widgets.
-- Update the feature's settings table and `docs/ui.md` when the layout changes. Update player-facing release material only when the change affects players.
-- Check how the row participates in menu search (`SearchParts`) and how the same card reads as a whole.
+A feature with something to see is finished when all of this is true, without waiting to be asked:
 
-## Icons
+1. Its page or rows are copied from `Model()` in `tools/menu_check/model.cpp` and use only the parts in section 4.
+2. `perl tools/menu_audit.pl .` ends with 0 in its last two sections, and reports nothing new in the others.
+3. `python3 tools/menu_check/run.py` ends with 0 findings.
+4. Somebody looked at the page's pictures (section 6): the check measures a page, it does not say whether it is good.
+5. The whole page was reviewed, not only the new rows: order, words, repeated ideas, what is now better folded away.
+6. The feature's page in `docs/features/`, `docs/ui.md` (when a page or a part changed) and the translations are done.
 
-- Give each new feature or standalone card its own Fluent icon (filled style); do not reuse the parent feature's icon or an unrelated card's icon.
-- Check the icons in `ui/icons.h` first. If none fits, copy the drawing's `_20_filled.svg` from the `@fluentui/svg-icons` package to `third_party/fluent/icons/`, add its line to `IconId` in `ui/icons.h` and run `python tools/fluent_icons.py`, which writes `ui/fluent_data.h`. Pick a drawing with a solid body, and look at it at 18 pixels.
-- Review where the icon is used so it remains distinctive, and verify the enum/data count assertion with a build.
+A finding is fixed in the page, not silenced. A line in `tools/menu_check/accepted.txt`, or a higher count in
+`tools/menu_audit.pl`, is a change to the design and needs the maintainer's approval.
 
-## Audit
+## 2. Decide before drawing
 
-Run the read-only audit from any directory, passing the repository root when it cannot be inferred from the script location:
+- **What does the player get?** Say it in one line without technical words. That line is the page's subtitle and the
+  Home tile's.
+- **Where does it live?** On the page of what it changes. A setting joins the card it belongs to; a page of its own is
+  only for a feature with a switch and settings of its own. Never a page for one setting, never a second place for the
+  same setting.
+- **What is the least the player must see?** At most five or six rows; what most players leave alone goes under
+  **Advanced**; what only helps development goes to the Developer page.
+- **What is it called?** One name and one description, the same in the places column, the title, the Home tile and the
+  search.
+
+## 3. From feature to page
+
+1. **Settings.** Register each one with its default and range (`RegisterFloatSetting`, `RegisterBoolSetting`), draw the
+   rows in `RenderCustomUI` with that same default. "Reset all" then puts them back by itself. A key never changes its
+   name or meaning once released.
+2. **Page.** Two short functions in `apex_gui.cpp`, as Banding Fix has: `<Name>Page` with `FeaturePageHeader`, and
+   `<Name>TabContent` with `FeatureBody` (or `FeatureBodyWith` when the page adds to `RenderCustomUI`). They bring the
+   title, the switch, the cost chip, the states "Starting…" and "Not available", the greyed page while it is off and
+   the search card.
+3. **Places.** In `apex_gui.cpp`: the `Page` enum, its case where the pages are drawn, `Workspaces()` (the menu),
+   `SearchParts` (the search), `kTour` (the check and the tour) and, for a feature with a switch, `kTiles` (Home). The
+   check fails when the menu has a page that `kTour` or `SearchParts` does not.
+4. **Icons.** One for the page and one for each row (section 5).
+5. **Words.** In English in the code, then in every language (section 5).
+6. **What's new.** `SetNewRows` and the changelog, when the release calls for it.
+
+## 4. Parts
+
+| Need | Part |
+|---|---|
+| A page's title | `FeaturePageHeader`; `ApexUi::PageHeader` with a switch, `PageTitle` without; `BreadcrumbHeader` for a page inside a page |
+| A card | `PushID`, `BeginCard("##Card")` ... `EndCard`, `PopID`; `CardHeader` and `CardDivider` only when its name is not the page's, else `OpenIconColumn` |
+| Rows under a name | `CardGroup` |
+| On or off | `SwitchRow` |
+| An amount | `SliderPercent`; `Slider` for another unit |
+| One of two or three | `SegmentedRow` |
+| One of four or more | `SelectRow` |
+| A color | `ColorField`, `ColorRow` |
+| Something to do | `BeginControlRow` with an `IconTextButton`, then `EndControlRow` |
+| Rarely changed settings | `BeginAdvanced` ... `EndAdvanced`, the card's last row |
+| Something to know first | `IconNote`; `NoteAction` or `TurnOnNote` when a click solves it |
+| A question before losing something | `ConfirmRow`; `BeginModal` when it needs a field or a list |
+| What just happened | `ReportChange`, which also gives Undo |
+| A list of things | `NavRow`, `PickerRow`, `ActionMenuItem` |
+| Nothing to show yet | One `MutedText` line and the button that fills it |
+
+Left to the parts, and never written in a page:
+
+- **Positions and gaps.** No `Spacing`, `Dummy`, `NewLine`, `Separator` or `SameLine(x)`. Rows are 16 apart, groups 32,
+  cards 16 with 16 inside; words start at 64, icons stand centred at 34, controls end 16 from the side.
+- **Colors and sizes.** Only `VioletTheme::k*`, `ApexUi::kSpace*`, `kIcon*` and `k*Scale`, multiplied by
+  `ApexUi::Unit()`. The menu follows the launcher's theme, dark and light: a color of one's own breaks one of the two.
+- **ImGui's own controls.** `ImGui::Button`, `Checkbox`, `Combo`, `SliderFloat`, `Text*`, `SetTooltip` and the like.
+- **Pictures.** No generated or decorative images. A drawing only shows what a setting does, from the setting's own
+  values (Banding Fix's gradient, Atmosphere's ring).
+
+When no part fits, change the design in the shared place: add the part to `ui/widgets.h`, document it in `docs/ui.md`
+("Components"), use it in `Model()` and, when it brings a rule, add the rule to `tools/menu_check/rules.py` with its
+mistake in `Wrong()`.
+
+## 5. Icons and words
+
+- Icons are Fluent UI System Icons, filled. A row's icon is a line in `ui/row_icons.h` (its English label, its
+  `IconId`). Choose what the setting acts on, not a generic gear. No two rows of a card share one, nor take the card's
+  or their button's. To add an icon, see `docs/ui.md`, "Icons": copy the drawing, add its line, run
+  `tools/fluent_icons.py`.
+- Words follow `docs/ui.md`, "Copy guidelines": what the player will see, not how it works. A label is a name of up to
+  32 characters; a description is one short sentence with no final period. A description that repeats its label is left
+  out. The button says what it does ("Save changes"), never "OK".
+- Every text goes to `i18n/tr_*.cpp` (English, Brazilian Portuguese, Spanish, French) and to the 17
+  `i18n/lang_<code>.cpp`; run `perl tools/i18n_keys.pl` and `tools/i18n_check`. Texts with a value use `I18n::Trf` with
+  `{}`, never joined pieces.
+- The feature's description, on hover, ends with "Credits: @loinyx".
+
+## 6. Prove it
 
 ```sh
-perl tools/menu_audit.pl .
+perl tools/menu_audit.pl .                             # the code: raw controls, colors, icons, texts, defaults
+python3 tools/menu_check/run.py --page <name>          # the page, while working on it
+python3 tools/menu_check/run.py                        # the whole menu, before it is done
 ```
 
-It reports missing translation entries, copy guideline breaks, undocumented settings, and settings omitted from a local `ResetDefaults()`. It is a heuristic: manually check runtime/generated text, reset paths outside the feature file, profile and preset behavior, and whether each report is applicable. Developer-only English is allowed; investigate other findings rather than blindly changing text. Run it again after UI changes.
+`tools/menu_check/README.md` has the packages it needs and the script commands. Without Linux, the "Menu design" check
+of the pull request runs both and keeps the pictures.
 
-Use the project's current build instructions and applicable checks for the changed code; do not assume separate development and public binaries exist. Report the menu placement and any copy, labels, or layout changed, along with checks and unresolved findings.
+Open `outputs/menu_check/report/index.html` and look at every picture of the page: 1280, 960, 820, 560 and 420 units
+wide, dark and light, off, in a low window, in German and French with large text, in Russian and in Japanese. Then draw
+with a script what a still page does not show: each popup, a confirmation, an empty list, a long name of the player's, a
+value changed and put back, a control under the pointer. Ask of each:
 
-## Typography
+- Is the first thing seen the thing that matters, and is there one main action?
+- Would a player who never read about the feature know what each row does?
+- Does a row stand out for no reason, or repeat another? Can one go?
+- Does it look like the page beside it in the menu? Open both.
+- In the narrowest picture and the longest language, does it still breathe?
 
-Use the existing Segoe UI menu family. Section and sidebar labels use the regular face without manually spaced glyphs or decorative tracking. Keep parallel headings consistently cased (Lighting, Image, Performance). Bold in the same family is reserved for hierarchy and intentional emphasis; do not introduce another display font.
+What the check cannot show stays to be seen in the game: the effect itself, real values, the real fonts. Say which of
+these were seen and which were not.
 
-## Alignment and control sizing
+## 7. Changing what exists
 
-- Use `docs/ui.md` and shared widgets as the current design source. Inputs, combos, segmented controls and secondary action buttons use 30 reference units; primary form/action groups use 36. Both follow `Unit()`. Scope an entire group with `ControlSizeScope`, including Cancel and adjacent inputs. Button colour does not choose its size; saved-profile row actions stay compact in confirmation states.
-- Buttons use a 16-unit icon, 6-unit icon/text gap and 10-unit compact / 14-unit primary horizontal padding. Calculate widths with `ButtonWidth`; centre text and icons from the submitted item rectangle. Profile icon selectors use these same tokens. Headers (18), notes/pills (14), navigation and small utility icon buttons have their own documented roles; do not enlarge them through a blanket replacement.
-- Keep horizontal control gaps at `kSpace3`, label/description gaps at 2 units, and use the existing row/card spacing functions. An icon belonging to a row must be drawn inside that measured row, never submitted as a separate item before `BeginControlRow`; separators retain the full row origin.
-- Use the shared diagnostic `Checkbox` to keep its 20-unit box independent of frame padding. Avoid `SmallButton` and new local height/padding formulas. Multiline text fields retain their deliberate content height.
-- Check narrow layouts and translated labels before fixing widths: wrap whole action groups when needed, keep paired actions at equal heights, and do not truncate player-facing labels merely to fit a fixed button. Review at more than one UI scale. Static checks do not establish pixel-perfect in-game rendering.
-
-Style lifetimes: a `ControlSizeScope` created inside a popup, modal, child or window must be destroyed before its matching `EndPopup`/`EndChild`/`End`. Use an explicit inner block; restoring a style after closing the window triggers ImGui recovery and can corrupt the outer form height. Regression checks must keep the icon popup open across multiple frames and verify that adjacent input/button rectangles retain their height.
-## Organization and diagnostic redesigns
-
-- Refine the existing visual language before inventing another one. Organize each card around a task: a short title, one useful description, related controls, and a clear action area. Remove repeated instructions and redundant sections; avoid putting large primary buttons on every row.
-- Treat an approved artifact as a specification for the native implementation, including the contents of each tool. Changing only outer headers and cards while leaving crowded bodies untouched does not complete a redesign. Compare the implemented page with the approved artifact and report any remaining differences.
-- Preserve diagnostic information when reorganizing it. Inventory existing counters, units, status messages, validation actions and conditions before editing; compare that inventory afterward. Keep essential state and actions visible, and move detailed measurements into clearly named disclosures such as Live counters. Prefer grouped label/value rows with aligned values and wrapped descriptions to long inline paragraphs. Never drop fields just to make a prototype cleaner.
-- Presentation changes must preserve setters, integer semantics, ranges, special zero values, slider flags, profile bits and legacy keys. Use shared diagnostic row helpers rather than introducing per-feature control geometry. Read-only counters must remain read-only.
-- Public recovery actions should explain when to use them in player language, such as recalculating lighting that looks wrong or has not updated. Reuse existing execution paths and readiness gates. Distinguish targeted terrain/lot refreshes from the full Refresh lights action; the latter uses the existing shortcut behavior. Share the card implementation between public and developer pages when they expose the same actions.
-
-## Whole-card visual verification
-
-- Align row icons, title/description blocks and action groups within the actual measured row height, including wrapped descriptions. Align secondary actions to the right; place the committing action after Cancel or Delete. Full-width row dividers must use the card content bounds rather than the end of the text column or the width of the last item.
-- Keep neighboring input, icon selector and action button heights stable while a popup opens, stays open and closes. Check style-stack balance across those frames and keep modal widths stable; visual polish must not introduce layout feedback or ImGui recovery warnings.
-- Verify the whole affected card in collapsed, expanded, disabled and active states, with short and long content, narrow widths, multiple UI scales and supported translations. Native geometry checks are useful evidence, but a successful build or an HTML preview alone does not verify the in-game rendering. State which visual checks were actually performed instead of promising unverified pixel-perfect results.
+- Keep every setting, range, key, special value and preset part. List them before a rearrangement and compare after.
+- A `ControlSizeScope`, a pushed style or a disabled scope opened inside a popup, card or child ends before it does.
+- A popup keeps its size while it is open, and what is around it does not move.
+- Developer tools follow the same parts where they can. Measurements stay complete: group them under a named row instead
+  of removing them.

@@ -169,8 +169,20 @@ Rules:
   page switch; there are no other visible credit lines.
 - Defaults passed to rows come from the code's real defaults (registered setting defaults, `PictureParams{}`, the
   features' `Params{}`, `ApexPatch::IsEnabledByDefault()`), never guessed.
-- After adding any option, review the whole menu's organization and run the `apex-menu` audit
-  (`perl tools/menu_audit.pl .`).
+- After adding any option, review the whole menu's organization and give it the standard pass below.
+
+### Keeping the design
+
+A new page or row is copied from the model page, `Model()` in `tools/menu_check/model.cpp`: a feature's page as it should
+be written, compiled and checked with the menu. The [apex-menu](../.agents/skills/apex-menu/SKILL.md) skill has the steps
+from a feature to a finished page. Two tools keep the menu to the tokens and parts below, and both run on every pull
+request that touches it:
+
+- `tools/menu_audit.pl` reads the code. Pages use the parts of `ui/widgets.h` and the colors of `VioletTheme`; what still
+  draws by hand is counted per file, and the counts only go down.
+- [`tools/menu_check`](../tools/menu_check/README.md) draws the real menu, every page in eight combinations of theme,
+  language, text size and height, and measures it against the scales below (`rules.py`). What breaks a rule on purpose is
+  in `accepted.txt` with its reason.
 
 ### Design tokens
 

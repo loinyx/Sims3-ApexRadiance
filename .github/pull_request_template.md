@@ -12,5 +12,6 @@ What changes for the player or the codebase, and why.
 ## Checklist
 
 - [ ] Title follows `area: imperative summary` (see docs/PUBLIC-TEXT-POLICY.md)
-- [ ] New menu texts translated; `perl tools/menu_audit.pl .` reviewed
+- [ ] Menu changes: texts translated, `perl tools/menu_audit.pl .` and `tools/menu_check` without findings, every picture of
+      the page looked at (skill `apex-menu`)
 - [ ] Feature, validation and history pages updated when behaviour changes

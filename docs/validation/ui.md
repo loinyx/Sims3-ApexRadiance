@@ -18,7 +18,8 @@ The menu is described in [ui.md](../ui.md). It must:
 | [`tools/report_check/menu_253_check.cpp`](../../tools/report_check/menu_253_check.cpp) | The Report page and the notice layout (24 cases: four languages, three widths, two font sizes) | README | x86 MSVC, ImGui |
 | [`tools/i18n_check`](../../tools/i18n_check/i18n_check.cpp) | Translation tables: conflicting duplicates, missing languages, placeholder mismatches | Build line in the source header | x86 MSVC |
 | [`tools/s3pp_settings_test`](../../tools/s3pp_settings_test/run.ps1) | The `Sims3Performance.ini` reader and the two-line change behind the Compatibility item (sections, case, comments, duplicates, unchanged bytes); in the Smoke suite | `run.ps1` | x86 MSVC |
-| [`tools/menu_audit.pl`](../../tools/menu_audit.pl) | Heuristic audit: untranslated texts, copy-guideline breaks, undocumented keys, settings missing from ResetDefaults, icons that a card repeats (fails) | `perl tools/menu_audit.pl .` | Perl |
+| [`tools/menu_audit.pl`](../../tools/menu_audit.pl) | Heuristic audit: untranslated texts, copy-guideline breaks, undocumented keys, settings missing from ResetDefaults; icons that a card repeats, raw ImGui controls, colors outside the theme and rows without an icon (these fail) | `perl tools/menu_audit.pl .` | Perl |
+| [`tools/menu_check`](../../tools/menu_check/README.md) | The real menu drawn outside the game: every page in eight combinations of theme, language, text size and height, at up to five widths, against 19 design rules; the model page; scripts of clicks | `python3 tools/menu_check/run.py`, `--self-test`; in CI on pull requests that touch the menu | Linux, clang, MinGW-w64, Wine |
 | [`tools/developer_mode_check`](../../tools/developer_mode_check/check.cpp) | Profile part bits and filtering | See [validation/developer-mode.md](developer-mode.md) | x86 MSVC |
 
 Native checks are geometric evidence; they do not replace inspecting every page in the game.
