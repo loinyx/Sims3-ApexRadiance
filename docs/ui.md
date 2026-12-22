@@ -748,19 +748,22 @@ hover. A tab or pill is never wider than its line, a button never wider than its
 
 ## Icons
 
-Phosphor icons in the fill weight (MIT License; license `third_party/phosphor/LICENSE`, drawings
-`third_party/phosphor/icons/*.svg`), credited in Settings > About. Only the close cross and the drag handle are the bold
-weight: their fill drawings are a plate with the sign cut out, which reads as a box inside the button's own box.
+Microsoft's Fluent UI System Icons in the filled style (MIT License; license `third_party/fluent/LICENSE`, drawings
+`third_party/fluent/icons/*.svg`), credited in Settings > About. They are the 20-pixel drawings; the signs made of lines
+(cross, check, plus, minus, chevrons, the refresh arrows, the arrow of a link) are the 16-pixel ones, whose lines are
+heavier. At 1080p a row's 18-unit icon shows a 20-pixel drawing at its own size, with its edges on whole pixels. One icon
+is the outline of its family, the star of what is not a favorite yet (a drawing name ending in `_regular`).
 
 - `ui/icons.h`: `ApexUi::IconId`, one line per icon with the name a preset saves and the drawing's file. The saved names
   are those of the set the menu used before (Lucide), so older presets keep their icons; the icon names in this page and
   in the feature pages are these names.
-- `ui/phosphor_data.h`: the names and a TrueType font with one glyph per icon, written by `tools/phosphor_icons.py`. To
-  add an icon, copy its `-fill.svg` from the `@phosphor-icons/core` package, add its line to `IconId` and run the script
-  (it needs Python and fontTools; the build does not). A `static_assert` checks that the two lists match.
+- `ui/fluent_data.h`: the names and a TrueType font with one glyph per icon, written by `tools/fluent_icons.py`, which
+  moves a drawing with a badge at its side to the middle of its square. To add an icon, copy its `_20_filled.svg` from
+  the `@fluentui/svg-icons` package, add its line to `IconId` and run the script (it needs Python and fontTools; the
+  build does not). A `static_assert` checks that the two lists match.
 - `ui/icons.cpp`: `VioletTheme::LoadFonts` adds the font to the atlas (`AddIconFont`) and `DrawIcon` draws the glyph in
   the square asked for, on whole pixels. ImGui rasterizes each size when it is first drawn.
-- Two rows of a card never share an icon, nor take the card's own (`tools/menu_audit.pl` fails on it).
+- Two rows of a card never share an icon, nor take the card's own or their button's (`tools/menu_audit.pl` fails on it).
 - API: `DrawIcon(dl, id, pos, size, color)`, `Icon(id, pos, size, color)`, `InlineIcon(id, size, color)`,
   `IconLabel(id, label, color)`.
 
@@ -780,7 +783,7 @@ One card, "The people and projects behind Apex Radiance", in three groups.
   sims3-modernization; DXVK by Philip Rebohle (zlib)."; "Built-in ReShade shaders: CeeJay.dk (SweetFX), bacondither,
   prod80, AMD (FidelityFX CAS), Daodan317081 (RetroTint)."; "ReShade FX compiler: crosire (BSD-3-Clause)."; "Shader
   packs: downloaded from their authors' GitHub, under each author's license."; "Libraries and licenses: Dear ImGui
-  (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA - Jorge Jimenez et al. (MIT), miniz (MIT), Phosphor icons (MIT)."
+  (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA - Jorge Jimenez et al. (MIT), miniz (MIT), Fluent UI icons (MIT)."
 
 Under them, a folded *Third-party licenses* section shows the full licence texts of the ReShade shaders
 (`third_party/reshade_shaders/reshade_licenses.h`, from `LICENSES.md`) and of the ReShade FX compiler

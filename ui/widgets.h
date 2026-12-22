@@ -1,7 +1,7 @@
 #pragma once
 // Widgets of the Violet menu (apex_gui.cpp and the features' own controls): cards, the iOS-style toggle switch, rows
 // (switch, slider, segmented, custom controls), the collapsed "Advanced" section, notes, buttons, status pills, sidebar
-// items and icon buttons. Icons are Phosphor glyphs (ui/icons.h). Sizes are designed at 1080p with text size 1 and
+// items and icon buttons. Icons are Fluent glyphs (ui/icons.h). Sizes are designed at 1080p with text size 1 and
 // multiplied by Unit(), so they follow the text (resolution x the user's text size). Colours go through
 // ImGui::GetColorU32(ImVec4), which applies the disabled alpha inside BeginDisabled (a disabled row dims as a whole).
 //

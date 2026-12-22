@@ -549,15 +549,21 @@ shared part. Decisions that settled opposing suggestions:
 [ui.md](../ui.md). Dialogs share one header and footer, the two bottom bars one layout, menus open from the button that
 was clicked, and French punctuation no longer starts a line.
 
-### 2026-12-22: Solid Phosphor icons
+### 2026-12-22: Solid Fluent icons
 
 **Context:** the menu's icons were Lucide drawings of thin lines, drawn as strokes. At 16 to 20 pixels a line icon is mostly
 background, so rows and tiles looked empty beside the text.
 
-**Finding:** the fill weight of Phosphor reads at those sizes, but not every drawing works. A sign that is a plate with a
-cut-out (the plain check, plus, cross and drag handle) looks like a box inside a button, so the menu uses the drawings
-with a body of their own and the bold weight for the last two. As glyphs of a font the drawings are rasterized as the
-text is, once per size, so they stay sharp at every scale.
+**Finding:** solid drawings read at those sizes. Phosphor's fill weight was tried first; its signs (check, plus, cross)
+are plates with a cut-out, a box inside a button. Microsoft's Fluent UI System Icons in the filled style keep signs as
+heavy lines, are drawn for 16 and 20 pixels, and are the family of Microsoft's own apps. As glyphs of a font the
+drawings are rasterized as the text is, once per size, so they stay sharp at every scale. What the set does not have
+changed:
 
-**Outcome:** 199 drawings in a 42 KB font built from the SVG files by `tools/phosphor_icons.py`. The names presets save are
+- There is no moon with stars and no lamp: Lighting and lamps use light bulbs, and the crescent moon stays for the night.
+- There is no brick wall: walls use a block of fitted pieces. An app of falling blocks and a kanban board, tried first,
+  read as what they are.
+- The planet with continents looked like a ball at 20 pixels: World uses the globe with its lines.
+
+**Outcome:** 221 drawings in a 48 KB font built from the SVG files by `tools/fluent_icons.py`. The names presets save are
 unchanged.

@@ -17,8 +17,8 @@ Read only the relevant sections of `docs/ui.md` and the affected feature documen
 
 ## Icons
 
-- Give each new feature or standalone card its own Phosphor icon (fill weight); do not reuse the parent feature's icon or an unrelated card's icon.
-- Check the icons in `ui/icons.h` first. If none fits, copy the drawing's `-fill.svg` from the `@phosphor-icons/core` package to `third_party/phosphor/icons/`, add its line to `IconId` in `ui/icons.h` and run `python tools/phosphor_icons.py`, which writes `ui/phosphor_data.h`. Pick a drawing with a solid body: a sign that is a plate with a cut-out reads as a box inside a button.
+- Give each new feature or standalone card its own Fluent icon (filled style); do not reuse the parent feature's icon or an unrelated card's icon.
+- Check the icons in `ui/icons.h` first. If none fits, copy the drawing's `_20_filled.svg` from the `@fluentui/svg-icons` package to `third_party/fluent/icons/`, add its line to `IconId` in `ui/icons.h` and run `python tools/fluent_icons.py`, which writes `ui/fluent_data.h`. Pick a drawing with a solid body, and look at it at 18 pixels.
 - Review where the icon is used so it remains distinctive, and verify the enum/data count assertion with a build.
 
 ## Audit

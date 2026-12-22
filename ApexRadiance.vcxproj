@@ -550,7 +550,7 @@
     <ClInclude Include="ui\icons.h" />
     <ClInclude Include="ui\logo.h" />
     <ClInclude Include="ui\logo_data.h" />
-    <ClInclude Include="ui\phosphor_data.h" />
+    <ClInclude Include="ui\fluent_data.h" />
     <ClInclude Include="ui\violet_theme.h" />
     <ClInclude Include="ui\color_math.h" />
     <ClInclude Include="ui\widgets.h" />
@@ -586,7 +586,7 @@
     <None Include="third_party\reshadefx\LICENSE.md" />
     <None Include="third_party\miniz\LICENSE" />
     <None Include="third_party\reshadefx\effect_symbol_table_intrinsics.inl" />
-    <None Include="third_party\phosphor\LICENSE" />
+    <None Include="third_party\fluent\LICENSE" />
     <None Include="vcpkg.json" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
