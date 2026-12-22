@@ -2676,7 +2676,8 @@ bool ValuesUi(size_t i)
         const float saved = FileHair(e.technique);
         float amount = HairOf(e.technique);
         if (ApexUi::SliderPercent("On Sims' hair", &amount, 0.0f, 1.0f,
-                                  "How much of this shader Sims' hair takes: lower it for outline shaders such as Comic, which draw lines inside hairstyles", saved))
+                                  "How much of this shader Sims' hair takes: lower it for outline shaders such as Comic, which draw lines inside hairstyles", saved,
+                                  IconId::None)) // (no icon, as the .fx's own values around it)
         {
             amount = HairAmount(amount);
             if (std::fabs(amount - saved) > 0.0005f) g.hair[e.technique] = amount;

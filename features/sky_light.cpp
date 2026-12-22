@@ -4493,7 +4493,7 @@ void PartPicker(const HourCtx& x) {
     const float w = column > 0.0f ? column : ImGui::GetContentRegionAvail().x;
     const std::span<const HourPart> parts = StudioParts();
     const HourPart& part = *x.part;
-    if (!ApexUi::BeginControlRow("Part", part.help, w)) return;
+    if (!ApexUi::BeginControlRow("Part", part.help, w, IconId::None)) return;
     std::string shown = std::string(I18n::Tr(kHourGroups[part.group])) + " \xC2\xB7 " + I18n::Tr(part.name);
     if (ImGui::CalcTextSize(shown.c_str()).x > w - 2.0f * ImGui::GetStyle().FramePadding.x - (ApexUi::kIconSmall + ApexUi::kSpace1) * u) shown = I18n::Tr(part.name);
     const bool open = ApexUi::BeginDropdown("##StudioPart", shown.c_str(), w);

@@ -1,0 +1,42 @@
+# What the design breaks on purpose, and why: rule | page | finding (its text and detail) | why
+# One line per deliberate exception, as narrow as it can be (* and ? as in file names). A line that stops matching fails the check:
+# delete it. An exception for a new feature needs a reason a player would agree with; most findings are to be fixed instead.
+
+# Home: its cards are pictures of the state, not lists of settings
+words-column | overview | * units from the card's side | The hero, the frame rate and the memory have figures instead of rows
+icon-size | overview | * 32.0 units | The dial of the style in use
+icon-size | overview | * 19.0 units | The same dial in a narrow window
+icon-column | overview | * units from the card's side | The dial again
+card-padding | overview | * 12 units from the card's * | Narrow Home cards are tiles
+small-target | overview | * x 15 units | A link in a line of text
+
+# The color pages and Atmosphere show the colors they change
+color | banding | #?????? | The gradient that shows what the feature does
+color | color-* | #?????? | Tracks and swatches in the hue they change
+color | color-* | moon #?????? | The end of a temperature or tint track
+color | color-* | sun #?????? | The end of a temperature or tint track
+color | color-* | droplet #?????? | The end of a temperature or tint track
+color | sky* | #?????? | Swatches and the day's ring
+color | studio | #?????? | The hour's curves and swatches
+words-column | banding | * 16 units* | The labels on the picture
+
+# Atmosphere's hub and studio are tools with a layout of their own
+card-padding | sky | * | The day's ring stands in the middle of its card
+text-size | sky | Ethereal Glow* | The style's name gets smaller before it breaks
+words-column | sky | 14:00* | The hour in the ring
+words-column | studio | * | The studio is an editor: a curve and its points, not rows
+row-gap | studio | * | The same
+right-edge | studio | 4 units* | The curve's scroll bar
+card-padding | studio | 4 units* | The curve's scroll bar
+
+# About
+words-column | settings-about | Apex Radiance* | The logo and the name
+card-padding | settings-about | Apex Radiance 27 units* | The logo beside the name, which this check does not see
+
+# Names, the same in every language
+untranslated | capture-* | Apex | The name of a set of keys
+untranslated | capture-video | H.264 | A format
+untranslated | capture-video | HEVC | A format
+untranslated | edge-smoothing | SMAA | A technique
+untranslated | settings-compatibility | Apex Radiance | The mod
+untranslated | settings-compatibility | DXVK | A program

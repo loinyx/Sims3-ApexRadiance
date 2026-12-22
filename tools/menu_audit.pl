@@ -1,8 +1,8 @@
 #!/usr/bin/perl
 # Apex Radiance menu audit (read-only). Usage: perl tools/menu_audit.pl [repo]
 # Reports: menu texts without a translation entry, copy-guideline breaks (docs/ui.md "Copy guidelines"), settings keys
-# missing from docs/, settings not put back by a ResetDefaults() in the same file, and icons that do not tell the rows of a
-# card apart. Exits with 1 when a card repeats an icon.
+# missing from docs/, settings not put back by a ResetDefaults() in the same file, icons that do not tell the rows of a card
+# apart, and what is drawn outside the design system. Exits with 1 on either of the last two.
 use strict; use warnings;
 use Cwd qw(abs_path);
 use File::Basename qw(dirname);
@@ -18,7 +18,7 @@ my @src;
 find({ wanted => sub {
     return unless -f $_ && /\.(?:cpp|h)\z/;
     my $path = $File::Find::name;
-    return if $path =~ m{\A\./(?:i18n|tools|\.claude|\.codex|Release|Public|vcpkg|x64|packages)/};
+    return if $path =~ m{\A\./(?:i18n|tools|outputs|work|third_party|\.claude|\.codex|Release|Public|vcpkg\w*|x64|packages)/};
     push @src, $path;
 }, no_chdir => 0 }, '.');
 my $lit = qr/"((?:[^"\\]|\\.)*)"/;
@@ -160,11 +160,58 @@ for my $f (@src) {
     }
 }
 
+# 6. the design system (docs/ui.md "Keeping the design"): pages are made of ApexUi's widgets and VioletTheme's colors. What a file
+# still draws by hand (developer tools, mostly) is counted here: the counts only go down, and a file that is not listed has none.
+my %raw_controls = (
+    'features/frame_profiler.cpp' => 102, 'patches/night_terrain_relight_patch.cpp' => 43, 'apex_gui.cpp' => 40,
+    'features/resource_cache.cpp' => 15, 'framework/patch_base.cpp' => 14, 'features/lot_lighting_motion.cpp' => 11,
+    'features/fast_dxt.cpp' => 9, 'patches/depth_blur_patch.cpp' => 9, 'features/object_index.cpp' => 7,
+    'patches/ambient_occlusion_patch.cpp' => 7, 'features/fast_refpack.cpp' => 6, 'features/scene_budget.cpp' => 5,
+    'features/apex_capture.cpp' => 4, 'features/fast_cas.cpp' => 4, 'features/picture.cpp' => 4,
+    'features/scene_dither.cpp' => 4, 'features/sky_light.cpp' => 4, 'patches/frame_capture_patch.cpp' => 4,
+    'features/compositor_readback.cpp' => 3, 'features/deadline_slicing.cpp' => 3, 'features/light_probe.cpp' => 3,
+    'features/memory_guard.cpp' => 3, 'patches/edge_smoothing_patch.cpp' => 3, 'patches/looks_patch.cpp' => 3,
+    'features/fast_memory.cpp' => 2, 'features/room_light_queue.cpp' => 2,
+    'patches/split_level_ground_light_patch.cpp' => 2, 'features/room_solve_share.cpp' => 1,
+    'features/sun_shadows.cpp' => 1,
+);
+my %own_colors = (
+    'features/picture.cpp' => 6, 'features/resource_cache.cpp' => 2, 'features/screen_control.cpp' => 2,
+    'features/sky_light.cpp' => 2, 'apex_gui.cpp' => 1, 'features/fast_cas.cpp' => 1, 'features/fast_dxt.cpp' => 1,
+    'features/fast_refpack.cpp' => 1, 'features/frame_profiler.cpp' => 1, 'features/object_index.cpp' => 1,
+    'patches/looks_patch.cpp' => 1,
+); # (the color mixer's hues, a screenshot's overlay and what the developer tools mark)
+my $control = qr/\bImGui::(?:Text(?:Unformatted|Wrapped|Disabled|Colored)?|(?:Small)?Button|ImageButton|Checkbox|RadioButton|(?:Begin)?Combo|(?:V?Slider|Drag|Input|Color)\w+|(?:Begin)?ListBox|Selectable|CollapsingHeader|TreeNode\w*|BeginTab\w*|BeginTable|Separator\w*|Bullet\w*|LabelText|Spacing|NewLine|ProgressBar|MenuItem|BeginMenu\w*|SetTooltip|SetItemTooltip|BeginTooltip|PlotLines|PlotHistogram)\s*\(/;
+my $color = qr/\bIM_COL32\w*\(|\bIm(?:Vec4|Color)\(\s*[\d.]+f?\s*(?:,\s*[\d.]+f?\s*){2,3}\)/;
+my @system;
+for my $f (@src) {
+    next if $f =~ m{^\./ui/};
+    (my $name = $f) =~ s{^\./}{};
+    my $d = slurp($f);
+    $d =~ s{(?<![:"])//[^\n]*}{}g;
+    for (['raw ImGui controls (use ApexUi::, ui/widgets.h)', $control, \%raw_controls, 'raw_controls'],
+         ['colors of its own (use VioletTheme::k*)', $color, \%own_colors, 'own_colors']) {
+        my ($what, $pattern, $allowed, $table) = @$_;
+        my @lines;
+        push @lines, 1 + (substr($d, 0, $-[0]) =~ tr/\n//) while $d =~ /$pattern/g;
+        my $known = $allowed->{$name} // 0;
+        push @system, "$name: " . @lines . " $what, $known allowed: lines " . join(', ', @lines) if @lines > $known;
+        push @system, "$name: only " . @lines . " $what left: lower its count in tools/menu_audit.pl, \%$table" if @lines < $known;
+    }
+    while ($d =~ /\bApexUi::(SwitchRow|SliderPercent|SegmentedRow|SelectRow|BeginControlRow)\(\s*$lit([^;{]*)/g) {
+        my ($call, $label) = ($3, $2);
+        $label =~ s/##.*//;
+        push @system, "$name: \"$label\" has no icon: add it to ui/row_icons.h, or pass IconId::None where no row of the card has one"
+            if $label ne '' && !$row_icon{$label} && $call !~ /IconId::/;
+    }
+}
+
 sub section { my ($t, @l) = @_; printf "== %s: %d\n", $t, scalar @l; print "   $_\n" for sort @l; }
 section('Menu texts without a translation entry (i18n/tr_*.cpp)', @missing);
 section('Copy guideline breaks (docs/ui.md "Copy guidelines")', @copy);
 section('Settings keys not in docs/ (add them to the feature doc settings table)', @undoc);
 section('Settings not put back by ResetDefaults() in their file', @noreset);
 section('Icons a card repeats (ui/row_icons.h)', @icons);
+section('Outside the design system (docs/ui.md "Keeping the design")', @system);
 print "(Texts built at run time, Trf formats and raw ImGui text are not seen here: check Developer > Language in game.)\n";
-exit(@icons ? 1 : 0);
+exit(@icons || @system ? 1 : 0);
