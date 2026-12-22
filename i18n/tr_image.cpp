@@ -704,7 +704,6 @@ const I18n::Entry kEntries[] = {
     // Filter controls added 06/10 (second pass): per-card reset, new sliders, color-blind simulation
     {"Reset this filter", "Restaurar este filtro", "Restablecer este filtro", "Réinitialiser ce filtre"},
     {"Puts this filter's settings back to their defaults", "Volta os ajustes deste filtro ao padrão", "Devuelve los ajustes de este filtro a sus valores predeterminados", "Remet les réglages de ce filtre à leurs valeurs par défaut"},
-    {"Filter reset", "Filtro restaurado", "Filtro restablecido", "Filtre réinitialisé"},
     {"How punchy the look is; 100% keeps the picture's own contrast", "O quanto o visual fica marcante; 100% mantém o contraste da própria imagem", "Cuánto destaca el aspecto; 100% conserva el contraste propio de la imagen", "Le punch du rendu ; 100 % garde le contraste propre de l'image"},
     {"Darker corners, like an old camera lens", "Cantos mais escuros, como uma lente antiga", "Esquinas más oscuras, como un objetivo antiguo", "Des coins plus sombres, comme un vieil objectif"},
     {"Color cast", "Tom dominante", "Dominante de color", "Dominante de couleur"},

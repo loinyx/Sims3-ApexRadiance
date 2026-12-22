@@ -230,7 +230,6 @@ Released {}	tr_menu.cpp:kEntries	Lançada em {}	Publicada el {}	Publiée le {}	{
 Also in {}	tr_menu.cpp:kEntries	Também na {}	También en la {}	Aussi dans la {}	{}
 In {}	tr_menu.cpp:kEntries	Na {}	En la {}	Dans la {}	{}
 Edit the sun, sky, water, nights and lamps	tr_menu.cpp:kEntries	Edite o sol, o céu, a água, as noites e as lâmpadas	Edita el sol, el cielo, el agua, las noches y las lámparas	Modifiez le soleil, le ciel, l'eau, les nuits et les lampes	
-Open Atmosphere	tr_menu.cpp:kEntries	Abrir Atmosfera	Abrir Atmósfera	Ouvrir Atmosphère	
 Still being finished: your feedback helps	tr_menu.cpp:kEntries	Ainda em acabamento: sua opinião ajuda	Todavía en desarrollo: tu opinión ayuda	Encore en finition : vos retours aident	
 All changes	tr_menu.cpp:kEntries	Todas as mudanças	Todos los cambios	Tous les changements	
 Fixed##Changes	tr_menu.cpp:kEntries	Corrigido##Changes	Corregido##Changes	Corrigé##Changes	
@@ -1187,7 +1186,6 @@ CREDITS	tr_menu.cpp:kEntries	CRÉDITOS	CRÉDITOS	CRÉDITS
 Sims3SettingsSetter by sims3fiend: Apex Radiance began as its fork and follows its framework design. Thank you!	tr_menu.cpp:kEntries	Sims3SettingsSetter, de sims3fiend: o Apex Radiance nasceu como um fork dele e segue o design do seu framework. Obrigado!	Sims3SettingsSetter, de sims3fiend: Apex Radiance nació como un fork suyo y sigue el diseño de su framework. ¡Gracias!	Sims3SettingsSetter, par sims3fiend : Apex Radiance est né comme un fork de celui-ci et suit la conception de son framework. Merci !	
 Edge Smoothing's FXAA mode follows FXAA 3.11 by Timothy Lottes (NVIDIA).	tr_menu.cpp:kEntries	O modo FXAA da Suavização de bordas segue o FXAA 3.11 de Timothy Lottes (NVIDIA).	El modo FXAA del Suavizado de Bordes sigue FXAA 3.11 de Timothy Lottes (NVIDIA).	Le mode FXAA du Lissage des Bords suit FXAA 3.11 de Timothy Lottes (NVIDIA).	
 Edge Smoothing's texture sharpening follows AMD FidelityFX CAS (MIT).	tr_menu.cpp:kEntries	A nitidez de texturas da Suavização de bordas segue o AMD FidelityFX CAS (MIT).	La nitidez de texturas del Suavizado de Bordes sigue AMD FidelityFX CAS (MIT).	La netteté des textures du Lissage des Bords suit AMD FidelityFX CAS (MIT).	
-Third-party code: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA by Jorge Jimenez et al. (MIT-style, see third_party/smaa/LICENSE.txt), Lucide icons (ISC, see third_party/lucide/LICENSE).	tr_menu.cpp:kEntries	Código de terceiros: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA de Jorge Jimenez et al. (estilo MIT, veja third_party/smaa/LICENSE.txt), ícones Lucide (ISC, veja third_party/lucide/LICENSE).	Código de terceros: Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA de Jorge Jimenez et al. (tipo MIT, ver third_party/smaa/LICENSE.txt), iconos Lucide (ISC, ver third_party/lucide/LICENSE).	Code tiers : Dear ImGui (MIT), Microsoft Detours (MIT), toml++ (MIT), SMAA par Jorge Jimenez et al. (type MIT, voir third_party/smaa/LICENSE.txt), icônes Lucide (ISC, voir third_party/lucide/LICENSE).	
 Every-Story Ground Light (lamps on upper floors lighting the ground) uses a technique from Arro's Split-Level Lighting Fix.	tr_menu.cpp:kEntries	A Luz no Chão de Todos os Andares (lâmpadas dos andares de cima iluminando o chão) usa uma técnica do Split-Level Lighting Fix, do Arro.	La Luz en el Suelo desde Todos los Pisos (lámparas de pisos superiores que iluminan el suelo) usa una técnica del Split-Level Lighting Fix de Arro.	La Lumière au Sol de Tous les Étages (les lampes des étages qui éclairent le sol) utilise une technique du Split-Level Lighting Fix d'Arro.	
 Apex Radiance by @loinyx.	tr_menu.cpp:kEntries	Apex Radiance por @loinyx.	Apex Radiance por @loinyx.	Apex Radiance par @loinyx.	
 Sims3SettingsSetter by sims3fiend: project origin and framework reference.	tr_menu.cpp:kEntries	Sims3SettingsSetter, de sims3fiend: origem do projeto e referência para o framework.	Sims3SettingsSetter, de sims3fiend: origen del proyecto y referencia para el framework.	Sims3SettingsSetter, par sims3fiend : origine du projet et référence pour le framework.	
@@ -1280,7 +1278,6 @@ Report	tr_menu.cpp:kEntries	Relatório	Informe	Rapport
 Session	tr_menu.cpp:kEntries	Sessão	Sesión	Session	
 Open	tr_menu.cpp:kEntries	Abrir	Abrir	Ouvrir	
 Shows this capture's folder	tr_menu.cpp:kEntries	Mostra a pasta desta captura	Muestra la carpeta de esta captura	Affiche le dossier de cette capture	
-Click again to delete	tr_menu.cpp:kEntries	Clique de novo para excluir	Haz clic otra vez para borrar	Cliquez encore pour supprimer	
 Deletes this capture for good	tr_menu.cpp:kEntries	Exclui esta captura de vez	Borra esta captura para siempre	Supprime cette capture définitivement	
 Delete all	tr_menu.cpp:kEntries	Excluir todas	Borrar todas	Tout supprimer	
 Deletes every saved capture for good	tr_menu.cpp:kEntries	Exclui todas as capturas salvas de vez	Borra todas las capturas guardadas para siempre	Supprime définitivement toutes les captures enregistrées	
@@ -1890,7 +1887,6 @@ Restore the whole mod? Captures, reports and saved presets will stay	tr_menu.cpp
 Restore features, colors, menu preferences and shortcuts. Saved files stay	tr_menu.cpp:kResetEntries	Restaura recursos, cores, menu e atalhos. Mantém os arquivos salvos	Restaura funciones, colores, menú y atajos. Conserva los archivos guardados	Restaure les fonctions, couleurs, menu et raccourcis. Conserve les fichiers enregistrés	
 Choose the problem. We will guide the capture	tr_menu.cpp:kGuidedCaptureEntries	Escolha o problema. Vamos orientar a captura	Elige el problema. Te guiaremos para capturarlo	Choisissez le problème. Nous guidons la capture	
 What went wrong?	tr_menu.cpp:kGuidedCaptureEntries	O que deu errado?	¿Qué salió mal?	Que s'est-il passé ?	
-Capture the problem	tr_menu.cpp:kGuidedCaptureEntries	Capturar o problema	Capturar el problema	Capturer le problème	
 Choose, capture, then prepare the files to send	tr_menu.cpp:kGuidedCaptureEntries	Escolha, capture e prepare os arquivos para enviar	Elige, captura y prepara los archivos para enviar	Choisissez, capturez et préparez les fichiers à envoyer	
 Choose	tr_menu.cpp:kGuidedCaptureEntries	Escolher	Elegir	Choisir	
 Lights or rooms look wrong	tr_menu.cpp:kGuidedCaptureEntries	Luzes ou cômodos estranhos	Luces o habitaciones extrañas	Lumières ou pièces anormales	
@@ -2056,7 +2052,6 @@ Log and settings	tr_menu.cpp:kDirectReportEntries	Log e configurações	Registro
 Send report	tr_menu.cpp:kDirectReportEntries	Enviar relatório	Enviar informe	Envoyer le rapport	
 Opens Apex Launcher with this report ready to send	tr_menu.cpp:kDirectReportEntries	Abre o Apex Launcher com este relatório pronto para enviar	Abre Apex Launcher con este informe listo para enviar	Ouvre Apex Launcher avec ce rapport prêt à envoyer	
 Clear report	tr_menu.cpp:kDirectReportEntries	Limpar relatório	Vaciar informe	Vider le rapport	
-Click again to clear	tr_menu.cpp:kDirectReportEntries	Clique de novo para limpar	Haz clic de nuevo para vaciar	Cliquez encore pour vider	
 Deletes the captures in this report	tr_menu.cpp:kDirectReportEntries	Apaga as capturas deste relatório	Borra las capturas de este informe	Supprime les captures de ce rapport	
 Saved reports	tr_menu.cpp:kDirectReportEntries	Relatórios salvos	Informes guardados	Rapports enregistrés	
 Shows this report's folder	tr_menu.cpp:kDirectReportEntries	Mostra a pasta deste relatório	Muestra la carpeta de este informe	Affiche le dossier de ce rapport	
@@ -2071,7 +2066,6 @@ A video is already recording	tr_menu.cpp:kDirectReportEntries	Um vídeo já est�
 Today at {}	tr_menu.cpp:kDirectReportEntries	Hoje às {}	Hoy a las {}	Aujourd'hui à {}	{}
 Yesterday at {}	tr_menu.cpp:kDirectReportEntries	Ontem às {}	Ayer a las {}	Hier à {}	{}
 {} saved, {} of {}; the oldest are removed first	tr_menu.cpp:kDirectReportEntries	{} salvos, {} de {}; os mais antigos são removidos primeiro	{} guardados, {} de {}; los más antiguos se borran primero	{} enregistrés, {} sur {} ; les plus anciens sont supprimés en premier	{} {} {}
-Click again to delete all	tr_menu.cpp:kDirectReportEntries	Clique de novo para excluir todas	Haz clic otra vez para borrar todas	Cliquez encore pour tout supprimer	
 Lamp light on plants and outdoor furniture	tr_menu.cpp:kOrganizationEntries	Luz das lâmpadas em plantas e móveis externos	Luz de las lámparas en plantas y muebles exteriores	Lumière des lampes sur les plantes et le mobilier extérieur	
 Ground intensity	tr_menu.cpp:kOrganizationEntries	Intensidade no solo	Intensidad en el suelo	Intensité au sol	
 Balance surfaces and lamp brightness	tr_menu.cpp:kOrganizationEntries	Equilibre as superfícies e o brilho das lâmpadas	Equilibra las superficies y el brillo de las lámparas	Équilibrez les surfaces et la luminosité des lampes	
@@ -2204,7 +2198,6 @@ Version {}	tr_menu.cpp:kWhatsNewEntries	Versão {}	Versión {}	Version {}	{}
 NEW	tr_menu.cpp:kWhatsNewEntries	NOVO	NUEVO	NOUVEAU	
 IMPROVEMENTS	tr_menu.cpp:kWhatsNewEntries	MELHORIAS	MEJORAS	AMÉLIORATIONS	
 FIXES	tr_menu.cpp:kWhatsNewEntries	CORREÇÕES	CORRECCIONES	CORRECTIONS	
-Opens the Apex Radiance releases page on GitHub in your browser	tr_menu.cpp:kWhatsNewEntries	Abre a página de versões do Apex Radiance no GitHub no seu navegador	Abre la página de versiones de Apex Radiance en GitHub en tu navegador	Ouvre la page des versions d’Apex Radiance sur GitHub dans votre navigateur	
 Hold {} to hide the menu	tr_menu.cpp:kWhatsNewEntries	Segure {} para esconder o menu	Mantén {} para ocultar el menú	Maintenez {} pour masquer le menu	{}
 Hide the menu while held	tr_menu.cpp:kWhatsNewEntries	Esconder o menu enquanto segura	Ocultar el menú mientras se mantiene	Masquer le menu tant que la touche est maintenue	
 Hold the key over the menu to hide it and see the game	tr_menu.cpp:kWhatsNewEntries	Segure a tecla sobre o menu para escondê-lo e ver o jogo	Mantén la tecla sobre el menú para ocultarlo y ver el juego	Maintenez la touche sur le menu pour le masquer et voir le jeu	
@@ -2402,7 +2395,6 @@ This cannot be undone	tr_menu.cpp:kPlacesEntries	Isso não pode ser desfeito	Est
 Changed by you	tr_menu.cpp:kPlacesEntries	Alterado por você	Cambiado por ti	Modifié par vous	
 Empty	tr_menu.cpp:kPlacesEntries	Vazio	Vacío	Vide	
 Save as new	tr_menu.cpp:kPlacesEntries	Salvar como novo	Guardar como nuevo	Enregistrer comme nouveau	
-Custom setup	tr_menu.cpp:kPlacesEntries	Configuração personalizada	Configuración personalizada	Configuration personnalisée	
 Not saved yet	tr_menu.cpp:kPlacesEntries	Ainda não salva	Aún sin guardar	Pas encore enregistré	
 1 change by you	tr_menu.cpp:kPlacesEntries	1 mudança sua	1 cambio tuyo	1 modification de votre part	
 {} changes by you	tr_menu.cpp:kPlacesEntries	{} mudanças suas	{} cambios tuyos	{} modifications de votre part	{}
@@ -2566,6 +2558,21 @@ and 1 more setting	tr_menu.cpp:kPlacesEntries	e mais 1 ajuste	y 1 ajuste más	et
 and {} more settings	tr_menu.cpp:kPlacesEntries	e mais {} ajustes	y {} ajustes más	et {} autres réglages	{}
 now {}	tr_menu.cpp:kPlacesEntries	agora {}	ahora {}	actuellement {}	{}
 {} (from this file)	tr_menu.cpp:kPlacesEntries	{} (deste arquivo)	{} (de este archivo)	{} (de ce fichier)	{}
+Add to my presets	tr_menu.cpp:kPlacesEntries	Adicionar aos meus presets	Añadir a mis preajustes	Ajouter à mes préréglages	
+Clear this report?	tr_menu.cpp:kPlacesEntries	Limpar este relatório?	¿Vaciar este informe?	Vider ce rapport ?	
+Delete all saved reports?	tr_menu.cpp:kPlacesEntries	Excluir todos os relatórios salvos?	¿Borrar todos los informes guardados?	Supprimer tous les rapports enregistrés ?	
+Delete this report?	tr_menu.cpp:kPlacesEntries	Excluir este relatório?	¿Borrar este informe?	Supprimer ce rapport ?	
+From any folder on this PC	tr_menu.cpp:kPlacesEntries	De qualquer pasta deste PC	Desde cualquier carpeta de este PC	Depuis n'importe quel dossier de ce PC	
+Hide	tr_menu.cpp:kPlacesEntries	Ocultar	Ocultar	Masquer	
+Its captures are deleted for good	tr_menu.cpp:kPlacesEntries	As capturas dele são excluídas de vez	Sus capturas se borran para siempre	Ses captures sont supprimées définitivement	
+Recommended settings used	tr_menu.cpp:kPlacesEntries	Configurações recomendadas em uso	Ajustes recomendados en uso	Réglages recommandés utilisés	
+What you can open	tr_menu.cpp:kPlacesEntries	O que você pode abrir	Qué puedes abrir	Ce que vous pouvez ouvrir	
+Keep your changes as a style?	tr_menu.cpp:kPlacesEntries	Guardar suas mudanças como estilo?	¿Guardar tus cambios como estilo?	Garder vos changements comme style ?	
+Points	tr_menu.cpp:kPlacesEntries	Pontos	Puntos	Points	
+Saved as {} in My styles	tr_menu.cpp:kPlacesEntries	Salvo como {} em Meus estilos	Guardado como {} en Mis estilos	Enregistré sous {} dans Mes styles	{}
+The points shown are too close for one more	tr_menu.cpp:kPlacesEntries	Os pontos mostrados estão perto demais para mais um	Los puntos mostrados están demasiado juntos para uno más	Les points affichés sont trop proches pour en ajouter un	
+{} stays as it is; a copy goes to My styles	tr_menu.cpp:kPlacesEntries	{} continua como está; uma cópia vai para Meus estilos	{} se queda como está; una copia va a Mis estilos	{} reste tel quel ; une copie va dans Mes styles	{}
+{} through the day	tr_menu.cpp:kPlacesEntries	{} ao longo do dia	{} a lo largo del día	{} au fil de la journée	{}
 Brightness, contrast, saturation, temperature and sharpness	tr_image.cpp:kEntries	Brilho, contraste, saturação, temperatura e nitidez	Brillo, contraste, saturación, temperatura y nitidez	Luminosité, contraste, saturation, température et netteté	
 Midtones, shadows, highlights and blacks	tr_image.cpp:kEntries	Meios-tons, sombras, altas luzes e pretos	Medios tonos, sombras, luces y negros	Tons moyens, ombres, hautes lumières et noirs	
 Tint, vibrance, film tones and color mixer	tr_image.cpp:kEntries	Matiz, vivacidade, tons de filme e mistura de cores	Matiz, intensidad, tonos de película y mezcla de colores	Teinte, vibrance, tons de film et mélangeur de couleurs	
@@ -3053,7 +3060,6 @@ Blue (tritanopia)	tr_image.cpp:kEntries	Azul (tritanopia)	Azul (tritanopía)	Ble
 How strongly the colors are moved	tr_image.cpp:kEntries	A força com que as cores são deslocadas	La fuerza con que se desplazan los colores	La force avec laquelle les couleurs sont déplacées	
 Reset this filter	tr_image.cpp:kEntries	Restaurar este filtro	Restablecer este filtro	Réinitialiser ce filtre	
 Puts this filter's settings back to their defaults	tr_image.cpp:kEntries	Volta os ajustes deste filtro ao padrão	Devuelve los ajustes de este filtro a sus valores predeterminados	Remet les réglages de ce filtre à leurs valeurs par défaut	
-Filter reset	tr_image.cpp:kEntries	Filtro restaurado	Filtro restablecido	Filtre réinitialisé	
 How punchy the look is; 100% keeps the picture's own contrast	tr_image.cpp:kEntries	O quanto o visual fica marcante; 100% mantém o contraste da própria imagem	Cuánto destaca el aspecto; 100% conserva el contraste propio de la imagen	Le punch du rendu ; 100 % garde le contraste propre de l'image	
 Darker corners, like an old camera lens	tr_image.cpp:kEntries	Cantos mais escuros, como uma lente antiga	Esquinas más oscuras, como un objetivo antiguo	Des coins plus sombres, comme un vieil objectif	
 Color cast	tr_image.cpp:kEntries	Tom dominante	Dominante de color	Dominante de couleur	
@@ -3394,10 +3400,8 @@ Custom lighting balance	tr_lighting.cpp:kEntries	Equilíbrio personalizado	Equil
 Current balance: {}	tr_lighting.cpp:kEntries	Equilíbrio atual: {}	Equilibrio actual: {}	Équilibre actuel : {}	{}
 What does this choice change?	tr_lighting.cpp:kEntries	O que essa escolha altera?	¿Qué cambia esta elección?	Que modifie ce choix ?	
 Changes lamp intensity on the Lighting page. Water settings, lamp colors and room background light stay as they are.	tr_lighting.cpp:kEntries	Muda a intensidade das lâmpadas na página Iluminação. Os ajustes da água, as cores das lâmpadas e a luz ambiente dos cômodos não mudam.	Cambia la intensidad de las lámparas en la página Iluminación. Los ajustes del agua, los colores de las lámparas y la luz ambiental no cambian.	Modifie l’intensité des lampes dans la page Éclairage. Les réglages de l’eau, la couleur des lampes et la lumière ambiante restent inchangés.	
-Undo choice	tr_lighting.cpp:kEntries	Desfazer escolha	Deshacer elección	Annuler le choix	
 Lighting balance changed	tr_lighting.cpp:kEntries	Equilíbrio da iluminação alterado	Equilibrio de iluminación cambiado	Équilibre de l’éclairage modifié	
 Lighting balance	tr_lighting.cpp:kEntries	Equilíbrio da iluminação	Equilibrio de iluminación	Équilibre de l’éclairage	
-Lighting balance restored	tr_lighting.cpp:kEntries	Equilíbrio da iluminação restaurado	Equilibrio de iluminación restaurado	Équilibre de l’éclairage rétabli	
 Want to adjust one part?	tr_lighting.cpp:kEntries	Quer ajustar uma parte?	¿Quieres ajustar una parte?	Vous souhaitez ajuster une partie ?	
 Use the tabs above. Your combination is shown as Custom.	tr_lighting.cpp:kEntries	Use as abas acima. Sua combinação aparece como Personalizada.	Usa las pestañas de arriba. Tu combinación aparece como Personalizada.	Utilisez les onglets ci-dessus. Votre combinaison apparaît comme Personnalisée.	
 Lamps light your neighborhood at night	tr_lighting.cpp:kEntries	Lâmpadas iluminam seu bairro à noite	Las lámparas iluminan tu barrio de noche	Les lampes éclairent votre quartier la nuit	
@@ -3608,7 +3612,6 @@ Shadow area around the camera: the game's, or 2 or 3 times as wide; raise Detail
 Size of the shadow map, from the game's option up to 16384	tr_lighting.cpp:kEntries	Tamanho do mapa de sombras, da opção do jogo até 16384	Tamaño del mapa de sombras, desde la opción del juego hasta 16384	Taille de la carte d'ombres, de l'option du jeu jusqu'à 16384	
 Your graphics card stops at {}, so {} is used	tr_lighting.cpp:kEntries	Sua placa de vídeo vai até {}, então {} é usado	Tu tarjeta gráfica llega hasta {}, así que se usa {}	Votre carte graphique s'arrête à {}, donc {} est utilisé	{} {}
 Use {}	tr_lighting.cpp:kEntries	Usar {}	Usar {}	Utiliser {}	{}
-Sets Detail to the size your graphics card uses	tr_lighting.cpp:kEntries	Ajusta o Detalhe ao tamanho que sua placa de vídeo usa	Ajusta el Detalle al tamaño que usa tu tarjeta gráfica	Règle le Détail sur la taille utilisée par votre carte graphique	
 Size of the blur on shadow edges, 0 to 100%, sun and moon	tr_lighting.cpp:kEntries	Tamanho do desfoque nas bordas das sombras, de 0 a 100%, sol e lua	Tamaño del desenfoque en los bordes de las sombras, de 0 a 100%, sol y luna	Taille du flou sur les bords d'ombre, de 0 à 100 %, soleil et lune	
 Sun height for shadows, 100 to 300%, by day; shading shifts too; 100% is the game's	tr_lighting.cpp:kEntries	Altura da luz do sol para as sombras, de 100 a 300%, de dia; também muda um pouco o sombreado; 100% é o do jogo	Altura de la luz del sol para las sombras, de 100 a 300%, de día; también cambia un poco el sombreado; 100% es lo del juego	Hauteur de la lumière du soleil pour les ombres, de 100 à 300 %, le jour ; elle décale aussi un peu l'ombrage ; 100 % = celle du jeu	
 Strength of sun shadows, 0 to 100%, by day	tr_lighting.cpp:kEntries	Força das sombras do sol, de 0 a 100%, de dia	Fuerza de las sombras del sol, de 0 a 100%, de día	Force des ombres du soleil, de 0 à 100 %, le jour	
@@ -4168,7 +4171,7 @@ Copy	tr_lighting.cpp:kEntries	Copiar	Copiar	Copier
 Hour & weather studio	tr_lighting.cpp:kEntries	Estúdio por hora e clima	Estudio por hora y clima	Studio par heure et météo	
 Hour studio	tr_lighting.cpp:kEntries	Estúdio por hora	Estudio por hora	Studio par heure	
 Change any color at any hour	tr_lighting.cpp:kEntries	Mude qualquer cor em qualquer hora	Cambia cualquier color a cualquier hora	Changez n’importe quelle couleur à toute heure	
-Pick a part, then click an hour on the graph.	tr_lighting.cpp:kEntries	Escolha uma parte e clique numa hora do gráfico.	Elige una parte y haz clic en una hora del gráfico.	Choisissez une partie, puis cliquez sur une heure du graphique.	
+Pick a part, then click an hour on the graph	tr_lighting.cpp:kEntries	Escolha uma parte e clique numa hora do gráfico	Elige una parte y haz clic en una hora del gráfico	Choisissez une partie, puis cliquez sur une heure du graphique	
 1 part changes at certain hours	tr_lighting.cpp:kEntries	1 parte muda em certas horas	1 parte cambia a ciertas horas	1 partie change à certaines heures	
 {} parts change at certain hours	tr_lighting.cpp:kEntries	{} partes mudam em certas horas	{} partes cambian a ciertas horas	{} parties changent à certaines heures	{}
 Adjust daylight by hour in the studio	tr_lighting.cpp:kEntries	Ajustar a luz do dia por hora no estúdio	Ajustar la luz del día por hora en el estudio	Régler la lumière du jour par heure dans le studio	
@@ -4176,7 +4179,6 @@ Adjust the sky by hour in the studio	tr_lighting.cpp:kEntries	Ajustar o céu por
 Adjust the clouds by hour in the studio	tr_lighting.cpp:kEntries	Ajustar as nuvens por hora no estúdio	Ajustar las nubes por hora en el estudio	Régler les nuages par heure dans le studio	
 Adjust the water by hour in the studio	tr_lighting.cpp:kEntries	Ajustar a água por hora no estúdio	Ajustar el agua por hora en el estudio	Régler l’eau par heure dans le studio	
 Adjust night light by hour in the studio	tr_lighting.cpp:kEntries	Ajustar a luz da noite por hora no estúdio	Ajustar la luz nocturna por hora en el estudio	Régler la lumière nocturne par heure dans le studio	
-Opens the Hour & weather studio on this part	tr_lighting.cpp:kEntries	Abre o Estúdio por hora e clima nesta parte	Abre el Estudio por hora y clima en esta parte	Ouvre le Studio par heure et météo sur cette partie	
 Changes at 1 hour in the studio	tr_lighting.cpp:kEntries	Muda em 1 hora no estúdio	Cambia en 1 hora en el estudio	Change à 1 heure dans le studio	
 Changes at {} hours in the studio	tr_lighting.cpp:kEntries	Muda em {} horas no estúdio	Cambia en {} horas en el estudio	Change à {} heures dans le studio	{}
 Changes by hour	tr_lighting.cpp:kEntries	Mudanças por hora	Cambios por hora	Changements par heure	

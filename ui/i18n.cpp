@@ -387,6 +387,9 @@ std::string Coverage() {
         if (staleCount) s += std::format(" ({} stale keys)", staleCount);
         s += '\n';
         s += stale;
+        size_t missing = 0;
+        for (std::string_view k : keys)
+            if (!translated.count(k) && missing++ < 20) s += std::format("  missing: {}\n", k);
     }
     return s;
 }
