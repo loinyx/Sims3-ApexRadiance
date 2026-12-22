@@ -935,6 +935,7 @@ void OverviewActions(float titleTop, float titleBottom) {
 
 void GameAaCompatibilityNotice(bool allEffects = false); // below
 void OldStandaloneItem();                               // below
+void NowTiles(); // below, with the Presets page
 void OverviewPage() {
     const char* subtitle = ApexTurnedOff() ? "Apex is off; your settings are kept" : "How the game is running and what is in use";
     const float titleTop = ImGui::GetCursorPosY();
@@ -946,6 +947,7 @@ void OverviewPage() {
     GameAaCompatibilityNotice(true);
     OldStandaloneItem();
     RecommendS3SSCard();
+    NowTiles();
     OverviewStatusCard();
     HomeTiles();
     ImGui::PopID();
@@ -1944,10 +1946,17 @@ void LampLightingCard() {
 }
 
 void PerformanceCard() {
-    // The options in one card, in groups (the page is its title: no header repeating it; the Overview row counts them)
     ImGui::PushID("PerformanceLighting");
-    if (ApexUi::BeginCard("##Card")) {
-        ApexUi::CardGroup("Camera and lighting");
+    // One card for each kind of work (their switches: the Home row counts them)
+    bool open = false, first = true;
+    const auto group = [&](IconId icon, const char* title, const char* text) {
+        if (!first) ApexUi::EndCard();
+        first = false;
+        open = ApexUi::BeginCard(title);
+        if (open) ApexUi::CardHeader(icon, title, text, nullptr, nullptr), ApexUi::CardDivider();
+        return open;
+    };
+    if (group(IconId::Lamp, "Camera and lighting", "Steadier frames while the camera moves and lots light up")) {
         if (FeatureSwitchRow(Performance::kRoomLightQueueName, "Faster room lighting", "Rooms light up sooner when you enter a lot or change floors")) {
             bool together = Performance::RoomAllAtOnce();
             if (ApexUi::SwitchRow("Lamp edits all at once", &together, "After a lamp edit, floors change together instead of one by one", true))
@@ -1974,13 +1983,15 @@ void PerformanceCard() {
         FeatureSwitchRow(Performance::kSceneBudgetName, "Spread new objects over frames", "Fewer hitches while a lot streams in; objects may appear a frame later");
         FeatureSwitchRow(Performance::kPickSkipName, "Fewer mouse picks when still", "The object under the mouse is checked less often while nothing moves; a click then waits for a new check");
         FeatureSwitchRow(Performance::kDeadlineSlicingName, "Frame deadline while moving", "Work that can wait stops at a set point in a slow frame and continues in the next");
-        ApexUi::CardGroup("Files and objects");
+    }
+    if (group(IconId::FileSearch, "Files and objects", "Quicker answers when the game looks something up")) {
         if (FeatureSwitchRow(Performance::kResourceCacheName, "Faster game file lookups", "Fewer small stutters when objects and textures load"))
             FeatureSwitchRow(Performance::kLookupMissesName, "Remember missing files", "Skips repeated searches for files no package has");
         FeatureSwitchRow(Performance::kFileListName, "Faster file lists", "Fewer stutters when Sims load outfits and shapes");
         FeatureSwitchRow(Performance::kObjectIndexName, "Faster object lookups", "Fewer hitches when lot lights update; less script work");
         FeatureSwitchRow(Performance::kStringTableIndexName, "Faster text lookups", "Pie menus and names show faster with a lot of custom content", true);
-        ApexUi::CardGroup("Textures and Sims");
+    }
+    if (group(IconId::Shirt, "Textures and Sims", "Quicker work on textures, caches and outfits")) {
         if (FeatureSwitchRow(Performance::kFastTextureName, "Faster texture compression", "Fewer hitches when the game builds terrain, Sim and lot textures")) {
             bool cores = Performance::FastTextureSeveralCores();
             if (ApexUi::SwitchRow("Use several cores", &cores, "Large textures are shared out over several processor cores, with the same result"))
@@ -1988,10 +1999,12 @@ void PerformanceCard() {
         }
         FeatureSwitchRow(Performance::kFastCacheName, "Faster cache compression", "Fewer hitches when the game stores Sims and objects in its caches");
         FeatureSwitchRow(Performance::kFastCasName, "Faster Sim building", "Fewer hitches when Sims are edited or change outfits");
-        ApexUi::CardGroup("Memory handling");
+    }
+    if (group(IconId::MemoryStick, "Memory handling", "Quicker memory, with room kept to save")) {
         FeatureSwitchRow(Performance::kFastMemoryName, "Faster memory handling", "Less waiting when the game hands out and frees memory");
         FeatureSwitchRow(Performance::kMemoryGuardName, "Room to save", "Keeps memory free for saving (Error 12); clears the game's idle cache when low");
-        ApexUi::CardGroup("Game and scripts");
+    }
+    if (group(IconId::Code, "Game and scripts", "Less work for the game in every frame")) {
         FeatureSwitchRow(Performance::kWindowRepaintName, "Lighter window updates", "Less work for the game each frame; nothing on screen changes");
         FeatureSwitchRow(Performance::kScriptMathName, "Faster scripts", "The game's scripts compare numbers and look up types with less work");
     }
@@ -2042,9 +2055,29 @@ void LotStreamingCards() {
     ImGui::PopID();
 }
 
+// What Apex recommends (each option's own default), and one click back to it while something differs
+void RecommendedCard() {
+    if (ApexUi::FilterActive()) return;
+    int differ = 0;
+    for (const char* name : kOverviewPerformancePatches)
+        if (const ApexPatch* p = Find(name); p && Switchable(p)) differ += p->IsEnabled() != p->IsEnabledByDefault() ? 1 : 0;
+    ImGui::PushID("Recommended");
+    if (ApexUi::BeginCard("##Card")) {
+        const std::string text = !differ ? std::string(I18n::Tr("Every option is as Apex recommends"))
+                                         : differ == 1 ? std::string(I18n::Tr("1 option differs")) : I18n::Trf("{} options differ", differ);
+        if (ApexUi::CardStatusHeader(IconId::Gauge, differ ? "Your own choice" : "Recommended", text.c_str(), VioletTheme::kTextMuted, false, nullptr,
+                                     differ ? "Use recommended" : nullptr, IconId::Check, ApexUi::ButtonKind::Primary, !Loading()) == 1)
+            for (const char* name : kOverviewPerformancePatches)
+                if (ApexPatch* p = Find(name); p && Switchable(p) && p->IsEnabled() != p->IsEnabledByDefault()) SetPatch(p, p->IsEnabledByDefault());
+    }
+    ApexUi::EndCard();
+    ImGui::PopID();
+}
+
 // Pages of independent options (no switch for the whole page; the Overview rows turn their groups on or off)
 void PerformancePage() {
     ApexUi::PageTitle("Performance", "Fewer stutters while you play");
+    RecommendedCard();
     PerformanceCard();
 }
 
@@ -2287,52 +2320,116 @@ void ReportCard() {
     ImGui::PopID();
 }
 
-// Capture the problem: the three captures, each saying when it is the right one, then the switches that go with them
-void ReportCaptureCard() {
-    ImGui::PushID("ReportCapture");
-    if (ApexUi::BeginCard("##Card")) {
-        ApexUi::CardHeader(IconId::Camera, "Capture the problem", "Pick the one that matches what you see. Each one goes into your report", nullptr, nullptr);
-        ApexUi::CardDivider();
-        const bool busy = CaptureBusy();
-        float column = 0.0f; // the widest button: every row gets this column, so the descriptions wrap at one edge
-        for (const char* b : {"Record##Rec", "Stop##Rec", "Save##Snapshot", "Point##Probe", "Compare##Compare"}) column = std::max(column, ApexUi::ButtonWidth(I18n::Tr(b), true));
-        const auto row = [&](const char* label, const std::string& description, const char* button, IconId icon, ApexUi::ButtonKind kind, bool enabled,
-                             bool translated) {
-            if (translated) ApexUi::SetNextRowUntranslated();
-            if (!ApexUi::BeginControlRow(label, description.c_str(), column)) return false;
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + column - ApexUi::ButtonWidth(I18n::Tr(button), true)); // right-aligned in the column
-            ImGui::BeginDisabled(!enabled);
-            const bool clicked = ApexUi::IconTextButton(button, icon, nullptr, kind);
-            ImGui::EndDisabled();
-            ApexUi::EndControlRow();
-            return clicked;
-        };
-        if (const int secs = Recorder::SecondsRecorded(); secs >= 0) {
-            const std::string label = I18n::Trf("Recording {}:{:02}", secs / 60, secs % 60);
-            const std::string description = Recorder::Settling() ? I18n::Tr("Saving in a few seconds. Stop saves it now")
-                                                                 : I18n::Tr("Make it happen now. Recording stops after a minute");
-            if (row(label.c_str(), description, "Stop##Rec", IconId::Activity, ApexUi::ButtonKind::Primary, true, true)) Recorder::RequestToggle();
-        } else if (row("Recording", I18n::Trf("For something that goes wrong while you play: flicker, stutters, lights or effects that jump or change. It records the log, the frame times and what the lighting and effects do for up to a minute; it is not a video. Key: {}",
-                                              CaptureKey(Hotkeys::Action::Recorder)),
-                       "Record##Rec", IconId::Activity, ApexUi::ButtonKind::Secondary, !busy, false)) {
-            Recorder::RequestToggle();
+// One answer to "What went wrong?": icon, the problem in the player's words, what Apex does about it and its key
+bool ProblemTile(const char* id, IconId icon, const char* name, const char* text, const std::string& action, const std::string& tooltip, bool enabled, bool live, float width, float height) {
+    const float u = ApexUi::Unit(), pad = ApexUi::kSpace4 * u, is = 24.0f * u;
+    ApexUi::ChoiceTileOptions o;
+    o.bare = true, o.heightUnits = height / u, o.selected = live;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::BeginDisabled(!enabled);
+    const ApexUi::ChoiceTileResult r = ApexUi::ChoiceTile(id, o, width);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ApexUi::DrawIcon(dl, icon, ImVec2(p.x + pad, p.y + pad), is, ImGui::GetColorU32(Col(VioletTheme::kAccentText)));
+    const float wrap = width - 2.0f * pad;
+    float y = p.y + pad + is + ApexUi::kSpace3 * u;
+    const auto line = [&](const char* t, unsigned rgb) {
+        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p.x + pad, y), ImGui::GetColorU32(Col(rgb)), t, nullptr, wrap);
+        y += ImGui::CalcTextSize(t, nullptr, false, wrap).y + 4.0f * u;
+    };
+    ImGui::PushFont(VioletTheme::BoldFont(), VioletTheme::BaseFontSize()), line(name, VioletTheme::kText), ImGui::PopFont();
+    ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
+    line(text, VioletTheme::kTextMuted);
+    std::string cut;
+    const bool cutShort = ApexUi::FitClosedText(action, wrap, cut);
+    dl->AddText(ImVec2(p.x + pad, p.y + height - pad - ImGui::GetTextLineHeight()), ImGui::GetColorU32(Col(VioletTheme::kAccentText)), (cutShort ? cut : action).c_str());
+    ImGui::PopFont();
+    ImGui::EndDisabled();
+    if (r.hovered && !tooltip.empty()) ApexUi::ShowFullText(tooltip);
+    return r.clicked;
+}
+
+// What went wrong? The three captures by the problem each is for
+void ProblemTiles() {
+    const bool busy = CaptureBusy();
+    const auto withKey = [](const char* action, Hotkeys::Action key) {
+        const std::string k = CaptureKey(key);
+        return k.empty() ? std::string(I18n::Tr(action)) : std::string(I18n::Tr(action)) + " \xC2\xB7 " + k;
+    };
+    struct Problem { const char* id; IconId icon; std::string name, text, action, tooltip; bool enabled, live; };
+    const int secs = Recorder::SecondsRecorded();
+    const bool live = secs >= 0;
+    const Problem problems[] = {
+        {"##Rec", live ? IconId::CirclePlay : IconId::Activity, live ? I18n::Trf("Recording {}:{:02}", secs / 60, secs % 60) : std::string(I18n::Tr("It flickers, stutters or jumps")),
+         I18n::Tr(!live ? "Apex records what the lighting and effects do while you make it happen, for up to a minute"
+                  : Recorder::Settling() ? "Saving in a few seconds. Stop saves it now" : "Make it happen now. Recording stops after a minute"),
+         withKey(live ? "Stop" : "Start recording", Hotkeys::Action::Recorder), live ? "" : I18n::Tr("It records the log and the frame times; it is not a video"), live || !busy, live},
+        {"##Snapshot", IconId::Lamp, I18n::Tr("A lamp or room is lit wrong"), I18n::Tr("Saves every lamp and room around you as they are now"),
+         withKey("Save a snapshot", Hotkeys::Action::Diagnostics), "", !busy, false},
+        {"##Probe", IconId::Crosshair, I18n::Tr("One object looks wrong"), I18n::Tr("A dark wall, a strange texture or a glitch: click it in the game"),
+         withKey("Point at it", Hotkeys::Action::Probe), "", !busy, false},
+    };
+    if (ApexUi::FilterActive()) { // the search results: a row each
+        for (const Problem& t : problems) {
+            ApexUi::SetNextRowUntranslated();
+            if (ApexUi::BeginControlRow(t.name.c_str(), t.text.c_str(), ApexUi::ButtonWidth(I18n::Tr("Open"), false))) {
+                ImGui::PushID(t.id);
+                if (ApexUi::TextButton("Open")) Go(PageReport), g_search[0] = '\0';
+                ImGui::PopID();
+                ApexUi::EndControlRow();
+            }
+        }
+        return;
+    }
+    ApexUi::GalleryHeading("What went wrong?");
+    const float u = ApexUi::Unit(), gap = ApexUi::kSpace3 * u, pad = ApexUi::kSpace4 * u;
+    float w = 0.0f;
+    const int columns = ApexUi::TileColumns(190.0f, 3, &w);
+    float h = 0.0f; // the tallest one's: they stay level in every language
+    for (const Problem& t : problems) {
+        ImGui::PushFont(VioletTheme::BoldFont(), VioletTheme::BaseFontSize());
+        float need = ImGui::CalcTextSize(t.name.c_str(), nullptr, false, w - 2.0f * pad).y;
+        ImGui::PopFont();
+        ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * ApexUi::kSmallScale);
+        need += ImGui::CalcTextSize(t.text.c_str(), nullptr, false, w - 2.0f * pad).y + ImGui::GetTextLineHeight();
+        ImGui::PopFont();
+        h = std::max(h, std::ceil(need + 2.0f * pad + (24.0f + 12.0f + 4.0f + 16.0f) * u));
+    }
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
+    int clicked = -1;
+    for (int i = 0; i < 3; i++) {
+        const Problem& t = problems[i];
+        if (i % columns) ImGui::SameLine(0.0f, gap);
+        if (ProblemTile(t.id, t.icon, t.name.c_str(), t.text.c_str(), t.action, t.tooltip, t.enabled, t.live, w, h)) clicked = i;
+    }
+    ImGui::PopStyleVar();
+    ApexUi::Gap(ApexUi::kSpace4);
+    if (clicked == 0) {
+        Recorder::RequestToggle();
+        if (!live) {
             Overlay::SetVisible(false); // the game in view while it records; its pill shows the time and the key to stop
             g_returnAfterRecording = {1, GetTickCount64()}; // and the page comes back once it is saved, ready to send
         }
-        if (row("Lighting snapshot", I18n::Trf("For a lamp or a room that stays lit wrong. It saves every lamp and room around you as they are now. Key: {}",
-                                               CaptureKey(Hotkeys::Action::Diagnostics)),
-                "Save##Snapshot", IconId::Lightbulb, ApexUi::ButtonKind::Secondary, !busy, false))
-            LightDiag::RequestDump();
-        if (row("Light capture", I18n::Trf("For one object or surface that looks wrong, such as a dark wall, a strange texture or a glitch. Click Point, then click it in the game. Key: {}", CaptureKey(Hotkeys::Action::Probe)),
-                "Point##Probe", IconId::Crosshair, ApexUi::ButtonKind::Secondary, !busy, false)) {
-            LightProbe::Aim(); // the menu closes and the next click (or the key) captures what is under the pointer
-            Overlay::SetVisible(false);
-        }
-        if (row("Compare with the game", I18n::Trf("Shows the game without Apex Radiance until you press it again. If the problem goes away, it comes from the mod. Key: {}",
-                                                    CaptureKey(Hotkeys::Action::Compare)),
-                "Compare##Compare", IconId::Eye, ApexUi::ButtonKind::Secondary, true, false)) {
-            ToggleCompare();
-            Overlay::SetVisible(false);
+    } else if (clicked == 1) LightDiag::RequestDump();
+    else if (clicked == 2) {
+        LightProbe::Aim(); // the menu closes and the next click (or the key) captures what is under the pointer
+        Overlay::SetVisible(false);
+    }
+}
+
+// Is it Apex?, and what goes with each capture
+void ReportCaptureCard() {
+    ImGui::PushID("ReportCapture");
+    if (ApexUi::BeginCard("##Card")) {
+        ApexUi::CardHeader(IconId::SlidersHorizontal, "Before you send", "Check whether it comes from Apex, and what goes with each capture", nullptr, nullptr);
+        ApexUi::CardDivider();
+        if (ApexUi::BeginControlRow("Compare with the game", I18n::Trf("Shows the game without Apex Radiance until you press it again. If the problem goes away, it comes from the mod. Key: {}",
+                                                                       CaptureKey(Hotkeys::Action::Compare)).c_str(), ApexUi::ButtonWidth(I18n::Tr("Compare##Compare"), true))) {
+            const bool compare = ApexUi::IconTextButton("Compare##Compare", IconId::Eye);
+            ApexUi::EndControlRow();
+            if (compare) {
+                ToggleCompare();
+                Overlay::SetVisible(false);
+            }
         }
         ApexConfig::UiSettings ui = ApexConfig::GetUi();
         if (ApexUi::SwitchRow("Include a screenshot", &ui.captureScreenshot, "Each capture saves a screenshot without this menu to show the problem", true)) {
@@ -2462,6 +2559,7 @@ void ReportListCard() {
 void ReportPage() {
     RefreshReports();
     ApexUi::PageTitle("Report a problem", "Show what went wrong, then send it");
+    ProblemTiles();
     ReportCard();
     ReportCaptureCard();
     ReportListCard();
@@ -3320,6 +3418,11 @@ void NameCard(bool showIcons, const char* error) {
     ApexUi::EndCard();
 }
 
+// The name a shared setup starts with (file names take plain letters only: a translation with others keeps the English one)
+std::string DefaultShareName() {
+    const std::string name=I18n::Tr("My setup");
+    return ApexConfig::SanitizeProfileName(name)==name?name:"My setup";
+}
 void StartPresetDialog(ProfilesState::Dialog dialog, const ProfileItem* item=nullptr) {
     auto& s=g_profiles;
     s.dialog=dialog; s.scrollTop=true; s.focusName=dialog==ProfilesState::Save; s.exportedPath.clear(); s.confirmUpdate.clear(); s.confirmDelete.clear(); s.open=item?item->Key():std::string(); s.message.clear(); s.confirmReplace.clear();
@@ -3337,7 +3440,7 @@ void StartPresetDialog(ProfilesState::Dialog dialog, const ProfileItem* item=nul
             if(item->builtin>=0) ApexPresets::Read(item->builtin,state);
             else ApexConfig::ReadProfile(item->name,state);
             std::snprintf(s.name,sizeof s.name,"%s",item->name.c_str()); s.icon=item->icon;
-        } else {ApexConfig::CaptureProfileState(state);std::snprintf(s.name,sizeof s.name,"Preset");s.icon=IconId::Bookmark;}
+        } else {ApexConfig::CaptureProfileState(state);std::snprintf(s.name,sizeof s.name,"%s",DefaultShareName().c_str());s.icon=IconId::Bookmark;}
         s.exportState=std::move(state); s.available=ApexConfig::ProfilePartsOf(s.exportState);
         if(!kDevToolsBuild) s.available&=~ApexConfig::kPartDeveloper;
         s.saveParts=s.available & ~(ApexConfig::kPartsOptIn|ApexConfig::kPartDeveloper);
@@ -3382,7 +3485,7 @@ void TakePickedFile() {
             }
             std::snprintf(s.name,sizeof s.name,"%s",name.c_str());
             s.icon=ApexUi::IconFromName(s.imported.state["meta"]["icon"].value_or(std::string("bookmark")));
-        } else {LOG_ERROR("[Profiles] Import: "+error); ProfileMessage(I18n::Tr("Could not import the preset. Choose a TOML file or the original ZIP exported by Apex."),true);}
+        } else {LOG_ERROR("[Profiles] Import: "+error); ProfileMessage(I18n::Tr("This file could not be opened. Choose a .zip or .toml file exported by Apex"),true);}
     } else if(picked && FAILED(picked->status) && picked->status!=HRESULT_FROM_WIN32(ERROR_CANCELLED)) {
         ProfileMessage(I18n::Tr("Could not open the file dialog"),true);
     }
@@ -3405,7 +3508,7 @@ void ChooseExportSource(int chosen) {
         s.available=ApexConfig::ProfilePartsOf(s.exportState);
         if(!kDevToolsBuild) s.available&=~ApexConfig::kPartDeveloper;
         s.saveParts=s.available & ~(ApexConfig::kPartsOptIn|ApexConfig::kPartDeveloper);
-        std::snprintf(s.name,sizeof s.name,"%s",item?item->name.c_str():"Preset"); s.icon=item?item->icon:IconId::Bookmark;
+        std::snprintf(s.name,sizeof s.name,"%s",item?item->name.c_str():DefaultShareName().c_str()); s.icon=item?item->icon:IconId::Bookmark;
     } else {LOG_ERROR("[Profiles] Export source: "+error);ProfileMessage(I18n::Tr("Could not export the preset. Check the selected LUT and folder access."),true);}
 }
 
@@ -3558,7 +3661,7 @@ void PresetFlow() {
                             :s.dialog==ProfilesState::Export?I18n::Tr("One file with everything another player needs"):s.dialog==ProfilesState::Exported?I18n::Tr("Send this file to another player; they open it with Import")
                             :item && item->builtin>=0?I18n::Tr(ApexPresets::Get(item->builtin).description):I18n::Tr("One of your presets");
     if(ApexUi::BreadcrumbHeader(parents,1,title.c_str(),about.c_str())>=0) {s.dialog=ProfilesState::None;s.scrollTop=true;s.message.clear();return;}
-    if(!s.message.empty() && s.messageError) ApexUi::IconNote(IconId::TriangleAlert,s.message.c_str(),VioletTheme::kError);
+    if(!s.message.empty() && s.messageError) ApexUi::IconNote(IconId::TriangleAlert,s.message.c_str(),VioletTheme::kError),ApexUi::Gap(ApexUi::kSpace2);
     ImGui::BeginDisabled(g_profilePickerBusy);
     switch(s.dialog) {
     case ProfilesState::Save: {
@@ -3863,7 +3966,7 @@ void PresetShortcutEditor() {
 // mismatch (optional) = the path of the first value that differs.
 bool PresetValuesMatch(const toml::table& current, const toml::table& preset, std::string* mismatch=nullptr, const std::string& path={}) {
     for(const auto& [key,value]:preset) {
-        if(key.str()=="meta") continue;
+        if(key.str()=="meta" || key.str()=="revisao") continue; // (a settings revision: rewritten on every save, not a choice)
         const toml::node* now=current.get(key.str());
         if(!now) continue;
         const std::string at=path.empty()?std::string(key.str()):path+"."+std::string(key.str());
@@ -4121,6 +4224,57 @@ void ReadPresetList(ProfilesState& s) {
 
 void ClosePresetFlow() {
     g_profiles.dialog=ProfilesState::None; g_profiles.scrollTop=true; g_profiles.message.clear(); g_profiles.confirmReplace.clear();
+}
+
+// Home's first line: the preset in use and the Atmosphere style, each with its own mark, side by side; a click opens it
+void NowTiles() {
+    if (ApexUi::FilterActive()) return;
+    auto& s = g_profiles;
+    if (s.listDirty) ReadPresetList(s);
+    UpdatePresetMatches(s);
+    const ProfileItem *used = nullptr, *last = nullptr;
+    for (const auto& item : s.list) {
+        if (item.applied && (!used || item.Key() == s.appliedKey)) used = &item;
+        if (item.Key() == s.appliedKey) last = &item;
+    }
+    const float u = ApexUi::Unit(), gap = ApexUi::kSpace3 * u, r = 26.0f * u, pad = ApexUi::kSpace4 * u;
+    float w = 0.0f;
+    const int columns = ApexUi::TileColumns(280.0f, 2, &w);
+    const auto tile = [&](const char* id, const char* caption, const std::string& name, const std::string& line, auto&& mark) {
+        ApexUi::ChoiceTileOptions o;
+        o.bare = true, o.heightUnits = 88.0f;
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const bool clicked = ApexUi::ChoiceTile(id, o, w).clicked;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float cy = p.y + 44.0f * u, x = p.x + pad + 2.0f * r + pad, icon = ApexUi::kIconSmall * u, room = p.x + w - pad - icon - ApexUi::kSpace2 * u - x;
+        mark(ImVec2(p.x + pad + r, cy));
+        const float smallH = VioletTheme::BaseFontSize() * ApexUi::kSmallScale, big = VioletTheme::BaseFontSize() * 1.1f;
+        float y = cy - (2.0f * smallH + big) * 0.5f * 1.36f - 2.0f * u;
+        const auto text = [&](const char* t, unsigned rgb) {
+            std::string f;
+            const bool cut = ApexUi::FitClosedText(t, room, f);
+            dl->AddText(ImVec2(x, y), ImGui::GetColorU32(Col(rgb)), cut ? f.c_str() : t);
+            y += ImGui::GetTextLineHeight() + 2.0f * u;
+        };
+        ImGui::PushFont(nullptr, smallH), text(I18n::Tr(caption), VioletTheme::kTextMuted), ImGui::PopFont();
+        ImGui::PushFont(VioletTheme::BoldFont(), big), text(name.c_str(), VioletTheme::kText), ImGui::PopFont();
+        ImGui::PushFont(nullptr, smallH), text(line.c_str(), VioletTheme::kTextMuted), ImGui::PopFont();
+        ApexUi::DrawIcon(dl, IconId::ChevronRight, ImVec2(p.x + w - pad - icon, cy - icon * 0.5f), icon, ImGui::GetColorU32(Col(VioletTheme::kTextFaint)));
+        return clicked;
+    };
+    const ProfileItem* shown = used ? used : last;
+    if (tile("##Setup", "Preset", shown ? PresetShownName(*shown) : std::string(I18n::Tr("Your own setup")),
+             I18n::Tr(used ? "In use" : last ? "Changed since" : "Not saved as a preset yet"), [&](ImVec2 c) {
+                 DrawPresetRing(c, r, shown ? shown->icon : IconId::SlidersHorizontal, shown ? shown->parts : ApexConfig::kProfilePartsAll, shown ? shown->same : 0, used != nullptr);
+             }))
+        Go(PageProfiles);
+    if (columns > 1) ImGui::SameLine(0.0f, gap);
+    else ApexUi::Gap(ApexUi::kSpace3);
+    const bool sky = SkyOn();
+    if (tile("##Style", "Atmosphere", sky ? SkyLight::StyleName() : std::string(I18n::Tr("The game's sky")),
+             I18n::Tr(!sky ? "Off" : SkyLight::StyleEdited() ? "Changed since" : "In use"), [&](ImVec2 c) { SkyLight::DrawStyleDial(c.x, c.y, r); }))
+        Go(PageSkyLight, &g_skyPage, SkyAt(SkyPage::Hub));
+    ApexUi::Gap(ApexUi::kSpace4);
 }
 
 void ProfilesTab() {
@@ -4805,8 +4959,8 @@ void FeaturedCard() {
         const float frameH = ImGui::GetFrameHeight(), lineH = ImGui::GetTextLineHeight(), w = ImGui::GetContentRegionAvail().x, col = ApexUi::kRowIconBox * u + ApexUi::kSpace3 * u;
         const ImVec2 p = ImGui::GetCursorScreenPos();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        const float is = ApexUi::kRowIconBox * u;
-        ApexUi::DrawIcon(dl, IconId::CloudSun, ImVec2(p.x, p.y + (lineH - is) * 0.5f), is, ImGui::GetColorU32(Col(VioletTheme::kAccent)));
+        const float box = ApexUi::kRowIconBox * u, is = 24.0f * u;
+        ApexUi::DrawIcon(dl, IconId::CloudSun, ImVec2(p.x + (box - is) * 0.5f, p.y + (lineH + 2.0f * u + VioletTheme::BaseFontSize() * ApexUi::kSmallScale * 1.3f - is) * 0.5f), is, ImGui::GetColorU32(Col(VioletTheme::kAccentText)));
         const char* title = I18n::Tr("Atmosphere");
         ImGui::PushFont(VioletTheme::BoldFont(), VioletTheme::BaseFontSize());
         dl->AddText(ImVec2(p.x + col, p.y + (lineH - ImGui::GetTextLineHeight()) * 0.5f), ImGui::GetColorU32(Col(VioletTheme::kText)), title);
@@ -5255,17 +5409,15 @@ void Rail(ImVec2 origin, float w, float h, bool names) {
         for (int k = 0; k < i; k++) before += all[k].bottom == all[i].bottom ? 1 : 0;
         return (all[i].bottom ? bottomTop : top) + before * (itemH + gap);
     };
-    // the chosen place's fill slides there, with the accent's mark on the window's edge
+    // the chosen place's fill slides there
     static float markY = -1.0f;
     static bool markWas = false;
     if (!elsewhere) {
         const float want = (yOf(g_place[0]) - origin.y) / u;
         if (markY < 0.0f || !markWas || ApexUi::ReduceMotion()) markY = want;
         markY += (want - markY) * (1.0f - std::exp(-ImGui::GetIO().DeltaTime * 20.0f));
-        const float y = std::round(origin.y + markY * u), barH = std::fmin(20.0f * u, itemH * 0.5f);
+        const float y = std::round(origin.y + markY * u);
         dl->AddRectFilled(ImVec2(origin.x + side, y), ImVec2(origin.x + w - side, y + itemH), ImGui::GetColorU32(Col(VioletTheme::kSelectedBg)), VioletTheme::kRadiusTile * u);
-        dl->AddRectFilled(ImVec2(origin.x, y + (itemH - barH) * 0.5f), ImVec2(origin.x + 3.0f * u, y + (itemH + barH) * 0.5f), ImGui::GetColorU32(Col(VioletTheme::kAccent)), 1.5f * u,
-                          ImDrawFlags_RoundCornersRight);
     }
     markWas = !elsewhere;
     static std::vector<int> last; // the section each workspace was left on

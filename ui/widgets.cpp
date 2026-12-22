@@ -3025,7 +3025,8 @@ ChoiceTileResult ChoiceTile(const char* id, const ChoiceTileOptions& o, float wi
     if (o.selected && !showMore) DrawIcon(dl, IconId::Check, ImVec2(q.x - pad - 18.0f * u, cy - 9.0f * u), 18.0f * u, U32(VioletTheme::kAccentText));
     const float room = std::fmax(slot - kSpace2 * u - x, 8.0f * u);
     PushSized(nullptr, kSmallScale);
-    const float smallH = o.line && *o.line ? ImGui::GetTextLineHeight() : 0.0f;
+    const bool wraps = o.wrap && o.line && *o.line && ImGui::CalcTextSize(o.line).x > room && ImGui::CalcTextSize(o.line, nullptr, false, room).y <= 2.0f * ImGui::GetTextLineHeight() + 1.0f;
+    const float smallH = o.line && *o.line ? ImGui::GetTextLineHeight() * (wraps ? 2.0f : 1.0f) : 0.0f;
     ImGui::PopFont();
     const float lineH = ImGui::GetTextLineHeight(), y = cy - (lineH + (smallH > 0.0f ? smallH + 2.0f * u : 0.0f)) * 0.5f;
     const ImVec2 chip = o.chip ? ChipSize(o.chip) : ImVec2(0.0f, 0.0f);
@@ -3034,7 +3035,8 @@ ChoiceTileResult ChoiceTile(const char* id, const ChoiceTileOptions& o, float wi
     if (o.chip) BadgeChip(dl, ImVec2(x + std::fmin(ImGui::CalcTextSize(o.name).x, nameRoom) + 6.0f * u, y + (lineH - chip.y) * 0.5f), o.chip);
     if (smallH > 0.0f) {
         PushSized(nullptr, kSmallScale);
-        cut = DrawFitted(dl, ImVec2(x, y + lineH + 2.0f * u), U32(o.warning ? VioletTheme::kWarning : o.lineAccent ? VioletTheme::kAccentText : VioletTheme::kTextMuted), o.line, room) || cut;
+        if (wraps) dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(x, y + lineH + 2.0f * u), U32(VioletTheme::kTextMuted), o.line, nullptr, room);
+        else cut = DrawFitted(dl, ImVec2(x, y + lineH + 2.0f * u), U32(o.warning ? VioletTheme::kWarning : o.lineAccent ? VioletTheme::kAccentText : VioletTheme::kTextMuted), o.line, room) || cut;
         ImGui::PopFont();
     }
     if (cut && focused) FullTextTooltip(std::string(o.name) + "\n" + o.line);
@@ -3239,8 +3241,8 @@ bool Segmented(const char* id, int* current, const char* const* labels, int coun
     ImGuiStorage* storage = ImGui::GetStateStorage();
     const ImGuiID markX = ImGui::GetID("##MarkX"), markW = ImGui::GetID("##MarkW");
     const auto mark = [&](ImVec2 a, ImVec2 b, float rounding) {
-        dl->AddRectFilled(a, b, U32(VioletTheme::kAccentSoft), rounding);
-        dl->AddRect(a, b, U32(VioletTheme::kAccentLine), rounding, 0, 1.0f * u);
+        dl->AddRectFilled(a, b, U32(VioletTheme::kSelectedBg), rounding);
+        dl->AddRect(a, b, U32(VioletTheme::kInputBorder), rounding, 0, 1.0f);
     };
     const bool sliding = !vertical && !compact;
     auto segment = [&](int i, ImVec2 size, float rounding) {

@@ -1306,6 +1306,111 @@ inline constexpr Element kTreePine[] = {
     {Kind::Path, "m17 14 3 3.3a1 1 0 0 1-.7 1.7H4.7a1 1 0 0 1-.7-1.7L7 14h-.3a1 1 0 0 1-.7-1.7L9 9h-.2A1 1 0 0 1 8 7.3L12 3l4 4.3a1 1 0 0 1-.8 1.7H15l3 3.3a1 1 0 0 1-.7 1.7H17Z", {}, false},
     {Kind::Path, "M12 22v-3", {}, false},
 };
+// film.svg
+inline constexpr Element kFilm[] = {
+    {Kind::Rect, nullptr, {3.0f, 3.0f, 18.0f, 18.0f, 2.0f}, false},
+    {Kind::Path, "M7 3v18", {}, false},
+    {Kind::Path, "M3 7.5h4", {}, false},
+    {Kind::Path, "M3 12h18", {}, false},
+    {Kind::Path, "M3 16.5h4", {}, false},
+    {Kind::Path, "M17 3v18", {}, false},
+    {Kind::Path, "M17 7.5h4", {}, false},
+    {Kind::Path, "M17 16.5h4", {}, false},
+};
+// clapperboard.svg
+inline constexpr Element kClapperboard[] = {
+    {Kind::Path, "M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z", {}, false},
+    {Kind::Path, "m6.2 5.3 3.1 3.9", {}, false},
+    {Kind::Path, "m12.4 3.4 3.1 4", {}, false},
+    {Kind::Path, "M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z", {}, false},
+};
+// book-image.svg
+inline constexpr Element kBookImage[] = {
+    {Kind::Path, "m20 13.7-2.1-2.1a2 2 0 0 0-2.8 0L9.7 17", {}, false},
+    {Kind::Path, "M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20", {}, false},
+    {Kind::Circle, nullptr, {10.0f, 8.0f, 2.0f}, false},
+};
+// paint-roller.svg
+inline constexpr Element kPaintRoller[] = {
+    {Kind::Rect, nullptr, {2.0f, 2.0f, 16.0f, 6.0f, 2.0f}, false},
+    {Kind::Path, "M10 16v-2a2 2 0 0 1 2-2h8a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2", {}, false},
+    {Kind::Rect, nullptr, {8.0f, 16.0f, 4.0f, 6.0f, 1.0f}, false},
+};
+// projector.svg
+inline constexpr Element kProjector[] = {
+    {Kind::Path, "M5 7 3 5", {}, false},
+    {Kind::Path, "M9 6V3", {}, false},
+    {Kind::Path, "m13 7 2-2", {}, false},
+    {Kind::Circle, nullptr, {9.0f, 13.0f, 3.0f}, false},
+    {Kind::Path, "M11.83 12H20a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h2.17", {}, false},
+    {Kind::Path, "M16 16h2", {}, false},
+};
+// sliders-vertical.svg
+inline constexpr Element kSlidersVertical[] = {
+    {Kind::Path, "M4 21L4 14", {}, false},
+    {Kind::Path, "M4 10L4 3", {}, false},
+    {Kind::Path, "M12 21L12 12", {}, false},
+    {Kind::Path, "M12 8L12 3", {}, false},
+    {Kind::Path, "M20 21L20 16", {}, false},
+    {Kind::Path, "M20 12L20 3", {}, false},
+    {Kind::Path, "M2 14L6 14", {}, false},
+    {Kind::Path, "M10 8L14 8", {}, false},
+    {Kind::Path, "M18 16L22 16", {}, false},
+};
+// grip.svg
+inline constexpr Element kGrip[] = {
+    {Kind::Circle, nullptr, {12.0f, 5.0f, 1.0f}, false},
+    {Kind::Circle, nullptr, {19.0f, 5.0f, 1.0f}, false},
+    {Kind::Circle, nullptr, {5.0f, 5.0f, 1.0f}, false},
+    {Kind::Circle, nullptr, {12.0f, 12.0f, 1.0f}, false},
+    {Kind::Circle, nullptr, {19.0f, 12.0f, 1.0f}, false},
+    {Kind::Circle, nullptr, {5.0f, 12.0f, 1.0f}, false},
+    {Kind::Circle, nullptr, {12.0f, 19.0f, 1.0f}, false},
+    {Kind::Circle, nullptr, {19.0f, 19.0f, 1.0f}, false},
+    {Kind::Circle, nullptr, {5.0f, 19.0f, 1.0f}, false},
+};
+// tv.svg
+inline constexpr Element kTv[] = {
+    {Kind::Rect, nullptr, {2.0f, 7.0f, 20.0f, 15.0f, 2.0f}, false},
+    {Kind::Path, "M17 2L12 7L7 2", {}, false},
+};
+// chart-spline.svg
+inline constexpr Element kChartSpline[] = {
+    {Kind::Path, "M3 3v16a2 2 0 0 0 2 2h16", {}, false},
+    {Kind::Path, "M7 16c.5-2 1.5-7 4-7 2 0 2 3 4 3 2.5 0 4.5-5 5-7", {}, false},
+};
+// frame.svg
+inline constexpr Element kFrame[] = {
+    {Kind::Path, "M22 6L2 6", {}, false},
+    {Kind::Path, "M22 18L2 18", {}, false},
+    {Kind::Path, "M6 2L6 22", {}, false},
+    {Kind::Path, "M18 2L18 22", {}, false},
+};
+// rows-3.svg
+inline constexpr Element kRows3[] = {
+    {Kind::Rect, nullptr, {3.0f, 3.0f, 18.0f, 18.0f, 2.0f}, false},
+    {Kind::Path, "M21 9H3", {}, false},
+    {Kind::Path, "M21 15H3", {}, false},
+};
+// columns-3.svg
+inline constexpr Element kColumns3[] = {
+    {Kind::Rect, nullptr, {3.0f, 3.0f, 18.0f, 18.0f, 2.0f}, false},
+    {Kind::Path, "M9 3v18", {}, false},
+    {Kind::Path, "M15 3v18", {}, false},
+};
+// shield.svg
+inline constexpr Element kShield[] = {
+    {Kind::Path, "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z", {}, false},
+};
+// move.svg
+inline constexpr Element kMove[] = {
+    {Kind::Path, "M12 2v20", {}, false},
+    {Kind::Path, "m15 19-3 3-3-3", {}, false},
+    {Kind::Path, "m19 9 3 3-3 3", {}, false},
+    {Kind::Path, "M2 12h20", {}, false},
+    {Kind::Path, "m5 9-3 3 3 3", {}, false},
+    {Kind::Path, "m9 5 3-3 3 3", {}, false},
+};
 // copy.svg
 inline constexpr Element kCopy[] = {
     {Kind::Rect, nullptr, {8.0f, 8.0f, 14.0f, 14.0f, 2.0f}, false},
@@ -1543,6 +1648,20 @@ inline constexpr IconData kIcons[] = {
     {"folder", kFolder, static_cast<int>(sizeof(kFolder) / sizeof(kFolder[0]))},
     {"radio", kRadio, static_cast<int>(sizeof(kRadio) / sizeof(kRadio[0]))},
     {"tree-pine", kTreePine, static_cast<int>(sizeof(kTreePine) / sizeof(kTreePine[0]))},
+    {"film", kFilm, static_cast<int>(sizeof(kFilm) / sizeof(kFilm[0]))},
+    {"clapperboard", kClapperboard, static_cast<int>(sizeof(kClapperboard) / sizeof(kClapperboard[0]))},
+    {"book-image", kBookImage, static_cast<int>(sizeof(kBookImage) / sizeof(kBookImage[0]))},
+    {"paint-roller", kPaintRoller, static_cast<int>(sizeof(kPaintRoller) / sizeof(kPaintRoller[0]))},
+    {"projector", kProjector, static_cast<int>(sizeof(kProjector) / sizeof(kProjector[0]))},
+    {"sliders-vertical", kSlidersVertical, static_cast<int>(sizeof(kSlidersVertical) / sizeof(kSlidersVertical[0]))},
+    {"grip", kGrip, static_cast<int>(sizeof(kGrip) / sizeof(kGrip[0]))},
+    {"tv", kTv, static_cast<int>(sizeof(kTv) / sizeof(kTv[0]))},
+    {"chart-spline", kChartSpline, static_cast<int>(sizeof(kChartSpline) / sizeof(kChartSpline[0]))},
+    {"frame", kFrame, static_cast<int>(sizeof(kFrame) / sizeof(kFrame[0]))},
+    {"rows-3", kRows3, static_cast<int>(sizeof(kRows3) / sizeof(kRows3[0]))},
+    {"columns-3", kColumns3, static_cast<int>(sizeof(kColumns3) / sizeof(kColumns3[0]))},
+    {"shield", kShield, static_cast<int>(sizeof(kShield) / sizeof(kShield[0]))},
+    {"move", kMove, static_cast<int>(sizeof(kMove) / sizeof(kMove[0]))},
 };
 
 } // namespace ApexUi::LucideData

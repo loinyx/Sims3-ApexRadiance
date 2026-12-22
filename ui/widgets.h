@@ -374,6 +374,7 @@ struct ChoiceTileOptions {
     float artUnits = 0.0f;
     float heightUnits = 68.0f;
     bool selected = false, dashed = false, more = false, warning = false, lineAccent = false;
+    bool wrap = false; // the line may take two lines (heightUnits leaves room for them)
     bool bare = false; // the surface alone: the caller draws what is on it
 };
 struct ChoiceTileResult {

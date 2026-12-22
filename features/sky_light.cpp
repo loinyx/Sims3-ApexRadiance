@@ -2839,6 +2839,15 @@ std::string SkyLight::StyleSummary() {
     return Edited(s) ? I18n::Trf("{} \xC2\xB7 changed", name) : name;
 }
 
+std::string SkyLight::StyleName() { return g_self ? ShownStyle(g_self->Style()->Get().style) : std::string(); }
+bool SkyLight::StyleEdited() { return g_self && Edited(g_self->Style()->Get()); }
+
+void SkyLight::DrawStyleDial(float x, float y, float radius) {
+    if (!g_self) return;
+    const StyleSetting::State s = g_self->Style()->Get();
+    DrawDial(ImVec2(x, y), radius, DialOf(s.style, &s.edits));
+}
+
 bool SkyLight::GameUnchanged() {
     if (!g_self) return true;
     const StyleSetting::State s = g_self->Style()->Get();

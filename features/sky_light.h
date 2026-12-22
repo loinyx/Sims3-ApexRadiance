@@ -113,6 +113,9 @@ void MenuFrame();
 void DrawPageNotes();
 // The Overview row's detail, translated: the style's name, "<name> · changed" while it has edits
 std::string StyleSummary();
+std::string StyleName();
+bool StyleEdited();
+void DrawStyleDial(float x, float y, float radius); // its day as rings of its colours (Home)
 // The style is Game with no edits: Apex writes nothing to the sky (the page's hold eye has nothing to show)
 bool GameUnchanged();
 // The page's hold eye, every frame the page draws: the game's own sky while held, back on release (a 0.25 s fade)

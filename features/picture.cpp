@@ -2312,8 +2312,8 @@ void Picture::RenderUI(int tab) {
     if (changed) SetParams(q, save);
 }
 
-// Color > Filters: one card per filter, its switch in the header and its own controls under it while it is on (fine
-// tuning under Advanced), in four sections. Cards stay visible, greyed out, while Picture is off.
+// Color > Filters: the filters in use, each a card with its switch and controls (fine tuning under Advanced), then the
+// others as a gallery of tiles by family; greyed out while Color is off.
 void Picture::RenderFiltersUI(bool lutOnly) {
     using ApexUi::IconId;
     static const PictureParams kDef{};
@@ -2375,38 +2375,68 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         int onCount = 0;
         for (const auto& f : kFilters) onCount += *f.on ? 1 : 0;
         const std::string sub = onCount ? I18n::Trf("{} of {} on", onCount, IM_COUNTOF(kFilters)) : std::string(I18n::Tr("No filter is on"));
-        // The Filters card: the group's switch and how many filters are on, the ones on as chips under it (one card: it was a
-        // header card and an In use card)
         if (ApexUi::BeginCard("##InUse")) {
             bool groupOn = q.enabled && q.filtersEnabled; // (shown off while Color is off, as the other groups' switches)
             if (ApexUi::CardHeader(IconId::Library, "Filters", sub.c_str(), nullptr, &groupOn, q.enabled)) { q.filtersEnabled = groupOn; changed = save = true; }
-            if (onCount) {
-                ApexUi::CardDivider();
-                // The names as chips, flowing onto the next line when the card is full
-                const float gap = ApexUi::kSpace2 * ApexUi::Unit(), right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-                bool first = true;
-                for (const auto& f : kFilters) {
-                    if (!*f.on) continue;
-                    if (!first && ImGui::GetItemRectMax().x + gap + ApexUi::ChipSize(f.name).x <= right) ImGui::SameLine(0.0f, gap);
-                    ApexUi::Chip(f.name, VioletTheme::kAccentText); // (follows the theme)
-                    first = false;
-                }
-            }
         }
         ApexUi::EndCard();
     }
+    // Two passes over the same list: the filters in use, each a card with its controls, then the others as tiles by family
+    // (a click adds one). The search has one pass over every filter.
+    enum { kInUse, kGallery, kEvery };
+    int pass = lutOnly || ApexUi::FilterActive() ? kEvery : kInUse;
+    float tileW = 0.0f;
+    int tileColumns = 1, tileAt = 0;
+    static std::string s_added; // the filter a tile has just turned on: its card scrolls into view
     bool familyOpen=false, familyVisible=false;
     auto family=[&](int index) {
         if(lutOnly) {if(!familyOpen) {familyVisible=ApexUi::BeginCard("##Luts");familyOpen=true;} return;}
+        if (pass == kInUse) return;
+        if (pass == kGallery) {
+            int off = 0;
+            for (const auto& f : kFilters) off += f.family == index && !*f.on ? 1 : 0;
+            tileAt = 0;
+            if (off) ApexUi::GalleryHeading(kFamilies[index]);
+            tileColumns = ApexUi::TileColumns(260.0f, 2, &tileW);
+            return;
+        }
         if(familyOpen) ApexUi::EndCard();
-        int on = 0;
-        for (const auto& f : kFilters) on += f.family == index && *f.on ? 1 : 0;
-        const std::string label = on ? I18n::Trf("{} ({} on)", I18n::Tr(kFamilies[index]), on) : std::string(I18n::Tr(kFamilies[index]));
-        ApexUi::GroupLabel(label.c_str());
+        ApexUi::GroupLabel(I18n::Tr(kFamilies[index]));
         familyVisible=ApexUi::BeginCard(kFamilies[index]); familyOpen=true;
     };
     auto card = [&](const char* id, IconId icon, const char* name, const char* what, bool* on, auto&& controls) {
-        if(!familyVisible || (lutOnly != (on==&q.lut))) return;
+        if(lutOnly != (on==&q.lut)) return;
+        if (pass == kGallery) {
+            if (*on) return;
+            if (tileAt++ % tileColumns) ImGui::SameLine(0.0f, ApexUi::kSpace3 * ApexUi::Unit());
+            ApexUi::ChoiceTileOptions o;
+            o.icon = icon, o.name = I18n::Tr(name), o.line = I18n::Tr(what), o.wrap = true, o.heightUnits = 76.0f;
+            ImGui::BeginDisabled(!q.enabled);
+            if (ApexUi::ChoiceTile(id, o, tileW).clicked) {
+                *on = q.filtersEnabled = true;
+                changed = save = true;
+                s_added = id;
+                ApexUi::ReportChange(name);
+            }
+            ImGui::EndDisabled();
+            return;
+        }
+        if (pass == kInUse) {
+            if (!*on) return;
+            ImGui::PushID(id);
+            if (s_added == id) ImGui::SetScrollHereY(0.0f), s_added.clear();
+            if (ApexUi::BeginCard("##Filter")) {
+                if (ApexUi::CardHeader(icon, name, what, nullptr, on, q.enabled && groupEnabled)) { changed = save = true; ApexUi::ReportChange(name); }
+                ApexUi::CardDivider();
+                ImGui::BeginDisabled(!q.enabled || !groupEnabled);
+                controls();
+                ImGui::EndDisabled();
+            }
+            ApexUi::EndCard();
+            ImGui::PopID();
+            return;
+        }
+        if (!familyVisible) return;
         ImGui::PushID(id);
         if(ApexUi::FilterActive()) {
             if(ApexUi::CardHeader(icon,name,what,nullptr,on,q.enabled && groupEnabled)) changed=save=true;
@@ -2422,35 +2452,6 @@ void Picture::RenderFiltersUI(bool lutOnly) {
             ImGui::PopID();
             return;
         }
-        const float u=ApexUi::Unit(), gap=ApexUi::kSpace2*u;
-        const ImVec2 switchSize=ApexUi::ToggleSwitchSize();
-        // Right-aligned cluster: disclosure, switch; retained in narrow layouts.
-        const float controlsW=24.0f*u+switchSize.x+gap;
-        if(!*on) ApexUi::SetNextRowIconColor(VioletTheme::kTextMuted); // (an off filter's icon is muted, as headers and overview rows)
-        ImGui::BeginDisabled(!q.enabled); // (the whole row greyed while Color is off, as on the other tabs)
-        const bool visible=ApexUi::BeginControlRow(name,what,controlsW,icon,30.0f*u);
-        if(visible) {
-            bool expanded=ImGui::GetStateStorage()->GetBool(ImGui::GetID("Expanded"),lutOnly);
-            const float centerY=ImGui::GetCursorScreenPos().y+15.0f*u;
-            auto center=[&](float h){ImGui::SetCursorPosY(centerY-ImGui::GetWindowPos().y+ImGui::GetScrollY()-h*0.5f);};
-            center(24*u);
-            if(ApexUi::IconButton("##Adjust",expanded?IconId::ChevronUp:IconId::ChevronDown,"Adjust this filter",expanded)) {
-                expanded=!expanded; ImGui::GetStateStorage()->SetBool(ImGui::GetID("Expanded"),expanded);
-            }
-            ImGui::SameLine(0,gap);
-            center(switchSize.y);
-            ImGui::BeginDisabled(!q.enabled || !groupEnabled);
-            if(ApexUi::ToggleSwitch("##On",on)) {changed=save=true;ApexUi::ReportChange(name);}
-            ImGui::EndDisabled();
-            ApexUi::EndControlRow();
-            if(expanded) {
-                ApexUi::Gap(ApexUi::kSpace3);
-                ImGui::BeginDisabled(!q.enabled || !groupEnabled || !*on);
-                controls();
-                ImGui::EndDisabled();
-            }
-        }
-        ImGui::EndDisabled();
         ImGui::PopID();
     };
     // "Reset this filter": the given settings of the card back to their defaults (its switch stays as it is)
@@ -2473,8 +2474,9 @@ void Picture::RenderFiltersUI(bool lutOnly) {
 
 
 
+    const auto drawAll = [&] {
     family(0);
-    card("Technicolor1", IconId::Palette, "Technicolor 1", "Classic two-strip film: everything turns red or cyan", &q.tech1, [&] {
+    card("Technicolor1", IconId::Film, "Technicolor 1", "Classic two-strip film: everything turns red or cyan", &q.tech1, [&] {
         percent("Amount", &q.tech1Amount, 0.0f, 1.0f, "How much of the look is mixed in", kDef.tech1Amount);
         signedAmount("Cyan side", &q.tech1Cyan, kDef.tech1Cyan, "What the cyan half of the picture leans to", "Greener", "Bluer");
         percent("Saturation", &q.tech1Saturation, 0.0f, 2.0f, "How strong the red and cyan get", kDef.tech1Saturation);
@@ -2482,7 +2484,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         percent("Contrast", &q.tech1Contrast, 0.5f, 1.5f, "How punchy the look is; 100% keeps the picture's own contrast", kDef.tech1Contrast);
         resetFilter(&P::tech1Amount, &P::tech1Cyan, &P::tech1Saturation, &P::tech1Brightness, &P::tech1Contrast);
     });
-    card("Technicolor2", IconId::Palette, "Technicolor 2", "Three-strip film: rich, dense primary colors", &q.tech2, [&] {
+    card("Technicolor2", IconId::Clapperboard, "Technicolor 2", "Three-strip film: rich, dense primary colors", &q.tech2, [&] {
         percent("Amount", &q.tech2Amount, 0.0f, 1.0f, "How much of the look is mixed in", kDef.tech2Amount);
         percent("Saturation", &q.tech2Saturation, 0.0f, 2.0f, "How colorful the film is", kDef.tech2Saturation);
         signedAmount("Brightness", &q.tech2Brightness, kDef.tech2Brightness, "Film prints were often a little darker or brighter", "Darker", "Brighter");
@@ -2494,7 +2496,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         }
         resetFilter(&P::tech2Amount, &P::tech2Saturation, &P::tech2Brightness, &P::tech2Dye);
     });
-    card("DPX", IconId::Palette, "DPX Cineon", "Cinema film curve: rich midtones, soft highlights", &q.dpx, [&] {
+    card("DPX", IconId::Projector, "DPX Cineon", "Cinema film curve: rich midtones, soft highlights", &q.dpx, [&] {
         percent("Amount", &q.dpxAmount, 0.0f, 1.0f, "How much of the look is mixed in", kDef.dpxAmount);
         percent("Contrast", &q.dpxContrast, 0.0f, 1.0f, "How steep the film curve is", kDef.dpxContrast);
         percent("Saturation", &q.dpxSaturation, 0.0f, 2.0f, "How colorful the film is", kDef.dpxSaturation);
@@ -2506,7 +2508,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         }
         resetFilter(&P::dpxAmount, &P::dpxContrast, &P::dpxSaturation, &P::dpxCurve);
     });
-    card("Vintage", IconId::Image, "Vintage", "A faded old photo: soft blacks, warm cast, washed-out colors", &q.vintage, [&] {
+    card("Vintage", IconId::BookImage, "Vintage", "A faded old photo: soft blacks, warm cast, washed-out colors", &q.vintage, [&] {
         percent("Amount", &q.vintageAmount, 0.0f, 1.0f, "How much of the look is mixed in", kDef.vintageAmount);
         percent("Fade", &q.vintageFade, 0.0f, 1.0f, "How grey and lifted the blacks get", kDef.vintageFade);
         signedAmount("Warmth", &q.vintageWarmth, kDef.vintageWarmth, "A yellowed print, or a cool, aged one", "Cooler", "Warmer");
@@ -2514,14 +2516,14 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         percent("Vignette", &q.vintageVignette, 0.0f, 1.0f, "Darker corners, like an old camera lens", kDef.vintageVignette);
         resetFilter(&P::vintageAmount, &P::vintageFade, &P::vintageWarmth, &P::vintageColors, &P::vintageVignette);
     });
-    card("CrossProcess", IconId::Blend, "Cross-process", "Film developed in the wrong chemistry: green shadows, yellow highlights", &q.crossProcess, [&] {
+    card("CrossProcess", IconId::FlaskConical, "Cross-process", "Film developed in the wrong chemistry: green shadows, yellow highlights", &q.crossProcess, [&] {
         percent("Amount", &q.crossAmount, 0.0f, 1.0f, "How much of the look is mixed in", kDef.crossAmount);
         percent("Contrast", &q.crossContrast, 0.0f, 1.0f, "How punchy the shifted colors get", kDef.crossContrast);
         hue("Color cast", &q.crossHue, kDef.crossHue, "The tint the shadows take; the highlights shift along with it");
         percent("Saturation", &q.crossSaturation, 0.0f, 2.0f, "How colorful the film is", kDef.crossSaturation);
         resetFilter(&P::crossAmount, &P::crossContrast, &P::crossHue, &P::crossSaturation);
     });
-    card("FilmicPass", IconId::Palette, "Filmic pass", "A filmic grade: softer blacks, film contrast and toned-down colors", &q.filmic, [&] {
+    card("FilmicPass", IconId::Camera, "Filmic pass", "A filmic grade: softer blacks, film contrast and toned-down colors", &q.filmic, [&] {
         percent("Amount", &q.filmicAmount, 0.0f, 1.0f, "How much of the look is mixed in", kDef.filmicAmount);
         percent("Fade", &q.filmicFade, 0.0f, 1.0f, "Lifted blacks and softer whites, like an old print", kDef.filmicFade);
         percent("Contrast", &q.filmicContrast, 0.0f, 2.0f, "How strong the film curve is; 0% keeps the picture's own contrast", kDef.filmicContrast);
@@ -2548,7 +2550,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         }
         resetFilter(&P::bwAmount, &P::bwFilterHue, &P::bwFilter, &P::bwContrast, &P::bwBrightness, &P::bwToneHue, &P::bwTone);
     });
-    card("Tint", IconId::Image, "Tint", "The whole picture in one color: sepia by default", &q.tintFilter, [&] {
+    card("Tint", IconId::PaintRoller, "Tint", "The whole picture in one color: sepia by default", &q.tintFilter, [&] {
         percent("Amount", &q.tintFilterAmount, 0.0f, 1.0f, "How much of the color is mixed in", kDef.tintFilterAmount);
         hue("Color", &q.tintFilterHue, kDef.tintFilterHue, "Brown for sepia, blue for a cold, moonlit look");
         percent("Preserve brightness", &q.tintPreserve, 0.0f, 1.0f, "100% keeps the picture as bright; lower darkens it like a colored filter", kDef.tintPreserve);
@@ -2569,7 +2571,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         percent("Keep lamp light", &q.nightKeepLamps, 0.0f, 1.0f, "Lamp-lit and bright areas keep their own color", kDef.nightKeepLamps);
         resetFilter(&P::nightAmount, &P::nightDarkness, &P::nightBlue, &P::nightKeepLamps);
     });
-    card("Levels", IconId::Contrast, "Levels", "Set the black and white points: deeper blacks and cleaner whites", &q.levels, [&] {
+    card("Levels", IconId::SlidersVertical, "Levels", "Set the black and white points: deeper blacks and cleaner whites", &q.levels, [&] {
         auto level = [&](const char* label, float* v, float def, const char* desc) {
             ApexUi::SliderOptions o;
             o.format = "%.0f";
@@ -2701,7 +2703,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         depthNote();
         resetFilter(&P::emphAmount, &P::emphWidth, &P::emphGrey, &P::emphAuto, &P::emphDistance, &P::emphSoftness);
     });
-    card("TiltShift", IconId::Aperture, "Tilt-shift", "Miniature effect: a sharp band, blurred top and bottom", &q.tiltShift, [&] {
+    card("TiltShift", IconId::Focus, "Tilt-shift", "Miniature effect: a sharp band, blurred top and bottom", &q.tiltShift, [&] {
         percent("Amount", &q.tiltAmount, 0.0f, 1.0f, "How strong the blur is", kDef.tiltAmount);
         percent("Position", &q.tiltCenter, 0.0f, 1.0f, "Where the sharp band sits: 0% is the top, 100% the bottom", kDef.tiltCenter);
         percent("Sharp band", &q.tiltWidth, 0.0f, 1.0f, "How tall the sharp band is", kDef.tiltWidth);
@@ -2719,7 +2721,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         slide("Quality", &q.prismQuality, 0.0f, 1.0f, o);
         resetFilter(&P::prismAmount, &P::prismStart, &P::prismQuality);
     });
-    card("Grain", IconId::Scan, "Film grain", "Fine film grain over the picture", &q.grain, [&] {
+    card("Grain", IconId::Grip, "Film grain", "Fine film grain over the picture", &q.grain, [&] {
         percent("Amount", &q.grainAmount, 0.0f, 1.0f, "How visible the grain is", kDef.grainAmount);
         percent("Grain size", &q.grainSize, 0.0f, 1.0f, "Fine or coarse grain", kDef.grainSize);
         toggle("Animated", &q.grainAnimated, "The grain changes every frame, like real film", kDef.grainAnimated);
@@ -2753,7 +2755,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         }
         resetFilter(&P::fxAmount, &P::fxDepth, &P::fxScanlines, &P::fxDither, &P::fxPixelWidth, &P::fxGamma);
     });
-    card("CRT", IconId::Monitor, "CRT", "An old TV: curved glass, phosphor stripes and scanlines", &q.crt, [&] {
+    card("CRT", IconId::Tv, "CRT", "An old TV: curved glass, phosphor stripes and scanlines", &q.crt, [&] {
         percent("Amount", &q.crtAmount, 0.0f, 1.0f, "How much of the look is mixed in", kDef.crtAmount);
         percent("Curvature", &q.crtCurvature, 0.0f, 1.0f, "How curved the glass is", kDef.crtCurvature);
         percent("Phosphor mask", &q.crtMask, 0.0f, 1.0f, "The red, green and blue stripes of the screen", kDef.crtMask);
@@ -2773,6 +2775,14 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         toggle("Simulate", &q.daltonSimulate, "Shows the picture as seen with this color blindness, to check it", kDef.daltonSimulate);
         resetFilter(&P::daltonType, &P::daltonAmount, &P::daltonSimulate);
     });
+    };
+    drawAll();
+    if (pass == kInUse) {
+        pass = kGallery;
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ApexUi::kSpace3 * ApexUi::Unit(), ApexUi::kSpace3 * ApexUi::Unit()));
+        drawAll();
+        ImGui::PopStyleVar();
+    }
     if(familyOpen) ApexUi::EndCard();
     if (changed) SetParams(q, save);
 }

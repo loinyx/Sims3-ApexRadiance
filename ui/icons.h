@@ -217,6 +217,20 @@ enum class IconId : int {
     Folder, // folder
     Radio, // radio
     TreePine, // tree-pine
+    Film, // film
+    Clapperboard, // clapperboard
+    BookImage, // book-image
+    PaintRoller, // paint-roller
+    Projector, // projector
+    SlidersVertical, // sliders-vertical
+    Grip, // grip
+    Tv, // tv
+    ChartSpline, // chart-spline
+    Frame, // frame
+    Rows3, // rows-3
+    Columns3, // columns-3
+    Shield, // shield
+    Move, // move
     Count,
     None = Count, // "no icon" for widgets that take an optional one
 };
