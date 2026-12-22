@@ -42,6 +42,7 @@ struct Settings {
 };
 
 Settings Get();
+bool DeviceWindowed(); // false: exclusive fullscreen (no other window can show over the game); any thread
 void Set(const Settings& s); // saves; applies at once (a device reset when the mode or size changes)
 void ResetDefaults();
 void SaveToToml(toml::table& root); // [screen]

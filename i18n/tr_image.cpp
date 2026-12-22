@@ -201,7 +201,7 @@ const I18n::Entry kEntries[] = {
     {"Brown for sepia, blue for cyanotype", "Marrom para sépia, azul para cianotipia", "Marrón para sepia, azul para cianotipia", "Brun pour le sépia, bleu pour le cyanotype"},
     {"Tone amount", "Intensidade da viragem", "Intensidad del virado", "Intensité du virage"},
     {"How strongly the greys take that color; 0% is neutral", "O quanto os cinzas assumem essa cor; 0% é neutro", "Cuánto toman los grises ese color; 0% es neutro", "À quel point les gris prennent cette couleur ; 0 % est neutre"},
-    {"Glow", "Brilho difuso", "Resplandor", "Lueur"},
+    {"Glow", "Halo", "Resplandor", "Lueur"},
     {"A soft halo around lamps, windows and other bright areas", "Um halo suave em volta de lâmpadas, janelas e outras áreas claras", "Un halo suave alrededor de lámparas, ventanas y otras zonas claras", "Un halo doux autour des lampes, des fenêtres et des autres zones claires"},
     {"How bright the halo is", "O quanto o halo é claro", "Cuán brillante es el halo", "Luminosité du halo"},
     {"Threshold", "Limiar", "Umbral", "Seuil"},

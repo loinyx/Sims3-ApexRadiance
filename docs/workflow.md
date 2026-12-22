@@ -59,7 +59,7 @@ start-up (`DevSwitches::Load`) and logs every value. A missing key reads as on (
 preserves tables it does not write. Each switch can be turned off to compare against the previous behaviour.
 
 In every other build the accessors return `kShipped` (true) for the 32 switches that change the game or free memory, and false for the
-4 diagnostics, the unfinished `foliage_sun_shadow`, and `restart_settle` (not yet measured in game). A switch therefore never needs a menu option to ship; a shipped behaviour
+4 diagnostics and `restart_settle` (not yet measured in game). A switch therefore never needs a menu option to ship; a shipped behaviour
 follows the setting named on its page.
 
 | Key | Public build | Effect | Page |
@@ -85,7 +85,6 @@ follows the setting named on its page.
 | `draw_light_cache`, `lazy_shader_restore`, `draw_light_cache_check` | Developer only, off unless set | An outdoor object's lamp pick kept by draw; its patched shader pair left bound until a draw needs the game's; both checked against the computed path | [per-draw-light-cache.md](features/performance/per-draw-light-cache.md) |
 | `foliage_vertex_lamps` | Shipped | Lamp light on instanced foliage per vertex | [foliage.md](features/night-lighting/foliage.md#per-vertex-lamps-and-crown-shade) |
 | `canopy_ground_shadow` | Shipped | Tree and bush crowns as porous occluders on lot ground | [foliage.md](features/night-lighting/foliage.md#per-vertex-lamps-and-crown-shade) |
-| `foliage_sun_shadow` | Developer only | The sun and moon shadow on the tree shaders that read none | [foliage.md](features/night-lighting/foliage.md#the-suns-shadow-on-trees) |
 | `auto_light_priority` | Shipped | A lamp switched on automatically puts its own room first | [room-light-queue.md](features/performance/room-light-queue.md#automatic-lamps-first-and-the-step-budget) |
 | `lamp_visibility_memo` | Shipped | A lamp's wall and slab test is kept while its inputs are unchanged | [level-light-share.md](features/night-lighting/level-light-share.md#cost) |
 | `indoor_lamp_walls` | Shipped | A lamp taken through a floor opening is also stopped by the walls of its own story and of the receiving story | [stairwells.md](features/night-lighting/stairwells.md), [level-light-share.md](features/night-lighting/level-light-share.md) |
@@ -115,6 +114,8 @@ follows the setting named on its page.
 | `chair_arm_caps` | Shipped | The GPU's copy of a box-type chair or sofa's blockers takes short arms and a level cap: no thin streak past the seat's shadow | [gpu-room-lamps.md](features/night-lighting/gpu-room-lamps.md) |
 | `sphere_cut_fade` | Shipped | The game's record sphere ends a furniture band with a 0.12 m fade, not a step: no crisp round arc at a shadow's end | [gpu-room-lamps.md](features/night-lighting/gpu-room-lamps.md) |
 | `live_object_tables` | Shipped | A dragged object's shadow follows it in every frame instead of waiting for the room's solve | [gpu-room-lamps.md](features/night-lighting/gpu-room-lamps.md) |
+| `twilight_handover` | Shipped | Sun and moon light fade to 0 within 15 game minutes of the day/night flip, where direction, Darkness and moon swap; off, the game's one-frame flip | [sun-shadows.md](features/sun-shadows.md) |
+| `lamp_shadow_probe` | Developer only, off unless set to true | Times the sun caster pass (`0x006EC0C0`) from its call in the frame and logs its object records and tree entries every 10 s (`[LampShadowProbe]`, Sun Shadows on); no change on screen | [sun-shadows.md](features/sun-shadows.md#lamp-mesh-shadows-planned) |
 | `sun_lamp_level` | Shipped | Outdoor lamp light fades with the sun's height at dawn and dusk; off, it follows the sky's level, which snaps in half a second at dawn | [rt-outdoor-lamps.md](features/night-lighting/rt-outdoor-lamps.md) |
 
 
@@ -233,6 +234,7 @@ failure; CI runs `Smoke` and `Lighting`.
 | `tools/arch_ambient_test/` | Room ambient through arches (`features/arch_ambient.h`, `run.ps1`) |
 | `tools/basis_shadow_check/` | Stairs on the directional maps: wall mask, floor-map read, room fill, floor tone and story blend on the game's stair and object shaders (`run.ps1 -Precomp <Shaders_Win32.precomp> -Captures <folder>`, native D3D9) |
 | `tools/canopy_test/` | Crowns as porous occluders (`features/foliage_canopy.h`, `run.ps1`) |
+| `tools/tree_casters_test/` | Tree shadows on plants: which trees are added to the sun shadow pass, the hold and liveness (`features/tree_casters.h`, `run.ps1`) |
 | `tools/basis_test/` | Smooth room light patches (`PatchBasisSmooth`, `PatchIndoorBasis`) on captured shaders, with disassembly |
 | `tools/cas_sort_test/` | Fast CAS triangle sort against the translation of `0x005D1960` |
 | `tools/developer_mode_check/` | Developer-mode persistence and profile handling (`prepare.py` builds the fixture) |
@@ -264,6 +266,7 @@ failure; CI runs `Smoke` and `Lighting`.
 | `tools/room_structure_test/` | Structural room edits (`run.ps1`) |
 | `tools/room_map_smooth_check/` | Smooth light maps: the room-lit shader pattern over the precomp and captures, the copies (disassembly, native creation under the device's caps), the paired vertex shaders' uv scale, GPU pixels against a CPU B-spline with the wall band clamp, the dither offset (`run.ps1 -Precomp <Shaders_Win32.precomp> [-Captures <folder>]`) |
 | `tools/roofed_openings_test/` | Outdoor and indoor light through openings: story grid walk, roofed rooms' doors, openings into roofed rooms, foundation sides (`run.ps1`) |
+| `tools/sky_clock_guard_test/` | Sky clock guard: the kept hour, the hook as the game calls it, the seven clock reads in the game (`run.ps1 [-Exe <TS3W.exe>]`) |
 | `tools/spatial_aa_check/` | Spatial SMAA compilation and rendering |
 | `tools/stairwell_bounce_test/` | Second bounce through a stairwell opening, room fill, borrowed-light normalisation, slab edge penumbra (`features/stairwell_bounce.h`, `features/penumbra.h`, `run.ps1`) |
 | `tools/temporal_check/` | Temporal jitter refusal and reprojection for Edge Smoothing |

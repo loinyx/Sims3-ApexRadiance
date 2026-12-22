@@ -34,7 +34,9 @@
 #include "edit_mode_guard.h"
 #include "save_name_fix.h"
 #include "bone_index_guard.h"
+#include "find_location_guard.h"
 #include "floor_draw_guard.h"
+#include "sky_clock_guard.h"
 #include "pick_readback.h"
 #include "lot_wait.h"
 #include "readback_bench.h"
@@ -342,6 +344,8 @@ DWORD InitBody() {
         RestartHost::Start();       // [ui] restart_host: ts3wrap.exe, off by default
         BoneIndexGuard::Install(); // game fix, always on: bone indices past a Sim part's bone list (bone_index_guard.h)
         FloorDrawGuard::Install(); // game fix, always on: lot floors never draw freed pieces (floor_draw_guard.h)
+        SkyClockGuard::Install();  // game fix, always on: the sky never reads a midday clock as midnight (sky_clock_guard.h)
+        FindLocationGuard::Install(); // game fix, always on: find-good-location skips a missing object (find_location_guard.h)
         PickReadback::Install();   // always on: the mouse pick read back without the GPU wait (pick_readback.h)
         LotWait::Install();        // PerfToggles::LotWaitFullBudget: open lot waits keep the game's lot budget (lot_wait.h)
         ReadbackBench::Install();  // developer mode, [readback_bench] run = true only (readback_bench.h)

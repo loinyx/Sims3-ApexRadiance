@@ -60,6 +60,8 @@ Per-lot loading events (Released in 2.14.0, developer mode only) are described i
 | [Objects and rigs](features/night-lighting/objects-and-rigs.md), [Fences](features/night-lighting/fences.md), [Foliage](features/night-lighting/foliage.md) | Released; Objects and Fences corrections: Released in 2.12.1; the walls' lamp law and the height gate on objects, fences and windows: Released in 2.12.3; Released in 2.13.0: buildings block lamp light on trees and objects, disabled lamps, foliage by day, colonnades on foundations, arcade columns and upper-story railing tops fixed; Released in 2.13.1: realistic lamp reach on trees and bushes; Released in 2.14.0: foliage lit per vertex and crown shade on lot ground; Released in 2.15.3: trees off the underground light rig, lamp hue kept, fences and gates at the ground's lamp scale, area lights lit on the side they face; Released in 2.18.2: stair tops take the ground shade at every height; Released in 3.1.2: each stair and fence piece lit from its own place, no flicker as the camera moves |
 | [Daytime bloom and wall bloom fixes](features/night-lighting/day-bloom-fixes.md): the game's daylight look and bloom kept (idavidveiga) | Released in 2.7.0 |
 | Light detail (Lighting option, in [Night Lighting](features/night-lighting/README.md#settings)): sharper lamp light on walls and floors | Experimental (released in 2.7.0) |
+| [Atmosphere](features/sky-and-light.md) (World > Atmosphere): the sky, sun and daylight of the Ethereal Glow or Director's Cut style (Director's Cut with its own lamps), with no package installed | Released in 5.0.0; Game (nothing written) by default |
+| [Sun Shadows](features/sun-shadows.md) (World > Atmosphere > Shadows): farther, sharper and softer sun and moon shadows, night shadows that follow the moon, hair shadows, tree shadows on plants and in map view; the Sim fixes (Body hair fix, eye catch light, Natural Sim lighting) | Released in 5.0.0; Sun Shadows off by default, Body hair fix and the eye catch light on |
 
 ### Image
 
@@ -90,6 +92,8 @@ Per-lot loading events (Released in 2.14.0, developer mode only) are described i
 | [Save name fix](features/save-name-fix.md): a save opened from the launcher or the restart host keeps its name, so Save As shows (always on) | Released in 4.1.1 |
 | [Bone index guard](features/bone-index-guard.md): no crash when a Sim part names a bone it does not have (always on) | Released in 3.1.3 |
 | [Floor draw guard](features/floor-draw-guard.md): no crash when the game draws a lot floor it has just rebuilt (always on) | Released in 4.3.9 |
+| [Find location guard](features/find-location-guard.md): no crash when the game looks for a spot for an object it cannot find (always on) | Released in 5.0.0 |
+| [Sky clock guard](features/sky-clock-guard.md): no night at midday after wall or floor edits in Build mode (always on) | Released in 5.0.0 |
 
 ### Reports and diagnostics
 

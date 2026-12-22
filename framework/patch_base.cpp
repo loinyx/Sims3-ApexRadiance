@@ -1,6 +1,7 @@
 #include "ui/widgets.h"
 #include "build_flavor.h"
 #include "patch_base.h"
+#include "named_enum.h"
 #include "game_addresses.h"
 #include "ui/i18n.h"
 #include <algorithm>
@@ -175,11 +176,12 @@ class EnumOption final : public PatchSetting {
     std::vector<std::string> choices_;
 };
 
-// An enum saved as its choice's name (a TOML string; an unknown name or another type keeps the current value)
+// An enum saved as its choice's name (a TOML string; a renamed choice's old name still loads; an unknown name or another
+// type keeps the current value)
 class NamedEnumOption final : public PatchSetting {
   public:
-    NamedEnumOption(int* v, std::string key, int def, std::string desc, std::vector<std::string> names)
-        : PatchSetting(std::move(key), std::move(desc)), v_(v), def_(def), names_(std::move(names)) {
+    NamedEnumOption(int* v, std::string key, int def, std::string desc, std::vector<std::string> names, std::vector<std::pair<std::string, std::string>> renames)
+        : PatchSetting(std::move(key), std::move(desc)), v_(v), def_(def), names_(std::move(names)), renames_(std::move(renames)) {
         *v_ = def_;
     }
     void Reset() override { *v_ = def_; }
@@ -187,8 +189,7 @@ class NamedEnumOption final : public PatchSetting {
     void SaveDefault(toml::table& t) const override { t.insert_or_assign(key_, Name(def_)); }
     void Load(const toml::table& t) override {
         if (auto s = t[key_].value<std::string>())
-            for (int i = 0; i < static_cast<int>(names_.size()); i++)
-                if (names_[i] == *s) *v_ = i;
+            if (const int i = NamedEnumIndex(names_, renames_, *s); i >= 0) *v_ = i;
     }
     bool Draw() override {
         bool changed = false;
@@ -210,6 +211,7 @@ class NamedEnumOption final : public PatchSetting {
     int* v_;
     int def_;
     std::vector<std::string> names_;
+    std::vector<std::pair<std::string, std::string>> renames_;
 };
 
 } // namespace
@@ -271,8 +273,9 @@ void ApexPatch::RegisterEnumSetting(int* value, const std::string& key, int def,
     settings.push_back(std::make_unique<EnumOption>(value, key, def, description, choices));
 }
 
-void ApexPatch::RegisterNamedEnumSetting(int* value, const std::string& key, int def, const std::string& description, const std::vector<std::string>& names) {
-    settings.push_back(std::make_unique<NamedEnumOption>(value, key, def, description, names));
+void ApexPatch::RegisterNamedEnumSetting(int* value, const std::string& key, int def, const std::string& description, const std::vector<std::string>& names,
+                                         const std::vector<std::pair<std::string, std::string>>& renames) {
+    settings.push_back(std::make_unique<NamedEnumOption>(value, key, def, description, names, renames));
 }
 
 void ApexPatch::NotifySettingChanged() {
@@ -412,10 +415,11 @@ void PatchManager::LoadFromToml(const toml::table& root) {
     }
 }
 
-void PatchManager::EnableDefaults() {
+void PatchManager::EnableDefaults(std::vector<std::string>* held) {
     for (const auto& p : patches_) {
         if (p->EnabledStateFromConfig() || p->IsEnabled() || !p->IsEnabledByDefault() || !p->IsCompatibleWithCurrentVersion()) continue;
-        if (!p->Install()) LOG_WARNING(std::format("[Patches] {} (on by default) did not start: {}", p->GetName(), p->GetLastError()));
+        if (held) held->push_back(p->GetName());
+        else if (!p->Install()) LOG_WARNING(std::format("[Patches] {} (on by default) did not start: {}", p->GetName(), p->GetLastError()));
     }
 }
 

@@ -176,6 +176,10 @@ for uniqueness on Steam with `sigcheck.pl` (it must still resolve every id to th
 | Faster cache compression, record checksums (group `FastRecordCrc`) | RecordCrc, RecordCrcTable | "Not available on <version>: missing ..." |
 | Frame Profiler texture load counters (developer mode) | TexCreateCall, TexCreate, TexFillCall, TexFill | those counters are not installed |
 | Loaded-world gate (`features/world_session.h`: start note, Depth Blur) | WorldManagerPtr, UiServiceGetter (its first bytes must be `A1 imm32 ... C3`) | the world counts as not loaded: no start note and no Depth Blur |
+| Sky & Light (group `SkyLight`, the page switch itself) | the curve, loader, lighting, sun times and full-moon CALLs and their functions, CurveBlendEbx, CurveCloudsEbx, LightBlocks, SunScaleK, AmbientScaleK, QueueCapture, SkyPassAnyway, WorldManagerPtr, RootPtr, EntryFlag ([Sky & Light addresses](#sky--light-addresses)) | "Not available on <version>: missing ..." |
+| Sky & Light: style's sky pictures (group `SkyTextures`) | SkyDtor, SkyDtorCall | the picture switches greyed, "Not available on this game version" |
+| Sky & Light: water (group `SkyWater`) | the Sea.ini, water body and Pond.ini parser CALLs and functions, the sea tick, PondInitFlag, PondBlock (+ PondScales, PondTimeRate as cross-checks) | the Water card greyed, "Not available on this game version"; no water value is written |
+| Sky & Light: lamps, lamp recorder, Each lamp reach (group `SkyLamps`) | LiteBuildCall/LiteBuild, OccluderAddCall/OccluderAdd, LightRecord, the four lamp message CALLs and their setters, LightDetach, ReachSetTransform3..6, ReachBounds, LightObjectAttach/Move/Remove | the game's lamps kept (log), no recorder; the Lamp light and Each lamp cards greyed, "Not available on this game version" |
 
 The lighting parts that were Steam-only until 2.13.1 (light detail, smooth light maps, quick outdoor lamp edits, real-time
 outdoor lamps, the finalize and map lock steps, walls on foundations, walls taller than a story, openings, the occluder mark)
@@ -591,6 +595,100 @@ unverified until a run.
 | 0x00FF307C | 0.5 | TestPenumbra | `CC F3 0F 10 4C 24 04 D9 E8 F3 0F 10 05 ?? ?? ?? ?? F3 0F 5C C8 F3 0F 11 4C 24 04 81 64 24 04 FF FF FF 7F` +13 | 1 |
 | 0x01158A50 | 1.0 | TestWallY | `0F 58 D3 F3 0F 10 1D ?? ?? ?? ?? 0F 29 74 24 10 F3 0F 11 5C 24 14` +7 | 1 |
 
+### Sky & Light addresses
+
+Until 5.0.0 Sky & Light and its pictures, water and lamps used fixed Steam 1.67.2 addresses and stayed off on every other
+build. Each address is now an id in four groups: `SkyLight` (the feature: all of it or the game's sky, never part of the
+engine), `SkyTextures`, `SkyWater` and `SkyLamps` (each part on its own; one missing id keeps its whole part the game's).
+On Steam the fixed values and every byte check stay as they were (`CheckCode` in `features/sky_light.cpp`, `ApplyCodeOk`,
+`ReplayCodeOk` and the CALL sites in `features/sky_light_lamps.cpp`). On other builds:
+
+- each hooked CALL must be `E8` and land on its function, both from the scan; the game's 5 bytes are read at install and
+  put back on uninstall;
+- of the function checks only the ones the curve thunk relies on stay strict: CurveEval's first 16 bytes (`[ecx]` begin,
+  `[ecx+4]` end) and the two `53 8B D9` (EBX = the timeline); the full-moon switch's thunk is checked whole with that
+  build's LightBlocks dword and its rel32s open;
+- the other Steam byte checks (the sun light update, the sky pass test, the water parsers' stores and ready bytes,
+  WorldManager's sea rebuild test) are struct assumptions with no address of their own: the signatures of SunScaleK /
+  AmbientScaleK (factor, callback slot and the `+0x220` / `+0x228` store), SkyPassAnyway and OccluderAddCall (the attach's
+  `+0x34 != 0` test) hold the parts that have one; the sea rebuild test has none, so other builds never start a sea
+  mesh rebuild (a new WaterDepthFactor shows at the next load);
+- cross-checks: LightBlocks + 0x48 = SunlightScale, each `push ebx; mov ebx,ecx` less than 0x80 before its curve CALL,
+  PondScales = PondBlock + 0x10 and PondTimeRate = PondBlock + 0x60, LiteBuildCall and OccluderAddCall within 0x200 of
+  LightObjectAttach;
+- once, in the first world, `[SkyLight] Struct check (<version>): sky ... sizes ... lighting block ... curve keys ...:
+  plausible` (or `NOT plausible`) logs whether the sky's sizes (`+0x994..+0x99C`), the current lighting block and a
+  weather curve read as on Steam.
+
+Offline check over `TS3W.exe` (Steam 1.67.2, a Python copy of the table's rules over these rows): **all 58 ids resolve to
+the fixed Steam address**, every alternate gives the same value, and the cross-checks and the site targets hold.
+**UNVERIFIED on retail 1.67.2 and EA 1.69**: no retail exe is at hand and the EA code is encrypted on disk, so whether
+these match there is only known from a first log (`[Addr] <Id>: ...` lines, `Not available on <version>: missing ...`).
+The thunks also assume Steam's call shapes (the pushes are inside the signatures) and Steam's struct offsets (WM +0x60 /
++0x64 / +0x68 / +0x74 / +0x100 / +0x110, the timeline and sky layouts, the LITE resource): the struct check above is the
+only evidence on another build.
+
+| Id | Steam VA | Kind | Signature(s) | Matches on Steam |
+|---|---|---|---|---|
+| SkyCurveCall | 0x00C170F0 | Sig | `D9 1C 24 50 E8 ?? ?? ?? ?? F3 0F 10 06 0F 28 08` +4<br>alt: `D9 45 10 51 8D 44 24 14 D9 1C 24 50 E8 ?? ?? ?? ??` +12 | 1 / 1 |
+| SkyCloudCall | 0x00C1719F | Sig | `D9 1C 24 52 E8 ?? ?? ?? ?? F3 0F 10 06 0F 28 08` +4<br>alt: `D9 44 24 0C 51 8D 54 24 14 D9 1C 24 52 E8 ?? ?? ?? ??` +13 | 1 / 1 |
+| CurveEval | 0x00C16DD0 | Target(SkyCurveCall) | `55 8B EC 83 E4 F0 83 EC 14 53 8B 19 56` +0 | target ok; fallback 1 |
+| CurveBlendEbx | 0x00C170AC | Sig | `55 8B EC 83 E4 F0 83 EC 14 0F 57 C0 53 8B D9` +12 | 1 |
+| CurveCloudsEbx | 0x00C1714F | Sig | `55 8B EC 83 E4 F0 83 EC 14 0F 57 C0 8B 45 10 53 8B D9` +15 | 1 |
+| WeatherReloadCall | 0x00C6D7EB | Sig | `74 07 8B C8 E8 ?? ?? ?? ?? 8B 17 83 FA 05 75 08` +4<br>alt: `8B 4E 74 85 C9 74 10 E8 ?? ?? ?? ?? 85 C0 74 07 8B C8 E8 ?? ?? ?? ??` +18 | 1 / 1 |
+| WeatherLoadCall | 0x00D6D876 | Sig | `8B F1 8D 4E 10 E8 ?? ?? ?? ?? B9 ?? ?? ?? ?? E8 ?? ?? ?? ??` +5 | 1 |
+| WeatherLoad | 0x00C18880 | Target(WeatherLoadCall) | `83 EC 28 53 55 8B E9 56 C6 85 94 08 00 00 01 8B 35 ?? ?? ?? ??` +0 | target ok; fallback 1 |
+| SkyCommonCall | 0x00C1609D | Sig | `89 50 0C 8B CE E8 ?? ?? ?? ?? 8B CE E8 ?? ?? ?? ??` +5<br>alt: `66 89 48 04 89 50 0C 8B CE E8 ?? ?? ?? ??` +9 | 1 / 1 |
+| SkyCommonReloadCall | 0x00C6D828 | Sig | `75 08 8B 4E 64 E8 ?? ?? ?? ?? 8B 07 83 F8 06` +5<br>alt: `83 FA 04 75 08 8B 4E 64 E8 ?? ?? ?? ??` +8 | 1 / 1 |
+| SkyCommon | 0x00C128C0 | Target(SkyCommonCall) | `55 8B EC 83 E4 F0 81 EC 04 0B 00 00 53` +0 | target ok; fallback 1 |
+| LightingParseCall | 0x006C34D1 | Sig | `52 8B CE E8 ?? ?? ?? ?? 0F 28 06 0F 29 46 50 0F 28 46 10` +3<br>alt: `8D 86 A0 00 00 00 50 51 52 8B CE E8 ?? ?? ?? ??` +11 | 1 / 1 |
+| LightingParse | 0x006C3080 | Target(LightingParseCall) | `55 8B EC 83 E4 F0 81 EC D4 04 00 00 53 56 89 4C 24 40 57` +0 | target ok; fallback 1 |
+| SunTimesCall | 0x00C6248B | Sig | `52 8A D8 E8 ?? ?? ?? ?? 84 DB 0F 84 ?? ?? ?? ?? 6A 00` +3<br>alt: `8D 96 2C 01 00 00 52 8A D8 E8 ?? ?? ?? ??` +9 | 1 / 1 |
+| SunTimes | 0x00C10CD0 | Target(SunTimesCall) | `D9 81 C4 09 00 00 8B 44 24 04 D9 18 D9 81 C0 09 00 00` +0 | target ok; fallback 1 |
+| LightSwitchCall | 0x00786BE3 | Sig | `E9 ?? ?? ?? ?? 50 E8 ?? ?? ?? ?? C3 CC` +6<br>alt: `75 05 E9 ?? ?? ?? ?? 50 E8 ?? ?? ?? ??` +8 | 1 / 1 |
+| LightSwitch | 0x006C4770 | Target(LightSwitchCall) | `55 8B EC 83 E4 F0 8B 45 08 83 EC 0C 83 F8 FF 56` +0 | target ok; fallback 1 |
+| LightBlocks | 0x011D08D0 | Sig | `8B 44 24 04 85 C0 B9 ?? ?? ?? ?? 75 05 E9 ?? ?? ?? ??` dword at +7 | 1 |
+| SunScaleK | 0x00FF4634 | Sig | `F3 0F 10 46 48 F3 0F 59 05 ?? ?? ?? ?? 8B 86 24 02 00 00 68 ?? ?? ?? ?? F3 0F 11 44 24 ?? F3 0F 11 86 20 02 00 00` dword at +9 | 1 |
+| AmbientScaleK | 0x00FF4638 | Sig | `F3 0F 10 46 40 F3 0F 59 05 ?? ?? ?? ?? 8B 8E 2C 02 00 00 68 ?? ?? ?? ?? F3 0F 11 44 24 ?? F3 0F 11 86 28 02 00 00` dword at +9 | 1 |
+| QueueCapture | 0x006AE990 | Sig | `83 EC 08 56 57 8B 7C 24 14 85 FF 8B F1 0F 84 ?? ?? ?? ?? 0F 57 C0` +0 | 1 |
+| SkyPassAnyway | 0x01183F70 | Sig | `8B 4A 74 E8 ?? ?? ?? ?? 80 3D ?? ?? ?? ?? 00 75 0F` dword at +10 | 1 |
+| SkyDtor | 0x00C12790 | Sig | `53 56 8B F1 57 C7 06 ?? ?? ?? ?? C7 86 10 02 00 00 ?? ?? ?? ?? C7 86 14 02 00 00 ?? ?? ?? ??` +0 | 1 |
+| SkyDtorCall | 0x00C14843 | CallersOf(SkyDtor, 1) | - | 1 callers |
+| SeaParseCall | 0x00C0DC75 | Sig | `C6 47 08 01 E8 ?? ?? ?? ?? 8B CF E8 ?? ?? ?? ??` +11<br>alt: `E8 ?? ?? ?? ?? 8B CF E8 ?? ?? ?? ?? 8B CF E8 ?? ?? ?? ?? 8B B7 C8 02 00 00 8B BF CC 02 00 00` +7 | 1 / 1 |
+| SeaReloadCall | 0x00C6D80D | Sig | `85 C9 74 05 E8 ?? ?? ?? ?? 8B 0F 83 F9 03 75 05` +4<br>alt: `8B 4E 60 85 C9 74 05 E8 ?? ?? ?? ??` +7 | 1 / 1 |
+| SeaParse | 0x00C0C1E0 | Target(SeaParseCall) | - | target ok |
+| SeaTickCall | 0x00C6D73A | Sig | `8B 4E 60 D9 1C 24 E8 ?? ?? ?? ?? 8B 9E 04 01 00 00 2B 9E 00 01 00 00` +6<br>alt: `51 8B 4E 60 D9 1C 24 E8 ?? ?? ?? ??` +7 | 1 / 1 |
+| SeaTick | 0x00C0DD60 | Target(SeaTickCall) | `55 8B EC 83 E4 F0 83 EC 14 53 56 57 8B F9 83 7F 10 00 74 25` +0 | target ok; fallback 1 |
+| BodyParseCall | 0x00B632A2 | Sig | `E8 ?? ?? ?? ?? 8B CE E8 ?? ?? ?? ?? 83 BE 80 04 00 00 00 75 30 D9 44 24 10` +7<br>alt: `F3 0F 11 86 18 02 00 00 E8 ?? ?? ?? ?? 8B CE E8 ?? ?? ?? ??` +15 | 1 / 1 |
+| BodyParse | 0x00B5F530 | Target(BodyParseCall) | - | target ok |
+| PondParse | 0x00AFACD0 | Sig | `55 8B EC 83 E4 F0 81 EC CC 04 00 00 56` +0 | 1 |
+| PondParseCall0 | 0x00AFB581 | CallersOf(PondParse, 3) | - | 3 callers |
+| PondParseCall1 | 0x00AFB598 | (from the CallersOf row above) | - | - |
+| PondReloadCall | 0x00C6D819 | (from the CallersOf row above) | - | - |
+| PondInitFlag | 0x011EB7E4 | Sig | `E8 ?? ?? ?? ?? C6 05 ?? ?? ?? ?? 01 C3 C7 05 ?? ?? ?? ?? 00 00 00 00 E8 ?? ?? ?? ??` dword at +7<br>alt: `E8 ?? ?? ?? ?? A3 ?? ?? ?? ?? E8 ?? ?? ?? ?? C6 05 ?? ?? ?? ?? 01` dword at +17 | 1 / 1 |
+| PondBlock | 0x011EB810 | Sig | `0F 28 05 ?? ?? ?? ?? 83 C4 08 0F 29 44 24 14` dword at +3<br>alt: `0F 29 44 24 2C 0F 28 05 ?? ?? ?? ?? 83 C4 08 0F 29 44 24 14 F3 0F 10 44 24 24 8D 4C 24 3C F3 0F 11 44 24 14` dword at +8 | 2 / 1 |
+| PondScales | 0x011EB820 | Sig | `51 68 ?? ?? ?? ?? E8 ?? ?? ?? ?? 83 C4 14 8B 35 ?? ?? ?? ?? 8B 15 ?? ?? ?? ??` dword at +2<br>alt: `D9 1D ?? ?? ?? ?? 8D 4C 24 44 51 68 ?? ?? ?? ??` dword at +12 | 1 / 1 |
+| PondTimeRate | 0x011EB870 | Sig | `E8 ?? ?? ?? ?? D9 1D ?? ?? ?? ?? D9 05 ?? ?? ?? ?? 83 C4 08 D9 1C 24` dword at +7<br>alt: `0F 29 05 ?? ?? ?? ?? E8 ?? ?? ?? ?? D9 1D ?? ?? ?? ??` dword at +14 | 1 / 1 |
+| LiteBuildCall | 0x006B1539 | Sig | `57 8B CB E8 ?? ?? ?? ?? 84 C0 74 1A 8B 4C 24 0C` +3<br>alt: `8B 55 08 51 52 56 57 8B CB E8 ?? ?? ?? ??` +9 | 1 / 1 |
+| LiteBuild | 0x006B0EF0 | Target(LiteBuildCall) | `55 8B EC 83 E4 F0 83 EC 34 8B 45 08 83 78 2C 00 53` +0 | target ok; fallback 1 |
+| OccluderAddCall | 0x006B14FA | Sig | `8B 47 34 85 C0 74 ?? 50 8D 4E 40 E8 ?? ?? ?? ?? 56 57 8B CB E8 ?? ?? ?? ??` +20 | 1 |
+| OccluderAdd | 0x006B1190 | Target(OccluderAddCall) | `83 EC 08 53 56 57 8B 7C 24 18 8B 77 3C 8B D9` +0 | target ok; fallback 1 |
+| LightRecord | 0x006B0860 | Sig | `83 EC 08 56 8D 71 04 8D 44 24 10 50 8D 4C 24 08 51 8B CE E8 ?? ?? ?? ?? 8B 56 08 8B 4E 04 8B 44 24 04 3B 04 91 5E 74 09 83 C0 10 83 C4 08` +0<br>alt: `52 8B C8 E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? 8B 50 14 2B 50 10` call at +3 | 1 / 1 |
+| LampColourCall | 0x006B1A10 | Sig | `52 50 E8 ?? ?? ?? ?? B0 01 8B E5 5D C2 08 00 3D 42 CC 61 B3 74 52` +2<br>alt: `8B 40 08 D9 1C 24 52 50 E8 ?? ?? ?? ??` +8 | 1 / 1 |
+| LampFlagCall | 0x006B1A49 | Sig | `52 50 E8 ?? ?? ?? ?? B0 01 8B E5 5D C2 08 00 8B 45 0C 83 78 10 00 0F 95 C2` +2<br>alt: `8B 45 0C 8B 50 10 52 8B 50 0C 8B 40 08 52 50 E8 ?? ?? ?? ??` +15 | 1 / 1 |
+| LampOnCall | 0x006B1A69 | Sig | `52 50 E8 ?? ?? ?? ?? B0 01 8B E5 5D C2 08 00 8B 45 0C D9 40 10 8B 50 0C` +2<br>alt: `0F 95 C2 52 8B 50 0C 8B 40 08 52 50 E8 ?? ?? ?? ??` +12 | 1 / 1 |
+| LampIntensityCall | 0x006B1A88 | Sig | `52 50 E8 ?? ?? ?? ?? B0 01 8B E5 5D C2 08 00 CC CC` +2<br>alt: `8B 40 08 51 D9 1C 24 52 50 E8 ?? ?? ?? ??` +9 | 1 / 1 |
+| LampSetColour | 0x006B0B50 | Target(LampColourCall) | `55 8B EC 83 E4 F0 83 EC 24 8B 45 0C 53 8B 5D 08 56 8D 71 04 57` +0 | target ok; fallback 1 |
+| LampSetFlag | 0x006B0940 | Target(LampFlagCall) | `83 EC 08 53 56 8D 71 04 8D 44 24 14 50` +0 | target ok; fallback 1 |
+| LampSetOn | 0x006B0C20 | Target(LampOnCall) | - | target ok |
+| LampSetIntensity | 0x006B0AB0 | Target(LampIntensityCall) | `83 EC 10 8B 44 24 18 55 8B 6C 24 18 56` +0 | target ok; fallback 1 |
+| LightDetach | 0x006B1610 | Sig | `83 EC 08 53 55 56 57 8B F1 E8 ?? ?? ?? ?? 85 C0 74 15` +0 | 1 |
+| ReachSetTransform3 | 0x006BC6F0 | Deref(LightVtable3, 0x14) | - | ok |
+| ReachSetTransform4 | 0x006BD940 | Deref(LightVtable4, 0x14) | - | ok |
+| ReachSetTransform5 | 0x006BC850 | Deref(LightVtable5, 0x14) | - | ok |
+| ReachSetTransform6 | 0x006BCFC0 | Deref(LightVtable6, 0x14) | - | ok |
+| ReachBounds | 0x006BDDF0 | Deref(LightVtable3, 0x50) | - | ok |
+
 ### What the first EA log must show
 
 - `[Addr] Not found on EA 1.69.47.024017 (N of 327): ...`: the ids whose signature failed. For each, the attempt lines
@@ -603,6 +701,9 @@ unverified until a run.
   `a 3D blocker of a kind the copy does not know` in the room lines.
 - Real-time outdoor lamps: its status no longer says "Not available"; any `Not available on EA 1.69.47...: missing ...`
   names the ids to fix.
+- Sky & Light: no `Not available on ...` for the page; `[SkyLight] Struct check (...): ... plausible` in the first world;
+  no `hook skipped (not found on this game version)`; with the page on `[SkyLight] Lamps: the lamp recorder is on`, and
+  picking Director's Cut logs `lamps placed or loaded from now on use the style's lights`.
 
 ## See also
 

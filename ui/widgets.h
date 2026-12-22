@@ -7,10 +7,11 @@
 //
 // Design tokens (docs/ui.md "Design tokens"):
 //  - spacing scale kSpace1..4 = 4 / 8 / 12 / 16 (x Unit());
-//  - type scale: page title 1.3x bold, card title 1.05x bold, row label 1x, description / value / end labels 0.87x muted,
-//    group label regular 1x muted, without artificial tracking;
+//  - type scale: page title 1.3x bold, card title 1.05x bold, row label 1x, description / value / end labels / chips 0.87x
+//    muted, group label inside a card 0.87x bold in the text colour, without artificial tracking;
 //  - rows: consecutive rows (switch, slider, segmented, control, overview) are kRowGap apart with a hairline divider in the
-//    middle; any other element (note, button, "Advanced", group label) keeps kSpace2 from a row above it.
+//    middle; a group label or "Advanced" after a row is kGroupGap below it (the divider 12 under the row); any other
+//    element (note, button) keeps kSpace2 from a row above it.
 //  - rows with a default (the optional default argument) show a small violet dot after the label while their value differs
 //    from it, and on hover a small Reset button (rotate-ccw) that puts that one setting back;
 //  - SetNextRowBadge adds an amber chip after the next row's label ("Reload save").
@@ -27,6 +28,7 @@
 #include <climits>
 #include <limits>
 #include <string>
+#include <vector>
 
 namespace ApexUi {
 
@@ -49,15 +51,36 @@ struct BoolDefault {
 void SetNextRowBadge(const char* text, const char* tooltip, unsigned rgb = 0xE0A84F);
 // The next row shows the changed dot with this tooltip, without a Reset button (a preset changed since it was applied)
 void SetNextRowChangedDot(const char* tooltip);
-// The next row's label is user data (a profile name): shown and searched as it is, never translated
+// The next row's label is user data (a profile name): shown and searched as it is, never translated (a CardHeader's title too)
 void SetNextRowUntranslated();
-// The next row's description in amber: something about that row needs the player (a doubled effect, a missing file)
-void SetNextRowWarning();
+// The next row's description in amber: something about that row needs the player (a doubled effect, a missing file);
+// rgb VioletTheme::kError for a failure
+void SetNextRowWarning(unsigned rgb = VioletTheme::kWarning);
+// The next row gets an info icon after its label, drawn only while the row is hovered or the icon has keyboard focus (it
+// stays a keyboard stop). Its tooltip opens below the label line: `effect` (translated) on the first line, `key` (the INI
+// key, shown as it is) small and muted under it. The search finds the row by its key too. Consumed by that row.
+// styleScale: a percent row of a style; the tooltip adds the muted line "100% is the style as it came"
+void SetNextRowInfo(const char* effect, const char* key = nullptr, bool styleScale = false);
 // The next BeginControlRow's leading icon in another colour than the accent (a muted drag grip)
 void SetNextRowIconColor(unsigned rgb);
 // The next SwitchRow at least this tall (pixels): a switch among slider rows keeps their rhythm (a shader's values)
 void SetNextRowMinHeight(float px);
 inline constexpr float kRowIconBox = 22.0f; // the leading icon's box of a control row (units)
+
+// ---- What's new marks ----
+// Rows whose English label (the part before "##") is in the list get a small "New" chip after the label (when they have
+// no other badge), outside the search results. The menu sets the list for the page it draws and clears it after.
+void SetNewRows(std::vector<std::string> labels);
+// The row with this English label scrolls into view on its first frame and pulses twice (1.6 s). Dropped when no such
+// row is drawn within 1.5 s (a hidden row). One at a time; the label is copied. When the row is not drawn on the first
+// frames, collapsed Advanced sections and groups open so a row inside one can be found. brief: one highlight fading out
+// over 1 s, and the page scrolls only when the row is out of sight (a page gone back to, its scroll kept)
+void FocusRow(const char* label, bool brief = false);
+// A row drawn without the row widgets (a list row): the FocusRow with this label scrolls to and pulses it as it does a
+// control row. Call right after drawing it, with its window-local top-left and bottom (GetCursorPos space)
+void FocusCustomRow(const char* label, ImVec2 localTopLeft, float localBottom);
+// A FocusRow waits or pulses (a list can skip building its rows' labels otherwise)
+bool FocusPending();
 
 // ---- search filter (the menu's search results) ----
 // While a filter is on, the rows draw only when every word of the query (case-insensitive) appears in their label or
@@ -67,8 +90,9 @@ inline constexpr float kRowIconBox = 22.0f; // the leading icon's box of a contr
 void BeginFilter(const char* query);
 // The breadcrumb ("Lighting › Lamps") shown above the following matching rows; id is returned by EndFilter when clicked
 void SetFilterCrumb(const char* crumb, int id);
-// Ends filter mode; returns the number of rows drawn. *clickedCrumb = the id of a clicked breadcrumb, else -1.
-int EndFilter(int* clickedCrumb);
+// Ends filter mode; returns the number of rows drawn. *clickedCrumb = the id of a clicked breadcrumb, else -1;
+// *clickedRow = the English label of the row under that breadcrumb (for FocusRow on the page it opens)
+int EndFilter(int* clickedCrumb, std::string* clickedRow = nullptr);
 bool FilterActive();
 // Every word of query appears in text (case-insensitive); an empty query matches everything
 bool MatchesQuery(const char* query, const char* text);
@@ -102,20 +126,45 @@ inline constexpr float kSpace2 = 8.0f;
 inline constexpr float kSpace3 = 12.0f;
 inline constexpr float kSpace4 = 16.0f;
 inline constexpr float kRowGap = kSpace4; // label-to-label gap between two rows (the divider sits in the middle)
+inline constexpr float kGroupGap = kSpace4 + kSpace3; // from a row or note to the next group's label or "Advanced"
 
 // Type scale (x the base font size)
 inline constexpr float kPageTitleScale = 1.3f;
+inline constexpr float kHeaderButton = 36.0f; // a drill-in header's square buttons (back, hold, more)
+inline constexpr float kMenuRow = 36.0f;      // an action menu's or a picker list's row (a wrapped label grows it)
 inline constexpr float kCardTitleScale = 1.05f;
-inline constexpr float kSmallScale = 0.87f; // descriptions, values, end labels, pills
-inline constexpr float kGroupScale = 0.8f;  // group labels inside a card ("WALLS")
+inline constexpr float kSmallScale = 0.87f; // descriptions, values, end labels, pills, chips, group labels inside a card
 
 // Icon sizes (x Unit())
 inline constexpr float kIconSmall = 14.0f;  // inline with text: notes, buttons, pills
 inline constexpr float kIconMedium = 18.0f; // card headers, sidebar, overview rows
 
+// The system's "Show animations in Windows" is off: pulses stand still, switches jump, spinners stop, the menu shows at once.
+// Read when the menu opens.
+bool ReduceMotion();
+
+// Drill-in motion (Atmosphere's pages): what the current window and its child windows draw while a PageMotionScope
+// lives slides in 24 units (kSpace4 + kSpace2) from the side StartPageMotion named and fades in, 220 ms, expo-out. The finished draw lists
+// move, never the layout. Nothing with ReduceMotion
+void StartPageMotion(int dir); // +1 from the right (a page opened), -1 from the left (back)
+class PageMotionScope {
+public:
+    PageMotionScope();
+    ~PageMotionScope();
+    PageMotionScope(const PageMotionScope&) = delete;
+    PageMotionScope& operator=(const PageMotionScope&) = delete;
+};
+
 // ---- text ----
 // Wrapped tooltip on the last item (also when it is disabled)
 void Tooltip(const char* text);
+// Before ImGui::BeginTooltip: keeps it inside the menu window (see Tooltip), also when placed with SetNextWindowPos;
+// returns the width to wrap its text at
+float PlaceTooltip();
+// The same wrapped tooltip now, whatever is hovered (a drawn dot, a focused row)
+void ShowTooltip(const char* text);
+// The last item is hovered, or has the keyboard focus with the focus ring shown (a cut text shows its full text then too)
+bool HoverOrFocus();
 // Large bold page title and its muted subtitle, then the gap before the first card
 void PageTitle(const char* title, const char* subtitle);
 // Every dialog in one shape: kModalNarrow (one field or a question) or kModalWide (a list or a grid) units wide (never
@@ -131,12 +180,13 @@ bool BeginModal(const char* id, float widthUnits, bool* open = nullptr);
 bool ModalFooter(float firstWidth, float lastWidth);
 void ModalLastAction(float lastWidth, bool oneRow);
 // A feature page's header: PageTitle with the feature's own controls on the title line, right-aligned with the cards'
-// switches below — [cost chip] [hold to compare] [extra toggle button] [switch]. While the switch is off the subtitle
-// reads offSubtitle (when given). In the search results it is the feature's switch row (title, subtitle). True on the
-// frame the switch was clicked. Every page whose feature can be turned off uses it: the switch never lives in a card.
+// switches below — [cost chip] [hold to compare] [extra toggle button] [switch]. While the switch is off (and can be
+// switched) the subtitle reads offSubtitle (when given). In the search results it is the feature's switch row (title,
+// subtitle). True on the frame the switch was clicked. Every page whose feature can be turned off uses it: the switch
+// never lives in a card.
 bool PageHeader(const char* title, const char* subtitle, bool* toggle, bool toggleEnabled = true, const char* tooltip = nullptr,
                 struct HeaderExtra* extra = nullptr, const char* chip = nullptr, const char* offSubtitle = "Off · your settings are kept");
-// Muted wrapped text
+// Muted wrapped text; it keeps a note's spacing (kSpace2 under a row, a row after it kSpace3 below, no divider)
 void MutedText(const char* text);
 // One line of a list: a small muted dot in the middle of the first line, the words (muted, wrapped) beside it.
 // translate: look `text` up (false for text that is already the player's language or not to be translated)
@@ -148,21 +198,22 @@ void NumberedSteps(const char* const* steps, int count);
 void BusySpinner(bool frameLine = false); // frameLine: centred on a line of buttons, else on a line of text
 // Group label inside a card: regular menu font, muted, without letter spacing
 void GroupLabel(const char* text);
-// A quiet label that opens a group of rows inside a card ("What stays sharp"): the row divider above it when it follows
-// a row, small muted text, and no divider between it and the group's first row
+// A label that opens a group of rows inside a card ("What stays sharp"): small bold text (wrapped), kGroupGap under a row
+// or note above it with the divider 12 under that row, kSpace2 over the group's first row and no divider between them
 void CardGroup(const char* text);
-// The same quiet label with a small chevron that collapses its group (open unless openByDefault is false; the state is
-// kept per id while the game runs). True when open: submit the group's rows. The search results draw no label and
-// return true.
+// The same label with a small chevron after it that collapses its group (open unless openByDefault is false; the state
+// is kept per id while the game runs; the chevron turns light accent on hover or focus). True when open: submit the
+// group's rows. The search results draw no label and return true.
 bool CardGroupToggle(const char* id, const char* text, bool openByDefault = true);
 // A note: a small icon and wrapped text in a subtly tinted rounded box, in the given colour (0xRRGGBB). Info notes use
 // IconId::Info and the default muted colour, warnings IconId::TriangleAlert and VioletTheme::kWarning, errors
 // IconId::TriangleAlert and VioletTheme::kError. The box is one item: hover it for a Tooltip.
 void IconNote(IconId icon, const char* text, unsigned rgb = VioletTheme::kTextMuted);
 // A note with its action inside it, on the right ("Color is off" with Turn on Color): the words wrap beside the icon,
-// a compact primary button centred on the note's height. True when the button was clicked. enabled: the button's state.
+// a compact button centred on the note's height (primary in a page's tinted box, secondary as a line of a card). True when the button was clicked. enabled: the button's state.
+// busy: a turning spinner in the icon's place (work that is still running)
 bool NoteAction(IconId icon, const char* text, const char* action, IconId actionIcon, bool enabled = true,
-                unsigned rgb = VioletTheme::kTextMuted);
+                unsigned rgb = VioletTheme::kTextMuted, bool busy = false);
 // Short read-only facts side by side (one under the other when narrow): each a small muted label over its value, both
 // translated. Not a setting row: hidden in the search results like notes
 void FactRow(const char* const* labels, const char* const* values, int count);
@@ -212,6 +263,37 @@ bool ControlRowReset();
 // picker (with an alpha bar when comps is 4). rgba holds comps floats in 0..1; def (optional) = the default (changed
 // dot + Reset). True when the colour changed.
 bool ColorRow(const char* label, const char* description, float* rgba, int comps, const float* def = nullptr);
+// Sky & Light's colour row (docs/ui.md "Color field"): a swatch only; it opens a popover with ideas (the style's colour
+// first, an amber tick under it), then Hue, Strength and, where the row owns it, Brightness strips, and an Exact
+// disclosure (hex, and Brightness where the row owns it; R, G, B for ColorKind::Exact). value: 3 floats in the kind's
+// units. True on every change (live, every drag), and on Reset (value = def).
+enum class ColorKind : unsigned char {
+    Surface, // any colour, 0..maxValue per channel; Brightness = its luma over the style's, 0..400 %
+    Held,    // Surface whose brightness a slider beside it owns: Hue and Strength only, the luma is kept
+    Light,   // a pick whose brightness the game drops: Hue and Strength, brightest channel 1
+    Tint,    // Light, divided by its luma and capped at capAfterLuma per channel: Strength greys past the cap
+    Exact,   // R, G, B, each 0..maxValue (a curve point)
+};
+struct ColorIdea {
+    const char* name; // English (translated here)
+    float rgb[3];     // the colour's look; the field takes its hue and strength (and keeps the brightness)
+};
+struct ColorFieldSpec {
+    ColorKind kind = ColorKind::Surface;
+    const float* def = nullptr;   // changed dot and Reset (null: none, or the caller's own SetNextRowDefault / reset)
+    const float* style = nullptr; // the style's colour: the first idea, the amber ticks and Brightness % (null: none; Exact: def)
+    const char* styleName = "Style's color"; // the first idea's name
+    const ColorIdea* ideas = nullptr;
+    int ideaCount = 0;            // up to 6 after the style's
+    const char* heldBy = nullptr; // Held / Light: the muted line saying where the brightness lives
+    float maxValue = 4.0f;        // Surface / Held: the largest channel; Exact: each channel's range
+    float capAfterLuma = 2.0f;    // Tint
+};
+bool ColorField(const char* label, const char* description, float value[3], const ColorFieldSpec& spec);
+// ColorField's swatch on its own, size in pixels (a colour bar in a list); the same popover, label its title and toast
+bool ColorBar(const char* label, ImVec2 size, float value[3], const ColorFieldSpec& spec);
+// The next ColorField or ColorBar opens its popover this frame, as if its swatch was clicked (a keyboard shortcut)
+void OpenNextColorBar();
 // A long list draws only the rows it shows: a row outside the view advances the layout exactly as BeginControlRow +
 // EndControlRow did with the same label and description, by its height measured then (ControlRowHeight, read before
 // EndControlRow), without drawing it.
@@ -244,7 +326,7 @@ bool IconButton(const char* id, IconId icon, const char* tooltip = nullptr, bool
 // Buttons use the active compact/primary group frame height. Secondary = neutral fill with a border that turns violet on hover (Reset, Save, Change);
 // Primary = violet fill with white text, for the key action of a card (Turn on ..., Download).
 // Danger = red fill with white text, only for the confirming button of a removal.
-enum class ButtonKind { Secondary, Primary, Danger };
+enum class ButtonKind { Secondary, Primary, Danger, Accent }; // Accent: Secondary with a light accent label
 // A button with a 20-unit icon before its label; true when clicked. "Label##id" hides the ##id part.
 bool IconTextButton(const char* label, IconId icon, const char* tooltip = nullptr, ButtonKind kind = ButtonKind::Secondary);
 // The same without an icon; minWidth (pixels, already x Unit()) for equal-width buttons like - / +.
@@ -257,9 +339,10 @@ void ShowFullText(std::string_view text);
 // Sidebar entry: icon + label, filled background and a violet bar when selected. True when clicked. collapsed = the
 // icon-only rail (the label becomes the hover tooltip).
 // badge: a small chip at the item's right ("Beta"); with the sidebar collapsed it joins the tooltip
-bool SidebarItem(IconId icon, const char* label, bool selected, bool collapsed = false, const char* badge = nullptr);
-// The width a sidebar item needs to show its whole label (and badge) in the menu's language, at today's size
-float SidebarItemWidth(const char* label, const char* badge = nullptr);
+// dot: a small accent dot at the item's right (on the icon's corner when collapsed): something unread on that page
+bool SidebarItem(IconId icon, const char* label, bool selected, bool collapsed = false, const char* badge = nullptr, bool dot = false);
+// The width a sidebar item needs to show its whole label (and badge, and dot) in the menu's language, at today's size
+float SidebarItemWidth(const char* label, const char* badge = nullptr, bool dot = false);
 // Sidebar group label ("WORLD"): the GroupLabel look, aligned with the items' icons, with kSpace3 above it; collapsed =
 // a short hairline instead of the text
 void SidebarGroup(const char* text, bool collapsed = false);
@@ -275,15 +358,21 @@ bool Segmented(const char* id, int* current, const char* const* labels, int coun
                const IconId* icons = nullptr);
 // A row: label, description under it, then the segmented control on the full width. True when the choice changed (also
 // by its Reset button). defaultIndex = the default choice (changed dot + Reset), kNoDefaultIndex = none.
+// Choices that do not fit the control column, and four or more text choices, become a dropdown (SelectRow), unless
+// SetNextRowSegments() was called: then they stay segments under the label, each as wide as its words.
 bool SegmentedRow(const char* label, const char* description, const char* id, int* current, const char* const* labels, int count,
                   const char* const* tooltips = nullptr, const IconId* icons = nullptr, int defaultIndex = kNoDefaultIndex);
 // The next SegmentedRow gets a small icon button right of its choices, one frame high (Capture's "Open the folder");
 // consumed by that row, drawn or not. RowActionClicked: it was clicked in the last SegmentedRow.
 void SetNextRowAction(IconId icon, const char* tooltip);
 bool RowActionClicked();
-// Standard single-choice row: label and description on the left, a dropdown on the right, with the same changed
-// marker, hover Reset and search behavior as other setting rows. defaultIndex = the default choice.
-// stacked puts the same selector below its label at full width for file and preset dialogs.
+// The next SegmentedRow keeps its segments where it would become a dropdown ("Dawn to dusk · Dawn · Day · Dusk")
+void SetNextRowSegments();
+// Standard single-choice row: label and description on the left, a dropdown in the shared control column on the right,
+// with the same changed marker, hover Reset and search behavior as other setting rows. defaultIndex = the default choice;
+// SetNextRowDefault(true) before it shows the changed marker (and Reset) at the default choice too, for a state the index
+// alone does not show. stacked puts the same selector below its label at full width (file and preset dialogs); a row too
+// narrow for the control column stacks too. controlWidth: kept for the callers, the column decides the width.
 bool SelectRow(const char* label, const char* description, const char* id, int* current, const char* const* labels, int count,
                float controlWidth = 220.0f, int defaultIndex = kNoDefaultIndex, bool stacked = false);
 // Whether the last SelectRow's dropdown list was open this frame (the language row merges every script's font then)
@@ -293,11 +382,12 @@ bool SelectRowOpen();
 // returns true, submit ImGui::Selectable items, then ImGui::EndCombo().
 bool BeginDropdown(const char* id, const char* preview, float width);
 
-// "Advanced" section: a hairline, then a violet chevron row, collapsed by default (the state is kept per id while the
-// game runs). The contents are not indented and use the same rows. When it returns true, submit the contents and call
-// EndAdvanced().
-// summary (optional, already translated): what is chosen inside, muted after the label ("Advanced  ·  PNG, 100%")
-bool BeginAdvanced(const char* id, const char* label = "Advanced", const char* summary = nullptr);
+// "Advanced" section: a hairline, then a muted chevron row, collapsed by default (the state is kept per id while the
+// game runs). The open contents are indented by kSpace4 and start kSpace2 under it; they use the same rows. When it
+// returns true, submit the contents and call EndAdvanced().
+// summary (optional, already translated): what is chosen inside, muted after the label ("Advanced  ·  PNG, 100%"), cut
+// with "…" when it does not fit (whole on hover or focus); summaryChanged: in the light accent ("Changed · …")
+bool BeginAdvanced(const char* id, const char* label = "Advanced", const char* summary = nullptr, bool summaryChanged = false);
 void EndAdvanced();
 // The old tree-node look (still used by the Frame Profiler); same contract as ImGui::TreeNode (TreePop when true).
 bool AdvancedNode(const char* label);
@@ -327,11 +417,42 @@ struct SliderOptions {
     // > 0: the track takes the column of a SelectRow with this controlWidth (aligned with the select above or below
     // it) and the value moves to the track's left
     float alignWidth = 0.0f;
+    // MarkDefaultsScope's Left / Right step (Shift x10); 0: one shown unit for a "%.0f" format, else 1 % of the range
+    float step = 0.0f;
 };
 bool Slider(const char* label, float* v, float min, float max, const SliderOptions& options = {});
+// While one lives, every Slider with a default draws a quiet tick on its track at that value (Atmosphere: where the
+// style's own value sits, whatever the range); a drag within 3 % of the range sits on it (its value amber for a moment),
+// a double-click on the row or Home puts it back, Left / Right step (SliderOptions::step, Shift x10), and every changed
+// row's hover Reset comes last, as "↺ <resetText>" (translated) where its label's line has room
+class MarkDefaultsScope {
+public:
+    explicit MarkDefaultsScope(const char* resetText = "Style");
+    ~MarkDefaultsScope();
+    MarkDefaultsScope(const MarkDefaultsScope&) = delete;
+    MarkDefaultsScope& operator=(const MarkDefaultsScope&) = delete;
+
+private:
+    bool was_;
+    const char* wasText_;
+};
+// The snapshot's measurements (tools/atmosphere_snapshot): the last Slider drawn with this English label, screen rects,
+// the grab's x range, its range, value, default, value colour and Reset (zero while hidden). "" stops
+struct SliderProbe {
+    ImVec2 rowMin, rowMax, trackMin, trackMax, resetMin, resetMax;
+    float x0 = 0.0f, x1 = 0.0f, min = 0.0f, max = 0.0f, value = 0.0f, def = 0.0f;
+    ImU32 valueColor = 0;
+    int frame = -1;
+};
+void ProbeSlider(const char* label);
+const SliderProbe& ProbedSlider();
 bool SliderCommitted();
-// Shorthand: percentage display (*v x 100, "%.0f%%"); tooltip = the description; def = the default
-bool SliderPercent(const char* label, float* v, float min, float max, const char* tooltip = nullptr, float def = kNoDefault, IconId icon = IconId::None);
+// The last Slider changed through its hover Reset (to defaultValue)
+bool SliderWasReset();
+// Shorthand: percentage display (*v x 100, "%.0f%%"); tooltip = the description; def = the default; valueText (optional,
+// translated here) replaces the number ("Mixed")
+bool SliderPercent(const char* label, float* v, float min, float max, const char* tooltip = nullptr, float def = kNoDefault, IconId icon = IconId::None,
+                   const char* valueText = nullptr);
 // Numbers in the menu language's form: a decimal point between digits becomes a comma where the language writes one
 // ("1.66 GB" reads "1,66 GB" in Portuguese, German, French...). Edits s in place.
 void LocaleDecimal(char* s);
@@ -344,11 +465,14 @@ float ControlColumnWidth();
 // A search field across the space left (the menu header's look in a card): the search icon inside its left end, the hint
 // (translated), and a clear button inside its right end while it has text. True when the text changed.
 bool SearchField(const char* id, const char* hint, char* buf, size_t size);
+// A rounded block set into the card (an open shader's values, an open lamp's rows): the window background, a hairline
+// border, padding kSpace3 x kSpace2, as tall as its contents. ALWAYS call ImGui::EndChild(), whatever it returned.
+bool BeginInsetPanel(const char* id);
 // The previous signature (label, value, range, format)
 bool SliderFloat(const char* label, float* v, float min, float max, const char* format = "%.2f");
 
 // ---- cards ----
-// A feature card: rounded panel, card colour, 1 px border, padding kSpace4 x kSpace3, auto height, kSpace3 below it.
+// A feature card: rounded panel, card colour, 1 px border, padding kSpace4 x kSpace3, auto height, kSpace4 below it.
 // ALWAYS call EndCard(), whatever BeginCard returned; submit the contents only when it returned true (false = scrolled
 // out of view).
 bool BeginCard(const char* id, bool warning = false);
@@ -366,10 +490,13 @@ struct HeaderExtra {
     bool clicked = false; // set by CardHeader
     IconId holdIcon = IconId::None; // None = no hold button
     const char* holdTooltip = nullptr;
+    bool holdEnabled = true; // the hold button's own state (with `enabled`)
     bool held = false; // set by CardHeader
     const char* badge = nullptr; // optional warning-colour chip immediately left of the header switch
     const char* badgeTooltip = nullptr;
     const char* chipTooltip = nullptr; // the cost chip's tooltip (null: kCostChipTooltip)
+    const char* titleBadge = nullptr;  // PageHeader: the sidebar's badge chip ("Beta") after a one-line title
+    bool subtitleAccent = false;       // CardHeader: the subtitle in the light accent (a "Changed · …" status)
 };
 // Tooltip of the performance chips
 inline constexpr const char* kCostChipTooltip = "Measured cost on your GPU per frame";
@@ -391,15 +518,91 @@ int CardStatusHeader(IconId icon, const char* title, const char* status, unsigne
 // rows get dividers. True on the frame the switch was clicked (it reports "<name> turned on/off").
 bool OverviewRow(const char* id, IconId icon, const char* name, const char* phrase, const char* tooltip, bool* on, bool enabled, const char* rightText,
                  bool* nameClicked, const char* chip = nullptr, const char* summary = nullptr, bool attention = false);
+// A row that opens a page (Sky & Light's hub, a link row inside a card): the icon (None: no icon box), the name with the
+// changed dot (tooltip "Changed from the style") while `changed` is set, one muted line under it (cut with "…", whole on
+// hover), a chevron at the right; the whole row is one target with a hover fill and the nav focus ring. changed (already
+// translated, may be empty): the line reads "Changed · <changed>", the word in the light accent. Draws nothing in the
+// search results. FocusRow(name) pulses it. True when clicked. link false: the same row with nothing to open (no
+// chevron, no hover fill, not focusable). tooltip: shown over a link row (a cut text shows its full text instead).
+// changedTip: the changed dot's tooltip. changedLine false: the dot only, the line stays `line`
+bool NavRow(const char* id, IconId icon, const char* name, const char* line, const char* changed = nullptr, bool link = true,
+            const char* tooltip = nullptr, const char* changedTip = "Changed from the style", bool changedLine = true);
+// A drill-in page's title line: a 36-unit soft square back button (quiet fill and outline, the accent on hover), centred on the title and subtitle, (tooltip "Back to <direct parent> (Esc)"), then the page's
+// name in the page title's bold, cut with "…" when it does not fit; on the right HeaderExtra's hold and extra buttons
+// (no switch). All names are already translated. The subtitle (one sentence) goes under the name. Returns count-1 when
+// the back button is clicked, else -1. Draws nothing in the search results.
+int BreadcrumbHeader(const char* const* parents, int count, const char* page, const char* subtitle, HeaderExtra* extra = nullptr);
+// The sidebar's badge chip ("Beta", translated) with its top-left at pos; returns its size. Not an item.
+ImVec2 BadgeChip(ImDrawList* dl, ImVec2 pos, const char* text);
 // Text of a GPU cost chip ("~0.4 ms") into buf; false (buf empty) when not measured (ms < 0)
 bool CostChipText(float ms, char* buf, int size);
 
 } // namespace ApexUi
 
 namespace ApexUi {
+// ---- pickers (a dropdown of named files: Shaders' Look, Atmosphere's Style) ----
+// The closed field: `current` (already the player's language) cut with "…" before the chevron and whole on hover, an
+// optional lead icon before it (a missing file's warning). The list opens from the field's right edge leftwards, at
+// least the field and at most 420 units (the card's width) wide, 200..520 units high (60% of the screen at most); the
+// next item gets the keyboard focus when it opens (the search field). While it returns true, fill the list and call
+// ImGui::EndCombo().
+bool BeginPickerField(const char* id, const std::string& current, float fieldW, IconId lead = IconId::None, unsigned leadRgb = VioletTheme::kWarning);
+// The next BeginPickerField opens its list this frame, as if clicked (a menu's Rename shows the field in the list)
+void OpenNextPicker();
+// The next PickerRow that has a menu opens it this frame (the offline snapshot's view of a list item's ⋯)
+void OpenNextPickerRowMenu();
+// A quiet group label of the list (translated here), a line between groups; groups counts the labels drawn
+void PickerGroup(const char* label, int& groups);
+// The list's empty line (translated here)
+void PickerEmpty(const char* text);
+// One file of the list: 36 units high (with `detail`, already translated, muted under the name), the chosen one with the
+// accent veil and a check, the name cut with "…" and whole on hover or focus. lead (optional): its own button at the
+// row's left end in leadRgb, or faint and the text colour on hover when leadRgb is 0 (a favorite star; *leadClicked when
+// clicked, leadTip on hover). menu (optional): the ellipsis
+// button at the right end with these items (English, translated here; menuEnabled optional). Returns -1 for nothing,
+// 0 when the row was picked, 1 + k when menu item k was chosen.
+int PickerRow(const char* id, const std::string& name, const std::string& detail, bool selected, const char* const* menu = nullptr,
+              const IconId* menuIcons = nullptr, int menuCount = 0, const bool* menuEnabled = nullptr, IconId lead = IconId::None,
+              unsigned leadRgb = 0, bool* leadClicked = nullptr, const char* leadTip = nullptr);
+// A row of the list turned into its rename field (as tall as the rows) with Cancel and Rename. focus: set to focus the
+// field (cleared here). *edited: the text changed this frame. Returns 0 for nothing, 1 for Cancel or Esc, 2 for Rename
+// or Enter.
+int PickerRenameRow(char* buf, size_t size, bool& focus, bool* edited = nullptr);
+// The footer of the "Save your changes to …?" dialog: CardDivider is the caller's; Discard them on the left, Cancel and
+// the primary save (its label) on the right, one under the other when narrow. Returns 0 for nothing, 1 Discard them,
+// 2 Cancel, 3 save.
+int SaveChangesFooter(const char* saveLabel);
+// Before the next control of a wrapping group: on the same line when it still ends before `right` (screen x), else on
+// the next
+void SameLineIfFits(float w, float gap, float right);
+
 bool ProfileChoiceRow(const char* id, IconId icon, const char* name, const char* description, bool selected);
-// Identified action popup. Title is already translated (or a player-entered name).
+// Identified action popup. Title is already translated (or a player-entered name). Opened by OpenActionMenu (or a header
+// square's click) it hangs under that button, its edge on the button's nearer side, above it when there is no room below;
+// else where it was opened. Always inside the menu window, at most its width less kSpace4 a side (longer labels wrap).
 bool BeginActionMenu(const char* id, const char* title, float minimumWidth = 210.0f);
+// ImGui::OpenPopup(id) with the last item (the button clicked) as the menu's anchor
+void OpenActionMenu(const char* id);
+// One action: the accent icon in the menu's icon column, the label beside it (translated here), kMenuRow high; disabled
+// greys both and ignores the click
 bool ActionMenuItem(const char* label, IconId icon, bool enabled = true);
+// A line between groups of an action menu's items
+void MenuSeparator();
 void EndActionMenu();
+
+// Where the last frame drew the drill-in header's parts and the open action menu's items, in screen pixels: the offline
+// snapshot's rect checks (tools/atmosphere_snapshot)
+struct ProbeRect {
+    ImVec2 min, max;
+};
+struct LayoutProbe {
+    ProbeRect back, hold, more, title, block; // block: the title with its sentence
+    bool hasHold = false, hasMore = false;
+    float contentRight = 0.0f;             // the header's right edge (the cards')
+    ProbeRect menu;                         // the open action menu's window (empty: none)
+    ProbeRect anchor;                       // the button it hangs from (empty: placed where it was opened)
+    int items = 0;                         // its items (up to 16): rows, icons, the label's first-line box
+    ProbeRect item[16], icon[16], text[16];
+};
+LayoutProbe& Probe();
 }

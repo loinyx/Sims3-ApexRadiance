@@ -13,6 +13,7 @@
 #include "apex_capture.h"
 #include "looks.h"
 #include "looks_preset.h"
+#include "sky_style_files.h"
 #include "frame_profiler.h"
 #include "performance.h"
 #include "profile_package.h"
@@ -356,6 +357,17 @@ bool ReadRoot(toml::table& out) {
             if (!patches->contains("Looks")) patches->insert("Looks", *patches->get("GShadeLooks"));
             patches->erase("GShadeLooks");
         }
+        // Body hair fix and Natural Sim lighting moved from [patches.SunShadows] to Night Lights' table (5.0.0): read once
+        if (toml::table* patches = out["patches"].as_table())
+            if (toml::table* sun = (*patches)["SunShadows"].as_table())
+                for (const char* key : {"bodyHair", "naturalSims"}) {
+                    const std::optional<bool> v = (*sun)[key].value<bool>();
+                    if (!sun->contains(key)) continue;
+                    if (!(*patches)["NightTerrainRelight"].as_table()) patches->insert_or_assign("NightTerrainRelight", toml::table{});
+                    toml::table* night = (*patches)["NightTerrainRelight"].as_table();
+                    if (v && !night->contains(key)) night->insert(key, *v);
+                    sun->erase(key);
+                }
         return true;
     }
     if (!error.empty()) LOG_ERROR("[Config] ApexRadiance.toml: " + error);
@@ -431,6 +443,7 @@ void LoadSettings() {
         u.screenshotCustomFolder = (*ui)["screenshot_custom_folder"].value_or(std::string());
         u.sidebarCollapsed = (*ui)["sidebar_collapsed"].value_or(false);
         u.changelogSeen = (*ui)["changelog_seen"].value_or(std::string());
+        u.newRowsSeen = (*ui)["new_rows_seen"].value_or(std::string());
         u.testBuildSeen = (*ui)["test_build_seen"].value_or(std::string());
         u.roomToSaveAsked = (*ui)["room_to_save_asked"].value_or(false);
         u.s3ppSpinAsked = (*ui)["s3pp_spin_asked"].value_or(false);
@@ -497,7 +510,18 @@ void LoadFeatures() {
     toml::table root;
     ReadRoot(root);
     PatchManager::Get().LoadFromToml(root);
-    PatchManager::Get().EnableDefaults();
+    if (OverviewRestore::Has(OverviewRestore::Scope::Apex)) {
+        // Apex turned off: a feature new since then (on by default, not saved) waits for Turn Apex on with the rest
+        std::vector<std::string> held;
+        PatchManager::Get().EnableDefaults(&held);
+        if (!held.empty()) {
+            std::vector<std::string> names = OverviewRestore::Names(OverviewRestore::Scope::Apex);
+            names.insert(names.end(), held.begin(), held.end());
+            OverviewRestore::Remember(OverviewRestore::Scope::Apex, std::move(names));
+        }
+    } else {
+        PatchManager::Get().EnableDefaults();
+    }
     if (const auto* d = root["developer"].as_table()) ApplyDeveloperPreferences(*d);
     PatchManager::Get().SetUnsavedChanges(false);
 }
@@ -546,6 +570,7 @@ bool Save(std::string* error) {
         ui.insert("screenshot_custom_folder", u.screenshotCustomFolder);
         ui.insert("sidebar_collapsed", u.sidebarCollapsed);
         if (!u.changelogSeen.empty()) ui.insert("changelog_seen", u.changelogSeen);
+        if (!u.newRowsSeen.empty()) ui.insert("new_rows_seen", u.newRowsSeen);
         if (!u.testBuildSeen.empty()) ui.insert("test_build_seen", u.testBuildSeen);
         if (u.roomToSaveAsked) ui.insert("room_to_save_asked", true);
         if (u.s3ppSpinAsked) ui.insert("s3pp_spin_asked", true);
@@ -648,6 +673,7 @@ constexpr const char* kLampModeKey = "lampLightingMode";
 // The profile part a feature belongs to (0 = not part of profiles)
 unsigned FeaturePart(const std::string& name) {
     if (name == "NightTerrainRelight" || name == "SplitLevelGroundLight") return kPartNightLights;
+    if (name == "SkyLight") return kPartSkyLight; // Sky & Light's switch, style and edits (its table: older presets need no migration)
     if (name == "AmbientOcclusion") return kPartAmbientOcclusion;
     if (name == "SceneDither") return kPartColor; // the Color page's Banding Fix
     if (name == "Looks") return kPartShaders; // Image > Shaders (KeepProfileParts: older presets' Color part too)
@@ -833,7 +859,7 @@ void ApplyFeatureState(const toml::table& state) {
 // ---- profiles ----
 
 const char* ProfilePartName(int index) {
-    static const char* const kNames[kProfilePartCount] = {"Lighting", "Color", "Depth Blur", "Edge Smoothing", "", "Performance", "Shortcuts", "Ambient Occlusion", "Developer", "Capture", "Shaders"};
+    static const char* const kNames[kProfilePartCount] = {"Lighting", "Color", "Depth Blur", "Edge Smoothing", "", "Performance", "Shortcuts", "Ambient Occlusion", "Developer", "Capture", "Shaders", "Atmosphere"};
     return index >= 0 && index < kProfilePartCount ? kNames[index] : "";
 }
 
@@ -878,6 +904,8 @@ void KeepProfileParts(toml::table& state, unsigned parts) {
                 if (!(key.str() == kLampModeFeature && (parts & kPartPerformance) && vt && !vt->empty())) drop.emplace_back(key.str());
             }
         for (const std::string& k : drop) patches->erase(k);
+        // the style files waiting for their undo toast are this install's, never a preset's (applying one keeps them waiting)
+        if (toml::table* sky = (*patches)["SkyLight"].as_table()) sky->erase("deleting");
     }
     if (!(parts & kPartColor)) state.erase("qol");
     state.erase("display"); // obsolete controller table is never applied/exported
@@ -1053,6 +1081,14 @@ std::string LookRef(const toml::table& state) {
 void SetLookRef(toml::table& state, const std::string& ref) {
     if(auto* t=state["patches"][Looks::kPatchName].as_table()) t->insert_or_assign("preset",ref);
 }
+// The Sky & Light part's style file ("file:<name>" -> "<name>"; "" for a built-in or no part)
+std::string SkyStyleFile(const toml::table& state) {
+    const std::string style=state["patches"]["SkyLight"]["style"].value_or(std::string());
+    return (ProfilePartsOf(state)&kPartSkyLight) && style.starts_with("file:") ? style.substr(5) : std::string();
+}
+void SetSkyStyle(toml::table& state, const std::string& fileName) {
+    if(auto* t=state["patches"]["SkyLight"].as_table()) t->insert_or_assign("style","file:"+fileName);
+}
 std::string ReadBounded(const std::wstring& path, size_t maximum) {
     WIN32_FILE_ATTRIBUTE_DATA info{};
     if(!GetFileAttributesExW(path.c_str(),GetFileExInfoStandard,&info) || (info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) || info.nFileSizeHigh || info.nFileSizeLow>maximum)
@@ -1091,8 +1127,13 @@ std::vector<std::string> ProfilePacks(const toml::table& state) {
             if(auto n=v.value<std::string>(); n && !n->empty() && n->size()<=100 && packs.size()<32) packs.push_back(*n);
     return packs;
 }
+// A style file of Sky styles\ travels with the profile as Sky styles/<file name> (a built-in is only its id)
+bool ProfileUsesSkyStyle(const toml::table& state) {
+    const std::string file=SkyStyleFile(state);
+    return !file.empty() && SkyLight::Files::Exists(file);
+}
 bool ProfileUsesPackage(const toml::table& state, bool withMyShaders) {
-    return ProfileUsesLut(state) || ProfileUsesLook(state) || (withMyShaders && !ProfileShaderFiles(state).empty());
+    return ProfileUsesLut(state) || ProfileUsesLook(state) || ProfileUsesSkyStyle(state) || (withMyShaders && !ProfileShaderFiles(state).empty());
 }
 bool ExportProfileFile(const std::wstring& path, const toml::table& state, std::string* error, bool withMyShaders) {
     try {
@@ -1110,6 +1151,10 @@ bool ExportProfileFile(const std::wstring& path, const toml::table& state, std::
             if(file.empty() || !Looks::ValidLookFileName(name)) throw std::runtime_error("The look's filename is invalid");
             files.push_back({"Looks/"+name,ReadBounded(file,Looks::kMaxPresetBytes)});
             SetLookRef(out,"looks:"+name);
+        }
+        if(ProfileUsesSkyStyle(state)) {
+            const auto name=SkyStyleFile(state);
+            files.push_back({"Sky styles/"+name,ReadBounded(SkyLight::Files::Folder()+ApexUtil::ToWide(name),SkyLight::kMaxStyleBytes)});
         }
         if(withMyShaders) // the player's own .fx, .fxh and textures the look uses, as Shaders/<name>
             for(const std::string& rel:ProfileShaderFiles(state)) {
@@ -1140,13 +1185,17 @@ bool ReadProfileImport(const std::wstring& path, ProfileImport& out, std::string
                 } else if(entry.name.starts_with("Looks/") && Looks::ValidLookFileName(entry.name.substr(6)) && entry.bytes.size()<=Looks::kMaxPresetBytes) {
                     if(!result.lookName.empty()) throw std::runtime_error("Invalid profile package");
                     result.lookName=entry.name.substr(6); result.lookBytes=entry.bytes;
+                } else if(entry.name.starts_with("Sky styles/") && Looks::ValidFileNameWith(entry.name.substr(11),".apexsky") && entry.bytes.size()<=SkyLight::kMaxStyleBytes) {
+                    if(!result.skyName.empty()) throw std::runtime_error("Invalid profile package");
+                    result.skyName=entry.name.substr(11); result.skyBytes=entry.bytes;
                 } else if(entry.name.starts_with("Shaders/") && Looks::ValidShaderFileName(entry.name.substr(8)) && result.shaderFiles.size()<Looks::kMaxSharedShaderFiles &&
                           entry.bytes.size()<=(entry.name.starts_with("Shaders/Shaders/")?Looks::kMaxSharedFxBytes:Looks::kMaxSharedTextureBytes)) {
                     result.shaderFiles.push_back({entry.name.substr(8),entry.bytes});
                 } else throw std::runtime_error("Invalid profile package");
             }
             // every file in the package is the one its profile names (shader files: the profile has a look)
-            if(!found || (result.lutName.empty() && result.lookName.empty() && result.shaderFiles.empty()) || (!result.lutName.empty() && LutName(result.state)!=result.lutName) ||
+            if(!found || (result.lutName.empty() && result.lookName.empty() && result.shaderFiles.empty() && result.skyName.empty()) ||
+               (!result.skyName.empty() && result.state["patches"]["SkyLight"]["style"].value_or(std::string())!="file:"+result.skyName) || (!result.lutName.empty() && LutName(result.state)!=result.lutName) ||
                (!result.lookName.empty() && LookRef(result.state)!="looks:"+result.lookName) ||
                (!result.shaderFiles.empty() && !result.state["patches"][Looks::kPatchName].as_table())) throw std::runtime_error("Invalid profile package");
         } else {if(bytes.size()>2u*1024u*1024u) throw std::runtime_error("The preset is too large"); result.state=toml::parse(bytes);}
@@ -1155,7 +1204,7 @@ bool ReadProfileImport(const std::wstring& path, ProfileImport& out, std::string
     } catch(const std::exception& e) {if(error) *error=e.what(); return false;}
 }
 bool SaveImportedProfile(const std::string& name, const ProfileImport& input, unsigned parts, const std::string& icon, std::string* error) {
-    std::wstring createdLut, createdLook, temporaryProfile;
+    std::wstring createdLut, createdLook, createdSky, temporaryProfile;
     std::vector<std::wstring> createdShaders;
     try {
         if(name.empty() || SanitizeProfileName(name)!=name || ProfileExists(name)) throw std::runtime_error("Choose a new profile name");
@@ -1200,6 +1249,11 @@ bool SaveImportedProfile(const std::string& name, const ProfileImport& input, un
                 if(!Looks::StoreShaderFile(f.name,f.bytes,stored,&created,&why)) throw std::runtime_error(why.starts_with(Looks::kShaderNameTaken)?why:"A shader file could not be saved");
                 if(!created.empty()) createdShaders.push_back(created);
             }
+        if(state["patches"]["SkyLight"].as_table() && !input.skyName.empty()) { // the Sky & Light part's style file into Sky styles\ (identical bytes reuse it, a clash gets a number)
+            std::string stored, why;
+            if(!SkyLight::Files::StoreBytes(input.skyName,input.skyBytes,stored,&createdSky,&why)) throw std::runtime_error("The sky style could not be saved");
+            SetSkyStyle(state,stored);
+        }
         toml::table meta;
         meta.insert("profile",name); meta.insert("icon",icon); meta.insert("written_by",APEX_PRODUCT_NAME " " APEX_VERSION_STRING);
         state.insert_or_assign("meta",std::move(meta));
@@ -1209,7 +1263,7 @@ bool SaveImportedProfile(const std::string& name, const ProfileImport& input, un
         if(!ApexUtil::WriteFileAtomic(temporaryProfile,Serialize(state),&err)) throw std::runtime_error(err.empty()?"The profile could not be saved":err);
         if(!MoveFileExW(temporaryProfile.c_str(),ProfileFile(name).c_str(),MOVEFILE_WRITE_THROUGH)) throw std::runtime_error("The preset already exists or could not be saved");
         return true;
-    } catch(const std::exception& e) {if(!temporaryProfile.empty()) DeleteFileW(temporaryProfile.c_str()); if(!createdLut.empty()) DeleteFileW(createdLut.c_str()); if(!createdLook.empty()) DeleteFileW(createdLook.c_str()); for(const auto& f:createdShaders) DeleteFileW(f.c_str()); if(error) *error=e.what(); return false;}
+    } catch(const std::exception& e) {if(!temporaryProfile.empty()) DeleteFileW(temporaryProfile.c_str()); if(!createdLut.empty()) DeleteFileW(createdLut.c_str()); if(!createdLook.empty()) DeleteFileW(createdLook.c_str()); if(!createdSky.empty()) DeleteFileW(createdSky.c_str()); for(const auto& f:createdShaders) DeleteFileW(f.c_str()); if(error) *error=e.what(); return false;}
 }
 
 std::wstring ProfilesFolder() { return ProfilesDirectory(); }

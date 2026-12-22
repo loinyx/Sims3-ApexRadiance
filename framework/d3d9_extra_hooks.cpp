@@ -487,7 +487,9 @@ bool EnsureTraceHooks(IDirect3DDevice9* dev) {
 
 void UseVertexInputSetLast(IDirect3DVertexDeclaration9*& decl, DWORD& fvf) {
     if (!g_fvfLast.load(std::memory_order_relaxed)) return;
-    fvf = g_lastFvf.load(std::memory_order_relaxed);
+    // A device FVF other than the one seen: a state block put a declaration back unseen since (Sims3SettingsSetter's
+    // overlay), so the declaration read is the live one. Dropping it left the game's video quad on that FVF: a TV flicker.
+    if (fvf != g_lastFvf.load(std::memory_order_relaxed)) return;
     if (decl) decl->Release(), decl = nullptr;
 }
 

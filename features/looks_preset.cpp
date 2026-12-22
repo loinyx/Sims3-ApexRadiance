@@ -436,6 +436,17 @@ void QuotedRefs(const std::string& text, std::vector<std::string>& includes, std
 
 } // namespace
 
+bool ValidFileNameWith(const std::string& name, const char* ext)
+{
+    return ValidFileName(name, { ext });
+}
+
+bool StoreFileIn(const std::wstring& dir, const std::string& fileName, const std::string& bytes, size_t cap, std::string& stored, std::wstring* created,
+                 std::string* error)
+{
+    return StoreIn(dir, fileName, bytes, cap, stored, created, error, "the file could not be saved");
+}
+
 bool ValidLookFileName(const std::string& name)
 {
     return name.size() >= 5 && ValidFileName(name, { ".ini" });

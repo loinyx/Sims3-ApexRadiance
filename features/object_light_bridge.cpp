@@ -41,6 +41,7 @@
 #include <iterator>
 #include <tuple>
 #include <mutex>
+#include <utility>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -48,6 +49,8 @@
 #include "rig_cut.h"
 #include "terrain_lighting_policy.h"
 #include "night_level.h"
+#include "night_lighting.h"
+#include "night_colour.h"
 
 namespace {
 
@@ -839,6 +842,41 @@ void KeepOverCut(const BYTE* rig, float* rec) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
 }
+// Smooth lamp light on Sims (Lighting > Game fixes > Sims): a Sim's lamps are worked out on the CPU at its rig's centre, and
+// the game's cut (KeepOverCut above) drops a lamp under 0.1 luminance, so it pops on at 0.1 as the Sim walks up to it. On Sim
+// rigs a record under the cut is kept with its colour x luma / cut (RigCut::SmoothUnderCut): it grows from 0 and meets the
+// game's value at the cut. Sim rigs: rigs drawn with a Sim skin pixel shader (LotLightBridge's draw calls NoteSimRig), for
+// 10 s after the last such draw, so a freed rig whose address another object takes ages out. Written by the render thread
+// only, read by the gather: lock-free.
+constexpr int kSimRigSlots = 256, kSimRigProbe = 8;
+constexpr DWORD kSimRigKeepMs = 10000;
+std::atomic<uintptr_t> g_simRig[kSimRigSlots];
+std::atomic<DWORD> g_simRigSeen[kSimRigSlots];
+std::atomic<long> g_simSmoothed{0};
+int SimRigSlot(uintptr_t rig) { return static_cast<int>(((rig >> 4) * 2654435761u) >> 24); }
+bool IsSimRig(uintptr_t rig) {
+    const DWORD now = GetTickCount();
+    for (int i = 0, s = SimRigSlot(rig); i < kSimRigProbe; i++, s = (s + 1) & (kSimRigSlots - 1))
+        if (g_simRig[s].load(std::memory_order_acquire) == rig) return now - g_simRigSeen[s].load(std::memory_order_relaxed) <= kSimRigKeepMs;
+    return false;
+}
+// Last in ClassColour (after the floor test's zeroing, which the 1/255 floor leaves alone); not on the opening path
+void SmoothSimRec(const float* pos, float* rec) {
+    const uintptr_t cutFlagged = GameAddr::Get(GameAddr::Id::RigCutFlagged), cutOther = GameAddr::Get(GameAddr::Id::RigCut);
+    if (!cutFlagged || !cutOther || !NightLighting::SimSmoothLight() || !TesterToggles::openingLampCut.load(std::memory_order_relaxed)) return;
+    if (!(rec[10] >= RigCut::kMinLuma)) return; // (also NaN)
+    const uintptr_t rig = reinterpret_cast<uintptr_t>(pos) - 0x140;
+    if (!IsSimRig(rig)) return;
+    __try {
+        const bool flagged = *reinterpret_cast<const int*>(rig + 8) != 0; // (KeepOverCut's cut)
+        // A room-mode rig with +8 clear (an indoor Sim) has the dark-room test FUN_006bb3e0 (called at 0x006BBB0A): it sums
+        // rec[10] of the gathered records and adds the [NoLight] lights only under [0x11D0BB8]. A kept faint lamp would add
+        // the full cut there and take the fill away (the Sim darker, and a new pop at 1/255): those rigs keep the game's cut.
+        if (!flagged && *reinterpret_cast<const int*>(rig + 0x1D4) == 0) return;
+        if (RigCut::SmoothUnderCut(rec, *reinterpret_cast<const float*>(flagged ? cutFlagged : cutOther))) g_simSmoothed.fetch_add(1, std::memory_order_relaxed);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
 template <int I> void __fastcall ClassColour(void* L, void* edx, const float* pos, float* rec) {
     reinterpret_cast<LightColour_t>(kClasses[I].orig)(L, edx, pos, rec);
     if (_ReturnAddress() != reinterpret_cast<void*>(kRigGatherReturn)) return;
@@ -861,6 +899,7 @@ template <int I> void __fastcall ClassColour(void* L, void* edx, const float* po
         const uintptr_t rig = reinterpret_cast<uintptr_t>(pos) - 0x140;
         if (LevelLightShare::LampUnderRoomFloor(ObjectLightBridge::RigRoom(rig), L, pos)) rec[4] = rec[5] = rec[6] = rec[10] = 0.0f;
     }
+    SmoothSimRec(pos, rec);
 }
 
 const LightColour_t kClassThunks[] = {&ClassColour<0>, &ClassColour<1>, &ClassColour<2>, &ClassColour<3>, &ClassColour<4>, &ClassColour<5>, &ClassColour<6>,
@@ -888,24 +927,35 @@ void DirtyAllRigs() {
 //  - from the lamp object's script (stock colour and colours picked in build mode): FUN_006b0b50(objId, r, g, b) ->
 //    FUN_006bc3e0(light, rgba) for every light of the object (call at 0x6B0BDE).
 // Both write +0xF0 (base colour) and +0xE0 (intensity * colour when lit). Both go through TintStockColour, which turns
-// the stock pink into warm white (tungsten-like) with the same brightness. Other colours are left alone.
+// the stock pink into warm white (tungsten-like) with the same brightness (Night Lights' tint), then applies Sky & Light's
+// lamp rows (warmth, brightness, street light glow) to every lamp but window lights; a colour neither changes is left alone.
 uintptr_t kSetLightColour = 0;      // 0x006BDA90
 uintptr_t kSetColourCalls[7] = {};  // 0x006C047D, 0x006C051D, 0x006C05C1, 0x006C1251, 0x006C15D1, 0x006C1891, 0x006C1B11
 uintptr_t kScriptSetColour = 0;     // 0x006BC3E0
 uintptr_t kScriptSetColourCall = 0; // 0x006B0BDE
-std::vector<MemPatch::PatchLocation> g_colourPatches;
+std::vector<MemPatch::PatchLocation> g_colourPatches; // (under g_colourMx: Night Lights and Sky & Light install from different threads)
+std::mutex g_colourMx;
+std::atomic<bool> g_colourActive{false}; // = !g_colourPatches.empty(), for readers on the game thread
 std::atomic<float> g_lampTint{1.0f};    // street lamps (and lot lamps unless they have their own)
 std::atomic<float> g_lotLampTint{1.0f}; // lot lamps (= g_lampTint when "own colour for lot lamps" is off)
 std::atomic<int> g_tinted{0};
+// Who holds the colour thunks (InstallLampColour): Night Lights' tint applies only while it does
+std::atomic<unsigned> g_colourUsers{0};
+// Sky & Light's lamp rows (SetStyleLamps): warmth as per-channel factors (luma kept), gains for lamps and for street
+// lamps. All neutral: nothing of theirs is applied.
+std::atomic<float> g_styleWarm[3] = {1.0f, 1.0f, 1.0f};
+std::atomic<float> g_styleGain{1.0f}, g_glowGain{1.0f};
+std::atomic<ObjectLightBridge::LampTweakFn> g_lampTweaks{nullptr}; // Sky & Light's Each lamp edits (SetLampTweaks)
+thread_local std::vector<uintptr_t>* t_created = nullptr;         // CollectCreated
 
 using SetColour_t = void(__thiscall*)(void* light, const float* rgb);
 
-// Every light that got the stock pink: its pink and what was written, so a tint change can re-colour it live
+// Every light whose colour Apex changed: the game's colour and what was written, so a change can re-colour it live
 // (RetintLamps). Written by the two colour thunks (game thread), read by RetintLamps (render thread = the same thread in
 // this game; the mutex keeps it safe either way). Entries of freed lights are dropped by the next RetintLamps (they are
 // not in the light enumeration); a light created again at the same address replaces its entry.
 struct TintedLight {
-    float pink[3];
+    float game[3];
     float written[3];
     bool street;
 };
@@ -940,44 +990,84 @@ bool IsStreetLight(const BYTE* light) {
     }
 }
 
-// Tints c in place when it is the stock pink and records the light; any other colour forgets the light
-void TintStockColour(void* light, float c[3], bool street) {
+// A window light (types 7 and 8, +0xB0: RectangleWindowLight / CircleWindowLight, daylight into room solves): Sky & Light's
+// rows leave it alone, so they change nothing by day
+bool IsWindowLight(const BYTE* light) {
+    __try {
+        const int t = *reinterpret_cast<const int*>(light + 0xB0);
+        return t == 7 || t == 8;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+// The colour Apex wants for a light whose game colour is `game`: Night Lights' tint on the stock pink (while it holds the
+// thunks), then Sky & Light's warmth (luma kept, as SkyLight::WarmthShift) and gain, not on a window light. False: the
+// game's colour as it is.
+bool WantedColour(const void* light, const float game[3], bool street, bool window, float out[3]) {
+    std::memcpy(out, game, 3 * sizeof(float));
+    bool changed = false;
+    ObjectLightBridge::LampTweak tw;
+    const ObjectLightBridge::LampTweakFn tweaks = window ? nullptr : g_lampTweaks.load(std::memory_order_acquire);
+    const bool tweaked = tweaks && tweaks(light, tw);
+    // the lamp's own colour (Each lamp): the stock pink only, with its luminance; tint and warmth leave it alone
+    const bool own = tweaked && tw.hasColour && IsStockPink(game);
+    if (own) {
+        const float y = NightColour::Luma(game), y2 = NightColour::Luma(tw.colour);
+        if (y > 0.0f && y2 > 0.0f)
+            for (int i = 0; i < 3; i++) out[i] = tw.colour[i] * (y / y2), changed = true;
+    }
+    const float t = TintFor(street);
+    if (!own && (g_colourUsers.load(std::memory_order_relaxed) & ObjectLightBridge::kColourNightLights) && t > 0.0f && IsStockPink(game)) TintPink(game, t, out), changed = true;
+    if (window) return changed;
+    const float m[3] = {g_styleWarm[0].load(std::memory_order_relaxed), g_styleWarm[1].load(std::memory_order_relaxed), g_styleWarm[2].load(std::memory_order_relaxed)};
+    if (!own && (m[0] != 1.0f || m[1] != 1.0f || m[2] != 1.0f) && out[0] >= 0.0f && out[1] >= 0.0f && out[2] >= 0.0f) {
+        const float d[3] = {out[0] * m[0], out[1] * m[1], out[2] * m[2]};
+        const float y = NightColour::Luma(out), y2 = NightColour::Luma(d);
+        if (y > 0.0f && y2 > 0.0f)
+            for (int i = 0; i < 3; i++) out[i] = d[i] * (y / y2), changed = true;
+    }
+    const float gain = (street ? g_glowGain : g_styleGain).load(std::memory_order_relaxed) * (tweaked ? tw.brightness : 1.0f);
+    if (gain != 1.0f)
+        for (int i = 0; i < 3; i++) out[i] *= gain, changed = true;
+    return changed;
+}
+
+// Re-colours c in place (WantedColour) and records the light; a colour left as it is forgets the light
+void TintStockColour(void* light, float c[3], bool street, bool window) {
     const uintptr_t key = reinterpret_cast<uintptr_t>(light);
-    if (!IsStockPink(c)) {
+    TintedLight rec{{c[0], c[1], c[2]}, {}, street};
+    if (!WantedColour(light, rec.game, street, window, rec.written)) {
         std::lock_guard lock(g_tintedMutex);
         g_tintedLights.erase(key);
         return;
     }
-    TintedLight rec{{c[0], c[1], c[2]}, {}, street};
-    const float t = TintFor(street);
-    if (t > 0.0f) {
-        TintPink(rec.pink, t, c);
-        g_tinted.fetch_add(1, std::memory_order_relaxed);
-    }
-    std::memcpy(rec.written, c, sizeof(rec.written));
+    if (IsStockPink(rec.game)) g_tinted.fetch_add(1, std::memory_order_relaxed);
+    std::memcpy(c, rec.written, sizeof(rec.written));
     std::lock_guard lock(g_tintedMutex);
     g_tintedLights[key] = rec;
 }
 
 // 07/10, players' Runtime Error: the colour setters run inside the game's lamp code. A C++ exception in the tint (its map)
 // is caught, the game's own colour is kept and the tint stays off (HookGuard); the game's setter always runs, once.
-void TintOrKeep(void* light, float c[3], bool street) {
+void TintOrKeep(void* light, float c[3], bool street, bool window) {
     const float game[3] = {c[0], c[1], c[2]};
-    if (!HookGuard::Run("ObjectLightBridge lamp tint", [&] { TintStockColour(light, c, street); })) std::memcpy(c, game, sizeof game);
+    if (!HookGuard::Run("ObjectLightBridge lamp tint", [&] { TintStockColour(light, c, street, window); })) std::memcpy(c, game, sizeof game);
 }
 
 // Creation (one call site per light class): the class decides street or lot (site 1 = the street-lamp class 0xB; its
 // lot id may not be set yet, the lamp's script colour, which comes later, decides with the lot id)
 template <bool Street> void __fastcall LampColourSet(void* light, void*, const float* rgb) {
     float c[4] = {rgb[0], rgb[1], rgb[2], 0.0f}; // this setter reads only rgb
-    TintOrKeep(light, c, Street);
+    if (t_created) HookGuard::Run("ObjectLightBridge created lights", [&] { t_created->push_back(reinterpret_cast<uintptr_t>(light)); });
+    TintOrKeep(light, c, Street, false); // (window lights never come here: 0x006C0870 / 0x006C0E60 write +0xF0 themselves)
     reinterpret_cast<SetColour_t>(kSetLightColour)(light, c);
 }
 
 void __fastcall LampColourSetScript(void* light, void*, const float* rgba) {
     // FUN_006bc3e0 reads its argument with MOVAPS: the buffer must be 16-byte aligned (the game's caller aligns its frame).
     alignas(16) float c[4] = {rgba[0], rgba[1], rgba[2], rgba[3]}; // w = r (FUN_006b0b50 passes r, g, b, r)
-    TintOrKeep(light, c, IsStreetLight(static_cast<const BYTE*>(light)));
+    TintOrKeep(light, c, IsStreetLight(static_cast<const BYTE*>(light)), IsWindowLight(static_cast<const BYTE*>(light)));
     c[3] = c[0];
     reinterpret_cast<SetColour_t>(kScriptSetColour)(light, c);
 }
@@ -1037,8 +1127,21 @@ bool AfterCallReg(uintptr_t ret) {
 
 namespace ObjectLightBridge {
 
-bool InstallLampColour() {
-    if (!g_colourPatches.empty()) return true;
+// The lamps already there take the holders' colours now: another holder keeps the thunks, so nothing else re-colours them
+// (Night Lights' tint stayed on its lamps while Sky & Light held them)
+static void RetintAll() {
+    std::vector<uintptr_t> lights;
+    if (LotLightBridge::EnumerateAllLights(lights)) RetintLamps(lights);
+}
+
+bool InstallLampColour(unsigned holder) {
+    std::unique_lock l(g_colourMx);
+    const unsigned had = g_colourUsers.fetch_or(holder);
+    if (!g_colourPatches.empty()) {
+        l.unlock();
+        if (!(had & holder)) RetintAll();
+        return true;
+    }
     LoadAddresses();
     std::string missing;
     if (!GameAddr::Have({GameAddr::Id::SetLightColour, GameAddr::Id::SetColourCall0, GameAddr::Id::SetColourCall1, GameAddr::Id::SetColourCall2, GameAddr::Id::SetColourCall3,
@@ -1054,16 +1157,25 @@ bool InstallLampColour() {
     if (!ok) {
         MemPatch::RestoreAll(g_colourPatches);
         g_colourPatches.clear();
+        g_colourUsers.fetch_and(~holder);
         LOG_WARNING("[ObjectLightBridge] Lamp colour: call site differs");
         return false;
     }
     FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
+    g_colourActive.store(true);
     LOG_INFO("[ObjectLightBridge] Lamp colour: installed (creation + script)");
     return true;
 }
 
-void UninstallLampColour() {
+void UninstallLampColour(unsigned holder) {
+    std::unique_lock l(g_colourMx);
+    if (const unsigned had = g_colourUsers.fetch_and(~holder); had & ~holder) { // (another holder still has them)
+        l.unlock();
+        if (had & holder) RetintAll();
+        return;
+    }
     if (g_colourPatches.empty()) return;
+    g_colourActive.store(false);
     MemPatch::RestoreAll(g_colourPatches);
     g_colourPatches.clear();
     FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
@@ -1074,20 +1186,34 @@ void SetLampTint(float street, float lot) {
     g_lotLampTint = lot < 0 ? 0.0f : (lot > 1 ? 1.0f : lot);
 }
 
+void SetStyleLamps(const float warm[3], float gain, float glow) {
+    for (int i = 0; i < 3; i++) g_styleWarm[i] = std::isfinite(warm[i]) && warm[i] > 0.0f ? warm[i] : 1.0f;
+    g_styleGain = std::isfinite(gain) ? std::clamp(gain, 0.0f, 2.0f) : 1.0f;
+    g_glowGain = std::isfinite(glow) ? std::clamp(glow, 0.0f, 2.0f) : 1.0f;
+}
+
+void SetLampTweaks(LampTweakFn fn) { g_lampTweaks.store(fn, std::memory_order_release); }
+std::vector<uintptr_t>* CollectCreated(std::vector<uintptr_t>* out) { return std::exchange(t_created, out); }
+bool LampColourActive() { return g_colourActive.load(); }
+
 } // namespace ObjectLightBridge
 
 namespace {
-// One tracked light with its current tint: -1 = not ours any more (another colour, or a light at a reused address),
-// 0 = already right, 1 = re-coloured (rec.written updated). No C++ objects here (SEH).
-int RetintLight(uintptr_t L, TintedLight& rec) {
+// One light with the current tint and rows: rec holds what it was (tracked: its game colour; else its colour now is the
+// game's). -1 = unreadable, 0 = already right, 1 = re-coloured; *keep: Apex's colour stays on it (rec.written updated).
+// No C++ objects here (SEH).
+int RetintLight(uintptr_t L, TintedLight& rec, bool tracked, bool* keep) {
     __try {
-        if (std::memcmp(reinterpret_cast<const void*>(L + 0xF0), rec.written, sizeof(rec.written)) != 0) return -1;
+        const float* now = reinterpret_cast<const float*>(L + 0xF0);
+        if (!tracked || std::memcmp(now, rec.written, sizeof(rec.written)) != 0) { // (not ours any more: the game's colour now)
+            std::memcpy(rec.game, now, sizeof(rec.game));
+            std::memcpy(rec.written, now, sizeof(rec.written));
+            rec.street = IsStreetLight(reinterpret_cast<const BYTE*>(L));
+        }
         alignas(16) float c[4];
-        const float t = TintFor(rec.street);
-        if (t > 0.0f) TintPink(rec.pink, t, c);
-        else std::memcpy(c, rec.pink, sizeof(rec.pink));
+        *keep = WantedColour(reinterpret_cast<const void*>(L), rec.game, rec.street, IsWindowLight(reinterpret_cast<const BYTE*>(L)), c);
         c[3] = c[0];
-        if (std::memcmp(c, rec.written, sizeof(rec.written)) == 0) return 0;
+        if (std::memcmp(c, now, 3 * sizeof(float)) == 0) return std::memcpy(rec.written, c, sizeof(rec.written)), 0;
         reinterpret_cast<SetColour_t>(kScriptSetColour)(reinterpret_cast<void*>(L), c); // +0xF0, and +0xE0 when lit
         std::memcpy(rec.written, c, sizeof(rec.written));
         return 1;
@@ -1099,7 +1225,7 @@ int RetintLight(uintptr_t L, TintedLight& rec) {
 
 namespace ObjectLightBridge {
 
-int RetintLamps(const std::vector<uintptr_t>& lights) {
+int RetintLamps(const std::vector<uintptr_t>& lights, std::vector<uintptr_t>* recoloured) {
     if (g_colourPatches.empty() || !kScriptSetColour) return 0;
     std::lock_guard lock(g_tintedMutex);
     std::unordered_map<uintptr_t, TintedLight> alive;
@@ -1107,12 +1233,14 @@ int RetintLamps(const std::vector<uintptr_t>& lights) {
     int changed = 0;
     for (uintptr_t L : lights) {
         auto it = g_tintedLights.find(L);
-        if (it == g_tintedLights.end()) continue;
-        TintedLight rec = it->second;
-        const int r = RetintLight(L, rec);
+        const bool tracked = it != g_tintedLights.end();
+        TintedLight rec = tracked ? it->second : TintedLight{};
+        bool keep = false;
+        const int r = RetintLight(L, rec, tracked, &keep);
         if (r < 0) continue;
         changed += r;
-        alive.emplace(L, rec);
+        if (r > 0 && recoloured) recoloured->push_back(L);
+        if (keep) alive.emplace(L, rec);
     }
     g_tintedLights.swap(alive);
     if (changed > 0) {
@@ -1272,6 +1400,24 @@ bool RigBox(uintptr_t rig, float centre[3], float half[3]) {
     }
 }
 
+void NoteSimRig(uintptr_t rig) {
+    if (!rig) return;
+    const DWORD now = GetTickCount();
+    int take = -1;
+    for (int i = 0, s = SimRigSlot(rig); i < kSimRigProbe; i++, s = (s + 1) & (kSimRigSlots - 1)) {
+        const uintptr_t v = g_simRig[s].load(std::memory_order_relaxed);
+        if (v == rig) {
+            if (now - g_simRigSeen[s].load(std::memory_order_relaxed) > 250) g_simRigSeen[s].store(now, std::memory_order_relaxed);
+            return;
+        }
+        if (take < 0 && (!v || now - g_simRigSeen[s].load(std::memory_order_relaxed) > kSimRigKeepMs)) take = s;
+    }
+    if (take < 0) return; // shortcut: 8 live Sim rigs on one probe run leave this one untagged until a slot ages out; probe further if seen
+    g_simRig[take].store(0, std::memory_order_release); // (the old rig is never read with the new time)
+    g_simRigSeen[take].store(now, std::memory_order_relaxed);
+    g_simRig[take].store(rig, std::memory_order_release);
+}
+
 const void* RigRoom(uintptr_t rig) {
     if (!rig) return nullptr;
     // (2.15.3) the last answer on this thread while g_rigRoom did not change (asked on every furniture draw at night; the
@@ -1291,11 +1437,11 @@ const void* RigRoom(uintptr_t rig) {
 std::string Status() {
     return std::format("{} | light classes: {}/{} | lights boosted on objects: {} | objects opened to lamps (stairs, railings...): {}{} | in fenced areas: {} | "
                        "indoor objects given lamps of another story: {} ({} lamps offered) | indoor objects given outdoor lamps through openings: {} ({} lamps "
-                       "offered, {} kept, {} by the per-pixel lamps' law, {} kept under the game's cut{}) | outdoor lamps on rigs by the reach law: {} | outdoor lamps behind buildings: tested {}, left out {}, dimmed {}",
+                       "offered, {} kept, {} by the per-pixel lamps' law, {} kept under the game's cut{}) | outdoor lamps on rigs by the reach law: {} | outdoor lamps behind buildings: tested {}, left out {}, dimmed {} | lamps under the cut smoothed on Sims: {}",
                        g_installed ? "Active" : "Off", g_classesPatched.load(), std::size(kClasses), g_boosted.load(), g_forcedRigs.load(),
                        g_rigPatches.empty() && g_installed ? " (not installed)" : "", g_roomRigs.load(), g_crossRigs.load(), g_crossLamps.load(), g_openRigs.load(),
                        g_openLamps.load(), g_openKept.load(), g_openLaw.load(), g_openOverCut.load(), kRigLightTest || !g_installed ? "" : "; the per-light test differs: off", g_reachLaw.load(), g_shadeTests.load(),
-                       g_shadeBlocked.load(), g_shadeDimmed.load()) +
+                       g_shadeBlocked.load(), g_shadeDimmed.load(), g_simSmoothed.load()) +
            " (" + LevelLightShare::SharedVisibilityStatus() + ")";
 }
 

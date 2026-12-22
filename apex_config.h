@@ -1,7 +1,7 @@
 #pragma once
 // ApexRadiance.toml: Apex Radiance's own configuration, in Documents\...\Apex Radiance\ (never S3SS.toml).
 //   [meta]               version, the build that wrote it, the one-time migration from S3SS.toml, lighting_defaults (apex_lighting_defaults.h)
-//   [ui]                 toggle_key, font_scale, shortcuts and screenshot capture settings, legacy welcome_done/key_chosen, start_profile_done, sidebar_collapsed, changelog_seen, profile_shortcuts,
+//   [ui]                 toggle_key, font_scale, shortcuts and screenshot capture settings, legacy welcome_done/key_chosen, start_profile_done, sidebar_collapsed, changelog_seen, new_rows_seen, profile_shortcuts,
 //                        and Apex Launcher's colour theme for the menu: theme, theme_accent, theme_accent_dark, theme_accent_light, theme_segment_on,
 //                        theme_gradient_from, theme_gradient_to, theme_ink
 //                        (written by the launcher, read before the menu is made, kept as they are on save)
@@ -80,6 +80,7 @@ struct UiSettings {
     bool s3ssTexturesAsked = false; // the uncompressed textures question was answered; cleared when both options are off, so turning one on again asks again ([ui] s3ss_textures_asked)
     bool s3ppSpinAsked = false; // the one-time question about Sims3Performance's spin next to sims3-modernization was answered ([ui] s3pp_spin_asked)
     std::string changelogSeen; // the newest What's new version opened; the version button shows a dot until then ([ui] changelog_seen)
+    std::string newRowsSeen; // the newest version, then the What's new targets whose page was opened: their "New" chips are gone ([ui] new_rows_seen)
     int language = -1;             // menu language: -1 = Windows' display language, else I18n::Lang ([ui] language = "auto" or I18n::Code: "en", "pt", ..., "zh_hant", "th")
     std::vector<ProfileShortcut> profileShortcuts; // optional, none by default ([ui.profile_shortcuts]); Presets page
 };
@@ -150,8 +151,9 @@ enum ProfilePart : unsigned {
     kPartAmbientOcclusion = 1u << 7, // Ambient Occlusion (after Shortcuts: older saved part masks keep their bits)
     kPartCapture = 1u << 9,       // [capture]: screenshot and video options; not saved by default
     kPartShaders = 1u << 10,      // Image > Shaders: the ReShade look ([patches.Looks]; Color carried it in 3.3.0 development builds)
+    kPartSkyLight = 1u << 11,     // World > Sky & Light: its switch, style and edits ([patches.SkyLight]; Lighting carried it before 5.0.0)
 };
-inline constexpr int kProfilePartCount = 11;
+inline constexpr int kProfilePartCount = 12;
 // Parts a preset carries only when picked: unchecked when saving, left out of a one-click Apply
 inline constexpr unsigned kPartsOptIn = kPartShortcuts | kPartCapture;
 inline constexpr unsigned kProfilePartsAll = ((1u << kProfilePartCount) - 1) & ~(1u << 4);
@@ -168,15 +170,17 @@ struct ProfileImport {
     std::string lutName, lutBytes;
     std::string lookName, lookBytes; // Looks/<file name>: the Shaders part's ReShade look
     std::vector<File> shaderFiles;   // Shaders/<name>: the player's own shader files the look uses (name as Looks::ValidShaderFileName)
+    std::string skyName, skyBytes;   // Sky styles/<file name>: the Sky & Light part's style file
 };
 // Sharing retains the legacy TOML schema; ZIP adds its referenced LUT as a separate payload.
 bool ProfileUsesLut(const toml::table& state);
 bool ProfileUsesLook(const toml::table& state);    // the Shaders part's look is a file (looks: or gshade:)
+bool ProfileUsesSkyStyle(const toml::table& state); // the Sky & Light part's style is a file in the Sky styles folder
 // The player's own shader files the Shaders part's look uses (names relative to the Shaders folder; empty without it)
 std::vector<std::string> ProfileShaderFiles(const toml::table& state);
 // The packs the Shaders part's look needs ([patches.Looks] packs: pack names)
 std::vector<std::string> ProfilePacks(const toml::table& state);
-// A LUT or a look file goes with it (or the player's shader files, when withMyShaders and the look has some): a ZIP
+// A LUT, a look file or a sky style file goes with it (or the player's shader files, when withMyShaders and the look has some): a ZIP
 bool ProfileUsesPackage(const toml::table& state, bool withMyShaders = false);
 bool ExportProfileFile(const std::wstring& path, const toml::table& state, std::string* error = nullptr, bool withMyShaders = false);
 bool ReadProfileImport(const std::wstring& path, ProfileImport& out, std::string* error = nullptr);

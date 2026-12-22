@@ -10,12 +10,25 @@ namespace NightLighting {
 // The game's night level as Night Lighting read it at the last Present (lightMgr+0xF0: 0 = day, 1 = night; the feature
 // treats > 0.99 as night). False while no world is loaded or the feature is off. Render thread (the menu).
 bool MenuNightLevel(float& level);
+// True while Night Lighting runs with no moonlight (luar = 0, its default): the moon colour is 0 at full night, so the
+// sun and moon shadow, which only takes that light away, shows nothing then. Render thread (the menu).
+bool NoMoonlight();
+// (Moonlight, luar, and Night color are rows of the Nights card on Sky & Light > Style: DrawMoonRows.)
+// The Sims switches (Body hair fix, Natural Sim lighting): Night Lighting's settings, read by the Sim shader rewrites in
+// features/sun_shadows.cpp whether Night Lighting or Sun Shadows is on or not; false before the settings load and while
+// Apex is turned off (or All effects is off with Night Lights). Any thread.
+bool BodyHairFix();
+bool NaturalSims();
+bool SimsLoaded(); // the two above hold the saved settings (PublishSims ran once)
+// Smooth lamp light on Sims (on by default): ObjectLightBridge keeps a lamp under the rig's luminance cut on a Sim's rig, its
+// light faded towards 0, instead of dropping it. False before the settings load and while Apex is turned off. Any thread.
+bool SimSmoothLight();
 
 // Every-Story Ground Light (SplitLevelGroundLight) is on only because official Sims3SettingsSetter's own fix already
 // does the same (Apex wrote nothing). Implemented in patches/split_level_ground_light_patch.cpp.
 bool SplitLevelProvidedByS3SS();
 
-// The "Refresh the lighting" shortcut (Hotkeys): the terrain, every lot and every room light again, the object rigs gather
+// The "Refresh lights" shortcut (Hotkeys): the terrain, every lot and every room light again, the object rigs gather
 // again (what turning Night Lighting off and on did). Nothing while Night Lighting is off. Render thread.
 void RefreshAll(const char* why = "shortcut", bool terrain = true, bool rooms = true); // terrain false: lots, rooms and rigs only (after a load); rooms false: leaves the rooms to a relight already made
 // The same once the changes rest (1 s after the last call): any lighting setting changed (menu, profile, undo, reset, the
@@ -32,6 +45,9 @@ bool LoadSettled();
 // ---- menu: Lighting page (tabs Overview / Outside / Inside & floors / Game fixes) and Water & Snow page (tabs Water / Snow) ----
 // Overview tab: three balanced intensity choices, custom status and explicit choice undo.
 void DrawLightingBalance();
+// Sky & Light > Night: Moonlight and Night color (still Night Lights' settings and keys) and, while the rooms follow Night
+// color, the note that says so with Open (openRooms: Lighting > Inside & floors)
+void DrawMoonRows(void (*openRooms)());
 void DrawRefreshCard();
 // Outside tab: ground and lots, with its brightness group
 void DrawGroundCard();
@@ -40,9 +56,15 @@ void DrawGroundCard();
 void DrawStoriesCard(void (*drawUpperFloorRow)());
 void DrawObjectsCard();   // Outside tab (objects and trees)
 void DrawBuildingsCard(); // Outside tab (walls and roofs)
-void DrawRoomsCard();     // Inside & floors tab (rooms at night, below the Stories card)
+// Inside & floors tab (rooms at night, below the Stories card). openNightColor shows Sky & Light's Night color row,
+// the rooms' tone while they follow it (DrawRoomToneRows inside: Follow Night color, then Blue tint or that note).
+void DrawRoomsCard(void (*openNightColor)());
 void DrawLightDetailCard(); // Inside & floors tab (lamp light detail on walls and floors, read at startup)
 void DrawGameFixes();     // Game fixes tab: the corrections of game bugs, one card per area
+// The Sims cards (Game fixes tab: Body hair fix; Overview tab: Natural Sim lighting). They work while Night Lights is off,
+// so the page draws them outside its greyed tabs.
+void DrawSimFixesCard();
+void DrawSimLightingCard();
 void DrawWaterCard();     // Water tab: lamp glow on ponds (not the shore reflection)
 void DrawSnowCard();      // Snow tab
 

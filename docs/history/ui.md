@@ -389,3 +389,108 @@ trees and objects* (`paredesBloqueiamLuzNosObjetos`, was on Stories). Every defa
 option are the option itself or a sub-part of it ([tester.md](../features/dev-tools/tester.md#player-options-and-tester-switches)).
 Two approved labels exceed the 32-character guideline (*Walls shade lamp light near the ground*, *Buildings block lamp
 light on trees and objects*); kept as approved.
+
+### 2026-12-08: Sky & Light page, Moonlight and Night color moved
+
+**Context:** Sky & Light had one card (*Look*) and no switch of its own; Moonlight and Night color sat at the end of the
+Lighting balance card on Lighting > Overview, far from the sky they change.
+
+**Finding:** the page needs a switch, a hold eye and four tabs, the presets named "Sky style" ("Look" stays the
+Shaders feature's), and the night rows beside the sky without making them style values.
+
+**Outcome:** the page has the header switch (on by default with the style Game, which writes nothing), the hold eye and
+the tabs Style, Sky, Lamps and By hour. Style holds the Sky style card (the Shaders Look row's dropdown, Built in
+group) and a Nights card with Moonlight and Night color: still Night Lights' settings and keys, in the Lighting preset
+part, never greyed by this page's switch. Lighting > Overview keeps a note with *Open* in their place; Shadows' *Set
+moonlight* and the 5.0.0 What's new highlight open Sky & Light > Style. Presets gained part 11, Sky & Light, derived from
+the `SkyLight` table, and now carry its switch. The Sky, Lamps and By hour tabs stay empty until their cards land.
+
+### 2026-12-08: Sky & Light > Sky tab
+
+**Context:** the Sky tab was planned as five cards of sliders on top of the chosen style.
+
+**Finding:** most rows are plain engine fields the game reads every frame, so they can be live overrides on the style's
+(or the game's) values; some named controls have no engine field to match (Dusk speed, a colour Grey tone, Light
+contrast and tint through GammaCurve, which works only in fullscreen).
+
+**Outcome:** the tab holds Sun and moon, Clouds and fog, Weather chances (with Seasons) and Color and glow, all live
+next frame (the chances and the interval at the next weather pick). Changes to the planned rows: Cloud cover is a
+percentage of the style's; Wind moves the clouds only; Glow is *Light glow* (Color has a Glow card); Grey tone is a
+slider; Light contrast, Light tint, Fog and Dusk speed are baked into the curve keys; Sun glow and Glow in daytime show
+only where the style has them. The Water card is not there yet.
+
+### 2026-12-08: Sky & Light > Lamps, lamp colour returns
+
+**Context:** the Lamp color row (Lighting > Lamps, Pink ... Warm white, a gradient track with a swatch and a Reload save
+chip) was removed from the menu in 2.5.5 ("menu simplification"); its TOML keys and live re-colouring stayed. The
+Lamps tab brings lamp colour back on purpose, as *Lamp warmth* on the Lamp light card.
+
+**Finding:** a style's lamps applied only to lights the game built after the change, so the Style row carried the Reload
+save chip; the game's own delete-and-place path (detach, attach, move, then the script's values) can rebuild a lamp in
+place, and the lamp colour thunks can carry a warmth and a brightness for every lamp, not only the stock pink.
+
+**Outcome:** the Lamps tab has its first card, **Lamp light** (lamp): *Use the style's lamps* (only for a style with
+lamps), *Lamp warmth* (Cool ... Warm gradient track with a swatch, the reversal of the 2.5.5 removal, now a style edit on
+every lamp, not Night Lights' pink-only tint), *Lamp brightness* and *Street light glow* (0-200 %). All are live:
+the recorded lamps are placed again when the style's lamps change, and the colours change once a slider is let go, with
+Night Lights on or off. The Reload save chip shows only when lamps cannot be placed again live (not during the few frames
+the re-placing takes), and its tooltip stays "This change shows after you load a save again": a planned "or place the
+object again" was dropped, as the re-placing does that. The planned *Window and street glow* became *Street light glow*:
+window lights (types 7 / 8) carry daylight into rooms, so the rows leave them alone and change nothing by day. *Each
+lamp* is not made yet.
+
+### 2026-12-08: Sky & Light page completed
+
+**Context:** the entries above left the Water card, Each lamp and the By hour tab for later; the page also needed
+style files, an import of a lighting mod, Pick in the world and a set of page states (Off, Unsupported, empty lists,
+narrow and 200 % text).
+
+**Finding:** every planned card could be built on live writes, so nothing on the page needs a restart; the few
+limits are the game's (lakes take WaterDepthFactor at their next load, scripts keep the game's sun times, the weather
+already picked stays). An unsupported game showed "Off · your settings are kept" under every feature page's title,
+although nothing had been turned off.
+
+**Outcome:** the Sky tab has its Water card; the Style tab has the Day and night card, style files (My styles, From
+mods, rename, export, delete with undo, the New style and save-question dialogs) and Import; the Lamps tab has Each lamp
+with Pick in the world; By hour has the Exact colors card. Director's Cut is in every build, the players'
+included. `PageHeader` shows the off subtitle only while its switch can be switched, so an unsupported game keeps the
+page's subtitle with the reason under it. The list of what is instant and its limits is in
+[sky-and-light.md](../features/sky-and-light.md#what-is-instant).
+
+### 2026-12-08: Shadows > Softness restart note removed
+
+**Context:** the Shadows card showed a note under Softness, "Restart the game for softer and lighter shadows", when the
+feature was turned on after the game had made its shaders.
+
+**Finding:** the shadow shaders can be made again at their next draw (a new shader generation), so a restart is no longer
+needed.
+
+**Outcome:** the note is gone; Softness, Darkness and Night shadows act live once the switch is turned on.
+
+### 2026-12-08: Sky & Light hub and drill-in pages
+
+**Context:** the four tabs (Style, Sky, Lamps, By hour) held every control of the sky on long cards; rows that graded
+several parts of the day showed one changed line per part, and the put back sat on the hub.
+
+**Finding:** a player looks for a part of the world (the sun, the clouds, the water, the lamps), not for a kind of
+control, and the search could not say which tab held a row.
+
+**Outcome:** Sky & Light is a hub (the Style card and one row per part with its changed state; a "Beta" chip on the
+sidebar item and the title) with drill-in pages: Sun, Sky & clouds, Weather, Fog, Water, Night, Lamps, a page per lamp
+and Overall look. Every control moved to its page; search lists each page with its breadcrumb and pulses the found row;
+Esc, Backspace and mouse back go up a level. Each page's Advanced ends in Weather and hours (a weather, a part of the day,
+"<row> here" rows, the exact colors with a Keys table and Copy to other weathers). Every row has an info icon naming what
+it scales and the game key. The drill-in title line has a menu that puts the page back as saved. Rows that grade several
+parts show one changed dot and one Reset for all of them. The 5.0.0 What's new highlight opens Sky & Light > Night at
+Night color; Shadows' *Set moonlight* opens the Night page.
+
+### 2026-12-08: What's new by series
+
+**Context:** What's new listed every version in one long column.
+
+**Finding:** a player wants the newest series first, with its highlights able to open their setting.
+
+**Outcome:** What's new shows one series at a time ("What's new in 5.0", a version picker with the last five series and
+every version on GitHub), a featured Sky & Light card with Beta and Open, "Also in 5.0" rows that open their setting (a
+row with nothing to open has no chevron) and All changes folded under New, Improved and Fixed. Older series open as
+drill-in pages. The New chips and sidebar dots follow the newest series' x.y.0, so a patch with no highlights keeps them.

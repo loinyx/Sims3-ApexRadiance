@@ -84,7 +84,8 @@ bool EnsureTraceHooks(IDirect3DDevice9* device);
 // else FVF": when SetFVF was the call seen last, drops the declaration (released) and takes that FVF. RTX Remix bridges
 // before patch 0012 keep the old declaration after SetFVF, and restoring it drew the game's fixed-function UI with a
 // game shader's layout (a black quadrant on the loading screen). Unchanged while the detours are not installed. Under
-// d3d9 and DXVK the result is the same: restoring the FVF set last. Call it right after the reads.
+// d3d9 and DXVK the result is the same: restoring the FVF set last. Call it right after the reads, fvf being GetFVF's
+// answer: another FVF there means a state block replaced the input unseen since, and the reads are kept.
 void UseVertexInputSetLast(IDirect3DVertexDeclaration9*& decl, DWORD& fvf);
 
 // What UseVertexInputSetLast knows, for a state block around Apex's own work: Apply puts the vertex input back inside

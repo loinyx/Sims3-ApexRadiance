@@ -77,7 +77,7 @@ KeyChord Key(Action a) {
 const char* ActionName(Action a) {
     switch (a) {
     case Action::Compare: return "Compare with the game";
-    case Action::Refresh: return "Refresh the lighting";
+    case Action::Refresh: return "Refresh lights";
     case Action::Probe: return "Light capture";
     case Action::Diagnostics: return "Lighting snapshot";
     case Action::Recorder: return "Recording";

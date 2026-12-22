@@ -1,5 +1,6 @@
 // The ground profile's camera math, offline (features/ground_profile_math.h): a camera like the game's (world -> clip rows,
-// D3D depth 0..1), ground points projected to pixels and back to the ground through GroundUnder, and the inverse itself.
+// D3D depth 0..1), ground points projected to pixels and back to the ground through GroundUnder, the view ray under a
+// pixel (RayUnder, RayDistance: Sky & Light's Pick in the world) and the inverse itself.
 #include "features/ground_profile_math.h"
 #include <cmath>
 #include <cstdio>
@@ -67,6 +68,32 @@ int main() {
     const float behind[3] = {static_cast<float>(eye[0] - f[0] * 20), ground, static_cast<float>(eye[2] - f[2] * 20)};
     LONG x = 0, y = 0;
     check(!Project(vp, behind, w, h, x, y), "a point behind the camera has no pixel", 0);
+    // the ray under a lamp's pixel passes within a pixel's width of it, at its distance from the eye; a lamp 1 m to the side
+    // of that ray is 1 m from it; one behind the eye has a negative t
+    {
+        const float lamp[3] = {1552.0f, 25.1f, 1047.5f};
+        double o[3], dir[3], t = 0, worstLen = 0;
+        const bool on = Project(vp, lamp, w, h, x, y);
+        check(on && RayUnder(vp, POINT{x, y}, w, h, o, dir), "a lamp on screen has a ray under its pixel", 0);
+        const double d = RayDistance(o, dir, lamp, t);
+        const double eyeDist = std::sqrt(std::pow(lamp[0] - eye[0], 2) + std::pow(lamp[1] - eye[1], 2) + std::pow(lamp[2] - eye[2], 2));
+        const double nearDist = std::sqrt(std::pow(o[0] - eye[0], 2) + std::pow(o[1] - eye[1], 2) + std::pow(o[2] - eye[2], 2));
+        const double pixelAt = 2.0 / ys / h * eyeDist; // one pixel's height at the lamp's distance
+        check(d <= 1.5 * pixelAt, "the ray under a lamp's pixel passes within a pixel of it", d);
+        check(std::fabs(t + nearDist - eyeDist) < 0.05, "t + the near plane's distance = the lamp's distance from the eye", t);
+        const float side[3] = {static_cast<float>(lamp[0] + r[0]), static_cast<float>(lamp[1] + r[1]), static_cast<float>(lamp[2] + r[2])};
+        const double sideD = RayDistance(o, dir, side, t);
+        check(std::fabs(sideD - 1.0) < 0.01, "a lamp 1 m to the side is 1 m from the ray", sideD);
+        const float rear[3] = {static_cast<float>(eye[0] - f[0] * 5), static_cast<float>(eye[1] - f[1] * 5), static_cast<float>(eye[2] - f[2] * 5)};
+        RayDistance(o, dir, rear, t);
+        check(t < 0, "a lamp behind the eye is behind the ray's start", t);
+        for (LONG py = 0; py < static_cast<LONG>(h); py += 270) // every ray is unit length
+            for (LONG px = 0; px < static_cast<LONG>(w); px += 480) {
+                if (!RayUnder(vp, POINT{px, py}, w, h, o, dir)) { worstLen = 1e9; continue; }
+                worstLen = std::fmax(worstLen, std::fabs(std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]) - 1.0));
+            }
+        check(worstLen < 1e-9, "every ray's direction is a unit vector", worstLen);
+    }
     std::printf("\n%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

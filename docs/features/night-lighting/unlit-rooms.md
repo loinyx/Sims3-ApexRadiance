@@ -10,8 +10,8 @@ tone. Part of [Night Lighting](README.md).
 
 | | |
 |---|---|
-| Availability | Released (present since 2.1.0, the first version in this repository). The 10 to 80% Brightness range, the 0% Blue tint default, the structure-change recovery: Released in 2.6.0. The card's *Background light* and *Lamp light* groups: Released in 2.13.0. *Light bounces between rooms*: Released in 3.0.0 |
-| Default | On; Brightness 20% (35% until 2.15.0); Blue tint 0%; the same in the Performance, Balanced and Quality presets |
+| Availability | Released (present since 2.1.0, the first version in this repository). The 10 to 80% Brightness range, the 0% Blue tint default, the structure-change recovery: Released in 2.6.0. The card's *Background light* and *Lamp light* groups: Released in 2.13.0. *Light bounces between rooms*: Released in 3.0.0. *Follow Night color*: Released in 5.0.0 |
+| Default | On; Brightness 20% (35% until 2.15.0); Blue tint 0%; Follow Night color off; the same in the Performance, Balanced and Quality presets |
 | Menu | Lighting > Inside & floors > Rooms at Night |
 | Configuration | `[patches.NightTerrainRelight]` in `ApexRadiance.toml` |
 | Source | [`features/unlit_rooms.cpp`](../../../features/unlit_rooms.cpp), [`features/room_ambient_policy.h`](../../../features/room_ambient_policy.h), [`framework/s3ss_detect.cpp`](../../../framework/s3ss_detect.cpp), [`framework/s3ss_ambient_policy.h`](../../../framework/s3ss_ambient_policy.h); furniture side in [`features/lot_light_bridge.cpp`](../../../features/lot_light_bridge.cpp) and [`features/shader_patches.cpp`](../../../features/shader_patches.cpp); card in [`patches/night_terrain_relight_patch.cpp`](../../../patches/night_terrain_relight_patch.cpp) (`DrawRoomsCard`) |
@@ -40,7 +40,11 @@ walls and floors on the next frame, without a new light solve where possible.
 3. **Live retint.** Rooms that hold a known colour get the new colour in place; rooms whose result needs a solve are sent
    to the game's queue once the slider rests.
 4. **Furniture.** In room-mode furniture draws, only the fill and [NoLight] rig lights and the ambient cube follow the
-   controls; lamps keep their colour and strength.
+   controls; lamps keep their colour and strength. With Natural Sim lighting on (Lighting > Overview > Sims, off by
+   default), Sims indoors get the same: the interior Sim skin shader sums its four
+   rig lights one saturated slot at a time (`mul_sat rX.xyz, rN.<lane>, c4..c7`) and weights its ambient cube by a `.y`
+   lane (SimLightingTweaks3), a layout the rig analysis now takes (152 of the 152 interior simskin pixel shaders), so
+   their fill, [NoLight] lights and cube follow Brightness and Blue tint as the furniture next to them does.
 5. **Recovery.** Rooms that were busy, rebuilt, streamed in or structurally changed are reconciled once a second.
 
 ## Settings
@@ -50,15 +54,27 @@ walls and floors on the next frame, without a new light solve where possible.
 | Adjust the background light | `comodosEscurosSemLuz` | bool | on | | Off restores the game's colours (all patches removed) |
 | Brightness | `luzQueSobraNosComodos` | float | 20% | 10 to 80% | Share of the game's unlit-room light kept on walls, floors and furniture |
 | Blue tint | `azulNosComodos` | float | 0% | 0 to 100% | 0% is neutral grey of the same luminance, 100% the game's blue, on walls and furniture |
+| Follow Night color | `comodosSeguemCorDaNoite` | bool | off | | On: the tone comes from Atmosphere's *Night color* (`corDaNoite`) instead of *Blue tint*, one value for outdoors and rooms; *Brightness* stays the rooms' own. *Blue tint* is hidden (its value kept) and a note "Blue tint follows Night color, on the Atmosphere page" with *Open* takes its place; Night color's description then reads "How blue the night is, outdoors and in rooms". See *Rooms follow Night color* below |
 | Light bounces between rooms | `luzRefletidaEntreComodos` | bool | on | | In physical rooms, a room takes the light a lit room sends through the arches joined to it (each arch's form factor over the room's texels, at most 0.9 of a level). Applied live; the kept rooms relight. See [gpu-room-lamps](gpu-room-lamps.md) |
 | LAMP LIGHT group: Outdoor light through openings, Indoor light through openings, Doors block light, Shadow softness, Smooth light maps | see [level-light-share](level-light-share.md#settings) and [room-map-smoothing](room-map-smoothing.md) | | on / 15 cm | | The same card shows the lamp light through openings and its look; documented on those pages |
-| Refresh the lighting (button, with its shortcut chip) | (not saved) | action | | | Relights terrain, lot stories, every room of every loaded lot (basements too) and object rigs now and 2 s later (`NightLighting::RefreshAll`) |
+| Refresh lights (button, with its shortcut chip) | (not saved) | action | | | Relights terrain, lot stories, every room of every loaded lot (basements too) and object rigs now and 2 s later (`NightLighting::RefreshAll`) |
 
 Values outside 10 to 80% saved by older versions or profiles are clamped on load; the keys are unchanged. Reset sets the
-defaults above. All settings apply live (`UnlitRooms::Set` every frame). *Brightness* and *Blue tint* are saved without
-the automatic *Refresh the lighting*: Rooms at Night retints the rooms in place and solves only those it cannot move once
+defaults above. All settings apply live (`UnlitRooms::Set` every frame). *Brightness*, *Blue tint*, *Follow Night color* and, while it is on, *Night color* are saved without
+the automatic *Refresh lights*: Rooms at Night retints the rooms in place and solves only those it cannot move once
 the slider rests (*Applying a change*). Any other Night Lighting setting change triggers that refresh 1 s after the last
 change.
+
+## Rooms follow Night color
+
+*Night color* (Atmosphere > Night) takes the blue out of the outdoor night; *Blue tint* does the same for the
+rooms' background light. With *Follow Night color* on, the rooms use Night color's value as their Blue tint
+(`NightColour::RoomBlue` in [`features/night_colour.h`](../../../features/night_colour.h), clamped to 0..1), so one slider
+sets the tone outdoors and in rooms. Tone only: *Brightness* stays the rooms' own, and the rooms keep the grey at the
+same luminance described above, not the outdoor curve pull. Off (the default) passes *Blue tint* through untouched, so
+the result is the same as before the switch existed. Night color's default is 100% (the game's blue), so turning the
+switch on with both defaults makes the rooms as blue as the game's; lower Night color to make both greyer. `tools/night_colour_test` checks the
+selection offline.
 
 ## Compatibility and interactions
 

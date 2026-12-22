@@ -87,6 +87,11 @@ bool ValidLookFileName(const std::string& name);
 // Stores bytes as Looks\<fileName>: identical bytes already there reuse that file; a different file with the name gets
 // a numbered name ("Name-1.ini"). stored = the file name used; created = the file written ("" when one was reused).
 bool StoreLook(const std::string& fileName, const std::string& bytes, std::string& stored, std::wstring* created, std::string* error);
+// The same rules for another kind of file (Sky & Light's styles): one file name ending in ext (".apexsky"), and storing one
+// in dir (numbered on a clash, identical bytes reuse the file, nothing overwritten)
+bool ValidFileNameWith(const std::string& name, const char* ext);
+bool StoreFileIn(const std::wstring& dir, const std::string& fileName, const std::string& bytes, size_t cap, std::string& stored, std::wstring* created,
+                 std::string* error);
 // Renames a look of Looks\ (a looks: reference) to newStem + ".ini" in the same folder; never replaces a file. newRef = the
 // new reference. False when the name is not valid, is taken or the move failed.
 bool RenameLook(const std::string& ref, const std::string& newStem, std::string& newRef);
