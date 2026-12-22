@@ -4221,7 +4221,7 @@ PresetRowResult PresetRow(const PresetRowItem& o, float width) {
     const bool lineCut=ApexUi::FitClosedText(o.line,room,f); cut|=lineCut;
     dl->AddText(ImVec2(x,y+lineH+1.0f*u),ImGui::GetColorU32(Col(o.on?VioletTheme::kAccentText:VioletTheme::kTextMuted)),lineCut?f.c_str():o.line);
     ImGui::PopFont();
-    if(cut && focused) ApexUi::ShowFullText(std::string(o.name)+"\n"+o.line);
+    if(cut && (!act || ImGui::CalcTextSize(o.name).x>room+applyW) && focused) ApexUi::ShowFullText(std::string(o.name)+"\n"+o.line);
     if(act) {
         const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
         ImGui::SetCursorScreenPos(ImVec2(q.x-pad-applyW,cy-ImGui::GetFrameHeight()*0.5f));

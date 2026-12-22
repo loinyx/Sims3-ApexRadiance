@@ -2520,7 +2520,7 @@ const I18n::Entry kPlacesEntries[] = {
      "Enregistrer comme nouveau"},
     {"Custom setup", "Configuração personalizada", "Configuración personalizada",
      "Configuration personnalisée"},
-    {"Not saved yet", "Ainda não salvo", "Aún sin guardar",
+    {"Not saved yet", "Ainda não salva", "Aún sin guardar",
      "Pas encore enregistré"},
     {"1 change by you", "1 mudança sua", "1 cambio tuyo",
      "1 modification de votre part"},
