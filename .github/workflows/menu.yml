@@ -1,0 +1,37 @@
+name: Menu design
+on:
+  pull_request:
+    paths: ['*.cpp', '*.h', '*.vcxproj', 'features/**', 'framework/**', 'i18n/**', 'patches/**', 'ui/**', 'tools/atmosphere_snapshot/**', 'tools/menu_check/**', 'tools/menu_audit.pl', '.github/workflows/menu.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: menu-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Read the menu's code
+        run: perl tools/menu_audit.pl .
+      - name: Install the compiler, Wine and fonts
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends clang g++-mingw-w64-i686-posix wine wine32:i386 fonts-open-sans fonts-noto-cjk fonts-tlwg-loma-otf
+      - name: Check that every design rule works
+        run: python3 tools/menu_check/run.py --self-test
+      - name: Draw and check every page
+        run: python3 tools/menu_check/run.py
+      - name: Keep the report and its pictures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: menu-check
+          path: |
+            outputs/menu_check/report/index.html
+            outputs/menu_check/report/*.png
+          if-no-files-found: warn
+          retention-days: 14
