@@ -42,7 +42,8 @@ void OverrideSeasons(int on);
 void DrawStyleCard();
 // The bar with the changes not saved in the style yet (Undo changes, Save), at the bottom of an Atmosphere page (shown);
 // screen coordinates, its height returned (0: nothing to say)
-float ChangesBar(float left, float right, float bottom, bool shown);
+int ChangeCount(); // how many settings of the style in use the player changed
+float ChangesBar(float left, float right, float bottom, float pad, bool shown);
 // The Style card's ⋯ menu (open: it was clicked this frame): save, duplicate, rename, delete, import, export, folder, put back
 void DrawStyleActions(bool open);
 // The snapshot's views: the Style ⋯ open (1), the style list open (2), then its first own style's ⋯ open (3); 0 none

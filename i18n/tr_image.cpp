@@ -307,7 +307,7 @@ const I18n::Entry kEntries[] = {
     {"Vivid", "Vivo", "Vivo", "Vif"},
     {"Protect bright colors", "Proteger cores fortes", "Proteger colores fuertes", "Protéger les couleurs vives"},
     {"Keeps strong and bright colors from going over the top", "Evita que cores fortes e claras exagerem", "Evita que los colores fuertes y claros se excedan", "Empêche les couleurs fortes et claires d'en faire trop"},
-    {"Night Mode", "Modo noturno", "Modo nocturno", "Mode nuit"},
+    {"Night mode", "Modo noturno", "Modo nocturno", "Mode nuit"},
     {"A cooler, darker evening tone; lamp light stays warm", "Um tom de noite mais frio e escuro; a luz das lâmpadas continua quente", "Un tono de noche más frío y oscuro; la luz de las lámparas sigue cálida", "Une ambiance de soirée plus froide et sombre ; la lumière des lampes reste chaude"},
     {"Darkness", "Escuridão", "Oscuridad", "Obscurité"},
     {"How much darker the night gets", "Quanto a noite fica mais escura", "Cuánto más oscura se vuelve la noche", "À quel point la nuit s'assombrit"},
@@ -641,7 +641,7 @@ const I18n::Entry kEntries[] = {
      "El Color también tiñe los menús del juego aquí, porque el juego dibuja la imagen de una forma que Apex no puede separar; desactivar el Suavizado de Bordes del propio juego (Opciones \xE2\x80\xBA Gráficos) suele solucionarlo",
      "La Couleur teinte aussi les menus du jeu ici, car le jeu dessine l'image d'une façon qu'Apex ne peut pas séparer ; désactiver le Lissage des Bords du jeu (Options \xE2\x80\xBA Graphismes) règle généralement le problème"},
     // Sim occlusion card
-    {"Sim Occlusion", "Oclusão dos Sims", "Oclusión de los Sims", "Occlusion des Sims"},
+    {"Sim occlusion", "Oclusão dos Sims", "Oclusión de los Sims", "Occlusion des Sims"},
     {"Softer shade on Sims and hair", "Sombras mais suaves nos Sims e no cabelo", "Sombras más suaves en Sims y cabello", "Ombres plus douces sur les Sims et les cheveux"},
     {"Adjust occlusion on Sims separately from the scene", "Ajusta a oclusão dos Sims separadamente do cenário", "Ajusta la oclusión de los Sims por separado del escenario", "Ajuste l’occlusion des Sims séparément de la scène"},
     {"Needs Ambient Occlusion", "Precisa da Oclusão de ambiente", "Necesita Oclusión Ambiental", "Nécessite l’Occlusion Ambiante"},

@@ -2689,13 +2689,13 @@ void StyleHero(const StyleSetting::State& cur, const StyleFacts& x, bool live) {
                        : !leftOut.empty() ? leftOut.c_str()
                                           : nullptr;
     const std::string name = ShownStyle(cur.style), status = StyleStatus(cur, x);
-    ImGui::PushFont(VioletTheme::BoldFont(), VioletTheme::BaseFontSize() * 1.35f);
+    ImGui::PushFont(VioletTheme::BoldFont(), VioletTheme::BaseFontSize() * ApexUi::kDisplayScale);
     const float nameH = ImGui::GetTextLineHeight();
     ImGui::PopFont();
     const float bodyH = ImGui::CalcTextSize(status.c_str(), nullptr, false, room).y, helpH = help ? ImGui::CalcTextSize(help, nullptr, false, room).y + 4.0f * u : 0.0f;
     const float buttonH = gone ? 12.0f * u + ImGui::GetFrameHeight() : 0.0f;
     float y = p.y + (h - nameH - 4.0f * u - bodyH - helpH - buttonH) * 0.5f;
-    ImGui::PushFont(VioletTheme::BoldFont(), VioletTheme::BaseFontSize() * 1.35f);
+    ImGui::PushFont(VioletTheme::BoldFont(), VioletTheme::BaseFontSize() * ApexUi::kDisplayScale);
     std::string fitted;
     const bool cut = ApexUi::FitClosedText(name, room, fitted);
     dl->AddText(ImVec2(left, y), ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kText)), (cut ? fitted : name).c_str());
@@ -2726,7 +2726,8 @@ void StyleGallery(const StyleSetting::State& cur, const StyleFacts& x) {
         ApexUi::SearchField("##StyleSearch", "Search styles", query, sizeof(query));
     } else query[0] = 0;
     float width = 0.0f;
-    const int columns = ApexUi::TileColumns(230.0f, 3, &width);
+    int columns = ApexUi::TileColumns(205.0f, 3, &width);
+    if (columns == 2) columns = 1, width = ImGui::GetContentRegionAvail().x; // (three built in: a row or a list, never one left over)
     int column = 0, shown = 0;
     bool openMenu = false;
     const auto place = [&] {
@@ -2737,7 +2738,7 @@ void StyleGallery(const StyleSetting::State& cur, const StyleFacts& x) {
     const auto tile = [&](const std::string& id, const std::string& name, const std::string& line) {
         place();
         ApexUi::ChoiceTileOptions o;
-        o.name = name.c_str(), o.line = line.c_str(), o.artUnits = 44.0f, o.heightUnits = 72.0f;
+        o.name = name.c_str(), o.line = line.c_str(), o.artUnits = 44.0f, o.heightUnits = 76.0f, o.wrap = true;
         o.selected = id == cur.style, o.more = id != kGameStyle;
         const ApexUi::ChoiceTileResult r = ApexUi::ChoiceTile(id.c_str(), o, width);
         DrawDial(r.art, 22.0f * u, DialOf(id, nullptr));
@@ -2748,20 +2749,20 @@ void StyleGallery(const StyleSetting::State& cur, const StyleFacts& x) {
     };
     const auto matches = [&](const std::string& name) { return !query[0] || ApexUi::MatchesQuery(query, name.c_str()); };
     int all = 0;
-    const auto heading = [&](const char* text) {
-        if (std::exchange(column, 0), shown == 0) ApexUi::GalleryHeading(text);
+    const auto heading = [&](IconId icon, const char* text) {
+        if (std::exchange(column, 0), shown == 0) ApexUi::GalleryHeading(icon, text);
     };
     for (int i = 0; i < kLookCount; i++) {
         const std::string id = std::string("builtin:") + kLooks[i].id, name = ShownStyle(id);
         if (!matches(name)) continue;
-        if (!shown) heading("Built in");
+        if (!shown) heading(IconId::CloudSun, "Built in");
         tile(id, name, I18n::Tr(kBuiltinLine[i]));
     }
     all += std::exchange(shown, 0);
     for (const bool mods : {false, true}) {
         for (const Files::Item& item : g_files) {
             if (item.fromMods != mods || std::find(cur.deleting.begin(), cur.deleting.end(), item.id) != cur.deleting.end() || !matches(item.name)) continue;
-            if (!shown) heading(mods ? "From mods" : "My styles");
+            if (!shown) heading(mods ? IconId::Puzzle : IconId::Bookmark, mods ? "From mods" : "My styles");
             if (g_renaming == item.id) {
                 if (column) column = 0;
                 const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
@@ -2775,11 +2776,12 @@ void StyleGallery(const StyleSetting::State& cur, const StyleFacts& x) {
     }
     if (query[0] && !all) ApexUi::PickerEmpty("No style matches");
     // the ways to add one: lighting mods waiting in the folder first
-    heading("Add a style");
+    heading(IconId::Plus, "Add a style");
+    columns = ApexUi::TileColumns(230.0f, 2, &width);
     const auto add = [&](const char* id, IconId icon, const std::string& name, const char* line) {
         place();
         ApexUi::ChoiceTileOptions o;
-        o.icon = icon, o.name = name.c_str(), o.line = line, o.dashed = true;
+        o.icon = icon, o.name = name.c_str(), o.line = line, o.dashed = true, o.heightUnits = 72.0f;
         return ApexUi::ChoiceTile(id, o, width).clicked;
     };
     ImGui::BeginDisabled(g_importBusy.load());
@@ -3034,14 +3036,16 @@ void SkyLight::DrawStyleCard() {
 }
 
 // The changes not saved in the style yet, at the bottom of every Atmosphere page while there are some: how many (their list on
-// hover), Undo changes and Save. Returns its height; draws in the band above `bottom`
-float SkyLight::ChangesBar(float left, float right, float bottom, bool shown) {
+// hover), Undo changes and Save, between the page's column edges (pad: from the band's). Returns its height; draws above `bottom`
+int SkyLight::ChangeCount() { return static_cast<int>(LinesOn(FrameChanges(), 999, Page::Count).size()); }
+
+float SkyLight::ChangesBar(float left, float right, float bottom, float pad, bool shown) {
     if (!g_self) return 0.0f;
     const StyleSetting::State cur = g_self->Style()->Get();
     const StyleFacts x = Facts(cur);
     const float u = ApexUi::Unit(), t = ApexUi::Fade(ImGui::GetID("##SkyChanges"), shown && x.edited && x.known && !x.missing && g_self->IsEnabled(), VioletTheme::kMotionBase);
     if (t <= 0.0f) return 0.0f;
-    const float h = std::floor(56.0f * u), pad = 16.0f * u, top = bottom - h * t;
+    const float h = std::floor(56.0f * u), top = bottom - h * t, column = right - pad - ImGui::GetStyle().ScrollbarSize;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImGui::PushClipRect(ImVec2(left, top), ImVec2(right, bottom), true);
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * t);
@@ -3053,8 +3057,8 @@ float SkyLight::ChangesBar(float left, float right, float bottom, bool shown) {
         const char* undo = game ? "Back to the game's light" : "Undo changes";
         const char* save = inPlace ? "Save" : "Save as my style";
         const float gap = ApexUi::kSpace2 * u, saveW = ApexUi::ButtonWidth(save, true), undoW = ApexUi::ButtonWidth(undo, true), fh = ImGui::GetFrameHeight();
-        const float y = top + (h - fh) * 0.5f, undoX = right - pad - saveW - gap - undoW, textX = left + pad, room = undoX - ApexUi::kSpace3 * u - textX;
-        const size_t n = LinesOn(FrameChanges(), 999, Page::Count).size();
+        const float y = top + (h - fh) * 0.5f, undoX = column - saveW - gap - undoW, textX = left + pad, room = undoX - ApexUi::kSpace3 * u - textX;
+        const int n = ChangeCount();
         const std::string text = n == 1 ? I18n::Trf("1 change to {}", ShownStyle(cur.style)) : n ? I18n::Trf("{} changes to {}", n, ShownStyle(cur.style)) : I18n::Trf("{} \xC2\xB7 changed", ShownStyle(cur.style));
         if (room > 40.0f * u) {
             std::string fitted;
@@ -3074,7 +3078,7 @@ float SkyLight::ChangesBar(float left, float right, float bottom, bool shown) {
         ImGui::SetCursorScreenPos(ImVec2(undoX, y));
         if (ApexUi::IconTextButton(undo, IconId::Undo2, game ? "Drop the changes made here and show the game's own sky" : "Undo the changes made here since the style was saved"))
             PutBackStyle(cur, x);
-        ImGui::SetCursorScreenPos(ImVec2(right - pad - saveW, y));
+        ImGui::SetCursorScreenPos(ImVec2(column - saveW, y));
         if (ApexUi::IconTextButton(save, IconId::Save, inPlace ? "Write the changes made here into the style" : "A copy with your changes goes to My styles; this style stays as it is", ApexUi::ButtonKind::Primary))
             SaveStyle(cur);
     }
@@ -3847,7 +3851,7 @@ void SkyLight::DrawWaterPage() {
         const bool code = WaterCode(), busy = g_waterSiteBusy || !code;
         const char* const busyStatus = !busy ? nullptr : code ? "Waves and ripples are held by another mod" : "Waves and ripples can't be changed on this game version";
         // changes win over the busy cause in the status: then the note under it says why the rows are greyed
-        const bool told = CardTop(IconId::Waves, "Water surface", Page::Water, {"Waves", "Reflection blur", "Ripples"}, nullptr, busyStatus, false, code);
+        const bool told = CardTop(IconId::WavesHorizontal, "Water surface", Page::Water, {"Waves", "Reflection blur", "Ripples"}, nullptr, busyStatus, false, code);
         if (busy && !told && !r.filter)
             ApexUi::IconNote(code ? IconId::TriangleAlert : IconId::Info,
                              code ? "Another mod already changes the water surface, so these three stay as they are" : "Waves and ripples can't be changed on this game version",

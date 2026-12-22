@@ -2364,12 +2364,13 @@ void Picture::RenderFiltersUI(bool lutOnly) {
     const FilterEntry kFilters[] = {
         {"Technicolor 1", &q.tech1, 0}, {"Technicolor 2", &q.tech2, 0}, {"DPX Cineon", &q.dpx, 0}, {"Vintage", &q.vintage, 0},
         {"Cross-process", &q.crossProcess, 0}, {"Filmic pass", &q.filmic, 0}, {"Black and white", &q.bw, 0}, {"Tint", &q.tintFilter, 0},
-        {"Colorfulness", &q.colourful, 1}, {"Night Mode", &q.night, 1}, {"Levels", &q.levels, 1},
+        {"Colorfulness", &q.colourful, 1}, {"Night mode", &q.night, 1}, {"Levels", &q.levels, 1},
         {"Auto exposure", &q.autoExposure, 2}, {"Adaptive sharpening", &q.cas, 2}, {"Glow", &q.glow, 2}, {"Halation", &q.halation, 2},
         {"Dreamy", &q.dreamy, 2}, {"Fake HDR", &q.fakeHdr, 2},
         {"Emphasize", &q.emphasize, 3}, {"Tilt-shift", &q.tiltShift, 3}, {"Prism", &q.prism, 3}, {"Film grain", &q.grain, 3},
         {"3DFX", &q.retro3dfx, 4}, {"CRT", &q.crt, 4}, {"Color-blind mode", &q.daltonize, 5},
     };
+    static constexpr IconId kFamilyIcons[] = {IconId::Film, IconId::Palette, IconId::SunMedium, IconId::Camera, IconId::Gamepad2, IconId::PersonStanding};
     static const char* const kFamilies[] = {"Film looks", "Color and mood", "Light and detail", "Camera", "Retro and style", "Accessibility"};
     if (!lutOnly && !ApexUi::FilterActive()) {
         int onCount = 0;
@@ -2377,7 +2378,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         const std::string sub = onCount ? I18n::Trf("{} of {} on", onCount, IM_COUNTOF(kFilters)) : std::string(I18n::Tr("No filter is on"));
         if (ApexUi::BeginCard("##InUse")) {
             bool groupOn = q.enabled && q.filtersEnabled; // (shown off while Color is off, as the other groups' switches)
-            if (ApexUi::CardHeader(IconId::Library, "Filters", sub.c_str(), nullptr, &groupOn, q.enabled)) { q.filtersEnabled = groupOn; changed = save = true; }
+            if (ApexUi::CardHeader(IconId::Library, "Filters", sub.c_str(), nullptr, &groupOn)) { q.filtersEnabled = groupOn; if (groupOn) q.enabled = true; changed = save = true; }
         }
         ApexUi::EndCard();
     }
@@ -2386,7 +2387,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
     enum { kInUse, kGallery, kEvery };
     int pass = lutOnly || ApexUi::FilterActive() ? kEvery : kInUse;
     float tileW = 0.0f;
-    int tileColumns = 1, tileAt = 0;
+    int tileColumns = 1, tileAt = 0, tileCount = 0;
     static std::string s_added; // the filter a tile has just turned on: its card scrolls into view
     bool familyOpen=false, familyVisible=false;
     auto family=[&](int index) {
@@ -2396,12 +2397,13 @@ void Picture::RenderFiltersUI(bool lutOnly) {
             int off = 0;
             for (const auto& f : kFilters) off += f.family == index && !*f.on ? 1 : 0;
             tileAt = 0;
-            if (off) ApexUi::GalleryHeading(kFamilies[index]);
+            if (off) ApexUi::GalleryHeading(kFamilyIcons[index], kFamilies[index]);
+            tileCount = off;
             tileColumns = ApexUi::TileColumns(260.0f, 2, &tileW);
             return;
         }
         if(familyOpen) ApexUi::EndCard();
-        ApexUi::GroupLabel(I18n::Tr(kFamilies[index]));
+        ApexUi::GalleryHeading(kFamilyIcons[index], kFamilies[index]);
         familyVisible=ApexUi::BeginCard(kFamilies[index]); familyOpen=true;
     };
     auto card = [&](const char* id, IconId icon, const char* name, const char* what, bool* on, auto&& controls) {
@@ -2410,15 +2412,13 @@ void Picture::RenderFiltersUI(bool lutOnly) {
             if (*on) return;
             if (tileAt++ % tileColumns) ImGui::SameLine(0.0f, ApexUi::kSpace3 * ApexUi::Unit());
             ApexUi::ChoiceTileOptions o;
-            o.icon = icon, o.name = I18n::Tr(name), o.line = I18n::Tr(what), o.wrap = true, o.heightUnits = 76.0f;
-            ImGui::BeginDisabled(!q.enabled);
-            if (ApexUi::ChoiceTile(id, o, tileW).clicked) {
-                *on = q.filtersEnabled = true;
+            o.icon = icon, o.name = I18n::Tr(name), o.line = I18n::Tr(what), o.wrap = true, o.heightUnits = 76.0f, o.trailing = IconId::Plus;
+            if (ApexUi::ChoiceTile(id, o, tileAt == tileCount || tileAt % tileColumns == 0 ? ImGui::GetContentRegionAvail().x : tileW).clicked) {
+                *on = q.enabled = q.filtersEnabled = true; // (turns Color on too)
                 changed = save = true;
                 s_added = id;
                 ApexUi::ReportChange(name);
             }
-            ImGui::EndDisabled();
             return;
         }
         if (pass == kInUse) {
@@ -2444,7 +2444,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
             controls(); ImGui::EndDisabled(); ImGui::PopID(); return;
         }
         if(lutOnly) {
-            if(ApexUi::CardHeader(icon,name,what,nullptr,on,q.enabled)) {changed=save=true;ApexUi::ReportChange(name);}
+            if(ApexUi::CardHeader(icon,name,what,nullptr,on)) {if(*on) q.enabled=true; changed=save=true;ApexUi::ReportChange(name);}
             ApexUi::CardDivider();
             ImGui::BeginDisabled(!q.enabled); // (the LUT folder and the file are usable before the LUT is on)
             controls();
@@ -2456,6 +2456,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
     };
     // "Reset this filter": the given settings of the card back to their defaults (its switch stays as it is)
     auto resetFilter = [&](auto... fields) {
+        ApexUi::Gap(ApexUi::kSpace2);
         if (ApexUi::IconTextButton("Reset this filter", IconId::RotateCcw, "Puts this filter's settings back to their defaults")) {
             auto put = [](auto& dst, const auto& src) {
                 if constexpr (std::is_array_v<std::remove_reference_t<decltype(dst)>>) std::copy(std::begin(src), std::end(src), std::begin(dst));
@@ -2564,7 +2565,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         percent("Protect bright colors", &q.colourfulProtect, 0.0f, 1.0f, "Keeps strong and bright colors from going over the top", kDef.colourfulProtect);
         resetFilter(&P::colourfulAmount, &P::colourfulProtect);
     });
-    card("NightMode", IconId::Moon, "Night Mode", "A cooler, darker evening tone; lamp light stays warm", &q.night, [&] {
+    card("NightMode", IconId::Moon, "Night mode", "A cooler, darker evening tone; lamp light stays warm", &q.night, [&] {
         percent("Amount", &q.nightAmount, 0.0f, 1.0f, "How much of the look is mixed in", kDef.nightAmount);
         percent("Darkness", &q.nightDarkness, 0.0f, 0.8f, "How much darker the night gets", kDef.nightDarkness, 125.0f);
         percent("Blue tint", &q.nightBlue, 0.0f, 1.0f, "How blue the night looks", kDef.nightBlue);
@@ -2764,7 +2765,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         resetFilter(&P::crtAmount, &P::crtCurvature, &P::crtMask, &P::crtScanlines, &P::crtEdges);
     });
     family(5);
-    card("ColorBlind", IconId::Eye, "Color-blind mode", "Moves the colors you cannot tell apart into ones you can", &q.daltonize, [&] {
+    card("ColorBlind", IconId::ScanSearch, "Color-blind mode", "Moves the colors you cannot tell apart into ones you can", &q.daltonize, [&] {
         static const char* const kTypes[] = {"Red (protanopia)", "Green (deuteranopia)", "Blue (tritanopia)"};
         int type = static_cast<int>(std::lround(std::clamp(q.daltonType, 0.0f, 2.0f)));
         if (ApexUi::SelectRow("Type", "Which colors are hard to tell apart", "DaltonType", &type, kTypes, 3, 220.0f, static_cast<int>(kDef.daltonType))) {

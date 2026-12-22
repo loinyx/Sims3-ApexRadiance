@@ -1624,7 +1624,7 @@ void SimOcclusion::RenderUI(ApexPatch* patch) {
     ImGui::PushID("SimOcclusion");
     if (ApexUi::BeginCard("##SimOcclusion")) {
         ImGui::BeginDisabled(!patch->IsEnabled());
-        changed |= ApexUi::CardHeader(ApexUi::IconId::UserRound, "Sim Occlusion", "Softer shade on Sims and hair",
+        changed |= ApexUi::CardHeader(ApexUi::IconId::UserRound, "Sim occlusion", "Softer shade on Sims and hair",
                                      "Adjust occlusion on Sims separately from the scene", &g.p.simControls);
         ImGui::EndDisabled();
         if (g.p.simControls || !patch->IsEnabled()) ApexUi::CardDivider();

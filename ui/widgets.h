@@ -130,10 +130,13 @@ inline constexpr float kRowGap = kSpace4; // label-to-label gap between two rows
 inline constexpr float kGroupGap = kSpace4 + kSpace3; // from a row or note to the next group's label or "Advanced"
 
 // Type scale (x the base font size)
-inline constexpr float kPageTitleScale = 1.3f;
+inline constexpr float kPageTitleScale = 1.5f;
 inline constexpr float kHeaderButton = 36.0f; // a drill-in header's square buttons (back, hold, more)
+inline constexpr float kPageTile = 44.0f; // the page's icon beside its title
 inline constexpr float kMenuRow = 36.0f;      // an action menu's or a picker list's row (a wrapped label grows it)
-inline constexpr float kCardTitleScale = 1.05f;
+inline constexpr float kCardTitleScale = 1.13f;
+inline constexpr float kDisplayScale = 1.73f; // the one name a page is about: the style, the preset in use, About
+inline constexpr float kMicroScale = 0.82f;   // the rail's names and the version
 inline constexpr float kSmallScale = 0.87f; // descriptions, values, end labels, pills, chips, group labels inside a card
 
 // Icon sizes (x Unit())
@@ -205,7 +208,6 @@ void NumberedSteps(const char* const* steps, int count);
 // A small turning arc on the text line, for work that is still running; the next item goes on the same line
 void BusySpinner(bool frameLine = false); // frameLine: centred on a line of buttons, else on a line of text
 // Group label inside a card: regular menu font, muted, without letter spacing
-void GroupLabel(const char* text);
 // A label that opens a group of rows inside a card ("What stays sharp"): small bold text (wrapped), kGroupGap under a row
 // or note above it with the divider 12 under that row, kSpace2 over the group's first row and no divider between them
 void CardGroup(const char* text);
@@ -242,6 +244,7 @@ public:
 
 // The launcher's checkbox: a 20-unit rounded square, accent-filled with a white tick when on.
 // Labels are supplied by the caller (developer English or already translated).
+void OpenIconColumn(); // a card without a header: its rows and group labels still leave the icon column free
 float IconColumn(); // how far a headed card's rows are indented for their icons (pixels; 0: no icon column here)
 void DrawSwitch(ImDrawList* dl, ImVec2 topLeft, ImGuiID key, bool on, float over); // the switch alone, for a custom row
 void DrawCheckBox(ImDrawList* dl, ImVec2 topLeft, float box, bool on, bool hovered); // the box alone, for a custom row
@@ -354,11 +357,10 @@ struct SectionItem {
     IconId icon;
     const char* label;
     const char* badge = nullptr;
-    bool dot = false;
 };
 int SectionBar(const char* id, int current, const SectionItem* items, int count, float width);
 // A group's line above its tiles: a title, its state in muted words, one switch for all of them. True when switched
-bool GroupSwitch(const char* title, const char* state, const char* tooltip, bool* on, bool enabled);
+bool GroupSwitch(IconId icon, const char* title, const char* state, const char* tooltip, bool* on, bool enabled);
 // A page as a tile (width in pixels, kTileH units high): icon, name and its state in one or two lines. A click opens it (*opened); on:
 // its switch (nullptr: none, a chevron). attention: the state in the warning colour. True when the switch was clicked
 inline constexpr float kTileH = 64.0f;
@@ -371,6 +373,7 @@ struct ChoiceTileOptions {
     const char* name = "";
     const char* line = "";
     const char* chip = nullptr;
+    IconId trailing = IconId::None; // at the right end: what a click does (Plus: adds it)
     float artUnits = 0.0f;
     float heightUnits = 68.0f;
     bool selected = false, dashed = false, more = false, warning = false, lineAccent = false;
@@ -386,7 +389,7 @@ ChoiceTileResult ChoiceTile(const char* id, const ChoiceTileOptions& o, float wi
 // Tiles side by side: how many of at least minUnits fit in the content width (at most max), and the width of each
 int TileColumns(float minUnits, int max, float* width);
 // A heading over a group of tiles, level with their edge; count: a muted number after it (-1: none)
-void GalleryHeading(const char* text, int count = -1);
+void GalleryHeading(IconId icon, const char* text, const char* state = nullptr);
 // A ring whose colour runs through the day, noon at the top and midnight at the bottom: colours[i] at 24 h * i / count.
 void DayRing(ImDrawList* dl, ImVec2 centre, float radius, float thickness, const ImU32* colours, int count);
 // While one lives, a hairline parts the rows: for lists of objects (shader packs, filters, saved reports); settings have none
@@ -408,7 +411,8 @@ struct PlaceItem {
     const char* label = "";
     const char* badge = nullptr;
     const char* state = nullptr;
-    bool child = false, selected = false, quiet = false, dot = false;
+    bool child = false, selected = false, quiet = false, dot = false; // dot: something new there
+    std::string changed; // what differs from the default there: a dot after the name, the text its tooltip
 };
 bool PlaceRow(const PlaceItem& item, float width);
 // Underline tab bar at the top of a page: text with an optional small icon; the selected tab is white with a 2 px violet
@@ -478,7 +482,6 @@ struct SliderOptions {
     float defaultValue = kNoDefault;
     ImU32 trackFrom = 0, trackTo = 0; // both set = gradient track
     bool hueTrack = false;
-    bool markDefault = false; // a small amber tick on the track at defaultValue (Looks: the .ini's value)
     // > 0: the track takes the column of a SelectRow with this controlWidth (aligned with the select above or below
     // it) and the value moves to the track's left
     float alignWidth = 0.0f;

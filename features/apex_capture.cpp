@@ -1386,8 +1386,8 @@ bool ScreenshotCard(bool lookOn) {
         ApexConfig::UiSettings ui = ApexConfig::GetUi(); // [ui] screenshot_folder, _custom_folder, _hide_game_ui
         bool ch = false, uiCh = false, play = false;
         const std::filesystem::path last = LastSaved(false);
-        const std::string status = WithLast(ApexConfig::KeyChordText(ui.screenshotKey), last);
-        const int hit = ApexUi::CardStatusHeader(IconId::Camera, "Screenshots", status.c_str(), VioletTheme::kTextMuted, false,
+        const std::string status = WithLast(I18n::Trf("Press {} while you play", ApexConfig::KeyChordText(ui.screenshotKey)), last);
+        const int hit = ApexUi::CardStatusHeader(IconId::Camera, "Take a screenshot", status.c_str(), VioletTheme::kTextMuted, false,
                                                  last.empty() ? nullptr : "Show", "Take one", IconId::Camera, ApexUi::ButtonKind::Primary, true);
         if (hit == 1) take = true;
         if (hit == 2) ShowInExplorer(last);
@@ -1396,8 +1396,8 @@ bool ScreenshotCard(bool lookOn) {
         uiCh |= WhereRows(false, ui.screenshotFolder, ui.screenshotCustomFolder);
         uiCh |= ApexUi::SwitchRow("Hide game UI", &ui.screenshotHideGameUi, "Hides the game interface for the photo, then restores it", true);
         if (lookOn) {
-            static const char* const kLook[] = {"With", "Without", "Both"};
-            ch |= Pick("Look", "Both also saves the picture without it", "##ShotLook", s.shot.look, kLook, 3, def.shot.look);
+            static const char* const kLook[] = {"On", "Off", "Both"};
+            ch |= Pick("Shaders in the picture", "Both saves two pictures, with and without shaders", "##ShotLook", s.shot.look, kLook, 3, def.shot.look);
         }
         static const char* const kFormat[] = {"PNG", "JPG"};
         int fmt = s.shot.jpg ? 1 : 0;
@@ -1447,13 +1447,13 @@ void VideoCard(bool lookOn, bool gameAa) {
         } else if (finishing) {
             status = I18n::Tr("Saving the video\xE2\x80\xA6");
         } else {
-            status = ApexConfig::KeyChordText(v.recordKey);
+            status = I18n::Trf("Press {} while you play", ApexConfig::KeyChordText(v.recordKey));
             // (the size a minute is in the Quality row's description, not repeated here)
             status = WithLast(status, last);
         }
         if (why) status = I18n::Tr(why); // in the header, in amber, with Record off
         const bool showLink = !rec && !finishing && !last.empty() && !why;
-        const int hit = ApexUi::CardStatusHeader(IconId::Video, "Video", status.c_str(), rec ? VioletTheme::kError : why ? VioletTheme::kWarning : VioletTheme::kTextMuted, rec,
+        const int hit = ApexUi::CardStatusHeader(IconId::Video, rec ? "Recording" : "Record a video", status.c_str(), rec ? VioletTheme::kError : why ? VioletTheme::kWarning : VioletTheme::kTextMuted, rec,
                                                  showLink ? "Show" : nullptr, rec ? "Stop" : "Record", rec ? IconId::X : IconId::Video,
                                                  rec ? ApexUi::ButtonKind::Secondary : ApexUi::ButtonKind::Primary, rec || (!finishing && !why));
         if (hit == 1) ToggleRecording();
@@ -1466,9 +1466,9 @@ void VideoCard(bool lookOn, bool gameAa) {
         ch |= ApexUi::SwitchRow("Hide game UI", &v.hideGameUi, "Hides the game interface until the video stops", dv.hideGameUi);
         if (own) ch |= ApexUi::SwitchRow("Game sound", &v.gameSound, "Only The Sims 3, not music or chat apps", dv.gameSound);
         if (own && lookOn) {
-            static const char* const kLook[] = {"With", "Without"};
+            static const char* const kLook[] = {"On", "Off"};
             int look = v.look == kLookWithout ? 1 : 0;
-            if (Pick("Look", "Without records the game without your look", "##VideoLook", look, kLook, 2, 0)) {
+            if (Pick("Shaders in the video", "Off records the game without your shaders", "##VideoLook", look, kLook, 2, 0)) {
                 v.look = look ? kLookWithout : kLookWith;
                 ch = true;
             }

@@ -1411,6 +1411,14 @@ inline constexpr Element kMove[] = {
     {Kind::Path, "m5 9-3 3 3 3", {}, false},
     {Kind::Path, "m9 5 3-3 3 3", {}, false},
 };
+// scale.svg
+inline constexpr Element kScale[] = {
+    {Kind::Path, "m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z", {}, false},
+    {Kind::Path, "m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z", {}, false},
+    {Kind::Path, "M7 21h10", {}, false},
+    {Kind::Path, "M12 3v18", {}, false},
+    {Kind::Path, "M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2", {}, false},
+};
 // copy.svg
 inline constexpr Element kCopy[] = {
     {Kind::Rect, nullptr, {8.0f, 8.0f, 14.0f, 14.0f, 2.0f}, false},
@@ -1662,6 +1670,7 @@ inline constexpr IconData kIcons[] = {
     {"columns-3", kColumns3, static_cast<int>(sizeof(kColumns3) / sizeof(kColumns3[0]))},
     {"shield", kShield, static_cast<int>(sizeof(kShield) / sizeof(kShield[0]))},
     {"move", kMove, static_cast<int>(sizeof(kMove) / sizeof(kMove[0]))},
+    {"scale", kScale, static_cast<int>(sizeof(kScale) / sizeof(kScale[0]))},
 };
 
 } // namespace ApexUi::LucideData

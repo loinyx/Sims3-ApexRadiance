@@ -2351,7 +2351,6 @@ bool ParamRow(const LooksParam& pd, float* v, const float* ini)
         ApexUi::SliderOptions so;
         so.tooltip = desc;
         so.defaultValue = ini[0]; // the .ini's value
-        so.markDefault = true;
         const bool isFloat = pd.kind == LooksParamKind::Float || pd.kind == LooksParamKind::Color;
         so.format = isFloat ? "%.3f" : "%.0f";
         ApexUi::SetNextRowUntranslated(); // the shader's own label
@@ -3728,7 +3727,10 @@ public:
         else if (!g.preset.empty() && !g.error.empty() && !ApexUi::FilterActive())
             ApexUi::IconNote(IconId::TriangleAlert, I18n::Trf("This look can't be read: {}", g.error).c_str(), VioletTheme::kWarning);
 
+        const bool chosen = !g.preset.empty() || ApexUi::FilterActive();
+        ImGui::BeginDisabled(!chosen);
         changed |= ApexUi::SliderPercent("Strength", &g.mix, 0.0f, 1.0f, nullptr, 1.0f);
+        ImGui::EndDisabled();
         bool clean = !g.onUi;
         if (ApexUi::SwitchRow("Interface without shaders", &clean, "Menus, the game's panels and loading screens keep their own colors", true))
         {
@@ -3805,6 +3807,7 @@ public:
         FxMessages(missingFiles);
         ImGui::PushID("LooksShaders");
         Looks::OfferCard(); // after an import: the packs that have the shaders the look misses ("Not now" closes the note)
+        if (g.preset.empty() && !total && !ApexUi::FilterActive()) { ImGui::PopID(); return; } // no look yet: nothing to list
         if (ApexUi::BeginCard("##Card"))
         {
             const std::string sub = cant.empty() ? I18n::Trf("{} of {} on", onN, total) : I18n::Trf("{} of {} on \xC2\xB7 {} missing", onN, total, cant.size());
@@ -3971,6 +3974,7 @@ public:
                 if (Downloaded(p.folder)) { packs.push_back(&p); kb += p.downloadKB; }
             std::string sub = packs.empty() ? std::string(I18n::Tr("No packs yet")) : packs.size() == 1 ? std::string(I18n::Tr("1 pack")) : I18n::Trf("{} packs", packs.size());
             if (kb) sub += "  \xC2\xB7  " + SizeText(kb);
+            sub = I18n::Trf("{} built in", Looks::ShaderCount()) + "  \xC2\xB7  " + sub;
             bool check = false;
             ApexUi::HeaderExtra extra;
             extra.iconOff = extra.iconOn = IconId::RefreshCw;
@@ -3984,7 +3988,7 @@ public:
                 g_fxMessage.clear();
                 g_fxMessagePacks = true;
             }
-            if (!ApexUi::FilterActive())
+            if (!ApexUi::FilterActive() && (!packs.empty() || (g_fxMessagePacks && !g_fxMessage.empty())))
             {
                 ApexUi::CardDivider();
                 if (g_fxMessagePacks && !g_fxMessage.empty()) // Check again's result or a removal, where the button is
@@ -4037,12 +4041,6 @@ public:
                 }
                 ImGui::PopID();
             }
-            // the last quiet row: the built-in shaders (more come from Add shaders, when one is wanted)
-            if (!ApexUi::FilterActive())
-            {
-                if (!packs.empty()) ApexUi::Gap(ApexUi::kSpace2); // apart from the last pack row, as Import in Your shaders
-                ApexUi::MutedText(I18n::Trf("{} shaders built into Apex, always available", Looks::ShaderCount()).c_str());
-            }
         }
         ApexUi::EndCard();
 
@@ -4057,7 +4055,7 @@ public:
             extra.iconOff = extra.iconOn = IconId::FolderOpen;
             extra.value = &folder;
             extra.tooltip = "Open the Shaders folder";
-            ApexUi::CardHeader(IconId::UserRound, "Your shaders", sub.c_str(), nullptr, nullptr, true, &extra);
+            ApexUi::CardHeader(IconId::FileCode, "Your shaders", sub.c_str(), nullptr, nullptr, true, &extra);
             if (extra.clicked) ShowShadersFolder();
             if (!ApexUi::FilterActive())
             {
@@ -4168,8 +4166,8 @@ public:
                 ApexUi::Gap(ApexUi::kSpace2);
             }
             const std::string q = ApexUi::FilterActive() ? std::string() : Lower(query);
-            const char* download = I18n::Tr("Download");
             const float fh = ImGui::GetFrameHeight();
+            const std::string tip = I18n::Tr("Download it from its author's GitHub");
             int shown = 0;
             for (const Pack* p : more)
             {
@@ -4185,14 +4183,14 @@ public:
                     if (p->techniques) desc += (desc.empty() ? "" : "  \xC2\xB7  ") + (p->techniques == 1 ? std::string(I18n::Tr("1 shader")) : I18n::Trf("{} shaders", p->techniques));
                     if (p->downloadKB) desc += (desc.empty() ? "" : "  \xC2\xB7  ") + SizeText(p->downloadKB);
                 }
-                const float lead = r ? 12.0f * u + gap : ApexUi::ButtonWidth(download, true) + gap;
+                const float lead = r ? 12.0f * u + gap : fh + gap;
                 ApexUi::SetNextRowUntranslated(); // a pack's name
                 if (ApexUi::BeginControlRow(p->name.c_str(), desc.c_str(), lead + fh))
                 {
                     if (r) ApexUi::BusySpinner(true); // goes on the same line by itself
                     else
                     {
-                        if (ApexUi::IconTextButton(download, IconId::Download, "Downloads it from its author's GitHub")) DownloadPacks({ p->folder });
+                        if (ApexUi::IconButton("##Download", IconId::Download, tip.c_str(), false, fh / u)) DownloadPacks({ p->folder });
                         ImGui::SameLine(0.0f, gap);
                     }
                     PackMenu(*p, false);

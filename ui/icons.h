@@ -231,6 +231,7 @@ enum class IconId : int {
     Columns3, // columns-3
     Shield, // shield
     Move, // move
+    Scale, // scale
     Count,
     None = Count, // "no icon" for widgets that take an optional one
 };

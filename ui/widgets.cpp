@@ -284,6 +284,7 @@ float ListRowTop() { // a row that is an object of a list (a page to open, a cho
 // column left of them, under the header's own. Narrow cards have no column (their rows show no icon).
 ImVec2 ToScreen(float localX, float localY);
 IconId IconOfRow(const char* label) {
+    if (g_rowRaw) return IconId::None; // (data: a file, a pack or a player's own name never takes a setting's icon)
     const std::string_view key(label, VisibleEnd(label) - label);
     for (const auto& [name, icon] : kRowIcons)
         if (key == name) return icon;
@@ -298,6 +299,12 @@ float RowTextX(float startX, bool hasIcon) { return startX + (hasIcon && !InIcon
 void DrawRowIcon(IconId icon, float startX, float top, float height, unsigned rgb) {
     if (icon == IconId::None) return;
     const float u = Unit(), is = kIconMedium * u, x = InIconColumn() ? startX - kIconColumn * u : startX;
+    if (VioletTheme::g_light) // a light hue (the color mixer's yellow) is darkened until it reads on the white card, about 3:1
+        for (int i = 0; i < 12; i++) {
+            const auto lin = [](unsigned v) { return std::pow(v / 255.0f, 2.2f); };
+            if (0.2126f * lin(rgb >> 16 & 255) + 0.7152f * lin(rgb >> 8 & 255) + 0.0722f * lin(rgb & 255) < 0.3f) break;
+            rgb = (rgb >> 16 & 255) * 9 / 10 << 16 | (rgb >> 8 & 255) * 9 / 10 << 8 | (rgb & 255) * 9 / 10;
+        }
     DrawIcon(ImGui::GetWindowDrawList(), icon, ToScreen(x + (kRowIconBox * u - is) * 0.5f, top + (height - is) * 0.5f), is, U32(rgb));
 }
 
@@ -372,18 +379,20 @@ unsigned g_nextIconRgb = 0; // SetNextRowIconColor: the next control row's leadi
 float g_nextMinHeight = 0.0f; // SetNextRowMinHeight: the next SwitchRow's least height (pixels)
 // No one-word last line: a two- or three-line text (translated, in the current font, from the cursor) whose last line is
 // short (it still fits in 80% of the width) wraps at the narrowest width that keeps its line count, so its lines come out even
-float EvenWrapX(const char* text, float wrapX) {
-    const float x = ImGui::GetCursorPosX(), avail = wrapX - x;
-    if (avail <= 0.0f) return wrapX;
+float EvenWrap(const char* text, float avail) {
     const float h = ImGui::CalcTextSize(text, nullptr, false, avail).y;
     const int lines = static_cast<int>(h / ImGui::GetFontSize() + 0.5f);
-    if (lines < 2 || lines > 3 || ImGui::CalcTextSize(text, nullptr, false, avail * 0.8f).y > h + 0.5f) return wrapX;
+    if (lines < 2 || lines > 3 || ImGui::CalcTextSize(text, nullptr, false, avail * 0.8f).y > h + 0.5f) return avail;
     float lo = avail * 0.5f, hi = avail * 0.8f;
     for (int i = 0; i < 7; i++) {
         const float mid = (lo + hi) * 0.5f;
         (ImGui::CalcTextSize(text, nullptr, false, mid).y > h + 0.5f ? lo : hi) = mid;
     }
-    return x + hi + 1.0f;
+    return hi + 1.0f;
+}
+float EvenWrapX(const char* text, float wrapX) {
+    const float x = ImGui::GetCursorPosX();
+    return wrapX > x ? x + EvenWrap(text, wrapX - x) : wrapX;
 }
 
 void RowDescription(const char* text, float wrapX) {
@@ -1176,18 +1185,20 @@ void PageSubtitle(const char* text);
 
 IconId g_pageIcon = IconId::None; // SetPageIcon
 void SetPageIcon(IconId icon) { g_pageIcon = icon; }
-constexpr float kPageTile = 44.0f; // the page's icon beside its title (units)
+constexpr float kPageMark = kPageTile + 20.0f; // the words after it start over the rows' words (card padding + icon column)
 
 // The page's icon left of its title, the one tile in the accent; returns how far the words start from the page's edge
-float PageMark(ImVec2 p, float wordsH) {
+// (unlit while the page is off)
+float PageMark(ImVec2 p, float wordsH, bool lit = true) {
     const IconId icon = std::exchange(g_pageIcon, IconId::None);
     if (icon == IconId::None) return 0.0f;
     const float u = Unit(), side = kPageTile * u, is = 22.0f * u;
     p.y += std::fmax(0.0f, std::floor((wordsH - side) * 0.5f));
+    const float on = Fade(ImGui::GetID("##PageMark"), lit, VioletTheme::kMotionBase);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p, ImVec2(p.x + side, p.y + side), U32(VioletTheme::kAccentSoft), VioletTheme::kRadiusCard * u);
-    DrawIcon(dl, icon, ImVec2(p.x + (side - is) * 0.5f, p.y + (side - is) * 0.5f), is, U32(VioletTheme::kAccentText));
-    return side + kSpace4 * u;
+    dl->AddRectFilled(p, ImVec2(p.x + side, p.y + side), ImGui::GetColorU32(Mix(Col(VioletTheme::kFieldBg), Col(VioletTheme::kAccentSoft), on)), VioletTheme::kRadiusCard * u);
+    DrawIcon(dl, icon, ImVec2(p.x + (side - is) * 0.5f, p.y + (side - is) * 0.5f), is, ImGui::GetColorU32(Mix(Col(VioletTheme::kTextMuted), Col(VioletTheme::kAccentText), on)));
+    return kPageMark * u;
 }
 // The height of a page's title and subtitle in `room` pixels
 float PageWordsHeight(const char* title, const char* subtitle, float room) {
@@ -1201,7 +1212,7 @@ float PageWordsHeight(const char* title, const char* subtitle, float room) {
 void PageTitle(const char* title, const char* subtitle) {
     if (Hidden()) return;
     const float u = Unit();
-    const float startX = ImGui::GetCursorPosX(), startY = ImGui::GetCursorPosY(), mark = g_pageIcon != IconId::None ? (kPageTile + kSpace4) * u : 0.0f;
+    const float startX = ImGui::GetCursorPosX(), startY = ImGui::GetCursorPosY(), mark = g_pageIcon != IconId::None ? kPageMark * u : 0.0f;
     const float wordsH = PageWordsHeight(title, subtitle, std::fmax(ImGui::GetContentRegionAvail().x - mark, 1.0f));
     PageMark(ImGui::GetCursorScreenPos(), wordsH);
     if (mark > 0.0f) {
@@ -1258,6 +1269,7 @@ void ModalLastAction(float lastWidth, bool oneRow) {
     else ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, ImGui::GetContentRegionAvail().x - lastWidth));
 }
 
+bool HeaderSquare(const char* id, IconId icon, const char* tooltip, bool on, bool* held = nullptr); // below
 bool PageHeader(const char* title, const char* subtitle, bool* toggle, bool toggleEnabled, const char* tooltip, HeaderExtra* extra,
                 const char* chip, const char* offSubtitle) {
     if (extra) extra->clicked = extra->held = false;
@@ -1277,22 +1289,22 @@ bool PageHeader(const char* title, const char* subtitle, bool* toggle, bool togg
     ImGui::PopFont();
     // The right cluster, from the switch leftwards; it ends where the cards' switches end (their padding inside)
     const ImVec2 sw(kSwitchW * u, kSwitchH * u);
-    const float bs = 24.0f * u;
-    float x = startX + width - kSpace4 * u;
+    const float bs = kHeaderButton * u;
+    float x = startX + width - (toggle ? kSpace4 * u : 0.0f); // (squares alone: on the cards' edge)
     float toggleX = 0.0f, extraX = 0.0f, holdX = 0.0f, chipX = 0.0f;
     if (toggle) { toggleX = x - sw.x; x = toggleX - kSpace3 * u; }
     const bool hasExtra = extra && extra->value, hasHold = extra && extra->holdIcon != IconId::None;
-    if (hasExtra) { extraX = x - bs; x = extraX - kSpace1 * u; }
-    if (hasHold) { holdX = x - bs; x = holdX - kSpace1 * u; }
+    if (hasExtra) { extraX = x - bs; x = extraX - kSpace2 * u; }
+    if (hasHold) { holdX = x - bs; x = holdX - kSpace2 * u; }
     const ImVec2 chipSize = chip && *chip ? ChipSize(chip) : ImVec2(0.0f, 0.0f);
     if (chipSize.x > 0.0f) { chipX = x - chipSize.x; x = chipX - kSpace2 * u; }
     const float clusterW = startX + width - x;
 
     // Title (wraps short of the cluster) and subtitle, right of the page's icon
     const bool offNow = toggle && !*toggle && toggleEnabled && offSubtitle && *offSubtitle;
-    const float mark = g_pageIcon != IconId::None ? (kPageTile + kSpace4) * u : 0.0f;
+    const float mark = g_pageIcon != IconId::None ? kPageMark * u : 0.0f;
     const float wordsH = PageWordsHeight(title, offNow ? offSubtitle : subtitle, std::fmax(width - mark - clusterW, 1.0f));
-    PageMark(ImGui::GetCursorScreenPos(), wordsH);
+    PageMark(ImGui::GetCursorScreenPos(), wordsH, !toggle || *toggle);
     if (mark > 0.0f) {
         ImGui::SetCursorPosY(startY + std::fmax(0.0f, (kPageTile * u - wordsH) * 0.5f));
         ImGui::Indent(mark);
@@ -1332,14 +1344,15 @@ bool PageHeader(const char* title, const char* subtitle, bool* toggle, bool togg
     if (hasHold) {
         at(holdX, bs);
         ImGui::BeginDisabled(!extra->enabled || !extra->holdEnabled);
-        IconButtonImpl("##PageHold", extra->holdIcon, extra->holdTooltip, false, 24.0f);
-        extra->held = extra->enabled && extra->holdEnabled && ImGui::IsItemActive();
+        bool down = false;
+        HeaderSquare("##PageHold", extra->holdIcon, extra->holdTooltip, false, &down);
+        extra->held = extra->enabled && extra->holdEnabled && down;
         ImGui::EndDisabled();
     }
     if (hasExtra) {
         at(extraX, bs);
         ImGui::BeginDisabled(!extra->enabled);
-        extra->clicked = IconButtonImpl("##PageExtra", *extra->value ? extra->iconOn : extra->iconOff, extra->tooltip, *extra->value, 24.0f);
+        extra->clicked = HeaderSquare("##PageExtra", *extra->value ? extra->iconOn : extra->iconOff, extra->tooltip, *extra->value);
         if (extra->clicked) *extra->value = !*extra->value;
         ImGui::EndDisabled();
     }
@@ -1438,11 +1451,6 @@ void BusySpinner(bool frameLine) {
     ImGui::SameLine(0.0f, kSpace2 * u);
 }
 
-void GroupLabel(const char* text) {
-    if (Hidden()) return;
-    GalleryHeading(text);
-}
-
 void CardGroup(const char* text) {
     if (Hidden()) return;
     const float u = Unit();
@@ -1457,7 +1465,7 @@ void CardGroup(const char* text) {
     ImGui::PopStyleColor();
     ImGui::PopFont();
     // The first row starts right under the label: not a row end, so it draws no divider of its own
-    ImGui::SetCursorPos(ImVec2(startX, LocalY(ImGui::GetItemRectMax().y) + kSpace2 * u - ImGui::GetStyle().ItemSpacing.y));
+    ImGui::SetCursorPos(ImVec2(startX, LocalY(ImGui::GetItemRectMax().y) + kSpace3 * u - ImGui::GetStyle().ItemSpacing.y));
     ImGui::Dummy(ImVec2(0.0f, 0.0f));
 }
 
@@ -1494,7 +1502,7 @@ bool CardGroupToggle(const char* id, const char* text, bool openByDefault) {
     ImGui::PopFont();
     ImGui::PopID();
     // The first row starts right under the label (as CardGroup); a closed group leaves the same gap before what follows
-    ImGui::SetCursorPos(ImVec2(startX, LocalY(textY + lineH) + kSpace2 * u - ImGui::GetStyle().ItemSpacing.y));
+    ImGui::SetCursorPos(ImVec2(startX, LocalY(textY + lineH) + kSpace3 * u - ImGui::GetStyle().ItemSpacing.y));
     ImGui::Dummy(ImVec2(0.0f, 0.0f));
     return open;
 }
@@ -1574,16 +1582,20 @@ void IconNote(IconId icon, const char* text, unsigned rgb) {
 }
 
 // A way to a related place: the words and an arrow after them, one target, no button (text: translated)
-static bool LinkLine(IconId icon, const char* text) {
+// (a sentence, then what a click does in the accent)
+static bool LinkLine(IconId icon, const char* text, const char* action) {
     if (FollowsRow(ImGui::GetCursorPosY())) PadAfterRow(kSpace2);
     const float u = Unit(), is = kIconSmall * u, gap = kSpace2 * u, pad = kSpace1 * u;
     const float startX = ImGui::GetCursorPosX(), startY = ImGui::GetCursorPosY(), width = ImGui::GetContentRegionAvail().x;
     const ImVec2 p = ImGui::GetCursorScreenPos();
-    const float wrap = std::fmax(width - 2.0f * (is + gap), 40.0f * u), lineH = ImGui::GetTextLineHeight();
+    const std::string_view label = I18n::TrLabel(action);
+    const std::string name(label.substr(0, label.find("##")));
+    const float wrap = std::fmax(width - is - gap, 40.0f * u), lineH = ImGui::GetTextLineHeight(), nameW = ImGui::CalcTextSize(name.c_str()).x;
     const ImVec2 ts = ImGui::CalcTextSize(text, nullptr, false, wrap);
-    const float h = ts.y + 2.0f * pad;
+    const bool beside = ts.y < lineH * 1.5f && is + gap + ts.x + gap + nameW + gap + is <= width; // (else under the sentence)
+    const float h = ts.y + (beside ? 0.0f : lineH + 2.0f * u) + 2.0f * pad, right = is + gap + (beside ? ts.x + gap + nameW : std::fmax(ts.x, nameW)) + gap + is;
     ImGui::PushID(text);
-    const bool clicked = ImGui::InvisibleButton("##Link", ImVec2(std::fmin(width, ts.x + 2.0f * (is + gap)), h), ImGuiButtonFlags_EnableNav);
+    const bool clicked = ImGui::InvisibleButton("##Link", ImVec2(std::fmin(width, right), h), ImGuiButtonFlags_EnableNav);
     const bool hovered = ImGui::IsItemHovered();
     if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     const float over = Fade(ImGui::GetItemID(), hovered, VioletTheme::kMotionFast);
@@ -1594,7 +1606,9 @@ static bool LinkLine(IconId icon, const char* text) {
     const float cy = p.y + pad + lineH * 0.5f;
     DrawIcon(dl, icon, ImVec2(p.x, cy - is * 0.5f), is, ink);
     dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p.x + is + gap, p.y + pad), ink, text, nullptr, wrap);
-    DrawIcon(dl, IconId::ArrowRight, ImVec2(p.x + is + gap + ts.x + (5.0f + 3.0f * over) * u, p.y + pad + ts.y - lineH * 0.5f - is * 0.5f), is, U32(VioletTheme::kAccentText));
+    const ImVec2 at(p.x + is + gap + (beside ? ts.x + gap : 0.0f), p.y + pad + (beside ? 0.0f : ts.y + 2.0f * u));
+    dl->AddText(at, U32(VioletTheme::kAccentText), name.c_str());
+    DrawIcon(dl, IconId::ArrowRight, ImVec2(at.x + nameW + (5.0f + 3.0f * over) * u, at.y + (lineH - is) * 0.5f), is, U32(VioletTheme::kAccentText));
     ImGui::SetCursorPos(ImVec2(startX, startY));
     ImGui::Dummy(ImVec2(width, h));
     NoteFinish(startY + h, InCard());
@@ -1606,7 +1620,7 @@ bool NoteAction(IconId icon, const char* text, const char* action, IconId action
     PadAfterRow();
     const float u = Unit();
     const float s = kIconSmall * u;
-    if (actionIcon == IconId::ArrowRight && enabled && !busy) return LinkLine(icon, text);
+    if (actionIcon == IconId::ArrowRight && enabled && !busy) return LinkLine(icon, text, action);
     const bool card = InCard(); // (inside a card: a line of the card with its button, no box)
     const float padX = card ? 0.0f : kSpace3 * u, padY = kSpace1 * u, gap = kSpace2 * u;
     const float startX = ImGui::GetCursorPosX(), startY = ImGui::GetCursorPosY();
@@ -1745,7 +1759,7 @@ bool SwitchRow(const char* label, bool* v, const char* tooltip, BoolDefault def,
     // with a least height (SetNextRowMinHeight) the text block is centred in it, as a slider row's label beside its track
     const float rowH = std::fmax(std::fmax(RowText(label, tooltip, wrapX, std::fmax(wrapX - DecorWidth(d), textX + 40.0f * u), &li, minHeight), sw.y), minHeight);
 
-    DrawRowIcon(icon, startX, top, rowH, d.changed ? VioletTheme::kAccentText : VioletTheme::kTextSoft);
+    DrawRowIcon(icon, startX, top, rowH, VioletTheme::kTextSoft);
     // The switch, centred on the text block
     ImGui::SetCursorPos(ImVec2(startX + width - sw.x, top + (rowH - sw.y) * 0.5f));
     ImGui::PushID(label);
@@ -1789,7 +1803,7 @@ bool BeginControlRow(const char* label, const char* description, float controlsW
     const float rowH = std::fmax(RowText(label, description, textWrapX, std::fmax(textWrapX - DecorWidth(d), textX + 40.0f * u), &li,
                                          stacked ? 0.0f : minimumHeight), stacked ? 0.0f : minimumHeight);
     g_ctrlReset = RowDecorations(d, li, ToScreen(startX, top), ToScreen(startX + width, top + rowH)); // Reset: SetNextRowDefault
-    DrawRowIcon(icon, startX, top, rowH, iconRgb ? iconRgb : d.changed ? VioletTheme::kAccentText : VioletTheme::kTextSoft);
+    DrawRowIcon(icon, startX, top, rowH, iconRgb ? iconRgb : VioletTheme::kTextSoft);
     g_ctrlStartX = startX;
     g_ctrlTopScreen = ToScreen(startX, top).y;
     g_ctrlTop = top;
@@ -2537,9 +2551,13 @@ bool IconButtonImpl(const char* id, IconId icon, const char* tooltip, bool activ
     Tooltip(tooltip);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float over = Fade(ImGui::GetItemID(), hovered || held, VioletTheme::kMotionFast);
-    if (over > 0.0f) dl->AddRectFilled(p, ImVec2(p.x + s, p.y + s), U32(held ? VioletTheme::kInputBorder : VioletTheme::kSelectedBg, over), std::fmin(VioletTheme::kRadiusControl * u, s * 0.4f));
+    if (active && sizeUnits >= 32.0f) { // (one chosen out of a grid)
+        const float r = VioletTheme::kRadiusControl * u;
+        dl->AddRectFilled(p, ImVec2(p.x + s, p.y + s), U32(VioletTheme::kAccentSoft), r);
+        dl->AddRect(p, ImVec2(p.x + s, p.y + s), U32(VioletTheme::kAccent), r, 0, 1.5f * u);
+    } else if (over > 0.0f) dl->AddRectFilled(p, ImVec2(p.x + s, p.y + s), U32(held ? VioletTheme::kInputBorder : VioletTheme::kSelectedBg, over), std::fmin(VioletTheme::kRadiusControl * u, s * 0.4f));
     const bool disabled = (ImGui::GetCurrentContext()->LastItemData.ItemFlags & ImGuiItemFlags_Disabled) != 0;
-    const ImU32 col = disabled ? U32(VioletTheme::kTextFaint) : active ? U32(VioletTheme::kAccentText) : ImGui::GetColorU32(Mix(Col(VioletTheme::kTextMuted), Col(VioletTheme::kText), over));
+    const ImU32 col = disabled ? U32(VioletTheme::kTextMuted) : active ? U32(VioletTheme::kAccentText) : ImGui::GetColorU32(Mix(Col(VioletTheme::kTextMuted), Col(VioletTheme::kText), over));
     const float is = (sizeUnits >= 24.0f ? kIconMedium : kIconSmall) * u;
     DrawIcon(dl, icon, ImVec2(p.x + (s - is) * 0.5f, p.y + (s - is) * 0.5f), is, col);
     ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
@@ -2643,7 +2661,7 @@ bool DrawButton(const char* label, IconId icon, const char* tooltip, ButtonKind 
         dl->AddRectFilled(p, q, U32(VioletTheme::kError, held ? 0.30f : 0.12f + 0.10f * over), r);
         dl->AddRect(p, q, U32(VioletTheme::kError, 0.35f + 0.35f * over), r, 0, 1.0f);
         textCol = iconCol = U32(VioletTheme::kError);
-    } else if (kind == ButtonKind::Primary) {
+    } else if (kind == ButtonKind::Primary && !(ImGui::GetItemFlags() & ImGuiItemFlags_Disabled)) { // (one that cannot be pressed is a plain one)
         // the theme's gradient, left to right (the rounded rectangle's vertices shaded, so the corners stay round); a step
         // lighter under the pointer, darker while held
         const float k = held ? -0.14f : 0.12f * over;
@@ -2864,12 +2882,12 @@ bool RailItem(const char* id, IconId icon, const char* label, bool selected, boo
     const float over = Fade(ImGui::GetItemID(), hovered, VioletTheme::kMotionFast), on = Fade(ImGui::GetItemID() + 1, selected, VioletTheme::kMotionBase);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (over > 0.0f && !selected) dl->AddRectFilled(p, q, U32(VioletTheme::kHoverBg, over), VioletTheme::kRadiusTile * u);
-    const float is = 20.0f * u, fs = ImGui::GetFontSize() * 0.78f, gap = 4.0f * u;
+    const float is = 20.0f * u, fs = ImGui::GetFontSize() * kMicroScale, gap = 4.0f * u;
     std::string_view shown = I18n::TrLabel(label);
     std::string cut;
     bool fitted = false;
     if (withLabel) {
-        ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * 0.78f);
+        ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * kMicroScale);
         fitted = FitText(shown, size.x - 4.0f * u, cut);
         ImGui::PopFont();
         if (fitted) shown = cut;
@@ -2877,9 +2895,13 @@ bool RailItem(const char* id, IconId icon, const char* label, bool selected, boo
     const float top = withLabel ? p.y + (size.y - is - gap - fs) * 0.5f : p.y + (size.y - is) * 0.5f;
     const ImVec4 rest = Mix(Col(VioletTheme::kTextMuted), Col(VioletTheme::kText), over);
     DrawIcon(dl, icon, ImVec2(p.x + (size.x - is) * 0.5f, top), is, ImGui::GetColorU32(Mix(rest, Col(VioletTheme::kAccentText), on)));
-    if (dot) dl->AddCircleFilled(ImVec2(p.x + (size.x + is) * 0.5f + 3.0f * u, top + 1.0f * u), 3.0f * u, U32(VioletTheme::kAccent));
+    if (dot) { // (a ring of the rail around it, so it reads on the icon's corner)
+        const ImVec2 c(p.x + (size.x + is) * 0.5f + 2.0f * u, top + 1.0f * u);
+        dl->AddCircleFilled(c, 6.0f * u, U32(VioletTheme::kSidebarBg));
+        dl->AddCircleFilled(c, 4.0f * u, U32(VioletTheme::kAccent));
+    }
     if (withLabel) {
-        ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * 0.78f);
+        ImGui::PushFont(nullptr, VioletTheme::BaseFontSize() * kMicroScale);
         const ImVec2 ts = ImGui::CalcTextSize(shown.data(), shown.data() + shown.size());
         dl->AddText(ImVec2(std::round(p.x + (size.x - ts.x) * 0.5f), std::round(top + is + gap)), ImGui::GetColorU32(Mix(rest, Col(VioletTheme::kText), on)), shown.data(), shown.data() + shown.size());
         ImGui::PopFont();
@@ -2889,8 +2911,8 @@ bool RailItem(const char* id, IconId icon, const char* label, bool selected, boo
     return clicked;
 }
 
-// The places of one workspace in a row, each its icon and name. A narrower bar leaves the icons out, then only the chosen one (and the one
-// under the pointer, in its tooltip) shows its name. The chosen one's fill slides from the last. The clicked one, or -1
+// The places of one workspace in a row, each its icon and name. A narrower bar leaves the icons out, then the names
+// take a second row. The chosen one's fill slides from the last. The clicked one, or -1
 int SectionBar(const char* id, int current, const SectionItem* items, int count, float width) {
     const float u = Unit(), h = 32.0f * u, is = 16.0f * u, padX = 11.0f * u, ig = 7.0f * u;
     ImGui::PushID(id);
@@ -2899,70 +2921,72 @@ int SectionBar(const char* id, int current, const SectionItem* items, int count,
     float mark = is + ig; // the icon before a name; left out when only the names fit
     const auto wide = [&](int i) {
         const float badge = items[i].badge ? ChipSize(items[i].badge).x + 6.0f * u : 0.0f;
-        return 2.0f * padX + mark + ImGui::CalcTextSize(T(items[i].label)).x + badge + (items[i].dot ? 11.0f * u : 0.0f);
+        return 2.0f * padX + mark + ImGui::CalcTextSize(T(items[i].label)).x + badge + 0.0f;
     };
-    const float narrow = 2.0f * padX + is;
     for (int i = 0; i < count; i++) natural += wide(i) + gap;
     const bool words = natural > width && natural - count * mark <= width; // the names alone
     if (words) mark = 0.0f;
-    const bool all = words || natural <= width;
+    const bool rows = !words && natural > width; // the names on two rows
+    if (rows) mark = 0.0f;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = ImGui::GetCursorScreenPos();
     const float k = ReduceMotion() ? 1.0f : 1.0f - std::exp(-ImGui::GetIO().DeltaTime * 20.0f);
     int clicked = -1;
     float x = o.x;
-    const float room = width - (count - 1) * (narrow + gap); // the chosen one's, beside the icons of the others
     // first where everything is, so the mark lies under the words
-    std::vector<float> at(static_cast<size_t>(count)), w(static_cast<size_t>(count));
+    std::vector<float> at(static_cast<size_t>(count)), w(static_cast<size_t>(count)), top(static_cast<size_t>(count));
+    float y = o.y;
     for (int i = 0; i < count; i++) {
         const ImGuiID key = ImGui::GetID(items[i].label);
-        const float want = all ? wide(i) : i == current ? std::fmax(narrow, std::fmin(wide(i), room)) : narrow;
+        const float want = std::fmin(wide(i), width);
         float now = storage->GetFloat(key, want / u);
         now += (want / u - now) * k;
         if (std::fabs(want / u - now) < 0.5f) now = want / u;
         storage->SetFloat(key, now);
-        at[i] = x, w[i] = now * u;
+        if (rows && x > o.x && x + now * u > o.x + width) x = o.x, y += h + gap;
+        at[i] = x, w[i] = now * u, top[i] = y;
         x += w[i] + gap;
     }
     if (current >= 0 && current < count) {
-        const ImGuiID mx = ImGui::GetID("##MarkX"), mw = ImGui::GetID("##MarkW");
+        const ImGuiID mx = ImGui::GetID("##MarkX"), my = ImGui::GetID("##MarkY"), mw = ImGui::GetID("##MarkW");
+        float sy = storage->GetFloat(my, (top[current] - o.y) / u);
+        sy += ((top[current] - o.y) / u - sy) * k;
+        storage->SetFloat(my, sy);
         float sx = storage->GetFloat(mx, (at[current] - o.x) / u), sw = storage->GetFloat(mw, w[current] / u);
         sx += ((at[current] - o.x) / u - sx) * k, sw += (w[current] / u - sw) * k;
         storage->SetFloat(mx, sx), storage->SetFloat(mw, sw);
-        const ImVec2 a(o.x + sx * u, o.y), b(a.x + sw * u, o.y + h);
+        const ImVec2 a(o.x + sx * u, o.y + sy * u), b(a.x + sw * u, a.y + h);
         dl->AddRectFilled(a, b, U32(VioletTheme::kSelectedBg), VioletTheme::kRadiusControl * u);
     }
     for (int i = 0; i < count; i++) {
-        ImGui::SetCursorScreenPos(ImVec2(at[i], o.y));
+        ImGui::SetCursorScreenPos(ImVec2(at[i], top[i]));
         ImGui::PushID(items[i].label);
         if (ImGui::InvisibleButton("##Section", ImVec2(w[i], h), ImGuiButtonFlags_EnableNav)) clicked = i;
         ImGui::PopID();
         const bool hovered = ImGui::IsItemHovered(), selected = i == current;
         const float over = Fade(ImGui::GetItemID(), hovered, VioletTheme::kMotionFast);
-        const ImVec2 a(at[i], o.y), b(at[i] + w[i], o.y + h);
+        const ImVec2 a(at[i], top[i]), b(at[i] + w[i], top[i] + h);
         if (over > 0.0f && !selected) dl->AddRectFilled(a, b, U32(VioletTheme::kHoverBg, over), VioletTheme::kRadiusControl * u);
         const ImU32 ink = ImGui::GetColorU32(selected ? Col(VioletTheme::kText) : Mix(Col(VioletTheme::kTextMuted), Col(VioletTheme::kText), over));
-        if (!words) DrawIcon(dl, items[i].icon, ImVec2(a.x + padX, a.y + (h - is) * 0.5f), is, selected ? U32(VioletTheme::kAccentText) : ink);
+        if (mark > 0.0f) DrawIcon(dl, items[i].icon, ImVec2(a.x + padX, a.y + (h - is) * 0.5f), is, selected ? U32(VioletTheme::kAccentText) : ink);
         const char* shown = T(items[i].label);
         const float tx = a.x + padX + mark;
         bool hidden = true;
-        if (all || w[i] > narrow + 12.0f * u) {
+        {
             dl->PushClipRect(a, ImVec2(b.x - 4.0f * u, b.y), true);
-            hidden = DrawFitted(dl, ImVec2(tx, CenteredTextY("H", a.y + h * 0.5f)), ink, shown, wide(i) <= w[i] + 1.0f || !selected ? 4096.0f : b.x - padX - tx);
-            float end = tx + ImGui::CalcTextSize(shown).x;
+            hidden = DrawFitted(dl, ImVec2(tx, CenteredTextY("H", a.y + h * 0.5f)), ink, shown, wide(i) <= width ? 4096.0f : b.x - padX - tx);
+            const float end = tx + ImGui::CalcTextSize(shown).x;
             if (items[i].badge) {
                 const ImVec2 cs = ChipSize(items[i].badge);
                 BadgeChip(dl, ImVec2(end + 6.0f * u, a.y + (h - cs.y) * 0.5f), items[i].badge);
-                end += cs.x + 6.0f * u;
             }
-            if (items[i].dot) dl->AddCircleFilled(ImVec2(end + 8.0f * u, a.y + h * 0.5f), 3.0f * u, U32(VioletTheme::kAccent));
             dl->PopClipRect();
-        } else if (items[i].dot) dl->AddCircleFilled(ImVec2(a.x + padX + is + 2.0f * u, a.y + (h - is) * 0.5f), 3.0f * u, U32(VioletTheme::kAccent));
-        if (hidden) Tooltip(items[i].label);
+        }
+        if (hidden && HoverOrFocus()) ShowTooltip(items[i].label);
         ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
     }
     ImGui::PopID();
-    ImGui::SetCursorScreenPos(ImVec2(o.x, o.y + h));
+    ImGui::SetCursorScreenPos(ImVec2(o.x, y + h));
     ImGui::Dummy(ImVec2(0.0f, 0.0f));
     return clicked;
 }
@@ -3014,14 +3038,19 @@ ChoiceTileResult ChoiceTile(const char* id, const ChoiceTileOptions& o, float wi
         ImGui::Dummy(ImVec2(width, h));
         return result;
     }
-    const float art = (o.artUnits > 0.0f ? o.artUnits : 20.0f) * u, cy = (p.y + q.y) * 0.5f;
-    result.art = ImVec2(p.x + pad + (o.artUnits > 0.0f ? 0.0f : 4.0f * u) + art * 0.5f, cy);
-    if (o.icon != IconId::None && o.artUnits <= 0.0f)
-        DrawIcon(dl, o.icon, ImVec2(result.art.x - art * 0.5f, cy - art * 0.5f), art,
+    const bool plain = o.artUnits <= 0.0f;
+    const float art = (plain ? 34.0f : o.artUnits) * u, is = kIconMedium * u, cy = (p.y + q.y) * 0.5f;
+    result.art = ImVec2(p.x + pad + art * 0.5f, cy);
+    if (plain && o.icon != IconId::None) dl->AddRectFilled(ImVec2(result.art.x - art * 0.5f, cy - art * 0.5f), ImVec2(result.art.x + art * 0.5f, cy + art * 0.5f), // (as Home's tiles)
+                                 ImGui::GetColorU32(Mix(Col(VioletTheme::kFieldBg), Col(VioletTheme::kAccentSoft), on)), VioletTheme::kRadiusControl * u);
+    if (o.icon != IconId::None && plain)
+        DrawIcon(dl, o.icon, ImVec2(result.art.x - is * 0.5f, cy - is * 0.5f), is,
                  ImGui::GetColorU32(o.warning ? Col(VioletTheme::kWarning) : Mix(Mix(Col(VioletTheme::kTextMuted), Col(VioletTheme::kText), over), Col(VioletTheme::kAccentText), on)));
-    // the right end: the check, or the menu button over it
-    const float x = result.art.x + art * 0.5f + kSpace3 * u, slot = q.x - pad - (o.selected || o.more ? 22.0f * u : 0.0f);
+    // the right end: the check, or the menu button over it; else the sign of what a click does
+    const float x = result.art.x + art * 0.5f + kSpace3 * u, slot = q.x - pad - (o.selected || o.more || o.trailing != IconId::None ? 22.0f * u : 0.0f);
     const bool showMore = o.more && (pointed || focused);
+    if (o.trailing != IconId::None && !o.selected && !showMore)
+        DrawIcon(dl, o.trailing, ImVec2(q.x - pad - 18.0f * u, cy - 9.0f * u), 18.0f * u, ImGui::GetColorU32(Mix(Col(VioletTheme::kTextMuted), Col(VioletTheme::kAccentText), over)));
     if (o.selected && !showMore) DrawIcon(dl, IconId::Check, ImVec2(q.x - pad - 18.0f * u, cy - 9.0f * u), 18.0f * u, U32(VioletTheme::kAccentText));
     const float room = std::fmax(slot - kSpace2 * u - x, 8.0f * u);
     PushSized(nullptr, kSmallScale);
@@ -3035,7 +3064,7 @@ ChoiceTileResult ChoiceTile(const char* id, const ChoiceTileOptions& o, float wi
     if (o.chip) BadgeChip(dl, ImVec2(x + std::fmin(ImGui::CalcTextSize(o.name).x, nameRoom) + 6.0f * u, y + (lineH - chip.y) * 0.5f), o.chip);
     if (smallH > 0.0f) {
         PushSized(nullptr, kSmallScale);
-        if (wraps) dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(x, y + lineH + 2.0f * u), U32(VioletTheme::kTextMuted), o.line, nullptr, room);
+        if (wraps) dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(x, y + lineH + 2.0f * u), U32(VioletTheme::kTextMuted), o.line, nullptr, EvenWrap(o.line, room));
         else cut = DrawFitted(dl, ImVec2(x, y + lineH + 2.0f * u), U32(o.warning ? VioletTheme::kWarning : o.lineAccent ? VioletTheme::kAccentText : VioletTheme::kTextMuted), o.line, room) || cut;
         ImGui::PopFont();
     }
@@ -3057,20 +3086,36 @@ int TileColumns(float minUnits, int max, float* width) {
     return n;
 }
 
-void GalleryHeading(const char* text, int count) {
+void GalleryHeading(IconId icon, const char* text, const char* state) {
     if (Hidden()) return;
-    const float u = Unit(), y = ImGui::GetCursorPosY(), x = ImGui::GetCursorPosX();
+    const float u = Unit(), y = ImGui::GetCursorPosY(), x = ImGui::GetCursorPosX(), width = ImGui::GetContentRegionAvail().x, is = kIconMedium * u;
     const bool first = y <= ImGui::GetCursorStartPos().y + 0.5f;
-    // 32 under a surface (its own 16 are there already), level with a card's heading and its rows' names
-    ImGui::SetCursorPos(ImVec2(x + kSpace4 * u, first ? y : y + kSpace4 * u));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(kSpace3 * u, 5.0f * u)); // (the same gap under it whatever the caller pushed)
+    // 32 under a surface (its own 16 are there already), level with a card's icon and words
+    ImGui::SetCursorPos(ImVec2(x, first ? y : y + kSpace4 * u));
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float left = p.x + kSpace4 * u + is + kSpace2 * u, right = p.x + width, most = right - kSpace4 * u - left;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
     PushSized(VioletTheme::BoldFont(), kCardTitleScale);
-    ImGui::TextUnformatted(T(text));
+    const float h = ImGui::GetTextLineHeight(), cy = p.y + h * 0.5f, nameW = std::fmin(ImGui::CalcTextSize(T(text)).x, most);
+    const bool cut = DrawFitted(dl, ImVec2(left, p.y), U32(VioletTheme::kText), T(text), most);
     ImGui::PopFont();
-    if (count >= 0) {
-        ImGui::SameLine(0.0f, kSpace2 * u);
-        ImGui::TextColored(Col(VioletTheme::kTextMuted), "%d", count);
+    ImGui::Dummy(ImVec2(width, h));
+    if (cut) Tooltip(text);
+    DrawIcon(dl, icon, ImVec2(p.x + kSpace4 * u, cy - is * 0.5f), is, U32(VioletTheme::kTextSoft));
+    float end = left + nameW;
+    if (state && *state) {
+        PushSized(nullptr, kSmallScale);
+        if (const float sw = ImGui::CalcTextSize(state).x; end + kSpace3 * u + sw < right - kSpace4 * u) {
+            dl->AddText(ImVec2(end + kSpace3 * u, CenteredTextY("H", cy)), U32(VioletTheme::kTextMuted), state);
+            end += kSpace3 * u + sw;
+        }
+        ImGui::PopFont();
     }
+    // a hairline from the words to the edge: the heading belongs to what is under it
+    if (const float from = end + kSpace3 * u; from < right) dl->AddRectFilled(ImVec2(from, std::floor(cy)), ImVec2(right, std::floor(cy) + 1.0f), U32(VioletTheme::kCardBorder));
     ImGui::Dummy(ImVec2(0.0f, std::fmax(0.0f, kSpace3 * u - 2.0f * Spacing())));
+    ImGui::PopStyleVar();
 }
 
 void DayRing(ImDrawList* dl, ImVec2 centre, float radius, float thickness, const ImU32* colours, int count) {
@@ -3133,12 +3178,19 @@ bool PlaceRow(const PlaceItem& item, float width) {
     if (!item.child) DrawIcon(dl, item.icon, ImVec2(a.x + 10.0f * u, cy - is * 0.5f), is, item.selected ? U32(VioletTheme::kAccentText) : ink);
     // the right end: the dot, "Off", the badge; the name takes what they leave
     float right = b.x - 8.0f * u;
-    if (item.dot) dl->AddCircleFilled(ImVec2(right - 3.0f * u, cy), 3.0f * u, U32(VioletTheme::kAccent)), right -= 12.0f * u;
+    if (item.dot) { // something unread there (a dot on a row means changed)
+        const ImVec2 cs = ChipSize("New");
+        right -= cs.x;
+        BadgeChip(dl, ImVec2(right, cy - cs.y * 0.5f), "New");
+        right -= 8.0f * u;
+    }
+    const float changedX = right - 3.0f * u; // (in the column of the other rows' ends)
+    if (!item.changed.empty()) right -= 14.0f * u;
     PushSized(nullptr, kSmallScale);
     if (item.state) {
         const char* state = T(item.state);
         right -= ImGui::CalcTextSize(state).x;
-        dl->AddText(ImVec2(right, CenteredTextY("H", cy)), U32(VioletTheme::kTextMuted, 0.75f), state);
+        dl->AddText(ImVec2(right, CenteredTextY("H", cy)), U32(VioletTheme::kTextMuted), state);
         right -= 8.0f * u;
     }
     ImGui::PopFont();
@@ -3150,7 +3202,8 @@ bool PlaceRow(const PlaceItem& item, float width) {
     if (item.child) PushSized(nullptr, 0.93f);
     const bool cut = DrawFitted(dl, ImVec2(textX, CenteredTextY("H", cy)), ink, T(item.label), right - textX);
     if (item.child) ImGui::PopFont();
-    if (cut) Tooltip(item.label);
+    if (!item.changed.empty()) dl->AddCircleFilled(ImVec2(changedX, cy), 3.0f * u, U32(VioletTheme::kAccentText));
+    if ((cut || !item.changed.empty()) && ImGui::IsItemHovered()) ShowTooltip(item.changed.empty() ? T(item.label) : item.changed.c_str());
     ImGui::PopID();
     return clicked;
 }
@@ -3241,8 +3294,8 @@ bool Segmented(const char* id, int* current, const char* const* labels, int coun
     ImGuiStorage* storage = ImGui::GetStateStorage();
     const ImGuiID markX = ImGui::GetID("##MarkX"), markW = ImGui::GetID("##MarkW");
     const auto mark = [&](ImVec2 a, ImVec2 b, float rounding) {
-        dl->AddRectFilled(a, b, U32(VioletTheme::kSelectedBg), rounding);
-        dl->AddRect(a, b, U32(VioletTheme::kInputBorder), rounding, 0, 1.0f);
+        dl->AddRectFilled(a, b, U32(VioletTheme::g_light ? VioletTheme::kCardBg : VioletTheme::kSelectedBg), rounding);
+        dl->AddRect(a, b, U32(VioletTheme::kInputBorderHover), rounding, 0, 1.0f);
     };
     const bool sliding = !vertical && !compact;
     auto segment = [&](int i, ImVec2 size, float rounding) {
@@ -3382,7 +3435,7 @@ bool SegmentedRow(const char* label, const char* description, const char* id, in
     ImGui::SetCursorPos(ImVec2(RowTextX(startX, icon != IconId::None), top));
     LabelInfo li;
     const float textH = RowText(label, description, textRight, std::fmax(textRight - DecorWidth(d), startX + 40.0f * u), &li);
-    DrawRowIcon(icon, startX, top, ctrlW > 0.0f ? std::fmax(textH, ImGui::GetFrameHeight()) : textH, d.changed ? VioletTheme::kAccentText : VioletTheme::kTextSoft);
+    DrawRowIcon(icon, startX, top, ctrlW > 0.0f ? std::fmax(textH, ImGui::GetFrameHeight()) : textH, VioletTheme::kTextSoft);
     ImGui::PushID(label);
     float rowBottom = 0.0f;
     if (ctrlW > 0.0f) {
@@ -3462,7 +3515,7 @@ bool SelectRow(const char* label, const char* description, const char* id, int* 
     ImGui::SetCursorPos(ImVec2(RowTextX(startX, icon != IconId::None), top));
     LabelInfo li;
     const float textH = RowText(label, description, wrapX, std::fmax(wrapX - DecorWidth(d), startX + 40.0f * u), &li);
-    DrawRowIcon(icon, startX, top, stacked ? textH : std::fmax(textH, ImGui::GetFrameHeight()), d.changed ? VioletTheme::kAccentText : VioletTheme::kTextSoft);
+    DrawRowIcon(icon, startX, top, stacked ? textH : std::fmax(textH, ImGui::GetFrameHeight()), VioletTheme::kTextSoft);
     const float rowH = stacked ? textH + kSpace2 * u + ImGui::GetFrameHeight() : std::fmax(textH, ImGui::GetFrameHeight());
     const float comboY = stacked ? top + textH + kSpace2 * u : top + (rowH - ImGui::GetFrameHeight()) * 0.5f;
     ImGui::SetCursorPos(ImVec2(startX + width - comboWidth, comboY));
@@ -3644,7 +3697,7 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
                                                             : std::fmin(o.alignWidth * u, std::fmax(120.0f * u, width * 0.5f));
     const float ctrlW = alignW > 0.0f && InlineControlWidth(width) > 0.0f ? alignW + slotW + swatchW + kSpace3 * u : InlineControlWidth(width);
     const bool inl = ctrlW > 0.0f;
-    const ImVec4 valueRest = Col(d.changed ? VioletTheme::kAccentText : VioletTheme::kTextSoft);
+    const ImVec4 valueRest = Col(VioletTheme::kTextSoft);
     ImU32 valueCol = ImGui::GetColorU32(valueRest);
     auto drawValue = [&](float y, float at) { // at: the value's right edge
         if (swatch)
@@ -3771,22 +3824,22 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
         dl->AddRectFilled(ImVec2(x1 - 2.0f * h, cy - h), ImVec2(x1, cy + h), cb, h, ImDrawFlags_RoundCornersRight);
         dl->AddRectFilledMultiColor(ImVec2(x0 + 2.0f * h, cy - h), ImVec2(x1 - 2.0f * h, cy + h), ca, cb, cb, ca);
     } else {
-        dl->AddRectFilled(ImVec2(x0, cy - track), ImVec2(x1, cy + track), U32(VioletTheme::kInputBorder), track);
+        dl->AddRectFilled(ImVec2(x0, cy - track), ImVec2(x1, cy + track), U32(VioletTheme::g_light ? VioletTheme::kInputBorderHover : VioletTheme::kInputBorder), track);
         // the fill runs from the default when that is inside the track, and takes the accent once the value left it
         const float td = d.hasDefault && max > min ? (o.defaultValue - min) / (max - min) : 0.0f;
         const float from = td > 0.1f && td < 0.9f ? x0 + (x1 - x0) * td : x0;
         if (std::fabs(gx - from) > 1.0f)
-            dl->AddRectFilled(ImVec2(std::fmin(from, gx), cy - track), ImVec2(std::fmax(from, gx), cy + track), U32(!d.hasDefault || d.changed ? VioletTheme::kAccent : VioletTheme::kTextFaint), track);
+            dl->AddRectFilled(ImVec2(std::fmin(from, gx), cy - track), ImVec2(std::fmax(from, gx), cy + track), U32(!d.hasDefault || d.changed ? VioletTheme::kAccent : VioletTheme::g_light ? VioletTheme::kTextMuted : VioletTheme::kTextFaint), track);
     }
-    // (MarkDefaultsScope's only while moved off it: on it the grab covers it, and a greyed grab would show it through)
-    if ((o.markDefault || (g_markDefaults && d.changed)) && d.hasDefault && max > min) {
+    // (only while moved off it: on it the grab covers it, and a greyed grab would show it through)
+    if (d.changed && d.hasDefault && max > min) {
         const float td = (o.defaultValue - min) / (max - min);
         if (td >= 0.0f && td <= 1.0f) {
             // (kept inside the track's round ends: at an end it would read as a stray cap)
             const float inset = 2.0f * track;
             const float mx = std::clamp(x0 + (x1 - x0) * td, x0 + inset, x1 - inset);
-            // (MarkDefaultsScope's tick is quiet: a reference point, not a warning)
-            dl->AddRectFilled(ImVec2(mx - 1.0f * u, cy - 5.0f * u), ImVec2(mx + 1.0f * u, cy + 5.0f * u), U32(o.markDefault ? VioletTheme::kWarning : VioletTheme::kTextMuted));
+            // (quiet: a reference point, not a warning)
+            dl->AddRectFilled(ImVec2(mx - 1.0f * u, cy - 5.0f * u), ImVec2(mx + 1.0f * u, cy + 5.0f * u), U32(VioletTheme::kTextMuted));
         }
     }
     const float grabR = std::fmax(ImGui::GetStyle().GrabMinSize * 0.5f, 6.0f * u) + (active ? 1.0f : hovered ? 0.5f : 0.0f) * u;
@@ -3836,7 +3889,7 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
     const ImVec2 dragMin = a, dragMax = b;
     const float bottom = std::fmax(LocalY(ImGui::GetItemRectMax().y), rowBottom);
     // in the icon column, centred on the row (under its label: on the words)
-    DrawRowIcon(icon, startX, top, (inl ? bottom : textBottom) - top, o.swatch ? (o.swatch & 255) << 16 | (o.swatch >> 8 & 255) << 8 | (o.swatch >> 16 & 255) : d.changed ? VioletTheme::kAccentText : VioletTheme::kTextSoft);
+    DrawRowIcon(icon, startX, top, (inl ? bottom : textBottom) - top, o.swatch ? (o.swatch & 255) << 16 | (o.swatch >> 8 & 255) << 8 | (o.swatch >> 16 & 255) : VioletTheme::kTextSoft);
     if (g_lastSliderCommitted) ReportLabel(label, "{} changed");
     const ImVec2 rowMin = ToScreen(startX, top), rowMax(rowMin.x + width, ToScreen(startX, bottom).y);
     // MarkDefaultsScope: a double-click on the row (not on its info icon) puts the default back too
@@ -3939,6 +3992,12 @@ void EndCard() {
     ImGui::Dummy(ImVec2(0.0f, std::fmax(0.0f, kSpace4 * Unit() - 2.0f * Spacing())));
 }
 
+void OpenIconColumn() {
+    if (Hidden() || !InCard() || InIconColumn() || ImGui::GetContentRegionAvail().x < 440.0f * Unit()) return;
+    ImGui::Indent(kIconColumn * Unit());
+    g_columnWindow = ImGui::GetCurrentWindow()->ID, g_columnFrame = ImGui::GetFrameCount();
+}
+
 void CardDivider() {
     if (Hidden()) return;
     const float u = Unit();
@@ -3953,10 +4012,7 @@ void CardDivider() {
         dl->AddRectFilled(ImVec2(w->Pos.x + 1.0f, y), ImVec2(w->Pos.x + w->Size.x - 1.0f, y + 1.0f), U32(VioletTheme::kCardBorder));
         dl->PopClipRect();
     } else HairlineAt(lineY);
-    if (band && g_headerIcon && !InIconColumn() && ImGui::GetContentRegionAvail().x >= 440.0f * u) {
-        ImGui::Indent(kIconColumn * u);
-        g_columnWindow = ImGui::GetCurrentWindow()->ID, g_columnFrame = ImGui::GetFrameCount();
-    }
+    if (band && g_headerIcon) OpenIconColumn();
     ImGui::SetCursorPosY(lineY + 1.0f + (band ? kSpace4 : kSpace3) * u - Spacing());
     ImGui::Dummy(ImVec2(0.0f, 0.0f));
     g_cardBody.Mark();
@@ -4248,16 +4304,17 @@ bool OverviewRow(const char* id, IconId icon, const char* name, const char* phra
     return toggled;
 }
 
-bool GroupSwitch(const char* title, const char* state, const char* tooltip, bool* on, bool enabled) {
+bool GroupSwitch(IconId icon, const char* title, const char* state, const char* tooltip, bool* on, bool enabled) {
     if (Hidden()) return false;
     const float u = Unit(), startX = ImGui::GetCursorPosX(), startY = ImGui::GetCursorPosY(), width = ImGui::GetContentRegionAvail().x;
-    const ImVec2 p = ImGui::GetCursorScreenPos(), sw(kSwitchW * u, kSwitchH * u);
-    PushSized(VioletTheme::BoldFont(), 1.1f);
+    const ImVec2 at = ImGui::GetCursorScreenPos(), p(at.x + (kSpace4 + kIconMedium + kSpace2) * u, at.y), sw(kSwitchW * u, kSwitchH * u); // (level with the headings under it)
+    PushSized(VioletTheme::BoldFont(), kCardTitleScale);
     const float h = ImGui::GetTextLineHeight(), titleW = ImGui::CalcTextSize(T(title)).x;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddText(p, U32(VioletTheme::kText), T(title));
     ImGui::PopFont();
-    DrawFitted(dl, ImVec2(p.x + titleW + kSpace2 * u, CenteredTextY("H", p.y + h * 0.5f)), U32(VioletTheme::kTextMuted), state, width - titleW - sw.x - 2.0f * kSpace4 * u);
+    DrawIcon(dl, icon, ImVec2(at.x + kSpace4 * u, p.y + (h - kIconMedium * u) * 0.5f), kIconMedium * u, U32(VioletTheme::kTextSoft));
+    DrawFitted(dl, ImVec2(p.x + titleW + kSpace3 * u, CenteredTextY("H", p.y + h * 0.5f)), U32(VioletTheme::kTextMuted), state, width - titleW - sw.x - 3.0f * kSpace4 * u);
     ImGui::SetCursorPos(ImVec2(startX + width - sw.x - kSpace3 * u, startY + (h - sw.y) * 0.5f)); // (over the tiles' switches)
     ImGui::BeginDisabled(!enabled);
     const bool clicked = ToggleSwitch("##GroupOn", on);
@@ -4327,7 +4384,7 @@ bool FeatureTile(const char* id, IconId icon, const char* name, const char* deta
         if (toggled) ReportLabel(name, *on ? "{} turned on" : "{} turned off");
     } else {
         const float c = kIconSmall * u;
-        DrawIcon(dl, IconId::ChevronRight, ImVec2(q.x - pad - c, p.y + (h - c) * 0.5f), c, ImGui::GetColorU32(Mix(Col(VioletTheme::kTextFaint), Col(VioletTheme::kText), over)));
+        DrawIcon(dl, IconId::ChevronRight, ImVec2(q.x - pad - c, p.y + (h - c) * 0.5f), c, ImGui::GetColorU32(Mix(Col(VioletTheme::kTextMuted), Col(VioletTheme::kText), over)));
     }
     ImGui::PopID();
     ImGui::SetCursorScreenPos(p);
@@ -4406,7 +4463,7 @@ bool NavRow(const char* id, IconId icon, const char* name, const char* line, con
 
 // The drill-in header's buttons: one soft square each (a quiet fill and outline, the accent on hover, deeper while held
 // or on), the icon centred. True on a click; *held while the mouse button is down on it
-bool HeaderSquare(const char* id, IconId icon, const char* tooltip, bool on, bool* held = nullptr) {
+bool HeaderSquare(const char* id, IconId icon, const char* tooltip, bool on, bool* held) {
     const float u = Unit(), side = kHeaderButton * u, r = VioletTheme::kRadiusControl * u, is = kIconMedium * u;
     const ImVec2 p = ImGui::GetCursorScreenPos(), q(p.x + side, p.y + side);
     const bool clicked = ImGui::InvisibleButton(id, ImVec2(side, side), ImGuiButtonFlags_EnableNav);
@@ -4442,7 +4499,7 @@ int BreadcrumbHeader(const char* const* parents, int count, const char* page, co
     if (hasHold) { holdX = x - side; x = holdX - gapB; }
     const float clusterRight = (hasExtra || hasHold) ? x + gapB - kSpace3 * u : startX + width;
     int result = -1;
-    const float mark = count <= 0 && g_pageIcon != IconId::None ? (kPageTile + kSpace4) * u : 0.0f;
+    const float mark = count <= 0 && g_pageIcon != IconId::None ? kPageMark * u : 0.0f;
     const float titleX = count > 0 ? startX + side + kSpace3 * u : startX + mark; // (no parents: the places column leads back)
     const float pageRoom = std::fmax(clusterRight - titleX, 8.0f * u);
     // a title wider than its room wraps at its spaces (its words all fit), else it is cut with "…"

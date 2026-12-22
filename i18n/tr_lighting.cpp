@@ -117,7 +117,7 @@ const I18n::Entry kEntries[] = {
     {"Night Lights reset", "Luzes noturnas restauradas", "Luces Nocturnas restablecidas", "Lumières Nocturnes réinitialisées"},
 
     // ---- Lighting > Ground ----
-    {"Ground & Lots", "Chão e lotes", "Suelo y solares", "Sol et terrains"},
+    {"Ground and lots", "Chão e lotes", "Suelo y solares", "Sol et terrains"},
     {"Lamp light on grass, streets and lots", "Luz das lâmpadas na grama, ruas e lotes", "Luz de lámparas en césped, calles y solares",
      "Lumière des lampes sur l'herbe, les rues et les terrains"},
     {"Street lamps light lots", "Postes iluminam os lotes", "Las farolas iluminan los solares", "Les réverbères éclairent les terrains"},
@@ -201,7 +201,7 @@ const I18n::Entry kEntries[] = {
     {"Every floor in full detail", "Todos os andares em detalhe", "Todos los pisos en detalle", "Tous les étages en détail"},
     {"Changing floors keeps the light; entering a lot takes a little longer", "Trocar de andar mantém a luz; entrar num lote demora um pouco mais",
      "Cambiar de piso mantiene la luz; entrar en un solar tarda un poco más", "Changer d'étage garde la lumière ; entrer sur un terrain prend un peu plus de temps"},
-    {"Rooms at Night", "Cômodos à noite", "Habitaciones de noche", "Pièces la nuit"},
+    {"Rooms at night", "Cômodos à noite", "Habitaciones de noche", "Pièces la nuit"},
     {"Adjust the background light", "Ajustar a luz de fundo", "Ajustar la luz de fondo", "Régler la lumière de fond"},
     {"Replaces the game's strong blue glow indoors with the light set below, lamps on or off",
      "Troca o brilho azul forte do jogo dentro de casa pela luz ajustada abaixo, com lâmpadas acesas ou não",
@@ -350,7 +350,7 @@ const I18n::Entry kEntries[] = {
      "Brillo de los techos iluminados; 60% es el predeterminado", "Luminosité des toits éclairés ; 60% par défaut"},
 
     // ---- Water & Snow > Water ----
-    {"Lamp Glow", "Brilho das lâmpadas", "Resplandor de lámparas", "Lueur des lampes"},
+    {"Lamp glow", "Brilho das lâmpadas", "Resplandor de lámparas", "Lueur des lampes"},
     {"Lamp light on ponds at night", "Luz das lâmpadas nos lagos à noite", "Luz de lámparas en los estanques de noche", "Lumière des lampes sur les étangs la nuit"},
     {"Lamps glow on ponds", "Lâmpadas brilham nos lagos", "Las lámparas brillan en los estanques", "Les lampes luisent sur les étangs"},
     {"Ponds glow and sparkle near lamps at night", "Lagos brilham e cintilam perto das lâmpadas à noite",

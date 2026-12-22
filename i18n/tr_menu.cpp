@@ -954,7 +954,7 @@ const I18n::Entry kEntries[] = {
     {"No settings match \"{}\"", "Nenhuma configuração corresponde a \"{}\"", "Ningún ajuste coincide con \"{}\"", "Aucun paramètre ne correspond à \"{}\""},
 
     // ---- feature cards and notes ----
-    {"Water Reflections", "Reflexos na água", "Reflejos en el agua", "Reflets dans l'eau"},
+    {"Water reflections", "Reflexos na água", "Reflejos en el agua", "Reflets dans l'eau"},
     {"Ponds and lakes mirror the trees, houses and lamps along their shore, on top of the game's sky reflection. "
      "Needs Night Lights and Depth Blur, with the game's own Edge Smoothing off. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",
      "Lagos e lagoas refletem as árvores, casas e lâmpadas da margem, além do reflexo do céu do jogo. "

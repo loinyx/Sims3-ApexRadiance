@@ -543,7 +543,7 @@ vignette_size = 0.5
 
 const Preset kPresets[kCount] = {
     {"Performance", "More FPS with lighter effects", "rocket", kPerformance},
-    {"Balanced", "A balance of looks and speed", "sliders-horizontal", kDefaultPreset},
+    {"Balanced", "A balance of looks and speed", "scale", kDefaultPreset},
     {"Quality", "The best look, for stronger PCs", "sparkles", kQuality},
 };
 

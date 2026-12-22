@@ -238,7 +238,7 @@ void ApplyStyle(ImGuiStyle& style) {
     style.IndentSpacing = 14.0f;
     style.ScrollbarSize = 8.0f; // thin
     style.GrabMinSize = 12.0f;  // the slider grab (ui/widgets.cpp draws a circle of this diameter)
-    style.DisabledAlpha = 0.65f; // disabled rows dim as a whole, still readable (a feature that is off greys its page)
+    style.DisabledAlpha = g_light ? 0.86f : 0.78f; // disabled rows dim as a whole; their muted text still reads (about 4:1)
     style.WindowBorderSize = 1.0f;
     style.ChildBorderSize = 1.0f;
     style.PopupBorderSize = 1.0f;

@@ -78,11 +78,11 @@ const char* ActionName(Action a) {
     switch (a) {
     case Action::Compare: return "Compare with the game";
     case Action::Refresh: return "Refresh lights";
-    case Action::Probe: return "Light capture";
-    case Action::Diagnostics: return "Lighting snapshot";
-    case Action::Recorder: return "Recording";
-    case Action::Screenshot: return "Take a filtered screenshot";
-    case Action::LooksToggle: return "Looks on or off";
+    case Action::Probe: return "Point at an object";
+    case Action::Diagnostics: return "Save a snapshot";
+    case Action::Recorder: return "Record a problem";
+    case Action::Screenshot: return "Take a screenshot";
+    case Action::LooksToggle: return "Shaders on or off";
     default: return "Frame Capture";
     }
 }
