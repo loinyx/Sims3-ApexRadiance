@@ -6,12 +6,11 @@
 // ImGui::GetColorU32(ImVec4), which applies the disabled alpha inside BeginDisabled (a disabled row dims as a whole).
 //
 // Design tokens (docs/ui.md "Design tokens"):
-//  - spacing scale kSpace1..4 = 4 / 8 / 12 / 16 (x Unit());
-//  - type scale: page title 1.3x bold, card title 1.05x bold, row label 1x, description / value / end labels / chips 0.87x
-//    muted, group label inside a card 1.0x bold in the text colour, without artificial tracking;
-//  - rows: consecutive rows (switch, slider, segmented, control, overview) are kRowGap apart with a hairline divider in the
-//    middle; a group label or "Advanced" after a row is kGroupGap below it (the divider 12 under the row); any other
-//    element (note, button) keeps kSpace2 from a row above it.
+//  - spacing scale kSpace1..5 = 4 / 8 / 12 / 16 / 24 (x Unit()), kLineGap = 2 between a name and the line under it;
+//  - type scale: page title 1.5x bold, card title 1.13x bold, row label 1x, every second line (description, value, state,
+//    chip) 0.87x muted, group label inside a card 1.0x bold in the text colour, without artificial tracking;
+//  - rows, notes and links are kRowGap apart; a group label or "Advanced" is kGroupGap below what precedes it (Advanced with
+//    a hairline in the middle); the objects of a list are 2 kSpace3 apart with a hairline in the middle.
 //  - rows with a default (the optional default argument) show a small violet dot after the label while their value differs
 //    from it, and on hover a small Reset button (rotate-ccw) that puts that one setting back;
 //  - SetNextRowBadge adds an amber chip after the next row's label ("Reload save").
@@ -34,6 +33,8 @@ namespace ApexUi {
 
 // 1 at 1080p with text size 1 (the overlay's style.FontScaleMain)
 float Unit();
+// `units` in whole pixels: a box, an edge or a gap at a text size that is not a whole number stays sharp
+float Px(float units);
 
 // ---- optional defaults of rows (changed dot + per-row Reset) ----
 // "No default": the row shows no dot and no Reset button
@@ -65,8 +66,7 @@ void SetNextRowInfo(const char* effect, const char* key = nullptr, bool styleSca
 void SetNextRowIconColor(unsigned rgb);
 // The next SwitchRow at least this tall (pixels): a switch among slider rows keeps their rhythm (a shader's values)
 void SetNextRowMinHeight(float px);
-inline constexpr float kCardIconTile = 30.0f; // a card header's icon tile
-inline constexpr float kRowIconBox = 36.0f; // the icon column of a card: its header's tile and the icons of the rows under it (units)
+inline constexpr float kRowIconBox = 36.0f; // every icon tile left of a name, and the icon column of a card's rows under its header's tile (units)
 
 // ---- What's new marks ----
 // Rows whose English label (the part before "##") is in the list get a small "New" chip after the label (when they have
@@ -76,7 +76,9 @@ void SetNewRows(std::vector<std::string> labels);
 // row is drawn within 1.5 s (a hidden row). One at a time; the label is copied. When the row is not drawn on the first
 // frames, collapsed Advanced sections and groups open so a row inside one can be found. brief: one highlight fading out
 // over 1 s, and the page scrolls only when the row is out of sight (a page gone back to, its scroll kept)
-void FocusRow(const char* label, bool brief = false);
+// card (optional): the row's card. Where the row itself is not drawn (a filter that is off), the FocusCustomRow with the
+// card's name answers instead
+void FocusRow(const char* label, bool brief = false, const char* card = nullptr);
 // A row drawn without the row widgets (a list row): the FocusRow with this label scrolls to and pulses it as it does a
 // control row. Call right after drawing it, with its window-local top-left and bottom (GetCursorPos space)
 void FocusCustomRow(const char* label, ImVec2 localTopLeft, float localBottom);
@@ -92,8 +94,9 @@ void BeginFilter(const char* query);
 // The breadcrumb ("Lighting › Lamps") shown above the following matching rows; id is returned by EndFilter when clicked
 void SetFilterCrumb(const char* crumb, int id);
 // Ends filter mode; returns the number of rows drawn. *clickedCrumb = the id of a clicked breadcrumb, else -1;
-// *clickedRow = the English label of the row under that breadcrumb (for FocusRow on the page it opens)
-int EndFilter(int* clickedCrumb, std::string* clickedRow = nullptr);
+// *clickedRow = the English label of the row under that breadcrumb, *clickedCard its card's title (for FocusRow on the page
+// it opens)
+int EndFilter(int* clickedCrumb, std::string* clickedRow = nullptr, std::string* clickedCard = nullptr);
 bool FilterActive();
 // Every word of query appears in text (case-insensitive); an empty query matches everything
 bool MatchesQuery(const char* query, const char* text);
@@ -126,8 +129,10 @@ inline constexpr float kSpace1 = 4.0f;
 inline constexpr float kSpace2 = 8.0f;
 inline constexpr float kSpace3 = 12.0f;
 inline constexpr float kSpace4 = 16.0f;
-inline constexpr float kRowGap = kSpace4; // label-to-label gap between two rows (the divider sits in the middle)
-inline constexpr float kGroupGap = kSpace4 + kSpace3; // from a row or note to the next group's label or "Advanced"
+inline constexpr float kSpace5 = 24.0f;
+inline constexpr float kLineGap = 2.0f;   // between a name and the line under it
+inline constexpr float kRowGap = kSpace4; // between two rows, a row and a note, two cards
+inline constexpr float kGroupGap = 2.0f * kSpace4; // from anything to the next group's label or "Advanced"
 
 // Type scale (x the base font size)
 inline constexpr float kPageTitleScale = 1.5f;
@@ -138,10 +143,27 @@ inline constexpr float kCardTitleScale = 1.13f;
 inline constexpr float kDisplayScale = 1.73f; // the one name a page is about: the style, the preset in use, About
 inline constexpr float kMicroScale = 0.82f;   // the rail's names and the version
 inline constexpr float kSmallScale = 0.87f; // descriptions, values, end labels, pills, chips
+float SmallLineHeight(); // a line of kSmallScale text (pixels)
+// Where a one-line text starts so that it is centred on cy: on its capitals' height in Latin, Greek and Cyrillic letters (two
+// labels side by side share a baseline, whatever their descenders and accents), on its ink in the other scripts
+float LabelTextY(std::string_view shown, float cy);
 
 // Icon sizes (x Unit())
-inline constexpr float kIconSmall = 14.0f;  // inline with text: notes, buttons, pills
-inline constexpr float kIconMedium = 18.0f; // card headers, sidebar, overview rows
+inline constexpr float kIconSmall = 14.0f;  // inline with text: notes, chevrons, checks, pills (a button's own is VioletTheme::kControlIcon, 16)
+inline constexpr float kIconMedium = 18.0f; // rows, places, icon tiles, icon buttons
+inline constexpr float kIconRail = 20.0f;   // the workspaces
+inline constexpr float kIconPage = 22.0f;   // the page's tile
+
+// The light of a row under the pointer, over whatever it lies on; a part with its own surface turns to kHoverBg, or
+// kSelectedBg where it is chosen from (a place, a list, a button)
+inline constexpr float kHoverAlpha = 0.035f;
+// A neutral fill at rest (a button, a field, an icon tile): one step above the surface it lies on, a dialog's or a card's
+unsigned RestFill();
+// The light of navigation over the window's own ground (a packed colour): half of the chosen place's fill under the pointer
+// (over 0..1), all of it while pressed
+unsigned NavFill(float over, bool held);
+// A field's edge: quiet, lighter under the pointer, the accent while it is typed in or its list is open (key: its item's id)
+void FieldEdge(ImDrawList* dl, ImVec2 a, ImVec2 b, ImGuiID key, bool hovered, bool active);
 
 // The system's "Show animations in Windows" is off: pulses stand still, switches jump, spinners stop, the menu shows at once.
 // Read when the menu opens.
@@ -219,6 +241,8 @@ bool CardGroupToggle(const char* id, const char* text, bool openByDefault = true
 // IconId::Info and the default muted colour, warnings IconId::TriangleAlert and VioletTheme::kWarning, errors
 // IconId::TriangleAlert and VioletTheme::kError. The box is one item: hover it for a Tooltip.
 void IconNote(IconId icon, const char* text, unsigned rgb = VioletTheme::kTextMuted);
+// A line that is only a way somewhere (text: translated, "Adjust the sky by hour in the studio"): the accent, an arrow after it
+bool LinkRow(IconId icon, const char* text);
 // A note with its action inside it, on the right ("Color is off" with Turn on Color): the words wrap beside the icon,
 // a compact button centred on the note's height (primary in a page's tinted box, secondary as a line of a card). True when the button was clicked. enabled: the button's state.
 // busy: a turning spinner in the icon's place (work that is still running)
@@ -227,8 +251,8 @@ bool NoteAction(IconId icon, const char* text, const char* action, IconId action
 // Short read-only facts side by side (one under the other when narrow): each a small muted label over its value, both
 // translated. Not a setting row: hidden in the search results like notes
 void FactRow(const char* const* labels, const char* const* values, int count);
-// A small vertical gap
-void Gap(float units = 4.0f);
+// Exactly `units` between what is above and what follows
+void Gap(float units);
 
 // ---- controls ----
 // Scope a whole form/action group so its inputs and buttons share one height.
@@ -351,23 +375,25 @@ bool FitClosedText(std::string_view text, float maxW, std::string& out);
 void ShowFullText(std::string_view text);
 // A place of the window's rail: icon over name (withLabel false: icon only, the name its tooltip). size in pixels
 bool RailItem(const char* id, IconId icon, const char* label, bool selected, bool withLabel, bool dot, ImVec2 size);
-// The places of one workspace as a row of 32 units; names that do not fit are left to the chosen place (the others: icons).
+// The places of one workspace as a row of 32 units. A narrower bar keeps the chosen place's icon alone, then takes a second row.
 // Returns the clicked index, or -1. dot: something new there
 struct SectionItem {
     IconId icon;
     const char* label;
     const char* badge = nullptr;
 };
+inline constexpr float kSectionH = 32.0f;
 int SectionBar(const char* id, int current, const SectionItem* items, int count, float width);
 // A group's line above its tiles: a title, its state in muted words, one switch for all of them. True when switched
 bool GroupSwitch(IconId icon, const char* title, const char* state, const char* tooltip, bool* on, bool enabled);
 // A page as a tile (width in pixels, kTileH units high): icon, name and its state in one or two lines. A click opens it (*opened); on:
 // its switch (nullptr: none, a chevron). attention: the state in the warning colour. True when the switch was clicked
-inline constexpr float kTileH = 64.0f;
+inline constexpr float kTileH = 64.0f, kTileTallH = 76.0f; // (one line under the name; art, or a line that wraps)
 bool FeatureTile(const char* id, IconId icon, const char* name, const char* detail, bool* on, bool enabled, bool attention, float width, bool* opened);
 // A thing to choose from a gallery (a style, a preset): a mark at the left (the icon, or artUnits kept free for the caller's
 // own drawing, centred on Result::art), its name and one line (both already translated), a check while selected, and "more"
-// (a menu button that shows on hover or focus; a right-click asks for it too). dashed: a way to add one.
+// (a menu button that shows on hover or focus; a right-click asks for it too): call OpenActionMenu then, and the menu hangs from
+// that button or opens at the pointer. dashed: a way to add one.
 struct ChoiceTileOptions {
     IconId icon = IconId::None;
     const char* name = "";
@@ -375,7 +401,7 @@ struct ChoiceTileOptions {
     const char* chip = nullptr;
     IconId trailing = IconId::None; // at the right end: what a click does (Plus: adds it)
     float artUnits = 0.0f;
-    float heightUnits = 68.0f;
+    float heightUnits = kTileH;
     bool selected = false, dashed = false, more = false, warning = false, lineAccent = false;
     bool wrap = false; // the line may take two lines (heightUnits leaves room for them)
     bool bare = false; // the surface alone: the caller draws what is on it
@@ -417,7 +443,7 @@ struct PlaceItem {
 bool PlaceRow(const PlaceItem& item, float width);
 // Underline tab bar at the top of a page: text with an optional small icon; the selected tab is white with a 2 px violet
 // underline, the others muted (kText on hover); a hairline under the whole bar. Wraps onto another line when the tabs do
-// not fit. kSpace3 of space follows it. True when the user picked another tab (*current is already set).
+// not fit. kSpace4 of space follows it. True when the user picked another tab (*current is already set).
 bool TabBar(const char* id, int* current, const char* const* labels, int count, const IconId* icons = nullptr);
 // Segmented control: one row of choices (a vertical list when they do not fit the width). *current = index of the
 // selected one (-1 = none of them, e.g. a custom value). True when the user picked another one. `compact` = the compact
@@ -534,6 +560,9 @@ float ControlColumnWidth();
 // A search field across the space left (the menu header's look in a card): the search icon inside its left end, the hint
 // (translated), and a clear button inside its right end while it has text. True when the text changed.
 bool SearchField(const char* id, const char* hint, char* buf, size_t size);
+// A one-line text field in the same dress (hint translated, may be null; width in pixels, -1: the next item's own). Returns what
+// ImGui::InputText does; the item asked after it is the field
+bool NameField(const char* id, const char* hint, char* buf, size_t size, float width = -1.0f, int flags = 0);
 // A rounded block set into the card (an open shader's values, an open lamp's rows): the window background, a hairline
 // border, padding kSpace3 x kSpace2, as tall as its contents. ALWAYS call ImGui::EndChild(), whatever it returned.
 bool BeginInsetPanel(const char* id);
@@ -597,10 +626,12 @@ bool OverviewRow(const char* id, IconId icon, const char* name, const char* phra
 // changedTip: the changed dot's tooltip. changedLine false: the dot only, the line stays `line`
 bool NavRow(const char* id, IconId icon, const char* name, const char* line, const char* changed = nullptr, bool link = true,
             const char* tooltip = nullptr, const char* changedTip = "Changed from the style", bool changedLine = true, IconId end = IconId::ChevronRight); // (end: a fold shows ChevronDown / ChevronUp)
-// A drill-in page's title line: a 36-unit soft square back button (quiet fill and outline, the accent on hover), centred on the title and subtitle, (tooltip "Back to <direct parent> (Esc)"), then the page's
-// name in the page title's bold, cut with "…" when it does not fit; on the right HeaderExtra's hold and extra buttons
+// A title line's square button (36 units): a quiet fill and outline, the accent while held or on. *held: pressed now
+// A drill-in page's title line: the back button in the place of a page's tile (44 units, tooltip "Back to <direct parent> (Esc)"),
+// then the page's name in the page title's bold, cut with "…" when it does not fit; on the right HeaderExtra's hold and extra buttons
 // (no switch). All names are already translated. The subtitle (one sentence) goes under the name. Returns count-1 when
 // the back button is clicked, else -1. Draws nothing in the search results.
+bool HeaderSquare(const char* id, IconId icon, const char* tooltip, bool on = false, bool* held = nullptr, float sideUnits = kHeaderButton);
 int BreadcrumbHeader(const char* const* parents, int count, const char* page, const char* subtitle, HeaderExtra* extra = nullptr);
 // The sidebar's badge chip ("Beta", translated) with its top-left at pos; returns its size. Not an item.
 ImVec2 BadgeChip(ImDrawList* dl, ImVec2 pos, const char* text);
@@ -642,6 +673,9 @@ int PickerRenameRow(char* buf, size_t size, bool& focus, bool* edited = nullptr)
 // the primary save (its label) on the right, one under the other when narrow. Returns 0 for nothing, 1 Discard them,
 // 2 Cancel, 3 save.
 int SaveChangesFooter(const char* saveLabel);
+// The question before something no Undo brings back, in the place of the thing's own row: `question` and `detail` (both already
+// translated), Cancel and the red action. Returns 0 for nothing, 1 Cancel, 2 the action
+int ConfirmRow(const char* question, const char* detail, const char* action, IconId icon = IconId::None, bool warn = false);
 // Before the next control of a wrapping group: on the same line when it still ends before `right` (screen x), else on
 // the next
 void SameLineIfFits(float w, float gap, float right);
