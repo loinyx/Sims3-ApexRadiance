@@ -549,6 +549,40 @@ shared part. Decisions that settled opposing suggestions:
 [ui.md](../ui.md). Dialogs share one header and footer, the two bottom bars one layout, menus open from the button that
 was clicked, and French punctuation no longer starts a line.
 
+### 2026-12-22: Independent reviews of the refinement
+
+**Context:** the people who made the refinement could no longer see it fresh, so reviewers who had not worked on it
+judged the running menu, in rounds, until a round found nothing that mattered.
+
+**Finding:** the rounds gave 71, 62, 29, 24, 13, 12 and 6 findings. The later ones were less about looks and more about what
+happens between two clicks:
+
+- Undo brought back the features but not what a click had changed outside them (the key set, the frame-rate limit, the
+  screenshot folder). It now keeps those values from before and after the click and puts back only the ones that differ.
+- The arrows jumped from the end bar to a place far from it, and focus was lost when a focused row went away.
+- A gallery broke into two columns at a width, whatever its words needed. It now measures the words.
+- Three rows of Ambient Occlusion said how the code works (*Fewer directions when far*, *Steady direction count*, *Fewer
+  directions in the open*). They now say what the player gets: *Faster when far away*, *No flicker while zooming*,
+  *Faster in open areas*.
+- The same drawing stood twice at once: a page's icon over its first card, a row's icon in its own button.
+- The X of the search fields did nothing with the mouse, because the text field under it took the click.
+- Steps with the arrow keys on a slider had no Undo of their own, so the toast of an older change took them back with it.
+- Compare said "The game without Apex" with Atmosphere still on. It now pauses it with the others.
+- With a look in use, every search showed an empty box per shader of it: the frame round a shader's values was drawn in
+  the results too. A search result that is such a value now also opens its shader.
+- With Apex turned off, Presets took the switched-off effects for the player's own changes, and applying a preset lost what
+  *Turn off Apex* keeps. A preset applied during Compare was undone by its end. Both now end first.
+- A page opened for the first time from a search result could stay at its top, and a name that several rows share lit all
+  of them. The result now keeps its card and its group, and the page follows until its cards have their size.
+- Preset names took only the letters A to Z, so the field stayed empty in Russian, Greek or Japanese.
+- In a long list of looks the search and the buttons scrolled away with the rows.
+- Undo dropped what *Effects* and the other group switches remember, so the next click turned on every effect. Undo now
+  puts that back too. The strength of Water reflections was not saved, so a restart brought it back at 100%.
+- Under Wine a rename that only changes the case of a preset's name did nothing and lost its shortcut. The file now goes
+  through another name.
+
+**Outcome:** the rules went into [ui.md](../ui.md) and, where a script can tell, into `tools/menu_audit.pl`.
+
 ### 2026-12-22: Solid Fluent icons
 
 **Context:** the menu's icons were Lucide drawings of thin lines, drawn as strokes. At 16 to 20 pixels a line icon is mostly

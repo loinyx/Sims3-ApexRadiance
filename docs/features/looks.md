@@ -70,7 +70,7 @@ subtitle "<n> shaders · ~<cost> ms" (or "Off", "No look chosen", "This look can
 ("Hold to see the game without the look") and no switch of its own; in the search results its header is the Shaders
 switch. Rows: *Look*, a dropdown that opens leftwards from the field, 420 units wide: a search field (focused when the
 list opens), then *Favorites*, *My looks* and *GShade* under quiet labels (a search shows one plain list). Each look is a
-34-unit row: a star (amber when starred; "Add to favorites" / "Remove from favorites"), the name (cut with "…", whole on
+36-unit row: a star (solid and amber when starred, an outline otherwise; "Add to favorites" / "Remove from favorites"), the name (cut with "…", whole on
 hover) and a check on the chosen look; the player's own looks add a ⋯ menu with *Rename* (the row becomes a name field
 with *Cancel* and *Rename*; the file is renamed in Looks\, never over another, and the chosen look, its changes and its
 star follow it; "Renamed to <name>" or "That name is taken or can't be used" under the row) and *Delete*. A deleted
@@ -78,7 +78,8 @@ look leaves the list at once (the chosen one leaves none chosen) with the undo t
 after another join that toast ("<a> and <b> deleted", "<n> looks deleted", one Undo for all). The files reach the
 Recycle Bin only when the toast is gone (`FlushDeletes`, every menu frame), so Undo needs no Recycle Bin; the waiting
 list is the Looks table's `deleting` (Undo can only take looks off it, and it is never read from the settings file:
-a look still waiting when the game closes is kept). A file that could not be moved says so under the row. *New look*, *Import* and the folder button (*Open the Looks folder*) end the list. Stars are saved as
+a look still waiting when the game closes is kept). One saved, imported or chosen again while it waits is taken off the
+list, and the look in use is never moved. A file that could not be moved says so under the row. *New look*, *Import* and the folder button (*Open the Looks folder*) stay under the list, and the search over it, while its rows scroll; it opens at the chosen look. Stars are saved as
 `favorites` in the Looks table. *Strength*; *Interface without shaders* (a switch, on by default: "Menus, the game's panels
 and loading screens keep their own colors"; with it off, a frame with no scene whose back buffer the game did not clear (its interface drawn over the last picture)
 is not shaded again, which stacked the look into a white flicker during Edit Town loads with the
@@ -90,8 +91,8 @@ the status, the last frame's run, skipped shaders, Reload and the GPU memory.
 **Shaders in this look** card: "<on> of <total> on" and an ellipsis menu (*Put back the look as saved*, *Open the
 Shaders folder*, *Check again*: compiles the folder again, then "All shaders found" or "<n> still missing" under the
 list). One row per shader of the run list, in run order: a chevron, the name (changed dot while its values differ from
-the .ini) over one short description, a ⋯ menu, the switch; the drag grip on the left moves it in the run order. The ⋯
-menu, titled with the shader's name, has *Put back the look's values* (while they differ) and *Remove from the look*. A removed shader leaves the list at once and stops running, with the
+the .ini) over one short description, a ⋯ menu, the switch; the drag grip on the left moves it in the run order (Esc while it is held puts the order back). The ⋯
+menu, titled with the shader's name, has *Move up* and *Move down* (the same as the grip, for the keyboard), *Put back the look's values* (while they differ) and *Remove from the look*. A removed shader leaves the list at once and stops running, with the
 undo toast "<name> removed"; removals one after another join that toast ("<a> and <b> removed", "<n> shaders removed",
 6 s, one Undo for all; `ApexUi::ReportChange`'s group). It leaves the file at the next save; until then *Add shaders*
 lists it first under "Removed from this look", its name over "Leaves the look when you save" and *Restore* (`RemovedRow`; only a set changes, so the list is never
@@ -126,10 +127,12 @@ the look as saved*) drops them, undoable. Picking another look or *Import* first
 with the changes listed and *Discard them*, *Cancel*, *Save*. *Save* (primary, enabled while something
 changed; for a GShade look the card adds "It's a GShade look, so Save keeps a copy in My looks") writes a look of the Looks folder over, keeping the file as it was in `<name>.ini.bak`; an Apex or GShade look
 is saved in the Looks folder under its own name and chosen there, since Apex writes nowhere else (when My looks already
-has that name, the first Save says "saving replaces it" and writes nothing; the next Save replaces it). Nothing is
-written when the look's own file cannot be read at that moment. The result is a note under the Look row ("Saved to
-<look>"), not the undo toast, as Undo would not undo the file. A shader switched off is written listed off: `ApexOff=` (Apex's key,
-ignored by ReShade) names it and `Techniques=` does not, so ReShade does not run it and Apex lists it switched off.
+has that name, the first Save says "saving replaces it" and writes nothing; while that line shows, the next Save
+replaces it). Nothing is written when the look's own file cannot be read at that moment. The result ("Saved to <look>",
+"Saved as <name>", "<name> created") is a notice, not the undo toast, as Undo would not undo the file. A shader switched
+off is written listed off: `ApexOff=` (Apex's key, ignored by ReShade) names it and `Techniques=` does not, so ReShade
+does not run it and Apex lists it switched off. The shaders Sims' hair takes only a part of are written the same way:
+`ApexHair=Tech@File.fx:0.449,...`.
 
 After *Import*, the floating change note reads "Imported as <name>" (with Undo); when packs of ReShade's list have
 shaders the look misses, a note card above the Shaders card reads "Imported: <look>" and "This look uses <n> shaders
@@ -146,7 +149,7 @@ look", with *Restore*. Then, while no kind is chosen, "Downloaded when you add o
 ReShade's list not on this PC ("<pack> · <size> · <n>", "<pack> · Downloading <n>%" or "<pack> · Waiting" while it
 downloads), each shader of the built-in index with *Add* (download icon; "Adds it and downloads <pack> from its author's
 GitHub"): the shader joins the look and waits there as a missing row until its pack is here. The list scrolls inside
-the modal between two hairlines; its height is what the screen leaves the rest of the modal, at most 420 units, so the
+the modal between two hairlines; its height is what the menu, or a lower screen, leaves the rest of the modal, 200 to 420 units (less on a low screen), so the
 buttons stay on screen at 720p with 200% text (on a screen too short for both, the line below goes). Under it, "Apex goes
 online only when you add a shader that isn't on your PC.", then *Import .fx…* at the left and *Done* (primary) at the
 right; the modal stays open for several adds and the X or Done closes it. A long group title is cut with "…" before the
@@ -392,7 +395,7 @@ The earlier ports came from GShade's copies, which differ from the authors' code
 | Strength | `mix` | float | 100% | 0 to 100% | How much of the look is blended over the game |
 | Interface without shaders | `onUi` (inverted) | bool | on (`onUi` false) | | Off: menus, the game's panels and loading screens get the look too |
 | Advanced > Order | `beforeColor` | bool | off (After Apex Color) | | Runs the look before Apex's Color instead of after it |
-| An open shader > On Sims' hair | `hair` (technique = amount, per look) | float | 100% | 0 to 100% | How much of that shader Sims' hair takes; 0% leaves the hair as before it (Compatibility, below) |
+| An open shader > On Sims' hair | `hair` (technique = amount, per look; only what differs from the file) | float | The look's own (`ApexHair=`), 100% without one | 0 to 100% | How much of that shader Sims' hair takes; 0% leaves the hair as before it (Compatibility, below) |
 | Advanced > ReShade Effect Shader Toggler | `restConfig` | bool | off | | Runs shaders where a `ReshadeEffectShaderToggler.ini` says (Compatibility, below). The note under it says how many groups it read |
 | Shader switches | `off` | array of technique names | empty | at most 256 read | The look's shaders switched off here |
 | Shader switches | `on` | array of technique names | empty | at most 256 read | Shaders the file keeps listed off (`ApexOff=`) switched on here |
@@ -442,8 +445,8 @@ the copy gets a numbered name, which the look then does not use); names with a f
   just outside the hair. The mask is made by Ambient Occlusion (its Sim controls replay each recognised Sim draw), only
   while a shader that is on asks for it; with Ambient Occlusion off the slider shows that it needs it. While it is
   asked for, Ambient Occlusion also records the blended hair its own *Transparent hair* switch leaves out (so a shader
-  can skip it), and its composite then shades that hair with *Hair intensity*. A look's .ini does not carry the slider
-  (it is kept in `ApexRadiance.toml` with the look's other edits).
+  can skip it), and its composite then shades that hair with *Hair intensity*. The slider is one of the look's unsaved changes
+  until *Save* writes it to the look's .ini (`ApexHair=`).
 - **ReShade Effect Shader Toggler (REST) configurations** (`features/looks_rest.h`): REST is a ReShade add-on that runs
   effects when the game draws with chosen shaders, before the rest of the frame is drawn on top. A Sims 3 configuration
   made to keep ReShade off the interface also kept Comic.fx's lines out of Sims' hair, which the game draws after it.

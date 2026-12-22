@@ -1,6 +1,6 @@
 # Atmosphere
 
-Replaces lighting mods: change sun, sky, water and nights live, with no restart (the hub's subtitle).
+Replaces lighting mods: change sun, sky, water and nights live, with no restart.
 The player-facing name is Atmosphere; internal names stay `SkyLight` (`[patches.SkyLight]`, `.apexsky`, the *Sky styles*
 folder, the `sky` menu tour stop, which What's new targets can also call `atmosphere`).
 
@@ -46,33 +46,36 @@ these timings has been seen in game yet ([Not verified](#not-verified)).
 
 Every page follows one anatomy, the Shaders page's:
 
-- **Hub.** `PageHeader`: "Atmosphere" with the Beta chip, the subtitle "Replaces lighting mods: change sun, sky, water and
-  nights live, with no restart", then the cost chip (when measured), the hold eye ("Hold to see the game's own sky"; greyed
+- **Hub.** `PageHeader`: "Atmosphere" with the Beta chip, the subtitle "Sun, sky, weather, fog and
+  nights", then the cost chip (when measured), the hold eye ("Hold to see the game's own sky"; greyed
   while off, unsupported or on Game unchanged) and the page switch; off, the subtitle is "Off · your changes are kept". No ⋯
   on the title line. Under it the state notes, and
   with no world loaded "Load a save to see your changes; they are kept".
 - **Style in use.** Its day dial (the sky's colours outside, the horizon's inside, noon at the top; the game's hour as a
-  hand; a click opens the studio), its name, "<source> · <fact>" (source *Built-in*, *My style* or *From a mod*; fact "1
-  style change" / "<n> style changes" (the rows changed on the style's pages), "<n> parts left out", the built-in's own
-  line, "in the Sky styles folder") and, when there is something to say, one line: "Left out of this mod: <parts>", while
-  the area is off "Turn Atmosphere on to save or put back your changes", or in amber "Its file is no longer in the Sky
-  styles folder, so the game's sky is shown" / "This style is not available, so the game's sky is shown" with *Use the
-  game's sky*. Its ⋯ saves a copy, duplicates, renames, deletes, imports, exports, opens the folder and undoes the
-  changes; Delete comes last, after a line. While the style's package is still in Mods, an amber row "<file> is still in Mods" ("The game loads it too, so
-  the sky changes twice") with *Show the file*. One message slot: the open dialog ("Choose the file in the window that
-  opened" with Cancel), "Importing <name>…" with a spinner, or the last result or problem (amber with
-  *Try another file* or *Open folder*).
+  hand; a click opens the studio), its name (smaller, down to a card title's size, before it is cut), "<source> ·
+  <fact>" (source *Built-in*, *My style* or *From a mod*; fact "1 style change" / "<n> style changes" (the rows changed
+  on the style's pages), "<n> parts left out", the built-in's own line, "in the Sky styles folder") and, when there is
+  something to say, one line: "Left out of this mod: <parts>", while the area is off "Turn Atmosphere on to save or put
+  back your changes", or in amber "Its file is no longer in the Sky styles folder, so the game's sky is shown" / "This
+  style is not available, so the game's sky is shown" with *Use the game's sky*. Its ⋯ saves a copy, duplicates,
+  renames, deletes, imports, exports, opens the folder and undoes the changes; Delete comes last, after a line. While
+  the style's package is still in Mods, an amber row "<file> is still in Mods" ("The game loads it too, so the sky
+  changes twice") with *Show the file*. One message slot: the open dialog ("Choose the file in the window that opened"
+  with Cancel), "Importing <name>…" with a spinner, or the last result or problem (amber with *Try another file* or
+  *Open folder*).
 - **Style gallery.** Tiles with each style's dial, under *Built in*, *My styles* and *From mods*; a click uses a style, a
   file's ⋯ (or a right-click) has Duplicate, Rename, Export… and, after a line, Delete, which works at once: the toast's
-  *Undo* brings the style back. *Add a style* has the lighting mods put in the folder by hand (one
+  *Undo* brings the style back. The tiles of a row are equally wide and have room for the names Apex proposes ("Ethereal
+  Glow 2"); without that room the gallery is a list. *Add a style* has the lighting mods put in the folder by hand (one
   click converts one), *Import* and *New style*. The Save your changes and New style dialogs are drawn after the gallery,
   never greyed with it.
 - **Changes bar.** At the bottom of every page of the area while there is something to commit: "<n> changes to <style>",
-  *Undo changes* (*Back to the game's light* on Game) and the primary *Save* (the player's own file) or *Save as my style*
-  (a built-in or an import: a copy with the edits goes to My styles, under a numbered name when the style's own is
-  taken). A save answers here for 4 s, on any page of the area: a check and "Saved to <style>" or "Saved as <name> in My
-  styles". A save that failed says so in red with *Open folder* and *Save* until the style changes. In a narrow window
-  *Undo changes* is its icon.
+  *Undo changes* (*Back to the game's light* on Game) and the primary *Save* (the player's own file) or *Save as my
+  style* (a built-in or an import: a copy with the edits goes to My styles, under a numbered name when the style's own
+  is taken). A save answers here for 4 s, on any page of the area: a check and "Saved to <style>" or "Saved as <name> in
+  My styles". A save that failed says so in red with *Open folder* and *Save* until the style changes. Where the count
+  and the buttons do not fit on one line the count stands above them; under 460 units of height the bar stays one line,
+  with *Undo changes* as its icon and "<n> changes" (the sentence on hover).
 - **Adjust it.** Only without the places column, which lists the same pages with a dot on the changed ones: `NavRow`s
   (greyed while the area is off): *Overall look* "Brightness, color and
   glow of all light", *Sun* "Sunlight, shaded side, the sun and day hours", *Sky & clouds* "Sky color, clouds and wind",
@@ -132,14 +135,14 @@ Pages, card by card (icon · title: rows):
 |---|---|---|
 | Overall look | "Brightness, color and glow of all light; the same at every hour and in every weather" | **All light** (sun-medium): Brightness (Darker / Brighter), Light contrast, Colorful light (Grey / Vivid), Washed out (Less / More), Light tint (colour field, white is none). **Glow** (sparkles): Light glow, What glows, Glow in daytime (left out where the style has none, the status then "Only at dawn, dusk and night in this style"; found by search there, it is greyed and off: "This style has no glow by day to turn off"). Light glow at 0 %: status "Light glow is at 0%, so nothing glows", the other two greyed. While Color is on and off its defaults, "The Color page is also changing brightness and color" with *Open* in the state slot |
 | Sun | "Sunlight, the shaded side and the sun itself; you see them from dawn to dusk" | **Daylight** (contrast): Sunlight, Sun color, Shaded side, Shaded side color, the studio link. **The sun in the sky** (sun; status "<style> · sun and glow pictures", "· no glow", or the picture problem): Sun height, Sun size, Sun glow (left out where the style has none: the status says "· no glow"; found by search there, it is greyed: "This style has no sun glow to change"), for a style with pictures the group *The style's sun pictures* (Style's sun picture, Style's glow picture; "Off: the game's own sun / glow"; a picture problem replaces the group label and greys both; an older save's `pictures.all` off shows both off, and turning one on clears it while the other keeps its own key off). **Dawn and dusk** (sunset): Dawn and dusk warmth (Cool / Warm gradient), Dusk speed (Slow / Fast); its status also counts an older Day warmth. **Day hours** (clock; status "Sun up <rise> to <set> · <n> hours"): Sunrise, Sunset, and while the hours in effect are not 6:00 / 18:00 a street-lamp note worded by direction |
-| Sky & clouds | "The sky above you and the clouds crossing it, at every hour and in every weather" | **Sky** (rainbow): Sky color, Horizon color, Sunset sky, Sky brightness, then the studio link (Sky). **Clouds** (cloud): Cloud color, Cloud cover, Cloud softness, Wind, then the studio link (Clouds). Weather is its own hub row |
-| Weather | "How often each weather comes, and how long it stays" | **Weather mix** (cloud-rain; status, accented when changed: "All four equally often", "<weather> most often" or "<weather> every time"): Clear sky, Partly cloudy, Overcast, Stormy (value "1 in <n>", "Always" or "Never"; "Raising one makes the others rarer"; the last weather above 0 stops just above Never: "The last weather left can't go to Never"). **How long it stays** (hourglass; status "A new weather every <n> h"): Weather changes every (1–24 h), "Changes show at the next weather change". Without Seasons only "Needs the Seasons expansion; without it the style's own weather is used". Its ⋯ has *Put back Weather* |
+| Sky & clouds | "The sky above you and the clouds crossing it, at every hour and in every weather" | **Sky** (horizon): Sky color, Horizon color, Sunset sky, Sky brightness, then the studio link (Sky). **Clouds** (cloud): Cloud color, Cloud cover, Cloud softness, Wind, then the studio link (Clouds). Weather is its own hub row |
+| Weather | "How often each weather comes, and how long it stays" | **Weather mix** (scale; status, accented when changed: "All four equally often", "<weather> most often" or "<weather> every time"): Clear sky, Partly cloudy, Overcast, Stormy (value "1 in <n>", "Always" or "Never"; "Raising one makes the others rarer"; the last weather above 0 stops just above Never: "The last weather left can't go to Never"). **How long it stays** (hourglass; status "A new weather every <n> h"): Weather changes every (1–24 h), "Changes show at the next weather change". Without Seasons only "Needs the Seasons expansion; without it the style's own weather is used". Its ⋯ has *Put back Weather* |
 | Fog | "Fog and haze soften the distance; how much depends on the hour and the weather" | **Fog and haze** (cloud-fog): Fog thickness, Fog distance (a ratio scale: 100 % in the middle, 25 % and 400 % at the ends), Haze, then "Night haze is on the Night page" with *Night*, then Advanced: only the weather and hours dropdowns (hours with Night) and "Haze, as picked" (none for Night in All weathers) (no group of its own, no inset); **Under water** (fish): Underwater fog |
-| Water | "The sea, lakes and ponds; their color shows by day, their waves all the time" | **Color** (droplet): Water color, Water glint, then the studio link. **Water surface** (waves): the busy line when it applies and the status does not already say it (amber "Another mod already changes the water surface, so these three stay as they are", or muted "Waves and ripples can't be changed on this game version"; the status says it when nothing is changed), Waves, Reflection blur (Sharp / Soft), Ripples (Coarse / Fine, 100% in the middle: 25 to 100% on the left half, 100 to 200% on the right), "Water reflections are on Water & Snow" with *Open*. Water & Snow has the reverse note "Water color and waves are on Atmosphere" with *Open* |
+| Water | "The sea, lakes and ponds; their color shows by day, their waves all the time" | **Color** (palette): Water color, Water glint, then the studio link. **Water surface** (waves): the busy line when it applies and the status does not already say it (amber "Another mod already changes the water surface, so these three stay as they are", or muted "Waves and ripples can't be changed on this game version"; the status says it when nothing is changed), Waves, Reflection blur (Sharp / Soft), Ripples (Coarse / Fine, 100% in the middle: 25 to 100% on the left half, 100 to 200% on the right), "Water reflections are on Water & Snow" with *Open*. Water & Snow has the reverse note "Water color and waves are on Atmosphere" with *Open* |
 | Night | "How dark nights get, the moon and the stars; you see them from dusk to dawn" | Only while the area is off, its off line first. **Darkness** (moon): Night brightness ("How dark streets and lots get"; a dropdown, Darkest … Brightest, under its label when narrow), Night sky brightness, Night warmth (Cool / Warm gradient), Shaded side at night, Night haze, then the studio link (night light). **Moon and stars** (star): Stars, Moon size, Full moon nights. Last, **Moonlight and night color** (moon-star; Night Lights' rows, live whatever this area's switch says; status "The same in every style" or "Night Lights · off" with "Moonlight and Night color need Night Lights" and *Turn on*): Moonlight ("Raise for moonlit nights"), Night color, then the rooms line with *Lighting* (Lighting > Inside & floors, *Follow Night color* pulsed) |
 | Lamps | "Lot lamps and street lamps; you see them most after dark" | **Lamp light** (lamp): Lamp warmth (Cool / Warm gradient; "Some kinds of lamp keep this style's own color, so warmth skips them" when the saved style colours some lamps), Lot lamp brightness, Street lamp glow, Use the style's lamps (only on a style with lamps: "This style has its own light for <n> kinds of lamp; off uses the game's"; the clock note "Some lamps change after you load a save again" when they cannot change live), and while the edits hold single-lamp changes that differ from the saved style the info line "<n> kinds of lamp were changed on their own; Put back Lamps clears them" (no button of its own: the header's *Put back Lamps*, shown while they differ, returns them with the rows). On a build without the lamp addresses "Lamps can't be changed on this game version" and the rows greyed. No hold eye (it never held lamps) |
 | Shadows | "The sun's and moon's shadows; they are the same in every style" | **Sun shadows** with its switch in the header, then Sun and moon, and Trees, plants and hair ([sun-shadows.md](sun-shadows.md#status)). A card's status is "Changed · <its rows>" in the accent, else empty; while off only the first card says "Off · the game's own shadows". Footer *Put back Shadows* while a row is off its default (greyed while off): every row back to its default, the switch as it is (toast "Shadows put back to their defaults"). No eye, no off line |
-| Hour & weather studio | "Pick a part, then click an hour on the graph" | See [Hour & weather studio](#hour--weather-studio) |
+| Hour & weather studio | "Pick a part, then double-click the graph to add a point" | See [Hour & weather studio](#hour--weather-studio) |
 
 Per-lamp editing is no longer in the menu; saved single-lamp edits still apply ([Each lamp](#each-lamp)).
 
@@ -148,8 +151,10 @@ Per-lamp editing is no longer in the menu; saved single-lamp edits still apply (
 One page for every colour curve (`Page::Hours`, drawn by `SkyLight::DrawHoursPage`; the edits are
 [`features/sky_hours.cpp`](../../features/sky_hours.cpp), checked offline by `StudioChecks`). Without Seasons its title
 is "Hour studio" and it has no weather tabs. It opens from the hub's second card (on the Horizon), from the studio links
-and from a page's ⋯. In search it is one row, "Hour & weather studio" (the page is a picture, so its body is not
-searched). Picking a part, a weather, a moment or a point is a view: no toast, nothing stored.
+and from a page's ⋯. The search finds the page by its name (it is a picture, so its body is not searched). Picking a
+part, a weather, a moment or a point is a view: no toast, nothing stored. A drag on the graph is told once, when it is
+let go ("Hour set to <time>, between its neighbors" where the next points stopped it), and Esc while it is held puts it
+back. Without Seasons no text names a weather.
 
 - **Header:** back arrow, title, the hold eye and ⋯ (`BeginActionMenu`, titled with the part): *Copy this part to other
   weathers…*, *Copy one moment to other weathers…*, *Make <weather> like Clear* (greyed on Clear and Any), then *Put back
@@ -160,7 +165,7 @@ searched). Picking a part, a weather, a moment or a point is a view: no toast, n
   sides, low and high) and Water (Water, Sun on water), a dot on changed parts; Up / Down step it.
 - **Weather tabs** (Seasons only): Any · Clear · Cloudy · Overcast · Stormy, a dot on a changed weather. Any shows
   Clear's curve and writes each change into the four weathers on their own keys. Switching part or weather keeps the
-  picked hour and crossfades the line.
+  picked hour and crossfades the line. In a narrow window the longest names take the room the short ones leave.
 - **The graph card:** the moments' names over their bands (Night 0, Dawn 6, Morning 8, Afternoon 12, Sunset 18, Evening
   19.5 curve hours, drawn at clock hours from the live sunrise and sunset), a click zooms to one, and while zoomed a
   muted *Whole day* link. The plot: the now hairline, the style's line dashed, the part's line, its points (all when 12
@@ -592,23 +597,24 @@ file read again gets a new picture id, so the swap remakes its textures. The lam
 styles used so far. A built-in exported (Export, Save's copy, New style from it) is `BuiltinStyle`: its curves, writes,
 pictures (from the RCDATA) and lamp rows; the offline check asserts it reads back and compiles as the built-in, bit for bit.
 
-The Style card's file actions copy Shaders' look files: **Save** writes the edits into the file's `[edits]` (a
-temporary file, then an atomic replace); **Save as my style** (a built-in or an import) stores a copy with the edits in My styles ("<Style>", then
-"<Style> 2" ...; Game's is "My style") and chooses it; the card line says "Saved to <Style>" (no toast: Undo would not
-undo a file). **New style** (from the gallery's Add a style):
-*Current sky* is the chosen style's data with the edits made here, *Game's sky* an empty style (the world's own sky
-everywhere); never overwrites. **Rename** only moves the file (a taken name fails; the text inside is never rewritten, so
-parts this build does not read stay); the choice follows. **Delete** hides it at once with the grouped undo toast; the file goes to the Recycle Bin when the toast is gone
-(`deleting` keeps it meanwhile, always written, an empty list too; the chosen one falls back to Game). A
-table only takes ids out of `deleting`, never adds one: Undo brings the style back, and a preset or a shared file can
-never send a player's style to the Recycle Bin. **Export…** opens the Windows save dialog on its own
-thread: a file is copied as it is; a built-in (or a style with unsaved edits, from the card's ⋯) is written as text.
-Picking another style while the current one has unsaved edits asks first (Discard them / Cancel / Save, or *Save in My
-styles* on a built-in), listing the changed rows; every switch reports "Style changed" with Undo. A file style's saved
-`[edits]` come with it when it is picked; the Style row is changed while the edits differ from them, and the card's *Put back*
-returns to them. Every row's changed dot and hover Reset also compare with those saved `[edits]` (a
-built-in's are none). A preset carrying a file style takes the file in its ZIP as `Sky styles/<file>`; on
-import it is stored (identical bytes reuse the file, a clash gets a number) and the preset points at the stored name.
+The Style card's file actions copy Shaders' look files: **Save** writes the edits into the file's `[edits]` (a temporary
+file, then an atomic replace); **Save as my style** (a built-in or an import) stores a copy with the edits in My styles
+("<Style>", then "<Style> 2" ...; Game's is "My style") and chooses it; the card line says "Saved to <Style>" (no toast:
+Undo would not undo a file). **New style** (from the gallery's Add a style): *Current sky* is the chosen style's data
+with the edits made here, *Game's sky* an empty style (the world's own sky everywhere); never overwrites, and a built-in
+style's name counts as taken, here and in Rename. Its toast's Undo also moves the new file to the Recycle Bin.
+**Rename** only moves the file (a taken name fails; the text inside is never rewritten, so parts this build does not
+read stay); the choice follows. **Delete** hides it at once with the grouped undo toast; the file goes to the Recycle
+Bin when the toast is gone (`deleting` keeps it meanwhile, always written, an empty list too; the chosen one falls back
+to Game). A table only takes ids out of `deleting`, never adds one: Undo brings the style back, and a preset or a shared
+file can never send a player's style to the Recycle Bin. **Export…** opens the Windows save dialog on its own thread: a
+file is copied as it is; a built-in (or a style with unsaved edits, from the card's ⋯) is written as text. Picking
+another style while the current one has unsaved edits asks first (Discard them / Cancel / Save, or *Save in My styles*
+on a built-in), listing the changed rows; every switch reports "Style changed" with Undo. A file style's saved `[edits]`
+come with it when it is picked; the Style row is changed while the edits differ from them, and the card's *Put back*
+returns to them. Every row's changed dot and hover Reset also compare with those saved `[edits]` (a built-in's are
+none). A preset carrying a file style takes the file in its ZIP as `Sky styles/<file>`; on import it is stored
+(identical bytes reuse the file, a clash gets a number) and the preset points at the stored name.
 
 ### Import a lighting mod
 
@@ -804,7 +810,8 @@ Before 5.0.0 the choice was `look` (`game`, `etherealGlow` or Director's Cut's o
 Undo, as `builtin:game`, `builtin:etherealGlow`, `builtin:directorsCut` with no edits, and is not written again.
 The switch, the style and its edits travel with presets in their own part, Atmosphere (bit 11, found from the `SkyLight`
 table, so presets saved before it show the part with no migration); the built-in presets carry no Atmosphere table and keep it. Reset
-and Settings > Reset all go back to Game. The Compare shortcut does not pause it.
+and Settings > Reset all go back to Game. The Compare shortcut pauses it with the other effects and
+puts it back (not yet checked in the game: the sky fades for about 5 s and the lamps are queued again).
 
 ## Not verified
 

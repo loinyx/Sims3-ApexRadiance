@@ -14,7 +14,7 @@
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
-| 2026-12-22 | working tree after `527db52` | `profile_package_test` | 4,039 checks passed; the 2 spelling checks of a case-only rename need Windows | clang x86 under Wine |
+| 2026-12-22 | Menu refinement (branch, before release) | `profile_package_test` | 4,049 checks passed | clang x86 under Wine |
 | 2026-11-05 | `1f76e83` with the 3.0.0 working tree | `settings_migration_test` | 30 passed; `ApexLightingDefaults::Apply` on 75 real tomls of older versions | MSVC x86 |
 | 2026-10-09 | 7ddaa214 (release source) | Production package/backend fixture | 3,869 checks passed | Windows files |
 | 2026-10-09 | 7ddaa214 | Public developer-mode fixture | Passed | Win32 public |
