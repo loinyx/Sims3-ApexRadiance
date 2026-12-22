@@ -1,7 +1,7 @@
 # Atmosphere snapshot
 
 Native PNG pictures of World > Atmosphere as the menu draws it, to review its design without the game. Each picture
-is the whole menu window (header, sidebar, page, footer), as tall as the page, so nothing is scrolled away.
+is a whole page of the menu (without the bars around it), as tall as the page, so nothing is scrolled away.
 
     powershell -ExecutionPolicy Bypass -File tools/atmosphere_snapshot/run.ps1 [-OutDir <folder>] [-Only <name part>]
 
@@ -57,7 +57,7 @@ show it); the picture is still written.
 ## What is real
 
 `extract.py` copies out of `apex_gui.cpp` the Atmosphere hub and pages, their helpers, Sun Shadows' card and the
-window's header, sidebar, version button, footer and undo toast; it stops when a part it copies moved. `snapshot.cpp`
+undo toast; it stops when a part it copies moved. `snapshot.cpp`
 lays them out as `MainWindow` does (extract.py checks the sizes it copies). `features/sky_light.cpp`, `sky_style*.cpp`,
 `sun_shadows.cpp`, `patches/night_terrain_relight_patch.cpp` (Moonlight and Night color), `framework/patch_base.cpp`,
 the widgets, theme, icons, Segoe fonts and every translation table are compiled as they are. The CPU rasterizer is

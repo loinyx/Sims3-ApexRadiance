@@ -1,4 +1,4 @@
-# Copies the Atmosphere pages, their helpers and the menu window's parts out of apex_gui.cpp, as they are, for
+# Copies the Atmosphere pages, their helpers and the undo toast out of apex_gui.cpp, as they are, for
 # snapshot.cpp (generated files go to the output folder given, never into the source tree).
 from pathlib import Path
 import sys
@@ -30,15 +30,12 @@ pages = (part('ApexPatch* Find(const char* name)', 'bool Loading()') + part('boo
          part('void ShowMoonlight()', 'void LampsTabContent()') + part('struct SkyPart {', 'void WaterSnowPage()') +
          part('void ShadowsContent() {', '// ---- Image > Ambient Occlusion'))
 (out / 'atmosphere.inc').write_text(head + pages, encoding='utf-8')
-# the window around the page: the undo toast, the header, the sidebar, the version button and the footer
-chrome = (part('struct Toast {', '// Opens a page') + part('constexpr float kHeaderH', 'bool RefreshGameAa()') +
-          part('std::string VisibleVersionLabel(', 'void MainWindow()'))
+# around the page: the undo toast
+chrome = part('struct Toast {', '// Opens a page') + part('void DrawToast(', '\n}\n') + '\n}\n'
 (out / 'chrome.inc').write_text(chrome, encoding='utf-8')
-# MainWindow's layout is checked against the fixture's copy (snapshot.cpp Window): the sizes it reads must still be these
+# MainWindow's layout is checked against the fixture's copy (snapshot.cpp Window): the padding it reads must still be this
 main = part('void MainWindow() {', '// Read-only session gate')
-for needle in ('ImVec2(560.0f * u, 640.0f * u)', 'std::clamp(g_sidebarNeeds, 184.0f * u, std::fmax(184.0f * u, ws.x / 3.0f))',
-               'ImVec2(ApexUi::kSpace2 * u, ApexUi::kSpace3 * u)', 'ImVec2(ApexUi::kSpace4 * u, ApexUi::kSpace3 * u)',
-               'ImGuiWindowFlags_AlwaysVerticalScrollbar', 'Sidebar(collapsed);', 'sidebarCollapsed || SidebarCompact(ws.x);', 'StatusBar(ImVec2(wp.x, footerTop + 1.0f), ws.x, footerH - 1.0f, collapsed);'):
+for needle in ('ImVec2(padX, ApexUi::kSpace2 * u)', 'ImGuiWindowFlags_AlwaysVerticalScrollbar'):
     if needle not in main:
         sys.exit('extract.py: MainWindow changed (update snapshot.cpp Window): ' + needle)
 # the CPU rasterizer of the Report fixture, on ImGui 1.92 textures; the fixture writes the pixels itself (WIC PNG)

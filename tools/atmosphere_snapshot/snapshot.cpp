@@ -1,4 +1,4 @@
-// Draws World > Atmosphere as the menu draws it, in the menu window (header, sidebar, page, footer), and writes each
+// Draws World > Atmosphere as the menu draws it, in a window of the menu's (the page alone, without the bars around it), and writes each
 // page to a PNG: the hub with its Style card and every drill-in page, in four states and two window widths. The pages,
 // their helpers and the window's parts are the production code (apex_gui.cpp, extracted by extract.py; sky_light.cpp,
 // sun_shadows.cpp, Night Lights' patch, the widgets, theme, icons, fonts and translations compiled as they are). Game
@@ -94,7 +94,7 @@ bool WritePng(const std::filesystem::path& file, const std::vector<BYTE>& bgr, i
 
 // MainWindow's layout (apex_gui.cpp; extract.py checks the sizes it copies), without the parts that need the game:
 // keys, peek, compare and the download bar. height: the window's, tall enough for the whole page
-float g_pageHeight = 0.0f, g_sidebarHeight = 0.0f; // the page's and the sidebar's heights (last frame)
+float g_pageHeight = 0.0f; // the page's height (last frame)
 void Window(float width, float height) {
     const float u = ApexUi::Unit();
     ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
@@ -105,32 +105,13 @@ void Window(float width, float height) {
     ImGui::PopStyleVar();
     if (drawn) {
         const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
-        const bool collapsed = ApexConfig::GetUi().sidebarCollapsed || SidebarCompact(ws.x);
-        const float headerH = std::floor(kHeaderH * u), footerH = std::floor(kFooterH * u);
-        const float sidebarW = std::floor(collapsed ? 56.0f * u : std::clamp(g_sidebarNeeds, 184.0f * u, std::fmax(184.0f * u, ws.x / 3.0f)));
-        const float bodyTop = wp.y + headerH + 1.0f;
-        const float footerTop = std::floor(wp.y + ws.y - footerH);
-        const float bodyH = std::fmax(footerTop - bodyTop, 60.0f * u);
-        Header(wp, ws.x, headerH);
-        ChromeHLine(wp.y + headerH);
-        ChromeHLine(footerTop);
-        ChromeVLine(wp.x + sidebarW, wp.y + headerH, footerTop);
-        ImGui::SetCursorScreenPos(ImVec2(wp.x, bodyTop));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ApexUi::kSpace2 * u, ApexUi::kSpace3 * u));
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, Col(VioletTheme::kSidebarBg));
-        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 0.0f);
-        ImGui::BeginChild("##Sidebar", ImVec2(sidebarW, bodyH), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
-        ImGui::PopStyleVar(2);
-        ImGui::PopStyleColor();
-        Sidebar(collapsed);
-        g_sidebarHeight = ImGui::GetCurrentWindow()->DC.CursorMaxPos.y - ImGui::GetWindowPos().y + ImGui::GetScrollY() + ImGui::GetStyle().WindowPadding.y;
-        ImGui::EndChild();
-        ImGui::SetCursorScreenPos(ImVec2(wp.x + sidebarW + 1.0f, bodyTop));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ApexUi::kSpace4 * u, ApexUi::kSpace3 * u));
+        const float footerTop = wp.y + ws.y - 1.0f;
+        ImGui::SetCursorScreenPos(ImVec2(wp.x, wp.y + 1.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ApexUi::kSpace4 * u, ApexUi::kSpace2 * u));
         static bool s_contentScrolls = false;
         if (!s_contentScrolls)
             for (ImGuiCol c : {ImGuiCol_ScrollbarGrab, ImGuiCol_ScrollbarGrabHovered, ImGuiCol_ScrollbarGrabActive}) ImGui::PushStyleColor(c, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-        ImGui::BeginChild("##Content", ImVec2(ws.x - sidebarW - 1.0f, bodyH), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+        ImGui::BeginChild("##Content", ImVec2(ws.x - 1.0f, footerTop - wp.y - 1.0f), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_AlwaysVerticalScrollbar);
         if (!s_contentScrolls) ImGui::PopStyleColor(3);
         s_contentScrolls = ImGui::GetScrollMaxY() > 0.0f;
         ImGui::PopStyleVar();
@@ -139,7 +120,6 @@ void Window(float width, float height) {
         ImGui::PopID();
         g_pageHeight = ImGui::GetCurrentWindow()->DC.CursorMaxPos.y - ImGui::GetWindowPos().y + ImGui::GetScrollY() + ImGui::GetStyle().WindowPadding.y;
         ImGui::EndChild();
-        StatusBar(ImVec2(wp.x, footerTop + 1.0f), ws.x, footerH - 1.0f, collapsed);
         ImGui::SetCursorScreenPos(ImVec2(wp.x, wp.y + ws.y - 1.0f));
         ImGui::Dummy(ImVec2(0.0f, 0.0f));
         SkyLight::MenuFrame();
@@ -516,9 +496,9 @@ int main(int argc, char** argv) {
                         }
                         g.DebugLogBuf.clear();
                         g.DebugLogIndex.clear();
-                        // the whole page and the whole sidebar: header + body + footer, never under the menu's default 640
+                        // the whole page, never under the menu's default 640
                         const float u = ApexUi::Unit();
-                        const float want = std::fmax(640.0f, std::ceil(std::floor(kHeaderH * u) + 1.0f + std::fmax(g_pageHeight, g_sidebarHeight) + std::floor(kFooterH * u) + 1.0f));
+                        const float want = std::fmax(640.0f, std::ceil(g_pageHeight + 2.0f));
                         // (an opened Advanced: until FocusRow's pulse is over)
                         if (frame < (opened ? 75 : kSettle) || want != height) {
                             height = want;
