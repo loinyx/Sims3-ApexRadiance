@@ -6,6 +6,7 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <deque>
 #include <mutex>
 #include <set>
 #include <unordered_map>
@@ -38,12 +39,10 @@ std::array<std::vector<RegisteredPairs>, kLangCount>& LangTables() {
 std::atomic<int> g_choice{-1};
 std::atomic<int> g_lang{static_cast<int>(Lang::English)};
 
-std::once_flag g_buildOnce;
-std::unordered_map<std::string_view, const Entry*> g_map;
-// The single-language maps are built the first time their language is shown (a player uses one language, so the
-// other sixteen never cost memory)
+// A language's map is built the first time it is shown (a player uses one, so the others never cost memory)
 std::array<std::once_flag, kLangCount> g_langOnce;
 std::array<std::unordered_map<std::string_view, const char*>, kLangCount> g_langMap;
+std::array<std::deque<std::string>, kLangCount> g_langKept; // the texts NoBreak rewrote
 
 std::mutex g_missingLock;
 std::set<std::string, std::less<>> g_missing;
@@ -79,34 +78,42 @@ constexpr LangInfo kLangs[] = {
 };
 static_assert(std::size(kLangs) == static_cast<size_t>(Lang::Count), "one LangInfo per Lang");
 
-void Build() {
-    std::call_once(g_buildOnce, [] {
-        size_t n = 0;
-        for (const Registered& t : Tables()) n += t.count;
-        g_map.reserve(n);
-        for (const Registered& t : Tables())
-            for (size_t i = 0; i < t.count; i++)
-                if (t.entries[i].en) g_map.emplace(t.entries[i].en, &t.entries[i]); // the first table's entry wins
-    });
+// English, Portuguese, Spanish and French are columns of the tr_*.cpp tables; the others use LangTable pairs
+bool HasOwnColumn(Lang lang) { return static_cast<int>(lang) <= static_cast<int>(Lang::French); }
+
+// The spaces no line may end at, made no-break ones: between a number and %, and in French before ; : ? ! » and
+// after «. The tables keep plain spaces
+const char* NoBreak(const char* text, Lang lang) {
+    std::string out;
+    const char* from = text;
+    for (const char* p = text; *p && !(p[0] == '#' && p[1] == '#'); ++p) {
+        if (*p != ' ' || p == text) continue;
+        const bool percent = p[1] == '%' && (p[-1] == '}' || (p[-1] >= '0' && p[-1] <= '9'));
+        const bool french = lang == Lang::French && ((p[1] && std::strchr(";:?!", p[1])) || std::strncmp(p + 1, "\xC2\xBB", 2) == 0 ||
+                                                     (p - text >= 2 && std::strncmp(p - 2, "\xC2\xAB", 2) == 0));
+        if (!percent && !french) continue;
+        out.append(from, p).append("\xC2\xA0");
+        from = p + 1;
+    }
+    return out.empty() ? text : g_langKept[static_cast<int>(lang)].emplace_back(out + from).c_str();
 }
 
 void BuildLang(Lang lang) {
     const int l = static_cast<int>(lang);
-    std::call_once(g_langOnce[l], [l] {
+    std::call_once(g_langOnce[l], [l, lang] {
         auto& map = g_langMap[l];
+        const auto add = [&](const char* en, const char* text) {
+            if (en && text && *text) map.emplace(en, NoBreak(text, lang)); // (the first table's entry wins)
+        };
+        for (const Registered& t : HasOwnColumn(lang) ? Tables() : std::vector<Registered>{})
+            for (size_t i = 0; i < t.count; i++) {
+                const Entry& e = t.entries[i];
+                add(e.en, lang == Lang::Portuguese ? e.pt : lang == Lang::Spanish ? e.es : e.fr);
+            }
         for (const RegisteredPairs& t : LangTables()[l])
-            for (size_t i = 0; i < t.count; i++)
-                if (t.pairs[i].en && t.pairs[i].text && *t.pairs[i].text) map.emplace(t.pairs[i].en, t.pairs[i].text);
+            for (size_t i = 0; i < t.count; i++) add(t.pairs[i].en, t.pairs[i].text);
     });
 }
-
-const char* Pick(const Entry* e, Lang lang) {
-    const char* s = lang == Lang::Portuguese ? e->pt : lang == Lang::Spanish ? e->es : lang == Lang::French ? e->fr : e->en;
-    return s && *s ? s : nullptr;
-}
-
-// English, Portuguese, Spanish and French are columns of the tr_*.cpp tables; the others use LangTable pairs
-bool HasOwnColumn(Lang lang) { return static_cast<int>(lang) <= static_cast<int>(Lang::French); }
 
 // The text lives in this module's image (a string literal of the code), not on the heap or the stack (a text built at
 // run time, or one already translated): only literals are keys that can be missing from the tables
@@ -261,17 +268,9 @@ int FromCode(std::string_view code) {
 std::string_view Tr(std::string_view english) {
     const Lang lang = Current();
     if (lang == Lang::English || english.empty()) return english;
-    if (HasOwnColumn(lang)) {
-        Build();
-        const auto it = g_map.find(english);
-        if (it != g_map.end())
-            if (const char* s = Pick(it->second, lang)) return s;
-    } else {
-        BuildLang(lang);
-        const auto& map = g_langMap[static_cast<int>(lang)];
-        const auto it = map.find(english);
-        if (it != map.end()) return it->second;
-    }
+    BuildLang(lang);
+    const auto& map = g_langMap[static_cast<int>(lang)];
+    if (const auto it = map.find(english); it != map.end()) return it->second;
     NoteMissing(english);
     return english;
 }

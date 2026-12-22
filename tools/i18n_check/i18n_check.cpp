@@ -1,6 +1,7 @@
 // Offline check of the menu translation tables (console output only). Fails (exit 1, last line PROBLEMS) on: texts in
 // two tables with different translations, four-language entries missing a language, single-language (lang_<code>.cpp)
-// keys given two different texts, translations whose {} placeholders or "##id" tail differ from the English text.
+// keys given two different texts, translations whose {} placeholders or "##id" tail differ from the English text,
+// French texts whose spaces before ; : ? ! were not made no-break ones.
 // Informational lines (never a failure): how many keys each single-language table translates, keys of those tables
 // that no tr_*.cpp table has any more (stale), and whether i18n/keys.tsv still lists exactly the current keys.
 // Build and run (x86 Native Tools prompt, from the repository root; the release script does the same):
@@ -56,6 +57,17 @@ int main() {
         std::printf("note: i18n\\keys.tsv is out of date (%zu keys listed, %zu in the tables): run perl tools/i18n_keys.pl\n", tsv.size(), current.size());
     else std::printf("i18n\\keys.tsv is up to date (%zu keys)\n", current.size());
 
-    std::printf("%s\n", tables.empty() && placeholders.empty() ? "OK" : "PROBLEMS");
-    return tables.empty() && placeholders.empty() ? 0 : 1;
+    // What the menu shows in French has no plain space before ; : ? ! (a line could start with the mark)
+    I18n::SetChoice(I18n::FromCode("fr"));
+    size_t loose = 0;
+    for (std::string_view k : I18n::AllKeys()) {
+        const std::string_view shown = I18n::Tr(k);
+        for (size_t i = shown.find(' '); i != std::string_view::npos && shown.substr(i, 3) != " ##"; i = shown.find(' ', i + 1))
+            if (i && i + 1 < shown.size() && std::string_view(";:?!").find(shown[i + 1]) != std::string_view::npos) loose++;
+    }
+    if (loose) std::printf("French texts with a space a line can break at before a mark: %zu\n", loose);
+
+    const bool ok = tables.empty() && placeholders.empty() && !loose;
+    std::printf("%s\n", ok ? "OK" : "PROBLEMS");
+    return ok ? 0 : 1;
 }
