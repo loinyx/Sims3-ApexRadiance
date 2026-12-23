@@ -43,6 +43,7 @@ function Start-Launcher {
 function Stop-Launcher { if (-not $script:proc.HasExited) { Stop-Process -Id $script:proc.Id -Force; [void]$script:proc.WaitForExit(15000) } }
 function Shot([string]$name) {
     if (-not $Shots) { return }
+    Start-Sleep -Milliseconds 700 # (a page comes in with a short fade)
     New-Item -ItemType Directory -Force $Shots | Out-Null
     $r = New-Object RoundWin+RECT; [void][RoundWin]::GetWindowRect($script:hwnd, [ref]$r)
     $bmp = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
@@ -95,7 +96,8 @@ try {
         Press (Wait-For 'Get started' 60 { ByName 'Get started' })
         # (the game, the components, the settings, the install: the one button at the foot, until the end's title)
         [void](Wait-For 'the end of the install' 420 {
-            if (ById 'DoneTitle') { return $true }
+            $end = ById 'FooterLink'
+            if ((ById 'DoneTitle') -or ($end -and $end.Current.Name -eq 'Go to Home')) { return $true } # (the button there is Play)
             $b = Ready
             if ($b) { Shot 'step'; Press $b; Start-Sleep -Milliseconds 1200 }
             $false

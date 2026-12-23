@@ -945,7 +945,7 @@ public sealed partial class MainWindow : Window
                 var choices = _rendererCards.Keys.ToList();
                 if (!choices.Contains(_renderer)) choices.Add(_renderer);
                 var menu = new ComboBox { Width = 200, SelectedIndex = choices.IndexOf(_renderer) };
-                foreach (var c in choices) menu.Items.Add(RendererShort(c));
+                foreach (var c in choices) menu.Items.Add(c == RNative ? "Direct3D 9 (Windows)" : RendererShort(c)); // (its full name is wider than the menu)
                 menu.SelectedIndex = choices.IndexOf(_renderer);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(menu, T("Graphics"));
                 menu.SelectionChanged += (_, _) =>
@@ -954,10 +954,11 @@ public sealed partial class MainWindow : Window
                     var pick = choices[menu.SelectedIndex];
                     Later(() => { _renderer = pick; RefreshComponents(); });
                 };
-                // (a choice missing from the menu says why: the card or driver cannot run it; a change chosen keeps its own line)
+                // (a choice missing from the menu says why, where there is room for it: the card or driver cannot run it; a change
+                // chosen keeps its own line)
                 var blocked = BridgeDetail.Text.Length > 0 && _state is { } rs && _renderer == RendererOf(rs);
-                Row(IconBox("monitor"), T("Graphics"), T("What draws the game on your screen"), null,
-                    blocked ? Tip(StateText(BridgeDetail.Text, Res("ApexWarningBrush"))!) : StateText(RendererState.Text, RendererState.Foreground),
+                Row(IconBox("monitor"), T("Graphics"), blocked ? BridgeDetail.Text : T("What draws the game on your screen"), null,
+                    blocked ? null : StateText(RendererState.Text, RendererState.Foreground),
                     Changes(Components.Bridge, Components.Dxvk), menu);
             }
         }
