@@ -1,6 +1,7 @@
 // Offline check of the install engine on a fake Game\Bin and Documents folder in %TEMP% (no network, no real game).
 using ApexSetup;
 
+if (EngineBreakTests.AsChild()) return 0;
 var root = Path.Combine(Path.GetTempPath(), "ApexSetupTest-" + Guid.NewGuid().ToString("N")[..8]);
 var bin = Path.Combine(root, "The Sims 3", "Game", "Bin");
 var docs = Path.Combine(root, "Docs");

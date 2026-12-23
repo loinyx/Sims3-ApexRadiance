@@ -42,18 +42,23 @@ static class EngineBreakTests
         File.WriteAllBytes(to, data);
     }
 
-    public static void Run(Action<bool, string> check)
+    // this program started again by a check below, to be ended half way: it does that one thing and none of the tests
+    public static bool AsChild()
     {
-        if (Environment.GetEnvironmentVariable("ENGINE_BREAK_COPY") is { Length: > 0 } copy) { Fs.Copy(Path.Combine(copy, "new.bin"), Path.Combine(copy, "old.bin")); return; }
-        // (this program started again by the cut-off check below: it installs and is ended in the middle)
+        if (Environment.GetEnvironmentVariable("ENGINE_BREAK_COPY") is { Length: > 0 } copy) { Fs.Copy(Path.Combine(copy, "new.bin"), Path.Combine(copy, "old.bin")); return true; }
         if (Environment.GetEnvironmentVariable("ENGINE_BREAK_CUT") is { Length: > 0 } cut)
         {
             var b = new Bench(cut);
             Games.IsRunning = () => false;
             Engine.Placed = p => { if (p.EndsWith("NvRemixBridge.exe")) Process.GetCurrentProcess().Kill(); };
             b.Install(Components.Loader, Components.Apex, Components.Bridge);
-            return;
+            return true;
         }
+        return false;
+    }
+
+    public static void Run(Action<bool, string> check)
+    {
         var (running, placed, off) = (Games.IsRunning, Engine.Placed, Engine.FrameGenOff);
         Games.IsRunning = () => false;
         Engine.FrameGenOff = _ => (null, null);
@@ -236,7 +241,7 @@ static class EngineBreakTests
     {
         using var b = new Bench();
         File.WriteAllText(b.B("d3d9.dll"), "ReShade 6");
-        var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "EngineBreak") { UseShellExecute = false, Environment = { ["ENGINE_BREAK_CUT"] = b.Root } })!;
+        var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, Environment = { ["ENGINE_BREAK_CUT"] = b.Root } })!;
         p.WaitForExit(60000);
         check(Read(b.B(@".trex\NvRemixBridge.exe")) == "server" && Read(b.B("d3d9.dll")).StartsWith("bridge"), "cut off: the install stopped in the middle of the bridge");
         check(Manifest.Load(b.G.Bin).Files.Any(f => f.Path.EndsWith("d3d9.dll") && f.Backup is not null), "cut off: the player's d3d9.dll set aside is in the record");
@@ -361,7 +366,7 @@ static class EngineBreakTests
         var (from, to) = (Path.Combine(b.Root, "new.bin"), Path.Combine(b.Root, "old.bin"));
         using (var f = File.Create(from)) { var part = new byte[1 << 20]; Array.Fill(part, (byte)7); for (var i = 0; i < 64; i++) f.Write(part); }
         File.WriteAllText(to, "old");
-        using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "EngineBreak") { UseShellExecute = false, Environment = { ["ENGINE_BREAK_COPY"] = b.Root } })!;
+        using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, Environment = { ["ENGINE_BREAK_COPY"] = b.Root } })!;
         while (!p.HasExited)
             if (File.Exists(to) && new FileInfo(to).Length != 3 || File.Exists(to + ".apex-tmp")) { p.Kill(); break; }
         p.WaitForExit(60000);
