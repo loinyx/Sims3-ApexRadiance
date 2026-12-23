@@ -1048,8 +1048,8 @@ APEX_REGISTER_FEATURE(StringTableIndexPatch,
 APEX_REGISTER_FEATURE(SceneNodeBudgetPatch,
                       {.displayName = "Spread New Objects Over Frames",
                        .description = "While the camera moves, objects that just loaded or moved are placed in the scene a few hundred per frame instead of all "
-                                      "at once, so panning over a lot that streams in stutters less. An object may appear a frame or two later; everything is "
-                                      "placed at once as soon as the camera stops. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",
+                                      "at once, so panning over a lot that streams in stutters less. An object may appear a frame or two later. "
+                                      "Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",
                        .category = "Performance",
                        .experimental = false,
                        .enabledByDefault = true,

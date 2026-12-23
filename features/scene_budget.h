@@ -7,12 +7,13 @@
 // holder+0x20 through the node's link at +0x18) gets its update (node vfunc +0x48), its world bounds (0x006FB4B0) and its
 // move in the spatial tree (0x006FAD70). There is no limit: a lot that streams in queues thousands of nodes at once
 // (measured once: 2224 nodes, 2.84 ms in one frame).
-// While the camera moves this feature answers that one CALL (0x006EBC49) with an exact copy of the game's loop that stops
+// This feature answers that one CALL (0x006EBC49) with an exact copy of the game's loop that stops, while the camera moves,
 // after `nodesPerFrame` nodes or `msPerFrame` ms; the rest goes back to the tail of the scene's own list and is processed
 // first the next frames, except nodes whose draw this frame depends on their update (the Swarm effect lists, fur models,
-// models whose current LOD has fewer parts than they last counted: always updated; scene_budget.cpp, "Draw state"); once the oldest waiting node waited `maxDeferMs` the budget doubles every 50 ms (up to x64). When
-// the camera is still, when nothing was left, or when it waited 3 x `maxDeferMs`, the game's own drain runs (all nodes). Effect: an object can appear, or finish moving in the culling tree,
-// one or a few frames later while the camera moves; nothing is skipped.
+// models whose current LOD has fewer parts than they last counted: always updated; scene_budget.cpp, "Draw state"); once the oldest waiting node waited `maxDeferMs` the budget doubles every 50 ms (up
+// to x64). With the camera still the limit is 4 ms and no number of nodes. On a loading screen, or when a node waited
+// 3 x `maxDeferMs`, the game's own drain runs (all nodes). Effect: an object can appear, or finish moving in the culling tree,
+// one or a few frames later; nothing is skipped.
 //
 // Node lifetime (the reason it was suspended in v1.8.0, fixed 2026-09-29): the game never frees a node that is linked in a
 // live holder's list (the holder holds a reference; RemoveNode unlinks before releasing), but its destructor and AddNode do
@@ -51,10 +52,10 @@ DrainNote TakeDrainNote();
 
 struct Stats {
     uint64_t calls = 0;          // drains from Scene::BeginFrame while on
-    uint64_t fullStill = 0;      // the game's own drain: camera still (or nothing was waiting)
+    uint64_t fullStill = 0;      // the game's own drain: a loading screen, or a scene not drained every frame
     uint64_t fullForced = 0;     // the game's own drain: a node waited kHardFactor x maxDeferMs
     uint64_t grown = 0;          // budgeted frames whose budget grew (a node waited past maxDeferMs)
-    uint64_t budgeted = 0;       // the budgeted copy ran (camera moving)
+    uint64_t budgeted = 0;       // the budgeted copy ran
     uint64_t framesLeft = 0;     // budgeted frames that left nodes for later
     uint64_t nodesBudgeted = 0;  // nodes processed by the budgeted copy
     uint64_t nodesLeft = 0;      // sum over budgeted frames of the nodes left

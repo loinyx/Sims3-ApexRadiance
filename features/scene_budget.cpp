@@ -72,8 +72,10 @@
 //   follows it (0x006F673C, 0x006F6B5B). VERIFIED in the disassembly; that the reported crashes come from the deferral is
 //   INFERRED. A model is updated past the budget only in that state, so ordinary LOD changes still wait. Its classes are told
 //   by vtable, as above, and an unresolved one just stays an ordinary node.
-//   The rule: camera still -> the game's drain; camera moving -> the budgeted copy; once a node waited maxDeferMs the budget
-//   grows every frame (x2, x4 ... x64, doubling every kGrowStepMs) instead of the whole backlog at once (05/10: the forced full
+//   The rule: the budgeted copy, with nodesPerFrame / msPerFrame while the camera moves and kStillMs (no node limit) while it
+//   is still (the backlog of a pan drained in one frame was the longest frame of the pan, right where the camera stopped);
+//   a loading screen -> the game's drain (nobody sees the frame, and all must be there when it ends). Once a node waited
+//   maxDeferMs the budget grows every frame (x2, x4 ... x64, doubling every kGrowStepMs) instead of the whole backlog at once (the forced full
 //   drain was a single long frame in the middle of a camera move); a node waited kHardFactor x maxDeferMs -> the game's drain
 //   (so the backlog cannot grow without end while the camera keeps moving).
 //
@@ -153,6 +155,8 @@ constexpr uint32_t kLinkOff = 0x18;    // node: its pending link
 constexpr uint32_t kOwnerOff = 0x30;   // node: its owner (the holder), 0 = in no scene
 constexpr uint32_t kUpdateSlot = 0x48; // node vfunc: per-node update
 constexpr uint32_t kMinNodes = 8;      // processed every frame whatever the budget (progress)
+constexpr uint32_t kWorldModeOff = 0x1B4; // world manager: 0 on a loading screen (deadline_slicing.cpp)
+constexpr float kStillMs = 4.0f;       // per frame while the camera is still, no node limit
 constexpr uint32_t kCountCap = 1u << 20;
 
 struct Link {
@@ -178,6 +182,7 @@ uintptr_t g_modelVtables[5] = {}; // the other classes with the model update and
 constexpr uint32_t kModelPartCount = 0x19C, kModelLodSlot = 0x218, kLodPartCount = 0x44; // node +0x19C, handle +0x210 slot +8, LOD +0x44 (0x006C93D0)
 FnBounds g_bounds = nullptr;   // 0x006FB4B0
 FnSpatial g_spatial = nullptr; // 0x006FAD70
+uintptr_t g_worldGlobal = 0;           // WorldManagerPtr; 0 = not found: a still camera drains everything
 std::atomic<DWORD> g_drainThread{0};
 
 std::atomic<int> g_nodesPerFrame{512};
@@ -235,6 +240,10 @@ Waiting* WaitingOf(void* holder, uint64_t now, uint64_t& prevSeen) {
             return &w;
         }
     return nullptr;
+}
+bool LoadingScreen() {
+    const uintptr_t world = g_worldGlobal ? *reinterpret_cast<const uintptr_t*>(g_worldGlobal) : 0;
+    return !world || *reinterpret_cast<const int*>(world + kWorldModeOff) == 0;
 }
 thread_local DrainNote t_note;
 
@@ -673,8 +682,8 @@ void __fastcall Hook_SceneDrain(void* holder, void* edx) {
     const bool waitedTooLong = waited >= maxDefer * kHardFactor;
     const uint32_t grow = waited >= maxDefer ? 1u << std::min<uint64_t>(6, 1 + (waited - maxDefer) / kGrowStepMs) : 1u;
     const bool stopped = g_stopped.load(std::memory_order_acquire);
-    if (!moving || waitedTooLong || !steady || stopped || !HookGuard::Run("SceneBudget record check", false, [holder] { return CheckRecords(holder); })) {
-        (waitedTooLong && moving ? c_fullForced : c_fullStill).Add();
+    if ((!moving && LoadingScreen()) || waitedTooLong || !steady || stopped || !HookGuard::Run("SceneBudget record check", false, [holder] { return CheckRecords(holder); })) {
+        (waitedTooLong ? c_fullForced : c_fullStill).Add();
         next(holder, edx); // the game's drain: everything, the nodes we left included
         DropHolder(holder); // all processed: their links are 0 now (kept during the drain: see the header comment)
         if (wp) wp->since = 0;
@@ -682,7 +691,7 @@ void __fastcall Hook_SceneDrain(void* holder, void* edx) {
     }
     Waiting& w = *wp;
     const int64_t t0 = Qpc();
-    float ms = std::max(0.1f, g_msPerFrame.load(std::memory_order_relaxed)) * static_cast<float>(grow);
+    float ms = (moving ? std::max(0.1f, g_msPerFrame.load(std::memory_order_relaxed)) : kStillMs) * static_cast<float>(grow);
     // Frame deadline while moving (deadline_slicing.h): no more than the frame has left; past it, only the kMinNodes and
     // the draw-state nodes. Not once a node waited past maxDefer (grow > 1): its longest-wait rule stays as it was
     if (const double left = DeadlineSlicing::FrameLeftMs(); grow == 1 && left < ms) {
@@ -690,7 +699,7 @@ void __fastcall Hook_SceneDrain(void* holder, void* edx) {
         ms = static_cast<float>(std::max(0.0, left));
     }
     const int64_t deadline = t0 + static_cast<int64_t>(static_cast<double>(ms) / g_qpcMs);
-    const uint32_t cap = static_cast<uint32_t>(std::max(static_cast<int>(kMinNodes), g_nodesPerFrame.load(std::memory_order_relaxed))) * grow;
+    const uint32_t cap = moving ? static_cast<uint32_t>(std::max(static_cast<int>(kMinNodes), g_nodesPerFrame.load(std::memory_order_relaxed))) * grow : kCountCap;
     if (grow > 1) c_grown.Add();
     uint32_t left = 0;
     const uint32_t done = BudgetedDrain(static_cast<uint8_t*>(holder), cap, deadline, &left);
@@ -800,6 +809,7 @@ bool Start(std::string* error) {
         g_qpcMs = 1000.0 / static_cast<double>(f.QuadPart);
     }
     g_drainFn = drain;
+    g_worldGlobal = GameAddr::Get(GameAddr::Id::WorldManagerPtr);
     g_swarmVtable = swarmVtable;
     g_furVtable = furVtable;
     g_modelVtables[0] = GameAddr::Get(GameAddr::Id::SceneModelVtable);
@@ -827,9 +837,9 @@ bool Start(std::string* error) {
     g_started = true;
     LOG_INFO(std::format("[SceneBudget] On: Scene::BeginFrame's drain call {:#010x} -> {:#010x} goes through Apex (bounds {:#010x}, spatial {:#010x}); node lifetime "
                          "hooks on the destructor {:#010x}, AddNode {:#010x}, holder teardown {:#010x}; while the camera moves: at most {} nodes / {:.1f} ms per "
-                         "frame, longest wait {} ms{}",
+                         "frame, still: {:.1f} ms, longest wait {} ms{}",
                          CallChain::CallAddress(Site::SceneDrain), drain, bounds, spatial, dtor, addNode, teardown, g_nodesPerFrame.load(), g_msPerFrame.load(),
-                         g_maxDeferMs.load(), kPublicBuild ? "" : std::format("; development checks on (destroyed-node vtable {:#010x})", g_deadVtable)));
+                         kStillMs, g_maxDeferMs.load(), kPublicBuild ? "" : std::format("; development checks on (destroyed-node vtable {:#010x})", g_deadVtable)));
     if (g_stopped.load()) LOG_WARNING("[SceneBudget] A safety check failed earlier in this session: the game's own drain keeps running until the game restarts");
     return true;
 }
@@ -901,8 +911,8 @@ std::string StatusText() {
     const Stats s = GetStats();
     if (s.stopped) return "Stopped: a safety check failed (see the log); the game places new objects as usual until it restarts";
     if (!s.calls) return "On (no frames yet)";
-    if (!s.budgeted) return "On: camera still, the game places new objects as usual";
-    return std::format("On: {} of {} frames spread new objects while moving (largest wait {} objects)", s.framesLeft, s.budgeted, s.maxLeft);
+    if (!s.budgeted) return "On: loading, the game places new objects as usual";
+    return std::format("On: {} of {} frames spread new objects (largest wait {} objects)", s.framesLeft, s.budgeted, s.maxLeft);
 }
 
 void RenderDeveloperUI() {
@@ -917,7 +927,7 @@ void RenderDeveloperUI() {
     if (ApexUi::DiagnosticIntRow("Longest wait (ms)##SbWait", &wait, 16, 5000)) SetMaxDeferMs(wait);
     if (ApexUi::BeginAdvanced("LiveCounters", "Live counters")) {
     ImGui::TextWrapped("%s", ("Spread new objects over frames: " + StatusText()).c_str());
-    ImGui::TextWrapped("Drain call %#010x -> %#010x; drains %llu: game's (camera still) %llu, game's (a node waited too long) %llu, with a budget %llu (%llu of them grown: a node waited too long)",
+    ImGui::TextWrapped("Drain call %#010x -> %#010x; drains %llu: game's (loading screen, or a scene drawn now and then) %llu, game's (a node waited too long) %llu, with a budget %llu (%llu of them grown: a node waited too long)",
                         static_cast<unsigned>(CallChain::CallAddress(Site::SceneDrain)), static_cast<unsigned>(g_drainFn), static_cast<unsigned long long>(s.calls),
                         static_cast<unsigned long long>(s.fullStill), static_cast<unsigned long long>(s.fullForced), static_cast<unsigned long long>(s.budgeted),
                         static_cast<unsigned long long>(s.grown));
