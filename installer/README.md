@@ -201,6 +201,11 @@ powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-UiSmoke.ps1 -Exe
   GeForce RTX 40 and 50 only; the folder a Setup update came in is removed at the next start.
 - **Setup's own update:** the new exe takes this one's place and is started before this one closes; a start that fails puts
   the old exe back; the new Setup deletes the `.old` copy. Arguments are quoted so a folder ending in `\` keeps its quote.
+- **Apex Launcher 2.6.7:** both channels' releases are kept once read (`ApexChannels`), so switching between Stable and Beta
+  asks GitHub only for what is not known. A download that breaks is taken up where it stopped. `Fs.Copy` goes through a
+  temporary file beside the target, so a copy cut off leaves the old file whole. A folder counts as a link only when it has
+  a target (`Saves.LinkTarget`): OneDrive's folders carry the same mark and none. The behaviour is described in
+  [installer.md](../docs/features/installer.md) and [self-update.md](../docs/features/launcher/self-update.md).
 
 ## Not covered
 

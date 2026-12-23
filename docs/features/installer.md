@@ -86,7 +86,7 @@ The launcher finds the game, compares what is installed with the player's choice
 9. **Repair or remove.** *Repair* downloads and copies again everything installed, with what went missing
    (`Verify.ToRepair`). Each component can be removed on its own, putting back the files it replaced. What another game on
    the same Documents folder still uses there (the packages of MonoPatcher and Sims 3 Modernization, the restart host's
-   key) stays. *Uninstall everything* removes Apex Radiance and what the launcher installed and
+   key) stays, and does not count as installed in the game it was removed from. *Uninstall everything* removes Apex Radiance and what the launcher installed and
    restores every replaced file; mods installed by hand and the settings in Documents stay.
 
 **NVIDIA Smooth Motion** (Setup 1.2.0) is the last row of the Components step: frame generation in the NVIDIA driver, about

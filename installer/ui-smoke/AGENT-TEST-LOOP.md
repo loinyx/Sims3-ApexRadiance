@@ -54,12 +54,16 @@ as the first argument to the exe. `installer/ui-smoke/Run-ModsHarness.ps1` shows
 ```
 powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-UiSmoke.ps1 -Exe <exe> -Game "<game folder>" -Runs 1 -Quick
 powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-ModsHarness.ps1 -Exe <exe> -Game "<game folder>" -Packages "<folder of .package files>" -Out <temp folder>
+powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-ChannelRound.ps1 -Exe <exe> -Game "<new stand-in game>"
 dotnet run --project installer/ApexSetup.Tests
 ```
 
 - The smoke run drives every button in a dry run and fails on any new error in the log.
 - The Mods harness checks 14 Mods features on disk in a sandbox. A step that types text needs the launcher in front;
   if the tester uses the PC at the same time, a step can fail for that reason alone: run it again before reporting.
+- The channel round really installs from GitHub, in a new stand-in game (`New-TestGame.ps1`) and never in a player's:
+  first install, Beta and Stable twice, Repair with files missing, Uninstall everything. It needs the internet and about
+  two minutes.
 - The unit tests end with `ALL PASSED`. A file test that fails once and passes on the next run is an antivirus lock;
   report it only if it repeats.
 
