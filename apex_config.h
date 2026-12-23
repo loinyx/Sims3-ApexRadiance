@@ -16,6 +16,7 @@
 // Writes are atomic (temporary file + replace) and debounced: RequestSave marks the file dirty, the pump thread writes it
 // a second later.
 #include <windows.h>
+#include <mutex>
 #include <string>
 #include <vector>
 #include <toml++/toml.hpp>
