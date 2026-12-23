@@ -417,8 +417,9 @@ added.
 One shared trigger runs effects on the finished 3D scene, before any game UI
 ([features/post_scene.cpp](../features/post_scene.cpp)).
 
-- **Order:** `PostScene::Add(order, fn)` keeps effects sorted: Ambient Occlusion 10 (`kAmbientOcclusion`), Edge
-  Smoothing 20 (`kEdgeSmoothing`), Depth Blur 30 (`kDepthBlur`), Looks 35 or 45 (before or after Picture's 40). The first `Add` registers the hooks under
+- **Order:** `PostScene::Add(order, fn)` keeps effects sorted: Ambient Occlusion 10 (`kAmbientOcclusion`), Window
+  Sunlight 15 (`kSunRays`), Edge Smoothing 20 (`kEdgeSmoothing`), Depth Blur 30 (`kDepthBlur`), Looks 35 or 45
+  (before or after Picture's 40). The first `Add` registers the hooks under
   `"PostScene"` (Present, SetRenderTarget, DIP, DP, all `First`) and the `endSceneBeforeOverlay` / `preReset` callbacks;
   `Remove` of the last effect unregisters them.
 - **Trigger:**
@@ -447,7 +448,8 @@ One shared trigger runs effects on the finished 3D scene, before any game UI
   back-buffer size, not multisampled) is swapped for an INTZ texture with `D3DUSAGE_DEPTHSTENCIL` through the ExtraHooks
   substitution. `DepthShare::Texture()` / `Surface()` are null unless the swap is ready; `Status()` says why.
   `Request(bool)` is reference counted; the swap runs while Depth Blur is on or any request is held. Requesters: Ambient
-  Occlusion (while installed) and Edge Smoothing (while its depth edges are on and the game's own edge smoothing is
+  Occlusion and Window Sunlight (while installed) and Edge Smoothing (while its depth edges are on and the game's own
+  edge smoothing is
   off). Night Lighting's pond reflection reads the texture when it exists and does not request it. A multisampled back
   buffer means the game's Edge Smoothing (MSAA) is on: the swap then refuses, with the status "turn it off in Options >
   Graphics".
@@ -619,7 +621,7 @@ Every feature ("patch") derives from `ApexPatch` ([framework/patch_base.h](../fr
   a `gameCodeGroup` (for example `"NightLights"`, `"SplitLevel"`) whose addresses the signature scan found.
   `UnavailableReason()` gives "Not available on <version>[: missing <addresses>]".
 - **Registered features:** NightTerrainRelight (Night Lighting), SplitLevelGroundLight (Every-Story Ground Light),
-  EdgeSmoothing, DepthBlur, AmbientOcclusion, SceneDither (Banding Fix), the Performance switches in
+  EdgeSmoothing, DepthBlur, AmbientOcclusion, SunRays (Window Sunlight), SceneDither (Banding Fix), the Performance switches in
   `patches/performance_patches.cpp` (resource lookup cache, lookup misses, file list cache, wall shading while moving,
   lot lighting while moving, fast texture compression, fast cache compression, fast CAS sort, fast memory, scene node
   budget, object lookup index, room light queue) and FrameCapture (developer). Picture and the Frame Profiler are

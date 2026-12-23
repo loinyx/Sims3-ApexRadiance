@@ -25,7 +25,7 @@ places column, the section bar and the search's page matches read it.
 | Workspace | Sections (parts) |
 |---|---|
 | Home | Home |
-| World | Lighting (Lamps & balance, Outside, Inside & floors, Game fixes); Atmosphere, "Beta" (Style, Overall look, Sun, Sky & clouds, Weather with Seasons, Fog, Water, Night, Lamps, Hour & weather studio); Shadows; Water & Snow |
+| World | Lighting (Lamps & balance, Outside, Inside & floors, Game fixes); Atmosphere, "Beta" (Style, Overall look, Sun, Sky & clouds, Weather with Seasons, Fog, Water, Night, Lamps, Hour & weather studio); Shadows; Window Sunlight; Water & Snow |
 | Image | Color (Adjust, Filters, LUTs); Shaders (Look, Installed shaders); Ambient Occlusion; Depth Blur; Edge Smoothing; Banding Fix |
 | Game | Performance; Lot Streaming; Display |
 | Capture | Screenshots; Video |
@@ -411,7 +411,7 @@ autosave works as usual.
   (`SearchParts`): Presets, the four Lighting parts (with their Sims cards), the Atmosphere hub (its switch row first,
   then the Style row), then each Atmosphere page: Overall look, Sun, Sky & clouds, Weather (Weather chances only with
   Seasons), Fog, Water, Night (Moonlight and Night color included) and Lamps; Shadows; every row, Advanced included, the
-  conditional ones too (card headers, state lines, links and footers draw nothing in search); Water & Snow; Color ›
+  conditional ones too (card headers, state lines, links and footers draw nothing in search); Window Sunlight; Water & Snow; Color ›
   Adjust (the group switches, then Basic, Tones, Color, Detail), Filters and LUTs; Shaders › Look (the look card's
   header is the searchable Shaders switch, "ReShade looks and shaders on the game's picture", so "reshade" finds it;
   shader names and their sliders are searched too) and Installed shaders; Ambient Occlusion; Depth Blur; Edge Smoothing;
@@ -501,7 +501,7 @@ Not part of the presets:
 | Shaders on or off | `looks_key` | Ctrl+Shift+L |
 
 A per-action key of vk 0 means "use the preset", so older files keep working. Compare turns Lighting, Atmosphere,
-Shadows, Ambient Occlusion, Depth Blur, Edge Smoothing, Banding Fix, the ReShade look and Picture off and back without
+Shadows, Window Sunlight, Ambient Occlusion, Depth Blur, Edge Smoothing, Banding Fix, the ReShade look and Picture off and back without
 saving, with a notice while off. A preset, Reset all or an Undo ends it first, so what it paused does not come back over
 the new setup. Refresh runs `NightLighting::RefreshAll` (terrain, rooms, lots and object rigs).
 
@@ -536,7 +536,7 @@ in `apex_presets.cpp` (no file; not renamed, updated or deleted).
 
 | Bit | Part | Contents | Default when saving |
 |---|---|---|---|
-| 0 | Lighting | `NightTerrainRelight`, `SplitLevelGroundLight` (Lighting with Moonlight, Night color and the Sims switches, Every-Story Ground Light, Water & Snow) | Checked |
+| 0 | Lighting | `NightTerrainRelight`, `SplitLevelGroundLight`, `SunRays` (Lighting with Moonlight, Night color and the Sims switches, Every-Story Ground Light, Water & Snow, Window Sunlight) | Checked |
 | 1 | Color | `[qol]` Picture and `SceneDither` (Banding Fix) | Checked |
 | 2 | Depth Blur | `DepthBlur` | Checked |
 | 3 | Edge Smoothing | `EdgeSmoothing` | Checked |

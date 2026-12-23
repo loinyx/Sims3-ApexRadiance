@@ -77,7 +77,8 @@ work with *Sunlight brightness* at 0%.
 
 ## Limitations
 
-- Only the active lot's windows, 40 at most: the ones drawn lately first, then the nearest to the camera.
+- 40 windows at most: the ones drawn lately first, then the nearest to the camera. The walls that stop the sun are the active lot's
+  only, so a window of a house next door that takes a place has none.
 - A window whose mesh has not been drawn yet, or is not recognised, gives a plain patch without bars.
 - Round windows and skylights give no light of their own.
 - Ground outside the lot's own walls and floors counts as sunlit; the shadows of trees do not reach the patches.
@@ -94,15 +95,17 @@ write colour only: the scene's alpha is the game's bloom mask ([shaders.md](../e
 
 **Cost.** A pass covers only the part of the screen its beams can reach (`SunWindows::BeamBox`): nothing is drawn for a window out
 of view. The glow spreads past the beams, so with *Soft glow* on the patch pass covers the whole screen. Furniture and Sims are
-drawn a second time only while *Walls block the sun* is on and the sun's or the moon's patches show. The GPU time is measured
+drawn a second time only while *Walls block the sun* is on and the sun's or the moon's patches are in view. The GPU time is measured
 (`GpuCostMs`); no figure from the game is recorded yet.
 
 **Sun.** The direction is the one the game's scene shaders light with (pixel constant `c1` of the passes that set `c0` as the sun
-colour), kept only within about 6 degrees of the sky object's bearing (`sky+0x6B0`), which is the fallback. The colour comes from
-the sun's height. At night the direction is the sky object's, because the game's own night light stands almost straight overhead.
+colour), taken within about 6 degrees of the sky object's bearing (`sky+0x6B0`), which is the fallback, or within about 25 degrees
+of the direction already held: at sunset the sky object turns to the moon first. The colour comes from the sun's height. At night the
+direction is the sky object's, because the game's own night light stands almost straight overhead.
 
 **Camera.** The patches need the plain camera. With water in view the first draws of the scene carry a mirrored copy, so
 `PostScene::WantRebuiltCamera` looks further for the plain one and rebuilds it from the mirrored one when it is missing.
+The water's height it needs is learnt from the frames that have both.
 
 **Walls.** A 2048 x 2048 depth map from the sun of the occluder triangles, with open tops for rooms open to the story above. The
 game's sun shadow map is taken from sampler 5 and its matrix from vertex constants `c0` to `c2` of the shadow-receiving draws.
@@ -113,8 +116,8 @@ game's sun shadow map is taken from sampler 5 and its matrix from vertex constan
 **Window meshes.** A window is a thin plate drawn by vertex shader `c3f2eb1c`, with its sill 0.3 to 1.6 m up; its triangles are
 drawn into a 64 x 128 picture, one slot of a 512 x 640 texture. At most six meshes are read in a frame.
 
-**Fades.** The patches rise and fall with the sun's height and the night level, limited per game hour so that a step of the night
-level cannot cut them. The shafts of windows on a story the game is hiding are left out.
+**Fades.** The patches rise and fall with the sun's height, the clock and the night level. Only the rise is limited per game hour,
+because the night level drops within seconds in the morning. The shafts of windows on a story the game is hiding are left out.
 
 **Lit rooms.** An indoor lamp that is on within 4.5 m of a window makes it lit, and the side it stands on is the room's side
 (`OutdoorDelta::LotLamps`, `RtOutdoorLamps::OwnLotLaw`, read twice a second).
