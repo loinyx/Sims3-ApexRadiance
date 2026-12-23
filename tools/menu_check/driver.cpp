@@ -609,6 +609,12 @@ int main(int argc, char** argv) {
             Looks::Fx::RequestScan();
             for (int i = 0; i < 500 && (Looks::Fx::OwnFiles().empty() || Looks::Fx::Pending(rest)); i++) Looks::Fx::Poll(1920, 1080), Sleep(5);
             Settle();
+        } else if (command == "recording") { // the page's Start recording, and its Cancel, which the game's frames answer
+            rest == "on" ? Recorder::RequestToggle() : Recorder::RequestCancel();
+            Recorder::OnPresent();
+            Settle();
+        } else if (command == "log") { // held open by another program: a report cannot copy it
+            CreateFileW((ApexPaths::ApexDirectory() + L"ApexRadiance_LOG.txt").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr); // (until the script ends)
         } else if (command == "wheel") io.AddMouseWheelEvent(0.0f, a), Frames(20);
         else if (command == "type") io.AddInputCharactersUTF8(rest.c_str()), Settle();
         else if (int f = 0; command == "key" && std::sscanf(rest.c_str(), "f%d", &f) == 1) ApexGui::Client().HotkeyDown(VK_F1 + f - 1, false), Settle(); // (a shortcut, as the game's window hands it over)

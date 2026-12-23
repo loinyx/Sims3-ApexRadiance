@@ -15,7 +15,6 @@ The menu is described in [ui.md](../ui.md). It must:
 | [`tools/loading_gate_test`](../../tools/loading_gate_test/run.ps1) | The real `WorldSession` reader and the extracted startup hint and Depth Blur loading guards against mocked game state | `run.ps1` | x86 MSVC |
 | [`tools/report_check/overlay_check.cpp`](../../tools/report_check/overlay_check.cpp) | Overlay clock and the extracted menu availability gate against simulated load and unload | [README](../../tools/report_check/README.md) | x86 MSVC, ImGui |
 | [`tools/report_check/control_layout_check.cpp`](../../tools/report_check/control_layout_check.cpp) | Shared control geometry and an open dropdown: popup style stacks, adjacent heights, text ink centres, EN/PT/ES/FR at two scales | README | x86 MSVC, ImGui |
-| [`tools/report_check/menu_253_check.cpp`](../../tools/report_check/menu_253_check.cpp) | The Report page and the notice layout (24 cases: four languages, three widths, two font sizes) | README | x86 MSVC, ImGui |
 | [`tools/i18n_check`](../../tools/i18n_check/i18n_check.cpp) | Translation tables: conflicting duplicates, missing languages, placeholder mismatches | Build line in the source header | x86 MSVC |
 | [`tools/s3pp_settings_test`](../../tools/s3pp_settings_test/run.ps1) | The `Sims3Performance.ini` reader and the two-line change behind the Compatibility item (sections, case, comments, duplicates, unchanged bytes); in the Smoke suite | `run.ps1` | x86 MSVC |
 | [`tools/menu_audit.pl`](../../tools/menu_audit.pl) | Heuristic audit: untranslated texts, copy-guideline breaks, undocumented keys, settings missing from ResetDefaults, from a hand-written save, load or Undo or from a preset, rows that differ from their setting's default or range; icons that a card repeats, rows without one, raw ImGui controls, colors and sizes outside the theme, texts a language lacks, and pages or features that one of the menu's lists lacks. Fails on anything new | `perl tools/menu_audit.pl .`, `--self-test` | Perl |
@@ -83,9 +82,6 @@ Native checks are geometric evidence; they do not replace inspecting every page 
 - Notice priority and the 140 / 120 ms animation at high text sizes.
 - The menu redesign in the game: input over the game's own interface, Windows' fonts, frame time with the menu open, and
   the launcher's theme changing while the game runs.
-- `menu_253_check` no longer compiles against the current settings structure.
-- The "Reset all settings" description still mentions "window mode"; there is no window mode any more (code text to
-  update).
 
 ## Public test notice
 

@@ -61,7 +61,7 @@ undo toast; it stops when a part it copies moved. `snapshot.cpp`
 lays them out as `MainWindow` does (extract.py checks the sizes it copies). `features/sky_light.cpp`, `sky_style*.cpp`,
 `sun_shadows.cpp`, `patches/night_terrain_relight_patch.cpp` (Moonlight and Night color), `framework/patch_base.cpp`,
 the widgets, theme, icons, Segoe fonts and every translation table are compiled as they are. The CPU rasterizer is
-the Report fixture's (`tools/report_check/menu_253_check.cpp`), on ImGui 1.92 textures; WIC writes the PNG.
+`rasterizer.inc`, on ImGui 1.92 textures; WIC writes the PNG.
 
 ## What is not
 

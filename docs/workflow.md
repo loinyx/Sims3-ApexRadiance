@@ -224,7 +224,7 @@ failure; CI runs `Smoke` and `Lighting`.
 | Suite | Runs |
 |---|---|
 | `Smoke` / `Full` | DXT and RefPack codecs, CAS triangle sort (`Full`: the long variants) |
-| `Lighting` | `tools/stairwell_bounce_test/`, `tools/opening_bounce_test/`, `tools/arch_ambient_test/` (pure lighting helpers, no captures) |
+| `Lighting` | `tools/stairwell_bounce_test/`, `tools/opening_bounce_test/`, `tools/arch_ambient_test/`, `tools/lighting_prepare_test/`, `tools/render_cost_test/`, `tools/lighting_restart_test/` (pure lighting helpers, no captures) |
 
 ### Harnesses
 
@@ -262,7 +262,7 @@ failure; CI runs `Smoke` and `Lighting`.
 | `tools/post_scene_test/` | Post-scene boundary on a native D3D9 device |
 | `tools/refpack_test/` | Fast RefPack compressor against the game's decompressor and compressor |
 | `tools/menu_check/` | The design of the real menu, page by page and after a click; the placeholders and conflicts of the translation tables (Linux, Wine) |
-| `tools/report_check/` | Report a problem: capture storage, recorder, overlay clock and loading gate, menu rendering in four languages |
+| `tools/report_check/` | Report a problem: capture storage, recorder, overlay clock and loading gate |
 | `tools/room_ambient_test/` | Room updater policy and Rooms at Night recovery (`run.ps1`) |
 | `tools/room_structure_test/` | Structural room edits (`run.ps1`) |
 | `tools/room_map_smooth_check/` | Smooth light maps: the room-lit shader pattern over the precomp and captures, the copies (disassembly, native creation under the device's caps), the paired vertex shaders' uv scale, GPU pixels against a CPU B-spline with the wall band clamp, the dither offset (`run.ps1 -Precomp <Shaders_Win32.precomp> [-Captures <folder>]`) |

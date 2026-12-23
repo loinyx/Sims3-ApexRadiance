@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 #include "features/lighting_restart_policy.h"
+#include "features/rt_lamp_proxy.h"
 #define LOG_INFO(...) ((void)0)
 unsigned checks = 0;
 void Check(bool ok, const char* message) {
@@ -80,18 +81,28 @@ void Test() {
 }
 }
 namespace ProxyCheck {
-struct Story {std::vector<int> edges;};
-struct Lot {std::vector<Story> stories;};
-struct Proxy {uintptr_t tracker=0;uint64_t geo=0;uint32_t gen=0;Lot lot;};
+using RtLampProxy::Lot;
+struct Proxy {uintptr_t tracker=0;uint32_t gen=0;Lot lot;};
 std::mutex g_proxyMx;
-std::shared_ptr<Proxy> g_proxy;
+std::shared_ptr<const Proxy> g_proxy,g_proxyPanes;
 std::string g_proxyWhy;
+uint64_t g_proxyGeo=0;
+long g_proxyGlass=0;
+ULONGLONG g_proxyPaneRetryAt=0,now=100000;
+int g_proxyPaneTries=0;
+ULONGLONG GetTickCount64() {return now;}
 std::atomic<uint32_t> g_proxyEpoch{1},g_proxyGen{1};
 std::atomic<unsigned> c_proxyBuilds{0};
 bool resetDuringBuild=false, buildOk=true;
+bool panesWanted=false;
+int walls=0,panes=0,reads=0; // the lot: its walls (and geometry key), its window lights, how often it was read
+long glassChanges=0;
 namespace LevelLightShare {
-uint64_t LotGeometryKey(const void*) {return 7;}
-bool ExportLotProxy(uintptr_t,Lot&,std::string&) {
+uint64_t LotGeometryKey(const void*) {return 7+walls;}
+bool PanesWanted() {return panesWanted;}
+long GlassChanges() {return glassChanges;}
+bool ExportLotProxy(uintptr_t,Lot& lot,std::string&) {
+    ++reads;lot.stories.resize(1);lot.stories[0].w=walls;if(panesWanted)lot.panes.resize(panes);
     if(resetDuringBuild)g_proxyEpoch.fetch_add(1);return buildOk;
 }
 }
@@ -105,6 +116,27 @@ void Test() {
     BuildProxy(1,reinterpret_cast<void*>(1));Check(c_proxyBuilds==1,"ordinary unchanged geometry still reuses its proxy");
     g_proxy.reset();buildOk=false;BuildProxy(1,reinterpret_cast<void*>(1));
     Check(!g_proxy && c_proxyBuilds==1,"failed rebuild never publishes a proxy");
+}
+// The window panes (Window Sunlight): the game makes a window's light after its wall
+size_t Panes() {return (g_proxyPanes?g_proxyPanes:g_proxy)->lot.panes.size();}
+void Seconds(int n) { // (as the light tree thread: a build when panes are due, and one for the lot of the frame)
+    for(int i=0;i<n;++i) {now+=1000;BuildProxy(1,reinterpret_cast<void*>(1));}
+}
+void TestPanes() {
+    buildOk=true;g_proxy.reset();g_proxyPanes.reset();panesWanted=true;panes=4;Seconds(1);
+    Check(Panes()==4,"the panes come with the first read");
+    int before=reads;Seconds(600);Check(reads==before,"an unchanged lot is not read again");
+    walls=1;Seconds(1);const uint32_t lamps=g_proxy->gen;
+    panes=6;++glassChanges;before=reads;Seconds(600);
+    Check(Panes()==6 && reads==before+1,"a window light made after its wall is found with one read");
+    Check(g_proxy->gen==lamps,"new panes leave the lamp maps alone");
+    ++glassChanges;before=reads;Seconds(600);
+    Check(reads==before+1 && g_proxy->gen==lamps,"another lot's window costs one read");
+    panesWanted=false;++glassChanges;before=reads;Seconds(600);Check(reads==before,"no read for panes while nothing wants them");
+    walls=2;panes=7;++glassChanges;Seconds(1);panesWanted=true;Seconds(5);
+    Check(Panes()==7,"panes changed while unwanted are read once they are wanted");
+    walls=3;panes=0;Seconds(1);before=reads;Seconds(600);
+    Check(reads-before>=39 && reads-before<=40,"a lot without panes is tried 40 times, then left alone");
 }
 }
 namespace Coordinator {
@@ -210,7 +242,7 @@ void Test() {
 }
 }
 int main() {
-    Rooms::Test();ProxyCheck::Test();Coordinator::Test();Fallback::Test();
+    Rooms::Test();ProxyCheck::Test();ProxyCheck::TestPanes();Coordinator::Test();Fallback::Test();
     LightingRestartPolicy::Run run;
     Check(run.Start(100),"idle restart starts");
     Check(!run.Start(200),"active restart coalesces clicks");

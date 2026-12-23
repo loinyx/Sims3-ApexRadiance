@@ -60,3 +60,8 @@ bool DrawLogo(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha) { // texture 
     return true;
 }
 } // namespace ApexUi
+
+namespace LevelLightShare { // (what a recording asks of the rooms)
+int DisplayLevels(uint32_t*, int*, int) { return 0; }
+std::vector<std::string> TraceRooms(bool) { return {}; }
+} // namespace LevelLightShare

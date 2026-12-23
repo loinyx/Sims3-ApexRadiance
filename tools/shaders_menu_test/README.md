@@ -5,7 +5,7 @@ ImGui, theme, icons, translations and fonts (ImGui 1.92 textures, as the game's 
 compiled as they are: `patches/looks_patch.cpp`, `features/apex_capture.cpp` and `ui/widgets.cpp` are included by
 `looks_fixture.cpp`, `capture_fixture.cpp` and `widgets_rec.cpp` after `rec.h`, which records every control's
 rectangle. `extract_ui.py` copies the two pages and their helpers from `apex_gui.cpp`, `FailureText` from
-`features/looks_packs.cpp` and the CPU rasterizer of `tools/report_check/menu_253_check.cpp`.
+`features/looks_packs.cpp` and the CPU rasterizer of `tools/atmosphere_snapshot/rasterizer.inc`.
 
 The shader compiler (`Looks::Fx`), pack downloads (`Looks::Packs`), the video encoder and the D3D9 hooks are stubbed
 with fake data: a look of five runnable shaders (one of the player's with every parameter control, author groups,

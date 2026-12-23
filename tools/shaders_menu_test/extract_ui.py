@@ -18,10 +18,8 @@ pages+=looks+part(gui,'bool LooksOn()','// ---- System > Report a problem')
 root.joinpath('pages.inc').write_text(pages,encoding='utf-8')
 packs=Path('features/looks_packs.cpp').read_text(encoding='utf-8')
 root.joinpath('failure_text.inc').write_text(part(packs,'const char* FailureText(','Failure Unpack('),encoding='utf-8')
-# CPU previews use the same rasterizer as the Report fixture, with synchronous PPM output
-render=Path('tools/report_check/menu_253_check.cpp').read_text(encoding='utf-8')
-render=render[render.index('void Rasterize('):render.index('\nint main(')]
-render=render[:render.index('    { std::lock_guard<std::mutex> lk(Captures::g_lock);')]
+# CPU previews, with synchronous PPM output (the file is a function without its end)
+render=Path('tools/atmosphere_snapshot/rasterizer.inc').read_text(encoding='utf-8')
 # the atlas as the game has it: ImGui 1.92 textures (glyphs rasterised on demand), RGBA32
 render=replace(render,'ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&atlas, &aw, &ah);','{ ImTextureData* t = ImGui::GetIO().Fonts->TexData; atlas = t->Pixels; aw = t->Width; ah = t->Height; }')
 render+='''    std::ofstream output(file,std::ios::binary);

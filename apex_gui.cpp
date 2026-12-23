@@ -2471,6 +2471,10 @@ void ReportCard() {
     const bool filled = !open.empty() && !items.empty();
     if (filled) g_report.savedFolder.clear(), g_report.sentFolder.clear();
     const bool launcher = Captures::LauncherInstalled();
+    const auto done = [&] { // (still open: a file was not written, and the card offers to try again)
+        if (!Captures::SessionActive()) (launcher ? g_report.sentFolder : g_report.savedFolder) = Captures::LastSave().folder;
+        g_report.scannedAt = 0;
+    };
     if (ApexUi::BeginCard("##Card")) {
         // "YYYY-MM-DD HH-MM-SS Session": opened at HH:MM
         const std::string since = open.size() > 16 ? open.substr(11, 2) + ":" + open.substr(14, 2) : std::string();
@@ -2478,9 +2482,9 @@ void ReportCard() {
                                           : std::string(I18n::Tr("Nothing captured yet; your log and settings always go with it"));
         if (ApexUi::CardStatusHeader(IconId::FileText, "Current report", status.c_str(), VioletTheme::kTextMuted, false, nullptr, launcher ? "Send report" : "Save report",
                                      launcher ? IconId::Send : IconId::Save, filled ? ApexUi::ButtonKind::Primary : ApexUi::ButtonKind::Secondary, !CaptureBusy()) == 1) {
+            g_report.savedFolder.clear(), g_report.sentFolder.clear(); // (the one before: its note does not stand under this one's)
             Captures::SendReport(launcher);
-            if (!Captures::SessionActive()) (launcher ? g_report.sentFolder : g_report.savedFolder) = Captures::LastSave().folder;
-            g_report.scannedAt = 0;
+            done();
         }
         const std::string crash = UnsentCrash();
         const bool failed = Captures::LastSave().failed;
@@ -2492,8 +2496,11 @@ void ReportCard() {
             ApexUi::IconNote(IconId::TriangleAlert, note.c_str(), VioletTheme::kWarning);
         }
         if (failed && ApexUi::NoteAction(IconId::TriangleAlert, "Some files were not saved. Check free disk space", "Retry saving", IconId::RotateCcw,
-                                         !Captures::Saving() && !Recorder::Active(), VioletTheme::kWarning))
+                                         !Captures::Saving() && !Recorder::Active(), VioletTheme::kWarning)) {
+            const bool report = Captures::SessionActive();
             Captures::RetrySave();
+            if (report) done();
+        }
         if (launchFailed && ApexUi::NoteAction(IconId::TriangleAlert, "Apex Launcher did not open. Your report is saved", "Open folder", IconId::FolderOpen, true,
                                                VioletTheme::kWarning))
             Captures::Open(g_report.sentFolder);
@@ -2617,7 +2624,7 @@ void ProblemTiles() {
     const int secs = Recorder::SecondsRecorded();
     const bool live = secs >= 0;
     const Problem problems[] = {
-        {"##Rec", live ? IconId::CirclePlay : IconId::Activity, live ? I18n::Trf("Recording {}:{:02}", secs / 60, secs % 60) : std::string(I18n::Tr("It flickers, stutters or jumps")),
+        {"##Rec", live ? IconId::Square : IconId::Activity, live ? I18n::Trf("Recording {}:{:02}", secs / 60, secs % 60) : std::string(I18n::Tr("It flickers, stutters or jumps")),
          I18n::Tr(!live ? "Apex records what the lighting and effects do while you make it happen, for up to a minute"
                   : Recorder::Settling() ? "Saving in a few seconds. Stop saves it now" : "Make it happen now. Recording stops after a minute"),
          withKey(live ? "Stop" : "Start recording", Hotkeys::Action::Recorder), live ? "" : I18n::Tr("It records the log and the frame times; it is not a video"), live || !busy, live},
@@ -7672,7 +7679,7 @@ float NoticeContentWidth(const std::string& text) {
 }
 
 void NoticeText(const std::string& text, IconId icon, bool recording = false, unsigned tint = VioletTheme::kAccentText) {
-    const float pulse = recording ? 0.6f + 0.4f * std::abs(std::sin(static_cast<float>(GetTickCount64() % 2000) * 3.14159265f / 2000.0f)) : 1.0f;
+    const float pulse = recording ? 0.85f + 0.15f * std::abs(std::sin(static_cast<float>(GetTickCount64() % 2000) * 3.14159265f / 2000.0f)) : 1.0f;
     const float u = ApexUi::Unit();
     const ImVec2 start = ImGui::GetWindowPos();
     const float height = ImGui::GetWindowHeight();
