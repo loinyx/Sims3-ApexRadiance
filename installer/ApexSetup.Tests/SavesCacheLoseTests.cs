@@ -62,10 +62,11 @@ static partial class SavesTests
             // the clock set back (or the hour winter time repeats) names a copy like an older one: what it moved is still put back
             Caches(a);
             var root = GameCaches.BackupRoot(a);
-            var now = DateTime.Now;
-            for (var ms = 0; ms < 4000; ms++)
+            var now = DateTime.Now.AddSeconds(3); // (made ahead of the clock: a slow disk needs seconds for them)
+            for (var ms = 0; ms < 1500; ms++)
                 Directory.CreateDirectory(Path.Combine(root, now.AddMilliseconds(ms).ToString("yyyyMMdd-HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture)));
-            var inRange = DateTime.Now < now.AddMilliseconds(3500);
+            while (DateTime.Now < now) Thread.Sleep(5);
+            var inRange = DateTime.Now < now.AddMilliseconds(1000);
             GameCaches.Clean(a, [CacheGroup.Scripts]);
             check(inRange && !File.Exists(Path.Combine(a, "scriptCache.package")) && GameCaches.Restore(a) && CachesBack(a) && GameCaches.Backup(a) is null && Intact(),
                 "lose caches: a copy named like an older one keeps what it moved, and Put back returns it");
