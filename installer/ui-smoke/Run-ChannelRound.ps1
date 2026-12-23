@@ -2,8 +2,9 @@
 Installs Apex Radiance for real in a stand-in game (New-TestGame.ps1), then changes its channel back and forth in the
 launcher's own window: Beta, Stable, Beta, Stable, with Apply each time. After each one the mod's file must be the chosen
 channel's. From the third change on, with -BlockApi, api.github.com is refused on this machine (the hosts file, put back at
-the end), as it is for a player whose 60 calls an hour are used up. Only for a machine made for tests: never point it at a
-player's game.
+the end), as it is for a player whose 60 calls an hour are used up. Then two of its files are taken away, as an antivirus
+would, and Repair must bring them back; and Uninstall everything must leave the game folder with only what was in it.
+Only for a machine made for tests: never point it at a player's game.
 
   powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-ChannelRound.ps1 -Exe <ApexLauncher.exe> -Game <stand-in game> [-BlockApi] [-Shots <folder>]
 
@@ -73,6 +74,14 @@ function Components {
     try { $n.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() } catch { Press $n }
     Start-Sleep -Milliseconds 900
 }
+# Settings > Repair or remove, and one of its buttons; a question is answered with its main button
+function Manage([string]$button, [switch]$Ask) {
+    $nav = Wait-For 'Settings in the sidebar' 30 { @(All $A::NameProperty 'Settings')[0] }
+    try { $nav.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() } catch { Press $nav }
+    Press (Wait-For "Settings' row" 30 { ById 'SettingsManage' })
+    Press (Wait-For "the button $button" 60 { $b = ByName $button; if ($b -and $b.Current.IsEnabled) { $b } })
+    if ($Ask) { Press (Wait-For 'the question' 15 { ById 'PrimaryButton' }) }
+}
 # (a beta's release notes come up once, over the end of its install)
 function Leave-Done {
     for ($i = 0; $i -lt 10; $i++) { $ok = ByName 'Got it'; if ($ok) { Shot 'notes'; Press $ok; break }; Start-Sleep -Milliseconds 300 }
@@ -127,6 +136,28 @@ try {
             if (((Version) -like '*-beta.*') -ne ($to -eq 'Beta')) { throw "Apex Radiance is $(Version)" }
             Leave-Done
         }
+    }
+    Step 'files taken away, then Repair' {
+        $gone = 'ts3native.asi', 'ts3wrap.exe' | Where-Object { Test-Path (Join-Path $bin $_) }
+        if (-not $gone) { throw 'the first install put neither ts3native.asi nor ts3wrap.exe there' }
+        $gone | ForEach-Object { Remove-Item (Join-Path $bin $_) -Force }
+        Components
+        Shot 'files-gone'
+        Manage 'Repair Repair or update'
+        [void](Wait-For 'the end of the repair' 240 { ById 'DoneTitle' })
+        Shot 'repaired'
+        $still = $gone | Where-Object { -not (Test-Path (Join-Path $bin $_)) }
+        if ($still) { throw "still missing: $($still -join ', ')" }
+        Leave-Done
+    }
+    Step 'Uninstall everything' {
+        Manage 'Uninstall Uninstall everything' -Ask
+        [void](Wait-For 'the files to go' 120 { -not (Test-Path (Join-Path $bin 'ApexRadiance.asi')) })
+        Start-Sleep -Seconds 3
+        Shot 'uninstalled'
+        $left = @(Get-ChildItem $bin -File | ForEach-Object Name | Where-Object { $_ -ne 'TS3W.exe' })
+        $left += @(Get-ChildItem (Join-Path $env:APEX_SETUP_DOCUMENTS 'Mods\Packages') -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object Name)
+        if ($left) { throw "left behind: $($left -join ', ')" }
     }
 }
 finally {

@@ -272,7 +272,7 @@ public sealed partial class MainWindow : Window
     bool OldCard => _vulkan is { } vk && (vk.Version is null || vk.Version < Gpu.Needed);
     bool OldDriver => !OldCard && _vulkan is { Missing.Length: > 0 };
     bool VulkanBlocked => OldCard || OldDriver; // DXVK, and the bridge drawing through it, close the game at start
-    string CardFound => _vulkan is not { Card: { } card } vk ? "Vulkan —" : $"{card}, Vulkan {vk.Version}";
+    string CardFound => _vulkan is not { Card: { } card } vk ? T("no Vulkan") : $"{card}, Vulkan {vk.Version}";
     string MissingList => string.Join(", ", _vulkan?.Missing ?? Array.Empty<string>());
 
     // DXVK or the bridge installed where it cannot start: the game closes at start (an old driver: the vendor's driver page)
@@ -2616,7 +2616,7 @@ public sealed partial class MainWindow : Window
     {
         var apex = _state?.ApexVersion is not null;
         DoneTitle.Text = _lastWasUpdate ? T("Updated") : apex ? T("You're all set") : T("Changes applied");
-        DoneText.Text = _lastWasUpdate ? T("Your settings stay. Press Play when you are ready.")
+        DoneText.Text = _lastWasUpdate ? T("Your settings stay.")
             : apex ? T("Start The Sims 3, load a world and press Ctrl+Shift+F11 to open the Apex Radiance menu.") : "";
         DoneSummary.Children.Clear();
         foreach (var c in _lastInstall)
