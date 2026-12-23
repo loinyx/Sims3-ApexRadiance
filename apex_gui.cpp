@@ -78,6 +78,7 @@
 #include <format>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <cctype>
@@ -6112,10 +6113,13 @@ void OlderSeriesPage(const ChangeSeries& s) {
     }
     if (const int n = LauncherCount(s, true)) {
         if (ApexUi::BeginCard("##Launcher")) {
-            static std::string s_open; // (the series whose lines are shown)
-            const bool open = s_open == s.name;
+            static std::set<std::string, std::less<>> s_open; // (the series whose lines are shown)
+            const bool open = s_open.contains(s.name);
             if (ApexUi::CardStatusHeader(IconId::AppWindow, "Apex Launcher", PartsCount(n, "1 change", "{} changes").c_str(), VioletTheme::kTextMuted, false, nullptr,
-                                         open ? "Hide" : "Show", open ? IconId::ChevronUp : IconId::ChevronDown, ButtonKind::Secondary, true) == 1) s_open = open ? std::string() : s.name;
+                                         open ? "Hide" : "Show", open ? IconId::ChevronUp : IconId::ChevronDown, ButtonKind::Secondary, true) == 1) {
+                if (open) s_open.erase(s.name);
+                else s_open.insert(s.name);
+            }
             if (open) ApexUi::CardDivider();
             if (bool first = true; open)
                 for (int i = s.first; i <= s.last; ++i) {

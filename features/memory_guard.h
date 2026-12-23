@@ -1,5 +1,5 @@
 #pragma once
-// Room to save (Apex Radiance, feature "MemoryGuard"; Performance page, Memory handling card).
+// Room to save (Apex Radiance, feature "MemoryGuard"; Performance page, Memory card).
 //
 // TS3W.exe is 32-bit: what runs out in a long session is not memory but one large free block of its 4 GB address space.
 // "Error 12" is the world save failing (0x00AAC110 returns 12 at 0x00AAC334 when the world save 0x00C6D460 returns

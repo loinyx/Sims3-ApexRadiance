@@ -736,11 +736,12 @@ when it opens (`WhatsNewPage` in `apex_gui.cpp`; the series are cut from `apex_c
   each line a muted dash in a hanging indent, its area ("Shadows:", the text before ": " or a CJK full-width colon, up
   to 48 bytes) muted, then the rest.
 - **An older series** (picked in the picker): the drill-in title line (`BreadcrumbHeader`: the back button, "Back to
-  What's new (Esc)", and "4.3" in bold) with the version field on the right, subtitle "N updates · Dec 2 – Dec 6, 2026".
-  Card 1: every update with lines about the mod, its muted "4.3.10 · December 6" then those lines, hairlines between
-  updates. Card 2: "Apex Launcher" over "N changes" with *Show* or *Hide*, as All changes (folded): per update its meta and its
-  lines that start with "Apex Launcher", small and muted, without their "Apex Launcher 2.5.x:". The back arrow, the
-  crumb or "5.0" in the picker return; leaving the page (or the menu) brings it back to the newest series next time.
+  What's new (Esc)", and "4.3" in bold) with the version field on the right, subtitle "N updates · Dec 2 – Dec 6,
+  2026". Card 1: every update with lines about the mod, its muted "4.3.10 · December 6" then those lines, hairlines
+  between updates. Card 2: "Apex Launcher" over "N changes" with *Show* or *Hide*, as All changes (folded; each series
+  keeps its own): per update its meta and its lines that start with "Apex Launcher", small and muted, without their
+  "Apex Launcher 2.5.x:". The back arrow, the crumb or "5.0" in the picker return; leaving the page (or the menu)
+  brings it back to the newest series next time.
 
 The highlight targets are `ApexChangelog::Release::targets` of the newest series' x.y.0, one per highlight: "<tour
 stop>|<row label>" ("lighting-fixes|Body hair fix"). While the player has not opened the target's page and part, its

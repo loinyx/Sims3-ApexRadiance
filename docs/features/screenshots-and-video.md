@@ -35,7 +35,7 @@ Reset and Undo work.
 | Advanced: Also in the picture / video | Include the Apex menu, Include the mouse pointer, Save the look's preset too | the same |
 | Advanced: Series / Length | Pictures per press, Time between pictures (more than one picture) | New clip every, Stop after, Stop at file size, Warn before the limit |
 | Advanced: Timer on screen | | Show a recording timer (then Timer position, Timer size, Timer opacity, Pulse the red dot, Show the file size, Show the stop key, Always show hours), Red frame while recording, Timer in the video too |
-| Advanced: Recorder | | Recorder (Apex / Another app; with Another app a note says its key is on the Shortcuts tab) |
+| Advanced: Recorder | | Recorder (Apex / Another app; with Another app a note says its key is set in Settings › Shortcuts) |
 | Advanced: When saved | Sound (Off / Camera / Own file, with Sound file), Note when saved | the same (`[capture]`, shared) |
 
 ## Settings

@@ -651,3 +651,17 @@ among settings about something else. The guide now asks about each. Of about 200
 Most dialogs were measured as tooltips, Atmosphere > Weather was never drawn because the tool had no Seasons, and the audit
 read the settings that register themselves but not the ones saved by hand, Undo, the built-in presets or What's new. All
 but 16 are found now; most of the rest needs an eye: whether a note is one too many, or an icon says the wrong thing.
+
+### 2026-12-23: Keys that stayed down for the game
+
+**Context:** a review of the menu's input before 5.0, with the real overlay and a window that logs what it is sent.
+
+**Finding:** the window procedure decided message by message. The game got Ctrl and Shift of the toggle chord pressed, then
+the open menu took their releases; the same happened to a camera key or the middle button held while the menu opened. The
+other way round, Esc closed the menu on its press and its release went to the game. Questions such as "Restore the whole
+mod?" end when ImGui's frame count jumps, but the count stands still while nothing is drawn, so they outlived a closed
+menu.
+
+**Outcome:** the overlay remembers which presses the game got and gives it their releases, and keeps the rest of a key the
+menu took. One more frame is drawn after the menu closes. What the game did with a missing release was not seen: it may
+read the keys directly, and then nothing showed.

@@ -171,7 +171,7 @@ bool RenderTile() {
     ApexUi::StatusFooter(count ? I18n::Trf("Largest free block {} GB \xC2\xB7 peak {} GB", Gb(static_cast<double>(largest)), Gb(static_cast<double>(peak) * 1048576.0))
                                : std::string());
 
-    // The whole half: click to open Room to save's settings (Performance > Memory handling)
+    // The whole half: click to open Room to save's settings (Performance > Memory)
     const ImVec2 halfMax(halfMin.x + w, ImGui::GetCursorScreenPos().y);
     const bool hovered = count && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(halfMin, halfMax, false);
     if (!hovered) return false;
