@@ -138,15 +138,16 @@ try {
         }
     }
     Step 'files taken away, then Repair' {
-        $gone = 'ts3native.asi', 'ts3wrap.exe' | Where-Object { Test-Path (Join-Path $bin $_) }
-        if (-not $gone) { throw 'the first install put neither ts3native.asi nor ts3wrap.exe there' }
-        $gone | ForEach-Object { Remove-Item (Join-Path $bin $_) -Force }
+        # (a mod can be in the loader's scripts folder; the backup folder is not where it runs)
+        $gone = @(Get-ChildItem $bin -Recurse -File -Include 'ts3native.asi', 'ts3wrap.exe' | Where-Object { $_.FullName -notlike '*Apex Radiance backup*' } | ForEach-Object FullName)
+        if ($gone.Count -ne 2) { throw "the first install left these: $($gone -join ', ')" }
+        $gone | Remove-Item -Force
         Components
         Shot 'files-gone'
         Manage 'Repair Repair or update'
         [void](Wait-For 'the end of the repair' 240 { ById 'DoneTitle' })
         Shot 'repaired'
-        $still = $gone | Where-Object { -not (Test-Path (Join-Path $bin $_)) }
+        $still = $gone | Where-Object { -not (Test-Path $_) }
         if ($still) { throw "still missing: $($still -join ', ')" }
         Leave-Done
     }
