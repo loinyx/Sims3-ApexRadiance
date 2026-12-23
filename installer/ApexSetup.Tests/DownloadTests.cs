@@ -14,6 +14,23 @@ static class DownloadTests
             : base.ReadAsync(to[..(int)Math.Min(to.Length, after - Position)], ct);
     }
 
+    // the test's own files, told as 100 pieces of 1000 bytes in all, one of them taken back and sent again
+    sealed class Pieces(ISource files) : ISource
+    {
+        public long Bytes => 100_000;
+        public Action<long>? Got { get; set; }
+        public Task<(List<(string Src, string Dest)> Files, string Version)> FetchAsync(string c, Game g, string docs, CancellationToken ct)
+        {
+            for (var i = 0; i < 50; i++) Got!(1000);
+            Got!(-1000);
+            Got!(1000);
+            return files.FetchAsync(c, g, docs, ct);
+        }
+    }
+
+    // (reports on the calling thread: Progress<T> would post them later)
+    sealed class Now(Action<Progress> on) : IProgress<Progress> { public void Report(Progress p) => on(p); }
+
     public static void Run(Action<bool, string> check)
     {
         var (http, unit) = (Releases.Http, Releases.BackoffUnit);
@@ -26,19 +43,21 @@ static class DownloadTests
             var asset = new Asset("mod.zip", "https://github.com/x/y/releases/download/v1/mod.zip", Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant(), data.Length);
             var file = Path.Combine(dir, asset.Name);
             var asked = new List<long?>();
+            long got = 0;
             // each answer: from which byte the client asks, and what it gets
             Exception? Try(Func<int, long, HttpResponseMessage> answer, Asset? a = null)
             {
                 asked.Clear();
+                got = 0;
                 Releases.Http = new HttpClient(new StubHandler((r, i) =>
                 {
                     var from = r.Headers.Range?.Ranges.Single().From;
                     asked.Add(from);
                     return answer(i, from ?? 0);
                 }));
-                try { Releases.DownloadAsync(a ?? asset, dir).GetAwaiter().GetResult(); return null; } catch (Exception e) { return e; }
+                try { Releases.DownloadAsync(a ?? asset, dir, default, n => got += n).GetAwaiter().GetResult(); return null; } catch (Exception e) { return e; }
             }
-            bool Whole() => File.Exists(file) && File.ReadAllBytes(file).AsSpan().SequenceEqual(data);
+            bool Whole() => got == data.Length && File.Exists(file) && File.ReadAllBytes(file).AsSpan().SequenceEqual(data);
             HttpResponseMessage Rest(long from, int? breaks = null)
             {
                 var rest = data[(int)from..];
@@ -65,6 +84,24 @@ static class DownloadTests
 
             e = Try((_, _) => new(HttpStatusCode.NotFound));
             check(e is HttpRequestException && asked.Count == 1, "download: a file that is not there fails at once");
+
+            // the install's progress follows the bytes: never back, near its end when they are all here
+            var bin = Path.Combine(dir, "The Sims 3", "Game", "Bin");
+            Directory.CreateDirectory(bin);
+            File.WriteAllText(Path.Combine(bin, "TS3.exe"), "exe");
+            var running = Games.IsRunning;
+            Games.IsRunning = () => false;
+            var seen = new List<Progress>();
+            try
+            {
+                Engine.InstallAsync(new Game(Path.Combine(dir, "The Sims 3"), bin, "TS3.exe", Edition.EA, "1.69.47"), [Components.Apex, Components.S3ss],
+                    new Pieces(new FakeSource(Path.Combine(dir, "payload"))), new Now(seen.Add), Path.Combine(dir, "Docs")).GetAwaiter().GetResult();
+            }
+            finally { Games.IsRunning = running; }
+            var part = seen.Select(p => p.Fraction).ToList();
+            var copy = part[seen.FindIndex(p => p.Text == "Copying {0}")];
+            check(part.SequenceEqual(part.Order()) && seen.Count(p => p.Text == "Downloading {0}") > 20 && Math.Abs(part[seen.FindLastIndex(p => p.Text == "Downloading {0}")] - Engine.Downloaded) < 0.02 && copy == Engine.Downloaded && part[^1] == 1,
+                $"progress: the install's follows the bytes that come ({seen.Count(p => p.Text == "Downloading {0}")} steps)");
         }
         finally
         {

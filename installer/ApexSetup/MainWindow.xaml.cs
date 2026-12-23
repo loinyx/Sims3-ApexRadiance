@@ -2338,15 +2338,15 @@ public sealed partial class MainWindow : Window
         var touched = false; // (a file was already changed: the error message points at Repair or remove)
         var progress = new Progress<Progress>(p =>
         {
-            touched |= p.Fraction >= 0.5; // (the downloads, before 0.5, change nothing)
+            touched |= p.Fraction >= Engine.Downloaded; // (the downloads change nothing)
             installBar.Value = p.Fraction;
             InstallRing.Value = p.Fraction;
             InstallPercent.Text = $"{(int)(p.Fraction * 100)}%";
             // what is left, from the pace so far (once there is some pace to go by)
             if (p.Fraction > 0.05 && p.Fraction < 1 && clock.Elapsed.TotalSeconds * (1 - p.Fraction) / p.Fraction is var left)
                 InstallEta.Text = left < 60 ? T("about {0} seconds", Math.Max(5, (int)Math.Round(left / 5) * 5)) : T("about {0} minutes", (int)Math.Ceiling(left / 60));
-            // (downloads, before 0.5, install nothing: the first row stays active until the copies start)
-            Mark(p.Arg is null || p.Fraction < 0.5 ?(p.Fraction >= 1 ? rows.Count : p.Fraction > 0.9 ? rows.Count - 1 : first) : first + order.IndexOf(p.Arg));
+            // (downloads install nothing: the first row stays active until the copies start)
+            Mark(p.Arg is null || p.Fraction < Engine.Downloaded ?(p.Fraction >= 1 ? rows.Count : p.Fraction > Engine.Downloaded ? rows.Count - 1 : first) : first + order.IndexOf(p.Arg));
         });
         // Sims 3 Modernization from the chosen channel's release shown (read here: the install runs off the UI thread)
         var shown = new Dictionary<string, Release?>(_latest) { [Releases.Modernization] = ModRelease() ?? _latest.GetValueOrDefault(Releases.Modernization) };
@@ -2366,7 +2366,7 @@ public sealed partial class MainWindow : Window
                     : RestorePoints.Begin(g.Bin, "Change components"))
                 {
                     foreach (var c in dels) { Engine.Remove(g, c); touched = true; }
-                    try { await Engine.InstallAsync(g, order, new GitHubSource { S3ppArchive = _s3ppArchive, Shown = shown, ModernizationExperimental = modExp, Log = App.Log }, progress, ct: cancel); }
+                    try { await Engine.InstallAsync(g, order, new GitHubSource { S3ppArchive = _s3ppArchive, Shown = shown, ModernizationExperimental = modExp, Log = App.Log, Bytes = Engine.DownloadEstimate(order, c => Repo.GetValueOrDefault(c) is { } r ? shown.GetValueOrDefault(r) : null) }, progress, ct: cancel); }
                     finally { try { Directory.Delete(GitHubSource.TempRoot, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
                 }
             });

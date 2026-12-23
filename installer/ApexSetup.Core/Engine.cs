@@ -121,6 +121,9 @@ public interface ISource
     Task<(List<(string Src, string Dest)> Files, string Version)> FetchAsync(string component, Game g, string docs, CancellationToken ct);
     // Sims 3 Modernization from its experimental channel (-exp. prereleases), stable when off
     bool ModernizationExperimental => false;
+    // what the install downloads in all (0: not known), and who is told of each piece as it comes
+    long Bytes => 0;
+    Action<long>? Got { set { } }
 }
 
 public sealed class GitHubSource : ISource
@@ -132,6 +135,8 @@ public sealed class GitHubSource : ISource
     // the releases Setup showed, by repo: every component of a run comes from them, not from a newer one published since
     public IReadOnlyDictionary<string, Release?>? Shown { get; init; }
     public bool ModernizationExperimental { get; init; }
+    public long Bytes { get; init; }
+    public Action<long>? Got { get; set; }
     public Action<string>? Log { get; init; }
     readonly Dictionary<string, Task<Release>> _rel = new();
     Task<Release> Latest(string repo, CancellationToken ct) =>
@@ -144,7 +149,7 @@ public sealed class GitHubSource : ISource
     async Task<string?> ManualDirAsync(Release r, CancellationToken ct)
     {
         if (_manual.TryGetValue(r.Tag, out var d)) return d;
-        return _manual[r.Tag] = HasManualZip(r) is { } z ? Releases.Unzip(await Releases.DownloadAsync(z, _tmp, ct)) : null;
+        return _manual[r.Tag] = HasManualZip(r) is { } z ? Releases.Unzip(await Releases.DownloadAsync(z, _tmp, ct, Got)) : null;
     }
     public static Asset? HasManualZip(Release r) => r.Assets.FirstOrDefault(a => a.Name.EndsWith("-Manual-install.zip", StringComparison.OrdinalIgnoreCase));
     readonly string _tmp = Path.Combine(TempRoot, Guid.NewGuid().ToString("N"));
@@ -162,7 +167,7 @@ public sealed class GitHubSource : ISource
                 // only Setup and that zip)
                 async Task<string?> FromManual(string name) =>
                     await ManualDirAsync(r, ct) is { } d ? Directory.EnumerateFiles(d, name, SearchOption.AllDirectories).FirstOrDefault() : null;
-                var asi = r.Assets.FirstOrDefault(a => a.Name == "ApexRadiance.asi") is { } own ? await Releases.DownloadAsync(own, _tmp, ct)
+                var asi = r.Assets.FirstOrDefault(a => a.Name == "ApexRadiance.asi") is { } own ? await Releases.DownloadAsync(own, _tmp, ct, Got)
                     : await FromManual("ApexRadiance.asi") ?? throw new InvalidOperationException($"{r.Repo} {r.Tag}: asset not found");
                 files.Add((asi, Path.Combine(bin, "ApexRadiance.asi")));
                 return (files, r.Version);
@@ -171,7 +176,7 @@ public sealed class GitHubSource : ISource
             {
                 // ts3wrap.exe from Apex's release: a file of its own in 3.1.3 and 3.1.4, inside the manual-install zip from 3.1.5
                 var r = await Latest(Releases.Apex, ct);
-                var wrap = r.Assets.FirstOrDefault(a => a.Name == "ts3wrap.exe") is { } own ? await Releases.DownloadAsync(own, _tmp, ct)
+                var wrap = r.Assets.FirstOrDefault(a => a.Name == "ts3wrap.exe") is { } own ? await Releases.DownloadAsync(own, _tmp, ct, Got)
                     : await ManualDirAsync(r, ct) is { } d && Directory.EnumerateFiles(d, "ts3wrap.exe", SearchOption.AllDirectories).FirstOrDefault() is { } inZip ? inZip
                     : throw new InvalidOperationException($"{r.Repo} {r.Tag}: asset not found");
                 files.Add((wrap, Path.Combine(bin, "ts3wrap.exe")));
@@ -182,7 +187,7 @@ public sealed class GitHubSource : ISource
                 var r = await Latest(Releases.Apex, ct);
                 // its own zip (releases up to 3.1.5), else the "RTX Remix bridge" folder of the manual-install zip (3.1.6 on)
                 var dir = r.Assets.FirstOrDefault(a => a.Name == "Apex-Radiance-RTX-Remix-bridge.zip") is { } own
-                    ? Releases.Unzip(await Releases.DownloadAsync(own, _tmp, ct))
+                    ? Releases.Unzip(await Releases.DownloadAsync(own, _tmp, ct, Got))
                     : await ManualDirAsync(r, ct) is { } m && Directory.EnumerateDirectories(m, "RTX Remix bridge", SearchOption.AllDirectories).FirstOrDefault() is { } b ? b
                     : throw new InvalidOperationException($"{r.Repo} {r.Tag}: asset not found");
                 AddTree(files, dir, bin);
@@ -192,7 +197,7 @@ public sealed class GitHubSource : ISource
             {
                 // the 32-bit d3d9.dll of the official release (Apex recommends DXVK: Settings > Compatibility)
                 var r = await Latest(Releases.Dxvk, ct);
-                var tgz = await Releases.DownloadAsync(r.Find(n => n.StartsWith("dxvk-") && n.EndsWith(".tar.gz") && !n.Contains("native")), _tmp, ct);
+                var tgz = await Releases.DownloadAsync(r.Find(n => n.StartsWith("dxvk-") && n.EndsWith(".tar.gz") && !n.Contains("native")), _tmp, ct, Got);
                 files.Add((Releases.ExtractFromTarGz(tgz, "x32/d3d9.dll"), Path.Combine(bin, "d3d9.dll")));
                 return (files, r.Version);
             }
@@ -208,7 +213,7 @@ public sealed class GitHubSource : ISource
             {
                 // its zip also carries a wininet.dll loader: left out, Setup handles the loader (sims3-modernization's fixes.json)
                 var r = await Latest(Releases.MonoPatcher, ct);
-                var dir = Releases.Unzip(await Releases.DownloadAsync(r.Find(n => n.EndsWith(".zip")), _tmp, ct));
+                var dir = Releases.Unzip(await Releases.DownloadAsync(r.Find(n => n.EndsWith(".zip")), _tmp, ct, Got));
                 foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
                     if (Path.GetFileName(f).Equals("MonoPatcher.asi", StringComparison.OrdinalIgnoreCase)) files.Add((f, Path.Combine(bin, "MonoPatcher.asi")));
                     else if (f.EndsWith(".package", StringComparison.OrdinalIgnoreCase))
@@ -220,14 +225,14 @@ public sealed class GitHubSource : ISource
             {
                 var r = await Latest(Releases.AsiLoader, ct);
                 // the latest release's 32-bit build without PDB, by its name's pattern (Ultimate-ASI-Loader-NoPDB.zip so far)
-                var dir = Releases.Unzip(await Releases.DownloadAsync(r.Find(Engine.LoaderZip), _tmp, ct));
+                var dir = Releases.Unzip(await Releases.DownloadAsync(r.Find(Engine.LoaderZip), _tmp, ct, Got));
                 files.Add((Engine.LoaderDll(dir), Path.Combine(bin, "wininet.dll"))); // the 32-bit loader, named as the mods' guides say
                 return (files, r.Version);
             }
             case Components.S3ss:
             {
                 var r = await Latest(Releases.S3ss, ct);
-                files.Add((await Releases.DownloadAsync(r.Find(n => n == "Sims3SettingsSetter.asi"), _tmp, ct), Path.Combine(bin, "Sims3SettingsSetter.asi")));
+                files.Add((await Releases.DownloadAsync(r.Find(n => n == "Sims3SettingsSetter.asi"), _tmp, ct, Got), Path.Combine(bin, "Sims3SettingsSetter.asi")));
                 return (files, r.Version);
             }
             case Components.Modernization:
@@ -242,9 +247,9 @@ public sealed class GitHubSource : ISource
                         ?? throw new InvalidOperationException($"Sims 3 Modernization has no build for the {(g.Edition == Edition.EA ? "EA app" : "Steam")} version in its recent releases. Turn it off in Components and install again.");
                 Log?.Invoke($"Sims 3 Modernization {r.Tag}: {(Releases.IsExperimental(r.Tag) ? "experimental" : ModernizationExperimental ? "stable (no experimental build for this edition)" : "stable")}");
                 var prefix = Engine.ModernizationPrefix(g.Edition);
-                var dir = Releases.Unzip(await Releases.DownloadAsync(r.Find(n => n.StartsWith(prefix) && n.EndsWith(".zip")), _tmp, ct));
+                var dir = Releases.Unzip(await Releases.DownloadAsync(r.Find(n => n.StartsWith(prefix) && n.EndsWith(".zip")), _tmp, ct, Got));
                 AddTree(files, dir, bin);
-                files.Add((await Releases.DownloadAsync(r.Find(n => n == "ts3fixes.package"), _tmp, ct), Path.Combine(Scan.Packages(docs), "ts3fixes.package")));
+                files.Add((await Releases.DownloadAsync(r.Find(n => n == "ts3fixes.package"), _tmp, ct, Got), Path.Combine(Scan.Packages(docs), "ts3fixes.package")));
                 return (files, r.Version);
             }
         }
@@ -485,6 +490,9 @@ public static class Engine
     // The loader goes in when there is none, or when the only one is d3d9.dll and the bridge takes that name.
     public static bool NeedsLoader(State s, bool replacesD3d9) => s.Loader is null || (replacesD3d9 && s.LoaderIsD3d9);
 
+    // the part of an install's progress that is downloads: they take nearly all of its time, and change nothing
+    public const double Downloaded = 0.9;
+
     public static async Task InstallAsync(Game g, IReadOnlyCollection<string> components, ISource src, IProgress<Progress>? p = null,
                                           string? docs = null, CancellationToken ct = default)
     {
@@ -502,9 +510,17 @@ public static class Engine
             : RestorePoints.Begin(g.Bin, "Install {0}", string.Join(", ", list.Select(Components.Name)));
         // everything is downloaded before any file is placed: a network or checksum failure changes nothing
         var fetched = new List<(List<(string Src, string Dest)> Files, string Version)>();
+        // (the progress follows the bytes when their number is known, a step of 1% at a time; else one step per component)
+        var (got, at) = (0L, 0.0);
         for (int i = 0; i < list.Count; i++)
         {
-            p?.Report(new(0.5 * i / list.Count, "Downloading {0}", list[i]));
+            var c = list[i];
+            src.Got = src.Bytes <= 0 ? null : n =>
+            {
+                var part = Downloaded * Math.Clamp((double)(got += n) / src.Bytes, 0, 1);
+                if (part - at >= 0.01) p?.Report(new(at = part, "Downloading {0}", c));
+            };
+            p?.Report(new(at = Math.Max(at, src.Bytes > 0 ? 0 : Downloaded * i / list.Count), "Downloading {0}", c));
             try { fetched.Add(await src.FetchAsync(list[i], g, docs, ct)); }
             // (downloaded, then gone or blocked: a scan took it; the Performance Patch archive is the player's own file)
             catch (FileNotFoundException e) when (list[i] == Components.S3pp)
@@ -522,7 +538,7 @@ public static class Engine
             var asi = c == Components.Apex ? null : Known[c].FirstOrDefault(n => n.EndsWith(".asi"));
             var home = asi is null ? g.Bin : Path.GetDirectoryName(Scan.FindAsi(g.Bin, asi) ?? Path.Combine(g.Bin, asi))!;
             files = files.Select(f => Same(Path.GetDirectoryName(f.Dest)!, g.Bin) ? (f.Src, Path.Combine(home, Path.GetFileName(f.Dest))) : f).ToList();
-            p?.Report(new(0.5 + 0.48 * i / list.Count, "Copying {0}", c));
+            p?.Report(new(Downloaded + (0.98 - Downloaded) * i / list.Count, "Copying {0}", c));
             try
             {
                 // (a package the game already loads from elsewhere in Mods is not placed a second time)

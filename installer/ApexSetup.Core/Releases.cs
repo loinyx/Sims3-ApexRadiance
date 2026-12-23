@@ -268,27 +268,30 @@ public static class Releases
 
     // Downloads to a temp folder; checks GitHub's SHA-256 digest when the release has one.
     // A connection that breaks takes up the file where it stopped (3 tries), and a file that arrives damaged is fetched once
-    // more: an install of several components is not lost to one dropped line.
-    public static async Task<string> DownloadAsync(Asset a, string dir, CancellationToken ct = default)
+    // more: an install of several components is not lost to one dropped line. got: the bytes of each piece as it comes (below
+    // zero when what came is thrown away).
+    public static async Task<string> DownloadAsync(Asset a, string dir, CancellationToken ct = default, Action<long>? got = null)
     {
         Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, a.Name);
         File.Delete(file);
-        try { return await WholeAsync(a, file, ct); }
+        try { return await WholeAsync(a, file, got, ct); }
         catch { try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } throw; } // (no half file is left)
     }
 
-    static async Task<string> WholeAsync(Asset a, string file, CancellationToken ct)
+    static async Task<string> WholeAsync(Asset a, string file, Action<long>? got, CancellationToken ct)
     {
+        void Over() { got?.Invoke(-new FileInfo(file).Length); File.Delete(file); }
         var damaged = false;
         for (var broken = 0; ;)
         {
             using (var resp = await GetAsync(a.Url, ct, File.Exists(file) ? new FileInfo(file).Length : 0))
             {
                 // (nothing past what is here: the line broke after the last byte, or the file changed; whole again)
-                if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && File.Exists(file)) { File.Delete(file); continue; }
+                if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && File.Exists(file)) { Over(); continue; }
                 resp.EnsureSuccessStatusCode();
-                try { await SaveAsync(a, resp, file, ct); }
+                if (resp.StatusCode != HttpStatusCode.PartialContent && File.Exists(file)) Over(); // (a server that does not take up a file sends it whole)
+                try { await SaveAsync(a, resp, file, got, ct); }
                 catch (Exception e) when (++broken < 3 && !ct.IsCancellationRequested && Engine.IsNetwork(e))
                 {
                     Engine.Log(e);
@@ -299,15 +302,14 @@ public static class Releases
             if (a.Sha256 is not { } want || Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))).Equals(want, StringComparison.OrdinalIgnoreCase)) return file;
             if (damaged) throw new SetupException("The download of {0} is damaged. Try again. If it happens again, your antivirus or a proxy may be changing downloads.", a.Name);
             damaged = true;
-            File.Delete(file);
+            Over();
         }
     }
 
-    // (a server that does not take up a file sends it whole: 200, not 206)
-    static async Task SaveAsync(Asset a, HttpResponseMessage resp, string file, CancellationToken ct)
+    static async Task SaveAsync(Asset a, HttpResponseMessage resp, string file, Action<long>? got, CancellationToken ct)
     {
         await using var s = await resp.Content.ReadAsStreamAsync(ct);
-        await using var f = new FileStream(file, resp.StatusCode == HttpStatusCode.PartialContent ? FileMode.Append : FileMode.Create);
+        await using var f = new FileStream(file, FileMode.Append);
         // HttpClient.Timeout stops at the headers: a body that stops coming fails after 60 s without data
         using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var buf = new byte[81920];
@@ -319,6 +321,7 @@ public static class Releases
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new HttpRequestException($"{a.Name}: download stalled"); }
             if (n == 0) break;
             await f.WriteAsync(buf.AsMemory(0, n), ct);
+            got?.Invoke(n);
         }
     }
 
