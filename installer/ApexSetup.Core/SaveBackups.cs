@@ -289,8 +289,9 @@ public static class SaveBackups
     public static List<SavePoint> Extra(string docs, Save s, int keepOwn, long? limit = null)
     {
         var c = BackupChoices.Sure();
-        // (one written while the clock was ahead of now comes after the rest: the zip just made is never the oldest)
-        var all = SaveCopies.Zips(docs, _ => true).OrderBy(z => Ahead(z.Point)).ThenByDescending(z => z.Point.Made).ToList();
+        // (one written while the clock was ahead of now comes after the rest: the zip just made is never the oldest; two written
+        // in one clock tick go by the time in their names)
+        var all = SaveCopies.Zips(docs, _ => true).OrderBy(z => Ahead(z.Point)).ThenByDescending(z => z.Point.Made).ThenByDescending(z => z.Point.When).ToList();
         static bool Free(SavePoint p) => IsOwn(p);
         var newest = all.GroupBy(z => z.Name, StringComparer.OrdinalIgnoreCase).SelectMany(g => new[] { g.First().Point.Path, g.MaxBy(z => z.Point.Saved).Point.Path }).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var mine = all.Where(z => z.Name.Equals(s.Name, StringComparison.OrdinalIgnoreCase)).Select(z => z.Point).ToList();

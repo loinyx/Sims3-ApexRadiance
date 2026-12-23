@@ -2709,7 +2709,9 @@ public sealed partial class MainWindow : Window
         if (_game is not { } g || _state is not { } s) { ManageIntro.Text = T("Choose your game first."); return; }
         ManageIntro.Text = T("The Sims 3 \u00b7 {0}", g.Label);
         var m = s.Manifest;
-        ManageRow("hammer", T("Repair or update"), T("Installs everything again. Your settings stay."), T("Repair"), Repair);
+        // (neither in a game with nothing of the launcher's, as after Uninstall everything)
+        var any = s.ApexVersion is not null || m.Versions.Count > 0 || m.Files.Count > 0;
+        if (any) ManageRow("hammer", T("Repair or update"), T("Installs everything again. Your settings stay."), T("Repair"), Repair);
         if (s.ApexVersion is not null)
             ManageRow("sparkles", "Apex Radiance " + s.ApexVersion, "", T("Remove"), () => RemoveAsync(Components.Apex));
         // (also with their d3d9.dll gone: what is left of them is removed here)
@@ -2726,7 +2728,7 @@ public sealed partial class MainWindow : Window
         if (s.S3ss) ManageRow("sliders-horizontal", "Sims3SettingsSetter", "", T("Remove"), () => RemoveAsync(Components.S3ss));
         if (s.RestartHost) ManageRow("rotate-ccw", T("TS3Wrap"), "", T("Remove"), () => RemoveAsync(Components.RestartHost));
         if (s.Modernization) ManageRow("wrench", "Sims 3 Modernization", "", T("Remove"), () => RemoveAsync(Components.Modernization));
-        ManageRow("trash-2", T("Uninstall everything"), T("Removes what the launcher installed and puts back every file it replaced"), T("Uninstall"), () => UninstallAll(), danger: true);
+        if (any) ManageRow("trash-2", T("Uninstall everything"), T("Removes what the launcher installed and puts back every file it replaced"), T("Uninstall"), () => UninstallAll(), danger: true);
 
         foreach (var p in RestorePoints.List(g.Bin))
         {

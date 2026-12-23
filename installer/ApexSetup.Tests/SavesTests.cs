@@ -892,6 +892,8 @@ static partial class SavesTests
         SaveCopies.Thin(docs, a);
         check(Zips("A").Count(x => x.Note == SaveBackups.AutoDay) == 2 && Zips("A").Any(x => x.Pinned) && Zips("A").Any(x => x.Note is null) && Directory.GetFiles(recycled).Length == bin + 2,
             "backups: of the automatic ones as many stay as chosen; pinned and asked-for ones are not touched");
+        // (two written in one clock tick: the later name is the newer one)
+        foreach (var x in Zips("A").Where(x => x.Note == SaveBackups.AutoDay)) File.SetLastWriteTimeUtc(x.Path, Zips("A")[^1].Made);
         var over = SaveBackups.Extra(docs, a, 3, limit: 1);
         check(SaveBackups.Extra(docs, a, 3).Count == 0 && over.Count == 2 && over.All(x => SaveBackups.IsAuto(x.Note) && !x.Pinned) && !over.Any(x => x.Path == Zips("A")[^1].Path || x.Path == Zips("B")[^1].Path),
             "backups: past the limit the launcher's own go, never a save's newest, a pinned one or one asked for");
