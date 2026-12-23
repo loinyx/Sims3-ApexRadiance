@@ -7989,8 +7989,8 @@ std::string ChordTwin(const ApexConfig::KeyChord& c, int row) {
         if (r == RowFrameCapture && kPublicBuild) continue;
         if (r != row && SameChord(RowKey(r), c)) return I18n::Trf("Already used by: {}", I18n::Tr(RowName(r)));
     }
-    for (const auto& s : ApexConfig::GetUi().profileShortcuts) // (a preset's own keys)
-        if (s.keys == Hotkeys::ComboOf(c)) return I18n::Trf("Already used by: {}", ComboOwner(s.keys, {}));
+    for (const auto& s : ApexConfig::GetUi().profileShortcuts) // (a preset's own keys, unless its file is gone: no row could remove them)
+        if (const ProfileItem* item = PresetByKey(s.preset); item && s.keys == Hotkeys::ComboOf(c)) return I18n::Trf("Already used by: {}", PresetShownName(*item));
     return {};
 }
 // Empty when the combination can be used for `row`, else why not (English, translated where drawn)
@@ -8536,6 +8536,7 @@ class GuiClient final : public Overlay::Client {
     }
 
     bool AlwaysDraw() override {
+        std::lock_guard<std::recursive_mutex> settings(ApexConfig::SettingsLock()); // (a preset's keys apply it here)
         UpdateMenuAvailability();
         UpdateHint();
         if (!g_menuAvailable.load()) { Overlay::SetVisible(false); return HintVisible() || Screen::FpsCounterShown(); }

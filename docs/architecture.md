@@ -664,8 +664,8 @@ When the folder of Windows' language is in use by another edition (it has an `Op
 
 - **Writes** are atomic (temporary file, then replace) and debounced: `RequestSave` marks the file dirty and the pump
   thread writes it about a second later (`PumpAutosave`). Menu changes are therefore saved automatically. A save that
-  fails is tried again every 10 s. The features are read under `ApexConfig::SettingsLock`, which the menu's frame also
-  holds: both walk the same lists on two threads.
+  fails is tried again every 10 s. The features are read under `ApexConfig::SettingsLock`, which the menu's frame and
+  its shortcuts also hold: both walk the same lists on two threads.
 - **A file that cannot be read** (a typing mistake, or another program holding it at the start) loads as defaults, with
   a warning in the log; the next save first copies it to `ApexRadiance.toml.bak` and waits while that copy cannot be made.
 - **Profiles:** `Profiles\<name>.toml` in the same folder, with the same feature tables ([ui.md](ui.md)).

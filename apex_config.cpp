@@ -660,7 +660,8 @@ bool Save(std::string* error) {
         {
             std::lock_guard<std::mutex> lock(g_fileLock);
             const std::wstring file = ApexPaths::ConfigFile();
-            if (g_unread && (CopyFileW(file.c_str(), (file + L".bak").c_str(), FALSE) || !ApexUtil::FileExists(file))) g_unread = false;
+            // (written, not copied: a copy of a read-only file is read-only too, and would stand in the way of the next one)
+            if (std::string raw; g_unread && (!ApexUtil::FileExists(file) || (ApexUtil::ReadFileBytes(file, raw) && ApexUtil::WriteFileAtomic(file + L".bak", raw)))) g_unread = false;
             if (g_unread) ok = false, err = "the file that could not be read is not kept as ApexRadiance.toml.bak yet";
             else ok = ApexPaths::EnsureApexDirectory() && ApexUtil::WriteFileAtomic(file, Serialize(root), &err);
         }
@@ -1009,18 +1010,10 @@ std::vector<std::string> ListProfiles() {
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
         std::wstring file = fd.cFileName;
         if (file.size() <= 5) continue;
-        names.push_back(ApexUtil::ToUtf8(file.substr(0, file.size() - 5)));
+        const std::string name = ApexUtil::ToUtf8(file.substr(0, file.size() - 5));
+        if (SanitizeProfileName(name) == name) names.push_back(name); // only names the menu can load back
     } while (FindNextFileW(h, &fd));
     FindClose(h);
-    // only names the menu can load back: a file put in by hand ("Cinema (1)", "Night v1.2") takes the nearest one, unless it is taken
-    std::erase_if(names, [](std::string& name) {
-        const std::string clean = SanitizeProfileName(name);
-        if (clean == name) return false;
-        if (clean.empty() || !MoveFileW(ProfileFile(name).c_str(), ProfileFile(clean).c_str())) return true;
-        LOG_INFO("[Config] Preset file " + name + ".toml renamed to " + clean + ".toml");
-        name = clean;
-        return false;
-    });
     std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) { return Upper(a) < Upper(b); });
     return names;
 }
@@ -1378,22 +1371,17 @@ struct Zip {
         return folder;
     }
     // Apex's own package: profile.toml with the files it uses (alone it is a preset like any other .toml)
-    bool HasProfile() {
-        int files=0;
-        for(mz_uint i=0;i<mz_zip_reader_get_num_files(&archive);++i) files+=!mz_zip_reader_is_file_a_directory(&archive,i);
-        return files>1 && mz_zip_reader_locate_file(&archive,(Folder()+"profile.toml").c_str(),nullptr,MZ_ZIP_FLAG_CASE_SENSITIVE)>=0;
-    }
+    bool HasProfile() {return mz_zip_reader_get_num_files(&archive)>1 && mz_zip_reader_locate_file(&archive,"profile.toml",nullptr,MZ_ZIP_FLAG_CASE_SENSITIVE)>=0;}
 };
 void ReadPresetText(const std::string& bytes, ProfileImport& out) {
     if(bytes.size()>kMaxPresetText) throw std::runtime_error("The preset is too large");
     out.state=toml::parse(bytes);
 }
 // An Apex package that was unpacked and compressed again: the same entries under ProfilePackage::Read's limits
-std::vector<ProfilePackage::Entry> ReadRepacked(const std::string& bytes) {
+std::vector<ProfilePackage::Entry> ReadRepacked(const std::string& bytes, const std::string& folder={}) {
     Zip zip(bytes);
     std::vector<ProfilePackage::Entry> entries;
     size_t total=0;
-    const std::string folder=zip.Folder();
     for(mz_uint i=0;i<mz_zip_reader_get_num_files(&zip.archive);++i) {
         mz_zip_archive_file_stat st;
         if(!mz_zip_reader_file_stat(&zip.archive,i,&st)) throw std::runtime_error("This ZIP file is damaged");
@@ -1409,10 +1397,11 @@ std::vector<ProfilePackage::Entry> ReadRepacked(const std::string& bytes) {
     return entries;
 }
 // A preset exported by Apex with its files
-void ReadPackage(const std::string& bytes, ProfileImport& result) {
+void ReadPackage(const std::string& bytes, ProfileImport& result, const std::string& folder={}) {
     if(bytes.size()>ProfilePackage::kLimit) throw std::runtime_error("The file is missing or too large");
     std::vector<ProfilePackage::Entry> entries;
-    try {entries=ProfilePackage::Read(bytes);} catch(const std::exception&) {entries=ReadRepacked(bytes);}
+    if(!folder.empty()) entries=ReadRepacked(bytes,folder);
+    else try {entries=ProfilePackage::Read(bytes);} catch(const std::exception&) {entries=ReadRepacked(bytes);}
     bool found=false;
     for(const auto& entry:entries) {
         if(entry.name=="profile.toml") {ReadPresetText(entry.bytes,result); found=true;}
@@ -1455,6 +1444,8 @@ std::vector<std::string> ChoiceLabels(const std::vector<std::string>& paths) {
 // out. False when it holds none
 bool ReadForeignZip(const std::string& zipName, const std::string& bytes, int choice, ProfileImport& out) {
     Zip zip(bytes);
+    if(const std::string folder=zip.Folder(); !folder.empty())
+        try {ProfileImport package; ReadPackage(bytes,package,folder); out=std::move(package); return true;} catch(const std::exception&) {} // (not Apex's package in its folder: what is in it, below)
     std::vector<mz_zip_archive_file_stat> found;
     std::vector<std::string> paths;
     size_t scanFiles=0, scanBytes=0;

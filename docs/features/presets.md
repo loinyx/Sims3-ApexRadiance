@@ -71,9 +71,8 @@ lighting mods of the Mods folder (the scan of Atmosphere) and the ReShade preset
 
 Existing TOML presets, category bits and the `Profiles` and `LUTs` folders remain supported. A preset saved before the Shadows part has no `[patches.SunShadows]` table: applying it leaves Shadows as they are, and *Update with your setup now* keeps its parts; saving under the same name adds the part. A build without the part ignores the table. The built-in presets do not hold it. Keeping the disk folder named `Profiles` avoids moving or losing older presets; visible menu labels use Presets. Public builds hide and ignore Development, including when the imported file contains it. Developer builds retain the explicit activation confirmation.
 
-A preset file put in `Profiles` by hand whose name has characters a preset name cannot have is renamed to the nearest name that
-works (`Cinema (1).toml` becomes `Cinema 1.toml`), noted in the log, unless that name is taken. The stars of the Look list and the
-looks waiting to be deleted belong to the install: a preset neither saves nor changes them.
+The stars of the Look list and the looks waiting to be deleted belong to the install: a preset neither saves nor changes
+them.
 
 ## Limitations
 
