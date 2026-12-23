@@ -95,6 +95,10 @@ template <class Keep> inline void KeepWindows(Keep keep) {
     g.version++;
     g.blindsVersion++;
 }
+// The list is full: the windows `keep` turns down leave it (the doors and blinds stay)
+template <class Keep> inline void MakeRoom(Keep keep) {
+    if (g.windows.size() >= kMaxWindows && std::erase_if(g.windows, [&](const Window& w) { return !keep(w); })) g.version++;
+}
 // Everything read so far is dropped: another world, or a device reset. The meshes and the shaders are known by their address, which the game may
 // give to something else after that; the windows and doors point at the meshes by position, so all go together
 inline void Forget() {
@@ -237,12 +241,12 @@ inline int64_t FirstByte(UINT off, UINT stride, INT bvi, UINT minV) { return sta
 inline Mesh* MeshFor(IDirect3DDevice9* dev, IDirect3DVertexBuffer9* vb, UINT off, UINT stride, INT bvi, UINT minV, UINT numV, UINT start, UINT prims, double lowestY = 0.3, bool lenient = false) {
     const int64_t from = FirstByte(off, stride, bvi, minV);
     const UINT first = static_cast<UINT>(from);
-    for (Mesh& m : g.meshes)
-        if (m.vb == vb && m.off == first && m.numV == numV && m.start == start && m.prims == prims) return &m;
     uint64_t key = 14695981039346656037ull;
     for (const uint64_t v : {static_cast<uint64_t>(reinterpret_cast<uintptr_t>(vb)), static_cast<uint64_t>(first), static_cast<uint64_t>(numV), static_cast<uint64_t>(start), static_cast<uint64_t>(prims), static_cast<uint64_t>(lenient)})
         key = (key ^ v) * 1099511628211ull, key ^= key >> 32;
-    if (g.turnedDown.count(key)) return &g.notWindow;
+    if (g.turnedDown.count(key)) return &g.notWindow; // (before the list below: most draws of the door shader are no window)
+    for (Mesh& m : g.meshes)
+        if (m.vb == vb && m.off == first && m.numV == numV && m.start == start && m.prims == prims) return &m;
     if (g.readsLeft <= 0) return &g.notWindow; // (read at a later draw)
     g.readsLeft--;
     if (g.meshes.size() >= kMaxMeshes) { // (the windows and doors point at meshes by position, so all start over)
@@ -480,7 +484,10 @@ inline D3D9Hooks::HookAction OnDraw(D3D9Hooks::DeviceContext& ctx, D3DPRIMITIVET
                 }
             }
             if (!w) {
-                if (g.windows.size() >= kMaxWindows) g.windows.erase(g.windows.begin());
+                if (g.windows.size() >= kMaxWindows) { // (MakeRoom drops the ones out of view; until then this one waits)
+                    vb->Release();
+                    return D3D9Hooks::HookAction::Continue;
+                }
                 g.windows.emplace_back();
                 w = &g.windows.back();
                 for (int k = 0; k < 3; k++) w->a[k] = o[k], w->u[k] = u[k], w->v[k] = v[k];

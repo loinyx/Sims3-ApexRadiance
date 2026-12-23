@@ -1494,6 +1494,16 @@ void UpdateBars(IDirect3DDevice9* dev) {
     g.barsSig = sig;
 }
 
+// Whether the window stands in one of the active lot's openings
+bool OfLot(const WindowBars::Window& w) {
+    const SunWindows::Row* rows = g.paneCount > 0 ? g.panesRows : g.edgeRows;
+    const int rowN = g.paneCount > 0 ? g.paneCount : g.edgeCount;
+    const float c[3] = {w.a[0] + 0.5f * (w.u[0] + w.v[0]), w.a[1] + 0.5f * (w.u[1] + w.v[1]), w.a[2] + 0.5f * (w.u[2] + w.v[2])};
+    for (int i = 0; i < rowN; i++)
+        if (InRow(rows[i], c, 0.5f)) return true;
+    return false;
+}
+
 void RefreshOpenings() {
     uint32_t gen = 0;
     const auto lot = RtOutdoorLamps::ProxyLot(gen);
@@ -1520,14 +1530,7 @@ void RefreshOpenings() {
         if (newLot) g.edgeCount = SunWindows::Build(*lot, g.edgeRows, SunWindows::kMaxRows);
         if (newLot) {
             // the windows the draws gave: the ones this lot still has keep their bars (a window on a hidden storey is not drawn to be read again), the others are dropped
-            const SunWindows::Row* rows = g.paneCount > 0 ? g.panesRows : g.edgeRows;
-            const int rowN = g.paneCount > 0 ? g.paneCount : g.edgeCount;
-            WindowBars::KeepWindows([&](const WindowBars::Window& w) {
-                const float c[3] = {w.a[0] + 0.5f * (w.u[0] + w.v[0]), w.a[1] + 0.5f * (w.u[1] + w.v[1]), w.a[2] + 0.5f * (w.u[2] + w.v[2])};
-                for (int i = 0; i < rowN; i++)
-                    if (InRow(rows[i], c, 0.5f)) return true;
-                return false;
-            });
+            WindowBars::KeepWindows(OfLot);
         }
         if (newLot)
             LOG_INFO(std::format("{} {} glass panes and {} wall openings read (lot generation {}; the lot lists {} glass panes, {})", kLogName, g.paneCount, g.edgeCount, gen,
@@ -1535,6 +1538,7 @@ void RefreshOpenings() {
         else if (g.paneCount > 0)
             LOG_INFO(std::format("{} {} glass panes found on try {} (lot generation {})", kLogName, g.paneCount, g.paneRetries, gen));
     }
+    WindowBars::MakeRoom([&](const WindowBars::Window& w) { return now - w.seen <= 4000 || OfLot(w); }); // (4 s: MergeRows' drawn lately)
     MergeRows(g.paneCount > 0); // (the glass panes, or the wall openings when the lot has none)
     if (g.p.lampsOutside > 0.0f) ComputeInside(*lot);
 }
@@ -2273,11 +2277,11 @@ class SunRaysPatch : public ApexPatch {
 };
 
 SunRays::State SunRays::Now() { return g.state; }
+void SunRays::ForgetGameShadow() { DropGameShadow(); }
 
 APEX_REGISTER_FEATURE(SunRaysPatch, {.displayName = "Window Sunlight",
                                      .description = "Sunlight comes in through windows and glass doors and lands on floors, walls, furniture and Sims. "
                                                     "Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",
-void SunRays::ForgetGameShadow() { DropGameShadow(); }
                                      .category = "Graphics",
                                      .experimental = true,
                                      .enabledByDefault = false,

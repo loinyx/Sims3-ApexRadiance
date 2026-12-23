@@ -79,6 +79,7 @@ work with *Sunlight brightness* at 0%.
 
 - 40 windows at most: the ones drawn lately first, then the nearest to the camera. The walls that stop the sun are the active lot's
   only, so a window of a house next door that takes a place has none.
+- 256 windows are remembered. Past that, the ones of other lots not drawn lately leave the list; the active lot's stay.
 - A window whose mesh has not been drawn yet, or is not recognised, gives a plain patch without bars.
 - Round windows and skylights give no light of their own.
 - Ground outside the lot's own walls and floors counts as sunlit; the shadows of trees do not reach the patches.

@@ -194,8 +194,7 @@ Notes:
   is on but its code could not be installed. `ReinstallNow` runs on the render thread through `DeferredReinstall`
   (`RenderCallbacks::endSceneBeforeOverlay`) and keeps the world state and ground light maps
   (`LotLightBridge::Shutdown(true)`). Profiles, looks and undo apply through `ApplyTableLive` the same way.
-- `ResetDefaults` in `night_terrain_relight_patch.cpp` still lists the defaults above but has no caller: there is no
-  reset button for Night Lighting, its pages or its cards (including water).
+- There is no reset button for Night Lighting, its pages or its cards (including water).
 
 ### Refresh controls
 
