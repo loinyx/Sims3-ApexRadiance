@@ -58,7 +58,13 @@ public sealed partial class MainWindow
         var host = ScreenGallery;
         host.Children.Clear();
         if (_game is null) { host.Children.Add(Heading(T("Gallery"))); host.Children.Add(Muted(T("Choose the game first."))); return; }
-        if (_gal is null or { Unread: true }) _gal = LoadGallery();
+        if (_gal is null or { Unread: true })
+        {
+            _gal = LoadGallery();
+            _lastKept = null; // (what an unread gallery held is never a step to undo to: it would empty the real one)
+            _undoSteps.Clear();
+            _redoSteps.Clear();
+        }
         if (!_galRestored)
         {
             // (Home may have read the gallery already; the view and album come back once, on the first visit)

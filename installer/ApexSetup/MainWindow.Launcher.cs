@@ -437,7 +437,7 @@ public sealed partial class MainWindow
         // (the administrator window's Finish closes it; this window then opens on Home, as Finish does here)
         if (!FirstInstall) Show(Home);
         else RefreshAll();
-        if (none) await Message(T("Nothing was changed"), T("Apex Radiance is not installed in this game."));
+        if (none) await Message("Apex Radiance", T("Apex Radiance is not installed in this game.")); // (not "nothing was changed": what went in can have been kept there)
         return false;
     }
 
@@ -469,7 +469,8 @@ public sealed partial class MainWindow
         // (an update or a repair: those components alone, of the ones the launcher knows)
         if (d.TryGetValue("updates", out var only))
         {
-            if (only.Split(',').Where(Components.All.Contains).ToList() is { Count: > 0 } ups) _ = InstallAsync(ups, only: true);
+            // (none, as a repair that keeps a test build: only the settings' fixes)
+            _ = InstallAsync(only.Split(',').Where(Components.All.Contains).ToList(), only: true);
             return false;
         }
         bool On(string k) => d.TryGetValue(k, out var v) && v == "1";
