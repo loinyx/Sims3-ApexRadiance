@@ -168,11 +168,11 @@ WRAP_FREE(bool, Item, "_ZN5ImGui7ItemAddERK6ImRectjPS1_i", const ImRect& box, Im
 WRAP_FREE(bool, Choices, "_ZN6ApexUi12SegmentedRowEPKcS1_S1_PiPKS1_iS4_PKNS_6IconIdEi", const char* label, const char* description, const char* id, int* current,
           const char* const* labels, int count, const char* const* tooltips, const ApexUi::IconId* icons, int standard) {
     const int lists = MenuCheck::g_lists;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x;
     const bool changed = real_Choices(label, description, id, current, labels, count, tooltips, icons, standard);
-    if (count <= 3 && MenuCheck::g_lists > lists && MenuCheck::Recorded(ImGui::GetWindowDrawList())) {
-        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-        MenuCheck::Line('N', ImVec4(a.x, a.y, b.x, b.y), 0.0f, 0, ImGui::GetCurrentWindow()->ClipRect.ToVec4(), std::string(I18n::TrLabel(label)));
-    }
+    if (count <= 3 && MenuCheck::g_lists > lists && MenuCheck::Recorded(ImGui::GetWindowDrawList()))
+        MenuCheck::Line('N', ImVec4(at.x, at.y, at.x + width, ImGui::GetItemRectMax().y), 0.0f, 0, ImGui::GetCurrentWindow()->ClipRect.ToVec4(), std::string(I18n::TrLabel(label)));
     return changed;
 }
 // I18n notes the texts without a translation only in developer mode, which would also show the developer's pages: on for the
