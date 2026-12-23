@@ -694,6 +694,12 @@ bool CameraViewProj(float vp[4][4]) {
     return true;
 }
 bool RecentCameraViewProj(float vp[4][4]) {
+    // (Sun Rays) this frame's camera rebuilt before the last frame's: a moving camera would draw the sunlight a frame late. Only with a
+    // water height measured in this session
+    if (float a[4][4]; !g_plainVpValid && g_vpValid && g_vp[1][1] < 0 && g_mirrorCount > 0 && g_rebuildWanted.load(std::memory_order_relaxed) && UnmirrorCamera(g_vp, a)) {
+        std::memcpy(vp, a, sizeof a);
+        return true;
+    }
     if (g_plainVpValid || g_lastPlainVpValid) {
         std::memcpy(vp, g_plainVpValid ? g_plainVp : g_lastPlainVp, sizeof g_plainVp);
         return true;

@@ -22,6 +22,7 @@ float WindowGlow();
 // Any thread (Sun Rays): ExportLotProxy also reads the lot's glass panes
 void WantPanes(bool on);
 bool PanesWanted();
+long GlassChanges(); // how often the window lights near a story's glass were found changed (a window added, deleted or swapped)
 // Render thread: a complete floor tile just under an outdoor lamp, for the
 // per-pixel shadow on instanced stairs. False keeps the existing lamp path.
 bool LampFloorCap(const float lamp[3], float rows[2][4]);

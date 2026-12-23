@@ -1543,7 +1543,7 @@ void RefreshOpenings() {
             LOG_INFO(std::format("{} {} glass panes found on try {} (lot generation {})", kLogName, g.paneCount, g.paneRetries, gen));
     }
     MergeRows(g.paneCount > 0); // (the glass panes, or the wall openings when the lot has none)
-    ComputeInside(*lot);
+    if (g.p.lampsOutside > 0.0f) ComputeInside(*lot);
 }
 
 void DrawSunlight(IDirect3DDevice9* dev) {
@@ -1683,6 +1683,8 @@ void DrawSunlight(IDirect3DDevice9* dev) {
     for (int j = 0; j < 3; j++) g.camPos[j] = c[24 + j];
     g.camKnown = std::fabs(e[3]) > 1e-12;
     c[27] = g.p.reach;
+    RECT area{};
+    const bool patchSeen = patchesOn && PatchArea(vp, sun.dir, bd.Width, bd.Height, area);
     {   // where the camera looks at the floor, for the next frame's map (the ray through the screen centre meets the plane half a metre below the nearest window)
         const double ndc[2][4] = {{0, 0, 0, 1}, {0, 0, 1, 1}};
         double p3[2][3];
@@ -1695,7 +1697,7 @@ void DrawSunlight(IDirect3DDevice9* dev) {
         const double floorY = g.rowCount > 0 ? g.nearSill - 0.5 : p3[0][1] - 10.0;
         const double t = std::fabs(dirv[1]) > 1e-9 ? (floorY - p3[0][1]) / dirv[1] : 20.0;
         for (int k = 0; k < 3; k++) centre[k] = p3[0][k] + std::clamp(t, 0.0, 400.0) * dirv[k];
-        if (patchesOn && g.p.blockByWalls) ObjectShadows::SetInputs(sun.dir, centre); // (nothing reads that map otherwise)
+        if (patchSeen && g.p.blockByWalls) ObjectShadows::SetInputs(sun.dir, centre); // (nothing reads that map otherwise: no draw is issued twice for it)
     }
     // (c171.x stays 0: the shader's check views are for its development)
     // the rows that are glass doors, 20 bits to a number: a door's nearest roof points are its own hood and frame, a tall window's are the roof
@@ -1843,12 +1845,10 @@ void DrawSunlight(IDirect3DDevice9* dev) {
     const QuadVertex quad[4] = {{-0.5f, -0.5f, 0, 1, 0, 0}, {x1, -0.5f, 0, 1, 1, 0}, {-0.5f, y1, 0, 1, 0, 1}, {x1, y1, 0, 1, 1, 1}};
     // furniture and plants: the camera's depth picture walked along each pixel's path to the sun, worked out into a picture of its own that the patch shader reads once (sampler 6)
     bool furnOn = false;
-    RECT area{};
-    const bool patchSeen = patchesOn && PatchArea(vp, sun.dir, bd.Width, bd.Height, area);
     dev->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE); // (up to the shafts; the rectangle is set after each SetRenderTarget, which resets it)
     dev->SetScissorRect(&area);
     dev->SetTexture(6, nullptr); // (the picture is not read while it is drawn)
-    if (patchSeen && ObjectShadows::Wanted() && !moonMode && EnsureFurnShader(dev) && EnsureTarget(dev, g.furnTex, g.furnSurf, (bd.Width + 1) / 2, (bd.Height + 1) / 2, D3DFMT_A8R8G8B8)) { // (half the size: it is read smoothly)
+    if (patchSeen && g.p.blockByWalls && !moonMode && EnsureFurnShader(dev) && EnsureTarget(dev, g.furnTex, g.furnSurf, (bd.Width + 1) / 2, (bd.Height + 1) / 2, D3DFMT_A8R8G8B8)) { // (half the size: it is read smoothly)
         const float fw = static_cast<float>((bd.Width + 1) / 2), fh = static_cast<float>((bd.Height + 1) / 2);
         const QuadVertex fq[4] = {{-0.5f, -0.5f, 0, 1, 0, 0}, {fw - 0.5f, -0.5f, 0, 1, 1, 0}, {-0.5f, fh - 0.5f, 0, 1, 0, 1}, {fw - 0.5f, fh - 0.5f, 0, 1, 1, 1}};
         const D3DVIEWPORT9 vpF = {0, 0, (bd.Width + 1) / 2, (bd.Height + 1) / 2, 0.0f, 1.0f};

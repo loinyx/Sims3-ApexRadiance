@@ -439,6 +439,7 @@ std::atomic<uint32_t> g_proxyGen{1};
 std::string g_proxyWhy;                       // (under g_proxyMx) why the last build failed
 ULONGLONG g_proxyPaneRetryAt = 0;             // (under g_proxyMx) when a lot read without glass panes may be read again, and how often it was (PanesDue)
 int g_proxyPaneTries = 0;
+long g_proxyGlass = 0;                        // (under g_proxyMx) LevelLightShare::GlassChanges when the panes were last read
 std::shared_ptr<const Proxy> g_proxyPanes;    // (under g_proxyMx; Sun Rays) g_proxy's lot read again with other panes; its walls are g_proxy's, so no lamp map follows it
 uint64_t g_proxyGeo = 0;                      // (under g_proxyMx) the geometry key g_proxy's lot was last read at (BuildProxy)
 
@@ -4072,14 +4073,16 @@ uintptr_t TrackerOfRoom(const void* room, int& story, int& id, int& cls, uintptr
     return 0;
 }
 // (under g_proxyMx; Sun Rays) the game makes the lot's window lights a while after its walls: a lot read without any glass pane
-// is read again every few seconds
+// is read again every few seconds, and one whose window lights changed (a window added: its light comes after its wall) once more
 bool PanesDue() {
-    return LevelLightShare::PanesWanted() && g_proxy && (g_proxyPanes ? g_proxyPanes : g_proxy)->lot.panes.empty() && g_proxyPaneTries < 40 && GetTickCount64() >= g_proxyPaneRetryAt;
+    if (!LevelLightShare::PanesWanted() || !g_proxy || GetTickCount64() < g_proxyPaneRetryAt) return false;
+    return g_proxyGlass != LevelLightShare::GlassChanges() || ((g_proxyPanes ? g_proxyPanes : g_proxy)->lot.panes.empty() && g_proxyPaneTries < 40);
 }
 // The lot's occluders (light tree thread): built when wanted or when its walls, floors or openings changed
 void BuildProxy(uintptr_t tracker, const void* room0) {
     const uint32_t epoch = g_proxyEpoch.load(std::memory_order_relaxed);
     const uint64_t geo = room0 ? LevelLightShare::LotGeometryKey(room0) : 0;
+    const long glass = LevelLightShare::GlassChanges(); // (before the read: a change during it is read again)
     {
         std::lock_guard<std::mutex> lk(g_proxyMx);
         const bool same = g_proxy && g_proxy->tracker == tracker;
@@ -4099,6 +4102,7 @@ void BuildProxy(uintptr_t tracker, const void* room0) {
         g_proxyWhy = why;
         return;
     }
+    g_proxyGlass = glass;
     // (read again the same: the proxy kept, its generation too, so no map is relit nor tile rendered again for occluders that did
     // not change; its geometry key the new one)
     if (g_proxy && g_proxy->tracker == tracker && g_proxy->lot == p->lot) {

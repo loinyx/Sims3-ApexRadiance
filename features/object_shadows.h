@@ -81,7 +81,6 @@ inline bool MapReady() { return s.resourcesOk && s.mapFrame == s.frame && s.mapD
 inline const float* Matrix() { return s.sm; } // three rows of four
 inline IDirect3DTexture9* MapTexture() { return s.tex; }
 inline void Want(bool on) { s.wanted = on; }
-inline bool Wanted() { return s.wanted; }
 
 // The pass ran a short time ago (its maps are read)
 inline bool InputsFresh() { return s.haveInputs && s.frame - s.inputsFrame <= kInputsFrames; }

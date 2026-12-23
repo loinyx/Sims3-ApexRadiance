@@ -127,6 +127,18 @@ int main() {
     Check(PostScene::CameraNear()==0.25f&&g_plainSeek==1,"near unchanged, seek stops once found");
     OnFrameBoundary(dev);
     Check(!g_plainVpValid&&g_plainSeek==0&&PostScene::RecentCameraViewProj(got)&&std::memcmp(got,projection,sizeof got)==0,"last frame's plain block after the boundary");
+    // The camera has moved and only its mirrored copy is there: the rebuilt one stands before the last frame's plain one, when Sun Rays asks for it
+    float movedPlain[4][4],movedMirror[4][4];
+    std::memcpy(movedPlain,projection,sizeof movedPlain);std::memcpy(movedMirror,mirrored,sizeof movedMirror);
+    movedPlain[0][3]=movedMirror[0][3]=2.0f;
+    LearnMirror(projection,mirrored);Check(g_mirrorCount==1,"a pair of cameras teaches the water height");
+    std::memcpy(g_vp,movedMirror,sizeof g_vp);g_vpValid=true;
+    Check(PostScene::RecentCameraViewProj(got)&&std::memcmp(got,projection,sizeof got)==0,"last frame's plain block while no rebuilt camera is wanted");
+    g_rebuildWanted=true;
+    Check(PostScene::RecentCameraViewProj(got)&&std::memcmp(got,movedPlain,sizeof got)==0,"this frame's rebuilt camera before the last frame's");
+    g_mirrorCount=0;
+    Check(PostScene::RecentCameraViewProj(got)&&std::memcmp(got,projection,sizeof got)==0,"a water height from the file does not stand before a camera seen");
+    g_rebuildWanted=false;g_mirrorKnown=false;g_mirrorSum=0;g_vpValid=false;
     g_nearVotes.clear();g_vpVotes.clear();g_nearDraws=0;g_plainVpValid=false;
     for (UINT base : kNearBlocks) dev->SetVertexShaderConstantF(base,&projection[0][0],4);
     g_plainWanted=0;VoteCamera(dev);Check(!g_plainVpValid,"no plain vote winner unless a recording tool wants it");

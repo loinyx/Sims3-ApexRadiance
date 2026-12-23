@@ -10315,13 +10315,17 @@ bool BounceBelowImpl(const BYTE* room, const float* at, const float* n, float yL
             if (!(pos[1] >= yLo - 0.1f && pos[1] <= yHi + 0.1f)) continue; // a lamp of another story (taken through an opening)
             const uintptr_t vt = *reinterpret_cast<const uintptr_t*>(L);
             uintptr_t eval = 0;
+            float share = 1.0f;
             for (size_t i = 0; i < std::size(kClasses); i++)
-                if (kClasses[i].vtable == vt && g_evalOrig[i]) eval = g_evalOrig[i];
+                if (kClasses[i].vtable == vt && g_evalOrig[i]) {
+                    eval = g_evalOrig[i];
+                    if (kClassTypes[i] == 7 || kClassTypes[i] == 8) share = g_windowGlow.load(std::memory_order_relaxed); // (as LightEvalHook)
+                }
             if (!eval) continue;
             alignas(16) float c[4] = {};
             reinterpret_cast<LightEval_t>(eval)(L, s, s + 4, c);
             for (int k = 0; k < 3; k++)
-                if (ApexMath::IsFinite(c[k]) && c[k] > 0.0f) rgb[k] += c[k];
+                if (ApexMath::IsFinite(c[k]) && c[k] > 0.0f) rgb[k] += share * c[k];
         }
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -15705,6 +15709,7 @@ void SetWindowGlow(float scale) { g_windowGlow.store(scale < 0.0f ? 0.0f : scale
 float WindowGlow() { return g_windowGlow.load(std::memory_order_relaxed); }
 void WantPanes(bool on) { g_panesWanted.store(on, std::memory_order_relaxed); }
 bool PanesWanted() { return g_panesWanted.load(std::memory_order_relaxed); }
+long GlassChanges() { return g_glassRebuilds.load(std::memory_order_relaxed); }
 bool PlayedLotOfTl(uintptr_t tl) {
     uintptr_t mgr = 0;
     __try {
