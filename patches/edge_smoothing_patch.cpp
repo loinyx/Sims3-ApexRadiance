@@ -421,6 +421,7 @@ struct AaState {
     int qNext = 0, qMethod = -1;
     float gpuMs = -1.0f;
     bool resolveFailed = false; // stop unsupported MSAA resolves until reset / settings change
+    bool smaaAsked = false; // the targets were made for SMAA (FXAA reads none of them)
     bool gameAaOn = false; // the game's own multisampled Edge Smoothing is on: paused (menu warning)
     std::string status = "Waiting for the game...";
     Params p;
@@ -573,7 +574,8 @@ bool InitResources(IDirect3DDevice9* dev) {
         return SUCCEEDED(dev->CreateTexture(g.width, g.height, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, tex, nullptr)) && *tex &&
                SUCCEEDED((*tex)->GetSurfaceLevel(0, surf)) && *surf;
     };
-    if (!make(&g.edgesTex, &g.edgesSurf) || !make(&g.blendTex, &g.blendSurf) || !CreateSmaaLookups(dev)) {
+    g.smaaAsked = g.p.method == 1;
+    if (g.smaaAsked && (!make(&g.edgesTex, &g.edgesSurf) || !make(&g.blendTex, &g.blendSurf) || !CreateSmaaLookups(dev))) {
         ReleaseResources();
         g.status = "ERROR: not enough video memory for SMAA";
         return false;
@@ -989,7 +991,7 @@ void ReadTimings() {
 void FxaaEffect(IDirect3DDevice9* dev) {
     if (!g.ready || g.resolveFailed || (g.gameAaOn)) return;
     if (!WorldSession::InWorld()) return; // main menu, load screens: left as the game draws them
-    const int method = g.p.method == 1 ? 1 : 0;
+    const int method = g.p.method == 1 && g.smaaAsked ? 1 : 0; // (just switched to SMAA: FXAA until the next Present makes its targets)
     const int key = method * 10 + (method ? g.p.smaaQuality : g.p.quality);
     if (key != g.qMethod) {
         g.qMethod = key;
@@ -1029,6 +1031,7 @@ void OnFrameBoundary(IDirect3DDevice9* dev) {
         g.depthRequested = wantDepth;
     }
     if (g.gameAaOn && g.ready) ReleaseResources();
+    if (g.ready && (g.p.method == 1) != g.smaaAsked) ReleaseResources(), g.retryCountdown = 0; // (the method changed: its own targets)
     if (!g.ready && --g.retryCountdown <= 0) {
         g.retryCountdown = kRetryFrames;
         InitResources(dev);

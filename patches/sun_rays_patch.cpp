@@ -2277,6 +2277,7 @@ SunRays::State SunRays::Now() { return g.state; }
 APEX_REGISTER_FEATURE(SunRaysPatch, {.displayName = "Window Sunlight",
                                      .description = "Sunlight comes in through windows and glass doors and lands on floors, walls, furniture and Sims. "
                                                     "Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",
+void SunRays::ForgetGameShadow() { DropGameShadow(); }
                                      .category = "Graphics",
                                      .experimental = true,
                                      .enabledByDefault = false,

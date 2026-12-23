@@ -895,6 +895,7 @@ IDirect3DPixelShader9* CreateShader(IDirect3DDevice9* dev, ShaderCache::Id id, c
 }
 
 // Refine while the camera is still runs with Quality Low only (stored index 0)
+bool WantHistory() { return g.p.temporalStill && g.p.quality == 0; }
 bool Accumulating() { return g.accumOn && g.p.quality == 0; }
 int GtaoVariant() { return (g.tierOk && (g.p.zoomSlices || g.edgeBlur || g.blockOn || Accumulating()) ? 1 : 0) | (g.p.blendNormals && g.blendOk ? 2 : 0); }
 
@@ -970,7 +971,7 @@ bool InitResources(IDirect3DDevice9* dev) {
     if (g.edgeAsked && !g.edgeBlur) LOG_WARNING("[AO] A16B16G16R16F render targets not supported: Edge-aware smoothing stays off");
     const D3DFORMAT aoFormat = g.edgeBlur ? D3DFMT_A16B16G16R16F : D3DFMT_G16R16F;
     g.blockAsked = g.p.blockSlices;
-    g.accumAsked = g.p.temporalStill;
+    g.accumAsked = WantHistory(); // (two full-size targets: made for the quality that reads them)
     if (!EnsureShaders(dev)) return false;
     g.width = bd.Width;
     g.height = bd.Height;
@@ -1506,7 +1507,7 @@ void AoEffect(IDirect3DDevice9* dev) {
     bb->GetDesc(&bd);
     // the back buffer changed without a Reset, or an option changed the targets it needs: rebuild next frame
     if (bd.Width != g.width || bd.Height != g.height || g.p.edgeBlur != g.edgeAsked || g.p.blockSlices != g.blockAsked ||
-        g.p.temporalStill != g.accumAsked) {
+        WantHistory() != g.accumAsked) {
         bb->Release();
         ReleaseResources();
         g.retryCountdown = 0;

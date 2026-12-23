@@ -13,6 +13,7 @@
 #include "low_sun.h"
 #include "soft_disc.h"
 #include "lot_light_bridge.h"
+#include "sun_rays.h"
 #include "memory_patch.h"
 #include "shader_patches.h"
 #include "dev_switches.h"
@@ -1787,6 +1788,7 @@ void ApplySize(IDirect3DDevice9* dev) {
     const uint32_t before = *reinterpret_cast<const uint32_t*>(g_mapObj + kMapCurrentSize);
     *reinterpret_cast<uint32_t*>(g_mapObj + kMapForcedSize) = static_cast<uint32_t>(want);
     g_appliedSize = want;
+    SunRays::ForgetGameShadow(); // (its reference would keep the old map beside the new one)
     const bool ok = CallRebuild(*g_manager);
     LotLightBridge::ForgetSunShadowMap(); // the game released the map it had
     const uint32_t after = *reinterpret_cast<const uint32_t*>(g_mapObj + kMapCurrentSize);

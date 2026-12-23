@@ -16,5 +16,6 @@ enum class State {
     Shown,
 };
 State Now();
+void ForgetGameShadow(); // render thread: the game is about to rebuild its shadow map (SunShadows)
 
 } // namespace SunRays

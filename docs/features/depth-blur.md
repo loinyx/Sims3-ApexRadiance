@@ -175,6 +175,9 @@ Capture; `RawSet/RawGetDepthStencilSurface` bypass the substitution.
   depth buffer yet)" or "Waiting for the game (depth buffer is not the screen's)". Kept (AddRef) as `origDS`.
 - **INTZ** texture `W x H` (`D3DUSAGE_DEPTHSTENCIL`, `MAKEFOURCC('I','N','T','Z')`) and its level 0; failure: "ERROR: the
   graphics card/driver does not support INTZ depth textures".
+- The rest is Depth Blur's own (`InitBlurTargets`), made only while Depth Blur is on: another effect that asks for the
+  depth gets the INTZ texture alone. Turning Depth Blur on while the depth is already shared makes them at the next
+  Present; turning it off releases them.
 - **fullTex:** `W x H` render target in the back buffer's format (Prep colour source; 33 MB at 4K). Copied and read
   inside the blur pass only, so it is the full-resolution copy shared with Ambient Occlusion, Edge Smoothing and
   Picture (`SceneCopy`, [architecture.md](../architecture.md#43-post-scene-chain-and-the-intz-depth-share)).
@@ -189,7 +192,8 @@ Capture; `RawSet/RawGetDepthStencilSurface` bypass the substitution.
   creates objects only. Failure: "ERROR: the blur shaders did not compile (see ApexRadiance_LOG.txt)", not retried every
   frame.
 - 4 sets of timestamp queries.
-- Log: `[DepthBlur] Resources ready (WxH, INTZ depth swapped in, blur targets A16B16G16R16F, focus target R32F)`.
+- Log: `[DepthBlur] Resources ready (WxH, INTZ depth swapped in, blur targets A16B16G16R16F, focus target R32F)`, both "none" while
+  Depth Blur is off.
 - Not ready: retried every `kRetryFrames = 120` frames. Reset: `OnPreReset` clears the substitution, re-binds
   `origDS`, releases every default-pool resource, query and the read-out surface, and sets `focusSnap`; `OnPostReset`
   retries at the next Present.
