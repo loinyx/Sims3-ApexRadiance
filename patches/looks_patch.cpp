@@ -312,6 +312,7 @@ void LoadPreset()
     else if (Looks::LookText(g.preset, text, &g.error)) Looks::ParsePreset(text, g.ini);
     g.loaded = g.error.empty() && g.ini.error.empty();
     if (!g.ini.error.empty()) g.error = g.ini.error;
+    if (!g.error.empty() && !g.preset.empty()) LOG_WARNING("[Looks] " + g.preset + " could not be read: " + g.error);
     // ApexHair=Tech@File.fx:0.45,... (Apex's own key, ignored by ReShade): the shaders Sims' hair takes only a part of
     g.iniHair.clear();
     if (auto top = g.ini.sections.find(""); top != g.ini.sections.end())
@@ -3136,7 +3137,7 @@ bool AddShadersModal(bool openNow)
             const bool close = ApexUi::ModalHeader(IconId::Plus, "Add shaders", sub.c_str(), "Close");
             if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
             ApexUi::SearchField("##ShaderSearch", "Search shaders", query, sizeof(query));
-            static const char* const kKinds[] = { "All kinds", "Color", "Sharpen", "Light", "Film & camera", "Stylized" };
+            static const char* const kKinds[] = { "All kinds", "Color", "Sharpen", "Lighting", "Film & camera", "Stylized" };
             ApexUi::SelectRow("Kind", "Only shaders of this kind", "##ShaderKind", &kind, kKinds, IM_COUNTOF(kKinds));
             const std::string q = Lower(query);
             // the list scrolls inside the card (hundreds of shaders), between two hairlines
@@ -3851,7 +3852,7 @@ public:
         if (!g_message.empty() && !ApexUi::FilterActive())
             ApexUi::IconNote(IconId::TriangleAlert, g_message.c_str(), VioletTheme::kError);
         else if (!g.preset.empty() && !g.error.empty() && !ApexUi::FilterActive())
-            ApexUi::IconNote(IconId::TriangleAlert, I18n::Trf("This look can't be read: {}", g.error).c_str(), VioletTheme::kWarning);
+            ApexUi::IconNote(IconId::TriangleAlert, "This look can't be read", VioletTheme::kWarning);
 
         const bool chosen = !g.preset.empty() || ApexUi::FilterActive();
         ImGui::BeginDisabled(!chosen);

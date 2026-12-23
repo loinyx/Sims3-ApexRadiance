@@ -31,6 +31,7 @@ Native checks are geometric evidence; they do not replace inspecting every page 
 | 2026-12-22 | Menu redesign and refinement (branch, before release) | The same build in the 20 translated languages | 36 pages each at 420, 640, 700, 760, 860, 960 and 1000 units and 100%, 820 at 125%, 560 at 150% and 1100 at 200%: no missing translation and no text drawn in English that has one; the words still cut are names of the player's files and, at 420 units, the second line of a few descriptions, whole on hover. Thai needs a look on Windows (no Thai font here) | Wine / None |
 | 2026-12-22 | Menu redesign and refinement (branch, before release) | The same build driven by clicks and keys | Presets (save, share, import, apply, update, delete), styles, looks, the hour studio, confirmations, search, Undo and Reset passed; so did the 21 regression scripts | Wine / None |
 | 2026-12-22 | Menu redesign (branch, before release) | The launcher's palettes written to the settings file and read back by the menu | 12 themes (6 accents, dark and light), 312 colors, no difference | None |
+| 2026-12-23 | 5.0.0 working tree | `tools/i18n_check` | OK, 4326 keys | Wine |
 | 2026-12-22 | Menu redesign (branch, before release) | `tools/i18n_check` | OK, 4268 keys | Wine |
 | 2026-12-22 | Menu redesign (branch, before release) | `control_layout_check`, `public_test_notice_test` | 40 and 84 cases passed | Wine |
 | 2026-12-22 | Menu redesign (branch, before release) | `profile_package_test`, `developer_mode_check` | 4055 checks passed; PASS | Wine |

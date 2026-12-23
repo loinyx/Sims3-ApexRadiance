@@ -1186,7 +1186,17 @@ bool NameField(const char* id, const char* hint, char* buf, size_t size, float w
     if (width > 0.0f) ImGui::SetNextItemWidth(width);
     ImGui::PushStyleColor(ImGuiCol_NavCursor, 0); // (its own edge says it has the keyboard)
     ImGui::PushStyleColor(ImGuiCol_FrameBg, Col(RestFill()));
+    // (at rest a long text ends in an ellipsis inside the padding, as a closed dropdown's)
+    const ImVec2 pad = ImGui::GetStyle().FramePadding;
+    const float room = ImGui::CalcItemWidth() - 2.0f * pad.x;
+    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
+    const bool cut = ImGui::GetActiveID() != ImGui::GetID(id) && ImGui::CalcTextSize(buf).x > room + 0.5f;
+    if (cut) ImGui::PushStyleColor(ImGuiCol_Text, 0u);
     const bool result = ImGui::InputTextWithHint(id, hint ? T(hint) : "", buf, size, filter ? flags | ImGuiInputTextFlags_CallbackCharFilter : flags, filter);
+    if (cut) {
+        ImGui::PopStyleColor();
+        DrawFitted(ImGui::GetWindowDrawList(), ImVec2(p.x + pad.x, p.y + pad.y), ink, buf, room);
+    }
     ImGui::PopStyleColor(2);
     const ImVec2 q = ImGui::GetItemRectMax();
     FieldEdge(ImGui::GetWindowDrawList(), p, q, ImGui::GetItemID(), ImGui::IsItemHovered(), ImGui::IsItemActive());
@@ -1958,7 +1968,9 @@ static bool LinkLine(IconId icon, const char* text, const char* action) {
     const float pad = std::ceil(std::fmax(kSpace1 * u, (24.0f * u - h) * 0.5f));
     ImGui::PushID(text);
     ImGui::SetCursorPos(ImVec2(startX + markX, startY - pad));
+    const float below = ImGui::GetCurrentWindow()->DC.CursorMaxPos.y; // (the target's reach under the words is not the card's height)
     const bool clicked = ImGui::InvisibleButton("##Link", ImVec2(std::fmin(width, right) - markX, h + 2.0f * pad), ImGuiButtonFlags_EnableNav);
+    ImGui::GetCurrentWindow()->DC.CursorMaxPos.y = below;
     const bool hovered = ImGui::IsItemHovered();
     if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     const float over = Fade(ImGui::GetItemID(), hovered, VioletTheme::kMotionFast);
@@ -1997,7 +2009,9 @@ bool LinkRow(IconId icon, const char* text) {
     const float pad = std::ceil(std::fmax(kSpace1 * u, (24.0f * u - ts.y) * 0.5f));
     ImGui::PushID(text);
     ImGui::SetCursorPos(ImVec2(startX + markX, startY - pad));
+    const float below = ImGui::GetCurrentWindow()->DC.CursorMaxPos.y; // (as LinkLine's)
     const bool clicked = ImGui::InvisibleButton("##LinkRow", ImVec2(words + ts.x + gap + is - markX, ts.y + 2.0f * pad), ImGuiButtonFlags_EnableNav);
+    ImGui::GetCurrentWindow()->DC.CursorMaxPos.y = below;
     const bool hovered = ImGui::IsItemHovered();
     if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     const float over = Fade(ImGui::GetItemID(), hovered, VioletTheme::kMotionFast);
@@ -3538,7 +3552,10 @@ SectionLayout LayOutSections(int current, const SectionItem* items, int count, f
     SectionLayout l;
     l.icons = line(true, true) <= width, l.states = l.icons || line(false, true) <= width;
     for (int i = 0; i < count; i++) l.w.push_back(std::fmin(2.0f * padX + words(i, l.states) + (l.icons || i == current ? is + ig : 0.0f), width));
-    l.row = EvenRows(l.w, gap, width);
+    // (room for the chosen one's icon is kept on every row: which one is chosen moves none to another row)
+    std::vector<float> rest = l.w;
+    if (!l.icons && current >= 0 && current < count) rest[current] -= is + ig;
+    l.row = EvenRows(rest, gap, l.icons ? width : width - is - ig);
     return l;
 }
 } // namespace
@@ -4099,7 +4116,7 @@ bool SegmentedRow(const char* label, const char* description, const char* id, in
     // action button beside its choices keeps them)
     const bool keepSegments = std::exchange(g_nextSegments, false);
     const float pad = ImGui::GetStyle().FramePadding.x;
-    if (g_nextAction == IconId::None && !keepSegments && !Hidden()) {
+    if (g_nextAction == IconId::None && !keepSegments) {
         const float width = ImGui::GetContentRegionAvail().x, natural = SegmentsWidth(labels, count, icons, pad), column = InlineControlWidth(width);
         const bool iconChoices = icons && icons[0] != IconId::None;
         const bool inRange = *current >= 0 && *current < count; // (-1: none of them, e.g. a fine-tuned value: no dropdown pick)

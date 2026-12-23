@@ -11,7 +11,7 @@ expect Every version on GitHub
 check versions
 click 4.3
 check older
-click Apex Launcher
+click Show
 check older-launcher
 window 420 0
 check older-narrow

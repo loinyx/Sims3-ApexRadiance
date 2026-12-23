@@ -236,7 +236,7 @@ float4 gs_RetroTintPS(float2 vp : VPOS, float2 uv : TEXCOORD0) : COLOR0 { return
 static const char* const kRetroTintEntries[] = { "gs_RetroTintPS", nullptr };
 static const LooksParam kRetroTintParams[] = {
     { "fUIColor", "Color", 3, 8, LooksParamKind::Color, { 0.1f, 0.0f, 0.3f, 0.0f }, 0.0f, 1.0f, nullptr },
-    { "fUIStrength", "Srength", 1, 9, LooksParamKind::Float, { 1.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f, nullptr },
+    { "fUIStrength", "Strength", 1, 9, LooksParamKind::Float, { 1.0f, 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f, nullptr },
 };
 static const char* const kDPXSrc[] = { R"GSHLSL(/**
  * DPX/Cineon shader by Loadus

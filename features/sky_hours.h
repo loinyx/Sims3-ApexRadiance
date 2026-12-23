@@ -23,7 +23,7 @@ struct HourPart {
     int group; // 0 Light, 1 Sky, 2 Clouds, 3 Water
 };
 std::span<const HourPart> StudioParts();
-inline constexpr const char* kHourGroups[] = {"Light", "Sky", "Clouds", "Water"};
+inline constexpr const char* kHourGroups[] = {"Lighting", "Sky", "Clouds", "Water"};
 inline constexpr int kAnyWeather = 4; // the studio's "Any": an edit goes to all four weathers
 
 // What an edit works on: the style and its saved edits, the weathers an edit writes, the weather drawn and the sun times

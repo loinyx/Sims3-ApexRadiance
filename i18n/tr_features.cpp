@@ -58,11 +58,11 @@ const I18n::Entry kEntries[] = {
     {"Lets Faster Game File Lookups also remember files that no package has, so the game does not search every package for them again "
      "and again. Needs Faster Game File Lookups. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",
      "Faz as buscas rápidas de arquivos também memorizarem os arquivos que nenhum pacote tem, para o jogo não procurá-los em todos os "
-     "pacotes repetidas vezes. Requer as buscas rápidas de arquivos. Parte do " APEX_PRODUCT_NAME ". Créditos: @loinyx",
+     "pacotes repetidas vezes. Requer Busca mais rápida de arquivos do jogo. Parte do " APEX_PRODUCT_NAME ". Créditos: @loinyx",
      "Hace que las búsquedas rápidas de archivos también recuerden los archivos que ningún paquete tiene, para que el juego no los busque "
-     "en todos los paquetes una y otra vez. Requiere las búsquedas rápidas de archivos. Parte de " APEX_PRODUCT_NAME ". Créditos: @loinyx",
+     "en todos los paquetes una y otra vez. Requiere Búsqueda más rápida de archivos del juego. Parte de " APEX_PRODUCT_NAME ". Créditos: @loinyx",
      "Permet aux recherches rapides de fichiers de retenir aussi les fichiers qu'aucun paquet ne contient, pour que le jeu ne les cherche "
-     "plus sans cesse dans tous les paquets. Nécessite les recherches rapides de fichiers. Fait partie d'" APEX_PRODUCT_NAME ". Crédits : @loinyx"},
+     "plus sans cesse dans tous les paquets. Nécessite Recherche plus rapide des fichiers du jeu. Fait partie d'" APEX_PRODUCT_NAME ". Crédits : @loinyx"},
     {"Every name and text the game shows (pie menus, tooltips, catalog names) is looked up in each of its string tables in turn, one table "
      "per package with text, so thousands of custom content packages make every lookup slower. This keeps one index of the tables already "
      "loaded and goes straight to the table that answers, with the same text. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",
@@ -110,9 +110,9 @@ const I18n::Entry kEntries[] = {
      "la caméra bouge elle a lieu toutes les 4 images. Un clic fait pendant que la vérification attend patiente jusqu'à une nouvelle vérification (environ 3 images). Fait partie d'"
      APEX_PRODUCT_NAME ". Crédits : @loinyx"},
     {"While the camera moves, work that can wait (new objects, lots being built, loaded files being set up) only gets the time left before a 12 ms point in the frame, so it no longer piles up on a frame that is already slow. Nothing is skipped: it runs in the next frames. Needs Spread lot lighting while moving. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",
-     "Enquanto a câmera se move, o trabalho que pode esperar (objetos novos, lotes sendo montados, arquivos carregados sendo preparados) recebe só o tempo que falta até um ponto de 12 ms no quadro, então não se acumula mais num quadro que já está lento. Nada é pulado: roda nos próximos quadros. Requer Espalhar a iluminação dos lotes em movimento. Parte do " APEX_PRODUCT_NAME ". Créditos: @loinyx",
+     "Enquanto a câmera se move, o trabalho que pode esperar (objetos novos, lotes sendo montados, arquivos carregados sendo preparados) recebe só o tempo que falta até um ponto de 12 ms no quadro, então não se acumula mais num quadro que já está lento. Nada é pulado: roda nos próximos quadros. Requer Distribuir a iluminação dos lotes em movimento. Parte do " APEX_PRODUCT_NAME ". Créditos: @loinyx",
      "Mientras la cámara se mueve, el trabajo que puede esperar (objetos nuevos, solares en construcción, archivos cargados que se preparan) solo recibe el tiempo que queda hasta un punto de 12 ms del fotograma, así que ya no se acumula en un fotograma que ya es lento. No se omite nada: se hace en los siguientes fotogramas. Requiere Repartir la iluminación de solares en movimiento. Parte de " APEX_PRODUCT_NAME ". Créditos: @loinyx",
-     "Pendant que la caméra bouge, le travail qui peut attendre (nouveaux objets, terrains en construction, fichiers chargés en préparation) ne reçoit que le temps restant avant un point de 12 ms dans l'image : il ne s'empile plus sur une image déjà lente. Rien n'est sauté : il se fait aux images suivantes. Nécessite Répartir l'éclairage des terrains en mouvement. Fait partie d'" APEX_PRODUCT_NAME ". Crédits : @loinyx"},
+     "Pendant que la caméra bouge, le travail qui peut attendre (nouveaux objets, terrains en construction, fichiers chargés en préparation) ne reçoit que le temps restant avant un point de 12 ms dans l'image : il ne s'empile plus sur une image déjà lente. Rien n'est sauté : il se fait aux images suivantes. Nécessite Étaler l'éclairage des terrains en mouvement. Fait partie d'" APEX_PRODUCT_NAME ". Crédits : @loinyx"},
     {"While the camera moves, lots relight, and lots that just loaded are built, in smaller steps each frame instead of taking up to "
      "15 ms (lighting) or 35 ms (building) at once, so panning over busy neighborhoods stutters less. Everything finishes "
      "as soon as the camera stops. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",

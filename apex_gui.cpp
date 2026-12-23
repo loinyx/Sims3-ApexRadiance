@@ -581,7 +581,7 @@ bool S3PPShown() { return S3PPSettings::Recommended() || S3PPSettings::Get().tur
 // stays in place of the button until the game restarts
 bool S3SSTexturesShown() { return S3SSTextures::Recommended() || S3SSTextures::Get().turnedOff; }
 bool AnythingRecommended() { return S3SSMissing() || DxvkMissing() || S3PPShown() || S3SSTexturesShown(); }
-// The RTX Remix bridge (a separate download of the release): offered in Settings > Compatibility only, with no start note,
+// The RTX Remix bridge (a folder of the release's manual install): offered in Settings > Compatibility only, with no start note,
 // while DXVK runs inside the game's 32-bit process
 bool BridgeSuggested() { return g_startup.load() != Startup::Loading && !Platform::UnderWine() && DxvkLoaded() && !Platform::RemixBridge(); }
 
@@ -644,7 +644,7 @@ void DownloadDxvkButton() {
 void RecommendedItems() {
     if (DxvkMissing()) {
         if (ApexUi::BeginControlRow("RTX Remix bridge", kVulkanText, ApexUi::ButtonWidth("Download##Bridge", true))) {
-            if (ApexUi::IconTextButton("Download##Bridge", IconId::Download, "Opens the Apex Radiance releases page on GitHub, where the bridge is a separate download",
+            if (ApexUi::IconTextButton("Download##Bridge", IconId::Download, "Opens the Apex Radiance releases page on GitHub",
                                        ButtonKind::Primary))
                 OpenPage(kApexReleasesUrl);
             ApexUi::EndControlRow();
@@ -3263,6 +3263,7 @@ void ResetAllRow() {
             uiDefaults.testBuildSeen = previousUi.testBuildSeen;
             uiDefaults.roomToSaveAsked = previousUi.roomToSaveAsked; // nor the Room to save question
             uiDefaults.s3ppSpinAsked = previousUi.s3ppSpinAsked; // nor the Sims 3 Performance Patch one
+            uiDefaults.s3ssTexturesAsked = previousUi.s3ssTexturesAsked; // nor the Sims3SettingsSetter textures one
             ApexConfig::SetUi(uiDefaults);
             Screen::ResetDefaults(); // Game > Display
             OverviewRestore::Forget(OverviewRestore::Scope::Display); // (its switch has nothing to put back)
@@ -4022,7 +4023,7 @@ void RunPresetShortcut() {
     }
     if (!read) {
         LOG_WARNING(std::format("[Menu] Preset shortcut: could not load {}: {}", preset, error));
-        Captures::Notify(I18n::Trf("Could not load \"{}\": {}", shown, error), 4, Captures::NoteKind::Warning);
+        Captures::Notify(I18n::Trf("Could not load \"{}\"", shown), 4, Captures::NoteKind::Warning);
         return;
     }
     const unsigned parts = ApexConfig::ProfilePartsOf(state) & kPresetKeyParts;
@@ -4240,7 +4241,7 @@ void SaveProfileNow(std::string name) {
     for(const auto& item:s.list) if(item.builtin<0 && ApexConfig::SameProfileName(item.name,name)) name=item.name; // (the preset replaced keeps its spelling, and so its shortcut)
     std::string err;
     const unsigned parts=s.Now().parts;
-    if(!ApexConfig::SaveProfile(name,parts,&err,ApexUi::IconName(s.Now().icon))) {s.message=I18n::Trf("Could not save \"{}\": {}",name,err); s.confirmReplace.clear(); return;}
+    if(!ApexConfig::SaveProfile(name,parts,&err,ApexUi::IconName(s.Now().icon))) {s.message=I18n::Trf("Could not save \"{}\"", name); s.confirmReplace.clear(); return;}
     if(PresetParts(parts)) s.appliedKey=name,s.appliedParts=parts; // (Shortcuts or Capture alone: never "in use")
     ReadPresetList(s);
     const std::string back=s.returnTo; const unsigned backParts=s.returnParts;
@@ -4277,7 +4278,7 @@ void LoadProfileItem(const std::string& name, int builtin, unsigned parts) {
     toml::table state; std::string err;
     const std::string shown=builtin>=0?std::string(I18n::Tr(name.c_str())):name;
     if(builtin>=0?ApexPresets::Read(builtin,state,&err):ApexConfig::ReadProfile(name,state,&err)) ApplyProfileState(name,shown,builtin>=0?std::format("#builtin{}",builtin):name,std::move(state),parts);
-    else g_profiles.message=I18n::Trf("Could not load \"{}\": {}",shown,err);
+    else g_profiles.message=I18n::Trf("Could not load \"{}\"", shown);
 }
 void LoadProfileItem(const ProfileItem& item, unsigned parts) { LoadProfileItem(item.name,item.builtin,parts); }
 
@@ -4291,7 +4292,7 @@ void UpdatePreset(const ProfileItem& item) {
         ShowNotice(I18n::Trf("Updated \"{}\"",item.name));
         if(PresetParts(parts)) s.appliedKey=item.Key(),s.appliedParts=parts;
         s.message.clear();
-    } else s.message=I18n::Trf("Could not save \"{}\": {}",item.name,error);
+    } else s.message=I18n::Trf("Could not save \"{}\"", item.name);
     s.confirmUpdate.clear(); s.listDirty=true;
 }
 void DeletePreset(const ProfileItem& item) {
@@ -4299,7 +4300,7 @@ void DeletePreset(const ProfileItem& item) {
     const std::string key=item.Key();
     std::string error;
     s.confirmDelete.clear(); s.listDirty=true;
-    if(!ApexConfig::DeleteProfile(item.name,&error)) {s.message=I18n::Trf("Could not delete \"{}\": {}",item.name,error); return;}
+    if(!ApexConfig::DeleteProfile(item.name,&error)) {s.message=I18n::Trf("Could not delete \"{}\"", item.name); return;}
     if(!PresetShortcut(key).Empty()) SetPresetShortcut(key,{}); // its shortcut goes with it
     ShowPresetView(ProfilesState::None); s.detail=false; s.open.clear();
     ShowNotice(I18n::Trf("Deleted \"{}\"",key));
@@ -4308,7 +4309,7 @@ void RenamePreset(const ProfileItem& item) { // the name and icon in the draft
     auto& s=g_profiles;
     const std::string name=ApexConfig::SanitizeProfileName(s.Now().name), key=item.Key();
     std::string error;
-    if(!ApexConfig::RenameProfile(item.name,name,ApexUi::IconName(s.Now().icon),&error)) {s.message=I18n::Trf("Could not save \"{}\": {}",name,error); return;}
+    if(!ApexConfig::RenameProfile(item.name,name,ApexUi::IconName(s.Now().icon),&error)) {s.message=I18n::Trf("Could not save \"{}\"", name); return;}
     if(name!=key) {
         if(const KeyCombo keys=PresetShortcut(key); !keys.Empty()) SetPresetShortcut(key,{}),SetPresetShortcut(name,keys);
         if(s.appliedKey==key) s.appliedKey=name;
@@ -5438,14 +5439,14 @@ void BridgeGuide() {
     if (!installed) {
         ApexUi::MutedText(kBridgeText);
         ApexUi::MutedText("The picture stays the same. It replaces the d3d9.dll in Game\\Bin.");
-        std::vector<const char*> steps{"Close the game.", "Download Apex-Radiance-RTX-Remix-bridge.zip from the releases page.",
+        std::vector<const char*> steps{"Close the game.", "Download Apex-Radiance-X.Y.Z-Manual-install.zip from the releases page.",
                                        "In Game\\Bin, move any d3d9.dll (DXVK) to a backup folder.",
-                                       "Unzip the package into Game\\Bin, keeping the .trex folder."};
+                                       "Copy the files in its RTX Remix bridge folder into Game\\Bin, keeping the .trex folder."};
         if (eaApp) steps.push_back("In both bridge.conf files, set client.targetProcess = TS3.exe");
         steps.push_back("Start the game: this page then shows RTX Remix bridge: Installed.");
         ApexUi::NumberedSteps(steps.data(), static_cast<int>(steps.size()));
         ApexUi::Gap(ApexUi::kSpace4);
-        if (ApexUi::IconTextButton("Download##BridgeGuide", IconId::Download, "Opens the Apex Radiance releases page on GitHub, where the bridge is a separate download",
+        if (ApexUi::IconTextButton("Download##BridgeGuide", IconId::Download, "Opens the Apex Radiance releases page on GitHub",
                                    ButtonKind::Primary))
             OpenPage(kApexReleasesUrl);
         ImGui::SameLine(0.0f, ApexUi::kSpace3 * ApexUi::Unit());
@@ -5507,7 +5508,7 @@ void CompatibilityTab() {
         if (BridgeSuggested()) {
             ApexUi::CardGroup("Optional");
             if (ApexUi::BeginControlRow("RTX Remix bridge", kBridgeText, ApexUi::ButtonWidth("Download##Bridge", true))) {
-                if (ApexUi::IconTextButton("Download##Bridge", IconId::Download, "Opens the Apex Radiance releases page on GitHub, where the bridge is a separate download",
+                if (ApexUi::IconTextButton("Download##Bridge", IconId::Download, "Opens the Apex Radiance releases page on GitHub",
                                            ButtonKind::Primary))
                     OpenPage(kApexReleasesUrl);
                 ApexUi::EndControlRow();
@@ -6108,9 +6109,12 @@ void OlderSeriesPage(const ChangeSeries& s) {
     }
     if (const int n = LauncherCount(s, true)) {
         if (ApexUi::BeginCard("##Launcher")) {
-            ApexUi::OpenIconColumn();
-            const std::string fold = std::string(I18n::Tr("Apex Launcher")) + "  \xC2\xB7  " + I18n::Trf("{} changes", n);
-            if (bool first = true; ApexUi::CardGroupToggle("##LauncherLines", fold.c_str(), false))
+            static std::string s_open; // (the series whose lines are shown)
+            const bool open = s_open == s.name;
+            if (ApexUi::CardStatusHeader(IconId::AppWindow, "Apex Launcher", PartsCount(n, "1 change", "{} changes").c_str(), VioletTheme::kTextMuted, false, nullptr,
+                                         open ? "Hide" : "Show", open ? IconId::ChevronUp : IconId::ChevronDown, ButtonKind::Secondary, true) == 1) s_open = open ? std::string() : s.name;
+            if (open) ApexUi::CardDivider();
+            if (bool first = true; open)
                 for (int i = s.first; i <= s.last; ++i) {
                     const ApexChangelog::Release& r = ApexChangelog::Get(i);
                     if (!has(r, true)) continue;
@@ -6715,7 +6719,7 @@ void PreviewWelcomePreset(int index) {
     toml::table state;
     std::string err;
     if (!ApexPresets::Read(index, state, &err)) {
-        g_profiles.message = I18n::Trf("Could not load \"{}\": {}", I18n::Tr(ApexPresets::Get(index).name), err);
+        g_profiles.message = I18n::Trf("Could not load \"{}\"", I18n::Tr(ApexPresets::Get(index).name));
         return;
     }
     ApexConfig::KeepProfileParts(state, ApexConfig::ProfilePartsOf(state) & ~(ApexConfig::kPartsOptIn | ApexConfig::kPartDeveloper));
@@ -6930,7 +6934,7 @@ void PublicTestWelcome() {
 // Room to save, asked once ([ui] room_to_save_asked): the first time the menu is available after installing or updating to
 // a version with this question, after the public test instructions and the welcome page, a card at the top of the screen
 // (the menu stays closed; the game keeps its keys and every click outside the card) explains the feature and asks whether
-// to keep it on. Either answer is remembered; the switch stays on Performance > Memory handling.
+// to keep it on. Either answer is remembered; the switch stays on Performance > Memory.
 bool RoomToSavePending() {
     static bool s_asked = false; // (no copy of the UI settings every frame once answered)
     if (s_asked || PublicTestPending() || WelcomeActive()) return false;
@@ -7021,7 +7025,7 @@ int QuestionCard(const char* id, IconId icon, const char* question, const char* 
 void RoomToSaveCard() {
     const int answer = QuestionCard("##RoomToSaveCard", IconId::Save, "Keep Room to save on?",
                                     "Stops saves from failing with Error 12 in long sessions: it keeps 128 MB of the game's memory free and hands it back right before each save. Nothing on screen changes.",
-                                    "You can change it later in Performance \xE2\x80\xBA Memory handling", "Turn it off", "Keep it on");
+                                    "You can change it later in Performance \xE2\x80\xBA Memory", "Turn it off", "Keep it on");
     if (answer >= 0) RoomToSaveAnswer(answer == 1);
 }
 // Sims 3 Performance Patch's spin next to sims3-modernization, asked once ([ui] s3pp_spin_asked) after the Room to save question;
@@ -7960,6 +7964,18 @@ std::string ComboOwner(const KeyCombo& keys, const std::string& editing) {
 bool SameChord(const ApexConfig::KeyChord& a, const ApexConfig::KeyChord& b) {
     return a.vk == b.vk && a.ctrl == b.ctrl && a.shift == b.shift && a.alt == b.alt;
 }
+// Who else has the combination ("Already used by: ..."), empty when no one
+std::string ChordTwin(const ApexConfig::KeyChord& c, int row) {
+    if (!c.vk) return {};
+    for (int r = 0; r < RowCount; r++) {
+        if (r == RowScreenshot && !ApexConfig::GetUi().screenshotShortcutEnabled) continue;
+        if (r == RowFrameCapture && kPublicBuild) continue;
+        if (r != row && SameChord(RowKey(r), c)) return I18n::Trf("Already used by: {}", I18n::Tr(RowName(r)));
+    }
+    for (const auto& s : ApexConfig::GetUi().profileShortcuts) // (a preset's own keys)
+        if (s.keys == Hotkeys::ComboOf(c)) return I18n::Trf("Already used by: {}", ComboOwner(s.keys, {}));
+    return {};
+}
 // Empty when the combination can be used for `row`, else why not (English, translated where drawn)
 std::string ChordProblem(const ApexConfig::KeyChord& c, int row) {
     const bool mods = c.ctrl || c.shift || c.alt;
@@ -7973,12 +7989,7 @@ std::string ChordProblem(const ApexConfig::KeyChord& c, int row) {
     if (row != RowPeek && row != RowPictureCompare && !mods && ((c.vk >= 'A' && c.vk <= 'Z') || (c.vk >= '0' && c.vk <= '9') || c.vk == VK_SPACE ||
                   c.vk == VK_RETURN || c.vk == VK_BACK || c.vk == VK_DELETE || c.vk == VK_TAB || (c.vk >= VK_LEFT && c.vk <= VK_DOWN)))
         return "Use it with Ctrl, Shift or Alt: alone it would stop that key from typing in the game";
-    for (int r = 0; r < RowCount; r++) {
-        if (r == RowScreenshot && !ApexConfig::GetUi().screenshotShortcutEnabled) continue;
-        if (r == RowFrameCapture && kPublicBuild) continue;
-        if (r != row && SameChord(RowKey(r), c)) return I18n::Trf("Already used by: {}", I18n::Tr(RowName(r)));
-    }
-    return {};
+    return ChordTwin(c, row);
 }
 // The other app's key: the text kept in [capture.video] external_key ("" removes the key)
 void StoreCaptureKey(int row, const std::string& text) {
@@ -8134,6 +8145,11 @@ void ShortcutRow(int row) {
         text = !g_recNote.empty() ? g_recNote : I18n::Tr(IsCaptureKeyRow(row) ? "Press the new combination now; Esc cancels, Delete removes the key" : "Press the new combination now; Esc cancels");
         ApexUi::SetNextRowWarning(g_recNote.empty() ? VioletTheme::kAccentText : VioletTheme::kWarning);
         ApexUi::SetNextRowMinHeight(heights[row]);
+    } else if (row != RowScreenshot || ApexConfig::GetUi().screenshotShortcutEnabled) { // (another key set or a preset's shortcuts can bring a key twice)
+        if (std::string twin = ChordTwin(RowKey(row), row); !twin.empty()) {
+            text = std::move(twin);
+            ApexUi::SetNextRowWarning(VioletTheme::kWarning);
+        }
     }
     if (!ApexUi::BeginControlRow(RowName(row), text.c_str(), KeyChipWidth(row))) return;
     if (!rec) heights[row] = ApexUi::ControlRowHeight();
@@ -8451,6 +8467,7 @@ class GuiClient final : public Overlay::Client {
     }
   public:
     void Draw() override {
+        std::lock_guard<std::recursive_mutex> settings(ApexConfig::SettingsLock());
         if (Screen::FpsCounterShown() && !Captures::ScreenshotPending()) Screen::DrawFpsCounter(); // System > Display
         if (!g_menuAvailable.load()) {
             Overlay::SetInteractive(false);

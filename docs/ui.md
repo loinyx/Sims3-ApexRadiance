@@ -510,7 +510,8 @@ drawn. The row says what to do, or why the last combination was refused (amber),
 its height. Refused: Esc; bare F10 (the game's interface toggle); Windows and Apps keys; bare Insert (Sims3SettingsSetter's
 menu); Ctrl+Shift+C (the cheat console); Alt+F4 and Alt+Tab; modifiers on the hold rows (peek, picture compare); bare
 letters, digits, Space, Enter, Backspace, Delete, Tab and arrows except on the hold rows; duplicates
-("Already used by: <row>"). Key chips are at least 150 units wide (`KeyChipWidth`).
+("Already used by: <row>", or the preset that has the keys). A key set or a preset's shortcuts can still bring a key twice:
+both rows then say so in the same amber line. Key chips are at least 150 units wide (`KeyChipWidth`).
 
 Passthrough: bare F10 down and up always reach the game, even with the menu open. After Ctrl+Shift+C opens the game's
 cheat console, no Apex shortcut fires until Enter, Esc or Ctrl+Shift+C closes it; the guess also ends on focus loss,
@@ -734,7 +735,7 @@ when it opens (`WhatsNewPage` in `apex_gui.cpp`; the series are cut from `apex_c
 - **An older series** (picked in the picker): the drill-in title line (`BreadcrumbHeader`: the back button, "Back to
   What's new (Esc)", and "4.3" in bold) with the version field on the right, subtitle "N updates · Dec 2 – Dec 6, 2026".
   Card 1: every update with lines about the mod, its muted "4.3.10 · December 6" then those lines, hairlines between
-  updates. Card 2: "Apex Launcher · N changes" (folded; each series keeps its own folds): per update its meta and its
+  updates. Card 2: "Apex Launcher" over "N changes" with *Show* or *Hide*, as All changes (folded): per update its meta and its
   lines that start with "Apex Launcher", small and muted, without their "Apex Launcher 2.5.x:". The back arrow, the
   crumb or "5.0" in the picker return; leaving the page (or the menu) brings it back to the newest series next time.
 

@@ -1509,7 +1509,7 @@ void VideoCard(bool lookOn, bool gameAa) {
 
         static const char* const kContName[] = {"MP4", "Crash-safe MP4", "MKV"};
         std::string summary = own ? std::string(I18n::Tr(kContName[std::clamp(v.container, 0, 2)])) + ", " + (v.hevc ? "HEVC" : "H.264") : std::string();
-        if (v.timer) summary += std::string(summary.empty() ? "" : ", ") + I18n::Tr("timer on screen");
+        if (v.timer) summary += summary.empty() ? std::string(I18n::Tr("Timer on screen")) : std::string(", ") + I18n::Tr("timer on screen");
         if (ApexUi::BeginAdvanced("##VideoAdvanced", "Advanced", summary.c_str())) {
           if (own) { // what only Apex's own recorder uses
             ApexUi::CardGroup("Picture");
@@ -1572,7 +1572,7 @@ void VideoCard(bool lookOn, bool gameAa) {
             static const char* const kEngine[] = {"Apex", "Another app"};
             int eng = v.external ? 1 : 0;
             if (Pick("Recorder", "Another app: Apex presses its key (Xbox Game Bar, OBS)", "##CapEngine", eng, kEngine, 2, 0)) { v.external = eng == 1; ch = true; }
-            if (v.external) ApexUi::IconNote(IconId::Info, "The other app's key is set on the Shortcuts tab"); // spaced from the row above, as notes are
+            if (v.external) ApexUi::IconNote(IconId::Info, "The other app's key is set in Settings \xE2\x80\xBA Shortcuts"); // spaced from the row above, as notes are
             ch |= WhenSavedRows(s, play);
             ApexUi::EndAdvanced();
         }
