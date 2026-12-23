@@ -34,6 +34,10 @@ controls past the window's edge at several window sizes. Build commands are in [
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2026-12-23 | `b9b37d01` | `installer/ApexSetup.Tests` in the *Launcher build and tests* workflow | 1613 checks, all passed. Runs before it failed on file times and folder counts of the tests themselves, corrected in `bd182b70` to `c0c4244e`; one of them showed that the older of two backups written at once could pass for the newest (`95e05c24`) | Windows Server 2022 |
+| 2026-12-23 | `b9b37d01` | `installer/ui-smoke/Run-UiSmoke.ps1 -Quick` in the same workflow (dry run, stand-in game) | 15 steps, 0 failures | Windows Server 2022 |
+| 2026-12-23 | `b9b37d01` | `installer/ui-smoke/Run-ChannelRound.ps1 -BlockApi` in the same workflow | First install 14 s; Beta, Stable, Beta and Stable each installed their own version, the last two with GitHub's API refused; Repair brought back `ts3native.asi` and `ts3wrap.exe`; Uninstall everything left only the game's own file. Captures reviewed | Windows Server 2022, no graphics card |
+| 2026-12-23 | `e24865f2` to `b9b37d01` | Six reviews by area (install, engine, launcher update, Play, saves, mods), each finding then tried by a second review | 64 findings, all confirmed and corrected; the second reviews changed 19 of the corrections. The window code was read and compiled, not run, in these reviews | none |
 | 2026-12-05 | `90eaab46` | `installer/ApexSetup.Tests` | All passed in 4 of 5 runs; one run had a single failure that did not repeat, from antivirus interference with temporary files | none |
 | 2026-12-05 | `90eaab46` | UI Release build (`installer/ApexSetup`) | 0 errors, no new warnings | none |
 | 2026-12-05 | `90eaab46` | Read-only harness on a real Mods folder | No false duplicate script warnings (the MonoPatcher, CC-object and Tiny UI Fix NRaas cases are gone); the Tiny UI Fix check silent (same MVIDs); a repair would leave one MonoPatcher copy | Windows 11 |
@@ -99,6 +103,11 @@ controls past the window's edge at several window sizes. Build commands are in [
 - A video recorded by Apex (`.mp4`) shows Windows' own frame with a play mark and plays in the viewer.
 
 ## Open checks
+
+- 5.0.0 (Apex Launcher 2.6.7): not tried on a player's PC. The administrator window that repairs and installs, with a real
+  Windows prompt; a file held by a real antivirus during an install; a full disk; the card of an install that failed; a
+  Documents folder in OneDrive; Play through the EA app when it takes more than 20 s to open the Sims 3 launcher;
+  deleting a video while it plays; an update of the launcher itself from 2.5.19.
 
 - 4.3.6 (Apex Launcher 2.5.5): not seen on screen or in game: the new duplicate script and Tiny UI Fix warnings,
   the `+N` count on a Mods row, a row mark cleared by ignoring Health's card, and *MonoPatcher's package is not in the
