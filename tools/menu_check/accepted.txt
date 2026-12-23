@@ -44,7 +44,7 @@ words-column | settings-about | Apex Radiance* | The logo and the name
 card-padding | settings-about | Apex Radiance 27 units* | The logo beside the name, which this check does not see
 
 # Names, the same in every language
-untranslated | capture-* | Apex | The name of a set of keys
+untranslated | capture-* | Apex | The folder with the name of the mod
 untranslated | capture-video | H.264 | A format
 untranslated | capture-video | HEVC | A format
 untranslated | edge-smoothing | SMAA | A technique
