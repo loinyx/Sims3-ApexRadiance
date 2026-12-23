@@ -52,3 +52,15 @@ leaves the node queued does not.
 **Outcome:** past the budget the copy still updates the Swarm renderer drawable and fur models; the others are deferred
 as before. A first version told them apart by the update and draw slots; a test with a crash logger that swaps the
 Swarm update slot for its own stub still showed draws on stale lists, so they are told apart by their vtable.
+
+### 2026-12-23: a still camera gets a budget too
+
+**Context:** a stack sampler over 23 minutes of a moving camera in a large custom world (Icopolis, Steam 1.67.2, 60 fps cap)
+showed the game's own drain in single frames of up to 52 ms: 2.4 a minute of 4 ms and more, 0.7 a minute of 20 ms and more.
+
+**Finding:** these are the frames in which the camera stops. A pan over streaming lots leaves a backlog, and the rule
+"camera still: drain everything" placed all of it in the first still frame, where a pause is easiest to see.
+
+**Outcome:** the still camera uses the budgeted copy with 4 ms a frame and no node limit. The game's drain is left for loading
+screens (world mode 0), scenes that are not drawn every frame, and a node that waited three times the longest wait. In the
+same scene over 23 minutes the longest drain was 3 ms and none reached 4 ms.

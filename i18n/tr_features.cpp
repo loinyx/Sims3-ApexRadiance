@@ -216,17 +216,17 @@ const I18n::Entry kEntries[] = {
      "trouvées sont mémorisées, avec les mêmes résultats : les scripts (décisions des Sims, itinéraires, minuteries) travaillent "
      "moins. Rien de visible ne change. Fait partie d'" APEX_PRODUCT_NAME ". Crédits : @loinyx"},
     {"While the camera moves, objects that just loaded or moved are placed in the scene a few hundred per frame instead of all "
-     "at once, so panning over a lot that streams in stutters less. An object may appear a frame or two later; everything is "
-     "placed at once as soon as the camera stops. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",
+     "at once, so panning over a lot that streams in stutters less. An object may appear a frame or two later. "
+     "Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",
      "Enquanto a câmera se move, objetos que acabaram de carregar ou se mover entram na cena algumas centenas por quadro em vez de todos de "
-     "uma vez, então mover a câmera sobre um lote carregando trava menos. Um objeto pode aparecer um ou dois quadros depois; tudo entra de "
-     "uma vez assim que a câmera para. Parte do " APEX_PRODUCT_NAME ". Créditos: @loinyx",
+     "uma vez, então mover a câmera sobre um lote carregando trava menos. Um objeto pode aparecer um ou dois quadros depois. "
+     "Parte do " APEX_PRODUCT_NAME ". Créditos: @loinyx",
      "Mientras la cámara se mueve, los objetos que acaban de cargarse o moverse entran en la escena unos cientos por fotograma en lugar de "
      "todos a la vez, así que recorrer un solar que se está cargando da menos tirones. Un objeto puede aparecer uno o dos fotogramas "
-     "después; todo entra de golpe en cuanto la cámara se detiene. Parte de " APEX_PRODUCT_NAME ". Créditos: @loinyx",
+     "después. Parte de " APEX_PRODUCT_NAME ". Créditos: @loinyx",
      "Pendant que la caméra bouge, les objets qui viennent de se charger ou de bouger entrent dans la scène quelques centaines par image au "
      "lieu de tous d'un coup : survoler un terrain en cours de chargement saccade moins. Un objet peut apparaître une ou deux images plus "
-     "tard ; tout entre d'un coup dès que la caméra s'arrête. Fait partie d'" APEX_PRODUCT_NAME ". Crédits : @loinyx"},
+     "tard. Fait partie d'" APEX_PRODUCT_NAME ". Crédits : @loinyx"},
     {"Remembers where the game found each lot when it looks one up by its ID, instead of searching the whole world every time, "
      "and keeps a quick index of every object by its ID next to the game's own list. Fewer stutters when lot lights update "
      "and less work for the game's scripts. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",

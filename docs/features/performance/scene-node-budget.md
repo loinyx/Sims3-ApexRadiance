@@ -1,8 +1,7 @@
 # Spread New Objects Over Frames
 
-While the camera moves, objects that just loaded or moved are placed in the scene a few hundred per frame instead of all
-at once, so panning over a lot that streams in stutters less. An object may appear a frame or two later; everything is
-placed at once as soon as the camera stops.
+Objects that just loaded or moved are placed in the scene a few hundred per frame instead of all at once, so panning over
+a lot that streams in, and stopping there, stutters less. An object may appear a few frames later.
 
 ## Status
 
@@ -25,12 +24,13 @@ one frame, which makes BeginFrame a dominant cause of 25 ms and longer hitches w
 
 Apex Radiance wraps BeginFrame's CALL of the drain:
 
-1. **Camera still,** or a node has waited three times the longest wait (1.5 s at the default 500 ms): run the game's drain
-   (everything).
+1. **Loading screen,** or a node has waited three times the longest wait (1.5 s at the default 500 ms): run the game's
+   drain (everything).
 2. **Camera moving:** run an exact copy of the game's loop that stops after at least 8 nodes once 512 nodes or 2 ms are
    reached. The nodes not reached stay in the game's own list, at the end the drain takes from, so they go first next
    frame. Once a node has waited the longest wait (500 ms), both limits double every 50 ms (x2 up to x64) instead of
-   the whole backlog being drained in one frame.
+   the whole backlog being drained in one frame. **Camera still:** the same copy with 4 ms and no limit on the number of
+   nodes, so what a pan left behind no longer lands in the one frame in which the camera stops.
 3. **Never defer draw state.** Past the budget the copy still updates, in the game's order, the nodes whose draw in the
    same frame reads state that only their update refreshes: the Swarm effect renderer (its update rebuilds the bucket
    draw lists after effects are removed), fur models (their update refills the LOD slot an LOD unload emptied) and any
@@ -66,7 +66,8 @@ queued after BeginFrame.
 
 ## Limitations
 
-- A node placed later is not drawn (new) or is culled at its old cell (moved) for the frames it waits. At the defaults a
+- A node placed later is not drawn (new) or is culled at its old cell (moved) for the frames it waits, also after the
+  camera stops. At the defaults a
   lot that streams in with about 2,000 nodes takes a few frames. Inferred look; if moving Sims or objects flicker at the
   edge of the screen while panning, lower the wait or raise the per-frame limits (Developer card).
 - If one node dominates (a whole lot's model), a node budget cannot split it.
@@ -132,8 +133,9 @@ Verified in the disassembly unless marked inferred.
   code, checks that its two CALLs sit at +0xAE / +0xB6 and reach `SceneNodeBounds` / `SceneNodeSpatial`, checks the
   heads of AddNode (the owner test), the destructor (up to the base vtable store) and the teardown, and refuses
   otherwise.
-- Per BeginFrame (render thread): samples the camera (`LotLightingMotion::SampleCameraMoving`). Moving ->
-  `BudgetedDrain`: the game's loop instruction for instruction (same splice, same unlink order, same calls, same
+- Per BeginFrame (render thread): samples the camera (`LotLightingMotion::SampleCameraMoving`), which picks the limits:
+  moving -> `nodesPerFrame` and `msPerFrame`, still -> `kStillMs` (4 ms). World mode 0 (`WorldManagerPtr` `+0x1B4`, a
+  loading screen) with the camera still -> the game's drain. Otherwise `BudgetedDrain`: the game's loop instruction for instruction (same splice, same unlink order, same calls, same
   counter) plus a stop test before each node: at least `kMinNodes` (8), then stop at `nodesPerFrame` nodes or
   `msPerFrame` (QPC). Past the limit the loop keeps walking: a node whose vtable is `SwarmDrawableVtable` or
   `SceneModelFurVtable` is updated as the game's loop would (the vtable, not a slot's content: another module may swap
