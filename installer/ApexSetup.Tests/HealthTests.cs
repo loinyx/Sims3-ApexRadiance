@@ -346,6 +346,31 @@ static class HealthTests
 
     static void Sessions(Action<bool, string> check)
     {
+        // the EA app takes a start over: the exe ends at once, the Sims 3 launcher opens and the player presses Play there later
+        {
+            var dir = Directory.CreateTempSubdirectory("ApexSessionTest-").FullName;
+            System.Diagnostics.Process Fake(string exe, string args)
+            {
+                var to = Path.Combine(dir, exe);
+                File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), to);
+                return System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(to, args) { UseShellExecute = false, RedirectStandardInput = true })!;
+            }
+            using var launcher = Fake("Sims3Launcher.exe", "/c \"set /p x=\"");
+            using var stub = Fake("Stub.exe", "/c exit 0");
+            stub.WaitForExit();
+            var watch = Task.Run(() => new Session(stub).WatchAsync(interval: TimeSpan.FromMilliseconds(50)));
+            var waits = !watch.Wait(3000);
+            using var game = Fake("TS3.exe", "/c \"set /p x= & exit 7\"");
+            launcher.StandardInput.Close();
+            launcher.WaitForExit();
+            var follows = !watch.Wait(3000);
+            game.StandardInput.Close();
+            var end = watch.GetAwaiter().GetResult();
+            check(waits && follows && end.ExitCode == 7, "sessions: a start that opens the Sims 3 launcher is followed until the game started there ends");
+            game.WaitForExit();
+            try { Directory.Delete(dir, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+
         var t = DateTime.Now.AddDays(-1);
         for (var i = 0; i < 25; i++) SessionHistory.Add(new(t.AddMinutes(i), TimeSpan.FromMinutes(30), (i == 24 ? 3_500L : 1_000L) << 20, i == 24 ? SessionEnd.LowMemory : SessionEnd.Normal, 0));
         var list = SessionHistory.List();
@@ -355,6 +380,16 @@ static class HealthTests
         File.WriteAllText(Path.Combine(Paths.Data, "sessions.json"), "{ not json");
         check(SessionHistory.List().Count == 0 && SessionHistory.Check().Count == 0, "sessions: a damaged file reads as no history");
         File.Delete(Path.Combine(Paths.Data, "sessions.json"));
+
+        // the game as the EA app starts it: a process found, not started here
+        using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c \"set /p x= & exit -1073741819\"") { UseShellExecute = false, RedirectStandardInput = true })!;
+        using var found = System.Diagnostics.Process.GetProcessById(child.Id);
+        _ = new Session(found);
+        child.StandardInput.Close();
+        child.WaitForExit();
+        var code = 0;
+        try { code = found.HasExited ? found.ExitCode : 0; } catch (InvalidOperationException) { }
+        check(Session.Classify(code, 0) == SessionEnd.Crash, $"sessions: the crash code of a game the EA app started is read (0x{code:X8})");
     }
 
     static void Places(Action<bool, string> check)

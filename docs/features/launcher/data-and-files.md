@@ -24,7 +24,9 @@ lose it when the game is reinstalled, or read the wrong folder when it runs as a
 
 `Paths.Data` is `%LOCALAPPDATA%\Apex Launcher`, with `%LOCALAPPDATA%` read from the player's shell folder (it stays the
 player's when the administrator copy runs) or from `APEX_LAUNCHER_LOCALAPPDATA`. A damaged JSON file is kept as
-`.corrupt` and a new one started.
+`.corrupt` and a new one started. One held by another program for a moment is tried again. `settings.json` is read again
+before it is written and only what changed in this window goes into it, so the player's window and the administrator one
+keep each other's choices; a `gallery.json` that could not be read is not written over.
 
 ### `%LOCALAPPDATA%\Apex Launcher`
 

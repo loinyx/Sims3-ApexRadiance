@@ -129,6 +129,8 @@ public sealed class Session
     {
         (_p, _docs, Id) = (p, docs, id);
         try { Pid = p.Id; } catch (InvalidOperationException) { }
+        // (the EA app's game is found by its name: Windows tells how it ended only to a handle opened while it ran)
+        try { _ = p.Handle; } catch (Exception e) when (e is Win32Exception or InvalidOperationException) { }
     }
 
     // samples every interval until the game is gone; progress gets each sample
@@ -148,12 +150,18 @@ public sealed class Session
             }
             try { exit = _p?.ExitCode ?? 0; } catch (InvalidOperationException) { }
             // a restart (Steam's, the launcher's or the restart host's) brings up a new process within seconds; the restart
-            // host first asks the player and waits for the old bridge, so it is followed for as long as it runs
+            // host first asks the player and waits for the old bridge, so it is followed for as long as it runs. A start the EA
+            // app takes over ends at once and opens the Sims 3 launcher: followed while that is open, until the player presses
+            // Play there
             _p = null;
-            for (int i = 0; _p is null && (i < 10 || HostRunning()); i++)
+            var handedOver = Played < TimeSpan.FromSeconds(30);
+            for (int i = 0; ; i++)
             {
+                // (asked before the look: the launcher can close as soon as it has started the game)
+                var waits = i < 10 || Running("ts3wrap") || handedOver && (Running("Sims3Launcher") || Running("Sims3LauncherW"));
                 _p = GameNames.SelectMany(Process.GetProcessesByName).FirstOrDefault(x => !IsTestRun(x));
-                if (_p is null) await Task.Delay(TimeSpan.FromSeconds(2), ct);
+                if (_p is not null || !waits) break;
+                await Task.Delay(interval ?? TimeSpan.FromSeconds(2), ct);
             }
             if (_p is null) break;
         }
@@ -191,11 +199,11 @@ public sealed class Session
     [System.Runtime.InteropServices.DllImport("ntdll.dll")]
     static extern int NtQueryInformationProcess(IntPtr process, int infoClass, IntPtr info, int length, ref int returned);
 
-    static bool HostRunning()
+    static bool Running(string name)
     {
-        var host = Process.GetProcessesByName("ts3wrap");
-        foreach (var p in host) p.Dispose();
-        return host.Length > 0;
+        var all = Process.GetProcessesByName(name);
+        foreach (var p in all) p.Dispose();
+        return all.Length > 0;
     }
 
     // a crash the exit code does not show (EA's handler, or a restart that hid it): EA's "xcpt *.txt" or Apex Radiance's
