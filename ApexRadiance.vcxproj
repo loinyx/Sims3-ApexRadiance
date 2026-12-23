@@ -277,6 +277,7 @@
     <ClCompile Include="patches\night_terrain_relight_patch.cpp" />
     <ClCompile Include="patches\performance_patches.cpp" />
     <ClCompile Include="patches\split_level_ground_light_patch.cpp" />
+    <ClCompile Include="patches\sun_rays_patch.cpp" />
     <ClCompile Include="ui\icons.cpp" />
     <ClCompile Include="ui\logo.cpp" />
     <ClCompile Include="ui\violet_theme.cpp" />

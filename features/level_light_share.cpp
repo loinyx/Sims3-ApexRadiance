@@ -517,6 +517,7 @@ struct RoomInfo {
 std::unordered_map<uintptr_t, RoomInfo> g_rooms;
 uint32_t g_roomsGen = 1; // light tree thread: bumped whenever entries of g_rooms may be erased (SolveInfo's cache)
 uintptr_t g_evalOrig[std::size(kClasses)] = {};
+std::atomic<float> g_windowGlow{1.0f}; // (Sun Rays) the share of the game's window light (types 7 and 8) the room solves keep
 
 uintptr_t TreeLevel(uintptr_t tracker, int level) { return tracker + 0x6A0 + static_cast<intptr_t>(level) * 0x1A4; }
 uintptr_t StoryManager(uintptr_t tracker, int level) { return *reinterpret_cast<const uintptr_t*>(TreeLevel(tracker, level)); }
@@ -4550,6 +4551,45 @@ int ReadStoryWindowLights(uintptr_t tracker, int story, const Xform& xf, GlassLi
                     }
                 }
                 n++;
+            });
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_faults.fetch_add(1, std::memory_order_relaxed);
+    }
+    return n;
+}
+// (Sun Rays) Every sized window light (type 7) of a lot, all its stories, as an oriented pane in lot space (light tree thread): the position
+// +0x120, the axes +0x190 / +0x1B0 (unit, in the lot's rotation) and the half extents +0x210 / +0x214, kept under the same limits as
+// ReadStoryWindowLights. Each light once. POD only (SEH); a fault keeps what was read before it.
+int ReadLotPanes(uintptr_t tracker, const Xform& xf, RtLampProxy::GlassPane* out, uintptr_t* seen, int max) {
+    int n = 0;
+    __try {
+        for (int level = -4; level <= 7 && n < max; level++) {
+            const uintptr_t tl = TreeLevel(tracker, level);
+            if (!*reinterpret_cast<const uintptr_t*>(tl)) continue;
+            WalkRegistry(tl, [&](uintptr_t entry) {
+                if (n >= max) return;
+                const uintptr_t light = *reinterpret_cast<const uintptr_t*>(entry + 0x24);
+                if (!light) return;
+                if (*reinterpret_cast<const int*>(light + 0xB0) != 7) return;
+                for (int i = 0; i < n; i++)
+                    if (seen[i] == light) return;
+                const float* pos = reinterpret_cast<const float*>(light + 0x120);
+                const float* a1 = reinterpret_cast<const float*>(light + 0x190);
+                const float* a2 = reinterpret_cast<const float*>(light + 0x1B0);
+                const float* he = reinterpret_cast<const float*>(light + 0x210);
+                RtLampProxy::GlassPane p;
+                ToLocal(xf, pos, p.c);
+                for (int k = 0; k < 3; k++) {
+                    p.a1[k] = a1[0] * xf.r[0][k] + a1[1] * xf.r[1][k] + a1[2] * xf.r[2][k];
+                    p.a2[k] = a2[0] * xf.r[0][k] + a2[1] * xf.r[1][k] + a2[2] * xf.r[2][k];
+                }
+                p.h1 = he[0], p.h2 = he[1];
+                const float n1 = p.a1[0] * p.a1[0] + p.a1[1] * p.a1[1] + p.a1[2] * p.a1[2], n2 = p.a2[0] * p.a2[0] + p.a2[1] * p.a2[1] + p.a2[2] * p.a2[2];
+                if (!ApexMath::IsFinite(p.c[0]) || !ApexMath::IsFinite(p.c[1]) || !ApexMath::IsFinite(p.c[2])) return;
+                if (!(p.h1 >= 0.02f && p.h1 <= 2.0f && p.h2 >= 0.02f && p.h2 <= 2.0f && n1 > 0.8f && n1 < 1.2f && n2 > 0.8f && n2 < 1.2f)) return;
+                seen[n] = light;
+                out[n++] = p;
             });
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -13792,6 +13832,11 @@ template <int I> void __fastcall LightEvalHook(void* light, void*, const float* 
             zeroNote.seen = &at->second, zeroNote.c = colour;
         }
     reinterpret_cast<LightEval_t>(g_evalOrig[I])(light, sample, normal, colour);
+    if constexpr (kClassTypes[I] == 7 || kClassTypes[I] == 8) { // the window lights: Sun Rays' window glow setting scales what they add
+        const float glow = g_windowGlow.load(std::memory_order_relaxed);
+        if (glow < 0.9999f)
+            for (int i = 0; i < 3; i++) colour[i] *= glow;
+    }
     if (probeOnExit.c) { // (the room lamp probe) the game's evaluation, and the lamp's set in the room's record
         const uintptr_t l = reinterpret_cast<uintptr_t>(light);
         const RoomInfo* pi = g_ctx.info;
@@ -15655,6 +15700,8 @@ uint64_t WorldActiveLot() {
     int ok = 0;
     return WorldActiveLotId(&ok);
 }
+void SetWindowGlow(float scale) { g_windowGlow.store(scale < 0.0f ? 0.0f : scale > 1.0f ? 1.0f : scale, std::memory_order_relaxed); }
+float WindowGlow() { return g_windowGlow.load(std::memory_order_relaxed); }
 bool PlayedLotOfTl(uintptr_t tl) {
     uintptr_t mgr = 0;
     __try {
@@ -20153,6 +20200,14 @@ bool ExportLotProxy(uintptr_t tracker, RtLampProxy::Lot& out, std::string& why) 
     if (!haveXf) {
         why = "no story grid";
         return false;
+    }
+    { // (Sun Rays) the lot's glass panes; none when they cannot be read, the wall openings stay
+        Xform xf{};
+        std::memcpy(xf.r, out.worldToLot, sizeof out.worldToLot);
+        std::vector<RtLampProxy::GlassPane> panes(kGlassLightsMax);
+        std::vector<uintptr_t> seen(kGlassLightsMax);
+        panes.resize(static_cast<size_t>(ReadLotPanes(tracker, xf, panes.data(), seen.data(), kGlassLightsMax)));
+        out.panes = std::move(panes);
     }
     return true;
 }

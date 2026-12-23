@@ -9,6 +9,7 @@
 #include "d3d9_extra_hooks.h"
 #include "render_callbacks.h"
 #include "apex_log.h"
+#include "apex_paths.h"
 #include "world_session.h"
 #include "hook_guard.h"
 #include <algorithm>
@@ -16,8 +17,11 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <fstream>
+#include <format>
 #include <map>
 #include <mutex>
+#include <string>
 #include <utility>
 #include <vector>
 #include "f10_study.h"
@@ -101,6 +105,7 @@ void RunEffects(IDirect3DDevice9* dev, bool depthOk) {
         if (g_failedEffects.Has(fn)) return;
         switch (e.first) { // (the last steps of a session that does not close, gpu_trace.h)
         case PostScene::kAmbientOcclusion: GpuTrace::MarkIfOn("Post-scene: Ambient Occlusion"); break;
+        case PostScene::kSunRays: GpuTrace::MarkIfOn("Post-scene: Sun Rays"); break;
         case PostScene::kEdgeSmoothing: GpuTrace::MarkIfOn("Post-scene: Edge Smoothing"); break;
         case PostScene::kDepthBlur: GpuTrace::MarkIfOn("Post-scene: Depth Blur"); break;
         case PostScene::kPicture: GpuTrace::MarkIfOn("Post-scene: Picture"); break;
@@ -273,6 +278,26 @@ void VoteCamera(IDirect3DDevice9* dev) {
             }
         if (!found && g_nearVotes.size() < 16) g_nearVotes.push_back({n, 1});
     }
+    {   // a diagnostic: where the camera blocks are on this machine (a few lines a session; where c40 is no projection the camera is found nowhere)
+        static int logged = 0;
+        static ULONGLONG last = 0;
+        const ULONGLONG now = GetTickCount64();
+        if (logged < 12 && now - last > 10000) {
+            last = now;
+            logged++;
+            std::string line;
+            for (UINT base : {0u, 4u, 40u, 132u, 171u, 180u, 192u, 216u}) {
+                float m[4][4] = {}, n = 0.0f;
+                if (FAILED(dev->GetVertexShaderConstantF(base, &m[0][0], 4))) {
+                    line += std::format(" c{} unreadable;", base);
+                    continue;
+                }
+                const bool pr = NearFromBlock(m, n);
+                line += std::format(" c{} {} near {:.3f} m11 {:.2f} row3 ({:.2f} {:.2f} {:.2f} {:.2f});", base, pr ? "projection" : "no", pr ? n : 0.0f, m[1][1], m[3][0], m[3][1], m[3][2], m[3][3]);
+            }
+            LOG_INFO(std::format("[PostScene] the camera blocks of a scene draw:{} (draw {} of the frame)", line, g_nearDraws));
+        }
+    }
     g_nearDraws++;
     int best = 0; // the current winner (frames with few scene draws still get a value)
     for (const auto& v : g_nearVotes)
@@ -303,13 +328,153 @@ void VoteCamera(IDirect3DDevice9* dev) {
 }
 
 // After the vote: the first later scene draw whose c40 is a plain camera with this frame's near (recording tools only)
+int g_seekWhy[4] = {}; // later draws turned down by: no read, not a projection, mirrored (m[1][1] < 0), a different near (a diagnostic)
+float g_seekLast[3] = {}; // the last such candidate's m[1][1], near and the vote's near
 void SeekPlainCamera(IDirect3DDevice9* dev) {
-    float m[4][4], n;
-    if (FAILED(dev->GetVertexShaderConstantF(40, &m[0][0], 4)) || !NearFromBlock(m, n) || m[1][1] < 0 ||
-        std::fabs(n - g_near) >= 1e-3f * g_near)
+    float m[4][4], n = 0.0f;
+    if (FAILED(dev->GetVertexShaderConstantF(40, &m[0][0], 4))) { g_seekWhy[0]++; return; }
+    if (!NearFromBlock(m, n)) { g_seekWhy[1]++; return; }
+    if (m[1][1] < 0) { g_seekWhy[2]++; return; }
+    if (std::fabs(n - g_near) >= 1e-3f * g_near) {
+        g_seekWhy[3]++;
+        g_seekLast[0] = m[1][1], g_seekLast[1] = n, g_seekLast[2] = g_near;
         return;
+    }
     std::memcpy(g_plainVp, m, sizeof g_plainVp);
     g_plainVpValid = true;
+}
+
+// ---- the mirrored camera: the water reflection's view-projection is the real one with the world flipped about the water's height ----
+// Some views never reach a draw that has the real camera (a lot's 900 frames: 7 found), while the mirrored one is always there. When both are
+// seen in the same frame, the flip is learned: B = Q * A (rows) or B = A * Q (columns), Q the reflection (diag 1 -1 1 1 and one entry for the
+// height). It is a property of the water level, so the real camera is rebuilt from the mirrored one in the frames where it is missing.
+bool Inv4(const float a[4][4], double o[4][4]) {
+    double m[4][8];
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) m[i][j] = a[i][j], m[i][4 + j] = (i == j) ? 1.0 : 0.0;
+    for (int c = 0; c < 4; c++) {
+        int piv = c;
+        for (int r = c + 1; r < 4; r++)
+            if (std::fabs(m[r][c]) > std::fabs(m[piv][c])) piv = r;
+        if (std::fabs(m[piv][c]) < 1e-12) return false;
+        for (int j = 0; j < 8; j++) std::swap(m[c][j], m[piv][j]);
+        const double d = m[c][c];
+        for (int j = 0; j < 8; j++) m[c][j] /= d;
+        for (int r = 0; r < 4; r++)
+            if (r != c) {
+                const double f = m[r][c];
+                for (int j = 0; j < 8; j++) m[r][j] -= f * m[c][j];
+            }
+    }
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) o[i][j] = m[i][4 + j];
+    return true;
+}
+void Mul4(const double a[4][4], const double b[4][4], double o[4][4]) {
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) {
+            double v = 0;
+            for (int k = 0; k < 4; k++) v += a[i][k] * b[k][j];
+            o[i][j] = v;
+        }
+}
+// How far a matrix is from a reflection about a horizontal plane (diag 1 -1 1 1, the plane's height in one of two places); 0 is exact
+double MirrorDeviation(const double q[4][4]) {
+    static const double want[4] = {1, -1, 1, 1};
+    double dev = 0;
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) {
+            const bool allowed = i == j || (i == 3 && j == 1) || (i == 1 && j == 3);
+            if (i == j) dev = std::max(dev, std::fabs(q[i][j] - want[i]));
+            else if (!allowed) dev = std::max(dev, std::fabs(q[i][j]));
+        }
+    return dev;
+}
+constexpr double kMirrorTolerance = 0.05;
+double g_mirrorSum = 0, g_mirrorErr = 0; // the heights summed, and the largest relative error of the rebuilt camera since the last log
+int g_mirrorCount = 0;
+double g_mirrorBestDev = 1e9; // the closest any pair of cameras came to a clean reflection (a diagnostic)
+int g_mirrorTries = 0;
+bool g_mirrorKnown = false, g_mirrorRows = true;
+double g_mirrorQ[4][4] = {};
+// The water's height does not change between runs of a world, so the learned entry is kept in the Apex folder and used from the first
+// frame of the next run: the real camera can then be rebuilt at once instead of after the plain one is seen in a frame or two (which took
+// minutes). It is replaced by what the pairs seen this run say, and a wrong seed (another world) is refused by the near-plane check.
+std::wstring MirrorSeedFile() { return ApexPaths::ApexDirectory() + L"ApexRadiance_water.txt"; }
+bool g_mirrorSeedTried = false;
+void SaveMirrorSeed() {
+    const std::wstring& dir = ApexPaths::ApexDirectory();
+    if (dir.empty() || !g_mirrorKnown) return;
+    std::ofstream f(MirrorSeedFile(), std::ios::trunc);
+    if (f) f << (g_mirrorRows ? "rows " : "columns ") << (g_mirrorRows ? g_mirrorQ[3][1] : g_mirrorQ[1][3]) << "\n";
+}
+void TryMirrorSeed() {
+    if (g_mirrorSeedTried || g_mirrorKnown) return;
+    g_mirrorSeedTried = true;
+    if (ApexPaths::ApexDirectory().empty()) return;
+    std::ifstream f(MirrorSeedFile());
+    std::string mode;
+    double entry = 0;
+    if (!f || !(f >> mode >> entry) || !(std::fabs(entry) > 1e-3 && std::fabs(entry) < 1e5)) return;
+    if (mode != "rows" && mode != "columns") return;
+    g_mirrorRows = mode == "rows";
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) g_mirrorQ[i][j] = (i == j) ? (i == 1 ? -1.0 : 1.0) : 0.0;
+    (g_mirrorRows ? g_mirrorQ[3][1] : g_mirrorQ[1][3]) = entry;
+    g_mirrorKnown = true;
+    LOG_INFO(std::format("[PostScene] the water's height was kept from the last run ({}; entry {:.3f}): the real camera is rebuilt from the first frame", mode, entry));
+}
+void LearnMirror(const float A[4][4], const float B[4][4]) { // A the real camera, B the mirrored one, both of this frame
+    double ai[4][4], bd[4][4], q1[4][4], q2[4][4];
+    if (!Inv4(A, ai)) return;
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) bd[i][j] = B[i][j];
+    Mul4(bd, ai, q2); // B = Q * A
+    Mul4(ai, bd, q1); // B = A * Q
+    const double d2 = MirrorDeviation(q2), d1 = MirrorDeviation(q1);
+    g_mirrorTries++;
+    g_mirrorBestDev = std::min(g_mirrorBestDev, std::min(d1, d2));
+    const bool rows = d2 <= kMirrorTolerance && d2 <= d1, cols = !rows && d1 <= kMirrorTolerance;
+    if (!rows && !cols) return;
+    const bool first = !g_mirrorKnown;
+    const bool seeded = g_mirrorKnown && g_mirrorCount == 0; // the entry came from the last run: the first pair of this run replaces it
+    // An exact reflection: diag (1 -1 1 1) and the plane's height in its one entry, the height the running mean of every pair seen (the
+    // matrices are floats with large translations, so one pair's Q carries rounding noise that would show as the patches hopping when
+    // the camera source changes)
+    const double* src = rows ? &q2[0][0] : &q1[0][0];
+    const double entry = rows ? src[3 * 4 + 1] : src[1 * 4 + 3];
+    if (first || seeded || g_mirrorRows != rows) g_mirrorSum = 0, g_mirrorCount = 0;
+    g_mirrorSum += entry, g_mirrorCount++;
+    g_mirrorRows = rows;
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) g_mirrorQ[i][j] = (i == j) ? (i == 1 ? -1.0 : 1.0) : 0.0;
+    (rows ? g_mirrorQ[3][1] : g_mirrorQ[1][3]) = g_mirrorSum / g_mirrorCount;
+    g_mirrorKnown = true;
+    if (g_mirrorCount == 3 || g_mirrorCount == 40) SaveMirrorSeed();
+    {   // how far the rebuilt camera is from the real one in this very frame (the largest entry difference), logged now and then
+        double bd[4][4], o[4][4];
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 4; j++) bd[i][j] = B[i][j];
+        if (rows) Mul4(g_mirrorQ, bd, o); else Mul4(bd, g_mirrorQ, o);
+        double worst = 0, scale = 0;
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 4; j++) worst = std::max(worst, std::fabs(o[i][j] - A[i][j])), scale = std::max(scale, std::fabs(static_cast<double>(A[i][j])));
+        g_mirrorErr = std::max(g_mirrorErr, worst / std::max(scale, 1e-9));
+    }
+    if (first) LOG_INFO(std::format("[PostScene] the mirrored camera is the real one flipped about the water ({}; entry {:.3f}): the real camera is rebuilt from it where it is missing", rows ? "rows" : "columns", rows ? g_mirrorQ[3][1] : g_mirrorQ[1][3]));
+}
+bool UnmirrorCamera(const float B[4][4], float A[4][4]) {
+    TryMirrorSeed();
+    if (!g_mirrorKnown) return false;
+    double bd[4][4], o[4][4];
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) bd[i][j] = B[i][j];
+    if (g_mirrorRows) Mul4(g_mirrorQ, bd, o); // A = Q * B
+    else Mul4(bd, g_mirrorQ, o);              // A = B * Q
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) A[i][j] = static_cast<float>(o[i][j]);
+    float n;
+    return A[1][1] >= 0 && NearFromBlock(A, n) && std::fabs(n - g_near) < 1e-2f * g_near;
 }
 
 void OnFrameBoundary(IDirect3DDevice9* dev) {
@@ -344,6 +509,23 @@ void OnFrameBoundary(IDirect3DDevice9* dev) {
     if (g_vpValid) std::memcpy(g_lastVp, g_vp, sizeof g_vp);
     g_lastVpValid = g_vpValid;
     g_vpValid = false;
+    if (g_plainWanted.load(std::memory_order_relaxed) > 0 && g_plainVpValid && g_lastVpValid && g_vp[1][1] < 0 && g_plainVp[1][1] >= 0) LearnMirror(g_plainVp, g_vp);
+    if (g_plainWanted.load(std::memory_order_relaxed) > 0) { // how often the plain camera is found (Sun Rays)
+        static int frames = 0, found = 0, noCamera = 0, mirroredOnly = 0, seeks = 0;
+        frames++, found += g_plainVpValid ? 1 : 0;
+        noCamera += g_lastVpValid ? 0 : 1; // (g_vpValid was just handed to g_lastVpValid)
+        mirroredOnly += (g_lastVpValid && !g_plainVpValid) ? 1 : 0;
+        seeks += g_plainSeek;
+        if (frames >= 900) {
+            // why it is missed: frames with no camera at all, frames with only the mirrored (reflection) camera, the scene draws looked at after the vote, and
+            // the last voted camera's second row and near distance
+            LOG_INFO(std::format("[PostScene] the plain camera was found in {} of {} frames ({} without any camera, {} with only the mirrored one, {} later draws looked at; last vote m[1] ({:.2f} {:.2f} {:.2f} {:.2f}), near {:.3f}; later draws turned down: {} unread, {} not a projection, {} mirrored, {} other near (last m11 {:.2f} near {:.3f} vs {:.3f}); mirror {} ({} pairs tried, closest {:.4f}, rebuilt camera error {:.6f}))",
+                                 found, frames, noCamera, mirroredOnly, seeks, g_vp[1][0], g_vp[1][1], g_vp[1][2], g_vp[1][3], g_near, g_seekWhy[0], g_seekWhy[1], g_seekWhy[2], g_seekWhy[3], g_seekLast[0], g_seekLast[1], g_seekLast[2], g_mirrorKnown ? "learned" : "not learned", g_mirrorTries, g_mirrorBestDev, g_mirrorErr));
+            g_mirrorErr = 0;
+            for (int& w : g_seekWhy) w = 0;
+            frames = found = noCamera = mirroredOnly = seeks = 0;
+        }
+    }
     if (g_plainVpValid) std::memcpy(g_lastPlainVp, g_plainVp, sizeof g_plainVp);
     g_lastPlainVpValid = g_plainVpValid;
     g_plainVpValid = false;
@@ -366,7 +548,7 @@ void OnGameDraw(D3D9Hooks::DeviceContext& ctx) {
         if (ctx.ZWriteEnable()) g_depthWrites++;
         if (g_cameraWanted.load(std::memory_order_relaxed) > 0) {
             if (g_nearDraws < kNearDraws) VoteCamera(dev);
-            else if (!g_plainVpValid && g_plainWanted.load(std::memory_order_relaxed) > 0 && g_plainSeek++ < 512) SeekPlainCamera(dev);
+            else if (!g_plainVpValid && g_plainWanted.load(std::memory_order_relaxed) > 0 && g_plainSeek++ < 8192) SeekPlainCamera(dev);
         }
         return;
     }
@@ -548,6 +730,14 @@ bool RecentCameraViewProj(float vp[4][4]) {
     if (g_plainVpValid || g_lastPlainVpValid) {
         std::memcpy(vp, g_plainVpValid ? g_plainVp : g_lastPlainVp, sizeof g_plainVp);
         return true;
+    }
+    {   // no real camera was reached: the mirrored one, flipped back, is the real one
+        float b[4][4], a[4][4];
+        const bool haveB = g_vpValid ? (std::memcpy(b, g_vp, sizeof b), true) : (g_lastVpValid ? (std::memcpy(b, g_lastVp, sizeof b), true) : false);
+        if (haveB && b[1][1] < 0 && UnmirrorCamera(b, a)) {
+            std::memcpy(vp, a, sizeof a);
+            return true;
+        }
     }
     if (CameraViewProj(vp)) return true;
     if (!g_lastVpValid) return false;

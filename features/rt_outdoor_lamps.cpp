@@ -437,6 +437,7 @@ std::shared_ptr<const Proxy> g_proxy;         // (under g_proxyMx)
 std::atomic<uintptr_t> g_proxyWanted{0};      // the lot whose occluders the render thread waits for
 std::atomic<uint32_t> g_proxyGen{1};
 std::string g_proxyWhy;                       // (under g_proxyMx) why the last build failed
+ULONGLONG g_proxyPaneRetryAt = 0; int g_proxyPaneTries = 0;             // (light tree thread) when a lot read without glass panes may be read again (BuildProxy)
 uint64_t g_proxyGeo = 0;                      // (under g_proxyMx) the geometry key g_proxy's lot was last read at (BuildProxy)
 
 // ---- coverage and lamp edits (render thread publishes, the light tree thread reads) ----
@@ -1903,6 +1904,16 @@ std::shared_ptr<const RtLampProxy::Lot> KeptLot(uint32_t& gen) {
     std::lock_guard<std::mutex> lk(g_proxyMx);
     // (the light tree thread may have built a newer proxy the render thread has not uploaded yet: then none)
     if (!gen || !g_proxy || g_proxy->gen != gen) return nullptr;
+    return std::shared_ptr<const RtLampProxy::Lot>(g_proxy, &g_proxy->lot);
+}
+
+std::shared_ptr<const RtLampProxy::Lot> ProxyLot(uint32_t& gen) {
+    std::lock_guard<std::mutex> lk(g_proxyMx);
+    if (!g_proxy) {
+        gen = 0;
+        return nullptr;
+    }
+    gen = g_proxy->gen;
     return std::shared_ptr<const RtLampProxy::Lot>(g_proxy, &g_proxy->lot);
 }
 
@@ -4062,7 +4073,13 @@ void BuildProxy(uintptr_t tracker, const void* room0) {
     const uint64_t geo = room0 ? LevelLightShare::LotGeometryKey(room0) : 0;
     {
         std::lock_guard<std::mutex> lk(g_proxyMx);
-        if (g_proxy && g_proxy->tracker == tracker && geo && g_proxyGeo == geo) return;
+        if (g_proxy && g_proxy->tracker == tracker && geo && g_proxyGeo == geo) {
+            // the game makes the lot's window lights a while after its walls: a lot read without any is read again every few seconds
+            const ULONGLONG now = GetTickCount64();
+            if (!g_proxy->lot.panes.empty() || g_proxyPaneTries >= 40 || now < g_proxyPaneRetryAt) return;
+            g_proxyPaneRetryAt = now + 3000;
+            g_proxyPaneTries++;
+        }
     }
     auto p = std::make_shared<Proxy>();
     p->tracker = tracker;
@@ -4087,6 +4104,7 @@ void BuildProxy(uintptr_t tracker, const void* room0) {
         return;
     }
     p->gen = g_proxyGen.fetch_add(1) + 1;
+    g_proxyPaneTries = 0;
     size_t edges = 0;
     for (const auto& s : p->lot.stories) edges += s.edges.size();
     g_proxy = p;
