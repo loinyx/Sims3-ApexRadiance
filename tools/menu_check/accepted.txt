@@ -19,22 +19,25 @@ words-column | welcome | 自分の設定を維持 * | The same
 # The color pages and Atmosphere show the colors they change
 color | banding | #?????? | The gradient that shows what the feature does
 color | color-* | #?????? | Tracks and swatches in the hue they change
-color | color-* | moon #?????? | The end of a temperature or tint track
-color | color-* | sun #?????? | The end of a temperature or tint track
-color | color-* | droplet #?????? | The end of a temperature or tint track
-color | sky* | #?????? | Swatches and the day's ring
+color | color-* | moon #?????? | The icon has the color chosen for the shadows
+color | color-* | sun #?????? | The icon has the color chosen for the highlights
+color | color-* | droplet #?????? | The icon has the hue its slider changes
+color | sky* | #?????? | Warmth tracks, from cold to warm
 color | studio | #?????? | The hour's curves and swatches
 words-column | banding | * 16 units* | The labels on the picture
 
 # Atmosphere's hub and studio are tools with a layout of their own
-card-padding | sky | * | The day's ring stands in the middle of its card
+card-padding | sky | * [2-4]? units from the card's * | The words stand in the middle beside the day's ring
 text-size | sky | Ethereal Glow* | The style's name gets smaller before it breaks
-page-title | sky | Ethereal Glow* | The style in use, over its picture
+page-title | sky | Ethereal Glow* | The style in use, large beside its ring
 words-column | sky | 14:00* | The hour in the ring
-words-column | studio | * | The studio is an editor: a curve and its points, not rows
-row-gap | studio | * | The same
-right-edge | studio | 4 units* | The curve's scroll bar
-card-padding | studio | 4 units* | The curve's scroll bar
+words-column | studio | * 16 units from the card's side | The studio is an editor: a curve and its points, not rows
+words-column | studio | Night * | The part of the day, after the hour and the color of a point
+words-column | studio | Nuit * | The same
+words-column | studio | 夜 * | The same
+row-gap | studio | 19 units between * | The buttons under the list of points, which scrolls
+right-edge | studio | 4 units* | The scroll bar of the list of points
+card-padding | studio | 4 units* | The scroll bar of the list of points
 
 # About
 words-column | settings-about | Apex Radiance* | The logo and the name
