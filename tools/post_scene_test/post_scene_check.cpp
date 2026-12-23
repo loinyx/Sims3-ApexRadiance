@@ -136,6 +136,9 @@ int main() {
     Check(PostScene::RecentCameraViewProj(got)&&std::memcmp(got,projection,sizeof got)==0,"last frame's plain block while no rebuilt camera is wanted");
     g_rebuildWanted=true;
     Check(PostScene::RecentCameraViewProj(got)&&std::memcmp(got,movedPlain,sizeof got)==0,"this frame's rebuilt camera before the last frame's");
+    std::memcpy(g_lastVp,movedMirror,sizeof g_lastVp);
+    Check(PostScene::RecentCameraViewProj(got)&&std::memcmp(got,projection,sizeof got)==0,"last frame's plain block while the camera stands still");
+    std::memcpy(g_lastVp,mirrored,sizeof g_lastVp);
     g_mirrorCount=0;
     Check(PostScene::RecentCameraViewProj(got)&&std::memcmp(got,projection,sizeof got)==0,"a water height from the file does not stand before a camera seen");
     g_rebuildWanted=false;g_mirrorKnown=false;g_mirrorSum=0;g_vpValid=false;

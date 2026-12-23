@@ -95,7 +95,8 @@ write colour only: the scene's alpha is the game's bloom mask ([shaders.md](../e
 
 **Cost.** A pass covers only the part of the screen its beams can reach (`SunWindows::BeamBox`): nothing is drawn for a window out
 of view. The glow spreads past the beams, so with *Soft glow* on the patch pass covers the whole screen. Furniture and Sims are
-drawn a second time only while *Walls block the sun* is on and the sun's or the moon's patches are in view. The GPU time is measured
+drawn a second time only while *Walls block the sun* is on and the sun's or the moon's patches are in view, and for up to 60 frames
+after (with *Soft glow* on they always count as in view). The GPU time is measured
 (`GpuCostMs`); no figure from the game is recorded yet.
 
 **Sun.** The direction is the one the game's scene shaders light with (pixel constant `c1` of the passes that set `c0` as the sun

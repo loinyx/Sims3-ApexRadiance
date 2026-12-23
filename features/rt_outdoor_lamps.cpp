@@ -4102,7 +4102,7 @@ void BuildProxy(uintptr_t tracker, const void* room0) {
         g_proxyWhy = why;
         return;
     }
-    g_proxyGlass = glass;
+    g_proxyGlass = LevelLightShare::PanesWanted() ? glass : -1; // (the panes not read: due once they are wanted)
     // (read again the same: the proxy kept, its generation too, so no map is relit nor tile rendered again for occluders that did
     // not change; its geometry key the new one)
     if (g_proxy && g_proxy->tracker == tracker && g_proxy->lot == p->lot) {
