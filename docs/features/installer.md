@@ -216,7 +216,7 @@ Choices on the Components screen. They are pending changes until *Apply*. The la
   missing keys), and the file as it was as `ts3native.ini.bak`. A channel
   change copies it to `ts3native.ini.<left channel>.bak` (`stable` or `experimental`, the last one kept) next to itself
   and writes the channel's own, since the switches differ between channels. When the release listing fails, the
-  experimental channel shows no update and no channel change. Same-day builds (`-exp.YYYYMMDD.N`) count as newer by
+  experimental channel shows no update and no channel change, and Components says so and offers *Try again*. Same-day builds (`-exp.YYYYMMDD.N`) count as newer by
   `N`. The status row shows the installed tag, with *Experimental* when it is one.
 - It runs as the player and asks for administrator rights once per change when `Game\Bin` is in a protected folder
   such as Program Files ([elevation](launcher/elevation.md)); it needs an internet connection to download.
@@ -242,7 +242,8 @@ folder*; the log is `%LOCALAPPDATA%\Apex Launcher\ApexLauncher.log`. The full li
 - Ultimate ASI Loader 10 (the latest release, which the launcher installs) can open a *Select Override (Update) Folder* dialog at
   start: one player on the EA app saw it, with an empty button, before the launcher opened; 9.7.4 has no such dialog. What
   triggers it is unverified, so the launcher does not change anything for it yet.
-- Without the GitHub API (60 calls an hour per address) the launcher reads the release pages instead.
+- Without the GitHub API (60 calls an hour per address) the launcher reads the public release pages instead: the latest
+  release, and for the beta and experimental channels the newest three prereleases with their files.
 - Restore points cover the files the launcher changes; files changed by hand are not tracked. Restoring is final, needs the
   game closed, and only the newest 5 points are kept.
 - The Edge Smoothing suggestion reads `Options.ini` `edgesmoothing`, where Apex reads the back buffer: 0 was seen with

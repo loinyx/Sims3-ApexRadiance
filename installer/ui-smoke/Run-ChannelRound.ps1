@@ -1,0 +1,136 @@
+<#
+Installs Apex Radiance for real in a stand-in game (New-TestGame.ps1), then changes its channel back and forth in the
+launcher's own window: Beta, Stable, Beta, Stable, with Apply each time. After each one the mod's file must be the chosen
+channel's. From the third change on, with -BlockApi, api.github.com is refused on this machine (the hosts file, put back at
+the end), as it is for a player whose 60 calls an hour are used up. Only for a machine made for tests: never point it at a
+player's game.
+
+  powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-ChannelRound.ps1 -Exe <ApexLauncher.exe> -Game <stand-in game> [-BlockApi] [-Shots <folder>]
+
+Exit code: the number of failed steps.
+#>
+param([Parameter(Mandatory)] [string]$Exe, [Parameter(Mandatory)] [string]$Game, [string]$Data = "$env:TEMP\apex-channel-round", [string]$Shots = $null, [switch]$BlockApi)
+$ErrorActionPreference = 'Stop'
+$bin = Join-Path $Game 'Game\Bin'
+if ((Get-ChildItem $bin -File).Count -gt 1 -or (Get-Item (Join-Path $bin 'TS3W.exe')).Length -gt 1MB) { throw "$bin is not a new stand-in game" }
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class RoundWin {
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  public struct RECT { public int L, T, R, B; }
+}
+"@
+$A = [System.Windows.Automation.AutomationElement]
+$TS = [System.Windows.Automation.TreeScope]
+$env:APEX_LAUNCHER_LOCALAPPDATA = $Data; $env:APEX_LAUNCHER_PORTABLE = '1'; $env:APEX_LAUNCHER_LANG = 'en'
+Remove-Item Env:APEX_SETUP_DRY_RUN -ErrorAction SilentlyContinue
+$mine = Join-Path $Data 'Apex Launcher'
+New-Item -ItemType Directory -Force $mine | Out-Null
+[IO.File]::WriteAllText((Join-Path $mine 'settings.json'), '{"BetaAsked":true,"WelcomedBack":true,"HomePicture":"none"}')
+$log = Join-Path $mine 'ApexLauncher.log'
+$failures = New-Object System.Collections.Generic.List[string]
+$script:shot = 0
+
+function Start-Launcher {
+    $script:proc = Start-Process $Exe -ArgumentList "`"$Game`"" -PassThru
+    for ($i = 0; $i -lt 60; $i++) { Start-Sleep -Milliseconds 500; $script:proc.Refresh(); if ($script:proc.MainWindowHandle -ne 0) { break } }
+    if ($script:proc.MainWindowHandle -eq 0) { throw 'the launcher shows no window' }
+    $script:hwnd = $script:proc.MainWindowHandle
+    Start-Sleep -Seconds 3
+}
+function Stop-Launcher { if (-not $script:proc.HasExited) { Stop-Process -Id $script:proc.Id -Force; [void]$script:proc.WaitForExit(15000) } }
+function Shot([string]$name) {
+    if (-not $Shots) { return }
+    New-Item -ItemType Directory -Force $Shots | Out-Null
+    $r = New-Object RoundWin+RECT; [void][RoundWin]::GetWindowRect($script:hwnd, [ref]$r)
+    $bmp = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
+    $g = [System.Drawing.Graphics]::FromImage($bmp); $dc = $g.GetHdc(); [void][RoundWin]::PrintWindow($script:hwnd, $dc, 2); $g.ReleaseHdc($dc); $g.Dispose()
+    $script:shot++
+    $bmp.Save((Join-Path $Shots ('round-{0:00}-{1}.png' -f $script:shot, $name)), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+}
+function All($prop, $value) { $A::FromHandle($script:hwnd).FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($prop, $value))) }
+function ById([string]$id) { @(All $A::AutomationIdProperty $id)[0] }
+function ByName([string]$n) { @(All $A::NameProperty $n | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button })[0] }
+function Press($el) { $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+function Wait-For([string]$what, [int]$seconds, [scriptblock]$done) {
+    $end = [DateTime]::Now.AddSeconds($seconds)
+    while ([DateTime]::Now -lt $end) {
+        if ($script:proc.HasExited) { throw "the launcher closed while waiting for: $what" }
+        $r = & $done
+        if ($r) { return $r }
+        Start-Sleep -Milliseconds 400
+    }
+    Shot 'stuck'
+    $texts = @(All $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text) | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique)
+    throw "waited $seconds s for: $what. On screen: $($texts -join ' | ')"
+}
+function Ready { $b = ById 'NextButton'; if ($b -and $b.Current.IsEnabled) { $b } }
+function Components {
+    $n = ById 'NavComponents'
+    try { $n.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() } catch { Press $n }
+    Start-Sleep -Milliseconds 900
+}
+# (a beta's release notes come up once, over the end of its install)
+function Leave-Done {
+    for ($i = 0; $i -lt 10; $i++) { $ok = ByName 'Got it'; if ($ok) { Shot 'notes'; Press $ok; break }; Start-Sleep -Milliseconds 300 }
+    Start-Sleep -Milliseconds 600
+    $away = ById 'FooterLink'
+    if ($away) { Press $away; Start-Sleep -Seconds 1 }
+}
+function Version { $f = Join-Path $bin 'ApexRadiance.asi'; if (Test-Path $f) { (Get-Item $f).VersionInfo.ProductVersion } else { '(none)' } }
+function Step([string]$what, [scriptblock]$do) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    try { & $do; Write-Output ('ok   {0} ({1:0} s): Apex Radiance {2}' -f $what, $clock.Elapsed.TotalSeconds, (Version)) }
+    catch { $failures.Add("${what}: $($_.Exception.Message)"); Write-Output "FAIL ${what}: $($_.Exception.Message)" }
+}
+
+$hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
+$hostsWere = [IO.File]::ReadAllBytes($hosts)
+try {
+    Start-Launcher
+    Step 'first install' {
+        Shot 'welcome'
+        Press (Wait-For 'Get started' 60 { ByName 'Get started' })
+        # (the game, the components, the settings, the install: the one button at the foot, until the end's title)
+        [void](Wait-For 'the end of the install' 420 {
+            if (ById 'DoneTitle') { return $true }
+            $b = Ready
+            if ($b) { Shot 'step'; Press $b; Start-Sleep -Milliseconds 1200 }
+            $false
+        })
+        Shot 'done'
+        if ((Version) -eq '(none)' -or (Version) -like '*beta*') { throw "installed $(Version), not the stable release" }
+        Leave-Done
+    }
+    $n = 0
+    foreach ($to in 'Beta', 'Stable', 'Beta', 'Stable') {
+        $n++
+        if ($n -eq 3 -and $BlockApi) {
+            Stop-Launcher
+            [IO.File]::AppendAllText($hosts, "`r`n127.0.0.1 api.github.com`r`n")
+            Clear-DnsClientCache
+            Start-Launcher
+        }
+        Step "change $n, to $to$(if ($n -ge 3 -and $BlockApi) { ' without the API' })" {
+            Components
+            $b = Wait-For "the $to button" 60 { ByName $to }
+            Press $b
+            [void](Wait-For 'the Apply button' 60 { Ready })
+            Shot "to-$to"
+            Press (Ready)
+            [void](Wait-For 'the end of the change' 240 { ById 'DoneTitle' })
+            Shot "after-$to"
+            if (((Version) -like '*-beta.*') -ne ($to -eq 'Beta')) { throw "Apex Radiance is $(Version)" }
+            Leave-Done
+        }
+    }
+}
+finally {
+    [IO.File]::WriteAllBytes($hosts, $hostsWere)
+    if ($script:proc) { Stop-Launcher }
+}
+if ($failures.Count -and (Test-Path $log)) { Write-Output '--- the launcher''s log'; Get-Content $log -Tail 60 }
+Write-Output "failures: $($failures.Count)"
+exit $failures.Count

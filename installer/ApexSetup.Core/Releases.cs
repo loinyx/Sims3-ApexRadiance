@@ -120,7 +120,7 @@ public static class Releases
     // a file another edition needs. experimental: also the prereleases tagged -exp. (Sims 3 Modernization's test channel) and
     // -beta. (Apex Radiance's beta channel, that repo only)
     // (100: test kits, kit-<issue>-<rev> prereleases of the same repo, must not push the releases off the page)
-    // (without the API: the latest release alone, from its page)
+    // (without the API: the newest ones of the public releases page)
     public static async Task<IReadOnlyList<Release>> RecentAsync(string repo, CancellationToken ct = default, bool experimental = false)
     {
         string json;
@@ -128,9 +128,15 @@ public static class Releases
         {
             api.CancelAfter(TimeSpan.FromSeconds(20));
             try { json = await GetStringAsync($"https://api.github.com/repos/{repo}/releases?per_page=100", api.Token); }
-            // (GitHub's rate limit is the news itself: an older edition's build may be in a release the latest one does not show;
-            // not for the experimental listing, whose failure must change no channel)
-            catch (Exception e) when (!experimental && e is not SetupException && !ct.IsCancellationRequested) { return new[] { await LatestAsync(repo, ct) }; }
+            // (the public page has no such limit; when it fails too, the limit is the news: an older edition's build may be in a
+            // release the latest one does not show, and a failed experimental listing must change no channel)
+            catch (Exception e) when (!ct.IsCancellationRequested)
+            {
+                try { return await RecentFromPageAsync(repo, experimental, ct); }
+                catch (Exception p) when (!ct.IsCancellationRequested) { Engine.Log(p); }
+                if (experimental || e is SetupException) throw;
+                return new[] { await LatestAsync(repo, ct) };
+            }
         }
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.EnumerateArray()
@@ -165,6 +171,14 @@ public static class Releases
     public static bool LeavingBeta(string? installed, string? latest, bool beta) =>
         !beta && installed is not null && latest is not null && IsBeta(installed) && !IsBeta(latest) && Newer(installed, latest);
 
+    // a build made to try something: vX.Y.Z-dev.N or -test.N, never published as a release
+    public static bool IsTestBuild(string version) =>
+        version.Contains("-dev", StringComparison.OrdinalIgnoreCase) || version.Contains("-test", StringComparison.OrdinalIgnoreCase);
+
+    // A channel chosen by hand with a test build installed, which is kept otherwise: applying puts in that channel's release
+    public static bool LeavingTestBuild(string? installed, string? latest, bool chosen) =>
+        chosen && installed is not null && latest is not null && IsTestBuild(installed);
+
     // a final release is newer than a prerelease of the same number (3.2.0 over 3.2.0-beta); of two -exp. builds of the same
     // number, the later date
     public static bool Newer(string? latest, string? installed)
@@ -193,6 +207,32 @@ public static class Releases
         latest.EnsureSuccessStatusCode();
         // a repo without releases stays on /releases: no tag to read
         if (TagOf(latest.RequestMessage?.RequestUri) is not { } tag) throw new HttpRequestException($"{repo}: no published release");
+        return await FromPageAsync(repo, tag, ct);
+    }
+
+    // The newest releases of the public page, each with its files: 3 prereleases (experimental) and 5 releases, which is where
+    // an edition's build is found. The page filters by kind itself. Nothing found reads as a failure, not as "none exist": the
+    // page may have changed, or a portal may have answered.
+    static async Task<IReadOnlyList<Release>> RecentFromPageAsync(string repo, bool experimental, CancellationToken ct)
+    {
+        using var page = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        page.CancelAfter(TimeSpan.FromSeconds(20));
+        async Task<List<string>> Tags(bool pre)
+        {
+            var html = await GetStringAsync($"https://github.com/{repo}/releases?q=prerelease%3A{(pre ? "true" : "false")}&expanded=true", page.Token);
+            return System.Text.RegularExpressions.Regex.Matches(html, $@"href=""/{System.Text.RegularExpressions.Regex.Escape(repo)}/releases/tag/([^""?&#]+)""", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+                .Select(m => Uri.UnescapeDataString(m.Groups[1].Value)).Distinct().ToList();
+        }
+        var tags = new List<string>();
+        if (experimental) tags.AddRange((await Tags(true)).Where(t => IsExperimental(t) || repo == Apex && IsBeta(t)).Take(3));
+        if (experimental && tags.Count == 0) throw new HttpRequestException($"{repo}: no test release found on the releases page");
+        if (!(experimental && repo == Apex)) tags.AddRange((await Tags(false)).Take(5)); // (Apex's own stable release is read by itself)
+        if (tags.Count == 0) throw new HttpRequestException($"{repo}: no release found on the releases page");
+        return await Task.WhenAll(tags.Select(async t => Recall(await FromPageAsync(repo, t, page.Token))));
+    }
+
+    static async Task<Release> FromPageAsync(string repo, string tag, CancellationToken ct)
+    {
         var html = await GetStringAsync($"https://github.com/{repo}/releases/expanded_assets/{Uri.EscapeDataString(tag)}", ct);
         var assets = new List<Asset>();
         foreach (var item in html.Split("<li"))
@@ -289,4 +329,45 @@ public static class Releases
             if (!File.Exists(f) || new FileInfo(f).Length != e.Length) throw new FileNotFoundException(null, f);
         }
     }
+}
+
+// What Apex Radiance's two channels offer, as GitHub last gave it. Kept apart, so a switch between them is a choice and not a
+// new read of everything: GitHub's API allows 60 calls an hour per address, and a few switches used them up.
+public sealed class ApexChannels
+{
+    static readonly TimeSpan KeptFor = TimeSpan.FromMinutes(10);
+    Release? _stable;
+    IReadOnlyList<Release>? _betas;
+    long _stableAt, _betasAt;
+
+    // why there are no betas to offer, null once they were read
+    public Exception? BetaError { get; private set; }
+
+    static bool Recent(long at) => at != 0 && Environment.TickCount64 - at < KeptFor.TotalMilliseconds;
+
+    // the channel's answer is at hand: choosing it asks GitHub nothing
+    public bool Known(bool beta) => _stable is not null && Recent(_stableAt) && (!beta || _betas is not null && Recent(_betasAt));
+
+    // again: also what was read a moment ago. Throws when the stable release cannot be read (no internet); the betas alone
+    // failing keeps the ones an earlier read gave, or is told in BetaError
+    public async Task ReadAsync(bool beta, bool again = false, CancellationToken ct = default)
+    {
+        if (again || _stable is null || !Recent(_stableAt))
+        {
+            var before = _stableAt;
+            try { (_stable, _stableAt) = (await Releases.LatestAsync(Releases.Apex, ct), Environment.TickCount64); }
+            catch { if (_stableAt == before) _stable = null; throw; } // (not when another read answered meanwhile)
+        }
+        if (!beta || !again && _betas is not null && Recent(_betasAt)) return;
+        try
+        {
+            _betas = (await Releases.RecentAsync(Releases.Apex, ct, experimental: true)).Where(r => Releases.IsBeta(r.Tag)).ToList();
+            (_betasAt, BetaError) = (Environment.TickCount64, null);
+            if (Offer(true) is { } r) Releases.Remember(r); // (its notes, for a day without the API)
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested) { Engine.Log(e); BetaError = _betas is null ? e : null; }
+    }
+
+    // the release the channel offers now, null before the first read or without internet
+    public Release? Offer(bool beta) => Releases.PickApex(_stable, _betas, beta);
 }

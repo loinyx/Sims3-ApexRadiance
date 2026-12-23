@@ -28,7 +28,7 @@ public static class Verify
     public static bool TestBuild(Game g, State s, Release? apex)
     {
         if (s.ApexVersion is not { } v || v == "?") return false;
-        if (v.Contains("-dev", StringComparison.OrdinalIgnoreCase) || v.Contains("-test", StringComparison.OrdinalIgnoreCase)) return true;
+        if (Releases.IsTestBuild(v)) return true;
         if (apex is null) return false;
         if (Version.TryParse(v.Split('-')[0], out var have) && Version.TryParse(apex.Version.Split('-')[0], out var rel) && have > rel) return true;
         return v == apex.Version && apex.Assets.FirstOrDefault(a => a.Name == "ApexRadiance.asi")?.Sha256 is { } want &&

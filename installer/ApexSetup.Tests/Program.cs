@@ -2040,6 +2040,7 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
 
 ModConflictsTests.Run(Check);
 InstallTests.Run(Check);
+ChannelTests.Run(Check);
 DesignTests.Run(Check);
 SendLogsTests.Run(Check);
 KitsTests.Run(Check);

@@ -75,7 +75,7 @@ waits up to 20 s for it.
 
 - Not yet verified on a real install: the upgrade from Apex Radiance Setup 1.2.x, and the update an elevated Setup 1.2.x
   starts ([validation](../../validation/installer.md#open-checks)).
-- Without the GitHub API (60 calls an hour per address) the launcher reads the release page instead.
+- Without the GitHub API (60 calls an hour per address) the launcher reads the release pages instead.
 
 ## Technical reference
 

@@ -420,7 +420,7 @@ public sealed partial class MainWindow
         var d = new Dictionary<string, string>
         {
             ["renderer"] = _renderer, ["mod"] = B(ModToggle.IsOn), ["modexp"] = B(_modExp), ["s3ss"] = B(S3ssToggle.IsOn),
-            ["mono"] = B(MonoToggle.IsOn), ["s3pp"] = B(S3ppToggle.IsOn), ["restart"] = B(RestartToggle.IsOn),
+            ["mono"] = B(MonoToggle.IsOn), ["s3pp"] = B(S3ppToggle.IsOn), ["restart"] = B(RestartToggle.IsOn), ["channel"] = B(_channelChosen),
         };
         if (_smoothWant is { } sm) d["smooth"] = B(sm);
         if (_afmfWant is { } af) d["afmf"] = B(af);
@@ -444,6 +444,7 @@ public sealed partial class MainWindow
         }
         bool On(string k) => d.TryGetValue(k, out var v) && v == "1";
         if (d.TryGetValue("renderer", out var r) && r is RDxvk or RBridge or RNative or RKeep) _renderer = r;
+        _channelChosen = On("channel");
         ModToggle.IsOn = On("mod");
         _modExp = On("modexp");
         (_modExp ? ModExperimental : ModStable).IsChecked = true;
@@ -840,9 +841,11 @@ public sealed partial class MainWindow
         host.Children.Add(Section(T("Updates")));
         host.Children.Add(Toggle("wand-sparkles", T("Install updates when I press Play"), T("The game starts once they are installed"), _settings.InstallUpdatesOnPlay,
             on => { _settings.InstallUpdatesOnPlay = on; _settings.Save(); }));
-        // (back to stable: the beta stays until a stable release is newer, never a downgrade)
         host.Children.Add(Toggle("flask-conical", T("Beta versions of Apex Radiance"), T("Get new versions early. They may have bugs."), _settings.ApexBeta,
-            on => { _settings.ApexBeta = on; _settings.Save(); _ = LoadReleasesAsync(); }));
+            on => _ = SetApexChannel(on)));
+        // (the channel's version comes in when the player applies it: said here, where the channel was chosen)
+        if (!_loading && _state is { ApexVersion: { } have } st && ApexChanges(st) && Latest(Components.Apex) is { } offer)
+            host.Children.Add(Row("refresh-cw", "Apex Radiance " + (have == "?" ? offer : have + " \u2192 " + offer), T("Apply this change in Components"), Button(T("Open Components"), () => Show(ComponentsStep))));
         host.Children.Add(Section(T("Appearance")));
         host.Children.Add(ThemeCard());
         string[] modes = ["system", "dark", "light"];

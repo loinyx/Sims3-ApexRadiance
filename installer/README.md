@@ -24,8 +24,8 @@ only what differs from the player's choice.
 | Ultimate ASI Loader, only when no loader is found | `ThirteenAG/Ultimate-ASI-Loader` (`dinput8.dll` as `wininet.dll`) | `Game\Bin` |
 
 - Every file is downloaded at install time from the author's own GitHub release (never re-hosted) and checked against
-  GitHub's SHA-256 digest when the release has one. Without the GitHub API (60 calls an hour per address), the release
-  page is read instead.
+  GitHub's SHA-256 digest when the release has one. Without the GitHub API (60 calls an hour per address), the
+  public release pages are read instead.
 - Installed components show switched on; switching one off removes it. A file is copied only when it is missing or older
   than the latest release (a file without a version is compared by its SHA-256 with the release's; one Setup cannot
   date stays as it is, and Repair copies it again).

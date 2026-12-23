@@ -284,38 +284,76 @@ public sealed partial class MainWindow : Window
 
     static readonly string? Preview = Environment.GetEnvironmentVariable("APEX_SETUP_PREVIEW_LATEST") is { Length: > 0 } pv ? pv : null;
     SetupException? _releaseError; // (GitHub's limit at the release check: said as such, not as "no internet")
-    bool _loading = true; // the release check has not answered yet: nothing is installed meanwhile
+    // a release check has not answered yet: nothing is installed meanwhile (counted: two can run at the same time, and the
+    // first one to end must not speak for the other)
+    bool _loading => !_releasesRead || _reading > 0;
+    bool _releasesRead;
+    int _reading;
+    readonly ApexChannels _apex = new();
+    bool _channelChosen; // Apex's channel was chosen by hand in this run (here, or in the launcher that opened this administrator window)
     async Task LoadReleasesAsync()
     {
         _offline = false;
         _releaseError = null;
-        _loading = true;
+        _reading++;
         RefreshAllBehind();
         // each repo on its own: an optional mod's repo that fails only hides that mod's update (its install fetches it again)
         await Task.WhenAll(Repo.Values.Distinct().Select(async r =>
         {
             try
             {
-                var latest = await Releases.LatestAsync(r);
-                // (beta channel: a failed listing keeps the stable release)
-                if (r == Releases.Apex && _settings.ApexBeta)
-                    try { latest = Releases.PickApex(latest, await Releases.RecentAsync(r, experimental: true), _settings.ApexBeta)!; } // (read again: switched off meanwhile)
-                    catch (Exception e) { App.Log(e); }
-                _latest[r] = latest;
+                if (r == Releases.Apex) await _apex.ReadAsync(_settings.ApexBeta, again: true); // (its release: ChannelRead)
+                else _latest[r] = await Releases.LatestAsync(r);
             }
             catch (Exception e) { App.Log(e); _latest.Remove(r); if (e is SetupException se) _releaseError = se; }
         }).Append(Task.Run(async () =>
         {
-            try { _modRecent = await Releases.RecentAsync(Releases.Modernization, experimental: true); }
-            catch (Exception) { _modRecent = null; } // (not "no experimental build": nothing changes channel on it)
+            try { (_modRecent, _modError) = (await Releases.RecentAsync(Releases.Modernization, experimental: true), null); }
+            catch (Exception e) { App.Log(e); (_modRecent, _modError) = (null, e); } // (not "no experimental build": nothing changes channel on it)
         })));
+        ChannelRead();
+    }
+
+    // Apex Radiance's channel, chosen in Components, Settings or the invitation. Both channels' releases are mostly known already,
+    // so GitHub is asked only for what is not (ApexChannels); without internet everything is asked again.
+    async Task SetApexChannel(bool beta)
+    {
+        _settings.ApexBeta = beta;
+        _settings.Save();
+        _channelChosen = true;
+        if (_offline) { await LoadReleasesAsync(); return; }
+        _reading++;
+        if (!_apex.Known(beta))
+        {
+            RefreshAllBehind();
+            try { await _apex.ReadAsync(beta); }
+            catch (Exception e) { App.Log(e); if (e is SetupException se) _releaseError = se; }
+        }
+        ChannelRead();
+    }
+
+    // a release check ended: Apex's release of the channel chosen now (it can have changed while GitHub answered)
+    void ChannelRead()
+    {
         // (screenshots and design checks) APEX_SETUP_PREVIEW_LATEST=3.2.0 makes the latest Apex release that version, to show
         // the update screens; nothing is installed while it is set (InstallAsync)
-        if (Preview is { } v && _latest.GetValueOrDefault(Releases.Apex) is { } apex) _latest[Releases.Apex] = apex with { Tag = "v" + v };
+        if (_apex.Offer(_settings.ApexBeta) is { } r) _latest[Releases.Apex] = Preview is { } v ? r with { Tag = "v" + v } : r;
+        else _latest.Remove(Releases.Apex);
         _offline = !_latest.ContainsKey(Releases.Apex);
-        _loading = false;
+        _reading--;
+        _releasesRead = true;
         RefreshAllBehind();
     }
+
+    // what keeps a channel chosen in Components from showing its release there: the list could not be read, or a test fix holds
+    // the mod
+    Exception? _modError;
+    (string Title, string Text, bool Retry)? ChannelNotice() =>
+        _loading || _offline ? null
+        : ((_settings.ApexBeta ? _apex.BetaError : null) ?? (_modExp && ModToggle.IsOn ? _modError : null)) is { } e
+            ? (T("Some versions didn't load"), e is SetupException se ? T(se.Key, se.Args) : T("Check your internet connection, then try again."), true)
+        : _channelChosen && KitHolds(apex: true) ? (T("Your version was not changed"), T("Test fix for report #{0}: updates wait until it is removed.", _kit!.Report), false)
+        : null;
 
     GameItem Item(Game g) => new()
     {
@@ -725,6 +763,8 @@ public sealed partial class MainWindow : Window
         if (on && _running) SetInfo(WizardNotice, InfoBarSeverity.Warning, T("The Sims 3 is open"), T("Save and close the game. The Install button comes back when it closes."));
         // (the footer's Try again reads the releases again)
         else if (on && _offline) SetInfo(WizardNotice, InfoBarSeverity.Warning, T("No internet"), T("The launcher downloads the files from each author's GitHub. Check your connection and try again."));
+        else if (list && !on && ChannelNotice() is { } cn)
+            SetInfo(WizardNotice, InfoBarSeverity.Warning, cn.Title, cn.Text, cn.Retry ? T("Try again") : null, cn.Retry ? async () => await LoadReleasesAsync() : null);
         else if (needsAdmin) SetInfo(WizardNotice, InfoBarSeverity.Informational, T("Windows will ask for permission"), T("The game is in a protected folder. After you allow it, the changes run in a separate window."));
         else WizardNotice.IsOpen = false;
         WizardNotice.Visibility = WizardNotice.IsOpen ? Visibility.Visible : Visibility.Collapsed; // (a closed bar still took the panel's gap)
@@ -937,7 +977,7 @@ public sealed partial class MainWindow : Window
             var mark = new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/apex_logo.png")), Width = Design.Size.Tile, Height = Design.Size.Tile };
             // Apex's channel (the same choice as Settings > Updates)
             var channel = Channels(T("Stable"), T("Beta"), _settings.ApexBeta ? 1 : 0, T("Channel") + " Apex Radiance",
-                i => { _settings.ApexBeta = i == 1; _settings.Save(); _ = LoadReleasesAsync(); });
+                i => _ = SetApexChannel(i == 1));
             foreach (var b in channel.Children.OfType<Button>()) ToolTipService.SetToolTip(b, T("Get new versions early. They may have bugs."));
             Row(mark, "Apex Radiance", T("Lighting, picture and performance for The Sims 3"), null,
                 version is { Length: > 0 } ? new TextBlock { Text = version, FontSize = 13, Foreground = Res("ApexMutedBrush") } : null, apexUpdate, channel);
@@ -1834,8 +1874,8 @@ public sealed partial class MainWindow : Window
         RefreshComponents();
         // (the experimental builds were not listed at start, GitHub's limit say: asked again, so Apply can show)
         if (!_modExp || _modRecent is not null) return;
-        try { _modRecent = await Releases.RecentAsync(Releases.Modernization, experimental: true); }
-        catch (Exception x) { App.Log(x); return; }
+        try { (_modRecent, _modError) = (await Releases.RecentAsync(Releases.Modernization, experimental: true), null); }
+        catch (Exception x) { App.Log(x); _modError = x; }
         RefreshComponents();
     }
 
@@ -2068,8 +2108,13 @@ public sealed partial class MainWindow : Window
 
     bool TestBuildNow() => KitHolds(apex: true) || _game is { } g && _state is { } s && !LeavingBeta(s.ApexVersion) && Verify.TestBuild(g, s, _latest.GetValueOrDefault(Repo[Components.Apex]));
 
-    // Stable chosen with a newer beta installed (Apex, or the bridge that came with it): Apply goes back
-    bool LeavingBeta(string? installed) => !KitHolds(apex: true) && Releases.LeavingBeta(installed, Latest(Components.Apex), _settings.ApexBeta);
+    // Stable chosen with a newer beta installed (Apex, or the bridge that came with it), or a channel chosen by hand over a test
+    // build: Apply puts in the channel's release
+    bool LeavingBeta(string? installed) => !KitHolds(apex: true) && (Releases.LeavingBeta(installed, Latest(Components.Apex), _settings.ApexBeta)
+        || Releases.LeavingTestBuild(installed, Latest(Components.Apex), _channelChosen));
+
+    // Apply installs, updates or goes back to the channel's release of Apex Radiance
+    bool ApexChanges(State s) => s.ApexVersion is null || s.ApexVersion == "?" || Newer(Latest(Components.Apex), s.ApexVersion) && !TestBuildNow() || LeavingBeta(s.ApexVersion);
 
     // what Apply does to a component, under its name: kept, installed, updated or removed
     (string, string) StateLine(string c, bool on, bool present, bool wrong)
@@ -2102,7 +2147,7 @@ public sealed partial class MainWindow : Window
         var add = new List<string>();
         var del = new List<string>();
         if (_state is not { } s || _game is not { } g) return (add, del);
-        if (s.ApexVersion is null || s.ApexVersion == "?" || Newer(Latest(Components.Apex), s.ApexVersion) && !TestBuildNow() || LeavingBeta(s.ApexVersion)) add.Add(Components.Apex);
+        if (ApexChanges(s)) add.Add(Components.Apex);
 
         var cur = RendererOf(s);
         if (_renderer == cur)
