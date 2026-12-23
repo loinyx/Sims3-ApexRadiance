@@ -70,7 +70,7 @@ it does not know refuses the whole save. The plan is exact to the byte before an
 
 1. The room for the zip and for the largest new file is checked on each drive, then a full, checked zip backup
    (*Before cleaning*) is made. The zip is opened again: every file the clean replaces or moves aside must be in it at
-   its size (a link or a cloud file it left out would be lost), or the clean stops and leaves the save as it is.
+   its size (one it left out, behind a link, would be lost), or the clean stops and leaves the save as it is.
 2. Each new file is written as `.apex-new` and read back: header, index and every kept resource's bytes compared with
    the original. The file time is kept.
 3. The files swap through `.apex-old`; any failure puts every original back.

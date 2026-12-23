@@ -268,7 +268,7 @@ public static class SaveCompanions
                     var at = Array.FindIndex(parts, s => s.Contains("{key}"));
                     var dir = Path.Combine([docs, .. parts[..at]]);
                     if (!Directory.Exists(dir)) continue;
-                    var deep = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = parts.Length - at - 1, AttributesToSkip = FileAttributes.ReparsePoint };
+                    var deep = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = parts.Length - at - 1, AttributesToSkip = 0 }; // (a folder kept in OneDrive has the mark of a link)
                     // (copies cut short first: the place they were for is then judged by what is really in it)
                     foreach (var left in Directory.EnumerateFileSystemEntries(dir, "*.apex-*", deep).Where(o => Marked.IsMatch(o)).OrderBy(o => !Cut(o)).ToList())
                         if (Exists(left))
