@@ -437,7 +437,9 @@ std::shared_ptr<const Proxy> g_proxy;         // (under g_proxyMx)
 std::atomic<uintptr_t> g_proxyWanted{0};      // the lot whose occluders the render thread waits for
 std::atomic<uint32_t> g_proxyGen{1};
 std::string g_proxyWhy;                       // (under g_proxyMx) why the last build failed
-ULONGLONG g_proxyPaneRetryAt = 0; int g_proxyPaneTries = 0;             // (light tree thread) when a lot read without glass panes may be read again (BuildProxy)
+ULONGLONG g_proxyPaneRetryAt = 0;             // (under g_proxyMx) when a lot read without glass panes may be read again, and how often it was (PanesDue)
+int g_proxyPaneTries = 0;
+std::shared_ptr<const Proxy> g_proxyPanes;    // (under g_proxyMx; Sun Rays) g_proxy's lot read again with other panes; its walls are g_proxy's, so no lamp map follows it
 uint64_t g_proxyGeo = 0;                      // (under g_proxyMx) the geometry key g_proxy's lot was last read at (BuildProxy)
 
 // ---- coverage and lamp edits (render thread publishes, the light tree thread reads) ----
@@ -1909,12 +1911,14 @@ std::shared_ptr<const RtLampProxy::Lot> KeptLot(uint32_t& gen) {
 
 std::shared_ptr<const RtLampProxy::Lot> ProxyLot(uint32_t& gen) {
     std::lock_guard<std::mutex> lk(g_proxyMx);
-    if (!g_proxy) {
+    // (nothing reads the lot again while Instant is off or without the room solve hooks: the kept walls may be old)
+    if (!g_proxy || !g_option.load(std::memory_order_relaxed) || !LevelLightShare::IsInstalled()) {
         gen = 0;
         return nullptr;
     }
-    gen = g_proxy->gen;
-    return std::shared_ptr<const RtLampProxy::Lot>(g_proxy, &g_proxy->lot);
+    const std::shared_ptr<const Proxy>& p = g_proxyPanes ? g_proxyPanes : g_proxy;
+    gen = p->gen;
+    return std::shared_ptr<const RtLampProxy::Lot>(p, &p->lot);
 }
 
 bool LowLampLift() { return TerrainBakeRule::LowLampLift(); }
@@ -3943,7 +3947,7 @@ void OnPresent(IDirect3DDevice9* dev) {
         {
             std::lock_guard<std::mutex> lock(g_proxyMx);
             g_proxyEpoch.fetch_add(1, std::memory_order_relaxed);
-            g_proxy.reset();
+            g_proxy.reset(), g_proxyPanes.reset();
             g_proxyWhy.clear();
         }
         g_proxyWanted.store(g_tracker);
@@ -3997,7 +4001,7 @@ void OnWorldChanged() {
     {
         std::lock_guard<std::mutex> lk(g_proxyMx);
         g_proxyEpoch.fetch_add(1, std::memory_order_relaxed);
-        g_proxy.reset();
+        g_proxy.reset(), g_proxyPanes.reset();
         g_proxyWhy.clear();
     }
     {
@@ -4067,19 +4071,20 @@ uintptr_t TrackerOfRoom(const void* room, int& story, int& id, int& cls, uintptr
     }
     return 0;
 }
+// (under g_proxyMx; Sun Rays) the game makes the lot's window lights a while after its walls: a lot read without any glass pane
+// is read again every few seconds
+bool PanesDue() {
+    return LevelLightShare::PanesWanted() && g_proxy && (g_proxyPanes ? g_proxyPanes : g_proxy)->lot.panes.empty() && g_proxyPaneTries < 40 && GetTickCount64() >= g_proxyPaneRetryAt;
+}
 // The lot's occluders (light tree thread): built when wanted or when its walls, floors or openings changed
 void BuildProxy(uintptr_t tracker, const void* room0) {
     const uint32_t epoch = g_proxyEpoch.load(std::memory_order_relaxed);
     const uint64_t geo = room0 ? LevelLightShare::LotGeometryKey(room0) : 0;
     {
         std::lock_guard<std::mutex> lk(g_proxyMx);
-        if (g_proxy && g_proxy->tracker == tracker && geo && g_proxyGeo == geo) {
-            // the game makes the lot's window lights a while after its walls: a lot read without any is read again every few seconds
-            const ULONGLONG now = GetTickCount64();
-            if (!g_proxy->lot.panes.empty() || g_proxyPaneTries >= 40 || now < g_proxyPaneRetryAt) return;
-            g_proxyPaneRetryAt = now + 3000;
-            g_proxyPaneTries++;
-        }
+        const bool same = g_proxy && g_proxy->tracker == tracker;
+        if (same && PanesDue()) g_proxyPaneRetryAt = GetTickCount64() + 3000, g_proxyPaneTries++;
+        else if (same && geo && g_proxyGeo == geo) return;
     }
     auto p = std::make_shared<Proxy>();
     p->tracker = tracker;
@@ -4097,6 +4102,7 @@ void BuildProxy(uintptr_t tracker, const void* room0) {
     // (read again the same: the proxy kept, its generation too, so no map is relit nor tile rendered again for occluders that did
     // not change; its geometry key the new one)
     if (g_proxy && g_proxy->tracker == tracker && g_proxy->lot == p->lot) {
+        if (LevelLightShare::PanesWanted() && (g_proxyPanes ? g_proxyPanes : g_proxy)->lot.panes != p->lot.panes) p->gen = g_proxyGen.fetch_add(1) + 1, g_proxyPanes = p;
         g_proxyGeo = geo;
         g_proxyWhy.clear();
         LOG_INFO(std::format("[RtOutdoorLamps] Occluders read again for tracker {:08X} in {:.2f} ms: the same as generation {}, kept (light tree thread)", tracker, Ms(a, b),
@@ -4108,6 +4114,7 @@ void BuildProxy(uintptr_t tracker, const void* room0) {
     size_t edges = 0;
     for (const auto& s : p->lot.stories) edges += s.edges.size();
     g_proxy = p;
+    g_proxyPanes.reset();
     g_proxyGeo = geo;
     g_proxyWhy.clear();
     c_proxyBuilds.fetch_add(1, std::memory_order_relaxed);
@@ -4202,11 +4209,13 @@ void AfterRoomUpdate(const void* tl) {
         int story = -99;
         if (TrackerOfTl(reinterpret_cast<uintptr_t>(tl), story) == want) {
             std::shared_ptr<const Proxy> have;
+            bool panes = false;
             {
                 std::lock_guard<std::mutex> lk(g_proxyMx);
                 have = g_proxy;
+                panes = PanesDue();
             }
-            if (!have || have->tracker != want) HookGuard::Run("RtOutdoorLamps occluders", [want] { BuildProxy(want, LevelLightShare::Room0Of(want, 0)); });
+            if (!have || have->tracker != want || panes) HookGuard::Run("RtOutdoorLamps occluders", [want] { BuildProxy(want, LevelLightShare::Room0Of(want, 0)); });
         }
     }
     // the rooms that take room 0's lamps, after an edit the GPU took: once, kHoldQuietMs after the story's last edit (a drag
@@ -4485,7 +4494,7 @@ const void* GameMapOf(const void* texture) {
 
 std::string InactiveNote() {
     if (!g_option.load(std::memory_order_relaxed)) return {};
-    if (g_inactive.rfind("the room solve hooks are not in", 0) == 0) return "Instant needs \"Outdoor light between floors\" (Lighting > Stories)";
+    if (g_inactive.rfind("the room solve hooks are not in", 0) == 0) return "Instant needs \"Outdoor light between floors\" (Lighting > Inside & floors)";
     if (g_inactive.rfind("Quick outdoor lamp edits keep no", 0) == 0) return "Instant could not start its outdoor lamp edits; see ApexRadiance_LOG.txt";
     return {}; // (active, or a passing state: no active lot yet, shaders compiling)
 }

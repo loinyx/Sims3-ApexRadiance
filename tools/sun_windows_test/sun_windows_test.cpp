@@ -146,6 +146,46 @@ int main() {
         CHECK(!SunMap::Fit(roof, 6, level, 0.5f, f));
     }
 
+    { // the screen box of a beam: every point the shader lights lies in it, from any camera, also with the beam passing the camera
+        unsigned seed = 1;
+        const auto rnd = [&seed](float lo, float hi) { return lo + (hi - lo) * static_cast<float>((seed = seed * 1664525u + 1013904223u) >> 8) / 16777216.0f; };
+        const float W = 1920.0f, H = 1080.0f;
+        int lit = 0, outside = 0, cut = 0, hidden = 0;
+        for (int n = 0; n < 20000; n++) {
+            const float th = rnd(0.0f, 6.283f), w = rnd(0.3f, 4.0f), az = rnd(0.0f, 6.283f), el = rnd(0.05f, 1.4f), edge = rnd(0.01f, 0.3f), reach = rnd(1.0f, 20.0f);
+            const SunWindows::Row r = {{rnd(-15, 15), rnd(0, 6), rnd(-15, 15)}, {w * std::cos(th), 0, w * std::sin(th)}, {0, rnd(0.3f, 2.5f), 0}};
+            const float sun[3] = {std::cos(az) * std::cos(el), std::sin(el), std::sin(az) * std::cos(el)};
+            const float yaw = rnd(0.0f, 6.283f), pit = rnd(-1.4f, 0.4f), eye[3] = {rnd(-25, 25), rnd(0.5f, 20), rnd(-25, 25)};
+            const float axis[3][3] = {{-std::sin(yaw) * 1.17f, 0, std::cos(yaw) * 1.17f}, // right, up and forward, the first two over the view's half size
+                                      {-std::cos(yaw) * std::sin(pit) * 2.07f, std::cos(pit) * 2.07f, -std::sin(yaw) * std::sin(pit) * 2.07f},
+                                      {std::cos(yaw) * std::cos(pit), std::sin(pit), std::sin(yaw) * std::cos(pit)}};
+            float vp[4][4];
+            for (int i = 0; i < 4; i++) {
+                const float* a = axis[i < 2 ? i : 2];
+                for (int k = 0; k < 3; k++) vp[i][k] = a[k];
+                vp[i][3] = -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]);
+            }
+            float box[4];
+            const bool on = SunWindows::BeamBox(vp, r, sun, reach, 0.5f * edge, W, H, box);
+            const SunWindows::Packed pk = SunWindows::Pack(r, sun);
+            hidden += !on;
+            bool passes = false;
+            for (int m = 0; m < 40; m++) {
+                const float a = rnd(-0.1f, 1.1f), b = rnd(-0.1f, 1.1f), t = rnd(0.0f, reach);
+                float p[3], q[4];
+                for (int k = 0; k < 3; k++) p[k] = r.a[k] + a * r.u[k] + b * r.v[k] - t * sun[k];
+                for (int i = 0; i < 4; i++) q[i] = vp[i][0] * p[0] + vp[i][1] * p[1] + vp[i][2] * p[2] + vp[i][3];
+                passes |= q[3] <= 0.0f;
+                if (q[3] < 0.1f || std::fabs(q[0]) > q[3] || std::fabs(q[1]) > q[3] || !(SunWindows::HitPacked(pk, p, reach, edge) > 0.0f)) continue;
+                const float x = (q[0] / q[3] * 0.5f + 0.5f) * W, y = (0.5f - q[1] / q[3] * 0.5f) * H;
+                lit++, outside += !on || x < box[0] || x > box[2] || y < box[1] || y > box[3];
+            }
+            cut += on && passes;
+        }
+        CHECK(lit > 50000 && cut > 50 && hidden > 5000); // (the cases are met)
+        CHECK(outside == 0);
+    }
+
     std::printf(g_fail ? "FAILED (%d)\n" : "OK\n", g_fail);
     return g_fail ? 1 : 0;
 }

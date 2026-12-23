@@ -2,8 +2,8 @@
 // Sun Rays: the real glass and bars of a window, read from the window's own mesh (no game or Direct3D calls: a pure function that
 // tools can run on a captured mesh). The window model's vertices are four 16-bit integers (x y z w; the position is xyz / w) at the
 // start of each vertex. Seen from the front the mesh covers the frame and the bars and leaves the glass open, so rasterising its
-// triangles into a small picture gives the bars directly. Method of the TS3Rays mod (its AutoWindows step); the numbers below are
-// that mod's, found on Steam 1.67.2 and unverified elsewhere.
+// triangles into a small picture gives the bars directly. The numbers below were
+// found on Steam 1.67.2 and are unverified elsewhere.
 #include <algorithm>
 #include <array>
 #include <cmath>

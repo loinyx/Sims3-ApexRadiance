@@ -19,6 +19,9 @@ uint64_t WorldActiveLot();
 // 1 is as the game has it. A room's light map changes at its next solve (NightLighting::RefreshAll relights them all)
 void SetWindowGlow(float scale);
 float WindowGlow();
+// Any thread (Sun Rays): ExportLotProxy also reads the lot's glass panes
+void WantPanes(bool on);
+bool PanesWanted();
 // Render thread: a complete floor tile just under an outdoor lamp, for the
 // per-pixel shadow on instanced stairs. False keeps the existing lamp path.
 bool LampFloorCap(const float lamp[3], float rows[2][4]);

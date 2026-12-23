@@ -518,6 +518,7 @@ std::unordered_map<uintptr_t, RoomInfo> g_rooms;
 uint32_t g_roomsGen = 1; // light tree thread: bumped whenever entries of g_rooms may be erased (SolveInfo's cache)
 uintptr_t g_evalOrig[std::size(kClasses)] = {};
 std::atomic<float> g_windowGlow{1.0f}; // (Sun Rays) the share of the game's window light (types 7 and 8) the room solves keep
+std::atomic<bool> g_panesWanted{false}; // (Sun Rays) ExportLotProxy reads the glass panes
 
 uintptr_t TreeLevel(uintptr_t tracker, int level) { return tracker + 0x6A0 + static_cast<intptr_t>(level) * 0x1A4; }
 uintptr_t StoryManager(uintptr_t tracker, int level) { return *reinterpret_cast<const uintptr_t*>(TreeLevel(tracker, level)); }
@@ -15702,6 +15703,8 @@ uint64_t WorldActiveLot() {
 }
 void SetWindowGlow(float scale) { g_windowGlow.store(scale < 0.0f ? 0.0f : scale > 1.0f ? 1.0f : scale, std::memory_order_relaxed); }
 float WindowGlow() { return g_windowGlow.load(std::memory_order_relaxed); }
+void WantPanes(bool on) { g_panesWanted.store(on, std::memory_order_relaxed); }
+bool PanesWanted() { return g_panesWanted.load(std::memory_order_relaxed); }
 bool PlayedLotOfTl(uintptr_t tl) {
     uintptr_t mgr = 0;
     __try {
@@ -20201,7 +20204,7 @@ bool ExportLotProxy(uintptr_t tracker, RtLampProxy::Lot& out, std::string& why) 
         why = "no story grid";
         return false;
     }
-    { // (Sun Rays) the lot's glass panes; none when they cannot be read, the wall openings stay
+    if (PanesWanted()) { // the lot's glass panes; none when they cannot be read, the wall openings stay
         Xform xf{};
         std::memcpy(xf.r, out.worldToLot, sizeof out.worldToLot);
         std::vector<RtLampProxy::GlassPane> panes(kGlassLightsMax);

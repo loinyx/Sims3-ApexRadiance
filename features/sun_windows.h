@@ -180,4 +180,38 @@ inline float Hit(const Row& r, const float p[3], const float L[3], float edge) {
     return ramp(su) * ramp(wu - su) * ramp(sv) * ramp(hv - sv);
 }
 
+// The screen box (pixels) of an opening's beam: its four corners (grow metres further out) and the same swept along the sun for the reach,
+// cut at the camera. vp: clip = vp x world, rows. False when no part of the beam is on the screen.
+inline bool BeamBox(const float vp[4][4], const Row& r, const float sun[3], float reach, float grow, float W, float H, float box[4]) {
+    constexpr float kNear = 0.01f; // m in front of the camera
+    const float gu = grow / std::max(std::sqrt(r.u[0] * r.u[0] + r.u[1] * r.u[1] + r.u[2] * r.u[2]), 1e-3f);
+    const float gv = grow / std::max(std::sqrt(r.v[0] * r.v[0] + r.v[1] * r.v[1] + r.v[2] * r.v[2]), 1e-3f);
+    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+    const auto add = [&](float x, float y, float w) {
+        const float px = (x / w * 0.5f + 0.5f) * W, py = (0.5f - y / w * 0.5f) * H;
+        x0 = std::min(x0, px), x1 = std::max(x1, px), y0 = std::min(y0, py), y1 = std::max(y1, py);
+    };
+    float q[8][3]; // the corners as the screen's x, y and w
+    for (int c = 0; c < 8; c++) {
+        const float fu = (c & 1) ? 1.0f + gu : -gu, fv = (c & 2) ? 1.0f + gv : -gv, fs = (c & 4) ? reach : 0.0f;
+        float p[3];
+        for (int k = 0; k < 3; k++) p[k] = r.a[k] + fu * r.u[k] + fv * r.v[k] - fs * sun[k]; // (into the room: away from the sun)
+        for (int i = 0; i < 3; i++) {
+            const float* row = vp[i < 2 ? i : 3];
+            q[c][i] = row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + row[3];
+        }
+        if (q[c][2] > kNear) add(q[c][0], q[c][1], q[c][2]);
+    }
+    for (int c = 0; c < 8; c++) // an edge from in front of the camera to behind it counts up to the camera
+        for (int bit = 1; bit < 8; bit <<= 1) {
+            const float *a = q[c], *b = q[c ^ bit];
+            if (!(a[2] > kNear) || b[2] > kNear) continue;
+            const float t = (a[2] - kNear) / (a[2] - b[2]);
+            add(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, kNear);
+        }
+    if (!(x1 >= x0)) return false; // (all behind the camera)
+    box[0] = std::clamp(x0 - 6.0f, 0.0f, W), box[1] = std::clamp(y0 - 6.0f, 0.0f, H), box[2] = std::clamp(x1 + 6.0f, 0.0f, W), box[3] = std::clamp(y1 + 6.0f, 0.0f, H);
+    return box[2] > box[0] + 1.0f && box[3] > box[1] + 1.0f;
+}
+
 } // namespace SunWindows

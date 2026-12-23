@@ -30,6 +30,9 @@ bool SceneDepthValid();
 // The camera, read from the scene draws' vertex constants while an effect asks for it (reference counted). plain: a
 // recording tool that also wants the unmirrored camera when the water reflection pass draws first (RecentCameraViewProj)
 void WantCamera(bool on, bool plain = false);
+// (Sun Rays, beside a plain WantCamera) also looks further for the plain camera, and rebuilds it from the water reflection's
+// mirrored one in the frames where it is missing (RecentCameraViewProj)
+void WantRebuiltCamera(bool on);
 // How many times each effect ran since the last call, by order (render thread; a recording's [ran] lines)
 std::map<int, long> TakeRan();
 // The camera's near plane of the current frame (metres). Device depth d = A - near * A / z (A = 1.00008 measured, far

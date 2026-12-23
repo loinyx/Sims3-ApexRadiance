@@ -35,6 +35,10 @@ HRESULT RawGetDepthStencilSurface(IDirect3DDevice9* d, IDirect3DSurface9** s) { 
 #include "game_addresses.h"
 namespace GameAddr { uintptr_t Get(Id) { return 0; } }
 namespace ShaderCache { bool PrecompileComplete() { return true; } }
+#include "apex_paths.h"
+namespace ApexPaths { const std::wstring& ApexDirectory() { static const std::wstring none; return none; } } // (no folder: nothing is written)
+#include "lot_lighting_motion.h"
+namespace LotLightingMotion { bool CameraEye(float*) { return false; } }
 #include "features/post_scene.cpp"
 std::vector<int> applied;
 void Ao(IDirect3DDevice9*) { applied.push_back(10); }

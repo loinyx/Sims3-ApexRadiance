@@ -1,22 +1,23 @@
-// Sun Rays (phase 3: windows, blocked by the lot's walls, roofs and floors)
+// Sun Rays, "Window Sunlight" in the menu (docs/features/sun-rays.md)
 //
-// Sunlight through the glazed openings of the active lot, drawn as bright patches on the surfaces the camera sees
-// (docs/features/sun-rays.md). Phase 3 stops a patch at the lot's walls, roofs and floors (a depth map from the sun, features/sun_map.h);
-// furniture and Sims do not block it yet and the game's own window glow stays in place.
+// Sunlight through the glazed openings of the active lot, drawn as bright patches on the surfaces the camera sees. The lot's walls, roofs
+// and floors stop it (a depth map from the sun, features/sun_map.h), and so do furniture and Sims (features/object_shadows.h).
 //
 // How it works:
 //  - The openings come from the occluder lot that Real-time outdoor lamps keeps for its shadows (RtOutdoorLamps::ProxyLot,
 //    built from the story grids), turned into world-space quads by features/sun_windows.h (tested offline,
-//    tools/sun_windows_test). They are read again only when the lot's generation changes.
+//    tools/sun_windows_test). They are read again only when the lot's generation changes. The windows the game draws give
+//    their real glass and bars (features/window_bars.h).
 //  - The sun's direction and light colour are read from the game's sky object every frame (Steam 1.67.2; the field
 //    offsets are the daylight probe's and are unverified, see the feature page).
 //  - One post-scene pass (PostScene::kSunRays, after Ambient Occlusion and before Edge Smoothing): each pixel's world
 //    position is rebuilt from the shared scene depth and the camera, its ray toward the sun is tested against each
 //    opening's rectangle, and the result multiplies the picture by (1 + patch), so textures and colours keep their detail.
-//  - Only the handful of states the pass touches are saved and restored.
+//  - Only the states the pass touches are saved and restored. Off, no hook is registered and nothing is read.
 //
 // Part of Apex Radiance. Credits: @loinyx
 
+#include "sun_rays.h"
 #include "patch_base.h"
 #include "apex_version.h"
 #include "apex_log.h"
@@ -41,12 +42,15 @@
 #include "ui/violet_theme.h"
 #include "ui/widgets.h"
 #include "render_callbacks.h"
+#include "build_flavor.h"
+#include "gpu_timing_policy.h"
 #include <windows.h>
 #include <d3d9.h>
 #include <d3dcompiler.h>
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -64,29 +68,26 @@ struct Params {
     float intensity = 1.2f;
     float reach = 6.0f;     // m: how far behind a window the patch can land (no wall test yet: the sun does not cross a house)
     float softEdge = 0.05f; // m: the soft rim of a patch
-    int debug = 0;          // 0 off, 1 paint the patch hard (both sun sides, no facing test), 2 paint the window shapes where the surface touches them, 3 paint a world-position grid on every surface, 4 paint a column around each opening's centre
-    int source = 0;         // 0 = the glass panes, 1 = the wall openings
     float patchLength = 0.0f; // 0 the sun's real angle .. 1 tilted toward the horizon, so the patches reach further across the floor
     float windowGlow = 1.0f;  // the share of the game's own window light the room solves keep (1 = as the game has it)
-    bool blockByWalls = true; // the sun's view of the lot's walls, roofs and floors stops the patch (a depth map from the sun)
-    bool godrays = false;     // light shafts in the air along each patch's path, from the window to the patch
-    float godraysStrength = 0.25f; // 0 very faint .. 1 near solid
-    bool windowLight = false;         // the glow round the sun's patches, and the moon's patches at night
-    float windowLightStrength = 0.5f; // 0 none .. 1 strong: the glow round the sun's patches
-    float windowLightSoftness = 0.5f; // 0 tight round each patch .. 1 wide and soft
-    float windowLightStretch = 1.5f;  // 1 round .. 4 stretched along the sun's path across the floor
-    float windowLightWarmth = 0.6f;   // 0 the sun's own colour .. 1 golden
-    // how the light shafts move
-    float shaftDustSpeed = 1.0f, shaftDustAmount = 0.8f, shaftDustSize = 1.6f, shaftSwayAmount = 1.0f, shaftSwaySpeed = 1.0f;
-    float moonlightIn = 0.5f;         // 0 none .. 1 strong: the moon's patches at night
-    bool lampLight = false;           // a lit room's lamp light thrown out of its windows onto the ground and walls outside at night, static
-    float lampLightStrength = 0.5f;   // 0 none .. 1 strong
+    bool blockByWalls = true; // the sun's view of the lot's walls, roofs and floors, and of furniture and Sims, stops the patch
+    float lightShafts = 0.0f; // 0 none .. 1 near solid: light in the air along each patch's path, from the window to the patch
+    // how the light shafts move (dustFineness: higher is finer)
+    float dustAmount = 0.8f, dustSpeed = 1.0f, dustFineness = 1.6f, swayAmount = 1.0f, swaySpeed = 1.0f;
+    float softGlow = 0.0f;     // 0 none .. 1 strong: the glow round the sun's patches
+    float glowSoftness = 0.5f; // 0 tight round each patch .. 1 wide and soft
+    float glowStretch = 1.5f;  // 1 round .. 4 stretched along the sun's path across the floor
+    float glowWarmth = 0.6f;   // 0 the sun's own colour .. 1 golden
+    float moonlight = 0.0f;    // 0 none .. 1 strong: the moon's patches at night
+    float lampsOutside = 0.0f; // 0 none .. 1 strong: a lit room's lamp light thrown out of its windows onto the ground and walls outside at night, static
 };
+
+constexpr int kNoCamera = 1200; // frames a plain camera may be held; also "none held"
 
 struct State {
     Params p;
     IDirect3DPixelShader9* ps = nullptr;
-    std::string status = "Off";
+    SunRays::State state = SunRays::State::Waiting;
     uint32_t lotGen = 0;
     int rowCount = 0;                 // the rows in use (the source chosen; panes fall back to wall openings when the lot has no sized pane)
     int paneCount = 0, edgeCount = 0;
@@ -98,16 +99,17 @@ struct State {
     int mergedWin[SunWindows::kMaxRows] = {};          // the WindowBars window a row comes from, -1 for a lot row
     float camPos[3] = {0.0f, 0.0f, 0.0f}; // the camera's world position of the last frame
     bool camKnown = false;
+    float nearSill = 0.0f;                             // the height of the nearest window's lower edge
     size_t mergedDoor[SunWindows::kMaxRows] = {};      // the mesh of a glass door's row (its glass area and pane picture), -1 for any other row
     IDirect3DTexture9* barsTex = nullptr;              // every row's bars, one picture each (kSlotsX x kSlotsY pictures): R open glass, G the row has one
     uint64_t barsSig = ~0ull;
-    uint64_t lastLog = 0;
     bool shaderFailed = false;
     IDirect3DPixelShader9* godPs = nullptr; // the light shafts' own shader (a failure here leaves the patches alone)
     bool godFailed = false;
     // speed: the patch drawn once into its own picture and added twice, the light shafts drawn at half size and added (a failure falls back to drawing them straight)
     IDirect3DTexture9 *patchTex = nullptr, *shaftTex = nullptr;
     IDirect3DSurface9 *patchSurf = nullptr, *shaftSurf = nullptr;
+    uint64_t targetRetryAt = 0; // a picture that could not be made is tried again after a while, not every frame
     IDirect3DPixelShader9 *copyPs = nullptr, *upPs = nullptr;
     bool copyFailed = false;
     IDirect3DTexture9* furnTex = nullptr; // furniture and plants seen through the game's sun map (a pass of its own)
@@ -117,7 +119,6 @@ struct State {
     float inSide[SunWindows::kMaxRows] = {}; // per merged row: +1 the room is on the +normal side (u x v), -1 on the other, 0 not known
     std::vector<std::array<float, 6>> litLamps; // the lit indoor lamps of the lot (world position, then the colour's hue: its largest channel 1), read twice a second
     uint64_t litTick = 0;
-    int litCount = -1;
     float winLit[SunWindows::kMaxRows] = {};  // per row: how strongly a lit lamp stands in front of it (0 none .. 1), the room side
     float winSide[SunWindows::kMaxRows] = {}; // +1 that room is on the +normal side (u x v), -1 on the other, 0 none
     float winCol[SunWindows::kMaxRows][3] = {}; // the lit lamps' hue in front of it, each weighted by how near it stands
@@ -131,10 +132,17 @@ struct State {
     float mapDir[3] = {0, 0, 0};
     bool mapFailed = false;
     float goodVp[4][4] = {};  // the last unmirrored camera
-    int goodAge = 1000;       // frames since it was read
+    int goodAge = kNoCamera;  // frames since it was read
+    uint64_t camTick = 0;     // when the pass last looked at the camera
     float mirrorRef[4][4] = {}; // the mirrored camera of the first frame without the plain one
     bool mirrorRefValid = false;
-    uint64_t lastMirrorLog = 0;
+    // GPU cost (timestamp queries, read a few frames later)
+    static constexpr int kQ = 4;
+    IDirect3DQuery9 *qDisjoint[kQ] = {}, *qBegin[kQ] = {}, *qEnd[kQ] = {}, *qFreq[kQ] = {};
+    bool qIssued[kQ] = {};
+    uint64_t nextTiming = 0;
+    int qNext = 0;
+    float gpuMs = -1.0f;
 };
 State g;
 
@@ -155,7 +163,7 @@ float4 cMapU : register(c167);
 float4 cMapV : register(c168);
 float4 cMapZ : register(c169);
 float4 cMapK : register(c170); // x base bias, y texel (uv), z map on, w depth per texel at a slope of 1
-sampler2D sGame : register(s3); // the game's own sun shadow map (hardware compare), as TS3Rays used it for roofs and overhangs
+sampler2D sGame : register(s3); // the game's own sun shadow map (hardware compare), for roofs and overhangs
 float4 cSm0 : register(c173);   // world -> the game's shadow map: u, v, depth rows (the game's vertex c0..c2)
 float4 cSm1 : register(c174);
 float4 cSm2 : register(c175);
@@ -269,8 +277,8 @@ float4 main(float2 uv : TEXCOORD0) : COLOR {
     }
 )HLSL" // (and a third: the second one reached the limit too)
 R"HLSL(
-    // roofs and overhangs, the TS3Rays way: the game's own sun shadow map sampled along the sun's path behind the opening (one point just past
-    // the window, then six further out; the first two a little lower, the rest less so, as TS3Rays's GateYNear / GateYFar); any blocked point cuts the patch
+    // roofs and overhangs: the game's own sun shadow map sampled along the sun's path behind the opening (one point just past
+    // the window, then six further out; the first two a little lower, the rest less so); any blocked point cuts the patch
     float roof = 1.0, roofNear = 1.0, roofMid = 1.0, roofLow = 1.0, roofFar = 1.0; // (and which group of the nine points cut it, for the check)
     {
         // (a pixel the patch itself does not reach checks the roof along the opening that gives it its glow)
@@ -281,7 +289,7 @@ R"HLSL(
             // k 0 and 1: right at the window, where the roof's shadow on the wall (the line on the outside) decides which part of the glass lets the sun in
             float3 sp = (k == 0) ? b0 + cSun.xyz * 0.08 : ((k == 1) ? b0 + cSun.xyz * 0.3
                       : ((k == 2) ? b0 + cSun.xyz * 0.9 : b0 + cSun.xyz * (0.15 + 1.9 * (k - 3)) + float3(0.0, (k < 5) ? -0.95 : -0.3, 0.0)));
-            // a door (a tall opening, 1.25 m or more of glass: a door can be read as only part of its height): as TS3Rays does, no sample lower than 0.45 m over its bottom, or it lands under the deck outside and the deck's shadow cuts the door
+            // a door (a tall opening, 1.25 m or more of glass: a door can be read as only part of its height): no sample lower than 0.45 m over its bottom, or it lands under the deck outside and the deck's shadow cuts the door
             if (hR > 1.25 && k >= 3) sp.y += (k < 5) ? 0.95 : 0.3; // (a door's path is straight: the points the other openings take a little below it are left on it)
             if (hR > 1.25) sp.y = max(sp.y, b0.y - svR + 0.45);
             float4 q = float4(dot(cSm0.xyz, sp) + cSm0.w, dot(cSm1.xyz, sp) + cSm1.w, dot(cSm2.xyz, sp) + cSm2.w - cGate.x, 1.0);
@@ -294,7 +302,7 @@ R"HLSL(
     const float litPre = lit;
     float roofV = lerp(1.0, roof, cGate.y);
     lit *= roofV;
-    // furniture and Sims: the pixel's depth in the map seen from the sun (TS3Rays's own shadow map); an object's own surface does not shade itself
+    // furniture and Sims: the pixel's depth in the map seen from the sun; an object's own surface does not shade itself
     const float litNoObj = lit; // (the patch before the furniture check: where it lies, an object's shadow also darkens the glow)
     const float4 fv = tex2Dlod(sFurn, float4(uv, 0.0, 0.0));
     // a point counts only while it lies in the room: a quarter metre short of the window plane (tBest is this pixel's distance to its window)
@@ -629,16 +637,14 @@ struct GameSun {
     std::atomic<float> skyHoriz[2]{}; // the sky sun's unit bearing (x, z): the reference of the check
     std::atomic<uint64_t> tick{0};                 // when a set was last taken
     std::atomic<bool> have{false};                 // a sun direction was taken at least once (dir holds the last one)
-    std::atomic<float> why[6]{};                   // the last unit-vector set that was turned down: reason, cos to the sky bearing, y, c0 rgb (a diagnostic)
 } gSun;
 float gShadowC[8] = {}; // the last c0 and c1 the game set (the render thread only)
 
 // The game's own sun shadow map (a depth texture at least 2048 square, bound at sampler 5 by the shadow-receiving draws) and the matrix that maps the world
-// into it (those draws' vertex constants c0..c2, with c3 = 0 0 0 1). Both are read from the draws of the frame in progress, as TS3Rays did, so the texture
-// pointer is only used in the frame that saw it bound. Render thread only.
-IDirect3DBaseTexture9* gGameShadow = nullptr;   // the texture seen at sampler 5
-IDirect3DBaseTexture9* gShadowChecked = nullptr; // the last texture looked at (so each is measured once)
-bool gShadowBound = false;                       // sampler 5 holds the game's shadow map right now
+// into it (those draws' vertex constants c0..c2, with c3 = 0 0 0 1). Both are read from the draws of the frame in progress, and the texture is
+// held by a reference, given back before a device reset. Render thread only.
+IDirect3DBaseTexture9* gGameShadow = nullptr;   // the texture seen at sampler 5 (AddRef'd)
+IDirect3DBaseTexture9* gShadowChecked = nullptr; // the last texture looked at (so each is measured once; only its address)
 float gVsC[16] = {};                             // the vertex constants c0..c3 as last set
 float gSmat[12] = {};                            // the matrix in use for the roof test
 bool gGotSmat = false;                           // this frame saw at least one candidate matrix
@@ -673,13 +679,7 @@ D3D9Hooks::HookAction OnPsConstants(D3D9Hooks::DeviceContext&, UINT start, const
         closeToHeld = (x * inv0 * gSun.dir[0].load(std::memory_order_relaxed) + y * inv0 * gSun.dir[1].load(std::memory_order_relaxed) + z * inv0 * gSun.dir[2].load(std::memory_order_relaxed)) >= 0.906f;
     }
     const bool colourOk = gShadowC[0] >= 0.0f && gShadowC[0] < 60.0f && gShadowC[1] >= 0.0f && gShadowC[2] >= 0.0f && gShadowC[0] + gShadowC[1] + gShadowC[2] > 0.05f;
-    if (!(colourOk && (cosb >= 0.995f || closeToHeld) && y > 0.02f)) {
-        gSun.why[0].store(!colourOk ? 1.0f : (cosb < 0.995f ? 2.0f : 3.0f), std::memory_order_relaxed);
-        gSun.why[1].store(cosb, std::memory_order_relaxed);
-        gSun.why[2].store(y, std::memory_order_relaxed);
-        for (int i = 0; i < 3; i++) gSun.why[3 + i].store(gShadowC[i], std::memory_order_relaxed);
-        return D3D9Hooks::HookAction::Continue;
-    }
+    if (!(colourOk && (cosb >= 0.995f || closeToHeld) && y > 0.02f)) return D3D9Hooks::HookAction::Continue;
     // The game sets this vector many times a frame, in passes whose heights differ a little (a paused lot: the same compass bearing at 52 and 65
     // degrees half a minute apart), so the last one set made the patches change length and place from one view to the next. Each variant is kept
     // with a count and the most frequent in the last few seconds is the sun; a tie keeps the one in use.
@@ -721,7 +721,7 @@ D3D9Hooks::HookAction OnVsConstants(D3D9Hooks::DeviceContext&, UINT start, const
     if (start >= 4 || !data) return D3D9Hooks::HookAction::Continue;
     for (UINT r = start; r < start + count && r < 4; r++)
         for (int k = 0; k < 4; k++) gVsC[r * 4 + k] = data[(r - start) * 4 + k];
-    // the game's sun shadow matrix (TS3Rays: the first sane c0..c2 of the frame with c3.x == 0 and c3.w == 1): taken as the constants are set,
+    // the game's sun shadow matrix (the first sane c0..c2 of the frame with c3.x == 0 and c3.w == 1): taken as the constants are set,
     // not at the receivers' draws, where c0..c3 hold another matrix
     if (gVsC[12] == 0.0f && gVsC[15] == 1.0f) {
         for (int i = 0; i < 12; i++)
@@ -749,29 +749,24 @@ D3D9Hooks::HookAction OnVsConstants(D3D9Hooks::DeviceContext&, UINT start, const
 }
 
 D3D9Hooks::HookAction OnSetTexture(D3D9Hooks::DeviceContext&, DWORD stage, IDirect3DBaseTexture9* tex) {
-    if (stage != 5) return D3D9Hooks::HookAction::Continue;
-    gShadowBound = false;
-    if (!tex) return D3D9Hooks::HookAction::Continue;
-    if (tex == gGameShadow) {
-        gShadowBound = true;
-    } else if (tex != gShadowChecked) {
-        gShadowChecked = tex;
-        if (tex->GetType() == D3DRTYPE_TEXTURE && tex != g.sunTex) {
-            D3DSURFACE_DESC d{};
-            if (SUCCEEDED(static_cast<IDirect3DTexture9*>(tex)->GetLevelDesc(0, &d)) && (d.Usage & D3DUSAGE_DEPTHSTENCIL) && d.Width == d.Height && d.Width >= 2048) {
-                gGameShadow = tex;
-                gShadowBound = true;
-                LOG_INFO(std::format("{} found the game's sun shadow map: {}x{}, format {}", kLogName, d.Width, d.Height, static_cast<int>(d.Format)));
-            }
-        }
+    if (stage != 5 || !tex || tex == gGameShadow || tex == gShadowChecked) return D3D9Hooks::HookAction::Continue;
+    gShadowChecked = tex;
+    D3DSURFACE_DESC d{};
+    if (tex->GetType() == D3DRTYPE_TEXTURE && tex != g.sunTex && SUCCEEDED(static_cast<IDirect3DTexture9*>(tex)->GetLevelDesc(0, &d)) && (d.Usage & D3DUSAGE_DEPTHSTENCIL) && d.Width == d.Height && d.Width >= 2048) {
+        tex->AddRef();
+        if (gGameShadow) gGameShadow->Release();
+        gGameShadow = tex;
+        LOG_INFO(std::format("{} found the game's sun shadow map: {}x{}, format {}", kLogName, d.Width, d.Height, static_cast<int>(d.Format)));
     }
     return D3D9Hooks::HookAction::Continue;
 }
 
-std::string CandSummary() { // the variants in play for the log (the render thread)
-    std::string t;
-    for (int i = 0; i < gCandN; i++) t += std::format("{}({:.2f} {:.2f} {:.2f}) x{}", i == gBest ? "*" : "", gCand[i].d[0], gCand[i].d[1], gCand[i].d[2], gCand[i].n) + (i + 1 < gCandN ? ", " : "");
-    return t.empty() ? std::string("none") : t;
+// What was read of the game's shadow map: its texture and its matrices
+void DropGameShadow() {
+    if (gGameShadow) gGameShadow->Release();
+    gGameShadow = gShadowChecked = nullptr;
+    gGotSmat = gHaveGood = false;
+    gSmatCN = 0;
 }
 
 template <typename T> bool Rd(uintptr_t a, T& v) {
@@ -850,8 +845,8 @@ bool ReadSun(Sun& s) {
         static float learnedRise = -1.0f, learnedSet = -1.0f, prevNight = -1.0f;
         if (have && std::isfinite(h)) {
             if (prevNight >= 0.0f) {
-                if (prevNight < 0.5f && s.night >= 0.5f && h > 12.0f) learnedSet = h, LOG_INFO(std::format("{} the night level turned on at hour {:.2f}", kLogName, h));
-                if (prevNight >= 0.5f && s.night < 0.5f && h < 12.0f) learnedRise = h, LOG_INFO(std::format("{} the night level turned off at hour {:.2f}", kLogName, h));
+                if (prevNight < 0.5f && s.night >= 0.5f && h > 12.0f) learnedSet = h;
+                if (prevNight >= 0.5f && s.night < 0.5f && h < 12.0f) learnedRise = h;
             }
             prevNight = s.night;
             if (!(st > r)) {
@@ -898,6 +893,7 @@ constexpr D3DRENDERSTATETYPE kRenderStates[] = {D3DRS_ZENABLE, D3DRS_ZWRITEENABL
                                                 D3DRS_DESTBLEND, D3DRS_BLENDOP, D3DRS_BLENDFACTOR, D3DRS_ALPHATESTENABLE, D3DRS_STENCILENABLE, D3DRS_CULLMODE,
                                                 D3DRS_SCISSORTESTENABLE, D3DRS_FOGENABLE, D3DRS_SRGBWRITEENABLE, D3DRS_CLIPPLANEENABLE, D3DRS_COLORWRITEENABLE, D3DRS_ZFUNC, D3DRS_DEPTHBIAS, D3DRS_SLOPESCALEDEPTHBIAS};
 constexpr D3DSAMPLERSTATETYPE kSamplerStates[] = {D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV, D3DSAMP_SRGBTEXTURE};
+constexpr DWORD kColour = D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE;
 constexpr int kRS = static_cast<int>(sizeof(kRenderStates) / sizeof(kRenderStates[0]));
 constexpr int kSS = static_cast<int>(sizeof(kSamplerStates) / sizeof(kSamplerStates[0]));
 
@@ -907,6 +903,8 @@ template <typename T> void SafeRelease(T*& p) {
 }
 
 struct SavedState {
+    static constexpr int kStages = 7;       // s0..s6
+    static constexpr UINT kSavedConsts = 204; // the shaders' own registers, the light shafts' and the glow's (c182..c190) and the furniture pass's (c200..c203)
     IDirect3DSurface9 *rt0 = nullptr, *ds = nullptr;
     IDirect3DPixelShader9* ps = nullptr;
     IDirect3DVertexShader9* vs = nullptr;
@@ -914,16 +912,13 @@ struct SavedState {
     DWORD fvf = 0;
     IDirect3DVertexBuffer9* stream0 = nullptr;
     UINT stream0Offset = 0, stream0Stride = 0;
-    IDirect3DBaseTexture9 *tex0 = nullptr, *tex1 = nullptr, *tex2 = nullptr, *tex3 = nullptr, *tex4 = nullptr, *tex5 = nullptr;
+    UINT freq[2] = {1, 1}; // the instancing of streams 0 and 1
+    IDirect3DBaseTexture9* tex[kStages] = {};
     DWORD rs[kRS] = {};
-    DWORD ss[kSS] = {};
-    DWORD ss1[kSS] = {};
-    DWORD ss2[kSS] = {};
-    DWORD ss3[kSS] = {};
-    DWORD ss4[kSS] = {};
-    DWORD ss5[kSS] = {};
-    float psConst[kConsts * 4] = {};
+    DWORD ss[kStages][kSS] = {};
+    float psConst[kSavedConsts * 4] = {};
     D3DVIEWPORT9 viewport{};
+    RECT scissor{};
     IDirect3DDevice9* capturedDevice = nullptr;
     SavedState() = default;
     SavedState(const SavedState&) = delete;
@@ -944,24 +939,22 @@ struct SavedState {
         ok &= SUCCEEDED(dev->GetFVF(&fvf));
         ExtraHooks::UseVertexInputSetLast(decl, fvf);
         ok &= SUCCEEDED(dev->GetStreamSource(0, &stream0, &stream0Offset, &stream0Stride));
-        ok &= SUCCEEDED(dev->GetTexture(0, &tex0));
-        ok &= SUCCEEDED(dev->GetTexture(1, &tex1));
-        ok &= SUCCEEDED(dev->GetTexture(2, &tex2));
-        ok &= SUCCEEDED(dev->GetTexture(3, &tex3));
-        ok &= SUCCEEDED(dev->GetTexture(4, &tex4));
-        ok &= SUCCEEDED(dev->GetTexture(5, &tex5));
-        for (int i = 0; i < kSS; i++) ok &= SUCCEEDED(dev->GetSamplerState(4, kSamplerStates[i], &ss4[i]));
-        for (int i = 0; i < kSS; i++) ok &= SUCCEEDED(dev->GetSamplerState(5, kSamplerStates[i], &ss5[i]));
-        for (int i = 0; i < kSS; i++) ok &= SUCCEEDED(dev->GetSamplerState(3, kSamplerStates[i], &ss3[i]));
-        for (int i = 0; i < kSS; i++) ok &= SUCCEEDED(dev->GetSamplerState(2, kSamplerStates[i], &ss2[i]));
-        for (int i = 0; i < kSS; i++) ok &= SUCCEEDED(dev->GetSamplerState(1, kSamplerStates[i], &ss1[i]));
-        for (int i = 0; i < kSS; i++) ok &= SUCCEEDED(dev->GetSamplerState(0, kSamplerStates[i], &ss[i]));
+        for (int s = 0; s < kStages; s++) {
+            ok &= SUCCEEDED(dev->GetTexture(s, &tex[s]));
+            for (int i = 0; i < kSS; i++) ok &= SUCCEEDED(dev->GetSamplerState(s, kSamplerStates[i], &ss[s][i]));
+        }
         for (int i = 0; i < kRS; i++) ok &= SUCCEEDED(dev->GetRenderState(kRenderStates[i], &rs[i]));
-        ok &= SUCCEEDED(dev->GetPixelShaderConstantF(0, psConst, kConsts));
+        ok &= SUCCEEDED(dev->GetPixelShaderConstantF(0, psConst, kSavedConsts));
         ok &= SUCCEEDED(dev->GetViewport(&viewport));
+        ok &= SUCCEEDED(dev->GetScissorRect(&scissor));
         if (!ok) {
             Release();
             return false;
+        }
+        // (at a copy or at the scene's end the game's instancing can still be set: DrawPrimitiveUP needs both streams at frequency 1)
+        for (UINT i = 0; i < 2; i++) {
+            if (FAILED(dev->GetStreamSourceFreq(i, &freq[i]))) freq[i] = 1;
+            if (freq[i] != 1) dev->SetStreamSourceFreq(i, 1);
         }
         capturedDevice = dev;
         return true;
@@ -969,28 +962,23 @@ struct SavedState {
 
     void Restore(IDirect3DDevice9* dev) {
         capturedDevice = nullptr;
-        dev->SetRenderTarget(0, rt0); // resets the viewport, so it goes first
+        dev->SetRenderTarget(0, rt0); // resets the viewport and the scissor rectangle, so it goes first
         ExtraHooks::RawSetDepthStencilSurface(dev, ds);
-        dev->SetTexture(0, tex0);
-        dev->SetTexture(1, tex1);
-        dev->SetTexture(2, tex2);
-        dev->SetTexture(3, tex3);
-        dev->SetTexture(4, tex4);
-        dev->SetTexture(5, tex5);
-        for (int i = 0; i < kSS; i++) dev->SetSamplerState(4, kSamplerStates[i], ss4[i]);
-        for (int i = 0; i < kSS; i++) dev->SetSamplerState(5, kSamplerStates[i], ss5[i]);
-        for (int i = 0; i < kSS; i++) dev->SetSamplerState(3, kSamplerStates[i], ss3[i]);
-        for (int i = 0; i < kSS; i++) dev->SetSamplerState(2, kSamplerStates[i], ss2[i]);
-        for (int i = 0; i < kSS; i++) dev->SetSamplerState(1, kSamplerStates[i], ss1[i]);
-        for (int i = 0; i < kSS; i++) dev->SetSamplerState(0, kSamplerStates[i], ss[i]);
+        for (int s = 0; s < kStages; s++) {
+            dev->SetTexture(s, tex[s]);
+            for (int i = 0; i < kSS; i++) dev->SetSamplerState(s, kSamplerStates[i], ss[s][i]);
+        }
         for (int i = 0; i < kRS; i++) dev->SetRenderState(kRenderStates[i], rs[i]);
-        dev->SetPixelShaderConstantF(0, psConst, kConsts);
+        dev->SetPixelShaderConstantF(0, psConst, kSavedConsts);
         dev->SetPixelShader(ps);
         dev->SetVertexShader(vs);
         if (decl) dev->SetVertexDeclaration(decl);
         else dev->SetFVF(fvf);
         dev->SetStreamSource(0, stream0, stream0Offset, stream0Stride); // DrawPrimitiveUP clears stream 0
+        for (UINT i = 0; i < 2; i++)
+            if (freq[i] != 1) dev->SetStreamSourceFreq(i, freq[i]);
         dev->SetViewport(&viewport);
+        dev->SetScissorRect(&scissor);
         Release();
     }
 
@@ -1001,12 +989,7 @@ struct SavedState {
         SafeRelease(vs);
         SafeRelease(decl);
         SafeRelease(stream0);
-        SafeRelease(tex0);
-        SafeRelease(tex1);
-        SafeRelease(tex2);
-        SafeRelease(tex3);
-        SafeRelease(tex4);
-        SafeRelease(tex5);
+        for (IDirect3DBaseTexture9*& t : tex) SafeRelease(t);
     }
 };
 
@@ -1016,13 +999,16 @@ struct QuadVertex {
 
 bool EnsureShader(IDirect3DDevice9* dev) {
     if (g.ps) return true;
-    if (g.shaderFailed) return false;
+    if (g.shaderFailed) {
+        g.state = SunRays::State::Failed;
+        return false;
+    }
     std::string msg;
     const auto r = ShaderCache::CreatePixelShader(dev, kPatchPsId, &g.ps, &msg);
     if (r != ShaderCache::Result::Ok || !g.ps) {
         g.shaderFailed = true;
-        g.status = "The sun patch shader could not be made";
-        LOG_WARNING(std::string(kLogName) + " " + g.status + (msg.empty() ? "" : ": " + msg));
+        g.state = SunRays::State::Failed;
+        LOG_WARNING(std::string(kLogName) + " the sun patch shader could not be made" + (msg.empty() ? "" : ": " + msg));
         return false;
     }
     return true;
@@ -1062,10 +1048,13 @@ bool EnsureTarget(IDirect3DDevice9* dev, IDirect3DTexture9*& tex, IDirect3DSurfa
         D3DSURFACE_DESC d{};
         if (SUCCEEDED(surf->GetDesc(&d)) && d.Width == w && d.Height == h && d.Format == fmt) return true;
     }
+    const uint64_t now = GetTickCount64();
+    if (now < g.targetRetryAt) return false;
     SafeRelease(surf);
     SafeRelease(tex);
     if (FAILED(dev->CreateTexture(w, h, 1, D3DUSAGE_RENDERTARGET, fmt, D3DPOOL_DEFAULT, &tex, nullptr)) || !tex) {
         tex = nullptr;
+        g.targetRetryAt = now + 5000;
         return false;
     }
     if (FAILED(tex->GetSurfaceLevel(0, &surf)) || !surf) {
@@ -1094,6 +1083,7 @@ void ReleaseSpeedTargets() {
     SafeRelease(g.patchTex);
     SafeRelease(g.shaftSurf);
     SafeRelease(g.shaftTex);
+    g.targetRetryAt = 0;
 }
 
 // Which side of each row the room is on, from the lot's roofed tiles: a point 0.6 m to one side under a roof and the other not. 0 when the lot does not say
@@ -1130,7 +1120,8 @@ void UpdateLitWindows() {
     if (now - g.litTick > 500) {
         g.litTick = now;
         g.litLamps.clear();
-        std::vector<OutdoorDelta::LotLamp> lamps;
+        static std::vector<OutdoorDelta::LotLamp> lamps;
+        lamps.clear();
         OutdoorDelta::LotLamps(lamps);
         for (const OutdoorDelta::LotLamp& L : lamps) {
             if (L.homeOutdoor) continue;
@@ -1139,10 +1130,6 @@ void UpdateLitWindows() {
             const float m = std::max({law.colour[0], law.colour[1], law.colour[2]});
             if (!(m > 0.02f) || !(law.W > 0.0f)) continue;
             g.litLamps.push_back({law.pos[0], law.pos[1], law.pos[2], law.colour[0] / m, law.colour[1] / m, law.colour[2] / m});
-        }
-        if (static_cast<int>(g.litLamps.size()) != g.litCount) {
-            g.litCount = static_cast<int>(g.litLamps.size());
-            LOG_INFO(std::format("{} {} lit indoor lamps of {} registered", kLogName, g.litCount, lamps.size()));
         }
     }
     for (int i = 0; i < g.rowCount && i < SunWindows::kMaxRows; i++) {
@@ -1177,47 +1164,49 @@ void UpdateLitWindows() {
     }
 }
 
-// The screen box (pixels) of an opening's beam: its four corners, and the same swept along the sun for the reach. False when a corner is
-// behind the camera (the box is then the whole screen).
-bool BeamBox(const float vp[4][4], const SunWindows::Row& r, const float sun[3], float reach, float W, float H, float box[4]) {
-    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-    for (int c = 0; c < 8; c++) {
-        const float fu = static_cast<float>(c & 1), fv = static_cast<float>((c >> 1) & 1), fs = (c & 4) ? reach : 0.0f;
-        float p[3];
-        for (int k = 0; k < 3; k++) p[k] = r.a[k] + fu * r.u[k] + fv * r.v[k] - fs * sun[k]; // (into the room: away from the sun)
-        float q[4];
-        for (int i = 0; i < 4; i++) q[i] = vp[i][0] * p[0] + vp[i][1] * p[1] + vp[i][2] * p[2] + vp[i][3];
-        if (!(q[3] > 0.05f)) return false;
-        const float px = (q[0] / q[3] * 0.5f + 0.5f) * W, py = (0.5f - q[1] / q[3] * 0.5f) * H;
-        x0 = std::min(x0, px), x1 = std::max(x1, px), y0 = std::min(y0, py), y1 = std::max(y1, py);
+// The part of the screen the patches can fall on (pixels), false when there is none: outside every beam the patch shader gives 0, so its
+// passes are cut to it. The glow spreads past the beams: the whole screen then.
+bool PatchArea(const float vp[4][4], const float sun[3], UINT width, UINT height, RECT& area) {
+    const float W = static_cast<float>(width), H = static_cast<float>(height);
+    area = {0, 0, static_cast<LONG>(width), static_cast<LONG>(height)};
+    if (g.p.softGlow > 0.0f) return true;
+    float all[4] = {W, H, 0.0f, 0.0f};
+    for (int i = 0; i < g.rowCount; i++) {
+        float box[4];
+        if (!SunWindows::BeamBox(vp, g.rows[i], sun, g.p.reach, 0.5f * g.p.softEdge, W, H, box)) continue; // (the soft edge reaches half its width past the opening)
+        for (int k = 0; k < 2; k++) all[k] = std::min(all[k], box[k]), all[k + 2] = std::max(all[k + 2], box[k + 2]);
     }
-    box[0] = std::clamp(x0 - 6.0f, 0.0f, W), box[1] = std::clamp(y0 - 6.0f, 0.0f, H), box[2] = std::clamp(x1 + 6.0f, 0.0f, W), box[3] = std::clamp(y1 + 6.0f, 0.0f, H);
-    return box[2] > box[0] + 1.0f && box[3] > box[1] + 1.0f;
+    if (!(all[2] > all[0] && all[3] > all[1])) return false;
+    area = {static_cast<LONG>(std::floor(all[0])), static_cast<LONG>(std::floor(all[1])), static_cast<LONG>(std::ceil(all[2])), static_cast<LONG>(std::ceil(all[3]))};
+    return true;
 }
 
 // ---- the sun's view of the lot ----
-void ReleaseSunMap() {
+void ReleaseSunTargets() {
     SafeRelease(g.sunDepth);
     SafeRelease(g.sunDummy);
     SafeRelease(g.sunTex);
+    g.mapDir[0] = g.mapDir[1] = g.mapDir[2] = 0.0f;
+    g.frame = SunMap::Frame{};
+}
+void ReleaseSunMap() {
+    ReleaseSunTargets();
     SafeRelease(g.barsTex);
     g.barsSig = ~0ull;
     g.meshGen = 0;
     g.meshOk = false;
-    g.mapDir[0] = g.mapDir[1] = g.mapDir[2] = 0.0f;
-    g.frame = SunMap::Frame{};
 }
 
 bool EnsureSunTargets(IDirect3DDevice9* dev) {
     if (g.sunDepth && g.sunDummy) return true;
     if (g.mapFailed) return false;
-    ReleaseSunMap();
+    ReleaseSunTargets();
     constexpr D3DFORMAT kIntz = static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z'));
     const bool ok = SUCCEEDED(dev->CreateTexture(kSunMapSize, kSunMapSize, 1, D3DUSAGE_DEPTHSTENCIL, kIntz, D3DPOOL_DEFAULT, &g.sunTex, nullptr)) && g.sunTex &&
                     SUCCEEDED(g.sunTex->GetSurfaceLevel(0, &g.sunDepth)) && g.sunDepth &&
                     SUCCEEDED(dev->CreateRenderTarget(kSunMapSize, kSunMapSize, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &g.sunDummy, nullptr)) && g.sunDummy;
     if (!ok) {
-        ReleaseSunMap();
+        ReleaseSunTargets();
         g.mapFailed = true;
         LOG_WARNING(std::string(kLogName) + " The sun-view depth map could not be made: patches will not be blocked by walls");
         return false;
@@ -1234,7 +1223,7 @@ void RefreshMesh(const RtLampProxy::Lot& lot, uint32_t gen) {
     g.mapDir[0] = g.mapDir[1] = g.mapDir[2] = 0.0f; // refit and redraw
     if (!SunWindows::RigidLot(lot)) return;
     RtLampProxy::Mesh mesh;
-    RtLampProxy::Build(lot, mesh, false);
+    RtLampProxy::Build(lot, mesh, false, true); // (the ceilings over open rooms left out: the sun falls through a double-height room)
     g.worldVerts.reserve(mesh.tris.size() * 9);
     for (const auto& t : mesh.tris)
         for (int v = 0; v < 3; v++) {
@@ -1297,7 +1286,28 @@ void RenderSunMap(IDirect3DDevice9* dev, const Sun& sun) {
     DepthShare::SetInternalPass(false);
 }
 
-void OnPreReset(IDirect3DDevice9*) { ReleaseSunMap(); ReleaseSpeedTargets(); g.mapFailed = false; gGameShadow = nullptr; gShadowChecked = nullptr; gShadowBound = false; gGotSmat = false; gSmatCN = 0; gHaveGood = false; ObjectShadows::Release(); }
+void ReleaseQueries() {
+    for (int i = 0; i < State::kQ; i++) {
+        SafeRelease(g.qDisjoint[i]);
+        SafeRelease(g.qBegin[i]);
+        SafeRelease(g.qEnd[i]);
+        SafeRelease(g.qFreq[i]);
+        g.qIssued[i] = false;
+    }
+    g.gpuMs = -1.0f;
+}
+
+// Everything the device made: before a reset, and when the feature goes off
+void ReleaseDeviceObjects() {
+    ReleaseSunMap();
+    ReleaseSpeedTargets();
+    ReleaseQueries();
+    DropGameShadow();
+    ObjectShadows::Release();
+    WindowBars::Forget();
+    g.mapFailed = false;
+}
+void OnPreReset(IDirect3DDevice9*) { ReleaseDeviceObjects(); }
 
 // Whether p lies inside the row's rectangle (a margin wider) and near its plane
 bool InRow(const SunWindows::Row& r, const float p[3], float margin) {
@@ -1320,6 +1330,7 @@ void MergeRows(bool panes) {
     const int lotN = std::min(panes ? g.paneCount : g.edgeCount, SunWindows::kMaxRows);
     const auto& wins = WindowBars::Windows();
     int n = 0;
+    size_t kept[kShaderRows];
     const ULONGLONG nowMs = GetTickCount64();
     // only kShaderRows openings fit: the windows drawn lately (the floors and walls in view) take the places first, the rest of the known windows follow
     // and among those the nearest to the camera first (a house shows more than 40 windows from far out: the oldest in the list must not win)
@@ -1367,11 +1378,17 @@ void MergeRows(bool panes) {
             }
             if (bare) continue;
         }
-        for (int k = 0; k < 3; k++) g.mergedRows[n].a[k] = wins[w].a[k], g.mergedRows[n].u[k] = wins[w].u[k], g.mergedRows[n].v[k] = wins[w].v[k];
-        g.mergedWin[n] = static_cast<int>(w);
-        g.mergedDoor[n] = static_cast<size_t>(-1);
-        n++;
+        kept[n++] = w;
     }
+    if (n > 0) g.nearSill = wins[kept[0]].a[1];
+    std::sort(kept, kept + n); // (the distance only chooses them: in the list's order a moving camera does not change their places, nor the bars' picture)
+    for (int i = 0; i < n; i++) {
+        const WindowBars::Window& w = wins[kept[i]];
+        for (int k = 0; k < 3; k++) g.mergedRows[i].a[k] = w.a[k], g.mergedRows[i].u[k] = w.u[k], g.mergedRows[i].v[k] = w.v[k];
+        g.mergedWin[i] = static_cast<int>(kept[i]);
+        g.mergedDoor[i] = static_cast<size_t>(-1);
+    }
+    const int seenRows = n;
     // glass doors (read from their draws, a plain patch each) unless a window's row is already there
     for (const WindowBars::Plate& d : WindowBars::Doors()) {
         if (n >= kShaderRows) break;
@@ -1406,6 +1423,7 @@ void MergeRows(bool panes) {
         g.mergedDoor[n] = static_cast<size_t>(-1);
         n++;
     }
+    if (!seenRows && n > 0) g.nearSill = g.mergedRows[0].a[1];
     g.rows = g.mergedRows;
     g.rowCount = n;
 }
@@ -1418,10 +1436,11 @@ void UpdateBars(IDirect3DDevice9* dev) {
         const uint64_t id = g.mergedWin[i] < 0 ? 0 : static_cast<uint64_t>(WindowBars::Windows()[g.mergedWin[i]].mesh) + 1;
         sig = (sig ^ id) * 1099511628211ull;
         sig = (sig ^ static_cast<uint64_t>(g.mergedDoor[i] + 1)) * 1099511628211ull;
+        for (const float at : g.mergedRows[i].a) sig = (sig ^ std::bit_cast<uint32_t>(at)) * 1099511628211ull; // (its place too: a blind is painted into its own window's picture)
     }
     sig = (sig ^ WindowBars::BlindsVersion()) * 1099511628211ull;
     sig = (sig ^ static_cast<uint64_t>(g.rowCount)) * 1099511628211ull;
-    if (g.barsTex && sig == g.barsSig) return;
+    if (sig == g.barsSig) return;
     constexpr UINT kAtlasW = WindowMask::kW * kSlotsX, kAtlasH = WindowMask::kH * kSlotsY;
     if (!g.barsTex && (FAILED(dev->CreateTexture(kAtlasW, kAtlasH, 1, D3DUSAGE_DYNAMIC, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &g.barsTex, nullptr)) || !g.barsTex)) {
         g.barsTex = nullptr;
@@ -1432,7 +1451,7 @@ void UpdateBars(IDirect3DDevice9* dev) {
     if (FAILED(g.barsTex->LockRect(0, &lr, nullptr, D3DLOCK_DISCARD)) || !lr.pBits) return;
     for (UINT y = 0; y < kAtlasH; y++) std::memset(static_cast<unsigned char*>(lr.pBits) + static_cast<size_t>(y) * lr.Pitch, 0, kAtlasW * 4); // G 0: no picture
     for (int i = 0; i < g.rowCount && i < kSlotsX * kSlotsY; i++) {
-        // the picture of the row: the window's bars (or all open), less the part a blind covers (TS3Rays: a blind stops the sun)
+        // the picture of the row: the window's bars (or all open), less the part a blind covers (a blind stops the sun)
         std::vector<uint8_t> pic(static_cast<size_t>(WindowMask::kW) * WindowMask::kH, 255);
         bool has = false;
         if (g.mergedWin[i] >= 0) {
@@ -1522,20 +1541,14 @@ void RefreshOpenings() {
                                  lot->panes.size(), SunWindows::RigidLot(*lot) ? "rigid" : "not rigid, so no panes are used"));
         else if (g.paneCount > 0)
             LOG_INFO(std::format("{} {} glass panes found on try {} (lot generation {})", kLogName, g.paneCount, g.paneRetries, gen));
-        for (int i = 0; i < g.paneCount && i < 40; i++) {
-            const auto& r = g.panesRows[i];
-            LOG_INFO(std::format("{} pane {} centre ({:.2f} {:.2f} {:.2f}) u ({:.2f} {:.2f} {:.2f}) v ({:.2f} {:.2f} {:.2f})", kLogName, i, r.a[0] + 0.5f * (r.u[0] + r.v[0]),
-                                 r.a[1] + 0.5f * (r.u[1] + r.v[1]), r.a[2] + 0.5f * (r.u[2] + r.v[2]), r.u[0], r.u[1], r.u[2], r.v[0], r.v[1], r.v[2]));
-        }
     }
-    // the glass panes when asked and the lot has some; the wall openings otherwise
-    MergeRows(g.p.source == 0 && g.paneCount > 0);
+    MergeRows(g.paneCount > 0); // (the glass panes, or the wall openings when the lot has none)
     ComputeInside(*lot);
 }
 
-void SunRaysEffect(IDirect3DDevice9* dev) {
-    LevelLightShare::SetWindowGlow(g.p.windowGlow); // (a changed value reaches a room at its next solve)
-    if (g.p.intensity <= 0.0f || !WorldSession::InWorld()) return;
+void DrawSunlight(IDirect3DDevice9* dev) {
+    g.state = SunRays::State::Waiting;
+    if ((g.p.intensity <= 0.0f && g.p.moonlight <= 0.0f && g.p.lampsOutside <= 0.0f) || !WorldSession::InWorld()) return;
     IDirect3DTexture9* depth = DepthShare::Texture();
     if (!depth) return;
     IDirect3DSurface9* ds = nullptr;
@@ -1546,12 +1559,12 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
 
     RefreshOpenings();
     if (g.rowCount <= 0) {
-        g.status = "Waiting for the lot's windows";
+        if (g.lotGen) g.state = SunRays::State::NoWindows;
         return;
     }
     Sun sun;
     if (!ReadSun(sun)) {
-        g.status = "The sky could not be read";
+        g.state = SunRays::State::NoSky;
         return;
     }
     // The sun's height and the night level fade the patch in and out (the daylight probe's fields, unverified)
@@ -1573,28 +1586,19 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
             prevHour = -1.0f;
         }
     }
-    const float fade =up * up * (3.0f - 2.0f * up) * day;
-    g.status = fade > 0.0f ? "Active" : "Night: no sun";
-    {   // a line each time the effect switches on or off, with what decided it (the sun's height, the night level, the fade)
-        static bool wasOn = true;
-        static uint64_t lastLog = 0;
-        const uint64_t now = GetTickCount64();
-        if ((fade > 0.0f) != wasOn && now - lastLog > 1000) {
-            wasOn = fade > 0.0f;
-            lastLog = now;
-            LOG_INFO(std::format("{} {}: sun height {:.3f} ({}), night level {:.3f}, clock {:.2f} (rise {:.2f} set {:.2f}), fade {:.3f}", kLogName, wasOn ? "back on" : "off", sun.dir[1], sun.fromGame ? "the game's shaders" : "the sky object only", sun.night, sun.hour, sun.rise, sun.set, fade));
-        }
-    }
+    float fade = up * up * (3.0f - 2.0f * up) * day;
+    g.state = fade > 0.0f ? SunRays::State::Shown : SunRays::State::Night;
+    if (g.p.intensity <= 0.0f) fade = 0.0f; // (no sunlight; the moon and the lamps have their own sliders)
     // the moon: at night the game lights the world with it the way it does with the sun (its direction, a colour, its shadow map), so the same
     // patches are drawn with it, dim and cool, once the sun's are nearly gone
     float moonAmt = 0.0f;
     bool moonMode = false; // the moon's patches only (no sun): the direction is the sky object's, not the game's shaders'
-    if (g.p.windowLight && !g.p.debug && day < 0.1f) {
+    if (g.p.moonlight > 0.0f && day < 0.1f) {
         const float nd = std::clamp(1.0f - day / 0.1f, 0.0f, 1.0f);
         // the moon's place in the sky object's field: the game's own night light stands almost straight overhead all night (a fixed direction), which
         // would land every moon patch flat against its wall
         const float mup = std::clamp((sun.skyDir[1] - 0.02f) / 0.12f, 0.0f, 1.0f);
-        moonAmt = nd * nd * (3.0f - 2.0f * nd) * mup * mup * (3.0f - 2.0f * mup) * std::clamp(g.p.moonlightIn, 0.0f, 1.0f);
+        moonAmt = nd * nd * (3.0f - 2.0f * nd) * mup * mup * (3.0f - 2.0f * mup) * std::clamp(g.p.moonlight, 0.0f, 1.0f);
         if (moonAmt > 0.0f && fade <= 0.0f) {
             for (int i = 0; i < 3; i++) sun.dir[i] = sun.skyDir[i];
             moonMode = true;
@@ -1605,23 +1609,26 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
             }
         }
     }
-    if (!moonMode && sun.dir[1] > 0.0f && g.p.patchLength > 0.0f) { // the sun's angle lowered by the Patch length setting: the beams run further before they land
+    if (!moonMode && sun.dir[1] > 0.0f && g.p.patchLength > 0.0f) { // the sun's angle lowered by the Sunlight length setting: the beams run further before they land
         sun.dir[1] *= 1.0f - 0.7f * std::clamp(g.p.patchLength, 0.0f, 1.0f);
         const float sl = std::sqrt(sun.dir[0] * sun.dir[0] + sun.dir[1] * sun.dir[1] + sun.dir[2] * sun.dir[2]);
         for (int i = 0; i < 3; i++) sun.dir[i] /= sl;
     }
     float lampAmt = 0.0f; // a lit room's lamp light out of its windows: once the sun's patches are nearly gone
-    if (g.p.lampLight && !g.p.debug && day < 0.25f) {
+    if (g.p.lampsOutside > 0.0f && day < 0.25f) {
         const float nl = std::clamp(1.0f - day / 0.25f, 0.0f, 1.0f);
-        lampAmt = nl * nl * (3.0f - 2.0f * nl) * std::clamp(g.p.lampLightStrength, 0.0f, 1.0f);
+        lampAmt = nl * nl * (3.0f - 2.0f * nl) * std::clamp(g.p.lampsOutside, 0.0f, 1.0f);
     }
     const bool lampOn = lampAmt > 0.0f;
     const bool patchesOn = fade > 0.0f || moonAmt > 0.0f;
-    if (moonAmt > 0.0f) g.status = "Active";
     if (!patchesOn && !lampOn) return;
+    g.state = SunRays::State::Shown;
     if (moonAmt > 0.0f || lampOn) UpdateLitWindows();
     float vp[4][4];
     if (!PostScene::RecentCameraViewProj(vp)) return;
+    const uint64_t camNow = GetTickCount64();
+    if (camNow - g.camTick > 250) g.goodAge = kNoCamera, g.mirrorRefValid = false; // (the pass did not run for a moment: the held camera is another view's)
+    g.camTick = camNow;
     // The camera must be the plain one: PostScene falls back to the water reflection's mirrored copy (vp[1][1] < 0) in a frame where it
     // found no plain one (seen once the game runs), and the patches then land in the wrong place or vanish. Keep the last plain one for a
     // couple of frames; with none, draw nothing.
@@ -1640,17 +1647,9 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
         for (int i = 0; i < 4; i++)
             for (int j = 0; j < 4; j++) diff = std::max(diff, std::fabs(vp[i][j] - g.mirrorRef[i][j]));
         const bool still = diff < 1e-4f;
-        if (g.goodAge < (still ? 1200 : 3)) {
-            g.goodAge++;
-            std::memcpy(vp, g.goodVp, sizeof vp);
-        } else {
-            const uint64_t t = GetTickCount64();
-            if (t - g.lastMirrorLog > 10000) {
-                g.lastMirrorLog = t;
-                LOG_INFO(std::format("{} the plain camera was not found (only the water reflection's): no patch this frame", kLogName));
-            }
-            return;
-        }
+        if (g.goodAge >= (still ? kNoCamera : 3)) return;
+        g.goodAge++;
+        std::memcpy(vp, g.goodVp, sizeof vp);
     }
     double inv[4][4];
     if (!Invert(vp, inv)) return;
@@ -1673,7 +1672,7 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
     for (int j = 0; j < 3; j++) c[16 + j] = sun.dir[j];
     c[19] = g.p.softEdge;
     const float k = g.p.intensity * fade;
-    const float moonCol[3] = {0.42f, 0.58f, 1.0f}; // (the moon's light, cool; its brightness is the Moonlight patches slider)
+    const float moonCol[3] = {0.42f, 0.58f, 1.0f}; // (the moon's light, cool; its brightness is the Moonlight slider)
     for (int j = 0; j < 3; j++) c[20 + j] = sun.col[j] * k + moonCol[j] * 0.45f * moonAmt;
     c[23] = static_cast<float>(g.rowCount);
     // the camera: the point that projects to clip (0, 0, 1, 0)
@@ -1684,7 +1683,7 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
     for (int j = 0; j < 3; j++) g.camPos[j] = c[24 + j];
     g.camKnown = std::fabs(e[3]) > 1e-12;
     c[27] = g.p.reach;
-    {   // where the camera looks at the floor, for the next frame's map (TS3Rays: the ray through the screen centre meets the plane half a metre below the nearest window)
+    {   // where the camera looks at the floor, for the next frame's map (the ray through the screen centre meets the plane half a metre below the nearest window)
         const double ndc[2][4] = {{0, 0, 0, 1}, {0, 0, 1, 1}};
         double p3[2][3];
         for (int q = 0; q < 2; q++) {
@@ -1693,19 +1692,19 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
             for (int k = 0; k < 3; k++) p3[q][k] = std::fabs(w4[3]) > 1e-12 ? w4[k] / w4[3] : 0.0;
         }
         double dirv[3] = {p3[1][0] - p3[0][0], p3[1][1] - p3[0][1], p3[1][2] - p3[0][2]}, centre[3];
-        const double floorY = g.rowCount > 0 ? g.rows[0].a[1] - 0.5 : p3[0][1] - 10.0;
+        const double floorY = g.rowCount > 0 ? g.nearSill - 0.5 : p3[0][1] - 10.0;
         const double t = std::fabs(dirv[1]) > 1e-9 ? (floorY - p3[0][1]) / dirv[1] : 20.0;
         for (int k = 0; k < 3; k++) centre[k] = p3[0][k] + std::clamp(t, 0.0, 400.0) * dirv[k];
-        ObjectShadows::SetInputs(sun.dir, centre);
+        if (patchesOn && g.p.blockByWalls) ObjectShadows::SetInputs(sun.dir, centre); // (nothing reads that map otherwise)
     }
-    c[171 * 4] = static_cast<float>(g.p.debug);
+    // (c171.x stays 0: the shader's check views are for its development)
     // the rows that are glass doors, 20 bits to a number: a door's nearest roof points are its own hood and frame, a tall window's are the roof
     for (int i = 0; i < g.rowCount && i < 40; i++)
         if (g.mergedDoor[i] != static_cast<size_t>(-1)) c[171 * 4 + (i < 20 ? 1 : 2)] += static_cast<float>(1u << (i < 20 ? i : i - 20));
     c[172 * 4] = 1.0f / static_cast<float>(std::max<UINT>(bd.Width, 1));
     c[172 * 4 + 1] = 1.0f / static_cast<float>(std::max<UINT>(bd.Height, 1));
-    c[172 * 4 + 2] = std::clamp(g.p.windowLightStretch, 1.0f, 4.0f);
-    c[172 * 4 + 3] = moonMode ? 0.0f : std::clamp(g.p.windowLightWarmth, 0.0f, 1.0f); // (the moon's light stays cool)
+    c[172 * 4 + 2] = std::clamp(g.p.glowStretch, 1.0f, 4.0f);
+    c[172 * 4 + 3] = moonMode ? 0.0f : std::clamp(g.p.glowWarmth, 0.0f, 1.0f); // (the moon's light stays cool)
     if (haveMap) {
         for (int r = 0; r < 3; r++)
             for (int k = 0; k < 4; k++) c[(167 + r) * 4 + k] = g.frame.r[r][k];
@@ -1721,14 +1720,13 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
     // the matrix that puts the openings inside the game's shadow map (0..1 across and in depth); the game sets others for other views
     bool smatOk = false;
     if (g.p.blockByWalls && gGotSmat && g.rowCount > 0) {
-        int bestN = 0, bestC = -1, bestScore = 0, alignedCands = 0;
+        int bestC = -1, bestScore = 0;
         for (int c = 0; c < gSmatCN; c++) {
             int inside = 0;
             // the sun's own shadow map looks along the sun: its depth row points along the sun's direction; the game's other shadow views do not
             const float* dm = gSmatC[c];
             const float dl = std::sqrt(dm[8] * dm[8] + dm[9] * dm[9] + dm[10] * dm[10]);
             const bool aligned = dl > 1.0e-9f && std::fabs((dm[8] * sun.dir[0] + dm[9] * sun.dir[1] + dm[10] * sun.dir[2]) / dl) > 0.98f;
-            alignedCands += aligned ? 1 : 0;
             for (int i = 0; i < g.rowCount; i++) {
                 const SunWindows::Row& r = g.rows[i];
                 const float p3[3] = {r.a[0] + 0.5f * (r.u[0] + r.v[0]), r.a[1] + 0.5f * (r.u[1] + r.v[1]), r.a[2] + 0.5f * (r.u[2] + r.v[2])};
@@ -1737,25 +1735,7 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
                 if (mu > 0.01f && mu < 0.99f && mv > 0.01f && mv < 0.99f && mz > 0.0f && mz < 1.0f) inside++;
             }
             const int score = inside + (aligned ? 100 : 0); // (one that looks along the sun beats any that does not; none does: the count alone)
-            if (inside > 0 && score > bestScore) bestScore = score, bestN = inside, bestC = c;
-        }
-        static int lastBestN = -2, lastCands = -1, lastAligned = -1;
-        if (bestN != lastBestN || gSmatCN != lastCands || alignedCands != lastAligned) {
-            lastBestN = bestN, lastCands = gSmatCN, lastAligned = alignedCands;
-            LOG_INFO(std::format("{} the game set {} shadow matrices this frame, {} looking along the sun; the best puts {} of {} openings inside its map{}", kLogName, gSmatCN, alignedCands, bestN, g.rowCount, bestN > 0 ? "" : " (the last good one is kept)"));
-            for (int c = 0; c < gSmatCN; c++) { // each matrix: the metres its map spans across and in depth, whether it looks along the sun, how many openings fall inside, and which one is used
-                const float* m = gSmatC[c];
-                const float lu = std::sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]), lv = std::sqrt(m[4] * m[4] + m[5] * m[5] + m[6] * m[6]), ld = std::sqrt(m[8] * m[8] + m[9] * m[9] + m[10] * m[10]);
-                int inside = 0;
-                for (int i = 0; i < g.rowCount; i++) {
-                    const SunWindows::Row& r = g.rows[i];
-                    const float p3[3] = {r.a[0] + 0.5f * (r.u[0] + r.v[0]), r.a[1] + 0.5f * (r.u[1] + r.v[1]), r.a[2] + 0.5f * (r.u[2] + r.v[2])};
-                    const float mu = m[0] * p3[0] + m[1] * p3[1] + m[2] * p3[2] + m[3], mv = m[4] * p3[0] + m[5] * p3[1] + m[6] * p3[2] + m[7], mz = m[8] * p3[0] + m[9] * p3[1] + m[10] * p3[2] + m[11];
-                    if (mu > 0.01f && mu < 0.99f && mv > 0.01f && mv < 0.99f && mz > 0.0f && mz < 1.0f) inside++;
-                }
-                const float al = ld > 1.0e-9f ? std::fabs((m[8] * sun.dir[0] + m[9] * sun.dir[1] + m[10] * sun.dir[2]) / ld) : 0.0f;
-                LOG_INFO(std::format("{} shadow matrix {}{}: spans {:.1f} x {:.1f} m across and {:.1f} m deep, {:.3f} along the sun, {} openings inside", kLogName, c, c == bestC ? " (used)" : "", lu > 0.0f ? 1.0f / lu : 0.0f, lv > 0.0f ? 1.0f / lv : 0.0f, ld > 0.0f ? 1.0f / ld : 0.0f, al, inside));
-            }
+            if (inside > 0 && score > bestScore) bestScore = score, bestC = c;
         }
         if (bestC >= 0) {
             for (int i = 0; i < 12; i++) gSmat[i] = gSmatGood[i] = gSmatC[bestC][i];
@@ -1766,66 +1746,30 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
             smatOk = true;
         }
     }
-    const bool haveGame = g.p.blockByWalls && smatOk && gGameShadow; // (the texture was seen bound at this frame's draws; sampler 5 holds something else by now)
+    const bool haveGame = g.p.blockByWalls && smatOk && gGameShadow;
     if (haveGame) {
         for (int r = 0; r < 3; r++)
             for (int k = 0; k < 4; k++) c[(173 + r) * 4 + k] = gSmat[r * 4 + k];
-        static int matLogged = 0;
-        if (matLogged < 3) {
-            matLogged++;
-            LOG_INFO(std::format("{} the game's sun shadow matrix: ({:.4f} {:.4f} {:.4f} {:.4f}) ({:.4f} {:.4f} {:.4f} {:.4f}) ({:.4f} {:.4f} {:.4f} {:.4f})", kLogName, gSmat[0], gSmat[1], gSmat[2], gSmat[3], gSmat[4], gSmat[5], gSmat[6], gSmat[7], gSmat[8], gSmat[9], gSmat[10], gSmat[11]));
-        }
-        if (matLogged < 4 && g.rowCount > 0) {
-            // where the first openings and the camera land in the game's shadow map (0..1 inside it)
-            for (int i = 0; i < std::min(g.rowCount, 3); i++) {
-                const SunWindows::Row& r = g.rows[i];
-                const float p3[3] = {r.a[0] + 0.5f * (r.u[0] + r.v[0]), r.a[1] + 0.5f * (r.u[1] + r.v[1]), r.a[2] + 0.5f * (r.u[2] + r.v[2])};
-                const float mu = gSmat[0] * p3[0] + gSmat[1] * p3[1] + gSmat[2] * p3[2] + gSmat[3], mv = gSmat[4] * p3[0] + gSmat[5] * p3[1] + gSmat[6] * p3[2] + gSmat[7];
-                LOG_INFO(std::format("{} an opening at ({:.1f} {:.1f} {:.1f}) is at ({:.3f} {:.3f}) in the game's shadow map", kLogName, p3[0], p3[1], p3[2], mu, mv));
-            }
-            matLogged++;
-        }
-        c[176 * 4] = 0.0015f; // TS3Rays's ShadowBias
+        c[176 * 4] = 0.0015f; // the depth bias
         c[176 * 4 + 1] = moonMode ? 0.0f : 1.0f; // (the game's shadow map is made for the sun, or the game's fixed night light: no roof check for the moon)
     }
-    {
-        static int lastHad = -1;
-        if (lastHad != (haveGame ? 1 : 0)) {
-            lastHad = haveGame ? 1 : 0;
-            LOG_INFO(std::format("{} the game's sun shadow map for roofs and overhangs: {} (texture {}, matrix {}, bound {})", kLogName, haveGame ? "in use" : "not available this frame", gGameShadow ? "found" : "not found", gGotSmat ? "read" : "not read", gShadowBound ? "yes" : "no"));
-        }
-    }
-    // furniture and Sims: their depth map from the sun and the mask of the Sims (ObjectShadows), made from this frame's draws
+    // furniture and Sims: their depth map from the sun (ObjectShadows), made from this frame's draws
     const bool haveOwn = g.p.blockByWalls && ObjectShadows::MapReady();
-    const bool haveSim = ObjectShadows::SimMaskReady();
-    {   // for the log: why the furniture shadows may be missing (once a few seconds, and when it changes)
-        static int logTick = 0;
-        static int lastState = -1;
-        const int st = (haveOwn ? 1 : 0) | (g.p.blockByWalls ? 2 : 0) | (ObjectShadows::s.haveInputs ? 4 : 0) | (ObjectShadows::s.resourcesOk ? 8 : 0) | (ObjectShadows::s.wanted ? 16 : 0);
-        if (st != lastState || ++logTick >= 900) {
-            logTick = 0;
-            lastState = st;
-            LOG_INFO(std::format("{} furniture shadows: used {}, walls block the sun {}, sun input {}, map made {}, asked for {}; objects drawn into the map {} (last frame {}), frames since the map {}", kLogName, haveOwn ? "yes" : "no", g.p.blockByWalls ? "on" : "off",
-                ObjectShadows::s.haveInputs ? "yes" : "no", ObjectShadows::s.resourcesOk ? "yes" : "no", ObjectShadows::s.wanted ? "yes" : "no", ObjectShadows::s.mapDraws, ObjectShadows::s.lastDraws, ObjectShadows::s.frame - ObjectShadows::s.mapFrame));
-        }
-    }
     if (haveOwn) {
         const float* om = ObjectShadows::Matrix();
         for (int r = 0; r < 3; r++)
             for (int k = 0; k < 4; k++) c[(177 + r) * 4 + k] = om[r * 4 + k];
         c[180 * 4] = 1.0f;
-        c[180 * 4 + 1] = 0.004f; // OwnBias, OwnNormOff, OwnPcf, as the TS3Rays.ini that worked sets them
+        c[180 * 4 + 1] = 0.004f; // the depth bias, the step off the surface along its normal, the blur's width
         c[180 * 4 + 2] = 0.12f;
         c[180 * 4 + 3] = 0.0015f;
     }
-    c[181 * 4] = 0.0f; // test: the Sims mask is not used, so every pixel takes the furniture check by its own surface
+    c[181 * 4] = 0.0f; // (no mask of the Sims: every pixel takes the furniture check by its own surface)
     c[181 * 4 + 1] = 0.965f; // ObjFlat
     c[181 * 4 + 2] = 0.012f; // OwnObjThr
     for (int i = 0; i < g.rowCount; i++) {
         const SunWindows::Packed pk = SunWindows::Pack(g.rows[i], sun.dir);
         std::memcpy(&c[(7 + i) * 4], pk.N, sizeof pk.N);
-        if (g.p.debug == 4) // the opening's centre in place of its plane, for the column check
-            for (int j = 0; j < 3; j++) c[(7 + i) * 4 + j] = g.rows[i].a[j] + 0.5f * (g.rows[i].u[j] + g.rows[i].v[j]);
         std::memcpy(&c[(47 + i) * 4], pk.U, sizeof pk.U);
         std::memcpy(&c[(87 + i) * 4], pk.V, sizeof pk.V);
         std::memcpy(&c[(127 + i) * 4], pk.X, sizeof pk.X);
@@ -1839,7 +1783,7 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
     dev->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
     dev->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
     dev->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
-    dev->SetRenderState(D3DRS_SRCBLEND, g.p.debug ? D3DBLEND_ONE : D3DBLEND_DESTCOLOR); // result = dst * patch + dst (debug: plain add)
+    dev->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_DESTCOLOR); // result = dst * patch + dst
     dev->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
     dev->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
     dev->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
@@ -1849,7 +1793,7 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
     dev->SetRenderState(D3DRS_FOGENABLE, FALSE);
     dev->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
     dev->SetRenderState(D3DRS_CLIPPLANEENABLE, 0);
-    dev->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+    dev->SetRenderState(D3DRS_COLORWRITEENABLE, kColour); // (the scene's alpha is the game's bloom mask)
     dev->SetTexture(0, depth);
     dev->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
     dev->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
@@ -1879,7 +1823,7 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
     dev->SetSamplerState(3, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
     dev->SetSamplerState(3, D3DSAMP_SRGBTEXTURE, 0);
     for (int st = 4; st <= 5; st++) {
-        dev->SetTexture(st, st == 4 ? (haveOwn ? ObjectShadows::MapTexture() : nullptr) : (haveSim ? ObjectShadows::SimTexture() : nullptr));
+        dev->SetTexture(st, st == 4 && haveOwn ? ObjectShadows::MapTexture() : nullptr);
         dev->SetSamplerState(st, D3DSAMP_MINFILTER, D3DTEXF_POINT);
         dev->SetSamplerState(st, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
         dev->SetSamplerState(st, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
@@ -1889,8 +1833,8 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
     }
     dev->SetPixelShader(g.ps);
     dev->SetPixelShaderConstantF(0, c, kConsts);
-    {   // the glow round the patches (Window light by day): its brightness and how far it spreads round a patch
-        const float halo[4] = {(g.p.windowLight && !g.p.debug) ? 0.45f * std::clamp(g.p.windowLightStrength, 0.0f, 1.0f) : 0.0f, 0.4f + 3.6f * std::clamp(g.p.windowLightSoftness, 0.0f, 1.0f), -1.0f, 0.0f};
+    {   // the glow round the patches (Soft glow): its brightness and how far it spreads round a patch
+        const float halo[4] = {0.45f * std::clamp(g.p.softGlow, 0.0f, 1.0f), 0.4f + 3.6f * std::clamp(g.p.glowSoftness, 0.0f, 1.0f), -1.0f, 0.0f};
         dev->SetPixelShaderConstantF(189, halo, 1);
     }
     const D3DVIEWPORT9 vpFull = {0, 0, bd.Width, bd.Height, 0.0f, 1.0f};
@@ -1899,8 +1843,12 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
     const QuadVertex quad[4] = {{-0.5f, -0.5f, 0, 1, 0, 0}, {x1, -0.5f, 0, 1, 1, 0}, {-0.5f, y1, 0, 1, 0, 1}, {x1, y1, 0, 1, 1, 1}};
     // furniture and plants: the camera's depth picture walked along each pixel's path to the sun, worked out into a picture of its own that the patch shader reads once (sampler 6)
     bool furnOn = false;
+    RECT area{};
+    const bool patchSeen = patchesOn && PatchArea(vp, sun.dir, bd.Width, bd.Height, area);
+    dev->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE); // (up to the shafts; the rectangle is set after each SetRenderTarget, which resets it)
+    dev->SetScissorRect(&area);
     dev->SetTexture(6, nullptr); // (the picture is not read while it is drawn)
-    if (patchesOn && ObjectShadows::s.wanted && !moonMode && EnsureFurnShader(dev) && EnsureTarget(dev, g.furnTex, g.furnSurf, (bd.Width + 1) / 2, (bd.Height + 1) / 2, D3DFMT_A8R8G8B8)) { // (half the size: it is read smoothly)
+    if (patchSeen && ObjectShadows::Wanted() && !moonMode && EnsureFurnShader(dev) && EnsureTarget(dev, g.furnTex, g.furnSurf, (bd.Width + 1) / 2, (bd.Height + 1) / 2, D3DFMT_A8R8G8B8)) { // (half the size: it is read smoothly)
         const float fw = static_cast<float>((bd.Width + 1) / 2), fh = static_cast<float>((bd.Height + 1) / 2);
         const QuadVertex fq[4] = {{-0.5f, -0.5f, 0, 1, 0, 0}, {fw - 0.5f, -0.5f, 0, 1, 1, 0}, {-0.5f, fh - 0.5f, 0, 1, 0, 1}, {fw - 0.5f, fh - 0.5f, 0, 1, 1, 1}};
         const D3DVIEWPORT9 vpF = {0, 0, (bd.Width + 1) / 2, (bd.Height + 1) / 2, 0.0f, 1.0f};
@@ -1912,11 +1860,15 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
         ExtraHooks::RawSetDepthStencilSurface(dev, nullptr);
         D3D9Hooks::CallOriginalSetRenderTarget(dev, 0, g.furnSurf);
         dev->SetViewport(&vpF);
+        const RECT half = {std::max<LONG>(area.left / 2 - 1, 0), std::max<LONG>(area.top / 2 - 1, 0), std::min<LONG>(area.right / 2 + 2, vpF.Width), std::min<LONG>(area.bottom / 2 + 2, vpF.Height)};
+        dev->SetScissorRect(&half); // (a pixel more all round: the picture is read smoothly)
+        dev->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF); // (four values, one in each channel)
         dev->SetPixelShader(g.furnPs);
         dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, fq, sizeof(QuadVertex));
-        D3D9Hooks::CallOriginalSetRenderTarget(dev, 0, saved.rt0);
-        ExtraHooks::RawSetDepthStencilSurface(dev, saved.ds);
+        dev->SetRenderState(D3DRS_COLORWRITEENABLE, kColour);
+        D3D9Hooks::CallOriginalSetRenderTarget(dev, 0, saved.rt0); // (the scene's depth stays unbound: it is being read)
         dev->SetViewport(&vpFull);
+        dev->SetScissorRect(&area);
         dev->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
         dev->SetPixelShader(g.ps);
         furnOn = true;
@@ -1935,15 +1887,16 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
     // the patch is the pass's heavy work, and it is added twice (dst * patch + dst, then the patch again at a share): it is drawn once into its own picture
     // and that picture is added both times. When that picture cannot be made, the patch is drawn straight, twice.
     bool patchShared = false;
-    if (patchesOn && !g.p.debug && EnsureSpeedShaders(dev) && EnsureTarget(dev, g.patchTex, g.patchSurf, bd.Width, bd.Height, bd.Format)) {
+    if (patchSeen && EnsureSpeedShaders(dev) && EnsureTarget(dev, g.patchTex, g.patchSurf, bd.Width, bd.Height, bd.Format)) {
         dev->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
         ExtraHooks::RawSetDepthStencilSurface(dev, nullptr);
         D3D9Hooks::CallOriginalSetRenderTarget(dev, 0, g.patchSurf);
         dev->SetViewport(&vpFull); // (a new target resets the viewport)
+        dev->SetScissorRect(&area);
         dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(QuadVertex));
         D3D9Hooks::CallOriginalSetRenderTarget(dev, 0, saved.rt0);
-        ExtraHooks::RawSetDepthStencilSurface(dev, saved.ds);
         dev->SetViewport(&vpFull);
+        dev->SetScissorRect(&area);
         dev->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
         dev->SetPixelShader(g.copyPs);
         dev->SetTexture(0, g.patchTex);
@@ -1955,17 +1908,20 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
         dev->SetPixelShader(g.ps);
         patchShared = true;
     }
-    if (patchesOn && !patchShared) dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(QuadVertex));
-    if (patchesOn && !g.p.debug && !patchShared) { // the same patch once more, added at a share: a floor too dark for dst * patch to show still takes some of the light itself
+    if (patchSeen && !patchShared) {
+        dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(QuadVertex));
+        // the same patch once more, added at a share: a floor too dark for dst * patch to show still takes some of the light itself
         dev->SetRenderState(D3DRS_BLENDFACTOR, 0x001F1F1F);
         dev->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_BLENDFACTOR);
         dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(QuadVertex));
     }
 
+    dev->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+
     // light shafts: the glow along each patch's path, added over the picture (its own shader, so a failure there leaves the patches alone)
-    if (patchesOn && g.p.godrays && !g.p.debug && g.p.godraysStrength > 0.0f && EnsureGodShader(dev)) {
-        const float st = std::clamp(g.p.godraysStrength, 0.0f, 1.0f), bright = 0.35f + 0.65f * st;
-        // by night the shafts take the moon's cool colour, as bright as the Moonlight patches slider lets the moon's patches be
+    if (patchesOn && g.p.lightShafts > 0.0f && EnsureGodShader(dev)) {
+        const float st = std::clamp(g.p.lightShafts, 0.0f, 1.0f), bright = 0.35f + 0.65f * st;
+        // by night the shafts take the moon's cool colour, as bright as the Moonlight slider lets the moon's patches be
         const float god[4] = {(sun.col[0] * fade + moonCol[0] * 0.6f * moonAmt) * bright, (sun.col[1] * fade + moonCol[1] * 0.6f * moonAmt) * bright,
                               (sun.col[2] * fade + moonCol[2] * 0.6f * moonAmt) * bright, 0.02f + 6.0f * st * st};
         const float W = static_cast<float>(bd.Width), H = static_cast<float>(bd.Height);
@@ -1978,10 +1934,10 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
         const ULONGLONG nowMove = GetTickCount64();
         const double dtMove = lastMove ? std::min(0.25, static_cast<double>(nowMove - lastMove) * 0.001) : 0.0;
         lastMove = nowMove;
-        dustClock += dtMove * std::clamp(g.p.shaftDustSpeed, 0.0f, 4.0f);
-        swayClock += dtMove * std::clamp(g.p.shaftSwaySpeed, 0.0f, 4.0f);
-        const float moveC[8] = {static_cast<float>(dustClock), std::clamp(g.p.shaftDustAmount, 0.0f, 1.0f), std::clamp(g.p.shaftDustSize, 0.2f, 6.0f), static_cast<float>(swayClock),
-                                std::clamp(g.p.shaftSwayAmount, 0.0f, 4.0f), 0.0f, 0.0f, 0.0f}; // (a cell about 0.6 m at 1.6, drifting about 0.2 m a second at speed 1)
+        dustClock += dtMove * std::clamp(g.p.dustSpeed, 0.0f, 4.0f);
+        swayClock += dtMove * std::clamp(g.p.swaySpeed, 0.0f, 4.0f);
+        const float moveC[8] = {static_cast<float>(dustClock), std::clamp(g.p.dustAmount, 0.0f, 1.0f), std::clamp(g.p.dustFineness, 0.2f, 6.0f), static_cast<float>(swayClock),
+                                std::clamp(g.p.swayAmount, 0.0f, 4.0f), 0.0f, 0.0f, 0.0f}; // (a cell about 0.6 m at 1.6, drifting about 0.2 m a second at speed 1)
         dev->SetPixelShaderConstantF(188, moveC, 2);
         // the shafts are soft: they are drawn at half size into their own picture and added over the scene with a smooth read (the plain way if that picture cannot be made)
         constexpr UINT kShaftDiv = 3; // (the shafts are very soft: a third of the width and height, a ninth of the pixels)
@@ -2020,11 +1976,8 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
                     if (topDrawn > -1.0e8f && 0.5f * (hr.a[1] * 2.0f + hr.u[1] + hr.v[1]) > topDrawn + 1.5f) continue; // (above every window in view: a hidden floor)
                 }
             }
-            float box[4] = {0.0f, 0.0f, W, H};
-            if (!BeamBox(vp, g.rows[i], sun.dir, g.p.reach, W, H, box)) {
-                box[0] = 0.0f, box[1] = 0.0f, box[2] = W, box[3] = H;
-                if (!(box[2] > 1.0f)) continue;
-            }
+            float box[4];
+            if (!SunWindows::BeamBox(vp, g.rows[i], sun.dir, g.p.reach, 0.0f, W, H, box)) continue; // (not on the screen: the shader's work would give 0)
             float oc[5 * 4] = {};
             std::memcpy(&oc[0], pk.N, sizeof pk.N);
             std::memcpy(&oc[4], pk.U, sizeof pk.U);
@@ -2039,7 +1992,6 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
         }
         if (shaftHalf) {
             D3D9Hooks::CallOriginalSetRenderTarget(dev, 0, saved.rt0);
-            ExtraHooks::RawSetDepthStencilSurface(dev, saved.ds);
             dev->SetViewport(&vpFull);
             const float sz[4] = {static_cast<float>(shW), static_cast<float>(shH), 1.0f / static_cast<float>(shW), 1.0f / static_cast<float>(shH)};
             dev->SetPixelShaderConstantF(190, sz, 1);
@@ -2088,80 +2040,125 @@ void SunRaysEffect(IDirect3DDevice9* dev) {
             std::memcpy(&lc[87 * 4], pk.V, sizeof pk.V);
             std::memcpy(&lc[127 * 4], pk.X, sizeof pk.X);
             for (int j = 0; j < 3; j++) lc[20 + j] = g.winCol[i][j] * 0.6f * lampAmt * g.winLit[i]; // (the colour of the lamps that light it)
-            float box[4] = {0.0f, 0.0f, W, H};
-            if (!BeamBox(vp, r, ld, kLampSpill, W, H, box)) continue;
+            float box[4];
+            if (!SunWindows::BeamBox(vp, r, ld, kLampSpill, 0.05f, W, H, box)) continue; // (half its soft edge)
             dev->SetPixelShaderConstantF(0, lc, kConsts);
             const QuadVertex gq[4] = {{box[0] - 0.5f, box[1] - 0.5f, 0, 1, box[0] / W, box[1] / H}, {box[2] - 0.5f, box[1] - 0.5f, 0, 1, box[2] / W, box[1] / H},
                                       {box[0] - 0.5f, box[3] - 0.5f, 0, 1, box[0] / W, box[3] / H}, {box[2] - 0.5f, box[3] - 0.5f, 0, 1, box[2] / W, box[3] / H}};
             dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, gq, sizeof(QuadVertex));
         }
     }
+}
 
-    const uint64_t now = GetTickCount64();
-    if (now - g.lastLog > 30000) {
-        g.lastLog = now;
-        if (!sun.fromGame) LOG_INFO(std::format("{} the shaders' sun was turned down: reason {:.0f} (1 colour, 2 bearing, 3 height), cos to the sky's bearing {:.3f}, y {:.3f}, c0 ({:.2f} {:.2f} {:.2f})", kLogName, gSun.why[0].load(), gSun.why[1].load(), gSun.why[2].load(), gSun.why[3].load(), gSun.why[4].load(), gSun.why[5].load()));
-        LOG_INFO(std::format("{} sun ({:.3f} {:.3f} {:.3f}, {}) colour ({:.2f} {:.2f} {:.2f}) night {:.2f}, clock {:.2f} fade {:.2f}, sky colour ({:.2f} {:.2f} {:.2f}) shader c0 ({:.2f} {:.2f} {:.2f}), sun variants [{}], {} openings, camera ({:.1f} {:.1f} {:.1f}), vp11 {:.3f}, target {}x{}", kLogName, sun.dir[0],
-                             sun.dir[1], sun.dir[2], sun.fromGame ? "the game's shaders" : "the sky object only", sun.col[0], sun.col[1], sun.col[2], sun.night, sun.hour, sun.clockFade, sun.skyCol[0], sun.skyCol[1], sun.skyCol[2], sun.shaderCol[0], sun.shaderCol[1], sun.shaderCol[2], CandSummary(), g.rowCount, c[24], c[25], c[26], vp[1][1], bd.Width, bd.Height));
+// GPU time of the effect, from timestamp queries of an earlier frame (never waits)
+void ReadTimings() {
+    for (int i = 0; i < State::kQ; i++) {
+        if (!g.qIssued[i]) continue;
+        BOOL disjoint = TRUE;
+        UINT64 t0 = 0, t1 = 0, freq = 0;
+        if (g.qDisjoint[i]->GetData(&disjoint, sizeof disjoint, 0) != S_OK || g.qBegin[i]->GetData(&t0, sizeof t0, 0) != S_OK ||
+            g.qEnd[i]->GetData(&t1, sizeof t1, 0) != S_OK || g.qFreq[i]->GetData(&freq, sizeof freq, 0) != S_OK)
+            continue;
+        g.qIssued[i] = false;
+        if (disjoint || !freq || t1 <= t0) continue;
+        const float ms = static_cast<float>(static_cast<double>(t1 - t0) * 1000.0 / static_cast<double>(freq));
+        g.gpuMs = g.gpuMs < 0 ? ms : g.gpuMs * 0.9f + ms * 0.1f;
+    }
+}
+
+void SunRaysEffect(IDirect3DDevice9* dev) {
+    ReadTimings();
+    const int q = g.qNext;
+    if (!g.qDisjoint[q]) {
+        dev->CreateQuery(D3DQUERYTYPE_TIMESTAMPDISJOINT, &g.qDisjoint[q]);
+        dev->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &g.qBegin[q]);
+        dev->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &g.qEnd[q]);
+        dev->CreateQuery(D3DQUERYTYPE_TIMESTAMPFREQ, &g.qFreq[q]);
+    }
+    const bool timed = !g.qIssued[q] && g.qDisjoint[q] && g.qBegin[q] && g.qEnd[q] && g.qFreq[q] && GpuTiming::Due(GetTickCount64(), g.nextTiming, kPublicBuild);
+    if (timed) {
+        g.qDisjoint[q]->Issue(D3DISSUE_BEGIN);
+        g.qBegin[q]->Issue(D3DISSUE_END);
+    }
+    DrawSunlight(dev);
+    if (timed) {
+        g.qEnd[q]->Issue(D3DISSUE_END);
+        g.qFreq[q]->Issue(D3DISSUE_END);
+        g.qDisjoint[q]->Issue(D3DISSUE_END);
+        g.qIssued[q] = true;
+        g.qNext = (q + 1) % State::kQ;
     }
 }
 
 void ReleaseShaders() {
-    ReleaseSunMap();
-    ReleaseSpeedTargets();
+    ReleaseDeviceObjects();
+    SafeRelease(g.ps);
+    SafeRelease(g.godPs);
     SafeRelease(g.copyPs);
     SafeRelease(g.upPs);
     SafeRelease(g.furnPs);
-    g.copyFailed = false;
-    g.furnFailed = false;
-    ObjectShadows::Release();
-    SafeRelease(g.ps);
-    SafeRelease(g.godPs);
-    g.shaderFailed = false;
-    g.godFailed = false;
+    g.shaderFailed = g.godFailed = g.copyFailed = g.furnFailed = false;
+}
+void RestartEffects(IDirect3DDevice9*) { ReleaseShaders(); }
+
+// The game's own window light: the rooms keep the share they were worked out with, so they are worked out again when it changes,
+// once the value rests (a slider being dragged, a preset, Undo, Reset)
+float gGlowSolved = 1.0f;
+void SolveRoomsWith(float glow) {
+    if (glow == gGlowSolved) return;
+    gGlowSolved = glow;
+    LevelLightShare::SetWindowGlow(glow);
+    NightLighting::RefreshAll("Sun Rays window glow", false);
+}
+void RelightForGlow() {
+    static float seen = 1.0f;
+    static uint64_t since = 0;
+    const uint64_t now = GetTickCount64();
+    if (g.p.windowGlow != seen) seen = g.p.windowGlow, since = now;
+    if (now - since >= 300) SolveRoomsWith(seen);
 }
 
 } // namespace
 
 class SunRaysPatch : public ApexPatch {
   public:
-    SunRaysPatch() : ApexPatch("SunRays", nullptr) {
-        RegisterFloatSetting(&g.p.intensity, "intensity", SettingWidget::Slider, Params{}.intensity, 0.0f, 6.0f,
-                             "Sun patch brightness. 1 = the sun's own light; the patch takes the sun's colour at that moment.");
-        RegisterFloatSetting(&g.p.reach, "reach", SettingWidget::Slider, Params{}.reach, 1.0f, 20.0f,
-                             "How far behind a window the patch can land, in metres. Until walls block the sun, a longer reach can light the far side of the house.");
-        RegisterEnumSetting(&g.p.source, "source", Params{}.source, "Where the windows' shapes come from: the glass panes the game lights through, or the wall openings", {"Glass panes", "Wall openings"});
-        RegisterEnumSetting(&g.p.debug, "debug", 0, "Developer check: paint the patch or the window shapes in magenta", {"Off", "Patch", "Window shapes", "World grid", "Window columns", "What blocks"});
-        RegisterFloatSetting(&g.p.windowGlow, "windowGlow", SettingWidget::Slider, Params{}.windowGlow, 0.0f, 1.0f, "How much of the game's own soft window light stays; the lighting is recalculated when you change it");
-        RegisterBoolSetting(&g.p.blockByWalls, "blockByWalls", Params{}.blockByWalls, "Walls, roofs and floors stop the sun, so patches do not show through them");
-        RegisterBoolSetting(&g.p.godrays, "godrays", Params{}.godrays, "Light shafts: a glow in the air along the sun's path from each window to its patch");
-        RegisterFloatSetting(&g.p.godraysStrength, "godraysStrength", SettingWidget::Slider, Params{}.godraysStrength, 0.0f, 1.0f, "How strong the light shafts are, from very faint to nearly solid");
-        RegisterBoolSetting(&g.p.windowLight, "windowLight", Params{}.windowLight, "Window light: a soft glow round the sun's patches, and the moon's patches at night");
-        RegisterFloatSetting(&g.p.windowLightStrength, "windowLightStrength", SettingWidget::Slider, Params{}.windowLightStrength, 0.0f, 1.0f, "How strong the glow round the sun's patches is");
-        RegisterFloatSetting(&g.p.shaftDustSpeed, "shaftDustSpeed", SettingWidget::Slider, Params{}.shaftDustSpeed, 0.0f, 4.0f, "How fast the dust drifts through the light shafts");
-        RegisterFloatSetting(&g.p.shaftDustAmount, "shaftDustAmount", SettingWidget::Slider, Params{}.shaftDustAmount, 0.0f, 1.0f, "How much the dust thickens and thins the light shafts");
-        RegisterFloatSetting(&g.p.shaftDustSize, "shaftDustSize", SettingWidget::Slider, Params{}.shaftDustSize, 0.4f, 4.0f, "How fine the dust is (higher is finer)");
-        RegisterFloatSetting(&g.p.shaftSwayAmount, "shaftSwayAmount", SettingWidget::Slider, Params{}.shaftSwayAmount, 0.0f, 4.0f, "How far the light shafts sway to and fro");
-        RegisterFloatSetting(&g.p.shaftSwaySpeed, "shaftSwaySpeed", SettingWidget::Slider, Params{}.shaftSwaySpeed, 0.0f, 4.0f, "How fast the light shafts sway");
-        RegisterFloatSetting(&g.p.windowLightSoftness, "windowLightSoftness", SettingWidget::Slider, Params{}.windowLightSoftness, 0.0f, 1.0f, "From tight round each patch to wide and soft");
-        RegisterFloatSetting(&g.p.windowLightStretch, "windowLightStretch", SettingWidget::Slider, Params{}.windowLightStretch, 1.0f, 4.0f, "How far the glow stretches along the sun's path across the floor; 1 is round");
-        RegisterFloatSetting(&g.p.windowLightWarmth, "windowLightWarmth", SettingWidget::Slider, Params{}.windowLightWarmth, 0.0f, 1.0f, "How golden the glow is, from the sun's own colour to warm gold");
-        RegisterBoolSetting(&g.p.lampLight, "lampLight", Params{}.lampLight, "Lamp light outside: a lit room throws its windows' shapes onto the ground and walls outside at night");
-        RegisterFloatSetting(&g.p.lampLightStrength, "lampLightStrength", SettingWidget::Slider, Params{}.lampLightStrength, 0.0f, 1.0f, "How bright the lamp light outside the windows is");
-        RegisterFloatSetting(&g.p.moonlightIn, "moonlightIn", SettingWidget::Slider, Params{}.moonlightIn, 0.0f, 1.0f, "The moon's light through the windows at night, in the shape of the panes");
-        RegisterFloatSetting(&g.p.patchLength, "patchLength", SettingWidget::Slider, Params{}.patchLength, 0.0f, 1.0f, "How far the sun's patches reach across the floor: 0 is the real angle of the sun, higher lowers it toward the horizon");
-        RegisterFloatSetting(&g.p.softEdge, "softEdge", SettingWidget::Slider, Params{}.softEdge, 0.01f, 0.3f, "Softness of the patch's border, in metres");
+    SunRaysPatch() : ApexPatch(SunRays::kName, nullptr) {
+        static const Params d{};
+        RegisterFloatSetting(&g.p.intensity, "intensity", SettingWidget::Slider, d.intensity, 0.0f, 6.0f, "How bright the sunlight is; 1 = the sun's own light");
+        RegisterFloatSetting(&g.p.patchLength, "patchLength", SettingWidget::Slider, d.patchLength, 0.0f, 1.0f, "How far the sunlight reaches across the floor: 0 is the real angle of the sun, higher lowers it toward the horizon");
+        RegisterFloatSetting(&g.p.lightShafts, "lightShafts", SettingWidget::Slider, d.lightShafts, 0.0f, 1.0f, "Light in the air from each window to the floor, 0 = off");
+        RegisterFloatSetting(&g.p.softGlow, "softGlow", SettingWidget::Slider, d.softGlow, 0.0f, 1.0f, "A glow around the sunlight, 0 = off");
+        RegisterFloatSetting(&g.p.moonlight, "moonlight", SettingWidget::Slider, d.moonlight, 0.0f, 1.0f, "The moon's light through the windows at night, 0 = off");
+        RegisterFloatSetting(&g.p.lampsOutside, "lampsOutside", SettingWidget::Slider, d.lampsOutside, 0.0f, 1.0f, "A lit room's light through its windows onto the ground and walls outside at night, 0 = off");
+        RegisterFloatSetting(&g.p.softEdge, "softEdge", SettingWidget::Slider, d.softEdge, 0.01f, 0.3f, "Softness of the sunlight's edges, in metres");
+        RegisterFloatSetting(&g.p.reach, "reach", SettingWidget::Slider, d.reach, 1.0f, 20.0f, "How far from its window the sunlight can land, in metres");
+        RegisterFloatSetting(&g.p.windowGlow, "windowGlow", SettingWidget::Slider, d.windowGlow, 0.0f, 1.0f, "How much of the game's own soft window light stays; the lighting is worked out again when you change it");
+        RegisterBoolSetting(&g.p.blockByWalls, "blockByWalls", d.blockByWalls, "Walls, roofs, floors, furniture and Sims stop the sunlight");
+        RegisterFloatSetting(&g.p.dustAmount, "dustAmount", SettingWidget::Slider, d.dustAmount, 0.0f, 1.0f, "How much drifting dust thickens and thins the light shafts");
+        RegisterFloatSetting(&g.p.dustSpeed, "dustSpeed", SettingWidget::Slider, d.dustSpeed, 0.0f, 4.0f, "How fast the dust drifts through the light shafts");
+        RegisterFloatSetting(&g.p.dustFineness, "dustFineness", SettingWidget::Slider, d.dustFineness, 0.4f, 4.0f, "How fine the dust in the light shafts is (higher is finer)");
+        RegisterFloatSetting(&g.p.swayAmount, "swayAmount", SettingWidget::Slider, d.swayAmount, 0.0f, 4.0f, "How far the light shafts sway to and fro");
+        RegisterFloatSetting(&g.p.swaySpeed, "swaySpeed", SettingWidget::Slider, d.swaySpeed, 0.0f, 4.0f, "How fast the light shafts sway");
+        RegisterFloatSetting(&g.p.glowSoftness, "glowSoftness", SettingWidget::Slider, d.glowSoftness, 0.0f, 1.0f, "The soft glow, from tight around the sunlight to wide");
+        RegisterFloatSetting(&g.p.glowStretch, "glowStretch", SettingWidget::Slider, d.glowStretch, 1.0f, 4.0f, "How far the soft glow stretches along the sun's path across the floor; 1 is round");
+        RegisterFloatSetting(&g.p.glowWarmth, "glowWarmth", SettingWidget::Slider, d.glowWarmth, 0.0f, 1.0f, "How golden the soft glow is, from the sun's own colour to warm gold");
     }
 
     bool Install() override {
         if (isEnabled) return true;
         lastError.clear();
         if (!GameAddr::Have({GameAddr::Id::RootPtr})) return Fail("The game's light manager was not found on this game version");
-        DepthShare::Request(true); // keeps the INTZ depth swap running even with Depth Blur off
-        PostScene::WantCamera(true, true); // the plain camera: with water in view the first scene draws carry a mirrored copy
-        LevelLightShare::SetWindowGlow(g.p.windowGlow);
+        g.lotGen = 0;
+        g.rowCount = 0;
+        g.goodAge = kNoCamera;
+        g.mirrorRefValid = false;
+        g.state = SunRays::State::Waiting;
         gSun.tick.store(0, std::memory_order_relaxed);
         gSun.have.store(false, std::memory_order_relaxed);
+        DepthShare::Request(true); // keeps the INTZ depth swap running even with Depth Blur off
+        PostScene::WantCamera(true, true); // the plain camera: with water in view the first scene draws carry a mirrored copy
+        PostScene::WantRebuiltCamera(true);
+        LevelLightShare::WantPanes(true);
         WindowBars::Register(kLogName);
         ObjectShadows::Register(kObjectsHook); // (its own name: it must not see the draws Night Lighting re-issues, walls and floors among them)
         ObjectShadows::Want(true);
@@ -2170,17 +2167,22 @@ class SunRaysPatch : public ApexPatch {
         D3D9Hooks::RegisterPresent(kLogName, [](D3D9Hooks::DeviceContext&, const RECT*, const RECT*, HWND, const RGNDATA*) {
             gGotSmat = false; // the matrices are read again in the next frame
             gSmatCN = 0;
+            WindowBars::NextFrame();
+            RelightForGlow();
+            static bool inWorld = false;
+            if (const bool now = WorldSession::InWorld(); now != inWorld) {
+                inWorld = now;
+                if (!now) WindowBars::Forget(), gHaveGood = false, g.state = SunRays::State::Waiting; // (the next world has its own meshes and its own shadow map's matrix)
+            }
             return D3D9Hooks::HookAction::Continue;
         });
         D3D9Hooks::RegisterSetPixelShaderConstantF(kLogName, [](D3D9Hooks::DeviceContext& ctx, UINT start, const float* data, UINT count) { return OnPsConstants(ctx, start, data, count); });
         // Night Lighting re-issues the window glass and door glass draws with its own shader and skips the game's call: the window and
-        // shadow readers see them only as re-issued draws (TS3Rays saw every draw of the game)
+        // shadow readers see them only as re-issued draws
         D3D9Hooks::ObserveReissuedDraws(kLogName);
         PostScene::Add(PostScene::kSunRays, SunRaysEffect);
         RenderCallbacks::Add(RenderCallbacks::preReset, OnPreReset);
-        g.lotGen = 0;
-        g.rowCount = 0;
-        g.status = "Waiting for the game...";
+        RenderCallbacks::Add(RenderCallbacks::restartEffects, RestartEffects);
         isEnabled = true;
         LOG_INFO(std::string(kLogName) + " Installed");
         return true;
@@ -2193,173 +2195,93 @@ class SunRaysPatch : public ApexPatch {
         D3D9Hooks::UnregisterAll(kLogName);
         D3D9Hooks::UnregisterAll(kObjectsHook);
         ObjectShadows::Want(false);
-        LevelLightShare::SetWindowGlow(1.0f);
         RenderCallbacks::Remove(RenderCallbacks::preReset, OnPreReset);
+        RenderCallbacks::Remove(RenderCallbacks::restartEffects, RestartEffects);
+        LevelLightShare::WantPanes(false);
+        PostScene::WantRebuiltCamera(false);
         PostScene::WantCamera(false, true);
         DepthShare::Request(false);
         ReleaseShaders();
-        g.status = "Off";
+        g.state = SunRays::State::Waiting;
         isEnabled = false;
+        SolveRoomsWith(1.0f);
         LOG_INFO(std::string(kLogName) + " Uninstalled");
         return true;
     }
 
-    // The page's controls (Sun Rays, WORLD). The developer check (the debug modes) stays in the settings file.
+    float GpuCostMs() const override { return isEnabled.load() ? g.gpuMs : -1.0f; }
+
+    // The rows of the page (World > Window Sunlight); its notes are in apex_gui.cpp
     void RenderCustomUI() override {
         SAFE_IMGUI_BEGIN();
-        using ApexUi::IconId;
-        static const Params kDefaults{};
+        static const Params d{};
         bool changed = false;
-        if (g.rowCount <= 0 && g.status != "Off")
-            ApexUi::IconNote(IconId::Info, "Needs Lamp lighting set to Instant (GPU) and a lot with windows");
-
-        ApexUi::CardGroup("How the patches look");
-        {
-            ApexUi::SliderOptions o;
-            o.format = "%.0f%%";
-            o.displayScale = 100.0f;
-            o.tooltip = "How bright the sun patches are; 100% is the sun's own light";
-            o.defaultValue = kDefaults.intensity;
-            changed |= ApexUi::Slider("Brightness", &g.p.intensity, 0.0f, 6.0f, o);
-        }
-        {
-            ApexUi::SliderOptions o;
-            o.format = "%.0f cm";
-            o.displayScale = 100.0f;
-            o.tooltip = "How soft the border of each patch is";
-            o.defaultValue = kDefaults.softEdge;
-            changed |= ApexUi::Slider("Edge softness", &g.p.softEdge, 0.01f, 0.3f, o);
-        }
-        {
-            ApexUi::SliderOptions o;
-            o.format = "%.0f%%";
-            o.displayScale = 100.0f;
-            o.tooltip = "How far the sun's patches reach across the floor; 0% is the real angle of the sun, higher lowers it toward the horizon";
-            o.defaultValue = kDefaults.patchLength;
-            changed |= ApexUi::Slider("Patch length", &g.p.patchLength, 0.0f, 1.0f, o);
-        }
-        {
-            ApexUi::SliderOptions o;
-            o.format = "%.0f%%";
-            o.displayScale = 100.0f;
-            o.tooltip = "How much of the game's own soft window light stays; the lighting is recalculated when you let go";
-            o.defaultValue = kDefaults.windowGlow;
-            if (ApexUi::Slider("Window glow", &g.p.windowGlow, 0.0f, 1.0f, o)) {
-                changed = true;
-                LevelLightShare::SetWindowGlow(g.p.windowGlow);
-            }
-            if (ApexUi::SliderCommitted()) NightLighting::RefreshAll("Sun Rays window glow");
-        }
-        ApexUi::CardGroup("Light shafts");
-        changed |= ApexUi::SwitchRow("Light shafts", &g.p.godrays, "A glow in the air along the sun's path from each window to its patch", kDefaults.godrays);
-        ImGui::BeginDisabled(!g.p.godrays);
-        {
-            ApexUi::SliderOptions o;
-            o.format = "%.0f%%";
-            o.displayScale = 100.0f;
-            o.tooltip = "From very faint at the left to nearly solid at the right";
-            o.defaultValue = kDefaults.godraysStrength;
-            changed |= ApexUi::Slider("Light shaft strength", &g.p.godraysStrength, 0.0f, 1.0f, o);
-        }
-        {   // how the light shafts move: dust drifting through them and a gentle sway
-            ApexUi::SliderOptions o;
-            o.format = "%.0f%%";
-            o.displayScale = 100.0f;
-            o.tooltip = "How much drifting dust thickens and thins the light shafts";
-            o.defaultValue = kDefaults.shaftDustAmount;
-            changed |= ApexUi::Slider("Dust amount", &g.p.shaftDustAmount, 0.0f, 1.0f, o);
-            o.format = "%.2f";
-            o.displayScale = 1.0f;
-            o.tooltip = "How fast the dust drifts through the light shafts";
-            o.defaultValue = kDefaults.shaftDustSpeed;
-            changed |= ApexUi::Slider("Dust speed", &g.p.shaftDustSpeed, 0.0f, 4.0f, o);
-            o.tooltip = "How fine the dust is; higher is finer";
-            o.defaultValue = kDefaults.shaftDustSize;
-            changed |= ApexUi::Slider("Dust size", &g.p.shaftDustSize, 0.4f, 4.0f, o);
-            o.tooltip = "How far the light shafts sway to and fro; 0 keeps them still";
-            o.defaultValue = kDefaults.shaftSwayAmount;
-            changed |= ApexUi::Slider("Sway amount", &g.p.shaftSwayAmount, 0.0f, 4.0f, o);
-            o.tooltip = "How fast the light shafts sway";
-            o.defaultValue = kDefaults.shaftSwaySpeed;
-            changed |= ApexUi::Slider("Sway speed", &g.p.shaftSwaySpeed, 0.0f, 4.0f, o);
-        }
-        ImGui::EndDisabled();
-        ApexUi::CardGroup("Window light");
-        changed |= ApexUi::SwitchRow("Window light", &g.p.windowLight, "A soft glow round the sun's patches, and the moon's patches at night", kDefaults.windowLight);
-        ImGui::BeginDisabled(!g.p.windowLight);
-        {
-            ApexUi::SliderOptions o;
-            o.format = "%.0f%%";
-            o.displayScale = 100.0f;
-            o.tooltip = "How strong the glow round the sun's patches is";
-            o.defaultValue = kDefaults.windowLightStrength;
-            changed |= ApexUi::Slider("Window light strength", &g.p.windowLightStrength, 0.0f, 1.0f, o);
-            o.tooltip = "From tight round each patch to wide and soft";
-            o.defaultValue = kDefaults.windowLightSoftness;
-            changed |= ApexUi::Slider("Window light softness", &g.p.windowLightSoftness, 0.0f, 1.0f, o);
-            ApexUi::SliderOptions os;
-            os.format = "%.1f";
-            os.tooltip = "How far the glow stretches along the sun's path across the floor; 1 is round";
-            os.defaultValue = kDefaults.windowLightStretch;
-            changed |= ApexUi::Slider("Window light stretch", &g.p.windowLightStretch, 1.0f, 4.0f, os);
-            o.tooltip = "How golden the glow is, from the sun's own colour to warm gold";
-            o.defaultValue = kDefaults.windowLightWarmth;
-            changed |= ApexUi::Slider("Window light warmth", &g.p.windowLightWarmth, 0.0f, 1.0f, o);
-            o.tooltip = "The moon's light through the windows at night, in the shape of the panes";
-            o.defaultValue = kDefaults.moonlightIn;
-            changed |= ApexUi::Slider("Moonlight patches", &g.p.moonlightIn, 0.0f, 1.0f, o);
-        }
-        ImGui::EndDisabled();
-        changed |= ApexUi::SwitchRow("Lamp light outside", &g.p.lampLight, "A lit room throws its windows' shapes onto the ground and walls outside at night", kDefaults.lampLight);
-        ImGui::BeginDisabled(!g.p.lampLight);
-        {
-            ApexUi::SliderOptions o;
-            o.format = "%.0f%%";
-            o.displayScale = 100.0f;
-            o.tooltip = "How bright the lamp light outside the windows is";
-            o.defaultValue = kDefaults.lampLightStrength;
-            changed |= ApexUi::Slider("Lamp light strength", &g.p.lampLightStrength, 0.0f, 1.0f, o);
-        }
-        ImGui::EndDisabled();
-        ApexUi::CardGroup("Where the sun reaches");
-        changed |= ApexUi::SwitchRow("Walls block the sun", &g.p.blockByWalls, "Walls, roofs and floors stop the sun, so patches don't show through them", kDefaults.blockByWalls);
+        ApexUi::CardGroup("By day");
+        changed |= ApexUi::SliderPercent("Sunlight brightness", &g.p.intensity, 0.0f, 6.0f, "How bright the sunlight is; 100% is the sun's own light", d.intensity);
+        changed |= ApexUi::SliderPercent("Sunlight length", &g.p.patchLength, 0.0f, 1.0f, "How far it stretches on the floor; 0% is the sun's real angle", d.patchLength);
+        ApexUi::CardGroup("At night");
+        changed |= ApexUi::SliderPercent("Moonlight through windows", &g.p.moonlight, 0.0f, 1.0f, "Pale light on the floors of dark rooms; 0% is off", d.moonlight);
+        changed |= ApexUi::SliderPercent("Lamp light outside", &g.p.lampsOutside, 0.0f, 1.0f, "Lit windows cast their shape on the ground; 0% is off", d.lampsOutside);
+        ApexUi::CardGroup("Day and night"); // (the moon's light takes them too)
+        changed |= ApexUi::SliderPercent("Light shafts", &g.p.lightShafts, 0.0f, 1.0f, "Light seen in the air, from window to floor; 0% is off", d.lightShafts);
+        changed |= ApexUi::SliderPercent("Soft glow", &g.p.softGlow, 0.0f, 1.0f, "A gentle glow around the sunlight on the floor; 0% is off", d.softGlow);
 
         if (ApexUi::BeginAdvanced("Advanced##SunRays")) {
-            {
-                ApexUi::SliderOptions o;
-                o.format = "%.0f m";
-                o.tooltip = "How far behind a window a patch can land";
-                o.defaultValue = kDefaults.reach;
-                changed |= ApexUi::Slider("Reach", &g.p.reach, 1.0f, 20.0f, o);
-            }
-            static const char* const kSources[] = {"Glass panes", "Wall openings"};
-            static const char* const kSourceTips[] = {"The glass the game lights through, curtain walls included", "The openings cut in the walls"};
-            changed |= ApexUi::SegmentedRow("Window shapes", "Where the window shapes come from", "##WindowShapes", &g.p.source, kSources, 2, kSourceTips, nullptr, kDefaults.source);
-            static const char* const kChecks[] = {"Off", "Patch", "Window shapes", "World grid", "Window columns", "What blocks"};
-            changed |= ApexUi::SelectRow("Check view", "Paints what the sun patch is made of, to find out why something looks wrong", "##SunRaysCheck", &g.p.debug, kChecks, 6, 220.0f, 0);
+            ApexUi::CardGroup("Sunlight");
+            ApexUi::SliderOptions o;
+            o.format = "%.0f";
+            o.unit = "{} cm";
+            o.displayScale = 100.0f;
+            o.tooltip = "How soft the edges of the sunlight are";
+            o.defaultValue = d.softEdge;
+            changed |= ApexUi::Slider("Sunlight softness", &g.p.softEdge, 0.01f, 0.3f, o);
+            o.unit = "{} m";
+            o.displayScale = 1.0f;
+            o.tooltip = "How far from its window the sunlight can land";
+            o.defaultValue = d.reach;
+            changed |= ApexUi::Slider("Sunlight reach", &g.p.reach, 1.0f, 20.0f, o);
+            changed |= ApexUi::SliderPercent("Game's window light", &g.p.windowGlow, 0.0f, 1.0f, "Soft light the game gives rooms by day; 100% is the game's", d.windowGlow);
+            changed |= ApexUi::SwitchRow("Walls block the sun", &g.p.blockByWalls, "Roofs, furniture and Sims stop the sunlight too", d.blockByWalls);
+            ApexUi::CardGroup("Light shafts");
+            ImGui::BeginDisabled(g.p.lightShafts <= 0.0f && !ApexUi::FilterActive());
+            changed |= ApexUi::SliderPercent("Dust amount", &g.p.dustAmount, 0.0f, 1.0f, "How much floating dust shows in the light shafts", d.dustAmount);
+            changed |= ApexUi::SliderPercent("Dust speed", &g.p.dustSpeed, 0.0f, 4.0f, "How fast the dust drifts through the light shafts", d.dustSpeed);
+            ApexUi::SliderOptions fine;
+            fine.format = "%.0f%%";
+            fine.displayScale = 100.0f / d.dustFineness;
+            fine.tooltip = "How fine the dust in the light shafts is; lower makes bigger clouds";
+            fine.defaultValue = d.dustFineness;
+            changed |= ApexUi::Slider("Dust fineness", &g.p.dustFineness, 0.4f, 4.0f, fine);
+            changed |= ApexUi::SliderPercent("Sway amount", &g.p.swayAmount, 0.0f, 4.0f, "How far the light shafts sway to and fro; 0% keeps them still", d.swayAmount);
+            changed |= ApexUi::SliderPercent("Sway speed", &g.p.swaySpeed, 0.0f, 4.0f, "How fast the light shafts sway", d.swaySpeed);
+            ImGui::EndDisabled();
+            ApexUi::CardGroup("Soft glow");
+            ImGui::BeginDisabled(g.p.softGlow <= 0.0f && !ApexUi::FilterActive());
+            changed |= ApexUi::SliderPercent("Glow width", &g.p.glowSoftness, 0.0f, 1.0f, "How far the soft glow spreads around the sunlight", d.glowSoftness);
+            changed |= ApexUi::SliderPercent("Glow stretch", &g.p.glowStretch, 1.0f, 4.0f, "How long the soft glow gets along the sun's path; 100% is round", d.glowStretch);
+            changed |= ApexUi::SliderPercent("Glow warmth", &g.p.glowWarmth, 0.0f, 1.0f, "How golden the soft glow is; 0% is the sun's own color", d.glowWarmth);
+            ImGui::EndDisabled();
             ApexUi::EndAdvanced();
         }
         if (changed) NotifySettingChanged();
     }
 
-    // Developer page: the check that paints the patch or the window shapes
+    // Developer page
     void RenderDeveloperUI() override {
         SAFE_IMGUI_BEGIN();
-        static const char* const kModes[] = {"Off", "Patch", "Window shapes", "World grid", "Window columns", "What blocks"};
-        bool changed = false;
-        ImGui::SetNextItemWidth(220.0f * ApexUi::Unit());
-        if (ImGui::Combo("Sun Rays check", &g.p.debug, kModes, 6)) changed = true;
-        ApexUi::Tooltip("Paints the patch, the window shapes, a world grid or a column at each window instead of the sun patch");
-        ImGui::TextDisabled("Status: %s", g.status.c_str());
-        if (changed) NotifySettingChanged();
+        static const char* const kStates[] = {"Waiting for the lot", "The sky could not be read", "No windows on this lot", "The shader could not be made", "Night", "Shown"};
+        ApexUi::MutedText(std::format("{} | {} openings ({} glass panes, {} wall openings) | {} windows and {} glass doors read", kStates[static_cast<int>(g.state)], g.rowCount, g.paneCount, g.edgeCount,
+                                      WindowBars::Windows().size(), WindowBars::Doors().size()).c_str());
     }
 
     // Settings are read live every frame; reinstalling would tear down the depth swap from the wrong thread
     void Update() override { pendingReinstall = false; }
 };
 
-APEX_REGISTER_FEATURE(SunRaysPatch, {.displayName = "Sun Rays",
-                                     .description = "Sunlight through windows and glass doors lands on floors, objects and Sims as clear patches. "
+SunRays::State SunRays::Now() { return g.state; }
+
+APEX_REGISTER_FEATURE(SunRaysPatch, {.displayName = "Window Sunlight",
+                                     .description = "Sunlight comes in through windows and glass doors and lands on floors, walls, furniture and Sims. "
                                                     "Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",
                                      .category = "Graphics",
                                      .experimental = true,
@@ -2367,4 +2289,4 @@ APEX_REGISTER_FEATURE(SunRaysPatch, {.displayName = "Sun Rays",
                                      .supportedVersions = VERSION_STEAM,
                                      .technicalDetails = {"Openings from the occluder lot of Real-time outdoor lamps; sun direction and colour from the game's sky object.",
                                                           "One post-scene pass reads the shared scene depth and multiplies the picture by (1 + patch).",
-                                                          "The lot's walls, roofs and floors are drawn as depth from the sun and stop the patch; furniture and Sims do not, and the game's window glow stays."}});
+                                                          "The lot's walls, roofs and floors are drawn as depth from the sun and stop the patch; so do the furniture and Sims the camera sees."}});

@@ -87,6 +87,7 @@ bool RoomOpenAbove(int story, int room); // (render thread) the physical occlude
 std::shared_ptr<const RtLampProxy::Lot> KeptLot(uint32_t& gen);
 // Any thread (Sun Rays): the lot's occluders as the lamp shadows read them now (every story's walls with their openings, in lot space,
 // with the lot's matrix), and their generation (it changes when a lot is read again with other walls); null while none is built
+// or Instant is off
 std::shared_ptr<const RtLampProxy::Lot> ProxyLot(uint32_t& gen);
 // Any thread (GPU room lamps): a lamp of lot `lot` WorldLaw gives no law (a tube without a segment) whose evaluation is its colour (+0xE0) times a share its
 // colour does not change: a TubeLight (type 6, 0x006BFA70). colour: that colour now; geo: a signature of what the share reads

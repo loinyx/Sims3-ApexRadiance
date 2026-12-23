@@ -78,7 +78,8 @@ struct Lot {
     float worldToLot[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}; // rows (mgr+0xE0): lot = world x rows
     std::vector<Story> stories;
     std::vector<GlassPane> panes; // (Sun Rays) every sized window light of the lot, all stories (ExportLotProxy)
-    bool operator==(const Lot&) const = default;
+    // (the panes stop no lamp: left out, so they never relight a lot; BuildProxy keeps them apart for Sun Rays)
+    bool operator==(const Lot& o) const { return std::equal(&worldToLot[0][0], &worldToLot[0][0] + 16, &o.worldToLot[0][0]) && stories == o.stories; }
 };
 
 inline void ToLot(const Lot& l, const float w[3], float out[3]) {
@@ -638,7 +639,7 @@ inline int OpenTops(Story& s, const Story& above, std::vector<int>* rooms = null
 }
 // ceilingsOpen (GPU lamps for every room, which light ceilings): no slab over a roofed quadrant of the story below, and no
 // ceiling over a room open to the story above (OpenTops)
-inline void Build(const Lot& lot, Mesh& m, bool ceilingsOpen = false) {
+inline void Build(const Lot& lot, Mesh& m, bool ceilingsOpen = false, bool openTops = false) {
     m = Mesh{};
     // (each story's ceilings taken down to the floor of the story above where it is lower: see CeilingsUnderAbove)
     std::vector<Story> fixed;
@@ -649,8 +650,7 @@ inline void Build(const Lot& lot, Mesh& m, bool ceilingsOpen = false) {
             if (a.story == s.story + 1) above = &a;
         fixed.push_back(s);
         CeilingsUnderAbove(s, above, fixed.back().ceil);
-        if (above) {
-            // (the sun's view too: a ceiling left over an open floor shuts the sun out of the story below, the beam and the patch of a window above it)
+        if ((ceilingsOpen || openTops) && above) {
             std::vector<int> rooms;
             m.openTops += OpenTops(fixed.back(), *above, &rooms);
             if (ceilingsOpen) {

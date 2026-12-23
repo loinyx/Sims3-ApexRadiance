@@ -688,7 +688,7 @@ constexpr const char* kLampModeFeature = "NightTerrainRelight";
 constexpr const char* kLampModeKey = "lampLightingMode";
 // The profile part a feature belongs to (0 = not part of profiles)
 unsigned FeaturePart(const std::string& name) {
-    if (name == "NightTerrainRelight" || name == "SplitLevelGroundLight") return kPartNightLights;
+    if (name == "NightTerrainRelight" || name == "SplitLevelGroundLight" || name == "SunRays") return kPartNightLights;
     if (name == "SkyLight") return kPartSkyLight; // Sky & Light's switch, style and edits (its table: older presets need no migration)
     if (name == "SunShadows") return kPartShadows; // World > Shadows (its table: older presets leave Shadows as they are)
     if (name == "AmbientOcclusion") return kPartAmbientOcclusion;
