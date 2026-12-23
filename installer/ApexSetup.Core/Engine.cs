@@ -716,8 +716,12 @@ public static class Engine
             Remove(g, Components.Loader, docs);
     }
 
-    static bool UsedByAnother(Game g, string docs, Func<Game, bool> uses) =>
-        Games.Detect().Concat(Games.Remembered()).Any(o => !Same(o.Bin, g.Bin) && Same(Scan.DocumentsFor(o), docs) && uses(o));
+    internal static bool UsedByAnother(Game g, string docs, Func<Game, bool> uses)
+    {
+        var used = Games.Detect().Concat(Games.Remembered()).Any(o => !Same(o.Bin, g.Bin) && Same(Scan.DocumentsFor(o), docs) && uses(o));
+        Scan.DocumentsFor(g); // (the folder is this game's again: Scan.ApexDir goes by the game asked last)
+        return used;
+    }
 
     // a path inside one of the folders (after .. and the like are resolved)
     public static bool Within(string path, params string[] roots)

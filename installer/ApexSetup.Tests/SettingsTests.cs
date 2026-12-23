@@ -34,9 +34,10 @@ static class SettingsTests
             check(LauncherSettings.Load() is { NavCompact: false, IgnoredFindings.Count: 0 }, "settings: ones made anew are written whole");
             LauncherSettings held;
             using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None)) held = LauncherSettings.Load();
+            var said = held.Unread && !LauncherSettings.Load().Unread;
             held.HealthLevel = 0.5;
             held.Save();
-            check(held.BackupsDir is null && LauncherSettings.Load() is { BackupsDir: @"D:\My backups", ApexBeta: true, HealthLevel: 0.5 }, "settings: a file held when it was read keeps the player's choices");
+            check(said && held.BackupsDir is null && LauncherSettings.Load() is { BackupsDir: @"D:\My backups", ApexBeta: true, HealthLevel: 0.5 }, "settings: a file held when it was read keeps the player's choices");
 
             File.WriteAllText(file, "{ \"BackupsDir\": \"D:");
             var broken = LauncherSettings.Load();

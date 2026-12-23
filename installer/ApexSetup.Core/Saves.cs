@@ -44,17 +44,17 @@ public static class Saves
     // what an antivirus puts beside a file it scans and takes away at once (NAME.tmp); no file of a save ends so
     internal static bool Passing(string file) => file.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
 
-    // Every file (folders: every folder) under a save's folder. OneDrive gives its files the mark links have, so the mark alone
+    // Every file (folders: every folder) under a save's folder, or another of the player's. OneDrive gives its files the mark links have, so the mark alone
     // is no reason to leave one out of a copy: only a folder that is a link is not entered. A folder that can't be listed
     // throws, so no copy counts as whole without it (skip: left out instead).
-    internal static List<string> Under(string dir, bool folders = false, bool skip = false)
+    public static List<string> Under(string dir, bool folders = false, bool skip = false, int most = int.MaxValue)
     {
         static bool Link(ref FileSystemEntry e) => e.IsDirectory && (e.Attributes & FileAttributes.ReparsePoint) != 0 && LinkTarget(e.ToFullPath()) is not null;
         return new FileSystemEnumerable<string>(dir, (ref FileSystemEntry e) => e.ToSpecifiedFullPath(), new() { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = skip })
         {
             ShouldIncludePredicate = (ref FileSystemEntry e) => e.IsDirectory == folders && !Link(ref e),
             ShouldRecursePredicate = (ref FileSystemEntry e) => !Link(ref e),
-        }.ToList();
+        }.Take(most).ToList();
     }
     public static Func<string, string?> LinkTarget = dir => new DirectoryInfo(dir).LinkTarget; // (settable for tests)
 

@@ -54,6 +54,8 @@ public static class SelfUpdate
         {
             Fs.Delete(part);
             File.Copy(newExe, part);
+            Fs.ClearReadOnly(part);
+            Fs.Retry(() => { using var f = new FileStream(part, FileMode.Open, FileAccess.Write, FileShare.Read); f.Flush(true); }); // (on the disk before the rename, as in Fs.WriteAtomic)
             Fs.Delete(old); // (also a read-only one: an exe marked so stays read-only when renamed)
             Fs.Retry(() => File.Move(self, old));
             try { Fs.Retry(() => File.Move(part, self)); }

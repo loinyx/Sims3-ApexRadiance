@@ -422,11 +422,12 @@ public sealed partial class MainWindow
         try { await _maintenance.WaitForExitAsync(); } catch (Exception e) { App.Log(e); }
         _busy = false;
         _maintenance = null;
-        // (what was chosen there: the Stable or Beta channel, what Health ignores, a beta's news read)
-        var beta = _settings.ApexBeta;
-        _settings = LauncherSettings.Load();
+        // (what was chosen there: the Stable or Beta channel, what Health ignores, a beta's news read, the colours)
+        var was = _settings;
+        if (LauncherSettings.Load() is { Unread: false } now) _settings = now;
         _conflicts = null; // (it holds the ignored conflicts as they were)
-        if (_settings.ApexBeta != beta) _ = SetApexChannel(!beta);
+        if ((was.Theme, was.Mode, was.Backdrop) != (_settings.Theme, _settings.Mode, _settings.Backdrop)) { Design.DesignSystem.Apply(_settings.Theme); ApplyMode(); ThemeChanged(); }
+        if (_settings.ApexBeta != was.ApexBeta) _ = SetApexChannel(_settings.ApexBeta);
         AppWindow.Show();
         Activate();
         _modsLoaded = false;

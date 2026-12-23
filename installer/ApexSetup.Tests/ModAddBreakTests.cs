@@ -95,6 +95,19 @@ static class ModAddBreakTests
                     "add break: Replace of a mod installed three times leaves one copy on, the others in the Recycle Bin, the one turned off off | " + Twice(docs));
             }
 
+            // a folder is taken at every depth, and a link in it is not followed (told by its target: OneDrive's own files
+            // and folders have the attribute of a link and none)
+            Drop(Path.Combine("deep", "one.package"), Pkg(300, "one"));
+            Drop(Path.Combine("deep", "In", "In", "two.package"), Pkg(301, "two"));
+            Drop(Path.Combine("far", "three.package"), Pkg(302, "three"));
+            var link = Path.Combine(drop, "deep", "Link");
+            using (var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{Path.Combine(drop, "far")}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!) mk.WaitForExit();
+            var linked = File.Exists(Path.Combine(link, "three.package"));
+            using (var add = Open(Path.Combine(drop, "deep")))
+                check(add.Items.Select(i => i.Name).Order().SequenceEqual(["one.package", "two.package"]) && Saves.Under(Path.Combine(drop, "deep"), folders: true).Count() == 2,
+                    $"add: a folder is taken at every depth, a link in it is not followed ({(linked ? "with a link" : "no link could be made here")}: {string.Join(", ", add.Items.Select(i => i.Name))})");
+            if (linked) Directory.Delete(link); // (the link only)
+
             // the old version can't go to the Recycle Bin after its copies did: the old one stays on, once, and nothing is half added
             var capeOld = Put(Path.Combine("Packages", "C1", "cape.package"), Pkg(2, "cape old"));
             Put(Path.Combine("Packages", "C2", "cape.package"), Pkg(2, "cape old"));

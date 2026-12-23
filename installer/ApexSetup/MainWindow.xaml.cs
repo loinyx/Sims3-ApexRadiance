@@ -232,6 +232,7 @@ public sealed partial class MainWindow : Window
             // (off the window's thread: it reads both launchers whole to compare them)
             if ((fake ?? await Task.Run(() => SelfUpdate.DownloadIfNewerAsync(apex, self))) is not { } file || _launcherFor != sha) return;
             var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(file).FileVersion is { } fv && Version.TryParse(fv, out var pv) ? pv.ToString(3) : "";
+            _launcherFile?.Dispose();
             _launcherFile = File.OpenRead(file);
             void UpdateNow()
             {

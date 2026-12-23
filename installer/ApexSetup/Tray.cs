@@ -34,7 +34,7 @@ public sealed partial class Tray : IDisposable
         _tip = tip;
         var d = Data(tip);
         if (_shown) Shell_NotifyIconW(NimModify, ref d);
-        else _shown = Shell_NotifyIconW(NimAdd, ref d);
+        else _shown = Shell_NotifyIconW(NimAdd, ref d) || Shell_NotifyIconW(NimModify, ref d); // (an add that timed out may have gone in: a second one is refused)
         // (Windows refuses it while the taskbar is not there or too busy, as at sign-in: tried again every 2 s, or a launcher
         // started hidden would run with no icon and no window)
         if (_shown) KillTimer(_hwnd, 1);

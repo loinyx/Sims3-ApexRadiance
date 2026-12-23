@@ -64,7 +64,7 @@ public static class Uninstall
     static List<string> ApexSettings(string apex, List<string> keep)
     {
         var left = new List<string>();
-        if (!Directory.Exists(apex) || File.GetAttributes(apex).HasFlag(FileAttributes.ReparsePoint)) return left;
+        if (!Directory.Exists(apex) || Saves.LinkTarget(apex) is not null) return left; // (OneDrive's folders have the mark of a link and no target)
         bool Holds(string entry)
         {
             var e = Path.GetFullPath(entry).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
@@ -77,7 +77,7 @@ public static class Uninstall
             try
             {
                 // (a link goes alone, never what it points to)
-                if (Directory.Exists(entry) && File.GetAttributes(entry).HasFlag(FileAttributes.ReparsePoint)) Directory.Delete(entry);
+                if (Directory.Exists(entry) && Saves.LinkTarget(entry) is not null) Directory.Delete(entry);
                 else if (Directory.Exists(entry)) Fs.DeleteClear(entry);
                 else Fs.Retry(() => File.Delete(entry));
             }

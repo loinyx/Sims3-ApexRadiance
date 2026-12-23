@@ -199,6 +199,7 @@ static class EngineBreakTests
             var mono = Path.Combine(Scan.Packages(b.Docs), "MonoPatcher", "ld_MonoPatcher.package");
             foreach (var c in all.Reverse()) Engine.Remove(ea, c, b.Docs);
             check(File.Exists(fixes), "two games: Sims 3 Modernization removed from one keeps ts3fixes.package for the other");
+            check(!Scan.Run(ea, b.Docs).Modernization && Scan.Run(b.G, b.Docs).Modernization, "two games: that package does not show it installed in the one it was removed from");
             check(File.Exists(mono), "two games: MonoPatcher removed from one keeps its package for the other");
             check(Scan.Run(b.G, b.Docs).RestartHost, "two games: TS3Wrap removed from one stays on in the other");
             Engine.RemoveAll(b.G, b.Docs);
@@ -353,10 +354,16 @@ static class EngineBreakTests
     {
         using var b = new Bench();
         File.WriteAllText(b.B("Other.asi"), "other mod");
+        Directory.CreateDirectory(Path.Combine(b.Docs, "Mods", "Packages"));
+        File.WriteAllText(Path.Combine(b.Docs, "Mods", "Packages", "mod.package"), "mod");
         using var f = new FileStream(b.B("Other.asi"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         string? error = null;
         try { b.Install(Components.Loader, Components.Apex); } catch (Exception e) { error = e.GetType().Name + ": " + e.Message; }
         check(error is null && Read(b.B("ApexRadiance.asi")) == "apex 3.1.1", "unread: another mod's file held open does not fail an install that is in place | " + error);
+        check(File.Exists(Path.Combine(b.Docs, "Mods", "Resource.cfg")), "unread: the other settings are still fixed at its end");
+        // (the window reads the same list at every refresh)
+        try { Compat.Check(b.G, Scan.Run(b.G, b.Docs), b.Docs); } catch (Exception e) { error = e.GetType().Name + ": " + e.Message; }
+        check(error is null, "unread: Check installation still answers with that file held | " + error);
     }
 
     // the launcher ended while it copies a file over an older one

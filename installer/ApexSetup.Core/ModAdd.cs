@@ -111,8 +111,7 @@ public sealed class ModAdd : IDisposable
     void TakeFolder(string dir)
     {
         var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(dir));
-        var files = Directory.EnumerateFiles(dir, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint })
-            .Take(ModConflicts.UnpackFiles + 1).ToList();
+        var files = Saves.Under(dir, skip: true, most: ModConflicts.UnpackFiles + 1);
         if (files.Count > ModConflicts.UnpackFiles) { Refuse(name, null, "The folder holds too many files. Add it in parts."); return; }
         var before = Items.Count;
         foreach (var f in files.Order(StringComparer.OrdinalIgnoreCase)) Take(f, Path.GetFileName(f), null, 0, given: false);

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace ApexSetup;
 
@@ -39,6 +40,8 @@ public sealed class LauncherSettings
 
     static string FilePath => Path.Combine(Paths.Data, "settings.json");
 
+    [JsonIgnore] public bool Unread { get; private set; } // settings.json could not be opened: these are the defaults, not the player's
+
     // the values as this copy last read or wrote them; null for settings made here, which Save writes whole
     JsonObject? _was;
     JsonObject Values() => JsonSerializer.SerializeToNode(this, SetupJson.Default.LauncherSettings)!.AsObject();
@@ -63,7 +66,7 @@ public sealed class LauncherSettings
     {
         LauncherSettings? s = null;
         try { s = Read(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); s = new() { Unread = true }; }
         s ??= new();
         s._was = s.Values();
         return s;

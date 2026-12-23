@@ -249,6 +249,15 @@ static partial class SavesTests
             SaveCopies.Restore(docs, s, SaveCopies.Timeline(docs, s).Single(p => p.Path == plain));
             var undo = SaveCopies.Timeline(docs, s).Single(p => p.Note == SaveCopies.BeforeRestore);
             check(!link && cloud && Has(undo.Path) && File.Exists(Path.Combine(far, "part.dat")), "copies: files and folders marked by OneDrive are in every copy of a save; a folder that is a link is not");
+            // Apex Radiance's own folder in Documents, marked the same way: its settings go with an uninstall
+            var (apex, sets) = (Path.Combine(docs, "Apex Radiance"), Path.Combine(far, "Settings"));
+            Directory.CreateDirectory(sets);
+            File.WriteAllText(Path.Combine(sets, "ApexRadiance.toml"), "");
+            using (var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{apex}\" \"{sets}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!) mk.WaitForExit();
+            Saves.LinkTarget = _ => "elsewhere";
+            var kept = Uninstall.ApexSettings(docs).Count == 0 && File.Exists(Path.Combine(sets, "ApexRadiance.toml"));
+            Saves.LinkTarget = _ => null;
+            check(kept && Uninstall.ApexSettings(docs).Count == 0 && !File.Exists(Path.Combine(sets, "ApexRadiance.toml")), "uninstall: settings in a folder marked by OneDrive go; ones behind a link stay");
         }
         finally { Saves.LinkTarget = target; }
     }
