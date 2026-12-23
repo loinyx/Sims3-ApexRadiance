@@ -3361,8 +3361,8 @@ struct PartRow {
     unsigned mask;  // the parts the main row sets
     const char* label, *help, *info, *key;
 };
-// info: the row's info line (null: r.info)
-void PartsRow(const PartRow& r, unsigned mask, int pick, const char* label, const char* help, const char* info = nullptr) {
+// info: the row's info line (null: r.info); icon: of a row whose name is not in ui/row_icons.h (a translated one)
+void PartsRow(const PartRow& r, unsigned mask, int pick, const char* label, const char* help, const char* info = nullptr, IconId icon = IconId::None) {
     if (!g_self || !mask) return;
     const StyleSetting::State cur = g_self->Style()->Get();
     const Edits sv = SavedEdits(cur.style); // the dot and Reset compare with the style as saved
@@ -3404,7 +3404,7 @@ void PartsRow(const PartRow& r, unsigned mask, int pick, const char* label, cons
         o.defaultValue = saved;
         changed = ApexUi::Slider(label, &v, -1.0f, 1.0f, o);
     } else {
-        changed = ApexUi::SliderPercent(label, &v, 0.0f, 2.0f, help, saved, IconId::None, mixed);
+        changed = ApexUi::SliderPercent(label, &v, 0.0f, 2.0f, help, saved, icon, mixed);
     }
     if (!changed) return;
     StyleSetting::State s = g_self->Style()->Get();
@@ -3663,7 +3663,7 @@ void HazeByWeather() {
     const std::string label = I18n::Trf("{}, as picked", name);
     const std::string info = I18n::Trf("Only in: {}", where) + "\n" +
                              I18n::Trf("{} for this weather and these hours only. Moving the main {} row sets every weather again", name, name);
-    PartsRow(kHazeRow, g_herePart ? 1u << (g_herePart - 1) : kHazeRow.mask, g_dayPick, label.c_str(), row.help, info.c_str());
+    PartsRow(kHazeRow, g_herePart ? 1u << (g_herePart - 1) : kHazeRow.mask, g_dayPick, label.c_str(), row.help, info.c_str(), IconId::CloudFog);
 }
 // The link that ends a card with hourly parts, "Adjust … by hour in the studio →": opens the studio on the card's
 // part (night: zoomed to the night); Back returns here
@@ -5103,7 +5103,7 @@ template <typename F> bool FieldLook(const char* id, F&& draw) {
 // The rows' columns (pixels): what stands left of the hour (the changed dot in it), the row from the hour to its end, the
 // fields' width, and the room of the moment's name (0: not shown, a narrow window has none for the longest)
 constexpr float kSwatchW = 44.0f, kSwatchH = 28.0f;     // units
-constexpr float kRowReachX = 4.0f, kRowReachY = 3.0f;   // how far a row's fill reaches past its fields (units)
+constexpr float kRowReach = 3.0f;                       // how far a row's fill reaches over and under its fields (units)
 struct PointColumns {
     float lead = 0.0f, rowW = 0.0f, rowH = 0.0f, field = 0.0f, name = 0.0f;
 };
@@ -5126,8 +5126,8 @@ void PointRow(HourCtx& x, StyleSetting::State& st, bool& put, const DayTable& t,
     ImGui::SetCursorPosX(ImGui::GetCursorStartPos().x + col.lead);
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 reach(ApexUi::Px(kRowReachX), ApexUi::Px(kRowReachY));
-    const ImVec2 a(p.x - col.lead - reach.x, p.y - reach.y), b(p.x + rowW + reach.x, p.y + rowH + reach.y);
+    const float reach = ApexUi::Px(kRowReach);
+    const ImVec2 a(p.x - col.lead, p.y - reach), b(p.x + rowW, p.y + rowH + reach);
     // the row's own target under its fields: a click on its gaps picks the point
     ImGui::SetNextItemAllowOverlap();
     if (ImGui::InvisibleButton("##Row", ImVec2(rowW, rowH))) g_sv.picked = k.t, g_sv.timeAt = -1.0f;
@@ -5261,15 +5261,15 @@ void PointList(HourCtx& x, StyleSetting::State& st, bool& put) {
     const float lead = PointsLead(), rowH = ImGui::GetFrameHeight(), step = rowH + ApexUi::Px(ApexUi::kSpace2);
     const PointColumns col = ColumnsOf(lead, W - lead, rowH);
     const int shown = std::min<int>(static_cast<int>(rows.size()), 8);
-    const ImVec2 reach(ApexUi::Px(kRowReachX), ApexUi::Px(kRowReachY));
-    const float listH = shown > 0 ? static_cast<float>(shown) * step - ApexUi::Px(ApexUi::kSpace2) + 2.0f * reach.y : 0.0f;
+    const float reach = ApexUi::Px(kRowReach);
+    const float listH = shown > 0 ? static_cast<float>(shown) * step - ApexUi::Px(ApexUi::kSpace2) + 2.0f * reach : 0.0f;
     const bool scrolls = rows.size() > 8;
-    // (the fill reaches a little past the fields; the scrollbar stands in the card's padding, right of them)
-    const float bar = scrolls ? ImGui::GetStyle().ScrollbarSize + ApexUi::Px(ApexUi::kLineGap) : 0.0f;
-    ImGui::SetCursorPos(ImVec2(startX - reach.x, ImGui::GetCursorPosY() - reach.y));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, reach);
+    // (the scrollbar stands in the card's padding, right of the rows)
+    const float bar = scrolls ? ImGui::GetStyle().ScrollbarSize + ApexUi::Px(ApexUi::kSpace1 + ApexUi::kLineGap) : 0.0f;
+    ImGui::SetCursorPos(ImVec2(startX, ImGui::GetCursorPosY() - reach));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, reach));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, ApexUi::Px(ApexUi::kSpace2)));
-    if (shown > 0 && ImGui::BeginChild("##Points", ImVec2(W + 2.0f * reach.x + bar, listH), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened,
+    if (shown > 0 && ImGui::BeginChild("##Points", ImVec2(W + bar, listH), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened,
                                        scrolls ? 0 : ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
         // only the rows in sight are drawn (the picked one always: its colour popover may be open)
         int sel = -1;
@@ -5285,7 +5285,7 @@ void PointList(HourCtx& x, StyleSetting::State& st, bool& put) {
     }
     if (shown > 0) ImGui::EndChild();
     ImGui::PopStyleVar(2);
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - reach.y); // (what follows is spaced from the fields, not from the fill's reach)
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - reach); // (what follows is spaced from the fields, not from the fill's reach)
     // the points the zoom leaves out: a link back to the whole day
     if (const size_t out = t.pts.size() - std::min(t.pts.size(), rows.size()); out > 0 && Zoomed()) {
         ApexUi::Gap(ApexUi::kSpace3);
@@ -5336,7 +5336,7 @@ void Footer(HourCtx& x, StyleSetting::State& st, bool& put) {
     ImGui::SetCursorScreenPos(ImVec2(p.x + askW, p.y));
     if (ApexUi::TextButton("No")) g_sv.confirmAt = -1.0;
     ImGui::SameLine(0.0f, gap);
-    if (ApexUi::TextButton("Yes", nullptr, ApexUi::ButtonKind::Primary)) {
+    if (ApexUi::TextButton("Yes")) { // (the page's main action is Save, under it)
         PutBackSlots(st.edits, x.saved, x.Slots(), x.edit);
         put = true;
         g_sv.confirmAt = -1.0;

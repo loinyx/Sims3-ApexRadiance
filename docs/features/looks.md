@@ -293,7 +293,7 @@ components, the range and the combo items):
 | `bool` | Switch, in a row as tall as the slider rows around it (`SetNextRowMinHeight`) |
 | `ui_type = "slider"` or `"drag"` (one component) | Slider, the .ini's value as an amber tick, integers rounded (to `ui_step` when it is larger than 1) |
 | `"combo"`, `"radio"`, `"list"` with `ui_items` (split on `\0` as ReShade does) | A dropdown, 220 units (under the label below 360 units) |
-| `ui_type = "color"`, float3 / float4 | `ColorRow`: a swatch with its 0..255 values; the swatch opens a colour picker (an alpha bar for float4) |
+| `ui_type = "color"`, float3 / float4 | `ColorRow`: a swatch with its 0..255 values; the swatch opens the shared colour popover: hue, strength and brightness (opacity for float4), and under *Exact* the hex and the 0..255 numbers |
 | float2..4, int2..4 that are not a colour | One row of number fields, one per component, named by a "(a, b)" or "(a/b)" list at the end of the label, R G B for a label starting with RGB, else X Y Z W; each keeps the author's range; under the label, wrapping, when narrow |
 | `"input"` or no `ui_type` | A number field, clamped to `ui_min` / `ui_max` when the .fx gives them |
 | `ui_category` (`ui_category_closed`) | A quiet group label with a chevron where the category changes, as ReShade groups them (collapsed when the author asked) |

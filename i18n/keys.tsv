@@ -37,6 +37,13 @@ Pick a color	tr_widgets.cpp:kEntries	Escolher uma cor	Elegir un color	Choisir un
 Style's color	tr_widgets.cpp:kEntries	Cor do estilo	Color del estilo	Couleur du style	
 Hue	tr_widgets.cpp:kEntries	Matiz	Tono	Teinte	
 Exact	tr_widgets.cpp:kEntries	Exato	Exacto	Exact	
+Opacity	tr_widgets.cpp:kEntries	Opacidade	Opacidad	Opacité	
+{} ms	tr_widgets.cpp:kEntries	{} ms	{} ms	{} ms	{}
+{} s	tr_widgets.cpp:kEntries	{} s	{} s	{} s	{}
+{} MB	tr_widgets.cpp:kEntries	{} MB	{} MB	{} Mo	{}
+{:.1f} GB	tr_widgets.cpp:kEntries	{:.1f} GB	{:.1f} GB	{:.1f} Go	{:.1f}
+{} fps	tr_widgets.cpp:kEntries	{} fps	{} fps	{} fps	{}
+{} cm	tr_widgets.cpp:kEntries	{} cm	{} cm	{} cm	{}
 Hex	tr_widgets.cpp:kEntries	Hex	Hex	Hex	
 Red	tr_widgets.cpp:kEntries	Vermelho	Rojo	Rouge	
 Blue	tr_widgets.cpp:kEntries	Azul	Azul	Bleu	
@@ -2072,7 +2079,6 @@ Game fixes	tr_menu.cpp:kOrganizationEntries	Correções do jogo	Correcciones del
 New	tr_menu.cpp:kOrganizationEntries	Novo	Nuevo	Nouveau	
 Improved	tr_menu.cpp:kOrganizationEntries	Melhorado	Mejorado	Amélioré	
 Needs "Street lamps light lots", a lighting fix	tr_menu.cpp:kOrganizationEntries	Requer "Postes iluminam os lotes", uma correção de iluminação	Requiere "Las farolas iluminan los solares", una corrección de iluminación	Nécessite « Les réverbères éclairent les terrains », une correction d'éclairage	
-Fine grain and 16-bit color against color steps	tr_menu.cpp:kOrganizationEntries	Grão fino e cor de 16 bits contra degraus de cor	Grano fino y color de 16 bits contra los escalones de color	Grain fin et couleur 16 bits contre les paliers de couleur	
 Every option on this page is experimental: if anything looks wrong or the game crashes, turn it off	tr_menu.cpp:kOrganizationEntries	Todas as opções desta página são experimentais: se algo parecer errado ou o jogo travar, desligue-as	Todas las opciones de esta página son experimentales: si algo se ve mal o el juego se cierra, desactívalas	Toutes les options de cette page sont expérimentales : si quelque chose semble faux ou si le jeu plante, désactivez-les	
 Handled by Sims3SettingsSetter, so Apex leaves it alone	tr_menu.cpp:kOrganizationEntries	Já feito pelo Sims3SettingsSetter, então o Apex não mexe	Ya lo hace Sims3SettingsSetter, así que Apex no lo toca	Déjà géré par Sims3SettingsSetter, Apex n'y touche pas	
 {} of {} on	tr_menu.cpp:kOrganizationEntries	{} de {} ligados	{} de {} activados	{} sur {} activés	{} {}
@@ -3307,8 +3313,8 @@ Missing something? Get more packs or add your own .fx files.	tr_image.cpp:kEntri
 Download {}	tr_image.cpp:kEntries	Baixar {}	Descargar {}	Télécharger {}	{}
 Download both	tr_image.cpp:kEntries	Baixar os dois	Descargar ambos	Télécharger les deux	
 Download all	tr_image.cpp:kEntries	Baixar todos	Descargar todos	Tout télécharger	
-{} KB	tr_image.cpp:kEntries	{} KB	{} KB	{} KB	{}
-{:.1f} MB	tr_image.cpp:kEntries	{:.1f} MB	{:.1f} MB	{:.1f} MB	{:.1f}
+{} KB	tr_image.cpp:kEntries	{} KB	{} KB	{} Ko	{}
+{:.1f} MB	tr_image.cpp:kEntries	{:.1f} MB	{:.1f} MB	{:.1f} Mo	{:.1f}
 {} of {} run here	tr_image.cpp:kEntries	{} de {} funcionam aqui	{} de {} funcionan aquí	{} sur {} fonctionnent ici	{} {}
 Checking its shaders…	tr_image.cpp:kEntries	Verificando os shaders…	Comprobando sus shaders…	Vérification de ses shaders…	
 {} removed	tr_image.cpp:kEntries	{}: removido	{}: quitado	{} : retiré	{}

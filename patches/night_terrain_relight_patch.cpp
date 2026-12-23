@@ -3714,7 +3714,8 @@ class NightTerrainRelightPatch : public ApexPatch {
                 bool changed = ApexUi::SwitchRow("Update at dusk", &g_autoDusk, "When night falls, the ground light is rebuilt with every lamp on", true);
                 ImGui::BeginDisabled(!g_autoDusk);
                 ApexUi::SliderOptions o;
-                o.format = "%.1f s";
+                o.format = "%.1f";
+                o.unit = "{} s";
                 o.tooltip = "Waits after dusk so every lamp has switched on first";
                 o.defaultValue = 2.0f;
                 changed |= ApexUi::Slider("Delay after dusk", &g_delaySec, 0.5f, 10.0f, o);
@@ -3945,7 +3946,8 @@ class NightTerrainRelightPatch : public ApexPatch {
             // the ground shade
             {
                 ApexUi::SliderOptions o;
-                o.format = "%.0f cm";
+                o.format = "%.0f";
+                o.unit = "{} cm";
                 o.displayScale = 100.0f;
                 o.tooltip = "Lamp size: shadows stay sharp next to a wall and soften farther from it";
                 o.defaultValue = 0.15f;

@@ -51,6 +51,8 @@ std::string g_rowGroup; // the group of the card they are in (CardGroup)
 bool g_inControlRow = false; // between BeginControlRow (visible) and EndControlRow: its buttons are part of the row
 bool g_nextRaw = false;      // SetNextRowUntranslated: the next row's label is shown as it is
 bool g_rowRaw = false;       // the current row's label is shown as it is
+bool g_nextAsks = false;     // SetNextRowQuestion: the next row is a question in the place of its own row
+struct Asked { std::vector<std::string> words; int frame = -10; } g_asked; // the search it was asked in (none: on its page), and when it was last there
 
 char LowerAscii(char c) { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c; }
 
@@ -443,7 +445,7 @@ float WidestWord(const char* text) {
     }
     return std::ceil(widest);
 }
-// A little wider (up to `most`), else narrower, where a line would break inside a number or a Latin name, or start with a
+// A little wider (up to `most`), else narrower, where a line would break inside a number, a file's or a Latin name, or start with a
 // sign that closes the line before it: Chinese and Japanese lines break anywhere
 float KeepWhole(const char* text, float wrap, float most) {
     const auto parts = [](const char* at) { // a separator ends the line before it (the break stands at the blank before the sign)
@@ -463,7 +465,7 @@ float KeepWhole(const char* text, float wrap, float most) {
             for (const char* at = text; at < end;) {
                 const char* line = ImGui::GetFont()->CalcWordWrapPosition(ImGui::GetFontSize(), at, end, width + slack);
                 if (line <= at) break;
-                if (line < end && ((joined(line[-1]) && joined(*line)) || closes(line) || parts(line))) return false;
+                if (line < end && (((joined(line[-1]) || line[-1] == '.') && joined(*line)) || closes(line) || parts(line))) return false; // (".ini": ImGui breaks after its dot)
                 for (at = line; at < end && (*at == ' ' || *at == '\n'); at++) {}
             }
         return true;
@@ -477,6 +479,8 @@ float EvenWrap(const char* text, float avail) {
     const float h = ImGui::CalcTextSize(text, nullptr, false, avail).y;
     const int lines = static_cast<int>(h / ImGui::GetFontSize() + 0.5f);
     if (lines < 2) return avail;
+    // (drawn half a pixel wider than it is measured: a text that takes a line less there is measured there, or its row keeps an empty line)
+    if (ImGui::CalcTextSize(text, nullptr, false, avail + 0.5f).y < h - 0.5f) return EvenWrap(text, avail + 0.5f);
     const float most = avail * (lines > 3 ? 0.9f : 0.8f); // (four lines fill their last one with a tenth less)
     if (lines > 4 || ImGui::CalcTextSize(text, nullptr, false, most).y > h + 0.5f) return KeepWhole(text, avail, avail);
     float lo = std::fmax(avail * 0.5f, WidestWord(text)), hi = most; // (never through a word)
@@ -772,10 +776,15 @@ void FilterCrumb() {
     crumb += off;
     const ImVec2 ts = ImGui::CalcTextSize(crumb.c_str());
     if (greyed) ImGui::BeginDisabledOverrideReenable();
-    ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, kSpace1 * u);
+    ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 0.0f);
     ImGui::PushID("##Crumb");
     ImGui::PushID(g_filter.drawn);
-    const bool clicked = ImGui::InvisibleButton("##Link", ImVec2(std::fmax(ts.x, 1.0f), ts.y), ImGuiButtonFlags_EnableNav);
+    const float over = Px(kSpace2); // (the link reaches from near the hairline to the row's name: 24 units to click, not its words alone)
+    ImGui::SetCursorPosY(g_crumbTop - over);
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, 0u); // (the ring goes around the words, not over the name)
+    const bool clicked = ImGui::InvisibleButton("##Link", ImVec2(std::fmax(ts.x, 1.0f), over + ts.y + kSpace1 * u), ImGuiButtonFlags_EnableNav);
+    ImGui::PopStyleColor();
+    ImGui::RenderNavCursor(ImRect(p, ImVec2(p.x + ts.x, p.y + ts.y)), ImGui::GetItemID());
     ImGui::PopID();
     ImGui::PopID();
     ImGui::PopStyleVar();
@@ -795,6 +804,14 @@ void FilterCrumb() {
 bool RowVisible(const char* label, const char* description) {
     g_rowRaw = g_nextRaw;
     g_nextRaw = false;
+    // a question is not searched: it does not have the words that found its row. It stays while the search does
+    const bool asks = std::exchange(g_nextAsks, false);
+    if (asks) {
+        const std::vector<std::string> words = g_filter.active ? g_filter.words : std::vector<std::string>();
+        const int frame = ImGui::GetFrameCount();
+        if (frame - std::exchange(g_asked.frame, frame) > 1) g_asked.words = words;
+        else if (g_filter.active && words != g_asked.words) return false;
+    }
     if (!g_filter.active) {
         g_rowInfoKey = nullptr;
         g_rowFocused = IsFocusRow(label);
@@ -815,7 +832,7 @@ bool RowVisible(const char* label, const char* description) {
         hay.push_back(' ');
         AppendLower(hay, T(description));
     }
-    if (!WordsIn(g_filter.words, hay)) return false;
+    if (!asks && !WordsIn(g_filter.words, hay)) return false;
     g_filter.row.assign(label, VisibleEnd(label));
     FilterCrumb();
     return true;
@@ -864,9 +881,10 @@ RowDecor TakeDecor(const char* label = nullptr) {
     return d;
 }
 
-constexpr float kResetButton = 18.0f; // units
+constexpr float kResetButton = 18.0f; // units, as drawn
+constexpr float kLeastTarget = 24.0f; // units: what is drawn smaller still takes a click this far
 
-// MarkDefaultsScope's Reset: "↺ Style" as a small accent text (the icon, kSpace1, the word), kResetButton tall (pixels)
+// MarkDefaultsScope's Reset: "↺ Style" as a small accent text (the icon, kSpace1, the word); its width in pixels
 float ResetTextWidth() {
     static float w = 0.0f; // (once a frame and text: every row with a default asks)
     static int frame = -1;
@@ -880,7 +898,7 @@ float ResetTextWidth() {
     return w;
 }
 bool ResetText(const char* id, float cy, float labelTop) {
-    const float u = Unit(), is = kIconSmall * u, h = kResetButton * u, w = ResetTextWidth();
+    const float u = Unit(), is = kIconSmall * u, h = kLeastTarget * u, w = ResetTextWidth();
     const ImVec2 p(ImGui::GetCursorScreenPos().x, cy - h * 0.5f);
     ImGui::SetCursorScreenPos(p);
     const bool clicked = ImGui::InvisibleButton(id, ImVec2(w, h)); // (hover only: out of keyboard navigation, Delete does it)
@@ -1038,7 +1056,7 @@ bool RowDecorations(const RowDecor& d, const LabelInfo& li, ImVec2 rowMin, ImVec
     auto resetButton = [&](bool text) {
         if (!resettable) return;
         if (rowHovered || rowFocused) {
-            ImGui::SetCursorScreenPos(ImVec2(x, cy - kResetButton * u * 0.5f));
+            ImGui::SetCursorScreenPos(ImVec2(x, std::round(cy - kResetButton * u * 0.5f)));
             if (text ? ResetText("##ResetRow", cy, li.top) : IconButtonImpl("##ResetRow", IconId::RotateCcw, "Reset to default", false, kResetButton)) reset = true;
             if (Probed(d.label)) g_sliderProbe.resetMin = ImGui::GetItemRectMin(), g_sliderProbe.resetMax = ImGui::GetItemRectMax();
         }
@@ -1149,10 +1167,10 @@ bool SearchField(const char* id, const char* hint, char* buf, size_t size, bool*
     DrawIcon(ImGui::GetWindowDrawList(), IconId::Search, ImVec2(p.x + kSpace3 * u, std::floor(p.y + (fh - is) * 0.5f)), is,
              U32(active ? VioletTheme::kAccentText : VioletTheme::kTextMuted));
     if (buf[0]) {
-        const float cb = std::floor(fh - 6.0f * u);
+        const float in = std::floor((fh - Px(kInField)) * 0.5f);
         const ImVec2 after = ImGui::GetCursorScreenPos();
-        ImGui::SetCursorScreenPos(ImVec2(p.x + width - cb - 3.0f * u, p.y + std::floor((fh - cb) * 0.5f)));
-        if (IconButton("##Clear", IconId::X, "Clear the search (Esc)", false, cb / u)) {
+        ImGui::SetCursorScreenPos(ImVec2(p.x + width - Px(kInField) - in, p.y + in));
+        if (IconButton("##Clear", IconId::X, "Clear the search (Esc)", false, kInField)) {
             buf[0] = '\0';
             changed = true;
         }
@@ -1253,6 +1271,7 @@ static bool DrawnForFocus(bool visible) {
     return visible;
 }
 void SetNextRowUntranslated() { g_nextRaw = true; }
+void SetNextRowQuestion() { g_nextAsks = true; }
 void SetNextRowWarning(unsigned rgb) { g_nextDescRgb = rgb; }
 void SetNextRowIconColor(unsigned rgb) { g_nextIconRgb = rgb; }
 void SetNextRowMinHeight(float px) { g_nextMinHeight = px; }
@@ -1569,7 +1588,8 @@ bool ModalFooter(float firstWidth, float lastWidth) {
 }
 void ModalLastAction(float lastWidth, bool oneRow) {
     if (oneRow) ImGui::SameLine(0.0f, Px(kSpace2));
-    else ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, ImGui::GetContentRegionAvail().x - lastWidth));
+    else ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPosX() + std::max(0.0f, ImGui::GetContentRegionAvail().x - lastWidth),
+                                    ImGui::GetCursorPosY() + std::fmax(0.0f, Px(kSpace2) - ImGui::GetStyle().ItemSpacing.y))); // (as far apart as side by side)
 }
 
 bool PageHeader(const char* title, const char* subtitle, bool* toggle, bool toggleEnabled, const char* tooltip, HeaderExtra* extra,
@@ -2016,12 +2036,12 @@ bool NoteAction(IconId icon, const char* text, const char* action, IconId action
     const float textW = EvenWrap(text, beside ? besideW : std::fmax(width - 2.0f * padX - words, 20.0f * u));
     const ImVec2 ts = ImGui::CalcTextSize(text, nullptr, false, textW);
     const float textH = std::fmax(ts.y, lineH);
-    const float h = beside ? std::fmax(textH + 2.0f * (card ? 0.0f : Px(kSpace2)), frameH + 2.0f * padY)
-                           : textH + Px(kSpace2) + frameH + 2.0f * padY + (card ? 0.0f : Px(kSpace1));
+    const float over = card ? 0.0f : Px(kSpace2), below = card ? 0.0f : Px(kSpace3); // (the button's edge as far from the box as the words' ink)
+    const float h = beside ? std::fmax(textH + 2.0f * over, frameH + 2.0f * padY) : over + textH + Px(kSpace2) + frameH + below;
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (!card) dl->AddRectFilled(p, ImVec2(p.x + width, p.y + h), U32(rgb, 0.10f), VioletTheme::kRadiusTile * u);
-    const float textTop = std::round(beside ? p.y + (h - textH) * 0.5f : p.y + padY + (card ? 0.0f : Px(kSpace1)));
+    const float textTop = std::round(beside ? p.y + (h - textH) * 0.5f : p.y + over);
     const float noteCy = textTop + lineH * 0.5f, noteInk = noteCy - LabelTextY(text, noteCy); // (on the first line's capitals)
     if (busy) DrawSpinner(dl, ImVec2(p.x + padX + markX + s * 0.5f, textTop + noteInk), s * 0.5f);
     else DrawIcon(dl, icon, ImVec2(p.x + padX + markX, textTop + noteInk - s * 0.5f), s, ImGui::GetColorU32(InkOf(rgb)));
@@ -2031,7 +2051,7 @@ bool NoteAction(IconId icon, const char* text, const char* action, IconId action
     ImGui::TextWrapped("%s", text);
     ImGui::PopStyleColor();
     ImGui::PopTextWrapPos();
-    ImGui::SetCursorScreenPos(ImVec2(beside ? p.x + width - padX - buttonW : p.x + padX + std::fmin(words, std::fmax(0.0f, width - 2.0f * padX - buttonW)), std::round(beside ? p.y + (h - frameH) * 0.5f : p.y + h - padY - frameH)));
+    ImGui::SetCursorScreenPos(ImVec2(beside ? p.x + width - padX - buttonW : p.x + padX + std::fmin(words, std::fmax(0.0f, width - 2.0f * padX - buttonW)), std::round(beside ? p.y + (h - frameH) * 0.5f : p.y + h - below - frameH)));
     ImGui::BeginDisabled(!enabled);
     // (a note is a side step: a quiet button, so the page's own action keeps the accent)
     const bool clicked = IconTextButton(action, actionIcon, nullptr, ButtonKind::Secondary);
@@ -2239,65 +2259,7 @@ float ControlRowHeight() { return g_ctrlBottom - g_ctrlTop; }
 void SetNextRowDefault(bool changed) { g_nextDefault = changed ? 1 : 0; }
 bool ControlRowReset() { return g_ctrlReset; }
 
-bool ColorRow(const char* label, const char* description, float* rgba, int comps, const float* def) {
-    const float u = Unit();
-    comps = std::clamp(comps, 3, 4);
-    if (def) {
-        bool diff = false;
-        for (int c = 0; c < comps; ++c) diff |= std::fabs(rgba[c] - def[c]) > 1e-4f;
-        SetNextRowDefault(diff);
-    }
-    // the values measured at their widest, so the row keeps its width while the colour changes
-    PushSized(nullptr, kSmallScale);
-    const float textW = ImGui::CalcTextSize(comps > 3 ? "255, 255, 255, 255" : "255, 255, 255").x;
-    ImGui::PopFont();
-    const float swatchW = 44.0f * u, gap = kSpace2 * u;
-    ImGui::PushID(label);
-    if (!BeginControlRow(label, description, swatchW + gap + textW)) {
-        ImGui::PopID();
-        return false;
-    }
-    bool changed = false;
-    if (g_ctrlReset && def) {
-        for (int c = 0; c < comps; ++c) rgba[c] = def[c];
-        changed = true;
-        ReportLabel(label, "{} reset");
-    }
-    const float fh = ImGui::GetFrameHeight();
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    if (ImGui::InvisibleButton("##Swatch", ImVec2(swatchW, fh), ImGuiButtonFlags_EnableNav)) ImGui::OpenPopup("##Picker");
-    const bool hovered = ImGui::IsItemHovered();
-    Tooltip("Pick a color");
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float r = VioletTheme::kRadiusControl * u;
-    dl->AddRectFilled(ImVec2(p.x + 1.0f, p.y + 1.0f), ImVec2(p.x + swatchW - 1.0f, p.y + fh - 1.0f),
-                      WithStyleAlpha(ImGui::ColorConvertFloat4ToU32(ImVec4(rgba[0], rgba[1], rgba[2], 1.0f))), r - 1.0f); // (inside the border, as ColorField)
-    dl->AddRect(p, ImVec2(p.x + swatchW, p.y + fh), U32(hovered ? VioletTheme::kAccent : VioletTheme::kInputBorder), r, 0, 1.0f);
-    ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
-    char values[48];
-    auto byte = [&](int c) { return (int)std::lround(std::clamp(rgba[c], 0.0f, 1.0f) * 255.0f); };
-    if (comps > 3) std::snprintf(values, sizeof values, "%d, %d, %d, %d", byte(0), byte(1), byte(2), byte(3));
-    else std::snprintf(values, sizeof values, "%d, %d, %d", byte(0), byte(1), byte(2));
-    PushSized(nullptr, kSmallScale);
-    dl->AddText(ImVec2(p.x + swatchW + gap, p.y + (fh - ImGui::GetFontSize()) * 0.5f), U32(VioletTheme::kTextMuted), values);
-    ImGui::PopFont();
-    if (ImGui::BeginPopup("##Picker", ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) { // (sized to its content)
-        const ImGuiColorEditFlags flags = ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_InputRGB;
-        ImGui::SetNextItemWidth(220.0f * u);
-        const bool picked = comps > 3 ? ImGui::ColorPicker4("##Pick", rgba, flags | ImGuiColorEditFlags_AlphaBar)
-                                      : ImGui::ColorPicker3("##Pick", rgba, flags);
-        if (picked && !changed) {
-            changed = true;
-            ReportLabel(label, "{} changed");
-        }
-        ImGui::EndPopup();
-    }
-    EndControlRow();
-    ImGui::PopID();
-    return changed;
-}
-
-// ---- ColorField: Sky & Light's colour row and its popover ----
+// ---- ColorField, ColorRow: a colour row and its popover ----
 namespace {
 namespace CM = ColorMath;
 constexpr int kStripSteps = 48;
@@ -2306,11 +2268,12 @@ constexpr int kStripSteps = 48;
 // would lose the hue there); re-split whenever the value changes from outside (Reset, Undo, an idea)
 struct FieldState {
     ImGuiID id = 0;
-    float h = 0.0f, s = 0.0f, b = 1.0f; // b: Surface / Held, the luma over the style's
+    float h = 0.0f, s = 0.0f, b = 1.0f; // b: Surface / Held, the luma over the style's; Plain, the brightest channel
     float last[3] = {-1.0f, -1.0f, -1.0f};
     bool exact = false;
     char hex[8] = {};
     float height = 0.0f; // the popover's height last frame (flip above the swatch)
+    bool up = false;     // it is above the swatch, and stays there while it fits (Exact makes it shorter)
 };
 FieldState g_field;
 
@@ -2327,8 +2290,8 @@ ImU32 Shown(const float rgb[3]) {
 
 void Compose(const ColorFieldSpec& sp, float h, float s, float b, float out[3]) {
     CM::Chroma(h, s, out);
-    if (!Lit(sp.kind)) return;
-    const float k = std::fmin(b * StyleLuma(sp) / CM::Luma(out), sp.maxValue); // (Chroma's luma is at least blue's)
+    if (!Lit(sp.kind) && sp.kind != ColorKind::Plain) return;
+    const float k = sp.kind == ColorKind::Plain ? b : std::fmin(b * StyleLuma(sp) / CM::Luma(out), sp.maxValue); // (Chroma's luma is at least blue's)
     for (int c = 0; c < 3; c++) out[c] *= k;
 }
 
@@ -2336,13 +2299,15 @@ void SplitInto(const ColorFieldSpec& sp, const float v[3]) {
     float m = 0.0f;
     CM::Split(v, g_field.h, g_field.s, m);
     if (Lit(sp.kind)) g_field.b = CM::Luma(v) / StyleLuma(sp);
+    else if (sp.kind == ColorKind::Plain) g_field.b = m;
     std::copy(v, v + 3, g_field.last);
 }
 
+int ByteOf(float v) { return static_cast<int>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f)); }
+
 void HexOf(const float v[3], char out[8]) {
     const float m = std::fmax(1.0f, std::fmax(v[0], std::fmax(v[1], v[2])));
-    auto byte = [&](int c) { return static_cast<int>(std::lround(std::clamp(v[c] / m, 0.0f, 1.0f) * 255.0f)); };
-    std::snprintf(out, 8, "%02X%02X%02X", byte(0), byte(1), byte(2));
+    std::snprintf(out, 8, "%02X%02X%02X", ByteOf(v[0] / m), ByteOf(v[1] / m), ByteOf(v[2] / m));
 }
 
 bool Same(const float* a, const float* b) {
@@ -2443,6 +2408,7 @@ bool FieldBody(const char* label, float v[3], const ColorFieldSpec& sp) {
     const float u = Unit(), w = ImGui::GetContentRegionAvail().x;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     bool changed = false;
+    const bool exact = g_field.exact; // (a click on it counts from the next frame: never both parts at once, as tall as the two)
     const auto put = [&](const float p[3]) {
         if (Same(p, v)) return;
         std::copy(p, p + 3, v);
@@ -2454,7 +2420,7 @@ bool FieldBody(const char* label, float v[3], const ColorFieldSpec& sp) {
         Compose(sp, g_field.h, std::fmin(g_field.s, TintLimit(sp, g_field.h)), g_field.b, p); // (s: the asked strength, kept past a capped hue)
         put(p);
     };
-    const bool exactKind = sp.kind == ColorKind::Exact;
+    const bool exactKind = sp.kind == ColorKind::Exact, plain = sp.kind == ColorKind::Plain;
     const float* style = sp.style ? sp.style : exactKind ? sp.def : nullptr;
 
     // the ideas: the style's colour first (amber tick under it), then the row's own; each keeps the brightness
@@ -2481,8 +2447,9 @@ bool FieldBody(const char* label, float v[3], const ColorFieldSpec& sp) {
         const ImVec2 p = ImGui::GetCursorScreenPos();
         PushSized(VioletTheme::BoldFont(), kCardTitleScale);
         const float th = ImGui::GetTextLineHeight();
-        const std::string_view title = I18n::TrLabel(label);
-        dl->AddText(p, ImGui::GetColorU32(ImGuiCol_Text), title.data(), title.data() + title.size());
+        const std::string_view title = g_rowRaw ? std::string_view(label, VisibleEnd(label)) : I18n::TrLabel(label);
+        const float chosenW = chosen ? ImGui::CalcTextSize(T(chosen)).x * kSmallScale / kCardTitleScale + kSpace3 * u : 0.0f;
+        if (DrawFitted(dl, p, ImGui::GetColorU32(ImGuiCol_Text), title, w - chosenW)) FullTextTooltipAt(p, w - chosenW, title);
         ImGui::PopFont();
         if (chosen) {
             PushSized(nullptr, kSmallScale);
@@ -2538,7 +2505,7 @@ bool FieldBody(const char* label, float v[3], const ColorFieldSpec& sp) {
         std::snprintf(text, sizeof text, "%.0f%%", g_field.b * 100.0f);
         for (int i = 0; i <= kStripSteps; i++) stripAt(g_field.h, g_field.s, sp.maxValue * static_cast<float>(i) / kStripSteps, i);
         float t = g_field.b / sp.maxValue;
-        if (Strip("Brightness", sp.style ? text : nullptr, &t, cols, hasStyle ? 1.0f / sp.maxValue : -1.0f)) {
+        if (Strip("Brightness", sp.style || plain ? text : nullptr, &t, cols, hasStyle ? 1.0f / sp.maxValue : -1.0f)) {
             g_field.b = t * sp.maxValue;
             compose();
         }
@@ -2577,7 +2544,7 @@ bool FieldBody(const char* label, float v[3], const ColorFieldSpec& sp) {
         }
         return changed;
     }
-    if (!g_field.exact) {
+    if (!exact) {
         for (int i = 0; i <= kStripSteps; i++) stripAt(static_cast<float>(i) / kStripSteps, std::fmax(g_field.s, 0.35f), -1.0f, i);
         float t = g_field.h;
         if (Strip("Hue", nullptr, &t, cols, hasStyle && ss > 1e-3f ? sh : -1.0f)) {
@@ -2597,12 +2564,20 @@ bool FieldBody(const char* label, float v[3], const ColorFieldSpec& sp) {
             ImGui::Dummy(ImVec2(0.0f, kSpace2 * u));
             FieldNote("The grey end is more color than light can take");
         }
-        if (sp.kind == ColorKind::Surface) {
+        if (sp.kind == ColorKind::Surface || plain) {
             ImGui::Dummy(ImVec2(0.0f, kSpace4 * u));
             brightness();
         } else if (sp.heldBy) {
             ImGui::Dummy(ImVec2(0.0f, kSpace2 * u));
             FieldNote(sp.heldBy);
+        }
+        if (sp.alpha) {
+            ImGui::Dummy(ImVec2(0.0f, kSpace4 * u));
+            float alpha = std::clamp(*sp.alpha, 0.0f, 1.0f);
+            std::snprintf(text, sizeof text, "%.0f%%", alpha * 100.0f);
+            const ImVec4 ground = ImGui::GetStyleColorVec4(ImGuiCol_PopupBg), full = ImGui::ColorConvertU32ToFloat4(Shown(v));
+            for (int i = 0; i <= kStripSteps; i++) cols[i] = ImGui::ColorConvertFloat4ToU32(Mix(ground, full, static_cast<float>(i) / kStripSteps));
+            if (Strip("Opacity", text, &alpha, cols, -1.0f)) *sp.alpha = alpha, changed = true;
         }
     }
 
@@ -2621,12 +2596,12 @@ bool FieldBody(const char* label, float v[3], const ColorFieldSpec& sp) {
     {
         const float rowH = Px(kMenuRow), is = kIconSmall * u;
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        if (ImGui::InvisibleButton("##Exact", ImVec2(w, rowH), ImGuiButtonFlags_EnableNav)) g_field.exact = !g_field.exact;
+        if (ImGui::InvisibleButton("##Exact", ImVec2(w, rowH), ImGuiButtonFlags_EnableNav)) g_field.exact = !exact;
         if (ImGui::IsItemHovered()) dl->AddRectFilled(ImVec2(p.x - kSpace2 * u, p.y), ImVec2(p.x + w + kSpace2 * u, p.y + rowH), U32(VioletTheme::kText, kHoverAlpha), VioletTheme::kRadiusControl * u);
         const float cy = p.y + rowH * 0.5f;
-        DrawIcon(dl, g_field.exact ? IconId::ChevronDown : IconId::ChevronRight, ImVec2(p.x, cy - is * 0.5f), is, U32(VioletTheme::kTextMuted));
+        DrawIcon(dl, exact ? IconId::ChevronDown : IconId::ChevronRight, ImVec2(p.x, cy - is * 0.5f), is, U32(VioletTheme::kTextMuted));
         dl->AddText(ImVec2(p.x + is + kSpace2 * u, LabelTextY(T("Exact"), cy)), ImGui::GetColorU32(ImGuiCol_Text), T("Exact"));
-        if (!g_field.exact) {
+        if (!exact) {
             char summary[32];
             if (sp.kind == ColorKind::Surface && sp.style) std::snprintf(summary, sizeof summary, "#%s  %.0f%%", hex, g_field.b * 100.0f);
             else std::snprintf(summary, sizeof summary, "#%s", hex);
@@ -2637,13 +2612,14 @@ bool FieldBody(const char* label, float v[3], const ColorFieldSpec& sp) {
         }
         ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
     }
-    if (g_field.exact) {
+    if (exact) {
         ImGui::Dummy(ImVec2(0.0f, kSpace2 * u));
         const ControlSizeScope size(ControlSize::Compact);
         const float fh = ImGui::GetFrameHeight(), gap = kSpace2 * u;
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const char* hexLabel = T("Hex");
-        const float lw = ImGui::CalcTextSize(hexLabel).x;
+        const char* channels = sp.alpha ? "RGBA" : "RGB";
+        const float lw = std::fmax(ImGui::CalcTextSize(hexLabel).x, plain ? ImGui::CalcTextSize(channels).x : 0.0f); // (one column for both rows)
         dl->AddText(ImVec2(p.x, LabelTextY(hexLabel, p.y + fh * 0.5f)), U32(VioletTheme::kTextMuted), hexLabel);
         ImGui::SetCursorScreenPos(ImVec2(p.x + lw + gap, p.y));
         const bool typed = NameField("##Hex", "RRGGBB", g_field.hex, 7, std::fmax(w - lw - fh - 2.0f * gap, 60.0f * u), ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
@@ -2659,6 +2635,9 @@ bool FieldBody(const char* label, float v[3], const ColorFieldSpec& sp) {
                     for (float& c : P) c *= most / y;
                 put(P);
                 SplitInto(sp, v);
+            } else if (plain) { // the whole color
+                put(X);
+                SplitInto(sp, v);
             } else if (X[0] + X[1] + X[2] > 0.0f) { // hue and strength (black has neither)
                 float m = 0.0f;
                 CM::Split(X, g_field.h, g_field.s, m);
@@ -2671,6 +2650,29 @@ bool FieldBody(const char* label, float v[3], const ColorFieldSpec& sp) {
         dl->AddRect(c0, ImVec2(c0.x + fh, c0.y + fh), U32(VioletTheme::kInputBorder), VioletTheme::kRadiusControl * u);
         ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + fh));
         ImGui::Dummy(ImVec2(w, 0.0f));
+        if (plain) { // the channels as numbers, 0..255
+            ImGui::Dummy(ImVec2(0.0f, kSpace2 * u));
+            const float y = ImGui::GetCursorScreenPos().y;
+            const int count = sp.alpha ? 4 : 3;
+            const float between = Px(kSpace1), cw = std::floor((w - lw - gap - between * static_cast<float>(count - 1)) / static_cast<float>(count));
+            dl->AddText(ImVec2(p.x, LabelTextY(channels, y + fh * 0.5f)), U32(VioletTheme::kTextMuted), channels);
+            for (int c = 0; c < count; c++) {
+                ImGui::SetCursorScreenPos(ImVec2(p.x + lw + gap + static_cast<float>(c) * (cw + between), y));
+                ImGui::SetNextItemWidth(cw);
+                ImGui::PushID(c);
+                int byte = ByteOf(c < 3 ? v[c] : *sp.alpha);
+                const bool set = ImGui::InputInt("##Channel", &byte, 0);
+                FieldEdge(dl, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetItemID(), ImGui::IsItemHovered(), ImGui::IsItemActive());
+                ImGui::PopID();
+                if (!set) continue;
+                const float to = static_cast<float>(std::clamp(byte, 0, 255)) / 255.0f;
+                if (c == 3) { *sp.alpha = to, changed = true; continue; }
+                float P[3] = {v[0], v[1], v[2]}; // (the others keep what a byte rounds)
+                P[c] = to;
+                put(P);
+                SplitInto(sp, v);
+            }
+        }
         if (sp.kind == ColorKind::Surface) {
             ImGui::Dummy(ImVec2(0.0f, kSpace4 * u));
             brightness();
@@ -2709,12 +2711,19 @@ bool SwatchPopover(const char* label, ImVec2 size, float value[3], const ColorFi
         const ImGuiWindow* host = ImGui::GetCurrentWindow();
         while (host->ParentWindow && (host->ParentWindow->Flags & ImGuiWindowFlags_ChildWindow)) host = host->ParentWindow; // (out of an inset panel: the page)
         const ImRect root = host->RootWindow->Rect(), page = host->InnerClipRect;
-        const float margin = kSpace2 * u, pw = std::fmin(280.0f * u, root.GetWidth() - 2.0f * margin);
+        const float margin = kSpace2 * u, toCard = q.x - host->ContentRegionRect.Min.x; // (a card nearly as wide keeps it inside)
+        const float pw = std::fmin(toCard >= 240.0f * u ? std::fmin(280.0f * u, toCard) : 280.0f * u, root.GetWidth() - 2.0f * margin);
         const float ph = g_field.id == popup && g_field.height > 0.0f ? g_field.height : 300.0f * u;
         const float below = q.y + kSpace1 * u, above = p.y - kSpace1 * u - ph;
-        float y = below + ph > page.Max.y && above >= root.Min.y + margin ? above : below;
+        const bool fitsUnder = below + ph <= page.Max.y, fitsOver = above >= root.Min.y + margin;
+        const bool up = g_field.id == popup && g_field.up ? fitsOver || !fitsUnder : fitsOver && !fitsUnder;
+        if (g_field.id == popup && g_field.height > 0.0f) g_field.up = up;
+        float y = up ? above : below;
         y = std::clamp(y, root.Min.y + margin, std::fmax(root.Min.y + margin, root.Max.y - margin - ph));
-        const float x = std::clamp(q.x - pw < page.Min.x ? p.x : q.x - pw, root.Min.x + margin, std::fmax(root.Min.x + margin, root.Max.x - margin - pw));
+        const ImRect& cards = host->ContentRegionRect; // (inside the cards' column where it fits)
+        const bool fits = cards.GetWidth() >= pw;
+        const float left = fits ? cards.Min.x : root.Min.x + margin, right = fits ? cards.Max.x : root.Max.x - margin;
+        const float x = std::clamp(q.x - pw < page.Min.x ? p.x : q.x - pw, left, std::fmax(left, right - pw));
         ImGui::SetNextWindowPos(ImVec2(x, y));
         ImGui::SetNextWindowSize(ImVec2(pw, 0.0f));
     }
@@ -2723,24 +2732,26 @@ bool SwatchPopover(const char* label, ImVec2 size, float value[3], const ColorFi
     ImGui::PopStyleVar();
     if (open) {
         if (g_field.id != popup || !Same(g_field.last, value)) { // (Reset, Undo or a profile changed it under the popover)
-            const bool exact = g_field.id == popup && g_field.exact;
+            const bool same = g_field.id == popup, exact = same && g_field.exact, up = same && g_field.up;
             g_field = FieldState{};
             g_field.id = popup;
             g_field.exact = exact;
+            g_field.up = up;
             SplitInto(spec, value);
         }
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
         static FieldState s_field; // as it was at the press of a strip, with its color
-        static float s_pressed[3] = {};
+        static float s_pressed[4] = {}; // (and its alpha)
         static bool s_told = false; // that drag's change is on the toast
         const FieldState field = g_field;
-        const float before[3] = {value[0], value[1], value[2]};
+        const float before[4] = {value[0], value[1], value[2], spec.alpha ? *spec.alpha : 1.0f};
         g_stripDrag = Drag::None;
         const bool edited = FieldBody(label, value, spec);
-        if (g_stripDrag == Drag::Began) s_field = field, std::copy(before, before + 3, s_pressed), s_told = false;
+        if (g_stripDrag == Drag::Began) s_field = field, std::copy(before, before + 4, s_pressed), s_told = false;
         if (g_stripDrag == Drag::CalledOff) {
             g_field = s_field;
             std::copy(s_pressed, s_pressed + 3, value);
+            if (spec.alpha) *spec.alpha = s_pressed[3];
             changed = g_lastCalledOff = s_told;
             g_withdrawn |= s_told;
         } else if (edited) {
@@ -2771,6 +2782,51 @@ bool ColorField(const char* label, const char* description, float value[3], cons
         ReportLabel(label, "{} reset");
     }
     if (SwatchPopover(label, ImVec2(swatchW, ImGui::GetFrameHeight()), value, spec)) changed = true;
+    EndControlRow();
+    ImGui::PopID();
+    return changed;
+}
+
+bool ColorRow(const char* label, const char* description, float* rgba, int comps, const float* def) {
+    const float u = Unit();
+    comps = std::clamp(comps, 3, 4);
+    if (def) {
+        bool diff = false;
+        for (int c = 0; c < comps; ++c) diff |= std::fabs(rgba[c] - def[c]) > 1e-4f;
+        SetNextRowDefault(diff);
+    }
+    // the values measured at their widest, so the row keeps its width while the colour changes
+    PushSized(nullptr, kSmallScale);
+    const float textW = ImGui::CalcTextSize(comps > 3 ? "255, 255, 255, 255" : "255, 255, 255").x;
+    ImGui::PopFont();
+    const float swatchW = 44.0f * u, gap = kSpace2 * u;
+    ImGui::PushID(label);
+    if (!BeginControlRow(label, description, swatchW + gap + textW)) {
+        ImGui::PopID();
+        return false;
+    }
+    bool changed = false;
+    if (g_ctrlReset && def) {
+        for (int c = 0; c < comps; ++c) rgba[c] = def[c];
+        changed = true;
+        ReportLabel(label, "{} reset");
+    }
+    char values[48];
+    if (comps > 3) std::snprintf(values, sizeof values, "%d, %d, %d, %d", ByteOf(rgba[0]), ByteOf(rgba[1]), ByteOf(rgba[2]), ByteOf(rgba[3]));
+    else std::snprintf(values, sizeof values, "%d, %d, %d", ByteOf(rgba[0]), ByteOf(rgba[1]), ByteOf(rgba[2]));
+    const float fh = ImGui::GetFrameHeight();
+    // the swatch where every colour row has it, at the right edge (under the text: at the words), its values on the inner side
+    const ImVec2 p = ImGui::GetCursorScreenPos(), swatch(g_ctrlStacked ? p.x : p.x + textW + gap, p.y);
+    PushSized(nullptr, kSmallScale);
+    ImGui::GetWindowDrawList()->AddText(ImVec2(g_ctrlStacked ? swatch.x + swatchW + gap : swatch.x - gap - ImGui::CalcTextSize(values).x, p.y + (fh - ImGui::GetFontSize()) * 0.5f),
+                                        U32(VioletTheme::kTextMuted), values);
+    ImGui::PopFont();
+    ImGui::SetCursorScreenPos(swatch);
+    ColorFieldSpec spec;
+    spec.kind = ColorKind::Plain;
+    spec.maxValue = 1.0f;
+    spec.alpha = comps > 3 ? rgba + 3 : nullptr;
+    if (SwatchPopover(label, ImVec2(swatchW, fh), rgba, spec)) changed = true;
     EndControlRow();
     ImGui::PopID();
     return changed;
@@ -2926,13 +2982,12 @@ void StatColumns(const char* const* labels, const char* const* values, const uns
     ImGui::Dummy(ImVec2(0.0f, 0.0f));
 }
 
-bool CostChipText(float ms, char* buf, int size) {
-    if (!buf || size <= 0) return false;
-    buf[0] = '\0';
-    if (!(ms >= 0.0f)) return false;
-    if (ms < 0.1f) std::snprintf(buf, static_cast<size_t>(size), "~%.2f ms", ms);
-    else std::snprintf(buf, static_cast<size_t>(size), "~%.1f ms", ms);
-    return true;
+std::string CostChipText(float ms) {
+    if (!(ms >= 0.0f)) return {};
+    char number[24];
+    std::snprintf(number, sizeof number, ms < 0.1f ? "~%.2f" : "~%.1f", ms);
+    LocaleDecimal(number);
+    return I18n::Trf("{} ms", number);
 }
 
 ImVec2 PillSize(const char* text, bool withIcon) {
@@ -2991,10 +3046,11 @@ void FocusBackToAsker() {
 
 bool IconButtonImpl(const char* id, IconId icon, const char* tooltip, bool active, float sizeUnits) {
     const float u = Unit();
-    const float s = Px(sizeUnits);
+    const float s = Px(sizeUnits), hit = std::fmax(s, kLeastTarget * u), off = (hit - s) * 0.5f;
     const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::SetCursorScreenPos(ImVec2(p.x - off, p.y - off));
     // The small in-row Reset buttons (under 20 units) appear on hover only: kept out of keyboard navigation
-    const bool clicked = ImGui::InvisibleButton(id, ImVec2(s, s), sizeUnits >= 20.0f ? ImGuiButtonFlags_EnableNav : ImGuiButtonFlags_None);
+    const bool clicked = ImGui::InvisibleButton(id, ImVec2(hit, hit), sizeUnits >= 20.0f ? ImGuiButtonFlags_EnableNav : ImGuiButtonFlags_None);
     FocusBackToAsker();
     const bool hovered = ImGui::IsItemHovered() || MenuOpenFromLastItem(), held = ImGui::IsItemActive(); // (lit while its menu is open)
     Tooltip(tooltip);
@@ -3004,10 +3060,10 @@ bool IconButtonImpl(const char* id, IconId icon, const char* tooltip, bool activ
         const float r = VioletTheme::kRadiusControl * u;
         dl->AddRectFilled(p, ImVec2(p.x + s, p.y + s), U32(VioletTheme::kAccentSoft), r);
         dl->AddRect(p, ImVec2(p.x + s, p.y + s), U32(VioletTheme::kAccent), r, 0, 1.5f * u);
-    } else if (over > 0.0f) dl->AddRectFilled(p, ImVec2(p.x + s, p.y + s), U32(held ? VioletTheme::kInputBorder : VioletTheme::kSelectedBg, over), std::fmin(VioletTheme::kRadiusControl * u, s * 0.4f));
+    } else if (over > 0.0f) dl->AddRectFilled(p, ImVec2(p.x + s, p.y + s), U32(held ? VioletTheme::kInputBorder : VioletTheme::kSelectedBg, over), (sizeUnits < kLeastTarget ? VioletTheme::kRadiusTag : VioletTheme::kRadiusControl) * u);
     const bool disabled = (ImGui::GetCurrentContext()->LastItemData.ItemFlags & ImGuiItemFlags_Disabled) != 0;
     const ImU32 col = disabled ? U32(VioletTheme::kTextMuted) : active ? U32(VioletTheme::kAccentText) : ImGui::GetColorU32(Mix(Col(VioletTheme::kTextMuted), Col(VioletTheme::kText), over));
-    const float is = (sizeUnits >= 24.0f ? kIconMedium : kIconSmall) * u;
+    const float is = (sizeUnits > kInField ? kIconMedium : sizeUnits == kInField ? VioletTheme::kControlIcon : kIconSmall) * u;
     DrawIcon(dl, icon, ImVec2(p.x + (s - is) * 0.5f, p.y + (s - is) * 0.5f), is, col);
     ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
     return clicked;
@@ -4349,11 +4405,13 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
     // The value (muted, right-aligned on the label's line; drawn, not an item) and its optional swatch. A translated
     // value text is copied whole (a fixed buffer could cut a UTF-8 character of a long CJK or Greek name in half).
     char number[48];
+    std::string amount; // the number in its unit
     if (!o.valueText) {
         std::snprintf(number, sizeof number, o.format ? o.format : "%.2f", *v * o.displayScale + o.displayOffset);
         LocaleDecimal(number);
+        if (o.unit) amount = I18n::Trf(o.unit, number);
     }
-    const char* value = o.valueText ? T(o.valueText) : number;
+    const char* value = o.valueText ? T(o.valueText) : o.unit ? amount.c_str() : number;
     const float valueW = ImGui::CalcTextSize(value).x;
     // while dragged, the widest value it showed: the track and the label never move under the pointer
     const ImGuiID sliderId = ImGui::GetID("##Slider");
@@ -4372,11 +4430,7 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
     const float right = lineP.x + width;
     // Wide rows: the track and its value on the right of the label (InlineControlWidth); narrow ones keep the track
     // under the label with the value on the label's line
-    // alignWidth: the track in a select's column (SelectRow's combo width), the value left of it
-    const float alignW = o.alignWidth <= 0.0f ? 0.0f
-                         : InlineControlWidth(width) > 0.0f ? InlineControlWidth(width) // (SelectRow's combo: the shared column)
-                                                            : std::fmin(o.alignWidth * u, std::fmax(120.0f * u, width * 0.5f));
-    const float ctrlW = alignW > 0.0f && InlineControlWidth(width) > 0.0f ? alignW + slotW + swatchW + kSpace3 * u : InlineControlWidth(width);
+    const float ctrlW = InlineControlWidth(width);
     const bool inl = ctrlW > 0.0f;
     const ImVec4 valueRest = Col(VioletTheme::kTextSoft);
     ImU32 valueCol = ImGui::GetColorU32(valueRest);
@@ -4426,8 +4480,8 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
         ImGui::PopFont();
         const float blockH = ImGui::GetFrameHeight() + endH;
         const float rowH = std::fmax(textBottom - top, blockH);
-        trackW = alignW > 0.0f ? alignW : std::fmax(ctrlW - slotW - swatchW - kSpace3 * u, 60.0f * u);
-        ImGui::SetCursorPos(ImVec2(startX + width - (alignW > 0.0f ? alignW : ctrlW) - kGrabHalf(), top + (rowH - blockH) * 0.5f));
+        trackW = std::fmax(ctrlW - slotW - swatchW - kSpace3 * u, 60.0f * u);
+        ImGui::SetCursorPos(ImVec2(startX + width - ctrlW - kGrabHalf(), top + (rowH - blockH) * 0.5f));
         trackW += 2.0f * kGrabHalf();
         rowBottom = top + rowH;
     } else {
@@ -4544,7 +4598,7 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
         dl->AddCircleFilled(ImVec2(gx, cy), grabR + 2.5f * u, U32(VioletTheme::kCardBg, 1.0f - held));
         dl->AddCircleFilled(ImVec2(gx, cy), grabR + t * u, ImGui::GetColorU32(Mix(Col(d.changed ? VioletTheme::kAccent : VioletTheme::kTextSoft), Col(d.changed ? VioletTheme::kAccentText : VioletTheme::kText), t)));
     }
-    if (inl) drawValue(cy - lineH * 0.5f, alignW > 0.0f ? x0 - kSpace3 * u : right); // beside the track, centred on it
+    if (inl) drawValue(cy - lineH * 0.5f, right); // beside the track, centred on it
 
     // End labels under the track
     if (endLabels) {
@@ -5477,8 +5531,9 @@ int ConfirmRow(const char* question, const char* detail, const char* action, Ico
     const bool under = cancelW + gap + actionW > avail; // (one under the other)
     SetNextRowUntranslated(); // (translated already, with the thing's name in it)
     if (warn) SetNextRowWarning();
+    SetNextRowQuestion();
     int result = 0;
-    if (!BeginControlRow(question, detail, under ? avail : cancelW + gap + actionW, icon, under ? 2.0f * fh + Spacing() : 0.0f)) return 0;
+    if (!BeginControlRow(question, detail, under ? avail : cancelW + gap + actionW, icon, under ? 2.0f * fh + gap : 0.0f)) return 1; // (another search: it is over)
     static ImGuiID s_asked = 0;
     static int s_frame = -1, s_frames = 0;
     static double s_since = 0.0;
@@ -5490,6 +5545,7 @@ int ConfirmRow(const char* question, const char* detail, const char* action, Ico
     g_question.cancel = ImGui::GetItemID(), g_question.frame = ImGui::GetFrameCount();
     if (opened && g_question.asker) FocusLastItem();
     if (!under) ImGui::SameLine(0.0f, gap);
+    else ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::fmax(0.0f, gap - ImGui::GetStyle().ItemSpacing.y));
     // (it appears where the button that asked was: a double click there never reaches it)
     if (IconTextButton(action, IconId::Trash2, nullptr, ButtonKind::Danger) && ImGui::GetTime() - s_since > ImGui::GetIO().MouseDoubleClickTime) result = 2;
     g_question.act = ImGui::GetItemID();

@@ -603,19 +603,25 @@ float FieldWidth() {
     return column > 0.0f ? column : room;
 }
 
-// name: the file name's row, whose description is the name it gives ("For example: ...png")
+// name: the file name's row, whose description is the name it gives ("For example: ...png"); the field goes under that
+// name where it leaves it too little room beside itself
 struct NameOf { const char* ext; bool video; };
 bool TextRow(const char* label, const char* desc, std::string& value, const NameOf* name = nullptr) {
     static std::map<ImGuiID, std::string> editing; // by the row's ImGui id: the cards' settings are copies on the stack
     bool changed = false;
-    const float w = FieldWidth();
+    float w = FieldWidth();
     char buf[512];
     const ImGuiID key = ImGui::GetID(label);
     auto it = editing.find(key);
     snprintf(buf, sizeof(buf), "%s", it != editing.end() ? it->second.c_str() : value.c_str());
     std::string example;
-    if (name) example = I18n::Trf("For example: {}", ApexUtil::ToUtf8(NameFrom(buf, name->video, 0, 0, true)) + "." + name->ext), desc = example.c_str();
-    if (name) ApexUi::SetNextRowInfo("Hover the box for all its codes: date, time, look name and more", nullptr);
+    if (name) {
+        const auto file = [&](const std::string& codes) { return ApexUtil::ToUtf8(NameFrom(codes, name->video, 0, 0, true)) + "." + name->ext; };
+        example = I18n::Trf("For example: {}", file(buf)), desc = example.c_str();
+        const float room = ImGui::GetContentRegionAvail().x; // (by the saved name: the field stays in its place while it is typed in)
+        if (ImGui::CalcTextSize(file(value).c_str()).x * ApexUi::kSmallScale + ApexUi::Px(ApexUi::kSpace3) > room - w) w = room;
+        ApexUi::SetNextRowInfo("Hover the box for all its codes: date, time, look name and more", nullptr);
+    }
     if (ApexUi::BeginControlRow(label, desc, w)) {
         const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
         ImGui::PushID(label);
@@ -632,10 +638,11 @@ bool TextRow(const char* label, const char* desc, std::string& value, const Name
     return changed;
 }
 
-bool IntSlider(const char* label, const char* desc, int& v, int lo, int hi, int def, const char* fmt = "%.0f") {
+bool IntSlider(const char* label, const char* desc, int& v, int lo, int hi, int def, const char* fmt = "%.0f", const char* unit = nullptr) {
     float f = static_cast<float>(v);
     ApexUi::SliderOptions o;
     o.format = fmt;
+    o.unit = unit;
     o.tooltip = desc;
     o.defaultValue = static_cast<float>(def);
     if (!ApexUi::Slider(label, &f, static_cast<float>(lo), static_cast<float>(hi), o)) return false;
@@ -1250,7 +1257,7 @@ bool DrawTimer() {
             shownKey = key;
             text = Clock(sec, s.timerHours);
             extra.clear();
-            if (s.timerFileSize && builtin) extra += std::format("  \xC2\xB7  {} MB", bytes >> 20);
+            if (s.timerFileSize && builtin) extra += "  \xC2\xB7  " + I18n::Trf("{} MB", bytes >> 20);
             if (warn) extra += std::string("  \xC2\xB7  ") + I18n::Trf("{} left", Clock(left, false));
             else if (s.timerStopKey) extra += std::string("  \xC2\xB7  ") + I18n::Trf("{} stops", ApexConfig::KeyChordText(s.recordKey));
         }
@@ -1437,7 +1444,7 @@ bool ScreenshotCard(bool lookOn) {
             ch |= ApexUi::SwitchRow("Save the look's preset too", &s.shot.savePreset, "A copy of the look's .ini next to the picture", def.shot.savePreset);
             ApexUi::CardGroup("Series");
             ch |= IntSlider("Pictures per press", "More than one takes a quick series", s.shot.burstCount, 1, kMaxBurst, def.shot.burstCount);
-            if (s.shot.burstCount > 1) ch |= IntSlider("Time between pictures", "In milliseconds", s.shot.burstIntervalMs, 50, 5000, def.shot.burstIntervalMs, "%.0f ms");
+            if (s.shot.burstCount > 1) ch |= IntSlider("Time between pictures", "In milliseconds", s.shot.burstIntervalMs, 50, 5000, def.shot.burstIntervalMs, "%.0f", "{} ms");
             ch |= WhenSavedRows(s, play);
             ApexUi::EndAdvanced();
         }
@@ -1542,9 +1549,9 @@ void VideoCard(bool lookOn, bool gameAa) {
                 }
                 if (clip < 0) ApexUi::IconNote(IconId::Info, I18n::Trf("Set in the settings file: {} MB", v.newClipMb).c_str());
             }
-            ch |= IntSlider("Stop after", "0 records until you stop it", v.stopAfterS, 0, 3600, dv.stopAfterS, "%.0f s");
-            ch |= IntSlider("Stop at file size", "0 has no limit", v.stopAtMb, 0, 16000, dv.stopAtMb, "%.0f MB");
-            ch |= IntSlider("Warn before the limit", "The timer turns amber and shows the time left; 0 is off", v.warnBeforeS, 0, 600, dv.warnBeforeS, "%.0f s");
+            ch |= IntSlider("Stop after", "0 records until you stop it", v.stopAfterS, 0, 3600, dv.stopAfterS, "%.0f", "{} s");
+            ch |= IntSlider("Stop at file size", "0 has no limit", v.stopAtMb, 0, 16000, dv.stopAtMb, "%.0f", "{} MB");
+            ch |= IntSlider("Warn before the limit", "The timer turns amber and shows the time left; 0 is off", v.warnBeforeS, 0, 600, dv.warnBeforeS, "%.0f", "{} s");
           }
             ApexUi::CardGroup("Timer on screen");
             ch |= ApexUi::SwitchRow("Show a recording timer", &v.timer, "Time and file size on screen while recording", dv.timer);

@@ -425,7 +425,7 @@
     <ClInclude Include="features\ground_profile.h" />
     <ClInclude Include="features\ground_profile_math.h" />
     <ClInclude Include="features\low_sun.h" />
-    <ClInclude Include="features	ree_casters.h" />
+    <ClInclude Include="features\tree_casters.h" />
     <ClInclude Include="features\soft_disc.h" />
     <ClInclude Include="features\lightmap_smooth.h" />
     <ClInclude Include="features\lot_light_bridge.h" />

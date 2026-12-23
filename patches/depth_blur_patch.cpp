@@ -1251,7 +1251,8 @@ class DepthBlurPatch : public ApexPatch {
         if (g.p.autoFocus) {
             // How quickly Auto focus follows the camera (it was under Advanced)
             ApexUi::SliderOptions o;
-            o.format = "%.1f s";
+            o.format = "%.1f";
+            o.unit = "{} s";
             o.tooltip = "How long the focus takes to catch up; lower is quicker";
             o.defaultValue = kDefaults.focusSpeed;
             changed |= ApexUi::Slider("Focus speed", &g.p.focusSpeed, 0.1f, 1.0f, o);

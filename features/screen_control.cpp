@@ -970,7 +970,7 @@ void RenderUI() {
     if (vrr) rates.push_back(vrr);
     std::vector<std::string> rateNames{I18n::Tr("Off")};
     for (size_t i = 1; i < rates.size(); i++)
-        rateNames.push_back(static_cast<int>(rates[i]) == vrr ? I18n::Trf("{} fps (variable refresh)", vrr) : std::format("{} fps", rates[i]));
+        rateNames.push_back(static_cast<int>(rates[i]) == vrr ? I18n::Trf("{} fps (variable refresh)", vrr) : I18n::Trf("{} fps", rates[i]));
     rateNames.push_back(I18n::Tr("Custom"));
     const int customIndex = static_cast<int>(rateNames.size()) - 1;
     static bool s_custom = false;
@@ -991,17 +991,18 @@ void RenderUI() {
     if (rate == customIndex) {
         float custom = static_cast<float>(s.fps);
         ApexUi::SliderOptions o;
-        o.format = "%.0f fps";
+        o.format = "%.0f";
+        o.unit = "{} fps";
         o.tooltip = "Any limit from 20 to 500";
-        o.alignWidth = 220.0f; // the Frame-rate limit select's column, the value left of the track
         if (ApexUi::Slider("Custom limit", &custom, 20.0f, 500.0f, o)) {
             s.fps = static_cast<int>(custom + 0.5f);
             Set(s);
         }
     }
     static const int kBackground[] = {0, 10, 15, 30, 60};
-    const std::string kBackgroundText[] = {I18n::Tr("Same limit"), "10 fps", "15 fps", "30 fps", "60 fps"}; // (numbers: never translated)
-    const char* const kBackgroundNames[] = {kBackgroundText[0].c_str(), kBackgroundText[1].c_str(), kBackgroundText[2].c_str(), kBackgroundText[3].c_str(), kBackgroundText[4].c_str()};
+    std::string backgroundText[5] = {I18n::Tr("Same limit")};
+    for (int i = 1; i < 5; i++) backgroundText[i] = I18n::Trf("{} fps", kBackground[i]);
+    const char* const kBackgroundNames[] = {backgroundText[0].c_str(), backgroundText[1].c_str(), backgroundText[2].c_str(), backgroundText[3].c_str(), backgroundText[4].c_str()};
     int bg = 0;
     for (int i = 0; i < 5; i++)
         if (kBackground[i] == s.backgroundFps) bg = i;

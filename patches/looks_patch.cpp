@@ -4045,6 +4045,8 @@ public:
     void LibraryCard()
     {
         std::string& confirm = g_libraryConfirm;
+        static int s_drawn = -1; // (another page, a closed search or a closed menu in between: an open question is over)
+        if (const int frame = ImGui::GetFrameCount(); frame - std::exchange(s_drawn, frame) > 1) confirm.clear();
         using namespace Looks::Packs;
         const float gap = ApexUi::Px(ApexUi::kSpace2), spinW = ApexUi::kSpinnerSize * ApexUi::Unit();
         const ApexUi::ListLinesScope lines;

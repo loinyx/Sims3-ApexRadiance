@@ -2025,7 +2025,6 @@ const I18n::Entry kOrganizationEntries[] = {
     {"New", "Novo", "Nuevo", "Nouveau"},
     {"Improved", "Melhorado", "Mejorado", "Amélioré"},
     {"Needs \"Street lamps light lots\", a lighting fix", "Requer \"Postes iluminam os lotes\", uma correção de iluminação", "Requiere \"Las farolas iluminan los solares\", una corrección de iluminación", "Nécessite « Les réverbères éclairent les terrains », une correction d'éclairage"},
-    {"Fine grain and 16-bit color against color steps", "Grão fino e cor de 16 bits contra degraus de cor", "Grano fino y color de 16 bits contra los escalones de color", "Grain fin et couleur 16 bits contre les paliers de couleur"},
     {"Every option on this page is experimental: if anything looks wrong or the game crashes, turn it off", "Todas as opções desta página são experimentais: se algo parecer errado ou o jogo travar, desligue-as", "Todas las opciones de esta página son experimentales: si algo se ve mal o el juego se cierra, desactívalas", "Toutes les options de cette page sont expérimentales : si quelque chose semble faux ou si le jeu plante, désactivez-les"},
     {"Handled by Sims3SettingsSetter, so Apex leaves it alone", "Já feito pelo Sims3SettingsSetter, então o Apex não mexe", "Ya lo hace Sims3SettingsSetter, así que Apex no lo toca", "Déjà géré par Sims3SettingsSetter, Apex n'y touche pas"},
     {"{} of {} on", "{} de {} ligados", "{} de {} activados", "{} sur {} activés"},

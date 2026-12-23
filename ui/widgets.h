@@ -54,6 +54,9 @@ void SetNextRowBadge(const char* text, const char* tooltip, unsigned rgb = Viole
 void SetNextRowChangedDot(const char* tooltip);
 // The next row's label is user data (a profile name): shown and searched as it is, never translated (a CardHeader's title too)
 void SetNextRowUntranslated();
+// The next row is a question in the place of its own row (ConfirmRow does it): the search that found the row keeps it, and once
+// the words change BeginControlRow returns false: the question is over
+void SetNextRowQuestion();
 // The next row's description in amber: something about that row needs the player (a doubled effect, a missing file);
 // rgb VioletTheme::kError for a failure
 void SetNextRowWarning(unsigned rgb = VioletTheme::kWarning);
@@ -169,6 +172,7 @@ float LabelTextY(std::string_view shown, float cy);
 // Icon sizes (x Unit())
 inline constexpr float kIconSmall = 14.0f;  // inline with text: notes, chevrons, checks, pills (a button's own is VioletTheme::kControlIcon, 16)
 inline constexpr float kIconMedium = 18.0f; // rows, places, icon tiles, icon buttons
+inline constexpr float kInField = 24.0f;    // an icon button inside a field (clear the search): its icon is the field's own size
 inline constexpr float kIconRail = 20.0f;   // the workspaces
 inline constexpr float kIconPage = 22.0f;   // the page's tile
 
@@ -267,7 +271,7 @@ void IconNote(IconId icon, const char* text, unsigned rgb = VioletTheme::kTextMu
 // A line that is only a way somewhere (text: translated, "Adjust the sky by hour in the studio"): the accent, an arrow after it
 bool LinkRow(IconId icon, const char* text);
 // A note with its action inside it, on the right ("Color is off" with Turn on Color): the words wrap beside the icon,
-// a compact button centred on the note's height (primary in a page's tinted box, secondary as a line of a card). True when the button was clicked. enabled: the button's state.
+// a compact secondary button centred on the note's height, under them where they have no room beside it. True when the button was clicked. enabled: the button's state.
 // busy: a turning spinner in the icon's place (work that is still running)
 bool NoteAction(IconId icon, const char* text, const char* action, IconId actionIcon, bool enabled = true,
                 unsigned rgb = VioletTheme::kTextMuted, bool busy = false);
@@ -304,8 +308,8 @@ bool ToggleSwitch(const char* id, bool* v);
 ImVec2 ToggleSwitchSize(); // Shared geometry for custom right-aligned action clusters.
 // A row: label on the left with its description (a short sentence, always visible, muted and smaller) under it, the
 // switch on the right. The parameter keeps its old name: the text is the description, not a hover tooltip. True when *v
-// changed (also by its Reset button). def = the default (changed dot + Reset). icon is supported but the menu's rows
-// have none (icons live on card headers, sidebar, notes and buttons).
+// changed (also by its Reset button). def = the default (changed dot + Reset). icon: only in the place of the row's own,
+// which ui/row_icons.h gives by its label.
 bool SwitchRow(const char* label, bool* v, const char* tooltip = nullptr, BoolDefault def = {}, IconId icon = IconId::None);
 // A row with custom controls on the right: label and description on the left (wrapped before the controls), then the
 // cursor is placed at the right, vertically centred, for controlsWidth of controls one frame high (ImGui::SameLine
@@ -322,9 +326,9 @@ void RowValue(const char* text, IconId icon = IconId::None, unsigned iconRgb = V
 // back and reports it). The caller gives the row a unique ID scope (PushID).
 void SetNextRowDefault(bool changed);
 bool ControlRowReset();
-// A colour row (a control row): a swatch with the colour's 0..255 values beside it; clicking the swatch opens a colour
-// picker (with an alpha bar when comps is 4). rgba holds comps floats in 0..1; def (optional) = the default (changed
-// dot + Reset). True when the colour changed.
+// A colour row (a control row): a swatch with the colour's 0..255 values beside it; the swatch opens ColorField's popover
+// with Hue, Strength and Brightness (and Opacity when comps is 4), and under Exact its hex and its 0..255 values to type.
+// rgba holds comps floats in 0..1; def (optional) = the default (changed dot + Reset). True when the colour changed.
 bool ColorRow(const char* label, const char* description, float* rgba, int comps, const float* def = nullptr);
 // Sky & Light's colour row (docs/ui.md "Color field"): a swatch only; it opens a popover with ideas (the style's colour
 // first, an amber tick under it), then Hue, Strength and, where the row owns it, Brightness strips, and an Exact
@@ -336,6 +340,7 @@ enum class ColorKind : unsigned char {
     Light,   // a pick whose brightness the game drops: Hue and Strength, brightest channel 1
     Tint,    // Light, divided by its luma and capped at capAfterLuma per channel: Strength greys past the cap
     Exact,   // R, G, B, each 0..maxValue (a curve point)
+    Plain,   // a colour as it is on screen, 0..1 (ColorRow); Brightness = its brightest channel
 };
 struct ColorIdea {
     const char* name; // English (translated here)
@@ -351,6 +356,7 @@ struct ColorFieldSpec {
     const char* heldBy = nullptr; // Held / Light: the muted line saying where the brightness lives
     float maxValue = 4.0f;        // Surface / Held: the largest channel; Exact: each channel's range
     float capAfterLuma = 2.0f;    // Tint
+    float* alpha = nullptr;       // Plain: the colour's alpha, 0..1, as an Opacity strip
 };
 bool ColorField(const char* label, const char* description, float value[3], const ColorFieldSpec& spec);
 // ColorField's swatch on its own, size in pixels (a colour bar in a list); the same popover, label its title and toast
@@ -523,15 +529,17 @@ bool AdvancedNode(const char* label);
 
 // Styled slider row: label on the left and the value (muted) on the right on one line, the description under them, then a
 // thin violet track with a white grab. The stored value is *v in [min, max]; what is shown is valueText, else format
-// applied to *v x displayScale + displayOffset. leftLabel / rightLabel are muted end labels under the track ("Pink" ...
-// "Warm white"); swatch (0 = none) draws a small colour square before the value; icon goes before the label (unused by
-// the menu). `tooltip` is the description (always visible). defaultValue = the default (changed dot + Reset; kNoDefault =
+// applied to *v x displayScale + displayOffset, in unit ("{} ms", translated; a sign, as % or x, stands in the format).
+// leftLabel / rightLabel are muted end labels under the track ("Pink" ...
+// "Warm white"); swatch (0 = none) draws a small colour square before the value; icon: only in the place of the
+// row's own (ui/row_icons.h). `tooltip` is the description (always visible). defaultValue = the default (changed dot + Reset; kNoDefault =
 // none). The track is violet up to the grab, or a colour gradient (trackFrom -> trackTo) or the hue circle (hueTrack,
 // the range is 0..360 degrees) over its whole length. Same return value as ImGui::SliderFloat, plus true when its Reset
 // button was clicked; SliderCommitted() is IsItemDeactivatedAfterEdit of the last slider (or its Reset). Esc during a drag puts
 // the value of the press back: true once with it, never SliderCommitted(), nothing reported.
 struct SliderOptions {
     const char* format = "%.2f";
+    const char* unit = nullptr;
     float displayScale = 1.0f;
     float displayOffset = 0.0f;
     const char* tooltip = nullptr;
@@ -543,9 +551,6 @@ struct SliderOptions {
     float defaultValue = kNoDefault;
     ImU32 trackFrom = 0, trackTo = 0; // both set = gradient track
     bool hueTrack = false;
-    // > 0: the track takes the column of a SelectRow with this controlWidth (aligned with the select above or below
-    // it) and the value moves to the track's left
-    float alignWidth = 0.0f;
     // MarkDefaultsScope's Left / Right step (Shift x10); 0: one shown unit for a "%.0f" format, else 1 % of the range
     float step = 0.0f;
 };
@@ -679,8 +684,8 @@ bool HeaderSquare(const char* id, IconId icon, const char* tooltip, bool on = fa
 int BreadcrumbHeader(const char* const* parents, int count, const char* page, const char* subtitle, HeaderExtra* extra = nullptr, float reserve = 0.0f);
 // The sidebar's badge chip ("Beta", translated) with its top-left at pos; returns its size. Not an item.
 ImVec2 BadgeChip(ImDrawList* dl, ImVec2 pos, const char* text);
-// Text of a GPU cost chip ("~0.4 ms") into buf; false (buf empty) when not measured (ms < 0)
-bool CostChipText(float ms, char* buf, int size);
+// Text of a GPU cost chip ("~0.4 ms"), for the chip of a header; empty (no chip) when not measured (ms < 0)
+std::string CostChipText(float ms);
 
 } // namespace ApexUi
 
@@ -725,7 +730,7 @@ int PickerRenameRow(char* buf, size_t size, bool& focus, bool* edited = nullptr,
 int SaveChangesFooter(const char* saveLabel);
 // The question before something no Undo brings back, in the place of the thing's own row: `question` and `detail` (both already
 // translated), Cancel and the red action. It scrolls into view when it appears; asked with the keyboard, its Cancel has the
-// focus and the button that asked gets it back. Returns 0 for nothing, 1 Cancel, 2 the action
+// focus and the button that asked gets it back. Other words in the search answer Cancel. Returns 0 for nothing, 1 Cancel, 2 the action
 int ConfirmRow(const char* question, const char* detail, const char* action, IconId icon = IconId::None, bool warn = false);
 // Before the next control of a wrapping group: on the same line when it still ends before `right` (screen x), else on
 // the next

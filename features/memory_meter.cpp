@@ -178,7 +178,7 @@ bool RenderTile() {
     ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     // over the hatched part: what it is, with its size
     if (s_reserved >= 1.0f && ImGui::IsMouseHoveringRect(ImVec2(xUsed, p0.y - 6.0f * u), ImVec2(std::max(xReserved, xUsed + 6.0f * u), p1.y + 6.0f * u))) {
-        ApexUi::ShowFullText(std::string(I18n::Tr("Room to save")) + " \xC2\xB7 " + Mb(reserved) + " MB");
+        ApexUi::ShowFullText(std::string(I18n::Tr("Room to save")) + " \xC2\xB7 " + I18n::Trf("{} MB", Mb(reserved)));
     }
     return ImGui::IsMouseClicked(ImGuiMouseButton_Left);
 }
