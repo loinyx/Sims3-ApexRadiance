@@ -297,8 +297,8 @@ A new row needs its line in that table.
   **Exact** row of the three values and no ideas. With no style colour (`style` null, a curve the menu cannot read)
   there is no style chip, no amber tick and no Brightness %. Strips, chips and the Exact row take the nav focus (arrows
   / D-pad move a focused strip 1 %, Shift 10 %); Esc or a click outside closes it (Esc does not undo). No animation, so
-  nothing moves under reduced motion. The arithmetic is `ui/color_math.h` (checked by tools/sky_light_test). Other pages
-  keep `ColorRow`.
+  nothing moves under reduced motion. The arithmetic is `ui/color_math.h` (checked by tools/sky_light_test). A
+  shader file's own colors keep `ColorRow`, which opens the same popover.
 - `Segmented(id, current, labels, count, tooltips, compact, icons)`: shared width (a vertical list when they do not
   fit); `current = -1` = none selected. The chosen option is the selected fill (the card's own in the light) with an
   outline.

@@ -31,17 +31,24 @@ A finding is fixed in the page, not silenced. A line in `tools/menu_check/accept
 ## 2. Decide before drawing
 
 - **What does the player get?** One line without technical words. It is the page's subtitle, the Home tile's and the
-  search's.
+  search's, so it is true for every choice of the page, its defaults first, and a row or a note explains what it promises:
+  a page that says "on warm nights" says what warm is.
 - **What must the player have?** An expansion, a graphics option, another feature turned on. When it can be missing, the
   page says so first: an `IconNote` (Atmosphere > Weather, for Seasons), or `TurnOnNote` when a click solves it. A note
-  about another feature shows only while this one is on.
+  about another feature shows only while this one is on. When one row alone needs it, that row is greyed and its
+  description says why ("Needs the Seasons expansion", `SkyLight::SeasonsInstalled()`).
+- **When can it be seen?** What shows only at night, in rain or in map view says so while it cannot be seen, in an
+  `IconNote` under the title ("It is day in your game: these show after dusk", Atmosphere > Night). Without it a player
+  moves a slider at noon and sees nothing.
 - **Where does it live?** On the page of what it changes, next to the row about the same thing. A page of its own is only
   for a feature with a switch and settings of its own. Never a second place for the same setting.
 - **What is the least the player must see?** At most six rows. What most players leave alone goes under **Advanced**; on
   a page that already has six, the new row goes there or an old one does. What only helps development goes to the
   Developer page. A button that repeats what a setting does is left out.
-- **Where does an action go?** Beside the thing it acts on, not among settings about something else. One that deletes is
-  the last of its card.
+- **What depends on what?** A row that matters only while another is on comes right after it, greyed while it is off
+  (`ImGui::BeginDisabled`): nothing moves when the switch is used.
+- **Where does an action go?** Right after the thing it acts on, or in a group of its own; never as one more row of
+  settings about something else. It counts among the six. One that deletes is the last of its card, before Advanced.
 - **What is it called?** One name, the same in the places column, the title, the Home tile and the search. A page's name
   has capitals (Depth Blur); every other label is in sentence case. Read it alone, without its icon: "Rain on Windows"
   is about a PC.
@@ -53,7 +60,8 @@ A finding is fixed in the page, not silenced. A line in `tools/menu_check/accept
 2. **Settings.** Register each one with its default and range: `RegisterFloatSetting`, `RegisterBoolSetting`,
    `RegisterEnumSetting` for a choice (an index: never reorder the names), three floats for a color. "Reset all" then puts
    them back by itself. Keys are English, in camelCase, and never change their name or meaning once released. An option
-   added to an existing effect starts at what the effect already did.
+   added to an existing effect starts at what the effect already did. The feature's page in `docs/features` has each key,
+   between backticks, in its settings table.
 3. **Rows.** Drawn in `RenderCustomUI`, each with the registered default. A row that returns true calls
    `NotifySettingChanged()`, or the value is not saved.
 4. **Page.** Two short functions in `apex_gui.cpp`, as Banding Fix has: `<Name>Page` with `FeaturePageHeader`, and
@@ -68,11 +76,12 @@ A finding is fixed in the page, not silenced. A line in `tools/menu_check/accept
    | The search, the tour and the check | `SearchParts`, `kTour` |
    | Home | `APEX_PATCH_TILE`, `kTiles`, and the tile's id in `kGroups` of `HomeTiles()`: a tile in no group is not drawn |
    | Turn off Apex, Compare with the game | `kOverviewMainPatches`, the list in `ToggleCompare()` |
-   | Presets | `FeaturePart` in `apex_config.cpp`, and its values in `apex_presets.cpp`. A new part, instead of an existing one, needs the maintainer's approval |
+   | Presets | `FeaturePart` in `apex_config.cpp`, and its values in `apex_presets.cpp`. Which of the three presets turn a new effect on, and a new part instead of an existing one, need the maintainer's approval |
 
 6. **Icons and words** (section 5).
-7. **What's new.** A line in `apex_changelog.cpp`, translated. In an x.y.0, a highlight's target `<page>|<row label>`
-   gives the page and the row their "New" mark.
+7. **What's new.** A line under Added in the first entry of `apex_changelog.cpp`, translated. In an x.y.0, a highlight's
+   target `<page>|<row label>` gives the page and the row their "New" mark: a new page without one is the only page the
+   menu does not point at.
 
 ## 4. Parts
 
@@ -83,9 +92,10 @@ A finding is fixed in the page, not silenced. A line in `tools/menu_check/accept
 | Rows under a name | `CardGroup` |
 | On or off | `SwitchRow` |
 | An amount | `SliderPercent`; `Slider` for another unit |
-| One of two or three | `SegmentedRow` |
+| One of two or three | `SegmentedRow`. The choices stay in sight only while they are short, about 20 letters together; longer ones become a list, which hides them |
 | One of four or more | `SelectRow`. Its list explains no choice, so the names must be enough |
-| A color | `ColorField`. `ColorRow` shows raw numbers and is only for a shader file's own colors |
+| A color | `ColorField`: `ColorKind::Light` for what only gives light, `Surface` when its brightness counts too; `style` and `styleName` are the default color and its name, `ideas` up to six more. `ColorRow` is only for a shader file's own colors |
+| An hour of the game | `Slider` in steps of half an hour, `.valueText` as Atmosphere > Sun writes Sunrise; two rows for a span, each kept from crossing the other |
 | Something to do | `BeginControlRow` with an `IconTextButton`, then `EndControlRow`. The description says what the button does and when to press it |
 | Rarely changed settings | `BeginAdvanced` ... `EndAdvanced`, the card's last row |
 | Something to know first | `IconNote`; `NoteAction` or `TurnOnNote` when a click solves it |
@@ -134,7 +144,10 @@ To add a drawing, see `docs/ui.md`, "Icons".
 - A description is one short sentence with no final period. It says what the setting does, not only what one end of it
   does, and it does not repeat the label, in any language. Two rows of a page must not be able to swap theirs.
 - The choices of a list are the same kind of thing and explain themselves. If one needs the description, rename it.
-- One word has one meaning on a page. Read all its texts in a row, in English, before translating.
+- One word has one meaning on a page ("light" is a lamp's on every page of World). Read all its texts in a row, in
+  English, before translating.
+- A description names its thing: "How big each firefly looks", not "How big they look". In the search a row stands
+  without its page.
 - An idea the menu already has keeps its words: "0% is off", "100% is the game's". Search `i18n/tr_*.cpp` first.
 - A length of time says whose clock it is: the game's hours or real minutes. A slider's unit is a text with its value,
   `.unit = "{} min"`, not a part of `.format`: ms, MB and fps have translations too.
@@ -154,6 +167,9 @@ perl tools/menu_audit.pl .                             # the code: parts, colors
 python3 tools/menu_check/run.py --page <name>          # the page, with every picture: while working on it
 python3 tools/menu_check/run.py                        # the whole menu, before it is done
 ```
+
+The last one is not a formality: a new place, tile or text also changes the pages beside yours, and a finding there that
+was not there before is yours.
 
 `tools/menu_check/README.md` has the packages it needs and the script commands. Without Linux, the "Menu design" check
 of the pull request runs all of it and keeps the pictures.
