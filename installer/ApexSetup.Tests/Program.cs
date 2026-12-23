@@ -1818,7 +1818,7 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
         Check(Session.Classify(0, 1L << 30, crashFile: true) == SessionEnd.Crash, "a crash file written during the session is a crash, whatever the exit code");
         var cdocs = Path.Combine(lr, "crashdocs");
         Directory.CreateDirectory(Path.Combine(cdocs, "Apex Radiance"));
-        var since = DateTime.Now;
+        var since = DateTime.Now.AddSeconds(-1); // (a file's time comes from a clock that ticks every 15 ms)
         File.WriteAllText(Path.Combine(cdocs, "xcpt old.txt"), "old");
         File.SetLastWriteTime(Path.Combine(cdocs, "xcpt old.txt"), since.AddHours(-1));
         File.WriteAllText(Path.Combine(cdocs, "Apex Radiance", "ApexRadiance_Crash.txt"), "old");

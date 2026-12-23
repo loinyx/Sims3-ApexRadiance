@@ -189,10 +189,12 @@ static class HealthTests
         File.WriteAllText(cfgPath, "Priority 500\nPackedFile Packages/*.package\nPriority 1200\nPackedFile Packages/TinyUIFix/*.package\n");
         var (patchedMvid, tinyDir) = (Guid.NewGuid(), Path.Combine(docs, @"Mods\Packages\TinyUIFix"));
         Directory.CreateDirectory(tinyDir);
+        var written = 0; // (each file a second newer: two builds written within one tick of the clock would look the same)
         ModFile Pkg(string path, params (string Asm, ulong Key, Guid Mvid, bool Patched)[] asms)
         {
             File.WriteAllBytes(path, ModConflicts.WritePackage(asms.Select(a => (ModConflicts.TypeS3sa, 0u, a.Key,
                 ModConflicts.S3saWrap(ModConflictsTests.Asm(a.Asm, a.Mvid, [], events: a.Patched ? [("Patched", 1)] : null)))).ToList()));
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(++written));
             return new(path, Path.GetRelativePath(docs, path), new FileInfo(path).Length, ModKind.Script, true, false);
         }
         var tiny = Pkg(Path.Combine(tinyDir, "tiny-ui-fix.package"), ("TinyUIFixForTS3", 1, Guid.NewGuid(), false), ("NRaasMC", 5, patchedMvid, true));
