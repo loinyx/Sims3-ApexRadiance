@@ -66,17 +66,33 @@ my %not_in = (
 # Cards of the search whose line is not the tile's: with that line nothing would find the feature by this word
 my %own_line = ('Lighting' => 'neighborhood', 'Ambient Occlusion' => 'furniture', 'Depth Blur' => 'camera', 'Edge Smoothing' => 'jagged');
 
+# What is saved, put in a preset or put back by hand: the struct (and the type of the fields meant, when not all are), then the
+# functions that have to name every field of it
+my @kept = (
+    ['features/picture.h', 'PictureParams', 'features/picture.cpp', 'Picture::ParamsToToml', 'Picture::ParamsFromToml'],
+    (map { ['features/apex_capture.h', $_, 'features/apex_capture.cpp', 'ToToml', 'FromToml'] } 'Settings', 'ScreenshotSettings', 'VideoSettings'),
+    ['apex_config.h', 'UiSettings', 'apex_config.cpp', 'Save', 'LoadSettings'],
+    ['features/screen_control.h', 'Settings', 'features/screen_control.cpp', 'SaveToToml', 'EnsureLoaded'],
+    ['features/screen_control.h', 'Settings', 'apex_gui.cpp', 'SetDisplay', 'SetApexOff', 'ApplyFeatureStateForgetting'],
+    ['apex_config.h', 'UiSettings', 'apex_gui.cpp', 'PutBackOwn'], # (Undo)
+    ['apex_config.h', 'UiSettings KeyChord', 'apex_config.cpp', 'CaptureProfileState', 'ApplyFeatureState'],
+);
+my %not_kept = ('Save oopPlugins' => 'read only', 'LoadSettings screenshotShortcutEnabled' => 'no row shows it: an old "off" would hide the shortcut for good',
+    map { ("PutBackOwn $_" => 'a preference of the menu, an answer or what was seen: its row or question offers no Undo') } qw(
+        developerMode fontScale recommendS3SS startNote captureMaxMb captureMaxFolders welcomeDone keyChosen startProfileDone screenshotShortcutEnabled
+        sidebarCollapsed testBuildSeen roomToSaveAsked restartHost oopPlugins s3ssTexturesAsked s3ppSpinAsked changelogSeen newRowsSeen language profileShortcuts));
+
 # ---- reading C++ ----
 my %file; # path => text
 my $str = qr/"(?:[^"\\\n]|\\.)*"/;
-my $word = qr/(?:$str|APEX_PRODUCT_NAME)/;
+my $word = qr/(?:$str|APEX_PRODUCT_(?:NAME|TAGLINE))/;
 my $text = qr/$word(?:\s*$word)*/; # (literals one after another are one text)
 my $piece; $piece = qr/[^()\[\]{}"',;]++|$str|'(?:[^'\\\n]|\\.)'|[(\[{](?:(??{$piece})|[,;])*+[)\]}]|'/;
 my $name = qr/$str|(?:\w+::)*k[A-Z]\w*/; # "AmbientOcclusion", SkyLight::kName
 my (%code, %value);
 sub code { return $code{$_[0]} //= ($file{$_[0]} // '') =~ s{($str|'(?:[^'\\\n]|\\.)')|//[^\n]*}{$1 // ''}ger } # without comments
 sub line { my ($d, $at) = @_; return 1 + (substr($$d, 0, $at) =~ tr/\n//) }
-sub words { return join '', map { /^"(.*)"$/s ? $1 =~ s/\\x([0-9A-Fa-f]{2})/chr hex $1/ger : 'Apex Radiance' } shift =~ /$word/g }
+sub words { return join '', map { /^"(.*)"$/s ? $1 =~ s/\\x([0-9A-Fa-f]{2})/chr hex $1/ger : /NAME/ ? 'Apex Radiance' : 'for The Sims 3' } shift =~ /$word/g }
 sub texts { return map { /^k/ ? !ref $value{$_} && $value{$_} // () : words($_) } (shift // '') =~ /(?:^|[?:(])\s*($text|k[A-Z]\w*)\s*(?=[:)]|$)/g } # "A", I18n::Tr("A"), x ? "A" : "B", kLine
 sub args { # the arguments of the call (or the items of the list) that starts at $at
     my ($d, $at) = @_; my ($was, @a) = pos $$d;
@@ -85,11 +101,21 @@ sub args { # the arguments of the call (or the items of the list) that starts at
     pos($$d) = $was;
     return @a;
 }
+sub items { # what is in the list this argument names, written above in the file
+    my ($d, $at, $arg) = @_;
+    return $arg =~ /^\s*(\w+)\s*$/ && substr($$d, 0, $at) =~ /.*\b\Q$1\E\[\w*\]\s*=\s*\{/s ? grep { /\S/ } args($d, $+[0]) : ();
+}
 sub calls { # every call of these functions: [name, position of its arguments, the arguments]
     my ($d, $names) = @_; my @c;
     while ($$d =~ /(?<![\w:])(?:ApexUi::)?($names)\(/g) { push @c, [$1, pos $$d] }
     push @$_, args($d, $_->[1]) for @c;
     return @c;
+}
+sub differ { # two values written as numbers, or two members of a struct of defaults (kDefaults.reach, Params{}.reach): not the same?
+    my @v = map { s/\s|(?<=\d)f\b//gr } @_;
+    return $v[0] != $v[1] if 2 == grep { /^-?[\d.]+$/ } @v;
+    my @m = map { /^(?:[a-zA-Z]\w*|Params\{\})\.(\w+)$/ || /^(true|false)$/ ? $1 : () } @v;
+    return @m == 2 && $m[0] ne $m[1] && 1 != grep { /^(?:true|false)$/ } @m;
 }
 sub names { return map { /^"(.*)"$/ ? $1 : ref $value{$_} ? @{$value{$_}} : $value{$_} // () } (shift // '') =~ /$name/g } # the features a list names
 
@@ -115,15 +141,17 @@ sub need { # a list or a function the checks read: without it they would find no
 my %words_of = (
     SwitchRow => 'N-L', SliderPercent => 'N---L', Slider => 'N', SegmentedRow => 'NL--C-D', SelectRow => 'NL--C-D',
     BeginControlRow => 'NL', ColorRow => 'NL', ColorField => 'NL', Checkbox => 'N', TabBar => '--C', CardGroup => 'N', CardGroupToggle => '-N',
-    BeginAdvanced => '-NL', CardHeader => '-NL', CardStatusHeader => '-NL--NN', GalleryHeading => '-N', PageTitle => 'NL', PageHeader => 'NL-----L',
+    BeginAdvanced => '-NL', CardHeader => '-NL', CardStatusHeader => '-NL--NN', GalleryHeading => '-NN', PageTitle => 'NL', PageHeader => 'NL-----L',
     BreadcrumbHeader => '--NL', NavRow => '--NLL', ModalHeader => '-NLL', FeaturePageHeader => '-NL', FeatureBody => '--NL', FeatureBodyWith => '--NL',
     FeatureCard => '--NL', FeatureCardWith => '--NL', FeatureSwitchRow => '-NL', TextButton => 'NL', IconTextButton => 'N-L', IconButton => '--L',
     ActionMenuItem => 'N', LinkRow => '-N', SetNextRowBadge => 'NL', SetNextRowInfo => 'L', SetNextRowAction => '-L', IconNote => '-L',
     NoteAction => '-LN', TurnOnNote => 'L-N-L', ConfirmRow => 'LLN', ReportChange => 'L', ReportNotice => 'L', RowValue => 'N', Tooltip => 'L', MutedText => 'P',
+    FeatureTile => '--NL', ProfileChoiceRow => '--NL', FactRow => '-N', SaveChangesFooter => 'N', StatusHeader => 'N', Chip => 'N', Pill => 'N',
+    PickerGroup => 'N', PickerEmpty => 'L', SearchField => '-L', NameField => '-L', BulletLine => 'P', AddText => '--P-P', 'I18n::Tr' => 'P', 'I18n::Trf' => 'P',
 );
-my @products = ('Apex', 'Apex Launcher', 'Apex Radiance', 'DXVK', 'FXAA', 'ReShade Effect Shader Toggler', 'SMAA'); # (and the pages' names keep their capitals)
-my $options = qr/tooltip|leftLabel|rightLabel|valueText|holdTooltip|titleBadge|chipTooltip/;
-my $not_ours = qr/\b(per-pixel|lightmaps?|texels?|vertex|dither\w*|mipmaps?|framebuffer|depth buffers?|rigs?|\w*colour\w*|behaviour|centred?|favourites?|neighbour\w*)\b/i;
+my @products = ('Apex', 'Apex Launcher', 'Apex Radiance', 'DXVK', 'FXAA', 'ReShade Effect Shader Toggler', 'SMAA', 'Steam Deck'); # (and the pages' names keep their capitals)
+my $options = qr/unit|tooltip|leftLabel|rightLabel|valueText|holdTooltip|titleBadge|chipTooltip/;
+my $not_ours = qr/\b(per-pixel|lightmaps?|texels?|vertex|dither\w*|mipmaps?|framebuffer|depth buffers?|HDR|bilateral|kernel|gamma|luminance|sRGB|rigs?|\w*colour\w*|behaviour|centred?|favourites?|neighbour\w*)\b/i;
 my $units = qr/m|x/; # the same in every language
 # (a label's or a line's words that say something)
 sub telling { return grep { !/^(?:the|an?|on|off|or|of|and|to|in|it|its|this|is|for|with|turns?|makes?|shows?|uses?)$/ } map { s/s$//r } lc(shift) =~ /[a-z0-9'-]+/g }
@@ -158,6 +186,7 @@ sub audit {
         my %has;
         for (code($f) =~ /\{\s*($text(?:\s*,\s*$text)*)\s*,?\s*\}/g) {
             my ($key, @to) = map { words($_) } /$text/g;
+            add('language', "$f: \"$key\" is still in English") if $key =~ /\b[a-z]{2,}\b.*\b[a-z]{2,}\b/ && grep { $_ eq $key } @to;
             $has{$key} = 1 if @to == ($f =~ /tr_/ ? 3 : 1) && !grep { $_ eq '' } @to;
             $tr{$key} //= $f if $f =~ /tr_/;
         }
@@ -166,68 +195,159 @@ sub audit {
     for my $table (@tables) {
         my ($f, $has) = @$table;
         add('language', map { "$f: \"$_\"" } grep { !$has->{$_} && ($f =~ /lang_/ || $tr{$_} eq $f) } keys %tr);
+        add('language', map { "$f: \"$_\" is in no i18n/tr_*.cpp any more: take it out" } grep { !$tr{$_} } keys %$has);
     }
     add('audit', 'i18n/lang_*.cpp: no translation was found: correct how tools/menu_audit.pl reads them') unless grep { $_->[0] =~ /lang_/ && %{$_->[1]} } @tables;
     my $proper = join '|', map { quotemeta } sort { length $b <=> length $a } (@products, need('apex_gui.cpp', 'kTiles', qr/kTiles\[\] = \{(.*?)^    \};/ms) =~ /\{"\w+", IconId::\w+, "([^"]*)"/g);
     for my $f (@pages) {
         my $d = code($f);
-        my (%untranslated, %copy);
+        my (%untranslated, %copy, %row_of);
         my $look = sub {
             my ($role, $t) = @_;
             (my $shown = $t) =~ s/##.*//s;
-            return if $shown !~ /[A-Za-z]/ || $shown =~ /^(?:$proper)$/;
+            return if $shown !~ /[A-Za-z]/ || $shown =~ /^(?:$proper|\w+(?:\.\w+)+)$/; # (or a setting's key, asked in a choice)
             my $most = {N => 32, L => 90}->{$role};
             utf8::decode(my $letters = $shown);
             $untranslated{"\"$shown\""} = 1 unless $tr{$t} || $tr{$shown};
             $copy{"\"$shown\" is over $most characters"} = 1 if $most && length $letters > $most;
-            $copy{"\"$shown\" ends with a period"} = 1 if $most && $shown =~ /[^.]\.$/;
+            $copy{"\"$shown\" ends with a period or a colon"} = 1 if $most && $shown =~ /[^.]\.$|:$/;
+            $copy{"\"$shown\" names a person: credits are in Settings > About and at the end of a feature's description"} = 1 if $shown =~ /\@\w/;
             $copy{"\"$shown\" has a technical or British word, $1"} = 1 if $shown =~ $not_ours;
-            $copy{"\"$shown\" is not in sentence case"} = 1 if $role eq 'N' && $shown =~ s/$proper/x/gr =~ / [A-Z][a-z]+.* [A-Z][a-z]+/;
+            $copy{"\"$shown\" is not in sentence case"} = 1 if $role eq 'N' && $shown =~ s/$proper/X/gr =~ / [A-Z][a-z]+.* [A-Z][a-z]+|^\w+ [A-Z][a-z]+$|^[a-z]{2}|^[^a-z]*[A-Z]{4}[^a-z]*$/;
         };
         for my $c (calls(\$d, join '|', keys %words_of)) {
             my ($fn, $at, @a) = @$c;
             my @role = split //, $words_of{$fn};
-            my ($named, $line);
+            my ($named, $line, @long);
             for my $i (grep { $role[$_] ne '-' && defined $a[$_] } 0 .. $#role) {
                 my @t = texts($a[$i]);
-                @t = map { texts($_) } args(\$d, $+[0]) if $role[$i] =~ /[CD]/ && $a[$i] =~ /^\s*(\w+)\s*$/ && substr($d, 0, $at) =~ /.*\b\Q$1\E\[\w*\]\s*=\s*\{/s;
+                if ($role[$i] =~ /[CD]/ and my @items = items(\$d, $at, $a[$i])) {
+                    push @long, scalar @items;
+                    @t = map { texts($_) } @items;
+                }
                 $look->($role[$i] =~ tr/CD/NL/r, $_) for @t;
                 $named //= $t[0] if $role[$i] eq 'N';
                 $line //= $t[0] if $role[$i] eq 'L';
             }
+            push @long, $a[5] + 0 if @long && ($a[5] // '') =~ /^\s*\d+\s*$/;
+            add('settings', "$f: line " . line(\$d, $at) . ": $a[0]: its names, its lines and its count of choices differ (" . join(', ', @long) . ')') if grep { $_ != $long[0] } @long;
+            my $other = $fn =~ /^S\w+Row$|^Slider/ && $line && $named ? $row_of{$line} //= $named : $named;
+            $copy{"\"$named\" and \"$other\" have the same line, \"$line\""} = 1 if defined $other && $named =~ s/##.*//r ne $other =~ s/##.*//r;
             my %said = map { $_ => 1 } telling(($named // '') =~ s/##.*//r);
             $copy{"\"$line\" says its name again (\"$named\")"} = 1 if %said && telling($line // '') && !grep { !$said{$_} } telling($line);
         }
         $look->('L', $_) for map { texts($_) } $d =~ /\.(?:$options)\s*=\s*((?:$piece)*+)/g;
+        add('texts', map { "$f: a sentence joined from translated pieces, \"$_\" between two: one I18n::Trf text with {}" } $d =~ /\bI18n::Trf?\([^;{}]*?\+\s*"([\w ]+)"\s*\+\s*(?:std::string\()?I18n::Trf?\(/g);
         counted('texts', 'untranslated', $f, 'texts without an entry in i18n/tr_*.cpp (i18n/TRANSLATING.md)', sort keys %untranslated);
         counted('copy', 'copy', $f, 'texts to reword by the copy guidelines (docs/ui.md)', sort keys %copy);
         counted('texts', 'units', $f, 'numbers whose unit nobody translates (SliderOptions::unit, or I18n::Trf)',
                 grep { !/^"%[-+ 0-9.]*l*[dufgi]\s?(?:$units)"$/ } $d =~ /("%[-+ 0-9.]*l*[dufgi](?:%%)?\s?[A-Za-z][^"%]*")/g);
     }
 
-    # 2. settings: a page of docs/ that names the source has the key, and the file's own ResetDefaults(), if it has one, puts it back
+    # 2. settings: a page of docs/ that names the source has the key, the file's own ResetDefaults(), if it has one, puts it back, and
+    # its row has the default, the range and the choices it was registered with
+    my %at = (SwitchRow => [1, 3], Slider => [1, 4], SliderPercent => [1, 5], SegmentedRow => [3, 8], SelectRow => [3, 7]); # (a row's value, its default)
+    my $rows = join '|', keys %at;
+    my %limits; # "DepthBlur.strength" => its range, for the presets
+    my %read; # how often a name is used other than by its address (what registers it, its row) and to be set
+    for my $f (@src) { my $d = code($f) =~ s/&[\w.]+//gr; $read{$1}++ while $d =~ /\b(\w+)\b(?!\s*=[^=])/g }
     my @docs = map { $file{$_} } grep { /^docs\/.*\.md$/ } keys %file;
     for my $f (@src) {
         my $d = code($f);
         my ($reset) = $d =~ /\bResetDefaults\(\)\s*\{(.*?)\n    \}/s;
         my ($source) = $f =~ m{([^/]+)$};
         my @its = grep { /\b\Q$source\E\b/ } @docs;
+        my (%key, %set); # (of this file)
         for my $c (calls(\$d, 'Register(?:Float|Int|Bool|Enum|NamedEnum)Setting')) {
-            my ($fn, $at, $var, $key) = @$c;
+            my ($fn, $at, $var, $key, @a) = @$c;
             next if $var =~ /\*\s*\w+$/; # (its declaration)
             ($key) = texts($key);
             if (!defined $key) { add('settings', "$f: line " . line(\$d, $at) . ": $fn: write its key as a text, for this audit to read"); next }
             add('settings', "$f: \"$key\" is not in the settings table of a page of docs/ that names $source") unless grep { /`[^`\n]*\b\Q$key\E\b[^`\n]*`/ } @its;
+            add('settings', "$f: \"$key\" is not in camelCase") unless $key =~ /^[a-z][A-Za-z0-9]*$/;
+            my $v = $var =~ s/[&\s]//gr;
+            add('settings', "$f: nothing reads \"$key\", $v: its row changes nothing") if $v =~ /(\w+)(?:\[\w*\])?$/ && !$read{$1};
+            add('settings', "$f: two settings are called \"$key\"") if $key{$key}++;
+            add('settings', "$f: \"$key\" and \"$set{$v}{key}\" keep one value, $v") if $set{$v};
+            $set{$v} = {key => $key, default => $a[$fn =~ /Float/ ? 1 : 0], $fn =~ /(Float)|Int/ ? (range => [@a[$1 ? (2, 3) : (1, 2)]]) : $fn =~ /Enum/ ? (choices => scalar(() = $a[2] =~ /$str/g)) : ()};
+            my ($feature) = substr($d, 0, $at) =~ /.*:\s*\w+\(\s*($name)\s*,/s ? names($1) : '';
+            $limits{"$feature.$key"} = $set{$v}{range} // [0, $set{$v}{choices} ? $set{$v}{choices} - 1 : 1];
+            add('settings', "$f: ResetDefaults() puts \"$key\" at $1, not at its default,$set{$v}{default}") if ($reset // '') =~ /(?<![\w.])\Q$v\E\s*=\s*([^=;]+);/ && differ($1, $set{$v}{default});
             my @put = ($var =~ s/[&\s]|\[.*//gr); # g.p.shape, or a part of it: g.p = Params{}
             unshift @put, $put[0] =~ s/\.\w+$//r while $put[0] =~ /\./;
             add('settings', "$f: \"$key\" ($put[-1]) is not put back by ResetDefaults()") if defined $reset && !grep { $reset =~ /(?<![\w.])\Q$_\E(?:\[\w*\])?\s*=(?!=)/ } @put;
         }
+        for my $c (calls(\$d, $rows)) {
+            my ($fn, $at, @a) = @$c;
+            my $v = ($a[$at{$fn}[0]] // '') =~ s/[&\s]//gr;
+            my $here = "$f: line " . line(\$d, $at) . ": $a[0]";
+            my $set = $set{$v};
+            if (!$set) { # (a local is a view of a setting, and a file with no Register*Setting is in @kept)
+                add('settings', "$here keeps $v, which nothing registers: it is not saved") if %set && $v =~ /^g_|\.|_$/ && substr($d, 0, $at) =~ /\|= (?:ApexUi::)?\w+\($/;
+                next;
+            }
+            my $default = $a[$at{$fn}[1]];
+            if ($fn eq 'Slider') { # (its options: here, or in the lines above)
+                my $o = ($default // '') =~ /^\s*(\w+)\s*$/ && substr($d, 0, $at) =~ /\bSliderOptions $1\b(?!.*\bSliderOptions )(.*)/s ? $1 : $default // '';
+                ($default) = $o =~ /.*\bdefaultValue\s*=\s*([^;,}]+)/s;
+            }
+            add('settings', "$here has no default (no changed dot, no Reset)") unless defined $default;
+            add('settings', "$here: its default,$default, is not the registered one,$set->{default}") if defined $default && differ($default, $set->{default});
+            add('settings', "$here goes from$a[2] to$a[3], its setting from$set->{range}[0] to$set->{range}[1]") if $fn =~ /^Slider/ && $set->{range} && (differ($a[2], $set->{range}[0]) || differ($a[3], $set->{range}[1]));
+            my $choices = $set->{choices} ? () = items(\$d, $at, $a[4]) : 0;
+            add('settings', "$here has $choices choices, its setting $set->{choices}") if $choices && $choices != $set->{choices};
+            add('settings', "$here: nothing asks whether it was changed, so it is not saved") if substr($d, 0, $at) =~ /[;{}]\s*(?:ApexUi::)?\w+\($/;
+        }
+        while ($d =~ /^((?:    )?)(?!namespace|class|struct)\w[^\n;]*\{\n.*?^\1\}/msg) {
+            my ($start, $function) = ($-[0], $&);
+            my ($changed) = $function =~ /\b(\w+) \|= (?:ApexUi::)?(?:$rows)\(/ or next;
+            add('settings', "$f: line " . line(\$d, $start) . ": nothing asks whether a row of this function was changed (if ($changed) NotifySettingChanged())")
+                if $function =~ s/\b$changed \|?= //gr !~ /\b$changed\b/;
+        }
+        add('settings', "$f: SetChangeReporting(false) without its SetChangeReporting(true), or the other way round: no later change offers Undo")
+            if (() = $d =~ /\bSetChangeReporting\(false\)/g) != (() = $d =~ /\bSetChangeReporting\(true\)/g);
+    }
+
+    for (@kept) { # what is saved or put back by hand
+        my ($header, $of, $f, @functions) = @$_;
+        my ($struct, $type) = (split(/ /, $of), '[\w:]+(?:<.*>)?');
+        my ($fields) = ($file{$header} // '') =~ /^struct $struct \{[^\n]*\n(.*?)^\};/ms;
+        add('audit', "$header: struct $struct was not found: correct \@kept in tools/menu_audit.pl") unless $fields;
+        my @fields = map { map { /^\s*([a-z]\w*)/ } split /,/ } map { m{//.*\bnot saved} ? () : s{\{[^{}]*\}|=[^,;]*|//.*}{}gr =~ /^    (?!static|bool operator)$type\s+(\w[^()]*);/ } split /\n/, $fields // '';
+        for my $fn (@functions) {
+            my $body = need($f, "$fn()", qr/^[\w:]+ \Q$fn\E\([^;\n]*\{\n(.*?)^\}/ms);
+            $body .= code($f) =~ /\b\Q$_\E\[\] = \{(.*?)\};/s ? $1 : '' for $body =~ /: (k[A-Z]\w*)\)/g; # (for each of a list)
+            my $times = $fn =~ /^Set/ ? 2 : 1; # (it remembers them and puts them back)
+            my @left_out = $body ? grep { $times > (() = $body =~ /(?:\.|::)$_\b/g) } @fields : ();
+            add('settings', map { "$f: $fn() leaves $struct\::$_ out" } grep { !$not_kept{"$fn $_"} } @left_out);
+        }
+    }
+    {   # the built-in presets: the same settings in each, with values the feature takes
+        my (%has, %in, $preset, $feature);
+        for (split /\n/, $file{'apex_presets.cpp'} // '') {
+            if (/(\w+) = R"toml\(/) { ($preset, $feature) = $1 }
+            elsif (/^\[(?:patches\.)?([\w.]+)\]/) { $feature = $1 }
+            elsif ($preset && $feature && /^(\w+) = (\S+)/) {
+                my ($set, $to) = ("$feature.$1", $2);
+                $has{$preset}{$set} = $in{$set} = 1;
+                next if $set =~ /^qol\.|\.(?:enabled|revisao)$/; # (not registered)
+                if (my $may = $limits{$set}) {
+                    my ($least, $most) = map { /^\s*(-?[\d.]+)f?\s*$/ } @$may;
+                    add('settings', "apex_presets.cpp: $preset puts $set at $to, outside its range") if defined $most && $to =~ /^-?[\d.]+$/ && ($to < $least || $to > $most);
+                } else {
+                    add('settings', "apex_presets.cpp: $preset has $set, which nothing registers (a renamed key loses every player's value)");
+                }
+            }
+        }
+        for my $p (sort keys %has) { add('settings', map { "apex_presets.cpp: $p leaves $_ out, which another preset has" } grep { !$has{$p}{$_} } keys %in) }
     }
 
     # 3. icons: no row of a card has its header's icon, no two rows share one, no row has the icon of its own button. A row's icon
     # is its own, else that of ui/row_icons.h. (Not a state's mark, and not rows of one kind that the icon's color tells apart.)
     my %row_icon = need('ui/row_icons.h', 'kRowIcons', qr/kRowIcons\[\] = \{(.*?)^\};/ms) =~ /\{($str),\s*IconId::(\w+)\}/g;
     %row_icon = map { words($_) => $row_icon{$_} } keys %row_icon;
+    my %written = map { ($_ => 1, s/##.*//r => 1) } map { code($_) =~ /"((?:[^"\\\n]|\\.)*)"/g } grep { $_ ne 'ui/row_icons.h' } @src;
+    add('icons', map { "ui/row_icons.h: no row is called \"$_\" any more: take it out, and its texts out of every i18n/ table" } grep { !$written{$_} } keys %row_icon);
     my $not_rows = qr/^(?:CardGroup|CardGroupToggle|GroupLabel|IconNote|NoteAction|LinkRow|MutedText|Tooltip|TextButton|IconTextButton|IconButton|ButtonWidth|ReportChange|Tr|Trf|TrLabel|SetNext\w+|PushID|OpenPopup|OpenActionMenu|ActionMenuItem|BeginAdvanced|BeginCard|GalleryHeading|NavRow|Checkbox|if|for|while|switch|return|sizeof)$/;
     for my $f (@pages) {
         my $d = code($f);
@@ -278,7 +398,7 @@ sub audit {
     }
 
     # 4. the design system: pages are made of ApexUi's parts and VioletTheme's colors
-    my $control = qr/\bImGui::(?:Text(?:Unformatted|Wrapped|Disabled|Colored)?|(?:Small)?Button|ImageButton|Checkbox|RadioButton|(?:Begin)?Combo|(?:V?Slider|Drag|Input|Color)\w+|(?:Begin)?ListBox|Selectable|ArrowButton|TextLink\w*|TextV|TextAligned|Image(?:WithBg)?|Columns|CollapsingHeader|TreeNode\w*|BeginTab\w*|BeginTable|Separator\w*|Bullet\w*|LabelText|Spacing|NewLine|ProgressBar|MenuItem|BeginMenu\w*|SetTooltip|SetItemTooltip|BeginTooltip|PlotLines|PlotHistogram)\s*\(/;
+    my $control = qr/\bImGui::(?:Text(?:Unformatted|Wrapped|Disabled|Colored)?|(?:Small)?Button|ImageButton|Checkbox|RadioButton|(?:Begin)?Combo|(?:V?Slider|Drag|Input|Color)\w+|(?:Begin)?ListBox|Selectable|ArrowButton|TextLink\w*|TextV|TextAligned|Image(?:WithBg)?|Columns|CollapsingHeader|TreeNode\w*|BeginTab\w*|BeginTable|Separator\w*|Bullet\w*|LabelText|Spacing|NewLine|ProgressBar|MenuItem|BeginMenu\w*|SetWindowFontScale|SetTooltip|SetItemTooltip|BeginTooltip|PlotLines|PlotHistogram)\s*\(/;
     my $number = qr{[\d.]+f?(?:\s*/\s*[\d.]+f?)?};
     my $color = qr/\bIM_COL32\w*\(|\bIm(?:Vec4|Color)(?:\s+\w+)?\s*[({]\s*$number\s*(?:,\s*$number\s*){2,3}[)}]|\bImColor::HSV|\bColorConvertHSV/;
     my $pixels = qr/(?:^|[-+(])\s*(?:[2-9]|\d\d+)(?:\.\d*)?f?\s*$/; # (a hairline is 1; the rest follows the text size)
@@ -291,10 +411,10 @@ sub audit {
         counted('system', 'bare_sizes', $f, 'sizes in pixels (multiply them by ApexUi::Unit())', map { 'line ' . line(\$d, $_->[1]) } grep {
             my ($fn, $at, @a) = @$_;
             $fn =~ /^Add/ ? grep { /^\s*(?:[3-9]|\d\d+)\.\d*f\s*$/ } @a[1 .. $#a] : grep { /$pixels/ } @a;
-        } calls(\$d, 'ImVec2|ImGui::(?:SetNextItemWidth|SameLine|SetCursorPos[XY]|Indent)|AddRect(?:Filled)?|AddCircle'));
+        } calls(\$d, 'ImVec2|Gap|ImGui::(?:SetNextItemWidth|SameLine|SetCursorPos[XY]|Indent|PushFont|PushStyleVar[XY]?)|AddRect(?:Filled)?|AddCircle'));
         add('system', "$f: ImGui under another name (write ImGui:: or, better, ApexUi::)")
             if $d =~ /\busing\s+(?:namespace\s+)?(?:::)?ImGui\b|\bnamespace\s+\w+\s*=\s*(?:::)?ImGui\b|^[ \t]*#[ \t]*define\b[^\n]*\bImGui\b/m;
-        while ($d =~ /(?:\b(?:Col|PushStyleColor|GetColorU32|ApexUi::\w+)|->Add\w+)\([^;{]*?\b(0x(?:[0-9A-Fa-f]{8}|[0-9A-Fa-f]{6}))\b/g) {
+        while ($d =~ /(?:(?:\b(?:Col|PushStyleColor|GetColorU32|ApexUi::\w+)|->Add\w+)\([^;{]*?|\b(?:unsigned|ImU32)\s+\w+\s*=\s*)\b(0x(?:[0-9A-Fa-f]{8}|[0-9A-Fa-f]{6}))\b/g) {
             add('system', "$f: line " . line(\$d, $-[1]) . ": a color written as a number, $1 (use VioletTheme::k*)");
         }
         add('system', "$f: ColorRow shows a shader file's own numbers, for patches/looks_patch.cpp: use ColorField") if calls(\$d, 'ColorRow') && $f ne 'patches/looks_patch.cpp';
@@ -321,6 +441,55 @@ sub audit {
     for my $tile (@tiles) {
         my ($id) = texts($tile->[0]);
         add('lists', "apex_gui.cpp: the tile \"$id\" is in no group of HomeTiles(), so it is never drawn (kGroups)") unless grep { $_ eq $id } map { @$_ } @groups;
+        my ($icon, $page) = map { s/\s//gr } @$tile[1, 4];
+        add('lists', "apex_gui.cpp: the tile \"$id\" has another page, icon or name than its place in Workspaces() ($page, $icon,$tile->[2])") unless $places =~ /\{$page,[^"]*\Q$icon\E,\Q$tile->[2]\E|\Q$icon\E,\Q$tile->[2]\E,\s*\{\{$page,/;
+    }
+    add('lists', map { "apex_gui.cpp: HomeTiles() has \"$_\", which is no tile (kGroups)" } grep { my $g = $_; !grep { (texts($_->[0]))[0] eq $g } @tiles } map { @$_ } @groups);
+    my @parts = map { [args(\$_, 1)] } need('apex_gui.cpp', 'SearchParts()', qr/^const SearchPart\* SearchParts\(.*? kParts\[\] = \{(.*?)^    \};/ms) =~ /^\s*(\{.*\}),/mg;
+    for my $part (@parts) {
+        my $page = $part->[2] =~ s/\s//gr;
+        add('lists', "apex_gui.cpp: SearchParts() calls $page $part->[0], not as Workspaces() does") unless $places =~ /\{$page,[^"]*\Q$part->[0]\E|\Q$part->[0]\E,\s*\{\{$page,/;
+    }
+    for my $c (calls(\$gui, 'TabBar')) {
+        my ($id, @names) = ($c->[2], map { texts($_) } items(\$gui, $c->[1], $c->[4]));
+        add('lists', map { "apex_gui.cpp: Workspaces() has no part \"$_\", a tab of $id: the places column shows it instead of the tabs" } grep { $places !~ /, "\Q$_\E"/ } @names) unless $id =~ /Developer/;
+    }
+    # a copied line that still does what the line it came from does
+    my %once = (
+        'SearchParts() draws' => [map { $_->[5] =~ /^\s*(\w+)\s*$/ } @parts],
+        'DrawPage() draws' => [$gui =~ /^    case Page\w+: (\w+)\(\); break;/mg],
+        'kTiles switches' => [map { $_->[8] =~ /^\s*(\w+Set)\s*$/ } @tiles],
+        'APEX_PATCH_TILE() switches' => [map { names($_->[3]) } calls(\$gui, 'APEX_PATCH_TILE')],
+        'FeaturePageHeader() switches' => [map { names($_->[2]) } calls(\$gui, 'FeaturePageHeader')],
+    );
+    for my $what (keys %once) { my %n; add('lists', map { "apex_gui.cpp: $what $_ in two places: a copied line?" } grep { $n{$_}++ } @{$once{$what}}) }
+
+    # what a preset's "What changes" calls the features that are a row
+    my %called = map { my ($n, $label) = /(.*),\s*($str)/; map { $_ => $label } names($n) } need('apex_gui.cpp', 'kSwitchNames', qr/kSwitchNames\[\]\s*=\s*\{(.*?)^\};/ms) =~ /\{([^{}]*)\}/g;
+    for my $c (calls(\$gui, 'FeatureSwitchRow')) {
+        my ($row) = $c->[3] =~ /($str)/;
+        add('lists', map { "apex_gui.cpp: a preset's changes do not call $_ $row, as its row does (kSwitchNames)" } grep { ($called{$_} // '') ne $row } names($c->[2])) if $row;
+    }
+
+    # What's new: every line in every language, and for each highlight its line, its icon and "<page>|<row>", the setting it opens
+    my $log = code('apex_changelog.cpp');
+    my %of; # "500" => its lists
+    while ($log =~ /\bk(\w+?)((?:Highlight|Target)\w*)?\[\] = \{([^{}]*),\s*nullptr\s*\}|\{"\d+\.\d+\.0", "[^"]*",(.*?)\}/gs) {
+        my ($version, $kind, $lines) = map { $_ // '' } $1, $2, $3 // $4;
+        my @lines = map { words($_) } $lines =~ /$text/g;
+        $of{$version}{$kind} = \@lines if $kind;
+        add('texts', map { "apex_changelog.cpp: \"$_\" has no entry in i18n/tr_*.cpp" } grep { /\w/ && !$tr{$_} } @lines) unless $kind =~ /Targets|Icons/;
+    }
+    my @stops = need('apex_gui.cpp', 'kTour', qr/^const TourStop kTour\[\] = \{(.*?)^\};/ms) =~ /\{"([\w-]+)"/g;
+    my %icon = map { $_ => 1 } ($file{'ui/icons.h'} // '') =~ m{^    \w+,\s*// ([\w-]+),}mg;
+    for my $version (sort keys %of) {
+        my %has = %{$of{$version}};
+        add('lists', map { "apex_changelog.cpp: k$version$_ has " . @{$has{$_}} . " items for " . @{$has{Highlights} // []} . " highlights" } grep { @{$has{$_}} != @{$has{Highlights} // []} } keys %has);
+        add('lists', map { "apex_changelog.cpp: no icon is called \"$_\" (ui/icons.h)" } grep { !$icon{$_} } @{$has{HighlightIcons} // []});
+        for (grep { $_ ne '' } @{$has{Targets} // []}) {
+            my ($stop, $label) = split /\|/;
+            add('lists', "apex_changelog.cpp: \"$_\" opens nothing: no page of kTour or no row has that name") unless grep({ $_ eq $stop } @stops) && grep { code($_) =~ /"\Q$label\E["#]/ } @pages;
+        }
     }
 
     my %in = ( # what a feature has to be in, besides its page
@@ -333,7 +502,9 @@ sub audit {
         my $d = code($f);
         for my $c (calls(\$d, '(?<!define )APEX_REGISTER_FEATURE')) {
             my ($class, $about) = ($c->[2], "@$c[3 .. $#$c]" =~ /\.description\s*=\s*($text)/);
-            add('lists', "$f: the description of $class does not end with \"Credits: \@loinyx\"") unless words($about // '') =~ /Credits: \@loinyx$/;
+            $about = words($about // '');
+            add('lists', "$f: the description of $class does not end with \"Part of Apex Radiance. Credits: \@loinyx\"") unless $about =~ /Part of (?:[\w &]+ in )?Apex Radiance\. Credits: \@loinyx$/;
+            add('texts', "$f: the description of $class has no entry in i18n/tr_*.cpp") unless $tr{$about} || "@$c" =~ /\(developer\)/;
             my ($feature) = $d =~ /\b\Q$class\E\([^)]*\)\s*:\s*\w+\(\s*($name)\s*,/ ? names($1) : ();
             if (defined $feature) { $feature{$feature} = 1 } else { add('audit', "$f: the name of the feature $class was not found: correct how tools/menu_audit.pl reads it") }
         }
@@ -345,6 +516,7 @@ sub audit {
         my %has = map { $_ => 1 } names($list);
         my @left_out = grep { !$has{$_} && !$not_in{$where}{$_} } keys %{$where =~ /^Compare/ ? \%paged : \%feature};
         add('lists', map { "$_ is not in $where: $do (or list it with the reason in %not_in, tools/menu_audit.pl)" } @left_out);
+        add('lists', map { "$_ is in $where, but no feature is called that: take it out" } grep { !$feature{$_} } keys %has);
         add('lists', map { "$_ is in $where, or gone: take it out of %not_in in tools/menu_audit.pl" } grep { $has{$_} || !$feature{$_} } keys %{$not_in{$where}});
     }
     for my $c (calls(\$gui, 'Find|PageHeader|FeaturePageHeader|FeatureBody(?:With)?|FeatureCard(?:With)?|FeatureSwitchRow|APEX_PATCH_TILE')) {
@@ -365,7 +537,7 @@ my @sections = (
     [texts => 'Texts without a translation (i18n/TRANSLATING.md)'],
     [language => 'Texts a language lacks (i18n/TRANSLATING.md)'],
     [copy => 'Texts against the copy guidelines (docs/ui.md "Copy guidelines")'],
-    [settings => 'Settings not in docs/, or not put back by ResetDefaults()'],
+    [settings => 'Settings not in docs/, not saved, or not put back as their row says'],
     [icons => 'Icons a card repeats or lacks (give the row its own, ui/row_icons.h)'],
     [system => 'Outside the design system (docs/ui.md "Keeping the design")'],
     [lists => 'Pages, features and sources a list lacks'],
@@ -388,6 +560,8 @@ if (($ARGV[0] // '') eq '--self-test') {
     %allowed = (raw_controls => {'features/fewer.cpp' => 1, 'features/gone.cpp' => 1});
     %own_line = ('Good Feature' => 'French', 'Lost Feature' => 'line');
     %not_in = ('the presets' => {OnPurpose => 'the reason', Stale => 'the reason'});
+    @kept = (['features/kept.h', 'Kept', 'features/kept.cpp', 'Write', 'Read', 'SetKept'], ['features/kept.h', 'Kept KeyChord', 'features/kept.cpp', 'Apply']);
+    %not_kept = ('Write names' => 'the reason');
     audit();
     my @said = map { my ($what, @each) = split /\n\s*/; @each ? @each : $what } map { sort keys %{$found{$_->[0]}} } @sections;
     my @failed;

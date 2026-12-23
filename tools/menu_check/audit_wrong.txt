@@ -15,6 +15,10 @@ const I18n::Entry kEntries[] = {
     {"A name much too long for a row of the menu", "a", "b", "c"}, {"Written In Capital Letters", "a", "b", "c"},
     {"Ends with a period.", "a", "b", "c"}, {"Dithered texels", "a", "b", "c"}, {"The color of grass", "a", "b", "c"}, {"Grass color", "a", "b", "c"},
     {"A line that goes on for so long that nobody who looks for a setting in the game would ever read it whole", "a", "b", "c"},
+    {"Copied from the source", "Copied from the source", "b", "c"}, //! i18n/tr_menu.cpp: "Copied from the source" is still in English
+    {"Two Words", "a", "b", "c"}, {"small first letter", "a", "b", "c"}, {"IN CAPITALS", "a", "b", "c"}, {"With a colon:", "a", "b", "c"},
+    {"Thanks to @somebody", "a", "b", "c"}, {"Weighs HDR light", "a", "b", "c"}, {"Said twice", "a", "b", "c"}, {"Any row", "a", "b", "c"}, {"{} left", "a", "b", "c"},
+    {"Part of " APEX_PRODUCT_NAME ". Credits: @loinyx", "a", "b", "c"}, {APEX_PRODUCT_NAME " " APEX_PRODUCT_TAGLINE, "a", "b", "c"},
     {"Turn on Good Feature", "a", "b", "c"}, {"Like its button", "a", "b", "c"}, {"Off", "a", "b", "c"},
 };
 === i18n/lang_de.cpp
@@ -23,6 +27,9 @@ const I18n::Pair kPairs[] = {
     {"An empty German", ""}, {"A name much too long for a row of the menu", "a"}, {"Written In Capital Letters", "a"}, {"Ends with a period.", "a"},
     {"Dithered texels", "a"}, {"The color of grass", "a"}, {"Grass color", "a"}, {"Turn on Good Feature", "a"}, {"Like its button", "a"}, {"Off", "a"},
     {"A line that goes on for so long that nobody who looks for a setting in the game would ever read it whole", "a"},
+    {"Copied from the source", "a"}, {"Two Words", "a"}, {"small first letter", "a"}, {"IN CAPITALS", "a"}, {"With a colon:", "a"}, {"Thanks to @somebody", "a"},
+    {"Weighs HDR light", "a"}, {"Said twice", "a"}, {"Any row", "a"}, {"{} left", "a"}, {"Part of Apex Radiance. Credits: @loinyx", "a"}, {"Apex Radiance for The Sims 3", "a"},
+    {"Its row is gone", "a"}, //! i18n/lang_de.cpp: "Its row is gone" is in no i18n/tr_*.cpp
     {nullptr, nullptr},
 };
 === ui/row_icons.h
@@ -32,25 +39,86 @@ inline constexpr std::pair<std::string_view, IconId> kRowIcons[] = {
     {"Same icon", IconId::Palette},
     {"Like its card", IconId::House},
     {"Like its button", IconId::Folder},
+    {"Any row", IconId::Check},
+    {"A row taken out", IconId::Moon}, //! no row is called "A row taken out" any more
 };
 === docs/features/texts.md
-| Source | `features/settings.cpp` | Settings: `documented`, `tintRed`, `[patches.X] inATable` |
+| Source | `features/settings.cpp` | Settings: `documented`, `tintRed`, `[patches.X] inATable`, `again`, `Capital`, `inARow`, `unread` |
 The word notInTicks is not a setting's row.
 === docs/features/other.md
 A page of another source has `elsewhere`.
 === features/settings.cpp
-void Register() {
+KeptPatch() : ApexPatch("Kept", nullptr) {
     RegisterBoolSetting(&g_on, "documented", true);
     RegisterFloatSetting(&g.p.shape, "inATable", SettingWidget::Slider, 0.5f, 0.0f, 1.0f);
     RegisterFloatSetting(&g_now.tint[0], "tintRed", SettingWidget::Slider, 1.0f, 0.0f, 1.0f); //! "tintRed" (g_now.tint) is not put back
     RegisterFloatSetting(&g.p.strength, "notInTicks", SettingWidget::Slider, 1.0f, 0.0f, 1.0f); //! "notInTicks" is not in the settings table
     RegisterEnumSetting(&g.p.quality, "elsewhere", 1, "", {"Low", "High"}); //! "elsewhere" is not in the settings table
     RegisterIntSetting(&g.p.count, kKey, 1, 0, 9); //! RegisterIntSetting: write its key as a text
+    RegisterBoolSetting(&g_on, "again", true); //! "again" and "documented" keep one value, g_on
+    RegisterBoolSetting(&g.p.other, "again", true); //! two settings are called "again"
+    RegisterBoolSetting(&g.p.third, "Capital", true); //! "Capital" is not in camelCase
+    RegisterBoolSetting(&g_unread, "unread", true); //! nothing reads "unread", g_unread
+    RegisterFloatSetting(&g_row, "inARow", SettingWidget::Slider, 0.5f, 0.0f, 2.0f); //! ResetDefaults() puts "inARow" at 0.25f
+}
+const Params& Current() { return g_on ? P(g.p.shape, g_now.tint, g.p.strength, g.p.quality, g.p.count, g_row) : P(g.p.other, g.p.third); }
+void Rows() { //! nothing asks whether a row of this function was changed
+    changed |= ApexUi::Slider("Any row", &g_row, 0.0f, 2.0f, {.defaultValue = 0.5f});
+    changed |= ApexUi::Slider("Any row", &g_row, 0.0f, 3.0f, {.defaultValue = 0.5f}); //! "Any row" goes from 0.0f to 3.0f, its setting from 0.0f to 2.0f
+}
+bool MoreRows() {
+    static const char* const kSteps[] = {"Right", "A line", "Grass color"};
+    changed |= ApexUi::SwitchRow("Any row", &g.p.other, nullptr); //! "Any row" has no default
+    changed |= ApexUi::SwitchRow("Any row", &g.p.other, nullptr, false); //! "Any row": its default, false, is not the registered one, true
+    ApexUi::SwitchRow("Any row", &g.p.other, nullptr, true); //! "Any row": nothing asks whether it was changed
+    changed |= ApexUi::SelectRow("Any row", nullptr, "##Steps", &g.p.quality, kSteps, 3, 220.0f, 1); //! "Any row" has 3 choices, its setting 2
+    changed |= ApexUi::SwitchRow("Any row", &g.p.forgotten, nullptr, true); //! "Any row" keeps g.p.forgotten, which nothing registers
+    changed |= ApexUi::SwitchRow("Any row", &shown, nullptr, true);
+    ApexUi::SetChangeReporting(false); //! SetChangeReporting(false) without its SetChangeReporting(true)
+    if (changed) NotifySettingChanged();
 }
     static void ResetDefaults() {
         g_on = true;
         g.p = Params{};
+        g_row = 0.25f;
+        g_unread = true;
     }
+=== features/kept.h
+struct Kept { // what a page keeps by hand
+    KeyChord key{0, true};
+    bool on = false, second = false;
+    std::vector<std::string> names; // read only
+    float size[2] = {1.0f, 1.0f};
+    int held = 0; // (not saved)
+};
+=== features/kept.cpp
+constexpr Field kFields[] = {{"second", &Kept::second}};
+void Write(const Kept& k, toml::table& t) { //! Write() leaves Kept::size out
+    t.insert("on", k.on), t.insert("key", k.key);
+    for (const Field& f : kFields) t.insert(f.key, k.*f.value);
+}
+void Read(const toml::table& t, Kept& k) { //! Read() leaves Kept::second out
+    k.on = t["on"].value_or(false), k.names = List(t), k.size[0] = 1.0f, k.key = Key(t);
+}
+void Apply(const toml::table& t, Kept& k) { //! Apply() leaves Kept::key out
+    k.on = t["on"].value_or(false);
+}
+void SetKept(Kept& k, bool on) { //! SetKept() leaves Kept::second out
+    if (!on) g_was = {k.on, k.second, k.names, k.size[0], k.key};
+    else k.on = g_was.a, k.names = g_was.c, k.size[0] = g_was.d, k.key = g_was.e;
+}
+=== apex_presets.cpp
+constexpr const char* kOne = R"toml(
+[patches.Kept]
+again = true //! kTwo leaves Kept.again out
+inARow = 3.0 //! kOne puts Kept.inARow at 3.0, outside its range
+)toml";
+constexpr const char* kTwo = R"toml(
+[patches.Kept]
+enabled = true //! kOne leaves Kept.enabled out
+inARow = 2.0
+renamed = 1.0 //! kTwo has Kept.renamed, which nothing registers
+)toml"; //! kOne leaves Kept.renamed out
 === features/words.cpp
 constexpr const char* kLine = "A line in " "a constant";
 void Words() {
@@ -61,6 +129,10 @@ void Words() {
     ApexUi::SwitchRow("Right", &v, night ? "A line at night" : I18n::Tr("A line"), true); //! "A line at night"
     ApexUi::NoteAction(IconId::Info, I18n::Trf("{} left", Count(a, b)).c_str(), "A button in English"); //! "A button in English"
     ApexUi::Slider("Right", &v, 0.0f, 1.0f, {.format = "%lld m", .tooltip = "An option in English"}); //! "An option in English"
+    ApexUi::PickerEmpty("Nothing in English"); //! "Nothing in English"
+    text = I18n::Trf("{} in English", n); //! "{} in English"
+    o.unit = "{} secs"; //! "{} secs"
+    text = std::string(I18n::Tr("Right")) + " and " + I18n::Tr("A line"); //! a sentence joined from translated pieces, " and "
     o.format = "%.0f fps"; //! "%.0f fps"
     o.format = "%.0f%% of the way"; //! "%.0f%% of the way"
     ApexUi::SwitchRow("Right", &v, "Off", true);
@@ -68,8 +140,17 @@ void Words() {
     ApexUi::MutedText("Of " APEX_PRODUCT_NAME ", in two parts");
     ApexUi::TextButton("Turn on Good Feature"); // (a page's name keeps its capitals, "even in a comment")
     ApexUi::TextButton("A name much too long for a row of the menu"); //! is over 32 characters
-    ApexUi::TextButton("Written In Capital Letters"); //! is not in sentence case
-    ApexUi::Tooltip("Ends with a period."); //! ends with a period
+    ApexUi::TextButton("Written In Capital Letters"); //! "Written In Capital Letters" is not in sentence case
+    ApexUi::TextButton("Two Words"); //! "Two Words" is not in sentence case
+    ApexUi::TextButton("small first letter"); //! "small first letter" is not in sentence case
+    ApexUi::TextButton("IN CAPITALS"); //! "IN CAPITALS" is not in sentence case
+    ApexUi::TextButton("With a colon:"); //! "With a colon:" ends with
+    ApexUi::Tooltip("Thanks to @somebody"); //! "Thanks to @somebody" names a person
+    ApexUi::Tooltip("Weighs HDR light"); //! has a technical or British word, HDR
+    ApexUi::SwitchRow("Right", &v, "Said twice", true);
+    ApexUi::SwitchRow("Grass color", &v, "Said twice", true); //! "Grass color" and "Right" have the same line
+    ApexUi::SegmentedRow("Right", nullptr, "##Told", &v, kChoices, 3); //! "Right": its names, its lines and its count of choices differ (2, 3)
+    ApexUi::Tooltip("Ends with a period."); //! "Ends with a period." ends with
     ApexUi::Tooltip("Dithered texels"); //! has a technical or British word, Dithered
     ApexUi::Tooltip("A line that goes on for so long that nobody who looks for a setting in the game would ever read it whole"); //! is over 90 characters
     ApexUi::SwitchRow("Grass color", &v, "The color of grass", true); //! says its name again ("Grass color")
@@ -96,9 +177,13 @@ card("Halation", IconId::Sun, "Halation", "A line", &q.halation); //! "Halation"
 === features/design.cpp
 namespace Gui = ImGui; //! ImGui under another name
 void Design() {
-    ImGui::Button("Right"); //! features/design.cpp: 1 raw ImGui controls
+    ImGui::Button("Right"); //! features/design.cpp: 2 raw ImGui controls
+    ImGui::SetWindowFontScale(1.2f);
+    constexpr unsigned kMine = 0x112233; //! a color written as a number, 0x112233
     const ImVec4 mine(0.1f, 0.2f, 0.3f, 1.0f); //! features/design.cpp: 1 colors of its own
-    ImGui::SameLine(12.0f); //! features/design.cpp: 4 sizes in pixels
+    ImGui::SameLine(12.0f); //! features/design.cpp: 7 sizes in pixels
+    ImGui::PushFont(nullptr, 18.0f), ApexUi::Gap(14.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
     ImGui::Dummy(ImVec2(x + 8.0f, 1.0f));
     dl->AddRectFilled(a, b, Col(kInk), 6.0f);
     dl->AddRect(a, b, ImGui::GetColorU32(Col(0x1A2B3C)), 4.0f * u); //! a color written as a number, 0x1A2B3C
@@ -119,12 +204,12 @@ NamedPatch() : ApexPatch(Named::kName, nullptr) {}
 UnlistedPatch() : ApexPatch("Unlisted", nullptr) {} //! Unlisted is not in Turn off Apex
 OnPurposePatch() : ApexPatch("OnPurpose", nullptr) {} //! Unlisted is not in Compare with the game
 StalePatch() : ApexPatch("Stale", nullptr) {} //! Stale is in the presets, or gone
-APEX_REGISTER_FEATURE(GoodPatch, {.displayName = "Good", .description = "Does good. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx", .category = "Graphics"})
-APEX_REGISTER_FEATURE(NamedPatch, {.description = "Credits: @loinyx"})
-APEX_REGISTER_FEATURE(UnlistedPatch, {.description = "Credits: @loinyx"}) //! Unlisted is not in the presets
-APEX_REGISTER_FEATURE(OnPurposePatch, {.description = "Nobody is named."}) //! the description of OnPurposePatch does not end with
-APEX_REGISTER_FEATURE(StalePatch, {.description = "Credits: @loinyx"})
-APEX_REGISTER_FEATURE(NamelessPatch, {.description = "Credits: @loinyx"}) //! the name of the feature NamelessPatch was not found
+APEX_REGISTER_FEATURE(GoodPatch, {.displayName = "Good", .description = "Does good. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx", .category = "Graphics"}) //! the description of GoodPatch has no entry
+APEX_REGISTER_FEATURE(NamedPatch, {.description = "Part of " APEX_PRODUCT_NAME ". Credits: @loinyx"})
+APEX_REGISTER_FEATURE(UnlistedPatch, {.description = "Part of " APEX_PRODUCT_NAME ". Credits: @loinyx"}) //! Unlisted is not in the presets
+APEX_REGISTER_FEATURE(OnPurposePatch, {.displayName = "On purpose (developer)", .description = "Credits: @loinyx"}) //! the description of OnPurposePatch does not end with
+APEX_REGISTER_FEATURE(StalePatch, {.description = "Part of " APEX_PRODUCT_NAME ". Credits: @loinyx"})
+APEX_REGISTER_FEATURE(NamelessPatch, {.description = "Part of " APEX_PRODUCT_NAME ". Credits: @loinyx"}) //! the name of the feature NamelessPatch was not found
 === features/named.h
 namespace Named {
 inline constexpr const char* kName = "Named";
@@ -134,7 +219,7 @@ int g_forgotten; //! features/forgotten.cpp is not in ApexRadiance.vcxproj
 === ApexRadiance.vcxproj
 <ClCompile Include="apex_gui.cpp" /><ClCompile Include="apex_config.cpp" /><ClCompile Include="i18n\tr_menu.cpp" /><ClCompile Include="i18n\lang_de.cpp" />
 <ClCompile Include="features\settings.cpp" /><ClCompile Include="features\words.cpp" /><ClCompile Include="features\icons.cpp" />
-<ClCompile Include="features\picture.cpp" /><ClCompile Include="features\design.cpp" /><ClCompile Include="features\fewer.cpp" /><ClCompile Include="features\features.cpp" />
+<ClCompile Include="features\picture.cpp" /><ClCompile Include="features\design.cpp" /><ClCompile Include="features\kept.cpp" /><ClCompile Include="apex_presets.cpp" /><ClCompile Include="apex_changelog.cpp" /><ClCompile Include="features\fewer.cpp" /><ClCompile Include="features\features.cpp" />
 <ClInclude Include="features	named.h" /> //! no file is called "features\x09named.h"
 === apex_config.cpp
 unsigned FeaturePart(const std::string& name) {
@@ -144,28 +229,50 @@ unsigned FeaturePart(const std::string& name) {
 }
 === apex_gui.cpp
 enum Page : int { PageOverview, PageGood, PageNever, PageNowhere };
+const TourStop kTour[] = {
+    {"good", PageGood, nullptr, 0},
+};
 const std::vector<Workspace>& Workspaces() {
-    return {{PageOverview, "Home"}, {PageGood, "Good Feature"}, {PageNever, "Never"}}; //! PageNowhere has no place in Workspaces()
+    return {{"Home", IconId::House, "Home", {{PageOverview, nullptr, 0, IconId::House, "Home"}}}, //! PageNowhere has no place in Workspaces()
+            {"World", IconId::Globe, "World", {{PageGood, nullptr, 0, IconId::Sun, "Good Feature", nullptr, &g_tab, {{0, "Right"}}}, {PageNever, nullptr, 0, IconId::Moon, "Never"}}}};
 }
 void DrawPage() {
     switch (g_page) {
-    case PageGood: break;
-    case PageNowhere: break; //! PageNever is never drawn
+    case PageGood: GoodPage(); break;
+    case PageNowhere: GoodPage(); break; //! PageNever is never drawn
     }
 }
+const SearchPart* SearchParts(int& count) {
+    static const SearchPart kParts[] = {
+        {"Good Feature", "Right", PageGood, nullptr, 0, GoodContent},
+        {"Good feature", nullptr, PageGood, nullptr, 0, GoodContent}, //! SearchParts() calls PageGood "Good feature", not as Workspaces() does
+    }; //! SearchParts() draws GoodContent in two places
+}
 constexpr const char* kOverviewMainPatches[] = {
-    "Good", Named::kName, "OnPurpose",
+    "Good", Named::kName, "OnPurpose", "Renamed", //! Renamed is in Turn off Apex, but no feature is called that
 };
-APEX_PATCH_TILE(Good, "Good")
+APEX_PATCH_TILE(Good, "Good") //! DrawPage() draws GoodPage in two places
 APEX_PATCH_TILE(Unlisted, "Unlisted")
+APEX_PATCH_TILE(Copied, "Unlisted") //! APEX_PATCH_TILE() switches Unlisted in two places
 const OverviewTile* OverviewTiles(int& count) {
     static const OverviewTile kTiles[] = {
-        {"Good", IconId::Sun, "Good Feature", "A line", PageGood, nullptr, 0, GoodOn, [] { return std::string(); }, true},
-        {"Lost", IconId::Moon, "Lost Feature", "A line", PageGood, nullptr, 0, GoodOn, GoodDetail, true}, //! the tile "Lost" is in no group
+        {"Good", IconId::Sun, "Good Feature", "A line", PageGood, nullptr, 0, GoodOn, GoodSet, [] { return std::string(); }, true}, //! kTiles switches GoodSet in two places
+        {"Lost", IconId::Moon, "Lost Feature", "A line", PageGood, nullptr, 0, GoodOn, GoodSet, GoodDetail, true}, //! the tile "Lost" is in no group //! the tile "Lost" has another page, icon or name
     };
+}
+constexpr SwitchName kSwitchNames[]={{Named::kName,"Right"},
+    {"Good","A line"}, {"Unlisted","Any row"},
+};
+void SwitchRows() {
+    FeatureSwitchRow(Named::kName, "Right", nullptr);
+    FeatureSwitchRow("Good", "Right", nullptr); //! a preset's changes do not call Good "Right"
+    FeatureSwitchRow("Stale", "Right", nullptr); //! a preset's changes do not call Stale "Right"
 }
 void GoodPage() {
     FeaturePageHeader("Good", "Good Feature", "A line");
+    FeaturePageHeader("Good", "Good Feature", "A line"); //! FeaturePageHeader() switches Good in two places
+    static const char* const kTabs[] = {"Right", "Like its button"};
+    ApexUi::TabBar("##Tabs", &g_tab, kTabs, 2); //! Workspaces() has no part "Like its button", a tab of "##Tabs"
     FeatureBody("Good", IconId::Sun, "Good Feature", "No German"); //! no tile on Home says "Good Feature", "No German"
     ApexUi::PageHeader("Good Feature", "Right", &on, true); //! no tile on Home says "Good Feature", "Right"
     FeatureBody("Good", IconId::Sun, "Good Feature", "No French");
@@ -179,9 +286,23 @@ void SetApexOff(bool off) {
 }
 void HomeTiles() {
     static const Group kGroups[] = {
-        {IconId::Globe, "World", {"Good"}},
+        {IconId::Globe, "World", {"Good", "Gone"}}, //! HomeTiles() has "Gone", which is no tile
     };
 }
 void ToggleCompare() {
     for (const char* name : {"Good", Named::kName}) Pause(name);
 }
+=== ui/icons.h
+enum class IconId : int {
+    Sun,               // sun, sun_20
+};
+=== apex_changelog.cpp
+constexpr const char* k100Added[] = {"A line", "A change in English", nullptr}; //! apex_changelog.cpp: "A change in English" has no entry
+constexpr const char* k100Highlights[] = {"Right", "A line", nullptr};
+constexpr const char* k100HighlightIcons[] = {"sun", "sunny", nullptr}; //! no icon is called "sunny"
+constexpr const char* k100HighlightLines[] = {"A line", nullptr}; //! k100HighlightLines has 1 items for 2 highlights
+constexpr const char* k100Targets[] = {"good|Right", "good|Left", nullptr}; //! "good|Left" opens nothing
+constexpr Release kReleases[] = {
+    {"1.0.0", "2026-01-01", k100Added, "A headline in English"}, //! apex_changelog.cpp: "A headline in English" has no entry
+    {"1.0.1", "2026-01-02", k101Added, "Shown nowhere"},
+};

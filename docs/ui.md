@@ -179,8 +179,9 @@ from a feature to a finished page. Two tools keep the menu to the tokens and par
 request that touches it:
 
 - `tools/menu_audit.pl` reads the code. Pages use the parts of `ui/widgets.h` and the colors of `VioletTheme`; what still
-  draws by hand is counted per file, and the counts only go down. A feature is in every place that lists features, and a
-  text is in every language.
+  draws by hand is counted per file, and the counts only go down. A feature is in every place that lists features, a page
+  has one name and one icon in each, a setting is saved, put back, undone and in the presets as its row says, and a text
+  is in every language.
 - [`tools/menu_check`](../tools/menu_check/README.md) draws the real menu, every page in nine combinations of theme,
   language, text size, height and switches, and what opens after a click (`states/`), and measures it against the scales
   below (`rules.py`). What breaks a rule on purpose is in `accepted.txt` with its reason.

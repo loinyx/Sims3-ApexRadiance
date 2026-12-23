@@ -355,7 +355,8 @@ identical) covers menu changes. Two tools prove them, on a contributor's machine
 pull request that touches the menu:
 
 - `perl tools/menu_audit.pl .` reads the code: texts a language lacks, copy-guideline breaks, undocumented keys, settings
-  missing from ResetDefaults, repeated or missing icons, raw ImGui controls, colors and sizes outside the theme, and pages
+  missing from ResetDefaults, a hand-written save, load or Undo or a preset, rows that differ from their setting's
+  default or range, repeated or missing icons, raw ImGui controls, colors and sizes outside the theme, and pages
   or features that one of the menu's lists lacks. Every finding fails; what is known is counted at the top of the script.
   `--self-test` proves that each check still finds its mistake in `tools/menu_check/audit_wrong.txt`. It is heuristic, so
   check runtime text and persistence by hand.
