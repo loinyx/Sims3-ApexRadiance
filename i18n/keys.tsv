@@ -253,6 +253,8 @@ Apex Launcher replaces Setup	tr_menu.cpp:kEntries	O Apex Launcher substitui o Se
 ReShade looks inside Apex, 4K videos	tr_menu.cpp:kEntries	Visuais do ReShade dentro do Apex, vídeos em 4K	Looks de ReShade dentro de Apex, vídeos en 4K	Des looks ReShade dans Apex, des vidéos en 4K	
 Longer, softer shadows	tr_menu.cpp:kEntries	Sombras mais longas e suaves	Sombras más largas y suaves	Des ombres plus longues et plus douces	
 Shadow length, softer walls, bushes	tr_menu.cpp:kEntries	Comprimento das sombras, paredes mais suaves, arbustos	Longitud de las sombras, paredes más suaves, arbustos	Longueur des ombres, murs plus doux, buissons	
+Sunlight through your windows	tr_menu.cpp:kEntries	O sol entra pelas janelas	El sol entra por tus ventanas	Le soleil entre par vos fenêtres	
+Sunlight on the floor, light shafts	tr_menu.cpp:kEntries	Sol no chão, feixes de luz	Sol en el suelo, haces de luz	Soleil au sol, rayons dans l'air	
 Nights you can tune	tr_menu.cpp:kEntries	Noites que você ajusta	Noches que puedes ajustar	Des nuits à votre goût	
 Night color, Moonlight, moon shadows	tr_menu.cpp:kEntries	Cor da noite, Luar, sombras da lua	Color de la noche, Luz de luna, sombras de la luna	Couleur de la nuit, Clair de lune, ombres de la lune	
 Sims lit more naturally	tr_menu.cpp:kEntries	Sims iluminados com mais naturalidade	Sims iluminados de forma más natural	Des Sims éclairés plus naturellement	
@@ -268,6 +270,8 @@ Atmosphere: colors for each hour	tr_menu.cpp:kEntries	Atmosfera: cores para cada
 Atmosphere: water for sea, lakes and ponds	tr_menu.cpp:kEntries	Atmosfera: água do mar, lagos e lagoas	Atmósfera: agua del mar, lagos y estanques	Atmosphère : l'eau de la mer, des lacs et des étangs	
 Atmosphere: keep, export or import a style	tr_menu.cpp:kEntries	Atmosfera: salve, exporte ou importe um estilo	Atmósfera: guarda, exporta o importa un estilo	Atmosphère : gardez, exportez ou importez un style	
 Atmosphere: Night brightness, Day hours	tr_menu.cpp:kEntries	Atmosfera: Brilho das noites, Horas do dia	Atmósfera: Brillo de las noches, Horas del día	Atmosphère : Luminosité des nuits, Heures du jour	
+Window Sunlight: the sun comes in (off at first)	tr_menu.cpp:kEntries	Sol pelas janelas: o sol entra em casa (começa desligado)	Sol por las ventanas: el sol entra en casa (empieza desactivado)	Soleil aux fenêtres : le soleil entre (désactivé au départ)	
+Window Sunlight: light shafts, moon and lamps	tr_menu.cpp:kEntries	Sol pelas janelas: feixes de luz, lua e lâmpadas	Sol por las ventanas: haces de luz, luna y lámparas	Soleil aux fenêtres : rayons, lune et lampes	
 Shadows: Shadow length for a low sun	tr_menu.cpp:kEntries	Sombras: Comprimento das sombras, como com o sol baixo	Sombras: Longitud de las sombras, como con el sol bajo	Ombres : Longueur des ombres, comme sous un soleil bas	
 Shadows: bushes cast shadows (off at first)	tr_menu.cpp:kEntries	Sombras: arbustos projetam sombra (desligado de início)	Sombras: los arbustos proyectan sombra (desactivado al principio)	Ombres : les buissons projettent une ombre (désactivé au départ)	
 Shadows: night shadows follow the moon	tr_menu.cpp:kEntries	Sombras: sombras noturnas seguem a lua	Sombras: las sombras nocturnas siguen a la luna	Ombres : les ombres de nuit suivent la lune	
@@ -2290,7 +2294,7 @@ Your graphics card updates lamp light instantly; moving lamps may dip FPS a litt
 Classic or Instant (GPU): how lot lamps relight after you edit one	tr_menu.cpp:kLampLightingEntries	Clássico ou Instantâneo (GPU): como as lâmpadas do lote recalculam a luz depois de uma edição	Clásico o Instantáneo (GPU): cómo las lámparas del solar recalculan la luz tras editarlas	Classique ou Instantané (GPU) : comment les lampes du terrain recalculent la lumière après une modification	
 GPU time of the last lamp edit	tr_menu.cpp:kLampLightingEntries	Tempo de GPU da última edição de lâmpada	Tiempo de GPU de la última edición de lámpara	Temps GPU de la dernière modification de lampe	
 Not available: Instant works only on The Sims 3 Steam 1.67.2	tr_menu.cpp:kLampLightingEntries	Indisponível: o modo Instantâneo só funciona no The Sims 3 Steam 1.67.2	No disponible: el modo Instantáneo solo funciona en The Sims 3 Steam 1.67.2	Indisponible : le mode Instantané ne fonctionne qu'avec Les Sims 3 Steam 1.67.2	
-Instant needs "Outdoor light between floors" (Lighting > Stories)	tr_menu.cpp:kLampLightingEntries	O modo Instantâneo precisa de "Luz externa entre andares" (Iluminação > Andares)	El modo Instantáneo necesita "Luz exterior entre pisos" (Iluminación > Pisos)	Le mode Instantané nécessite « Lumière extérieure entre étages » (Éclairage > Étages)	
+Instant needs "Outdoor light between floors" (Lighting > Inside & floors)	tr_menu.cpp:kLampLightingEntries	O modo Instantâneo precisa de "Luz externa entre andares" (Iluminação > Interior e andares)	El modo Instantáneo necesita "Luz exterior entre pisos" (Iluminación > Interior y plantas)	Le mode Instantané nécessite « Lumière extérieure entre étages » (Éclairage > Intérieur et étages)	
 Instant could not start its outdoor lamp edits; see ApexRadiance_LOG.txt	tr_menu.cpp:kLampLightingEntries	O modo Instantâneo não conseguiu iniciar as edições das lâmpadas externas; veja ApexRadiance_LOG.txt	El modo Instantáneo no pudo iniciar las ediciones de lámparas exteriores; consulta ApexRadiance_LOG.txt	Le mode Instantané n'a pas pu démarrer les modifications des lampes extérieures ; voir ApexRadiance_LOG.txt	
 Menu: a new design in your Apex Launcher theme	tr_menu.cpp:kPlacesEntries	Menu: um novo visual no tema do seu Apex Launcher	Menú: un nuevo diseño con el tema de tu Apex Launcher	Menu : un nouveau design aux couleurs de votre Apex Launcher	
 Menu: pages in World, Image and Game	tr_menu.cpp:kPlacesEntries	Menu: páginas em Mundo, Imagem e Jogo	Menú: páginas en Mundo, Imagen y Juego	Menu : des pages dans Monde, Image et Jeu	
@@ -2401,6 +2405,7 @@ The Performance preset turns off Ambient Occlusion, Depth Blur and the picture f
 The people and projects behind Apex Radiance	tr_menu.cpp:kPlacesEntries	As pessoas e os projetos por trás do Apex Radiance	Las personas y los proyectos detrás de Apex Radiance	Les personnes et les projets derrière Apex Radiance	
 People	tr_menu.cpp:kPlacesEntries	Pessoas	Personas	Personnes	
 Shaders and Capture: contributed by @ModestPixels.	tr_menu.cpp:kPlacesEntries	Shaders e Captura: contribuição de @ModestPixels.	Shaders y Captura: contribución de @ModestPixels.	Shaders et Capture : contribution de @ModestPixels.	
+Window Sunlight: contributed by @LoneCorp.	tr_menu.cpp:kPlacesEntries	Sol pelas janelas: contribuição de @LoneCorp.	Sol por las ventanas: contribución de @LoneCorp.	Soleil aux fenêtres : contribution de @LoneCorp.	
 Techniques	tr_menu.cpp:kPlacesEntries	Técnicas	Técnicas	Techniques	
 Shadows: inspired by LazyDuchess's Shadow Extender.	tr_menu.cpp:kPlacesEntries	Sombras: inspirado no Shadow Extender de LazyDuchess.	Sombras: inspirado en Shadow Extender de LazyDuchess.	Ombres : inspiré de Shadow Extender de LazyDuchess.	
 Libraries and shaders	tr_menu.cpp:kPlacesEntries	Bibliotecas e shaders	Bibliotecas y shaders	Bibliothèques et shaders	
@@ -4230,6 +4235,53 @@ Hour added at {} · {}	tr_lighting.cpp:kEntries	Hora adicionada às {} · {}	Hor
 Hour removed · {}	tr_lighting.cpp:kEntries	Hora removida · {}	Hora quitada · {}	Heure retirée · {}	{}
 Hour moved · {}	tr_lighting.cpp:kEntries	Hora movida · {}	Hora movida · {}	Heure déplacée · {}	{}
 {} copied to {}	tr_lighting.cpp:kEntries	{} copiado para {}	{} copiado a {}	{} copié vers {}	{} {}
+Window Sunlight	tr_lighting.cpp:kEntries	Sol pelas janelas	Sol por las ventanas	Soleil aux fenêtres	
+The sun shines in through windows and glass doors	tr_lighting.cpp:kEntries	O sol entra pelas janelas e portas de vidro	El sol entra por las ventanas y las puertas de cristal	Le soleil entre par les fenêtres et les portes vitrées	
+Sunlight comes in through windows and glass doors and lands on floors, walls, furniture and Sims. Part of Apex Radiance. Credits: @loinyx	tr_lighting.cpp:kEntries	A luz do sol entra pelas janelas e portas de vidro e cai no chão, nas paredes, nos móveis e nos Sims. Parte do Apex Radiance. Créditos: @loinyx	La luz del sol entra por las ventanas y las puertas de cristal y cae en suelos, paredes, muebles y Sims. Parte de Apex Radiance. Créditos: @loinyx	La lumière du soleil entre par les fenêtres et les portes vitrées et tombe sur les sols, les murs, les meubles et les Sims. Fait partie d'Apex Radiance. Crédits : @loinyx	
+By day	tr_lighting.cpp:kEntries	De dia	De día	Le jour	
+At night	tr_lighting.cpp:kEntries	À noite	De noche	La nuit	
+Sunlight brightness	tr_lighting.cpp:kEntries	Brilho do sol	Brillo del sol	Luminosité du soleil	
+How bright the sunlight is; 100% is the sun's own light	tr_lighting.cpp:kEntries	O quanto a luz do sol brilha; 100% é a luz do próprio sol	Cuánto brilla la luz del sol; 100% es la luz del propio sol	La force de la lumière du soleil ; 100% est celle du soleil lui-même	
+Sunlight length	tr_lighting.cpp:kEntries	Comprimento do sol no chão	Longitud del sol en el suelo	Longueur du soleil au sol	
+How far it stretches on the floor; 0% is the sun's real angle	tr_lighting.cpp:kEntries	O quanto a luz se estica no chão; 0% é o ângulo real do sol	Cuánto se alarga en el suelo; 0% es el ángulo real del sol	Son étirement sur le sol ; 0% est l'angle réel du soleil	
+Light shafts	tr_lighting.cpp:kEntries	Feixes de luz	Haces de luz	Rayons dans l'air	
+Light seen in the air, from window to floor; 0% is off	tr_lighting.cpp:kEntries	Luz visível no ar, da janela ao chão; 0% é desligado	Luz visible en el aire, de la ventana al suelo; 0% es desactivado	Lumière visible dans l'air, de la fenêtre au sol ; 0% est désactivé	
+Soft glow	tr_lighting.cpp:kEntries	Halo suave	Resplandor suave	Lueur douce	
+A gentle glow around the sunlight on the floor; 0% is off	tr_lighting.cpp:kEntries	Um halo leve em volta do sol no chão; 0% é desligado	Un resplandor leve alrededor del sol en el suelo; 0% es desactivado	Une lueur légère autour du soleil au sol ; 0% est désactivé	
+Moonlight through windows	tr_lighting.cpp:kEntries	Luar pelas janelas	Luz de luna por las ventanas	Clair de lune aux fenêtres	
+Pale light on the floors of dark rooms; 0% is off	tr_lighting.cpp:kEntries	Luz pálida no chão dos cômodos escuros; 0% é desligado	Luz pálida en el suelo de las habitaciones oscuras; 0% es desactivado	Lumière pâle au sol des pièces sombres ; 0% est désactivé	
+Lamp light outside	tr_lighting.cpp:kEntries	Luz das lâmpadas lá fora	Luz de las lámparas afuera	Lumière des lampes dehors	
+Lit windows cast their shape on the ground; 0% is off	tr_lighting.cpp:kEntries	Janelas acesas projetam sua forma no chão; 0% é desligado	Las ventanas encendidas proyectan su forma en el suelo; 0% es desactivado	Les fenêtres éclairées projettent leur forme au sol ; 0% est désactivé	
+Sunlight softness	tr_lighting.cpp:kEntries	Suavidade do sol	Suavidad del sol	Douceur du soleil	
+How soft the edges of the sunlight are	tr_lighting.cpp:kEntries	O quanto as bordas da luz do sol são suaves	Lo suaves que son los bordes de la luz del sol	La douceur des bords de la lumière du soleil	
+Sunlight reach	tr_lighting.cpp:kEntries	Alcance do sol	Alcance del sol	Portée du soleil	
+How far from its window the sunlight can land	tr_lighting.cpp:kEntries	Até onde da janela a luz do sol pode chegar	Hasta dónde de su ventana puede llegar la luz del sol	Jusqu'où de sa fenêtre la lumière du soleil peut arriver	
+Game's window light	tr_lighting.cpp:kEntries	Luz das janelas do jogo	Luz de ventanas del juego	Lumière des fenêtres du jeu	
+Soft light the game gives rooms by day; 100% is the game's	tr_lighting.cpp:kEntries	Luz suave que o jogo dá aos cômodos de dia; 100% é o do jogo	Luz suave que el juego da a las habitaciones de día; 100% es lo del juego	Lumière douce que le jeu donne aux pièces le jour ; 100% est celle du jeu	
+Walls block the sun	tr_lighting.cpp:kEntries	Paredes bloqueiam o sol	Las paredes tapan el sol	Les murs arrêtent le soleil	
+Roofs, furniture and Sims stop the sunlight too	tr_lighting.cpp:kEntries	Telhados, móveis e Sims também barram a luz do sol	Los tejados, los muebles y los Sims también paran la luz del sol	Les toits, les meubles et les Sims arrêtent aussi la lumière du soleil	
+Dust amount	tr_lighting.cpp:kEntries	Quantidade de poeira	Cantidad de polvo	Quantité de poussière	
+How much floating dust shows in the light shafts	tr_lighting.cpp:kEntries	O quanto a poeira no ar aparece nos feixes de luz	Cuánto se ve el polvo del aire en los haces de luz	La poussière visible dans les rayons	
+Dust speed	tr_lighting.cpp:kEntries	Velocidade da poeira	Velocidad del polvo	Vitesse de la poussière	
+How fast the dust drifts through the light shafts	tr_lighting.cpp:kEntries	A velocidade da poeira nos feixes de luz	La velocidad del polvo en los haces de luz	La vitesse de la poussière dans les rayons	
+Dust fineness	tr_lighting.cpp:kEntries	Finura da poeira	Finura del polvo	Finesse de la poussière	
+How fine the dust in the light shafts is; lower makes bigger clouds	tr_lighting.cpp:kEntries	O quão fina é a poeira nos feixes de luz; menos faz nuvens maiores	Lo fino que es el polvo en los haces de luz; menos hace nubes más grandes	La finesse de la poussière dans les rayons ; plus bas fait de plus gros nuages	
+Sway amount	tr_lighting.cpp:kEntries	Balanço dos feixes	Balanceo de los haces	Balancement des rayons	
+How far the light shafts sway to and fro; 0% keeps them still	tr_lighting.cpp:kEntries	O quanto os feixes de luz balançam; 0% os deixa parados	Cuánto se balancean los haces de luz; 0% los deja quietos	Le balancement des rayons ; 0% les garde immobiles	
+Sway speed	tr_lighting.cpp:kEntries	Velocidade do balanço	Velocidad del balanceo	Vitesse du balancement	
+How fast the light shafts sway	tr_lighting.cpp:kEntries	A velocidade com que os feixes de luz balançam	La velocidad a la que se balancean los haces de luz	La vitesse à laquelle les rayons se balancent	
+Glow width	tr_lighting.cpp:kEntries	Largura do halo	Anchura del resplandor	Largeur de la lueur	
+How far the soft glow spreads around the sunlight	tr_lighting.cpp:kEntries	O quanto o halo suave se espalha em volta do sol	Cuánto se extiende el resplandor suave alrededor del sol	L'étendue de la lueur douce autour du soleil	
+Glow stretch	tr_lighting.cpp:kEntries	Alongamento do halo	Alargamiento del resplandor	Étirement de la lueur	
+How long the soft glow gets along the sun's path; 100% is round	tr_lighting.cpp:kEntries	O quanto o halo suave se alonga na direção do sol; 100% é redondo	Cuánto se alarga el resplandor suave en la dirección del sol; 100% es redondo	L'étirement de la lueur douce dans le sens du soleil ; 100% est rond	
+Glow warmth	tr_lighting.cpp:kEntries	Calor do halo	Calidez del resplandor	Chaleur de la lueur	
+How golden the soft glow is; 0% is the sun's own color	tr_lighting.cpp:kEntries	O quão dourado é o halo suave; 0% é a cor do próprio sol	Lo dorado que es el resplandor suave; 0% es el color del propio sol	La teinte dorée de la lueur douce ; 0% est la couleur du soleil	
+{} m	tr_lighting.cpp:kEntries	{} m	{} m	{} m	{}
+Needs Lamp updates: Instant (GPU)	tr_lighting.cpp:kEntries	Precisa de Atualização das lâmpadas: Instantâneo (GPU)	Necesita Actualización de las lámparas: Instantáneo (GPU)	Nécessite Mise à jour des lampes : Instantané (GPU)	
+Use Instant (GPU)	tr_lighting.cpp:kEntries	Usar Instantâneo (GPU)	Usar Instantáneo (GPU)	Utiliser Instantané (GPU)	
+Your graphics card could not draw the sunlight	tr_lighting.cpp:kEntries	A sua placa de vídeo não conseguiu desenhar a luz do sol	Tu tarjeta gráfica no pudo dibujar la luz del sol	Votre carte graphique n'a pas pu dessiner la lumière du soleil	
+This lot has no windows or glass doors	tr_lighting.cpp:kEntries	Este lote não tem janelas nem portas de vidro	Este solar no tiene ventanas ni puertas de cristal	Ce terrain n'a ni fenêtres ni portes vitrées	
+It is night in your game: sunlight comes back at dawn	tr_lighting.cpp:kEntries	É noite no seu jogo: a luz do sol volta ao amanhecer	Es de noche en tu partida: la luz del sol vuelve al amanecer	Il fait nuit dans votre partie : la lumière du soleil revient à l'aube	
 S3SS limits FPS; disable its FPS limit and restart to use Apex's limiter	tr_features.cpp:kEntries	O S3SS limita os FPS; desative esse limite e reinicie para usar o limitador do Apex	S3SS limita los FPS; desactiva ese límite y reinicia para usar el limitador de Apex	S3SS limite les FPS ; désactivez cette limite et redémarrez pour utiliser celle d’Apex	
 Keep current	tr_features.cpp:kEntries	Preservar atual	Mantener actual	Conserver actuel	
 Changes apply when you restart the game	tr_features.cpp:kEntries	As mudanças entram em vigor ao reiniciar o jogo	Los cambios se aplican al reiniciar el juego	Les modifications prennent effet au redémarrage du jeu	

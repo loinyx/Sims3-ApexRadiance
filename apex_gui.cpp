@@ -51,6 +51,7 @@
 #include "sky_light.h"
 #include "file_dialog.h"
 #include "overlay.h"
+#include "sun_rays.h"
 #include "sun_shadows.h"
 #include "ui/i18n.h"
 #include "looks.h"
@@ -101,7 +102,7 @@ std::atomic<bool> g_oldStandalone{false}; // an older S3SSApex.asi is loaded too
 std::string g_oldStandaloneModule;        // under g_detailLock
 
 // Sidebar pages and the tabs of each page. The selected page and tabs are kept while the game runs (not saved).
-enum Page : int { PageOverview, PageLighting, PageWaterSnow, PageColor, PageAmbientOcclusion, PageDepthBlur, PageEdgeSmoothing, PagePerformance, PageDeveloper, PageSettings, PageReport, PageBanding, PageLotStreaming, PageProfiles, PageDisplay, PageCapture, PageShaders, PageWhatsNew, PageSkyLight };
+enum Page : int { PageOverview, PageLighting, PageWaterSnow, PageColor, PageAmbientOcclusion, PageDepthBlur, PageEdgeSmoothing, PagePerformance, PageDeveloper, PageSettings, PageReport, PageBanding, PageLotStreaming, PageProfiles, PageDisplay, PageCapture, PageShaders, PageWhatsNew, PageSkyLight, PageSunRays };
 enum LightingTab : int { LightingLamps, LightingOutside, LightingInside, LightingFixes };
 enum SettingsTab : int { SettingsMenu, SettingsShortcuts, SettingsProfiles, SettingsCompatibility, SettingsAbout };
 int g_page = PageOverview;
@@ -134,7 +135,7 @@ const TourStop kTour[] = {
     {"sky-weather", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Weather)}, {"sky-fog", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Fog)},
     {"sky-water", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Water)}, {"sky-night", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Night)},
     {"sky-lamps", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Lamps)}, {"sky-overall", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Overall)},
-    {"shadows", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Shadows)},
+    {"shadows", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Shadows)}, {"window-sunlight", PageSunRays, nullptr, 0},
     {"color-overview", PageColor, &g_colorTab, Picture::TabOverview}, {"color-basic", PageColor, &g_colorTab, Picture::TabBasic},
     {"color-tones", PageColor, &g_colorTab, Picture::TabTones}, {"color-color", PageColor, &g_colorTab, Picture::TabColor},
     {"color-detail", PageColor, &g_colorTab, Picture::TabDetail}, {"color-filters", PageColor, &g_colorTab, Picture::TabFilters},
@@ -686,7 +687,7 @@ void RecommendS3SSCard() {
 bool g_menuGameAaOn = false;
 
 constexpr const char* kOverviewMainPatches[] = {
-    kNightLighting, "AmbientOcclusion", "SceneDither", "DepthBlur", "EdgeSmoothing", Looks::kPatchName, SunShadows::kName, SkyLight::kName,
+    kNightLighting, "AmbientOcclusion", "SceneDither", "DepthBlur", "EdgeSmoothing", Looks::kPatchName, SunShadows::kName, SkyLight::kName, SunRays::kName,
 };
 
 constexpr const char* kOverviewPerformancePatches[] = {
@@ -811,7 +812,7 @@ std::string PatchDetail(const char* name) {
     std::string s = ApexUi::CostChipText(patch->GpuCostMs());
     if (const char* summary = patch->OverviewSummary(); summary && *summary && std::strcmp(name, kNightLighting) != 0)
         s = std::string(I18n::Tr(summary)) + (s.empty() ? "" : " \xC2\xB7 ") + s;
-    const bool blocked = g_menuGameAaOn && (!std::strcmp(name, "EdgeSmoothing") || !std::strcmp(name, "DepthBlur") || !std::strcmp(name, "AmbientOcclusion"));
+    const bool blocked = g_menuGameAaOn && (!std::strcmp(name, "EdgeSmoothing") || !std::strcmp(name, "DepthBlur") || !std::strcmp(name, "AmbientOcclusion") || !std::strcmp(name, SunRays::kName));
     return blocked ? std::string(I18n::Tr("Waiting for game settings")) : s;
 }
 #define APEX_PATCH_TILE(fn, patchName)                                                                                                     \
@@ -826,6 +827,7 @@ APEX_PATCH_TILE(Blur, "DepthBlur")
 APEX_PATCH_TILE(Edges, "EdgeSmoothing")
 APEX_PATCH_TILE(Shadows, SunShadows::kName)
 APEX_PATCH_TILE(Sky, SkyLight::kName)
+APEX_PATCH_TILE(WindowSun, SunRays::kName)
 #undef APEX_PATCH_TILE
 
 bool WaterSwitchable() { return !Loading(); }
@@ -863,6 +865,7 @@ std::string ShadersLookDetail() {
 
 constexpr const char* kSkySubtitle = "Sun, sky, weather, fog and nights";
 constexpr const char* kShadowsSubtitle = "How far and how soft the sun's shadows are";
+constexpr const char* kWindowSunSubtitle = "The sun shines in through windows and glass doors";
 
 const OverviewTile* OverviewTiles(int& count) {
     // Each with its page's own subtitle. Display, Water & Snow and Capture have no switch (set = nullptr): Display shows its
@@ -871,6 +874,7 @@ const OverviewTile* OverviewTiles(int& count) {
         {"Lighting", IconId::Lightbulb, "Lighting", "Warm lamp light around your lots at night", PageLighting, nullptr, 0, LightsOn, LightsSet, LightsSwitchable, LightsDetail, true},
         {"SkyLight", IconId::CloudSun, "Atmosphere", kSkySubtitle, PageSkyLight, &g_skyPage, SkyAt(SkyPage::Hub), SkyOn, SkySet, SkySwitchable, [] { return std::string(); }, true},
         {"Shadows", IconId::SunDim, "Shadows", kShadowsSubtitle, PageSkyLight, &g_skyPage, SkyAt(SkyPage::Shadows), ShadowsOn, ShadowsSet, ShadowsSwitchable, ShadowsDetail, true},
+        {"WindowSunlight", IconId::WindowSun, "Window Sunlight", kWindowSunSubtitle, PageSunRays, nullptr, 0, WindowSunOn, WindowSunSet, WindowSunSwitchable, WindowSunDetail, true},
         {"Color", IconId::Palette, "Color", "How the game's picture looks", PageColor, nullptr, 0, ColorOn, ColorSet, AlwaysSwitchable, ColorDetail, true},
         {"Shaders", IconId::SwatchBook, "Shaders", "ReShade looks and shaders on the game's picture", PageShaders, nullptr, 0, ShadersOn, ShadersSet, ShadersSwitchable, ShadersLookDetail, true},
         {"Occlusion", IconId::Contrast, "Ambient Occlusion", "Soft shade where things meet", PageAmbientOcclusion, nullptr, 0, OcclusionOn, OcclusionSet, OcclusionSwitchable, OcclusionDetail, true},
@@ -987,7 +991,7 @@ void WakeApex() { if (ApexTurnedOff()) SetApexOff(false); }
 void HomeTiles() {
     struct Group { IconId icon; const char* title; std::initializer_list<const char*> ids; };
     static const Group kGroups[] = {
-        {IconId::Globe, "World", {"Lighting", "SkyLight", "Shadows", "Water"}},
+        {IconId::Globe, "World", {"Lighting", "SkyLight", "Shadows", "WindowSunlight", "Water"}},
         {IconId::Image, "Image", {"Color", "Shaders", "Occlusion", "Blur", "Edges", "Banding"}},
         {IconId::Gamepad2, "Game", {"Performance", "LotStreaming", "Display", "Capture"}},
     };
@@ -2026,12 +2030,54 @@ void DepthBlurPage() {
     DepthBlurContent();
 }
 
+// ---- World > Window Sunlight ----
+
+// Why nothing shows while it is on: the first cause only, with its fix where there is one
+void WindowSunlightNote() {
+    const ApexPatch* patch = Find(SunRays::kName);
+    if (!patch || !patch->IsEnabled() || ApexUi::FilterActive()) return;
+    ApexPatch* ntr = Find(kNightLighting);
+    if (g_menuGameAaOn) {
+        GameEdgeSmoothingNote("Window Sunlight");
+        return;
+    }
+    // The openings come from the shadow walls Instant (GPU) keeps
+    const std::string unavailable = NightLighting::InstantUnavailable(), inactive = NightLighting::InstantInactive();
+    if (!ntr || !ntr->IsCompatibleWithCurrentVersion()) NotAvailableNote(ntr);
+    else if (!ntr->IsEnabled()) TurnOnNote("Needs Lighting", ntr, "Turn on Lighting", IconId::Lightbulb, "Lighting turned on");
+    else if (!unavailable.empty()) ApexUi::IconNote(IconId::TriangleAlert, unavailable.c_str(), VioletTheme::kWarning);
+    else if (NightLighting::LampMode() != 1) {
+        if (ApexUi::NoteAction(IconId::Info, "Needs Lamp updates: Instant (GPU)", "Use Instant (GPU)", IconId::Zap, !Loading())) {
+            NightLighting::SetLampMode(1);
+            ApexUi::ReportChange(I18n::Trf("{} changed", I18n::Tr("Lamp updates")).c_str());
+        }
+    } else if (!inactive.empty()) ApexUi::IconNote(IconId::TriangleAlert, inactive.c_str(), VioletTheme::kWarning);
+    else if (const std::string depth = DepthShare::Status(); !DepthShare::Texture() && depth.starts_with("ERROR: ")) ApexUi::IconNote(IconId::TriangleAlert, depth.c_str() + 7, VioletTheme::kError); // (as Ambient Occlusion shows it)
+    else switch (SunRays::Now()) {
+        case SunRays::State::Failed: ApexUi::IconNote(IconId::TriangleAlert, "Your graphics card could not draw the sunlight", VioletTheme::kWarning); break;
+        case SunRays::State::NoWindows: ApexUi::IconNote(IconId::Info, "This lot has no windows or glass doors"); break;
+        case SunRays::State::Night: ApexUi::IconNote(IconId::Info, "It is night in your game: sunlight comes back at dawn"); break;
+        default: return;
+        }
+    ApexUi::Gap(ApexUi::kSpace4);
+}
+
+void WindowSunlightContent() {
+    WindowSunlightNote();
+    FeatureBody(SunRays::kName, IconId::WindowSun, "Window Sunlight", kWindowSunSubtitle);
+}
+
+void WindowSunlightPage() {
+    FeaturePageHeader(SunRays::kName, "Window Sunlight", kWindowSunSubtitle);
+    WindowSunlightContent();
+}
+
 // ---- System > Display ----
 
 bool GameAaBlocksEffects() {
     if (!g_menuGameAaOn) return false;
     const auto active = [](const char* name) { auto* p = Find(name); return p && p->IsEnabled(); };
-    return active("EdgeSmoothing") || active("DepthBlur") || active("AmbientOcclusion") ||
+    return active("EdgeSmoothing") || active("DepthBlur") || active("AmbientOcclusion") || active(SunRays::kName) ||
         (active(kNightLighting) && NightLighting::ShoreReflection() > 0.0f);
 }
 
@@ -5507,6 +5553,7 @@ void AboutTab() {
                                  "Lot Streaming and the daytime bloom fixes: research and code by @idavidveiga.",
                                  "Scene update safety, new Performance and Ambient Occlusion options, and RTX Remix bridge fixes: contributions by @rodneypantonial.",
                                  "Shaders and Capture: contributed by @ModestPixels.",
+                                 "Window Sunlight: contributed by @LoneCorp.",
                                  "Thanks to @boringbones for testing every build."}) CreditLine(line);
         ApexUi::CardGroup("Techniques");
         for (const char* line : {"FXAA 3.11: Timothy Lottes (NVIDIA).",
@@ -5590,6 +5637,7 @@ const SearchPart* SearchParts(int& count) {
         {"Atmosphere", "Lamps", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Lamps), [] { SkyPartContent(SkyAt(SkyPage::Lamps)); }},
         {"Shadows", nullptr, PageSkyLight, &g_skyPage, SkyAt(SkyPage::Shadows), [] { SkyPartContent(SkyAt(SkyPage::Shadows)); }},
         {"Atmosphere", "Hour & weather studio", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Hours), [] { SkyPartContent(SkyAt(SkyPage::Hours)); }},
+        {"Window Sunlight", nullptr, PageSunRays, nullptr, 0, WindowSunlightContent},
         {"Water & Snow", nullptr, PageWaterSnow, nullptr, 0, WaterSnowContent},
         {"Color", "Adjust", PageColor, &g_colorTab, Picture::TabOverview, ColorOverview},
         {"Color", "Adjust", PageColor, &g_colorTab, Picture::TabBasic, [] { PictureRows(Picture::TabBasic); }},
@@ -6134,6 +6182,7 @@ const std::vector<Workspace>& Workspaces() {
                 {SkyAt(SkyPage::Weather), "Weather", IconId::CloudRain}, {SkyAt(SkyPage::Fog), "Fog", IconId::CloudFog}, {SkyAt(SkyPage::Water), "Water", IconId::Droplet}, {SkyAt(SkyPage::Night), "Night", IconId::Moon},
                 {SkyAt(SkyPage::Lamps), "Lamps", IconId::LampCeiling}, {SkyAt(SkyPage::Hours), "Hour & weather studio", IconId::Clock}}},
               {PageSkyLight, &g_skyPage, SkyAt(SkyPage::Shadows), IconId::SunDim, "Shadows"},
+              {PageSunRays, nullptr, 0, IconId::WindowSun, "Window Sunlight"},
               {PageWaterSnow, nullptr, 0, IconId::WavesHorizontal, "Water & Snow"}}},
             {"Image", IconId::Image, "Image",
              {{PageColor, nullptr, 0, IconId::Palette, "Color", nullptr, &g_colorTab,
@@ -6600,10 +6649,10 @@ bool RefreshGameAa() {
 void GameAaCompatibilityNotice(bool allEffects) {
     if (!RefreshGameAa()) return;
     const auto active = [](const char* name) { auto* p = Find(name); return p && p->IsEnabled(); };
-    const bool aa = active("EdgeSmoothing"), blur = active("DepthBlur"), ao = active("AmbientOcclusion");
+    const bool aa = active("EdgeSmoothing"), blur = active("DepthBlur"), ao = active("AmbientOcclusion"), sun = active(SunRays::kName);
     const bool water = active(kNightLighting) && NightLighting::ShoreReflection() > 0.0f;
     const bool overview = allEffects || g_page == PageOverview;
-    const bool relevant = overview ? (aa || blur || ao || water) :
+    const bool relevant = overview ? (aa || blur || ao || sun || water) :
         (g_page == PageDepthBlur && blur) || (g_page == PageAmbientOcclusion && ao) ||
         (g_page == PageEdgeSmoothing && aa) || (g_page == PageWaterSnow && water);
     if (!relevant) return;
@@ -6615,6 +6664,7 @@ void GameAaCompatibilityNotice(bool allEffects) {
         if (overview ? aa : g_page == PageEdgeSmoothing) ApexUi::BulletLine("Edge Smoothing");
         if (overview ? blur : g_page == PageDepthBlur) ApexUi::BulletLine("Depth Blur");
         if (overview ? ao : g_page == PageAmbientOcclusion) ApexUi::BulletLine("Ambient Occlusion");
+        if (overview && sun) ApexUi::BulletLine("Window Sunlight");
         if (overview ? water : g_page == PageWaterSnow) ApexUi::BulletLine("Water reflections");
         static bool instructions = false;
         if (ApexUi::IconTextButton("How to turn it off", IconId::Info, nullptr, ButtonKind::Primary)) instructions = !instructions;
@@ -6778,6 +6828,7 @@ void WelcomePage() {
 }
 
 void DrawPage() {
+    RefreshGameAa(); // (the option may have changed in the game while the menu was closed on any page)
     // The rows new in this version on this page and tab get their "New" chip for this visit; they count as seen from now
     // on. A visit ends when the page or tab changes or the page is not drawn for a frame (menu closed, search shown).
     static std::string newVisit;
@@ -6808,6 +6859,7 @@ void DrawPage() {
     switch (g_page) {
     case PageLighting: LightingPage(); break;
     case PageWaterSnow: WaterSnowPage(); break;
+    case PageSunRays: WindowSunlightPage(); break;
     case PageSkyLight: SkyLightPage(); break;
     case PageColor: ColorPage(); break;
     case PageShaders: ShadersPage(); break;
@@ -8171,7 +8223,7 @@ bool Comparing() { return g_comparing; }
 void ToggleCompare() {
     if (!g_comparing) {
         g_comparePaused.clear();
-        for (const char* name : {"NightTerrainRelight", "AmbientOcclusion", "SceneDither", "DepthBlur", "EdgeSmoothing", Looks::kPatchName, SunShadows::kName, SkyLight::kName})
+        for (const char* name : {"NightTerrainRelight", "AmbientOcclusion", "SceneDither", "DepthBlur", "EdgeSmoothing", Looks::kPatchName, SunShadows::kName, SkyLight::kName, SunRays::kName})
             if (ApexPatch* p = Find(name); p && p->IsEnabled() && p->Uninstall()) g_comparePaused.push_back(p);
         PictureParams pp = Picture::Get().GetParams();
         g_comparePicture = pp.enabled;

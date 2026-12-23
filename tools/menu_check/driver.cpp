@@ -587,7 +587,12 @@ int main(int argc, char** argv) {
             else if (command != "hover") Click(Middle(*t), command == "click" ? ImGuiMouseButton_Left : ImGuiMouseButton_Right), Settle();
             else io.AddMousePosEvent(Middle(*t).x, Middle(*t).y), Frames(40);
         } else if (command == "clickat" || command == "hoverat") {
-            const ImVec2 at(ApexGui::g_windowMin.x + a * g_unit, ApexGui::g_windowMin.y + b * g_unit);
+            ImVec2 at(ApexGui::g_windowMin.x + a * g_unit, ApexGui::g_windowMin.y + b * g_unit);
+            if (const std::string row = rest.substr(std::min(rest.find(' '), rest.size() - 1) + 1); !row.empty() && !std::isdigit(static_cast<unsigned char>(row[0]))) {
+                const Text* t = Find(row);
+                if (!t) { fail("no text \"" + row + "\""); continue; }
+                at.y = Middle(*t).y;
+            }
             if (command == "clickat") Click(at), Settle();
             else io.AddMousePosEvent(at.x, at.y), Frames(40);
         } else if (command == "search") {

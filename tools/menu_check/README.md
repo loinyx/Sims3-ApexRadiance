@@ -80,7 +80,7 @@ check share
 | `seasons on\|off` | As if the Seasons expansion were installed, or not (a script starts without it) |
 | `unfold` | Opens every Advanced of the page |
 | `click <text>`, `rightclick <text>`, `hover <text>` | The pointer on a text: the one that is the whole text, else the first that starts with it |
-| `clickat <x> <y>`, `hoverat <x> <y>` | The pointer on what has no words (a switch, a color), in units from the window's corner; a picture has 12 pixels around the window |
+| `clickat <x> <y>`, `hoverat <x> <y>` | The pointer on what has no words (a switch, a color), in units from the window's corner; a picture has 12 pixels around the window. A row's words in place of y take its height: `clickat 760 Soft glow` |
 | `search <words>`, `type <text>`, `key <name>`, `wheel <n>`, `frames <n>` | The menu's search (alone: empty again); input, `f7` pressed as in the game included; time |
 | `open <preset>`, `shader <name.fx>` | A saved preset as the file chosen for Import; a shader file of the player's |
 | `expect <text>`, `absent <text>`, `texts` | Fails when the text is missing or still there after five seconds; lists the texts |

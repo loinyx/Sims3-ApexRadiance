@@ -1,0 +1,28 @@
+# What the sunlight waits for, one thing at a time, and the rows of the shafts and the glow once each is above 0%
+features off
+go window-sunlight
+window 960 0
+clickat 902 84
+expect Needs Lighting
+check needs
+window 420 0
+check needs-narrow
+features on
+go lighting-lamps
+window 960 0
+click Classic
+go window-sunlight
+window 960 0
+expect Needs Lamp updates: Instant (GPU)
+check classic
+click Use Instant (GPU)
+hover Soft glow
+window 960 0
+expect Undo
+check instant
+clickat 760 Light shafts
+clickat 760 Soft glow
+click Advanced
+window 960 0
+hover Dust amount
+check on

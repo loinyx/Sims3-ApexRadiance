@@ -2,11 +2,11 @@
 features on
 go sky-overall
 window 960 0
-clickat 898 406
+clickat 898 Light tint
 expect Style's color
 check color
 key esc
 window 420 0
-clickat 357 631
+clickat 357 Light tint
 expect Style's color
 check narrow

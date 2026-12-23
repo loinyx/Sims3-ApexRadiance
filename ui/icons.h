@@ -236,6 +236,9 @@ enum class IconId : int {
     ArrowUp,           // arrow-up, arrow_up_16
     ArrowDown,         // arrow-down, arrow_down_16
     Tablet,            // tablet, tablet_20
+    WindowSun,         // window-sun, layout_cell_four_focus_top_left_20
+    Beam,              // beam, flashlight_20
+    Dust,              // dust, dust_20
     Count,
     None = Count, // "no icon" for widgets that take an optional one
 };
