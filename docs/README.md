@@ -62,6 +62,7 @@ Per-lot loading events (Released in 2.14.0, developer mode only) are described i
 | Light detail (Lighting option, in [Night Lighting](features/night-lighting/README.md#settings)): sharper lamp light on walls and floors | Experimental (released in 2.7.0) |
 | [Atmosphere](features/sky-and-light.md) (World > Atmosphere): the sky, sun and daylight of the Ethereal Glow or Director's Cut style (Director's Cut with its own lamps), with no package installed | Released in 5.0.0; Game (nothing written) by default |
 | [Sun Shadows](features/sun-shadows.md) (World > Atmosphere > Shadows): farther, sharper and softer sun and moon shadows, night shadows that follow the moon, hair shadows, tree shadows on plants and in map view; the Sim fixes (Body hair fix, eye catch light, Natural Sim lighting) | Released in 5.0.0; Sun Shadows off by default, Body hair fix and the eye catch light on |
+| [Window Sunlight](features/sun-rays.md) (World > Window Sunlight): sunlight through windows and glass doors on floors, walls, furniture and Sims, with light shafts, moonlight and lamp light outside | In development for 5.0.0, Experimental; off by default |
 
 ### Image
 

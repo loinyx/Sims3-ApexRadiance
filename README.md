@@ -241,6 +241,10 @@ World > Atmosphere replaces lighting mods: change the sun, sky, water and nights
 
 Atmosphere > Shadows gives the sun longer, softer shadows: **Reach**, **Shadow length**, **Softness** and **Darkness**, with night shadows from the moon and hair shadows.
 
+### Window Sunlight
+
+World > Window Sunlight (off by default) lets the sun in through windows and glass doors: bright patches with the panes' shape on floors, walls, furniture and Sims, stopped by walls, roofs, furniture and Sims. **Light shafts**, **Soft glow**, **Moonlight through windows** and **Lamp light outside** start at 0%. It needs Lighting with *Lamp updates* on Instant (GPU).
+
 ### Sims
 
 - **Natural Sim lighting** (Lighting > Lamps & balance > Sims): Sims take more of the color around them, indoors and out.
@@ -248,7 +252,8 @@ Atmosphere > Shadows gives the sun longer, softer shadows: **Reach**, **Shadow l
 
 <div align="right">
   <a href="docs/features/sky-and-light.md"><strong>Atmosphere documentation →</strong></a> ·
-  <a href="docs/features/sun-shadows.md"><strong>Sun Shadows documentation →</strong></a>
+  <a href="docs/features/sun-shadows.md"><strong>Sun Shadows documentation →</strong></a> ·
+  <a href="docs/features/sun-rays.md"><strong>Window Sunlight documentation →</strong></a>
 </div>
 
 ---
@@ -773,6 +778,7 @@ Apex Radiance builds on the work, research and tools of many people and projects
 - **Body hair fix** — inspired by LazyDuchess's ShaderTweaks.
 - **Lot Streaming and daytime bloom fixes** — research and code by [@idavidveiga](https://github.com/idavidveiga).
 - **Looks and Capture** — contributed by [@ModestPixels](https://github.com/ModestPixels).
+- **Window Sunlight** — contributed by [@LoneCorp](https://github.com/LoneCorp).
 - **Restart Host (`ts3wrap.exe`)** — adapted from Dalexlol's wrapper in [sims3-modernization](https://github.com/rodneypantonial/sims3-modernization).
 - **Contributions by [@rodneypantonial](https://github.com/rodneypantonial)** (Sims 3 Modernization) — scene update safety ([#38](https://github.com/loinyx/Sims3-ApexRadiance/pull/38)); *Fewer mouse picks when still*, *Frame deadline while moving* and the shared room solve time in Performance; *Fewer directions when far*, *Steady direction count*, *Fewer directions in the open*, *Smooth flat surfaces*, *Edge-aware smoothing* and *Refine while the camera is still* in Ambient Occlusion; RTX Remix bridge fixes and its rewind mode; Setup's experimental Sims 3 Modernization channel; the mod conflict scan; start-up and routing fixes, developer benchmarks and CI builds.
 

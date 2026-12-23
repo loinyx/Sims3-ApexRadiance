@@ -14,6 +14,8 @@ constexpr const char* k500Added[] = {
     "Atmosphere: water for sea, lakes and ponds",
     "Atmosphere: keep, export or import a style",
     "Atmosphere: Night brightness, Day hours",
+    "Window Sunlight: the sun comes in (off at first)",
+    "Window Sunlight: light shafts, moon and lamps",
     "Shadows: Shadow length for a low sun",
     "Shadows: bushes cast shadows (off at first)",
     "Shadows: night shadows follow the moon",
@@ -49,16 +51,16 @@ constexpr const char* k500Fixed[] = {
     nullptr};
 
 constexpr const char* k500Highlights[] = {
-    "Longer, softer shadows", "Nights you can tune", "Sims lit more naturally", "Steady light at dawn and dusk", nullptr};
+    "Longer, softer shadows", "Sunlight through your windows", "Nights you can tune", "Sims lit more naturally", "Steady light at dawn and dusk", nullptr};
 
 constexpr const char* k500HighlightLines[] = {
-    "Shadow length, softer walls, bushes", "Night color, Moonlight, moon shadows", "Natural Sim lighting, hair shadows",
-    "No more flicker as day turns to night", nullptr};
+    "Shadow length, softer walls, bushes", "Sunlight on the floor, light shafts", "Night color, Moonlight, moon shadows",
+    "Natural Sim lighting, hair shadows", "No more flicker as day turns to night", nullptr};
 
-constexpr const char* k500HighlightIcons[] = {"sun-dim", "moon", "person-standing", "sunset", nullptr};
+constexpr const char* k500HighlightIcons[] = {"sun-dim", "window-sun", "moon", "person-standing", "sunset", nullptr};
 
 constexpr const char* k500Targets[] = {
-    "shadows|Shadow length", "sky-night|Night color", "lighting-lamps|Natural Sim lighting", "", nullptr};
+    "shadows|Shadow length", "window-sunlight|Sunlight brightness", "sky-night|Night color", "lighting-lamps|Natural Sim lighting", "", nullptr};
 
 constexpr const char* k407Added[] = {
     "Performance: Fewer mouse picks when still and Frame deadline while moving, on by default",
