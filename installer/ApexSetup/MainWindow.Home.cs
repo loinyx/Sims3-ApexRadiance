@@ -35,7 +35,10 @@ public sealed partial class MainWindow
         var saves = Saves.List(Docs);
         host.Children.Add(HomeTop(saves.FirstOrDefault()));
         var below = new StackPanel { Spacing = 28, Padding = new Thickness(32, 28, 32, 0) };
-        if (_healthState == HealthState.Blocked)
+        // (nothing to repair in a game without it: the step is to install it)
+        if (_state is { ApexVersion: null })
+            below.Children.Add(Banner(InfoBarSeverity.Informational, Sentences(T("Apex Radiance is not installed in this game.")).Item1, "", T("Install"), () => Show(ComponentsStep)));
+        else if (_healthState == HealthState.Blocked)
             below.Children.Add(Banner(InfoBarSeverity.Error, T("Apex Radiance can't start"), T("The game still starts, but without Apex Radiance until this is fixed."), T("Open Health"), () => Show(HealthScreen)));
         if (_offline) below.Children.Add(Banner(InfoBarSeverity.Warning, T("No internet"), T("You can still play. Updates wait until you're back online."), T("Try again"), async () => await LoadReleasesAsync()));
         // the last session shows only when it went wrong: straight back into the newest save
