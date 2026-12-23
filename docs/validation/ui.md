@@ -65,6 +65,10 @@ Native checks are geometric evidence; they do not replace inspecting every page 
 9. Save a profile with an icon and a few parts, apply it with some parts unchecked. **Expected:** only the checked parts
    change; Undo restores the previous setup.
 10. Hold Alt and B over the menu. **Expected:** the menu becomes see-through; Picture is bypassed while B is held.
+11. Move the camera with a held W, open the menu with its keys, let go of everything over it, close it with Esc.
+    **Expected:** the camera stops when W is let go, Shift and Ctrl do not stay on, and Esc opens nothing in the game.
+12. Leave the menu at the lower right, then start the game at a smaller resolution. **Expected:** the whole menu shows.
+13. Open "Restore the whole mod?" in Settings, close the menu and open it again. **Expected:** the question is gone.
 
 ## Confirmed in game
 

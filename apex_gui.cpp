@@ -2425,6 +2425,7 @@ void ReturnAfterRecording() {
     else if (r.state == 2 && !Recorder::Active() && !Captures::Saving() && !Captures::ScreenshotPending()) {
         r.state = 0;
         g_page = PageReport;
+        g_search[0] = '\0';
         Overlay::SetVisible(true);
     }
 }
@@ -3972,6 +3973,8 @@ bool PresetKeyDown(WPARAM vk, bool repeat) {
         else if (!repeat) {
             KeyCombo keys = Hotkeys::HeldCombo();
             keys.Add(static_cast<unsigned>(vk));
+            // (alone they are the dialog's: Tab, the arrows and Enter reach Cancel and Save; none of them makes a shortcut, as in Settings > Shortcuts)
+            if (keys.Count() == 1 && (vk == VK_RETURN || vk == VK_TAB || vk == VK_BACK || vk == VK_DELETE || vk == VK_SPACE || (vk >= VK_LEFT && vk <= VK_DOWN))) return false;
             if (keys.HasMainKey()) { std::lock_guard<std::mutex> lock(g_presetKeyLock); g_presetKeyCaptured = keys; }
         }
         return true;
@@ -7053,6 +7056,7 @@ void S3PPQuestionCard() {
     LOG_INFO(std::format("[Menu] Sims 3 Performance Patch spin question: {}", answer == 0 ? "kept as is" : failed ? "turn off failed" : "turned off"));
     if (failed) { // the reason and the way to change it by hand are in Settings > Compatibility
         g_page = PageSettings;
+        g_search[0] = '\0';
         g_settingsTab = SettingsCompatibility;
         Overlay::SetVisible(true);
     }
@@ -7088,6 +7092,7 @@ void S3SSTexturesQuestionCard() {
     LOG_INFO(std::format("[Menu] Sims3SettingsSetter uncompressed textures question: {}", answer == 0 ? "not now" : failed ? "turn off failed" : "turned off"));
     if (failed) { // the reason and the way to change it by hand are in Settings > Compatibility
         g_page = PageSettings;
+        g_search[0] = '\0';
         g_settingsTab = SettingsCompatibility;
         Overlay::SetVisible(true);
     }
@@ -7258,7 +7263,7 @@ void MainWindow() {
                 g_profiles.confirmDelete.clear(), g_profiles.confirmUpdate.clear(), g_profiles.confirmReplace.clear(), g_profiles.renaming = false;
             }
             else if (g_page == PageReport && !g_report.confirmDelete.empty()) g_report.confirmDelete.clear();
-            else if (g_confirmResetAll) g_confirmResetAll = false;
+            else if (g_page == PageSettings && g_confirmResetAll) g_confirmResetAll = false;
             else if (g_page == PageShaders && Looks::CancelQuestion()) {}
             else if (g_page == PageSkyLight && SkyLight::CancelRename()) {}
             else if (skyDrill || wnDrill || presetDrill) goUp();
@@ -7295,10 +7300,12 @@ void MainWindow() {
     static ImVec2 wanted, given; // the size the player gave it, in units; the last one given here
     if (const ImGuiWindow* window = ImGui::FindWindowByName("###ApexWindow"); window && sizedAt > 0.0f) {
         if (window->SizeFull.x != given.x || window->SizeFull.y != given.y) wanted = ImVec2(window->SizeFull.x / sizedAt, window->SizeFull.y / sizedAt);
-        if (std::fabs(u - sizedAt) > 0.001f) {
-            const ImVec2 view = ImGui::GetMainViewport()->Size;
+        const ImVec2 view = ImGui::GetMainViewport()->Size;
+        static ImVec2 screen; // the one it was last put inside (none yet: the layout file may be another screen's)
+        if (std::fabs(u - sizedAt) > 0.001f || view.x != screen.x || view.y != screen.y) {
+            screen = view;
             const float edge = ApexUi::kSpace4;
-            given = ImVec2(std::floor(std::fmin(wanted.x * u, view.x - 2.0f * edge)), std::floor(std::fmin(wanted.y * u, view.y - 2.0f * edge)));
+            given = ImVec2(std::round(std::fmin(wanted.x * u, view.x - 2.0f * edge)), std::round(std::fmin(wanted.y * u, view.y - 2.0f * edge)));
             const auto inside = [&](float at, float size, float screen) { return std::floor(std::fmin(at, std::fmax(screen - edge - size, std::fmin(at, edge)))); };
             ImGui::SetNextWindowSize(given);
             ImGui::SetNextWindowPos(ImVec2(inside(window->Pos.x, given.x, view.x), inside(window->Pos.y, given.y, view.y)));
@@ -8479,6 +8486,7 @@ class GuiClient final : public Overlay::Client {
         if (g_returnFromProbe.load() && !LightProbe::Busy() && !Captures::ScreenshotPending() && !Captures::Saving()) {
             g_returnFromProbe.store(false);
             g_page = PageReport;
+            g_search[0] = '\0';
             Overlay::SetVisible(true);
         }
         Captures::SetScreenshots(ApexConfig::GetUi().captureScreenshot); // [ui] capture_screenshot

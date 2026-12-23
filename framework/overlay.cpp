@@ -43,7 +43,8 @@ constexpr LPARAM kSyntheticGameKey = 1ll << 25; // reserved LPARAM bit: stripped
 HWND g_window = nullptr;
 WNDPROC g_original = nullptr;
 WPARAM g_eatKeyUp = 0; // the toggle key's key-up is eaten too (window thread only)
-bool g_eatUp[256] = {}; // keys claimed by Client::CaptureKey: their key-up is eaten too (window thread only)
+bool g_eatUp[256] = {}; // keys the menu took on their press: their key-up is eaten too (window thread only)
+bool g_gameDown[256] = {}; // keys and buttons whose press went to the game: their release goes there too, also with the menu open (window thread only)
 bool g_eatChar = false; // ... and the character their key-down produces
 std::atomic<UINT> g_bbWidth{0}, g_bbHeight{0};
 float g_appliedScale = 0.0f;
@@ -225,13 +226,18 @@ WndDecision Decide(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (msg == WM_KILLFOCUS || (msg == WM_ACTIVATEAPP && !wp)) { // Alt+Tab and the like: the key-ups go elsewhere
         for (bool& b : g_eatUp) b = false;
+        for (bool& b : g_gameDown) b = false;
         g_eatChar = false;
     }
     // Key-ups (and the character) of keys claimed on key-down, also when the menu closed in between
     const bool keyUp = msg == WM_KEYUP || msg == WM_SYSKEYUP;
     const bool keyDown = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
-    const bool claimedUp = keyUp && wp < 256 && g_eatUp[wp];
-    if (claimedUp) g_eatUp[wp] = false;
+    static constexpr WPARAM kButtons[] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON};
+    const UINT button = msg - WM_LBUTTONDOWN; // left, right, middle: press, release, double click
+    const WPARAM held = button < 9 ? kButtons[button / 3] : keyUp || keyDown ? wp : 256;
+    const bool release = keyUp || (button < 9 && button % 3 == 1);
+    const bool gameUp = release && held < 256 && std::exchange(g_gameDown[held], false);
+    const bool claimedUp = keyUp && wp < 256 && std::exchange(g_eatUp[wp], false) && !gameUp;
     const bool claimedChar = (msg == WM_CHAR || msg == WM_SYSCHAR) && g_eatChar;
     if (claimedChar || keyDown) g_eatChar = false;
 
@@ -251,9 +257,13 @@ WndDecision Decide(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             g_eatChar = true;
             return eat;
         }
-        if ((IsMouseMessage(msg) && wantMouse) || (IsKeyboardMessage(msg) && wantKeyboard)) return eat;
+        if (!gameUp && ((IsMouseMessage(msg) && wantMouse) || (IsKeyboardMessage(msg) && wantKeyboard))) {
+            if (keyDown && wp < 256 && !g_gameDown[wp]) g_eatUp[wp] = true; // (Esc closes the menu on its press: what is left of it is not the game's)
+            return eat;
+        }
     }
-    if (claimedUp || claimedChar) return eat;
+    if (claimedUp || claimedChar || (keyDown && (lp & (1 << 30)) && wp < 256 && g_eatUp[wp])) return eat;
+    if (!release && held < 256) g_gameDown[held] = true;
     if (keyDown && g_client) g_client->GameKeyDown(wp, (lp & (1 << 30)) != 0);
     return d;
 }
@@ -418,7 +428,11 @@ void DrawFrame(IDirect3DDevice9* device) {
         g_bbHeight.store(desc.Height);
     }
     const bool always = g_client && g_client->AlwaysDraw(); // every frame (the client runs its shortcuts there)
-    const bool draw = !g_captureSuppressed.load() && (g_visible.load() || always);
+    // (one frame more once the menu closes: ImGui's frame count stands still while nothing shows, and an open question ends when
+    // the count says its page was not drawn)
+    static bool s_menuDrawn = false;
+    const bool visible = g_visible.load(), closed = std::exchange(s_menuDrawn, visible) && !visible;
+    const bool draw = !g_captureSuppressed.load() && (visible || always || closed);
     if (!draw || !g_client) {
         SetInteractive(false); // a card that took the mouse (Room to save) is gone: its last frame's capture must not stay
         return;

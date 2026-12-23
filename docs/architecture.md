@@ -195,6 +195,9 @@ lives in its own DLL), its own layout file `apex_radiance_imgui.ini` and its own
   that ImGui wants them (mouse over an Apex window, a text field being edited) or when they are Apex's toggle chord.
   Everything else goes on to S3SS's menu and the game. With the menu closed nothing is fed or eaten, except Apex's
   other shortcuts (`Client::HotkeyDown`), which are eaten with their key-up and character.
+- **A press and its release go to the same place.** A key or button whose press the game got (Ctrl and Shift of the toggle
+  chord, a camera key, the middle button) is released for it too, also over the open menu. A key the menu took is not
+  passed on when that press closed the menu: neither its repeats nor its release.
 - The client may claim single keys while the mouse is over the menu (`Client::CaptureKey`: Alt to peek, B to compare);
   their key-up and character are eaten too. The game's cheat console owns all keys while it is open. Alt+Tab is handled
   by Windows before any window sees it.

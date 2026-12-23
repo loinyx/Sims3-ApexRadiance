@@ -71,7 +71,8 @@ places column, the section bar and the search's page matches read it.
 - **Page's end:** a page that scrolls keeps room under its last row for the toast and the download bar, so the row can
   always be scrolled above them; a page that fits gets none, and no scrollbar for it.
 - **Size:** the window keeps its size in units, so another text size or resolution keeps the same layout, inside the
-  screen; the size the player gave it returns when the screen has room for it again.
+  screen; the size the player gave it returns when the screen has room for it again. It is put inside the screen at the
+  first frame too: the layout file may come from a larger one.
 - **Scroll:** a page opens at its top. Leaving the search gives back the page where it was scrolled to.
 
 ## Page structure (every page follows it)
@@ -467,7 +468,8 @@ autosave works as usual.
   not at the parked pointer. A focused slider steps with Left / Right (ten steps with Shift) and Home puts its default
   back. Esc (menu focused, no field active, no key being recorded) closes, in this order, an open popup, the search, an
   open question (Presets, Reset all settings) and a drill-in page (one level up; Backspace and the mouse's back button
-  too), then the menu.
+  too), then the menu. A question ends when its page is left or the menu closes (one more frame is drawn then, so the
+  frame count its page compares moves on).
 - **Double clicks:** the second click of a double click reaches only the control the first one was on, never what has
   come under the pointer since.
 
@@ -509,7 +511,8 @@ Recording a key (`ChordProblem`) waits until held keys are released; Esc cancels
 drawn. The row says what to do, or why the last combination was refused (amber), in its own description line, and keeps
 its height. Refused: Esc; bare F10 (the game's interface toggle); Windows and Apps keys; bare Insert (Sims3SettingsSetter's
 menu); Ctrl+Shift+C (the cheat console); Alt+F4 and Alt+Tab; modifiers on the hold rows (peek, picture compare); bare
-letters, digits, Space, Enter, Backspace, Delete, Tab and arrows except on the hold rows; duplicates
+letters, digits, Space, Enter, Backspace, Delete, Tab and arrows except on the hold rows (in the preset shortcut dialog
+those last ones work the dialog instead); duplicates
 ("Already used by: <row>", or the preset that has the keys). A key set or a preset's shortcuts can still bring a key twice:
 both rows then say so in the same amber line. Key chips are at least 150 units wide (`KeyChipWidth`).
 
