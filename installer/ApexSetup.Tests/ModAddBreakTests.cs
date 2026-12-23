@@ -80,6 +80,20 @@ static class ModAddBreakTests
                     check(add.Items.Select(i => i.Name).SequenceEqual(["café.package", "cafü.package"]), $"add: accented names in a zip are kept ({how}: {string.Join(", ", add.Items.Select(i => i.Name))})");
                 }
 
+            // a zip whose list of files is damaged is said so and let go: it can be deleted while the window shows it
+            var torn = Path.Combine(drop, "torn.zip");
+            Directory.CreateDirectory(drop);
+            using (var z = ZipFile.Open(torn, ZipArchiveMode.Create)) { using var s = z.CreateEntry("one.package").Open(); s.Write(Pkg(910, "one")); }
+            var cut = File.ReadAllBytes(torn);
+            cut[cut.AsSpan().IndexOf("PK\x01\x02"u8) + 2] = 9;
+            File.WriteAllBytes(torn, cut);
+            using (var add = Open(torn))
+            {
+                var stuck = Throws<IOException>(() => { using var f = new FileStream(torn, FileMode.Open, FileAccess.ReadWrite, FileShare.None); });
+                check(add.Items.Single().Problem is not null && !stuck, $"add: a damaged zip is said so and not kept open ({add.Items[0].Problem}; {(stuck ? "held" : "free")})");
+            }
+            File.Delete(torn);
+
             // installed three times (two the same bytes, one an older build under a name in other case) and once turned off:
             // Replace leaves one copy on, the new one; the others go to the Recycle Bin, the one turned off stays off
             Put(Path.Combine("Packages", "T1", "hair.package"), Pkg(1, "hair old"));

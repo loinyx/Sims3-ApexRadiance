@@ -262,10 +262,9 @@ public sealed class ModAdd : IDisposable
     // UTF-8 when they are, else in this PC's, never with a sign in place of each accented letter
     static ZipArchive OpenZip(string zip)
     {
-        var z = ZipFile.OpenRead(zip);
-        if (!z.Entries.Any(e => e.FullName.Contains('\uFFFD')) || System.Text.CodePagesEncodingProvider.Instance.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage) is not { } oem) return z;
-        z.Dispose();
-        return ZipFile.Open(zip, ZipArchiveMode.Read, oem);
+        bool other;
+        using (var z = ZipFile.OpenRead(zip)) other = z.Entries.Any(e => e.FullName.Contains('\uFFFD')); // (a damaged one is let go)
+        return ZipFile.Open(zip, ZipArchiveMode.Read, other ? System.Text.CodePagesEncodingProvider.Instance.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage) : null);
     }
 
     void Unzip(string zip, string archive, int depth)
