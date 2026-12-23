@@ -188,11 +188,15 @@ public sealed partial class MainWindow : Window
         if (!tour && !Maintenance && AuditFile is null) { await BetaNewsAsync(); await BetaInviteAsync(); }
         // (the launcher's choices, applied as if Apply was clicked: the player already did, before Windows asked)
         if (Maintenance && TakeChoices()) OnNext(NextButton, new RoutedEventArgs());
+        _launcherChecks = true;
         await CheckSetupUpdateAsync();
     }
 
+    FileStream? _launcherFile; // (the update below, held open: a disk cleaner deletes old files in %TEMP% while the launcher stays open, as in RuntimeFiles)
     Action? _setupOffer, _saySetupUpdate; // (the launcher update's card while it waits for a free moment; its notice, said again in a new language)
     (string Version, Action Install)? _launcherUpdate; // a newer launcher downloaded and checked: on Home's update button
+    string? _launcherFor;    // the launcher last compared with this one (its SHA-256)
+    bool _launcherChecks;    // (the start is over: each later release check looks for the launcher's update too)
 
     // the card, once nothing else is open or running (a dialog it replaced would read as cancelled)
     void OfferSetupUpdate() => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
@@ -212,12 +216,23 @@ public sealed partial class MainWindow : Window
         // (not in the administrator window, nor in an uninstall from Installed apps)
         if (Environment.GetEnvironmentVariable("APEX_SETUP_DRY_RUN") == "1" || Preview is not null || Maintenance || Environment.GetCommandLineArgs().Contains(LauncherInstall.UninstallArg)
             || Environment.ProcessPath is not { } self || _latest.GetValueOrDefault(Releases.Apex) is not { } apex) return;
+        var sha = SelfUpdate.AssetOf(apex)?.Sha256;
+        if (sha == _launcherFor) return;
+        _launcherFor = sha;
+        // (one offered before is of another release: a beta's launcher is not for a player back on stable)
+        if (_launcherUpdate is not null)
+        {
+            (_launcherUpdate, _saySetupUpdate, SetupUpdateInfo.IsOpen) = (null, null, false);
+            RefreshAll();
+        }
         try
         {
             // (APEX_LAUNCHER_FAKE_UPDATE: a newer exe on disk taken as the download, to see and run the offer without a release)
             var fake = Environment.GetEnvironmentVariable("APEX_LAUNCHER_FAKE_UPDATE") is { Length: > 0 } fu && File.Exists(fu) && SelfUpdate.IsNewer(fu, self) ? fu : null;
-            if ((fake ?? await SelfUpdate.DownloadIfNewerAsync(apex, self)) is not { } file) return;
+            // (off the window's thread: it reads both launchers whole to compare them)
+            if ((fake ?? await Task.Run(() => SelfUpdate.DownloadIfNewerAsync(apex, self))) is not { } file || _launcherFor != sha) return;
             var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(file).FileVersion is { } fv && Version.TryParse(fv, out var pv) ? pv.ToString(3) : "";
+            _launcherFile = File.OpenRead(file);
             void UpdateNow()
             {
                 if (_busy || _savesBusy) // (an install or a change to a save in progress finishes first: said, with the button kept)
@@ -248,7 +263,7 @@ public sealed partial class MainWindow : Window
             _launcherUpdate = (v, UpdateNow);
             RefreshAll();
         }
-        catch (Exception e) { App.Log(e); }
+        catch (Exception e) { App.Log(e); if (_launcherFor == sha) _launcherFor = null; } // (the next release check tries again)
     }
 
     // The card's Vulkan version and the DXVK extensions its driver lacks, asked once off the UI thread (loading the drivers
@@ -345,6 +360,7 @@ public sealed partial class MainWindow : Window
         _reading--;
         _releasesRead = true;
         RefreshAllBehind();
+        if (_launcherChecks) _ = CheckSetupUpdateAsync(); // (Try again after a start offline, or the other channel)
     }
 
     // what keeps a channel chosen in Components from showing its release there: the list could not be read, or a test fix holds
@@ -1405,7 +1421,8 @@ public sealed partial class MainWindow : Window
     }
 
     // the welcome page's one-click update: the installed components with a newer release, when Setup can download them now
-    List<string> WelcomeUpdates() => _offline || _running || _game is null ? new List<string>() : Updates().Where(c => !_skipUpdate.Contains(c)).ToList();
+    // (while the releases are read, what is known may still be the other channel's)
+    List<string> WelcomeUpdates() => _loading || _offline || _running || _game is null ? new List<string>() : Updates().Where(c => !_skipUpdate.Contains(c)).ToList();
 
     // installed components with a newer release (only those: nothing new is added from the welcome page)
     List<string> Updates()

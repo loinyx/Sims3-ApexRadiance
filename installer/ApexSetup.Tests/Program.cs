@@ -1061,6 +1061,47 @@ finally
     Check(File.ReadAllText(self) == "new setup" && File.ReadAllText(self + ".old") == "old setup", "an update puts the new exe in place and keeps the old one as .old");
     SelfUpdate.CleanUp(self);
     Check(!File.Exists(self + ".old"), "the .old exe is removed at the next start");
+    // looked at all through the copy: the launcher's name never holds half a file (a power cut there would leave no launcher)
+    {
+        using (var big = File.Create(fresh)) big.SetLength(64L << 20);
+        var (stop, half) = (false, 0);
+        var watch = new Thread(() => { while (!Volatile.Read(ref stop)) if (new FileInfo(self) is { Exists: true, Length: not (9 or 64L << 20) }) half++; });
+        watch.Start();
+        SelfUpdate.Replace(fresh, self);
+        Volatile.Write(ref stop, true);
+        watch.Join();
+        Check(half == 0 && new FileInfo(self).Length == 64L << 20 && !File.Exists(self + ".part"), "an update is copied whole beside the exe before it takes its name");
+    }
+    // a read-only launcher: the exe renamed aside is still removed, and the next update still goes in
+    File.SetAttributes(self, FileAttributes.ReadOnly); File.WriteAllText(fresh, "newer setup");
+    SelfUpdate.Replace(fresh, self);
+    SelfUpdate.CleanUp(self);
+    var oldGone = !File.Exists(self + ".old");
+    File.WriteAllText(fresh, "newest setup");
+    SelfUpdate.Replace(fresh, self);
+    Check(oldGone && File.ReadAllText(self) == "newest setup", "a read-only launcher updates, and updates again");
+    // a new file an antivirus opens for a moment: waited for, on an update and on the first copy into the install folder
+    {
+        var local = Paths.LocalAppData;
+        Paths.LocalAppData = Path.Combine(dir, "Local");
+        void Held(string part, Action copy, string what)
+        {
+            var scan = new Thread(() =>
+            {
+                for (var until = Environment.TickCount64 + 8000; Environment.TickCount64 < until;)
+                    try { using var f = new FileStream(part, FileMode.Open, FileAccess.Read, FileShare.Read); Thread.Sleep(700); return; }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            });
+            scan.Start();
+            var done = true;
+            try { copy(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { done = false; }
+            scan.Join();
+            Check(done && !File.Exists(part), what);
+        }
+        Held(self + ".part", () => SelfUpdate.Replace(Environment.ProcessPath!, self), "an update an antivirus scans for a moment still goes in");
+        Held(Paths.InstalledExe + ".part", () => LauncherInstall.CopyIn(Environment.ProcessPath!), "an install an antivirus scans for a moment still goes in");
+        Paths.LocalAppData = local;
+    }
     var none = new Release("loinyx/Sims3-ApexRadiance", "v3.1.4", new[] { new Asset("ApexRadiance.asi", "x", null) });
     Check(await SelfUpdate.DownloadIfNewerAsync(none, self) is null, "a release without ApexRadianceSetup.exe offers no update");
     var unchecked_ = new Release("loinyx/Sims3-ApexRadiance", "v3.1.4", new[] { new Asset("ApexRadianceSetup.exe", "x", null) });

@@ -36,13 +36,17 @@ anything.
    install; later starts and a move only bring one still there up to date, so one the player deleted stays deleted), the *Installed apps*
    entry `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\ApexLauncher` (uninstall command `--uninstall`),
    *Open with* for `.package` (`ApexLauncher.Mod`, offered, never made the default) and, when chosen, the `Run` value
-   *Apex Launcher* with `--tray`. A chosen install folder must be local and writable; network drives are refused.
+   *Apex Launcher* with `--tray`. A chosen install folder must be local and writable; network drives are refused. A
+   shortcut Windows refuses is logged and does not stop the install. Going back to a portable copy starts that copy first
+   and removes the installed one only once it runs.
 4. **Self-update** (`SelfUpdate.CheckSetupUpdateAsync`). The latest `loinyx/Sims3-ApexRadiance` release is read for
    `ApexLauncher.exe` (or `ApexRadianceSetup.exe`). The download must match GitHub's SHA-256 digest, have a higher file
    version and the product name *Apex Launcher* or *Apex Radiance Setup*. An info bar says *A new version of Apex
    Launcher is available*; when it is ready, it is one more line on Home's update button (*Install N updates*, beside
-   Play), installed last since it restarts the launcher; there is no dialog of its own. The running exe
-   is renamed `.old` (deleted at the next start) and the new one takes its place. No update runs in a dry run, in the
+   Play), installed last since it restarts the launcher; there is no dialog of its own. It is looked for at the start and
+   after every later reading of the releases (*Try again*, the other channel). The new exe is copied whole beside the
+   running one as `.part`; the running one is renamed `.old` (deleted at the next start) and the new one takes its place, or
+   the old one comes back. A file an antivirus holds for a moment is waited for. No update runs in a dry run, in the
    administrator copy or during `--uninstall`.
 5. **From Apex Radiance Setup.** Setup 1.1.0 and later update to the release asset `ApexRadianceSetup.exe`, which is the
    launcher's exe under that name (its product name stays *Apex Radiance Setup* for that reason). At first start

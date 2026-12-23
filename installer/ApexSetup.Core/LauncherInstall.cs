@@ -19,6 +19,8 @@ public static partial class LauncherInstall
     const string Key = "ApexLauncher", Name = "Apex Launcher";
     static string UninstallKey => RegistryBase + @"\Uninstall\" + Key;
     static string RunKey => RegistryBase + @"\Run";
+    // (Task Manager's Startup apps: a value of the same name, its first byte odd when the player turned it off there)
+    static string ApprovedKey => RegistryBase + @"\Explorer\StartupApproved\Run";
     // "Open with" for mods: the launcher is offered for .package and .sims3pack files, never made their default (Windows still
     // uses the only offer when no program owns a type, so the player can turn it off). Settable for tests.
     public static string ClassesBase = @"Software\Classes";
@@ -65,7 +67,7 @@ public static partial class LauncherInstall
         var (dir, before) = (Paths.InstallDir, Paths.InstalledExe);
         // (the desktop shortcut is made by the first install; a move keeps one only if the player still has it)
         var was = File.Exists(before);
-        var (startup, desktop) = (RunsAtStartup(), LauncherSettings.Load().DesktopShortcut && (!was || File.Exists(DesktopLink)));
+        var (startup, desktop) = (HasRunValue(), LauncherSettings.Load().DesktopShortcut && (!was || File.Exists(DesktopLink)));
         if (folder is not null) Paths.SetInstallDir(folder);
         var target = Paths.InstalledExe;
         var made = !File.Exists(target);
@@ -73,7 +75,7 @@ public static partial class LauncherInstall
         {
             CopyIn(exe, whole: true);
             Register(target, VersionOf(target), desktop);
-            if (startup) SetRunAtStartup(target, true); // (the folder it starts from)
+            if (startup) WriteRunValue(target); // (the folder it starts from)
             TryDelete(MarkerOf(exe));
             TryDelete(MarkerOf(target));
             Handover(target, args, start);
@@ -84,7 +86,7 @@ public static partial class LauncherInstall
             try
             {
                 Paths.SetInstallDir(dir);
-                if (was) { Register(before, VersionOf(before), desktop); if (startup) SetRunAtStartup(before, true); }
+                if (was) { Register(before, VersionOf(before), desktop); if (startup) WriteRunValue(before); }
                 else RemoveTraces();
                 if (made && !IsRunningFrom(target, exe)) RemoveInstall(Path.GetDirectoryName(target)!);
             }
@@ -155,16 +157,20 @@ public static partial class LauncherInstall
         // (anywhere under the install folder, which goes once the copy is made, would take the copy with it)
         if (installed && (IsInstalledCopy(target) || Engine.Within(target, Paths.InstallDir, Paths.DefaultInstallDir))) throw new ArgumentException("A portable launcher needs a folder outside the install folder.", nameof(folder));
         var moved = !string.Equals(target, Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase);
+        var made = !File.Exists(target);
         if (moved)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(exe, target, true);
         }
         File.WriteAllText(MarkerOf(target), "Apex Launcher runs from this folder without installing. Delete this file to be asked again.\r\n");
+        // (before anything goes: a copy that does not start, blocked by an antivirus, leaves this one as it was)
+        if (moved)
+            try { Handover(target, args, start); }
+            catch { if (made) { TryDelete(target); TryDelete(MarkerOf(target)); } throw; }
         // (the shortcuts and Installed apps entry are the installed copy's: they go only when this is that copy, or there is none)
         if (installed || !File.Exists(Paths.InstalledExe)) RemoveTraces();
         if (!moved) return target;
-        Handover(target, args, start);
         if (installed) { Paths.SetInstallDir(null); RemoveInstall(dir); }
         else { TryDelete(MarkerOf(exe)); RemoveNowOrAfterExit(exe); }
         return target;
@@ -201,13 +207,13 @@ public static partial class LauncherInstall
         var target = Paths.InstalledExe;
         if (File.Exists(target) && !Newer(exe, target) && !(whole && !Newer(target, exe) && new FileInfo(target).Length != new FileInfo(exe).Length)) return true;
         Directory.CreateDirectory(Paths.InstallDir);
+        if (File.Exists(target)) { SelfUpdate.Replace(exe, target); return true; } // (it may be running: renamed aside, removed at its next start)
         // (under another name until it is whole)
         var part = target + ".part";
         try
         {
             File.Copy(exe, part, true);
-            if (File.Exists(target)) SelfUpdate.Replace(part, target); // (it may be running: renamed aside, removed at its next start)
-            else File.Move(part, target);
+            Fs.Retry(() => File.Move(part, target)); // (an antivirus may hold a file just written)
         }
         finally { TryDelete(part); }
         return true;
@@ -221,8 +227,8 @@ public static partial class LauncherInstall
     // stays deleted
     public static void Register(string exe, string version, bool desktop, bool openFiles = true)
     {
-        CreateShortcut(StartMenuLink, exe);
-        if (desktop) CreateShortcut(DesktopLink, exe);
+        TryShortcut(StartMenuLink, exe);
+        if (desktop) TryShortcut(DesktopLink, exe);
         using var k = Registry.CurrentUser.CreateSubKey(UninstallKey);
         k.SetValue("DisplayName", Name);
         k.SetValue("DisplayVersion", version);
@@ -280,18 +286,31 @@ public static partial class LauncherInstall
         return k is not null;
     }
 
-    // Start with Windows: the installed exe, hidden in the tray until opened
+    // Start with Windows: the installed exe, hidden in the tray until opened. Turned on here, it is on in Task Manager too.
     public static void SetRunAtStartup(string exe, bool on)
     {
+        if (on) WriteRunValue(exe);
+        else using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true)) k?.DeleteValue(Name, false);
+        using var approved = Registry.CurrentUser.OpenSubKey(ApprovedKey, true);
+        approved?.DeleteValue(Name, false);
+    }
+
+    static void WriteRunValue(string exe)
+    {
         using var k = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (on) k.SetValue(Name, $"{SelfUpdate.Quote(exe)} {TrayArg}");
-        else k.DeleteValue(Name, false);
+        k.SetValue(Name, $"{SelfUpdate.Quote(exe)} {TrayArg}");
+    }
+
+    static bool HasRunValue()
+    {
+        using var k = Registry.CurrentUser.OpenSubKey(RunKey);
+        return k?.GetValue(Name) is not null;
     }
 
     public static bool RunsAtStartup()
     {
-        using var k = Registry.CurrentUser.OpenSubKey(RunKey);
-        return k?.GetValue(Name) is not null;
+        using var k = Registry.CurrentUser.OpenSubKey(ApprovedKey);
+        return HasRunValue() && !(k?.GetValue(Name) is byte[] { Length: > 0 } b && (b[0] & 1) == 1);
     }
 
     // (a key that goes between the look and the delete throws: the second look finds it gone)
@@ -303,7 +322,7 @@ public static partial class LauncherInstall
         foreach (var l in new[] { StartMenuLink, DesktopLink })
             try { if (File.Exists(l)) File.Delete(l); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         Drop(UninstallKey);
-        using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true)) k?.DeleteValue(Name, false);
+        SetRunAtStartup("", false);
         RemoveOpenWith();
         SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
     }
@@ -340,6 +359,14 @@ public static partial class LauncherInstall
     }
 
     // ---------- shortcuts (IShellLinkW through source-generated COM: the exe is trimmed) ----------
+
+    // a shortcut Windows does not let it write (Controlled folder access keeps the desktop, or a moved desktop is on a drive that
+    // is away) is no reason to stay uninstalled: logged, the rest goes on
+    static void TryShortcut(string lnk, string target)
+    {
+        try { CreateShortcut(lnk, target); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or COMException) { Engine.Log(e); }
+    }
 
     public static void CreateShortcut(string lnk, string target)
     {
