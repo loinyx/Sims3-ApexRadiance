@@ -71,8 +71,8 @@ places column, the section bar and the search's page matches read it.
 - **Page's end:** a page that scrolls keeps room under its last row for the toast and the download bar, so the row can
   always be scrolled above them; a page that fits gets none, and no scrollbar for it.
 - **Size:** the window keeps its size in units, so another text size or resolution keeps the same layout, inside the
-  screen; the size the player gave it returns when the screen has room for it again. It is put inside the screen at the
-  first frame too: the layout file may come from a larger one.
+  screen; the size the player gave it returns when the screen has room for it again. On another screen, as at
+  the first frame with a layout file from a larger one, only a window that reaches past its edges is moved.
 - **Scroll:** a page opens at its top. Leaving the search gives back the page where it was scrolled to.
 
 ## Page structure (every page follows it)
@@ -468,8 +468,7 @@ autosave works as usual.
   not at the parked pointer. A focused slider steps with Left / Right (ten steps with Shift) and Home puts its default
   back. Esc (menu focused, no field active, no key being recorded) closes, in this order, an open popup, the search, an
   open question (Presets, Reset all settings) and a drill-in page (one level up; Backspace and the mouse's back button
-  too), then the menu. A question ends when its page is left or the menu closes (one more frame is drawn then, so the
-  frame count its page compares moves on).
+  too), then the menu. A question ends when its page is left or the menu closes.
 - **Double clicks:** the second click of a double click reaches only the control the first one was on, never what has
   come under the pointer since.
 

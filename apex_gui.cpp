@@ -107,6 +107,7 @@ enum Page : int { PageOverview, PageLighting, PageWaterSnow, PageColor, PageAmbi
 enum LightingTab : int { LightingLamps, LightingOutside, LightingInside, LightingFixes };
 enum SettingsTab : int { SettingsMenu, SettingsShortcuts, SettingsProfiles, SettingsCompatibility, SettingsAbout };
 int g_page = PageOverview;
+unsigned g_menuFrame = 0; // frames the menu was drawn in (ImGui also counts the ones with only the FPS counter or a note)
 int g_lightingTab = LightingLamps;
 // Atmosphere's page (SkyLight::Page): the hub, a part's page or a sub-page
 using SkyPage = SkyLight::Page;
@@ -1539,13 +1540,14 @@ void SkyLightPage() {
     // a page opens at its top going down and where it was going back up (from another menu page: the hub where it was).
     // The keyboard focus follows: the back button going down, the row the page was opened from going up
     constexpr int kCount = SkyAt(SkyPage::Count);
-    static int shown = -1, lastFrame = -10;
+    static int shown = -1;
+    static unsigned lastFrame = 0;
     static float scroll[kCount] = {};
     static ImGuiID openedFrom[kCount] = {}; // the row (and its window) each page was opened from
     static ImGuiWindow* openedIn[kCount] = {};
     bool focusBack = false;
-    if (ImGui::GetFrameCount() - lastFrame > 1) shown = -1; // another page drew the shared scroll last frame
-    lastFrame = ImGui::GetFrameCount();
+    if (g_menuFrame - lastFrame > 1) shown = -1; // another page drew the shared scroll last frame
+    lastFrame = g_menuFrame;
     if (shown >= 0) scroll[shown] = ImGui::GetScrollY(); // (every frame: a sidebar click leaves with no frame to save on)
     if (shown != g_skyPage) {
         ImGuiContext& g = *ImGui::GetCurrentContext();
@@ -7212,6 +7214,7 @@ bool HoldShortcutDown(const ApexConfig::KeyChord& key) {
 }
 
 void MainWindow() {
+    ++g_menuFrame;
     const float u = ApexUi::Unit();
     if (kPublicBuild) {
         if (g_page == PageDeveloper) g_page = PageOverview;
@@ -7267,7 +7270,7 @@ void MainWindow() {
                 g_profiles.confirmDelete.clear(), g_profiles.confirmUpdate.clear(), g_profiles.confirmReplace.clear(), g_profiles.renaming = false;
             }
             else if (g_page == PageReport && !g_report.confirmDelete.empty()) g_report.confirmDelete.clear();
-            else if (g_page == PageSettings && g_confirmResetAll) g_confirmResetAll = false;
+            else if (g_page == PageSettings && g_settingsTab == SettingsMenu && g_confirmResetAll) g_confirmResetAll = false;
             else if (g_page == PageShaders && Looks::CancelQuestion()) {}
             else if (g_page == PageSkyLight && SkyLight::CancelRename()) {}
             else if (skyDrill || wnDrill || presetDrill) goUp();
@@ -7305,11 +7308,14 @@ void MainWindow() {
     if (const ImGuiWindow* window = ImGui::FindWindowByName("###ApexWindow"); window && sizedAt > 0.0f) {
         if (window->SizeFull.x != given.x || window->SizeFull.y != given.y) wanted = ImVec2(window->SizeFull.x / sizedAt, window->SizeFull.y / sizedAt);
         const ImVec2 view = ImGui::GetMainViewport()->Size;
-        static ImVec2 screen; // the one it was last put inside (none yet: the layout file may be another screen's)
-        if (std::fabs(u - sizedAt) > 0.001f || view.x != screen.x || view.y != screen.y) {
-            screen = view;
+        static ImVec2 screen; // the last one seen (none yet: the layout file may be another screen's)
+        const bool other = screen.x != view.x || screen.y != view.y;
+        screen = view;
+        // (another screen: only a window that reaches past it, or one that was cut and has room again)
+        if (std::fabs(u - sizedAt) > 0.001f || (other && (window->Pos.x + window->SizeFull.x > view.x || window->Pos.y + window->SizeFull.y > view.y ||
+                                                          wanted.x * u > window->SizeFull.x + 1.0f || wanted.y * u > window->SizeFull.y + 1.0f))) {
             const float edge = ApexUi::kSpace4;
-            given = ImVec2(std::round(std::fmin(wanted.x * u, view.x - 2.0f * edge)), std::round(std::fmin(wanted.y * u, view.y - 2.0f * edge)));
+            given = ImVec2(std::floor(std::fmin(wanted.x * u, view.x - 2.0f * edge)), std::floor(std::fmin(wanted.y * u, view.y - 2.0f * edge)));
             const auto inside = [&](float at, float size, float screen) { return std::floor(std::fmin(at, std::fmax(screen - edge - size, std::fmin(at, edge)))); };
             ImGui::SetNextWindowSize(given);
             ImGui::SetNextWindowPos(ImVec2(inside(window->Pos.x, given.x, view.x), inside(window->Pos.y, given.y, view.y)));
@@ -8533,6 +8539,12 @@ class GuiClient final : public Overlay::Client {
         UpdateMenuAvailability();
         UpdateHint();
         if (!g_menuAvailable.load()) { Overlay::SetVisible(false); return HintVisible() || Screen::FpsCounterShown(); }
+        if (!Overlay::IsVisible()) { // a closed menu: an open question is over (ImGui's frame count stands still while nothing shows)
+            g_confirmResetAll = false;
+            g_report.confirmDelete.clear();
+            g_profiles.confirmDelete.clear(), g_profiles.confirmUpdate.clear(), g_profiles.confirmReplace.clear();
+            Looks::CancelQuestion();
+        }
         if (PublicTestPending() && !BannerNeeded() && !Captures::ScreenshotPending()) Overlay::SetVisible(true);
         RunShortcuts();
         // the capture notes (recording, saved, an open session) show with the menu closed too

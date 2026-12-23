@@ -662,6 +662,10 @@ other way round, Esc closed the menu on its press and its release went to the ga
 mod?" end when ImGui's frame count jumps, but the count stands still while nothing is drawn, so they outlived a closed
 menu.
 
+**Rejected:** drawing one more frame after the menu closes. The Atmosphere pages compare the same count to know that
+another page used the scroll, so closing the menu to look at a change and opening it again went back to the page's top.
+
 **Outcome:** the overlay remembers which presses the game got and gives it their releases, and keeps the rest of a key the
-menu took. One more frame is drawn after the menu closes. What the game did with a missing release was not seen: it may
-read the keys directly, and then nothing showed.
+menu took. The client ends the open questions itself while the menu is closed, and the Atmosphere pages count the menu's
+own frames, because with the FPS counter on ImGui keeps counting behind a closed menu. What the game did with a missing
+release was not seen: it may read the keys directly, and then nothing showed.

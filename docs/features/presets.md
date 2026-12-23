@@ -34,7 +34,7 @@ Each preset, personal or built-in, can have its own key combination. Its page ha
 offers Set/Change and Remove shortcut; a tag on its row shows the keys, shortened at a `+` with the full
 combination on hover. The editor shows the keys as chips while they are held and records keys held together, such as Ctrl+A+S or F6, with optional
 Ctrl/Shift/Alt. Letters, digits, Space and punctuation need Ctrl or Alt, because without them they also type into the
-game's Sim, lot and save name fields; such combinations are refused in the editor and ignored when loaded. Save commits; Cancel, the close icon or Esc keep the previous keys. Keys used by another preset, the
+game's Sim, lot and save name fields; such combinations are refused in the editor and ignored when loaded. Alone, Enter, Tab, Space, Backspace, Delete and the arrows work the dialog and are not recorded. Save commits; Cancel, the close icon or Esc keep the previous keys. Keys used by another preset, the
 menu, search, peek, hold-to-compare, an Apex action or the game's F10 are refused. None are assigned by default.
 
 Pressing the keys applies the preset's parts, the same as Apply with every category it has, except Shortcuts,

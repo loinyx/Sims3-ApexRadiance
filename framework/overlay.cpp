@@ -428,11 +428,7 @@ void DrawFrame(IDirect3DDevice9* device) {
         g_bbHeight.store(desc.Height);
     }
     const bool always = g_client && g_client->AlwaysDraw(); // every frame (the client runs its shortcuts there)
-    // (one frame more once the menu closes: ImGui's frame count stands still while nothing shows, and an open question ends when
-    // the count says its page was not drawn)
-    static bool s_menuDrawn = false;
-    const bool visible = g_visible.load(), closed = std::exchange(s_menuDrawn, visible) && !visible;
-    const bool draw = !g_captureSuppressed.load() && (visible || always || closed);
+    const bool draw = !g_captureSuppressed.load() && (g_visible.load() || always);
     if (!draw || !g_client) {
         SetInteractive(false); // a card that took the mouse (Room to save) is gone: its last frame's capture must not stay
         return;
