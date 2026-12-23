@@ -171,7 +171,11 @@ public sealed partial class MainWindow : Window
         _gameOpen = _running && GameOpenNow();
         _timer.Start();
         Localize();
-        RefreshGame();
+        // (a file of the game another program holds at this moment, as an antivirus does, is waited for: without it the launcher
+        // would open on nothing and never read the releases)
+        for (var i = 0; ; i++)
+            try { RefreshGame(); break; }
+            catch (Exception e) when (i < 10 && e is IOException or UnauthorizedAccessException) { App.Log(e); await Task.Delay(500); }
         Show(Maintenance ? MaintenanceScreen(Elevation.Parse(Environment.GetCommandLineArgs()).Screen) : FirstInstall ? Welcome : Home);
         ExperienceAfter(); // (and that session's mods: the games are known now)
         _ = DetectVulkanAsync();
@@ -234,7 +238,7 @@ public sealed partial class MainWindow : Window
             var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(file).FileVersion is { } fv && Version.TryParse(fv, out var pv) ? pv.ToString(3) : "";
             _launcherFile?.Dispose();
             _launcherFile = File.OpenRead(file);
-            void UpdateNow()
+            async void UpdateNow()
             {
                 if (_busy || _savesBusy) // (an install or a change to a save in progress finishes first: said, with the button kept)
                 {
@@ -242,15 +246,19 @@ public sealed partial class MainWindow : Window
                         T("Wait for the current change to finish, then update the launcher."), T("Update the launcher"), UpdateNow))();
                     return;
                 }
+                _busy = true;
                 try
                 {
-                    SelfUpdate.ReplaceAndStart(file, self, LauncherInstall.HandoverArgs(LauncherInstall.LastingArgs(Environment.GetCommandLineArgs().Skip(1))));
+                    // (off the window's thread: a file an antivirus holds is waited for)
+                    await Task.Run(() => SelfUpdate.ReplaceAndStart(file, self, LauncherInstall.HandoverArgs(LauncherInstall.LastingArgs(Environment.GetCommandLineArgs().Skip(1)))));
                     Leave();
                 }
                 catch (Exception e)
                 {
+                    _busy = false;
                     App.Log(e);
                     SetupUpdateInfo.IsOpen = false;
+                    RefreshAll();
                     // (the new exe quarantined or blocked by an antivirus: said as such)
                     var shown = e is FileNotFoundException own && Engine.OwnLibrary(own) ? Engine.LauncherDamaged(own)
                         : e is FileNotFoundException || e is System.ComponentModel.Win32Exception { NativeErrorCode: 2 or 225 or 226 } || Engine.IsVirusBlock(e)
@@ -1522,7 +1530,8 @@ public sealed partial class MainWindow : Window
     void RefreshGame()
     {
         _state = _game is null ? null : Scan.Run(_game);
-        if (!_kitBusy) _kit = Kits.Active(); // (removing Apex Radiance takes a test fix out too)
+        // (removing Apex Radiance takes a test fix out too; the one still there keeps this copy: its last session is being counted on it)
+        if (!_kitBusy && Kits.Active() is var kit && kit?.KitId != _kit?.KitId) _kit = kit;
         // once per scan: Compat walks Mods and reads every Bin .asi, and the status and footer read it again
         _found = _state is null ? new() : Compat.Check(_game!, _state);
         _ahead = _state is { ApexVersion: null } none ? Ahead(_game!, none) : [];
