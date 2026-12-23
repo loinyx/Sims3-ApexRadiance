@@ -198,6 +198,11 @@ static class ModProfilesTests
             Use("Both");
             check(together.Contains("Hair (2)") && undone == together && List().Count(m => m.Enabled && IsHair(m)) == 1 && List().Count(IsHair) == 3 && "a,b,c,d".Split(',').All(x => M(x).Enabled),
                 $"profiles: two versions of a mod on together in a profile never stop the switch away, its undo or the switch back ({together}; {undone}; {On()})");
+            // (and a switch to that profile the launcher was stopped in can be finished)
+            Use("None");
+            File.WriteAllText(journal, System.Text.Json.JsonSerializer.Serialize(new ProfileSwitch { Profile = "Both", Activate = true, TurnOn = Plan("Both").TurnOn.Select(m => m.Rel).ToList() }));
+            ModProfiles.Resume(true, List(), docs);
+            check(List().Count(m => m.Enabled && IsHair(m)) == 1 && ModProfiles.Pending() is null && ModProfiles.Active() == "Both", $"profiles: a stopped switch to a profile with two versions of a mod can be finished ({On()})");
             foreach (var x in List().Where(IsHair)) File.Delete(x.Path);
             ModProfiles.Delete("Both");
             ModProfiles.Delete("None");

@@ -297,7 +297,7 @@ public static class ModProfiles
         var (on, off) = finish ? (j.TurnOn, j.TurnOff) : (j.TurnOff, j.TurnOn);
         var mine = Mine(mods).Mods;
         static bool In(List<string> rels, ModFile m) => rels.Contains(m.Rel, StringComparer.OrdinalIgnoreCase);
-        var done = Switch(mine.Where(m => !m.Enabled && In(on, m)).ToList(), mine.Where(m => m.Enabled && In(off, m)).ToList(), docs, null, finish ? Copy.Refused : Copy.WasOn);
+        var done = Switch(mine.Where(m => !m.Enabled && In(on, m)).ToList(), mine.Where(m => m.Enabled && In(off, m)).ToList(), docs, null, finish ? Copy.LeftOff : Copy.WasOn);
         // (a profile deleted or renamed meanwhile is not named as in use)
         if (finish && (j.Activate || j.Profile is not null))
             try { SetActive(j.Profile is { } p && Exists(p) ? p : null); }

@@ -212,6 +212,16 @@ static partial class SavesTests
         var told = Throws<IOException>(() => Play("Story"));
         ModProfiles.FailPoint = _ => { };
         check(both && told && On() == "AB" && SaveExperiences.Load().Mods is null, "experience: two saves played in a row go back to the player's own mods; a switch that fails leaves nothing to put back");
+        Play("Story");
+        ModProfiles.FailPoint = _ => throw new IOException("held");
+        told = Throws<IOException>(() => SaveExperiences.RestoreMods(Now()));
+        ModProfiles.FailPoint = _ => { };
+        var still = On();
+        SaveExperiences.RestoreMods(Now());
+        check(told && still == "C" && On() == "AB" && ModProfiles.Active() == "Usual" && SaveExperiences.Load().Mods is null, "experience: mods that could not go back (a file held open) go back the next time");
+        Play("Story");
+        SaveExperiences.ForgetMods(); // (another profile chosen by hand)
+        check(SaveExperiences.RestoreMods(Now()).Count == 0 && On() == "C" && ModProfiles.Active() == "Story", "experience: a profile chosen by hand stays, nothing of a save's is put back over it");
         foreach (var p in new[] { "Usual", "Story", "Bare" }) ModProfiles.Delete(p);
     }
 

@@ -119,7 +119,7 @@ public static class ModHunt
         {
             // (off first: a copy turned off this round no longer counts as loaded)
             foreach (var m in todo.Where(m => m.Enabled)) switched.Add((m, Mods.SetEnabled(m, false, docs)));
-            var since = LoadedSince(next, docs);
+            var since = LoadedSince(next, mods, docs);
             var kept = new List<string>();
             foreach (var m in todo.Where(m => !m.Enabled))
                 try { switched.Add((m, Mods.SetEnabled(m, true, docs, [.. since]))); }
@@ -140,14 +140,17 @@ public static class ModHunt
     }
 
     // the loaded packages that were not on before the hunt: two versions of a mod that were on together never keep each other
-    // off, only a copy got since does
-    static List<string> LoadedSince(State st, string docs) =>
-        ModMerge.LoadedPackages(docs).Where(p => !st.Before.GetValueOrDefault(Path.GetRelativePath(docs, p))).ToList();
+    // off, only a copy got since does (the launcher's own are on all along and not in the hunt's record)
+    static List<string> LoadedSince(State st, IReadOnlyList<ModFile> mods, string docs)
+    {
+        var own = mods.Where(m => m.Locked).Select(m => m.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return ModMerge.LoadedPackages(docs).Where(p => !own.Contains(p) && !st.Before.GetValueOrDefault(Path.GetRelativePath(docs, p))).ToList();
+    }
 
     static void Restore(State st, IReadOnlyList<ModFile> mods, string docs)
     {
         Engine.CheckWritable();
-        var since = LoadedSince(st, docs);
+        var since = LoadedSince(st, mods, docs);
         foreach (var m in mods.Where(m => st.Before.ContainsKey(m.Rel)))
             if (m.Enabled != st.Before[m.Rel])
                 try { Mods.SetEnabled(m, st.Before[m.Rel], docs, [.. since]); }

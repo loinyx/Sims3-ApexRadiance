@@ -203,6 +203,18 @@ static class ModHuntBreakTests
                 $"hunt: two versions of a mod on together stay suspects and are both on again after it ({ModHunt.Found(st6)}; {List().Count(m => m.Enabled)} of {onBefore} on)");
             Clear();
 
+            // the same beside a file the launcher installed, which no hunt moves
+            Put(@"Packages\Ours.package", Pkg(950, "ours one"));
+            foreach (var n in new[] { "Ours (2)", "y1", "y2", "y3" }) Put($@"Packages\{n}.package", Pkg(n[0] == 'O' ? 950u : 950u + (ulong)(n[1] - '0'), $"ours {n}"));
+            List<ModFile> Ours() => List().Select(m => m with { Locked = m.Name == "Ours.package" }).ToList();
+            var st7 = ModHunt.Start(Ours(), docs);
+            seen = st7.Suspects.Count;
+            while (ModHunt.Found(st7) is null) { var lost = !File.Exists(Path.Combine(mods, @"Packages\Ours (2).package")); st7 = ModHunt.Answer(!lost, Ours(), docs)!; }
+            ModHunt.Stop(Ours(), docs);
+            check(seen == 4 && ModHunt.Found(st7) == @"Mods\Packages\Ours (2).package" && List().Count(m => m.Enabled) == 5,
+                $"hunt: a version of a file the launcher installed, on beside it before, stays a suspect and is on again after it ({ModHunt.Found(st7)}; {List().Count(m => m.Enabled)} of 5 on)");
+            Clear();
+
             // an on and an off mod whose names differ only in case are one place: the hunt leaves both alone
             var cOn = Put(@"Packages\Pair.package", Pkg(200, "on"));
             var cOff = Put(@"Packages\pair.package", Pkg(201, "off"), on: false);

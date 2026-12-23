@@ -248,7 +248,7 @@ public sealed partial class MainWindow
             {
                 var d = ModProfiles.Apply(plan.TurnOn, plan.TurnOff, docs, name);
                 // (the mods are switched whatever becomes of the name on the button)
-                try { ModProfiles.SetActive(name); }
+                try { ModProfiles.SetActive(name); SaveExperiences.ForgetMods(); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
                 return d;
             });

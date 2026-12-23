@@ -213,7 +213,10 @@ public static class SaveExperiences
 
     // (off the window's thread, while the window may store a choice)
     [MethodImpl(MethodImplOptions.Synchronized)]
-    static void KeepMods(SaveExperienceMods? m) { var f = ForChange(); f.Mods = m; Store(f); }
+    static void KeepMods(SaveExperienceMods? m) { var f = ForChange(); if (f.Mods is null && m is null) return; f.Mods = m; Store(f); }
+
+    // the player switched to a profile by hand: what a save's profile changed before is no longer put back
+    public static void ForgetMods() => KeepMods(null);
 
     // The mods of a save's profile in place, for Play. Recorded before they move, as the options are: none stays switched with
     // nothing to put it back. What an earlier Play switched and is still to go back stays in the record.
@@ -232,20 +235,27 @@ public static class SaveExperiences
         try { done = ModProfiles.Apply(plan.TurnOn, plan.TurnOff, docs, profile); }
         catch { KeepMods(due); throw; }
         ModProfiles.SetActive(profile);
-        // (a mod whose place was taken moved under another name)
-        if (done.Any(d => !plan.TurnOn.Concat(plan.TurnOff).Any(p => p.Rel == d.Rel))) Record(done.Where(d => d.Enabled), done.Where(d => !d.Enabled));
+        // (a mod whose place was taken moved under another name; one that stayed off is not the save's to turn off after it)
+        if (done.Count < plan.TurnOn.Count + plan.TurnOff.Count || done.Any(d => !plan.TurnOn.Concat(plan.TurnOff).Any(p => p.Rel == d.Rel))) Record(done.Where(d => d.Enabled), done.Where(d => !d.Enabled));
         return done;
     }
 
-    // the mods as they were before Play switched them (one changed since is left as it is), and the profile in use then
+    // The mods as they were before Play switched them (one changed since is left as it is), and the profile in use then. The
+    // record goes once they are back: a file held open, or a stopped switch still to be answered, leaves it for the next time.
     public static List<ModFile> RestoreMods(IReadOnlyList<ModFile> mods)
     {
         if (ForChange().Mods is not { } m) return [];
         var on = mods.Where(x => !x.Enabled && m.Off.Contains(x.Rel, StringComparer.OrdinalIgnoreCase)).ToList();
         var off = mods.Where(x => x.Enabled && m.On.Contains(x.Rel, StringComparer.OrdinalIgnoreCase)).ToList();
-        KeepMods(null);
-        var done = on.Count + off.Count > 0 ? ModProfiles.Apply(on, off, m.Docs, m.Was, activate: true) : [];
+        List<ModFile> done = [];
+        if (on.Count + off.Count > 0)
+        {
+            ModProfiles.CheckCanSwitch();
+            try { done = ModProfiles.Apply(on, off, m.Docs, m.Was, activate: true); }
+            catch (SetupException) { KeepMods(null); throw; } // (another version stands at a mod's place: it would fail every time)
+        }
         ModProfiles.SetActive(m.Was);
+        KeepMods(null);
         return done;
     }
 

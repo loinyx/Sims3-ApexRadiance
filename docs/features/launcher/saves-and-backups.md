@@ -176,8 +176,8 @@ the game carry it. Stored in `save-experiences.json` in the data folder, by save
 Play records every option the save owns, also when nothing differs, and stores that record before it writes
 `Options.ini`; when that fails it asks before playing, and a restore still due is kept when this Play is not to go
 back. The save's mod profile is switched back when the game closes; what was on before is in `save-experiences.json`
-before any mod moves, so a launcher closed meanwhile puts it back at its next start, and *Open this save again* switches to
-the profile again. A held `save-experiences.json` is retried, then
+before any mod moves, so a launcher closed meanwhile, or a mod another program held open, is put back at the next start, and
+*Open this save again* switches to the profile again. A profile chosen by hand meanwhile stays. A held `save-experiences.json` is retried, then
 fails the change instead of being written over every save's experience; it is reported as a warning that never hides a
 move, copy or rename that worked. A damaged one is kept aside under its own name. Copying another save's experience
 offers Undo. A deleted save keeps its experience while its zips are kept; one deleted with nothing left to bring back
