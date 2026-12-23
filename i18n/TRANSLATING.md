@@ -98,7 +98,7 @@ Only the lines inside `kPairs` change. Each pair is `{"<key>", "<translation>"},
 ## Adding texts (developers)
 
 The rest of this page is for code changes: a new English text needs an entry in a `tr_*.cpp` table with Portuguese,
-Spanish and French. The other languages follow in later translation passes (`lang_<code>.cpp`).
+Spanish and French, and a pair in every `lang_<code>.cpp`. `tools/menu_audit.pl` fails on a language that lacks one.
 
 ### What translates by itself
 

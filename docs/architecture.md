@@ -1060,8 +1060,9 @@ thread and adds no game-memory hook or light polling.
    list; restore with `RestoreAll`. Use `DetourBatch`, or the layered chains when another module may hook the same
    function. Startup `Install()` runs on the init thread, after the first Present.
 5. **Settings:** register in the constructor with English descriptions and defaults. Choose the reinstall policy: read
-   live; or defer to the render thread when Uninstall frees D3D objects or rewrites code the render thread runs. Add the
-   setting to the menu's reset and profile handling ([ui.md](ui.md)).
+   live; or defer to the render thread when Uninstall frees D3D objects or rewrites code the render thread runs. A registered
+   setting is saved and put back by "Reset all" by itself; add the feature to `FeaturePart` in `apex_config.cpp` when
+   presets carry it ([ui.md](ui.md)).
 6. **D3D hooks:** register in `Install`, `UnregisterAll(kHookName)` in `Uninstall`. Priority: `First` for observers and
    frame-boundary resets that must see every original draw; `Early` for work that must precede draw replacement;
    `Normal` for draw replacement; `Last` for probes and captures; never -2000, -1000 or +1000. Return `Skip` only when

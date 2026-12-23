@@ -92,7 +92,8 @@ places column, the section bar and the search's page matches read it.
 - **Warnings under the title.** The game's own Edge Smoothing warning is a card on Home (with the old-copy notice) and
   one note under the title of each page it affects.
 - **One name and one description per feature**, the same in the places column, the page title, the Home tile and the
-  search crumbs; one name per action ("Refresh lights").
+  search crumbs; one name per action ("Refresh lights"). A feature's card in the search may have a line of its own when
+  only that line has the word a player looks for ("furniture"): these are named in `tools/menu_audit.pl` (`%own_line`).
 - **Dialogs** use `ApexUi::BeginModal`: 440 units (one field or a question) or 560 (a list or a grid), centred on the
   menu, a card's padding and 16-unit corners, opaque `kPopupBg`. Each starts with `ModalHeader` (icon, title, one line,
   the X) and ends with `ModalFooter` (the first button, then the committing one at the right). The X and Esc do what
@@ -163,8 +164,7 @@ Rules:
 
 - Main controls visible; tuning in a collapsed **Advanced**; developer tools only on the Developer page.
 - Feature switches are inert while features start ("Starting…") or on an unsupported game ("Not available on ...");
-  `GetLastError()` shows as an error note; a feature's controls appear only while it is on (Picture's stay visible,
-  greyed; search shows them either way).
+  `GetLastError()` shows as an error note; a feature's controls stay visible, greyed, while it is off.
 - The feature description, ending with "Credits: @loinyx", is the hover tooltip of the card title and the card or
   page switch; there are no other visible credit lines.
 - Defaults passed to rows come from the code's real defaults (registered setting defaults, `PictureParams{}`, the
@@ -179,10 +179,11 @@ from a feature to a finished page. Two tools keep the menu to the tokens and par
 request that touches it:
 
 - `tools/menu_audit.pl` reads the code. Pages use the parts of `ui/widgets.h` and the colors of `VioletTheme`; what still
-  draws by hand is counted per file, and the counts only go down.
-- [`tools/menu_check`](../tools/menu_check/README.md) draws the real menu, every page in eight combinations of theme,
-  language, text size and height, and measures it against the scales below (`rules.py`). What breaks a rule on purpose is
-  in `accepted.txt` with its reason.
+  draws by hand is counted per file, and the counts only go down. A feature is in every place that lists features, and a
+  text is in every language.
+- [`tools/menu_check`](../tools/menu_check/README.md) draws the real menu, every page in nine combinations of theme,
+  language, text size, height and switches, and what opens after a click (`states/`), and measures it against the scales
+  below (`rules.py`). What breaks a rule on purpose is in `accepted.txt` with its reason.
 
 ### Design tokens
 
@@ -249,10 +250,11 @@ A new row needs its line in that table.
   optional chip after the title) and one compact button, which moves under the text below a 160-unit text column;
   returns 1 for the button, 2 for the link.
 - `ConfirmRow(question, detail, action, icon, warn)`: a question in a row's place: 0 while open, 1 for Cancel, 2 for the
-  action. It scrolls itself into view. `LinkRow(icon, text)`: a link as a line of a card, its icon in the icon column
+  action. It scrolls itself into view, and in the search results it stays until other words are
+  typed (`SetNextRowQuestion`, for a question drawn as another row). `LinkRow(icon, text)`: a link as a line of a card, its icon in the icon column
   and a small mark after the words.
 - Rows: `SwitchRow(label, v, description, default)`; `Slider(label, v, min, max, SliderOptions)` (format, scale, offset,
-  fixed value text, end labels, colour swatch, `defaultValue`, gradient track `trackFrom`/`trackTo` or hue circle
+  a translated `unit` as "{} ms", fixed value text, end labels, colour swatch, `defaultValue`, gradient track `trackFrom`/`trackTo` or hue circle
   `hueTrack`; inside a `MarkDefaultsScope` every slider moved off its default gets a quiet grey tick at it, Atmosphere's
   style ticks); `SliderPercent` (an optional value text replaces the number: Atmosphere's "Mixed"); `SegmentedRow(...)`
   (choices that do not fit the control column, and four or more text choices, become a dropdown unless
@@ -275,7 +277,8 @@ A new row needs its line in that table.
   `RowActionClicked()` reads it. `SetNextRowDefault(changed)` gives the next control row the changed dot and the hover
   Reset; `ControlRowReset()` (between Begin and End) says it was clicked. `ColorRow(label, description, rgba, comps,
   def)`: a control row with a colour swatch and its 0..255 values (widest values measured, so the width stays); the
-  swatch opens a colour picker (alpha bar for 4 components) (Shaders: a .fx colour). `ColorField(label, description,
+  swatch opens `ColorField`'s popover with Hue, Strength and Brightness (Opacity too for 4 components), and under Exact
+  the hex and the 0..255 values (Shaders: a .fx colour). `ColorField(label, description,
   value, ColorFieldSpec)` (**Color field**, every Atmosphere colour row): the swatch alone (44 × 30, r8; HDR values show
   their hue at full brightness; `ColorBar(label, size, value, spec)` is the same swatch and popover at any size, its
   corners at most half its height, for a list), tooltip "Pick a color"; it opens a 280-unit popover (at most the menu's
@@ -337,8 +340,8 @@ A new row needs its line in that table.
   sets compact or primary frame padding for a group and restores it before `EndPopup`. `ButtonWidth` for control rows.
   "Don't show again" stays a text link.
 - `IconButton`, `Pill`, `Chip`, `ToggleSwitch`, `Tooltip`, `MutedText` (keeps a note's spacing), `Gap`. `NoteAction(...,
-  busy)` turns its icon into a spinner while work runs; its button is Primary in a page's tinted box and Secondary as a
-  line of a card. `HoverOrFocus()`: hovered, or focused with the focus ring shown; a cut text shows whole then too.
+  busy)` turns its icon into a spinner while work runs; its button is Secondary, so the page's own action keeps the
+  accent. `HoverOrFocus()`: hovered, or focused with the focus ring shown; a cut text shows whole then too.
   `ReduceMotion()`: the system's "Show animations in Windows" is off, so pulses stand still, switches jump, spinners
   stop and the menu shows at once.
 - Pickers (a dropdown of named files: Shaders' Look, Atmosphere's Style): `BeginPickerField(id, current, width, lead)`
@@ -422,7 +425,7 @@ autosave works as usual.
 - **Undo toast:** at the first click or Space / Enter of an interaction, the menu takes
   `ApexConfig::CaptureFeatureState`. Rows, header and Home switches, Reset and "Turn on" buttons report "<Label> turned
   on/off", "<Label> changed" or "<Label> reset" (sliders once, on release; steps with the arrow keys on one slider, or
-  the keys typed into one number, are one change, with one Undo). The last report becomes a toast centred at the page's
+  the keys typed into one number, are one change, with one Undo). The last report becomes a toast (corners 8, a control's) centred at the page's
   bottom with Undo, for 10 s (paused while hovered or focused; another page or part, or Turn off Apex, drops it).
   Atmosphere's own changes show for 5 s and undo through its history; a notice with nothing to undo shows for 4 s. Undo
   applies only sections that differ through `ApexConfig::ApplyFeatureState`. Only the last change is undoable, except a

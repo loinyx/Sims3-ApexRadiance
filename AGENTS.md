@@ -35,9 +35,10 @@ rules in this project remain authoritative.
   ([i18n/TRANSLATING.md](i18n/TRANSLATING.md)), then run `perl tools/i18n_keys.pl` and `tools/i18n_check`.
 - **Menu changes** follow the `apex-menu` skill (`.agents/skills/apex-menu`, with a discovery copy in
   `.claude/skills/apex-menu`; keep them identical). No feature with something to see ships without the skill's standard
-  pass: built from `Model()` in `tools/menu_check/model.cpp`, no finding in `perl tools/menu_audit.pl .` and
-  `python3 tools/menu_check/run.py`, and every picture of its page looked at. An exception (`tools/menu_check/accepted.txt`,
-  a count in `tools/menu_audit.pl`) needs the maintainer's approval.
+  pass: built from `Model()` in `tools/menu_check/model.cpp`, `perl tools/menu_audit.pl .` and
+  `python3 tools/menu_check/run.py` both passing, a script in `tools/menu_check/states/` for what opens after a click, and
+  every picture of its page looked at. An exception (`tools/menu_check/accepted.txt`, a count in `tools/menu_audit.pl`)
+  needs the maintainer's approval.
 - **Credits** follow the README Credits section: "Credits: @loinyx" ends each feature description shown on hover; other
   credits live only in Settings > About and the README.
 - **Never commit** game shader bytecode (`*_ref.h`), the untracked developer leftovers listed in `.gitignore`, build

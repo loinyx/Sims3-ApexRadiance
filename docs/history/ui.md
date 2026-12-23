@@ -632,3 +632,15 @@ belong in the repository.
 **Outcome:** `tools/menu_check`, with 19 rules, a list of deliberate exceptions and a page to copy from. Each rule has its
 mistake on a second page, so a rule that stops working fails too. `tools/menu_audit.pl` counts what is still drawn by hand,
 and both run on pull requests.
+
+**Trial:** a page and three settings were built with nothing but the guide, and about 125 mistakes were made on purpose.
+The new page passed every rule and still had a raw color picker, a hole on Home and no word about the expansion it needs;
+more than half of the mistakes passed both tools. A popup was never measured, a rule accepted any distance of a long list,
+and the audit printed a missing translation without failing. The rules became 28 and know what a row, a header and a button
+are; what opens after a click has a script per page in `states/`; the audit fails on anything new and compares the lists a
+feature has to be in; the guide says how to choose words, icons and places, where the trial page had failed.
+
+**What opens after a click:** the scripts of 30 pages showed what no still page had: What's new unreadable in the light
+theme, a shader's color picker that left the window, a question that vanished from the search results, units in English in
+every language. They were corrected in the shared parts. On Home, the last tile of an odd group now takes its whole line, so
+a new feature leaves no hole.

@@ -261,6 +261,7 @@ failure; CI runs `Smoke` and `Lighting`.
 | `tools/opening_bounce_test/` | Bounce light through floor openings (`features/opening_bounce.h`, `run.ps1`) |
 | `tools/post_scene_test/` | Post-scene boundary on a native D3D9 device |
 | `tools/refpack_test/` | Fast RefPack compressor against the game's decompressor and compressor |
+| `tools/menu_check/` | The design of the real menu, page by page and after a click; the placeholders and conflicts of the translation tables (Linux, Wine) |
 | `tools/report_check/` | Report a problem: capture storage, recorder, overlay clock and loading gate, menu rendering in four languages |
 | `tools/room_ambient_test/` | Room updater policy and Rooms at Night recovery (`run.ps1`) |
 | `tools/room_structure_test/` | Structural room edits (`run.ps1`) |
@@ -353,11 +354,14 @@ The [apex-menu](../.agents/skills/apex-menu/SKILL.md) skill (discovery copy in `
 identical) covers menu changes. Two tools prove them, on a contributor's machine and in the "Menu design" check of every
 pull request that touches the menu:
 
-- `perl tools/menu_audit.pl .` reads the code: untranslated texts, copy-guideline breaks, undocumented keys, settings
-  missing from ResetDefaults, repeated or missing icons, raw ImGui controls and colors outside the theme. The last three
-  fail. It is heuristic, so check runtime text and persistence by hand.
-- `python3 tools/menu_check/run.py` draws every page of the real menu outside the game and measures it
-  ([README](../tools/menu_check/README.md)). The check keeps the pictures and the report as the artifact `menu-check`.
+- `perl tools/menu_audit.pl .` reads the code: texts a language lacks, copy-guideline breaks, undocumented keys, settings
+  missing from ResetDefaults, repeated or missing icons, raw ImGui controls, colors and sizes outside the theme, and pages
+  or features that one of the menu's lists lacks. Every finding fails; what is known is counted at the top of the script.
+  `--self-test` proves that each check still finds its mistake in `tools/menu_check/audit_wrong.txt`. It is heuristic, so
+  check runtime text and persistence by hand.
+- `python3 tools/menu_check/run.py` draws every page of the real menu outside the game, and what opens after a click, and
+  measures it ([README](../tools/menu_check/README.md)). The check keeps the report and three pictures of each page as the
+  artifact `menu-check`.
 
 ## See also
 
