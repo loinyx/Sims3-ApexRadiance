@@ -43,6 +43,7 @@ The launcher reads these environment variables. Set them in the process that sta
 | `APEX_LAUNCHER_PORTABLE=1` | Runs where it is: no install, no shortcuts, no Installed apps entry. |
 | `APEX_SETUP_DRY_RUN=1` | Never writes to the game folder or the drivers (Play, Components and Repair refuse). Mods in the sandbox still change. |
 | `APEX_LAUNCHER_LANG=<code>` | Forces a language (`en`, `pt`, `de`, `ja`...). |
+| `APEX_LAUNCHER_NO_DETECT=1` | Finds no game by itself: only the one it is given. Without it, *Uninstall* reaches every game on the PC. |
 
 Build a sandbox for each round: a new temporary folder with `Mods\Packages\...` holding **copies** of a few packages
 (take them from the tester's Mods folder by copying, never moving), a `Mods\Resource.cfg` that loads
@@ -51,11 +52,16 @@ as the first argument to the exe. `installer/ui-smoke/Run-ModsHarness.ps1` shows
 
 ## 4. The ready-made checks (run first, every round)
 
+Each one gets a stand-in game of its own, never the tester's: `New-TestGame.ps1 -Out <new folder>` makes it and prints its
+path. The scripts keep the launcher's data and Documents folder in their own folders and turn the game search off. For the
+unit tests, set `APEX_LAUNCHER_LOCALAPPDATA`, `APEX_SETUP_DOCUMENTS` and `APEX_LAUNCHER_NO_DETECT` yourself.
+
 ```
-powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-UiSmoke.ps1 -Exe <exe> -Game "<game folder>" -Runs 1 -Quick
-powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-ModsHarness.ps1 -Exe <exe> -Game "<game folder>" -Packages "<folder of .package files>" -Out <temp folder>
-powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-ChannelRound.ps1 -Exe <exe> -Game "<new stand-in game>"
-dotnet run --project installer/ApexSetup.Tests
+powershell -ExecutionPolicy Bypass -File installer\ui-smoke\New-TestGame.ps1 -Out <new folder>
+powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-UiSmoke.ps1 -Exe <exe> -Game "<stand-in game>" -Data <new folder> -Runs 1 -Quick
+powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-ModsHarness.ps1 -Exe <exe> -Game "<stand-in game>" -Packages "<folder of .package files>" -Out <temp folder>
+powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-ChannelRound.ps1 -Exe <exe> -Game "<new stand-in game>" -Data <new folder>
+dotnet run --project installer/ApexSetup.Tests -c Release
 ```
 
 - The smoke run drives every button in a dry run and fails on any new error in the log.
@@ -63,7 +69,7 @@ dotnet run --project installer/ApexSetup.Tests
   if the tester uses the PC at the same time, a step can fail for that reason alone: run it again before reporting.
 - The channel round really installs from GitHub, in a new stand-in game (`New-TestGame.ps1`) and never in a player's:
   first install, Beta and Stable twice, Repair with files missing, Uninstall everything. It needs the internet and about
-  two minutes.
+  two minutes. Leave `-BlockApi` out on a tester's PC: it changes Windows' hosts file.
 - The unit tests end with `ALL PASSED`. A file test that fails once and passes on the next run is an antivirus lock;
   report it only if it repeats.
 

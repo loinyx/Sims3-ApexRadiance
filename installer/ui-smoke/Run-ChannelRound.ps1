@@ -4,7 +4,8 @@ launcher's own window: Beta, Stable, Beta, Stable, with Apply each time. After e
 channel's. From the third change on, with -BlockApi, api.github.com is refused on this machine (the hosts file, put back at
 the end), as it is for a player whose 60 calls an hour are used up. Then two of its files are taken away, as an antivirus
 would, and Repair must bring them back; and Uninstall everything must leave the game folder with only what was in it.
-Only for a machine made for tests: never point it at a player's game.
+Everything stays in the stand-in's own folders: its Documents, the launcher's data in -Data, and no other game is looked
+for, so Uninstall everything never reaches a player's. -BlockApi is only for a machine made for tests.
 
   powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-ChannelRound.ps1 -Exe <ApexLauncher.exe> -Game <stand-in game> [-BlockApi] [-Shots <folder>]
 
@@ -14,6 +15,9 @@ param([Parameter(Mandatory)] [string]$Exe, [Parameter(Mandatory)] [string]$Game,
 $ErrorActionPreference = 'Stop'
 $bin = Join-Path $Game 'Game\Bin'
 if ((Get-ChildItem $bin -File).Count -gt 1 -or (Get-Item (Join-Path $bin 'TS3W.exe')).Length -gt 1MB) { throw "$bin is not a new stand-in game" }
+$docs = Join-Path (Split-Path (Resolve-Path $Game).Path) 'Documents'
+if (-not (Test-Path (Join-Path $docs 'Mods\Resource.cfg'))) { throw "$docs is not the Documents folder New-TestGame.ps1 makes beside the game" }
+$env:APEX_SETUP_DOCUMENTS = $docs; $env:APEX_LAUNCHER_NO_DETECT = '1'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 Add-Type @"
 using System; using System.Runtime.InteropServices;
@@ -97,7 +101,7 @@ function Step([string]$what, [scriptblock]$do) {
 }
 
 $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
-$hostsWere = [IO.File]::ReadAllBytes($hosts)
+$hostsWere = if ($BlockApi) { [IO.File]::ReadAllBytes($hosts) }
 try {
     Start-Launcher
     Step 'first install' {
@@ -157,12 +161,12 @@ try {
         Start-Sleep -Seconds 3
         Shot 'uninstalled'
         $left = @(Get-ChildItem $bin -File | ForEach-Object Name | Where-Object { $_ -ne 'TS3W.exe' })
-        $left += @(Get-ChildItem (Join-Path $env:APEX_SETUP_DOCUMENTS 'Mods\Packages') -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object Name)
+        $left += @(Get-ChildItem (Join-Path $docs 'Mods\Packages') -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object Name)
         if ($left) { throw "left behind: $($left -join ', ')" }
     }
 }
 finally {
-    [IO.File]::WriteAllBytes($hosts, $hostsWere)
+    if ($BlockApi) { [IO.File]::WriteAllBytes($hosts, $hostsWere) } # (needs administrator)
     if ($script:proc) { Stop-Launcher }
 }
 if ($failures.Count -and (Test-Path $log)) { Write-Output '--- the launcher''s log'; Get-Content $log -Tail 60 }

@@ -31,7 +31,7 @@ if ($src.Count -lt 4) { throw "Need at least four packages in $Packages" }
 $src | ForEach-Object { Copy-Item $_.FullName (Join-Path $pk 'Set') }
 $names = $src | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_.Name) }
 
-$env:APEX_SETUP_DOCUMENTS = $docs; $env:APEX_LAUNCHER_LOCALAPPDATA = $data; $env:APEX_LAUNCHER_PORTABLE = '1'; $env:APEX_LAUNCHER_LANG = 'en'
+$env:APEX_SETUP_DOCUMENTS = $docs; $env:APEX_LAUNCHER_LOCALAPPDATA = $data; $env:APEX_LAUNCHER_PORTABLE = '1'; $env:APEX_LAUNCHER_LANG = 'en'; $env:APEX_LAUNCHER_NO_DETECT = '1'
 Remove-Item Env:APEX_SETUP_DRY_RUN -ErrorAction SilentlyContinue
 # (only a copy of this exe: the player's own launcher keeps running)
 Get-Process ApexLauncher -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Resolve-Path $Exe).Path } | Stop-Process -Force -ErrorAction SilentlyContinue
