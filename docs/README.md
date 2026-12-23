@@ -61,7 +61,7 @@ Per-lot loading events (Released in 2.14.0, developer mode only) are described i
 | [Daytime bloom and wall bloom fixes](features/night-lighting/day-bloom-fixes.md): the game's daylight look and bloom kept (idavidveiga) | Released in 2.7.0 |
 | Light detail (Lighting option, in [Night Lighting](features/night-lighting/README.md#settings)): sharper lamp light on walls and floors | Experimental (released in 2.7.0) |
 | [Atmosphere](features/sky-and-light.md) (World > Atmosphere): the sky, sun and daylight of the Ethereal Glow or Director's Cut style (Director's Cut with its own lamps), with no package installed | Released in 5.0.0; Game (nothing written) by default |
-| [Sun Shadows](features/sun-shadows.md) (World > Atmosphere > Shadows): farther, sharper and softer sun and moon shadows, night shadows that follow the moon, hair shadows, tree shadows on plants and in map view; the Sim fixes (Body hair fix, eye catch light, Natural Sim lighting) | Released in 5.0.0; Sun Shadows off by default, Body hair fix and the eye catch light on |
+| [Sun Shadows](features/sun-shadows.md) (World > Shadows): farther, sharper and softer sun and moon shadows, night shadows that follow the moon, hair shadows, tree shadows on plants and in map view; the Sim fixes (Body hair fix, eye catch light, Natural Sim lighting) | Released in 5.0.0; Sun Shadows off by default, Body hair fix and the eye catch light on |
 | [Window Sunlight](features/sun-rays.md) (World > Window Sunlight): sunlight through windows and glass doors on floors, walls, furniture and Sims, with light shafts, moonlight and lamp light outside | In development for 5.0.0, Experimental; off by default |
 
 ### Image
@@ -75,7 +75,7 @@ Per-lot loading events (Released in 2.14.0, developer mode only) are described i
 | [Edge Smoothing](features/edge-smoothing.md): SMAA and FXAA | Released; Released in 3.0.0: sharpening skips flat areas |
 | [Depth Blur](features/depth-blur.md): depth of field | Released |
 | [Banding Fix](features/banding-fix.md): dither against colour banding | Experimental (released in 2.2.0); Released in 2.16.0: High-precision scene on by default, redesigned card; Released in 3.2.3: frames without a 3D scene drawn straight into the back buffer |
-| [Looks](features/looks.md): runs a ReShade or GShade preset (.ini) inside Apex, 17 shaders built in plus the player's own .fx files and the packs of ReShade's official list, downloaded on a click; its own page, Image > Shaders (tabs Look and Library) | Released in 4.0.0, Experimental |
+| [Looks](features/looks.md): runs a ReShade or GShade preset (.ini) inside Apex, 17 shaders built in plus the player's own .fx files and the packs of ReShade's official list, downloaded on a click; its own page, Image > Shaders (tabs Look and Installed shaders) | Released in 4.0.0, Experimental |
 | [Screenshots and video](features/screenshots-and-video.md): screenshots and MP4 or MKV videos with Apex's effects up to 4K, its own workspace, Capture (pages Screenshots and Video) | Released in 4.0.0; 4K: Released in 4.0.13 |
 
 ### Performance

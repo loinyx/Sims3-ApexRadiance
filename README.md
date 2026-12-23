@@ -233,13 +233,13 @@ Released in 5.0.0. Atmosphere is in beta.
 World > Atmosphere replaces lighting mods: change the sun, sky, water and nights live, with no restart.
 
 - **Sky styles:** **Game** (the game's own sky, changes nothing), **Ethereal Glow** and **Director's Cut**, built into Apex Radiance. Director's Cut also brings its own lamps.
-- **Your own touch:** pages for the overall look, the sun, sky and clouds, fog, water, night and lamps, and **By hour and weather** for the colors of the sky, light and water at every hour. Save the result as your own style, export it, or import a lighting mod you already have.
+- **Your own touch:** pages for the overall look, the sun, sky and clouds, fog, water, night and lamps, and the **Hour & weather studio** for the colors of the sky, light and water at every hour. Save the result as your own style, export it, or import a lighting mod you already have.
 - **Nights:** Moonlight and **Night color** (how blue the night is outdoors) sit on the Night page.
 - **Live:** changes show in the running world, with no reload.
 
 ### Sun Shadows
 
-Atmosphere > Shadows gives the sun longer, softer shadows: **Reach**, **Shadow length**, **Softness** and **Darkness**, with night shadows from the moon and hair shadows.
+World > Shadows gives the sun longer, softer shadows: **Reach**, **Shadow length**, **Softness** and **Darkness**, with night shadows from the moon and hair shadows.
 
 ### Window Sunlight
 
@@ -344,7 +344,7 @@ Only shaders that can run with The Sims 3's Direct3D 9 capabilities are listed a
 
 ### Shader packs
 
-The Packs tab provides access to shader packs from their authors' GitHub repositories. Apex downloads a pack only when you choose to do so.
+Image > Shaders > Installed shaders provides access to shader packs from their authors' GitHub repositories. Apex downloads a pack only when you choose to do so.
 
 - Browse and search available packs.
 - See which packs are installed and which shaders they provide.
