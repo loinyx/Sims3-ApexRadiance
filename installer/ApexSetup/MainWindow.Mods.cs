@@ -659,9 +659,10 @@ public sealed partial class MainWindow
     async Task RenameFolderAsync(string dir, string name)
     {
         string? to = null;
+        var locked = LockedFiles();
         await ModsChange(() =>
         {
-            to = ModLibrary.RenameFolder(Docs, dir, name, LockedFiles());
+            to = ModLibrary.RenameFolder(Docs, dir, name, locked);
             if (_modPlace.Equals(dir, StringComparison.OrdinalIgnoreCase) || _modPlace.StartsWith(dir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 _modPlace = to + _modPlace[dir.Length..];
         }, T("Folder renamed"), () => { if (to is not null) Safe(RenameFolderAsync(to, Path.GetFileName(dir))); });
@@ -671,9 +672,10 @@ public sealed partial class MainWindow
     {
         string? to = null;
         var from = Path.GetDirectoryName(dir) ?? "";
+        var locked = LockedFiles();
         await ModsChange(() =>
         {
-            to = ModLibrary.MoveFolder(Docs, dir, into, LockedFiles());
+            to = ModLibrary.MoveFolder(Docs, dir, into, locked);
             if (_modPlace.Equals(dir, StringComparison.OrdinalIgnoreCase)) _modPlace = to;
         }, T("{0} moved into {1}", Path.GetFileName(dir), Path.GetFileName(into)), () => { if (to is not null) Safe(MoveFolderAsync(to, from)); });
     }
@@ -780,11 +782,12 @@ public sealed partial class MainWindow
         }
     }
 
-    // a change to the folders or files: done, said on the bar (with Undo when it can be undone), the list read again
+    // a change to the folders or files: done off the window's thread (one another program holds is waited for), said on the bar
+    // (with Undo when it can be undone), the list read again
     async Task ModsChange(Action work, string done, Action? undo = null)
     {
         if (ModsBusy()) return;
-        try { work(); ModsResult(done, undo); }
+        try { await ModWork(() => { work(); return 0; }); ModsResult(done, undo); }
         catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, T("Nothing was changed"), ErrorText(e)); }
         _modsLoaded = false;
         _folderSig = "";
@@ -1886,25 +1889,25 @@ public sealed partial class MainWindow
 
     async Task RenameModAsync(ModRow r)
     {
-        if (await AskName(T("Rename mod"), r.Name, T("Rename")) is { } name) RenameMod(r, name);
+        if (await AskName(T("Rename mod"), r.Name, T("Rename")) is { } name) await RenameModAsync(r, name);
     }
 
-    void RenameMod(ModRow r, string name)
+    async Task RenameModAsync(ModRow r, string name)
     {
         if (ModsBusy()) return;
         var (old, oldRel) = (r.Name, r.File.Rel);
         try
         {
-            Replace(r, ModLibrary.Rename(r.File, name));
+            Replace(r, await ModWork(() => ModLibrary.Rename(r.File, name))); // (as in ModsChange)
             if (_detailsFor == oldRel) _detailsFor = r.File.Rel; // (the details stay on the tab they were on)
             // (this merge's drafted name, given by F2 instead: nothing left to save)
             if (_draft is { } d && d.Name == r.Name && ModMerge.Info(r.File)?.Dir.Equals(d.Dir, StringComparison.OrdinalIgnoreCase) == true) d.Name = null;
-            ModsResult(T("Renamed to {0}", r.Name), () =>
+            ModsResult(T("Renamed to {0}", r.Name), async () =>
             {
                 try
                 {
                     var was = r.File.Rel;
-                    Replace(r, ModLibrary.Rename(r.File, old));
+                    Replace(r, await ModWork(() => ModLibrary.Rename(r.File, old)));
                     if (_detailsFor == was) _detailsFor = r.File.Rel;
                 }
                 catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, T("Nothing was changed"), ErrorText(e)); }
