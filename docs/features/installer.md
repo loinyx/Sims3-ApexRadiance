@@ -227,7 +227,9 @@ Choices on the Components screen. They are pending changes until *Apply*. The la
 
 Before any download the launcher checks what would stop the change (the game, its launcher or the restart host running, a
 `Game\Bin` it cannot write to, too little free space) and tells what it will do to the player's own files (a foreign
-`d3d9.dll` such as ReShade, named and set aside in the backup; a second ASI loader). A failed install puts back what it
+`d3d9.dll` such as ReShade, named and set aside in the backup; a second ASI loader). A connection that breaks during
+a download takes the file up where it stopped, up to three times; a file whose SHA-256 does not match is fetched once more,
+then refused; nothing is placed before every file is here. A failed install puts back what it
 changed unless the player keeps it. Errors read in plain words with the raw text below, *Copy details* and *Open log
 folder*; the log is `%LOCALAPPDATA%\Apex Launcher\ApexLauncher.log`. The full list is in
 [installer/README.md](../../installer/README.md#reliability-setup-124).
