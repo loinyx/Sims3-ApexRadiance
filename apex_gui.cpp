@@ -2177,7 +2177,7 @@ void PerformanceCard() {
     if (group(IconId::Shirt, "Textures and Sims", "Fewer hitches when textures and outfits are made")) {
         if (FeatureSwitchRow(Performance::kFastTextureName, "Faster texture compression", "Fewer hitches when the game builds terrain, Sim and lot textures")) {
             bool cores = Performance::FastTextureSeveralCores();
-            if (ApexUi::SwitchRow("Use several cores", &cores, "Large textures are shared out over several processor cores, with the same result"))
+            if (ApexUi::SwitchRow("Use several cores", &cores, "Large textures are shared out over several processor cores, with the same result", true))
                 Performance::SetFastTextureSeveralCores(cores);
         }
         FeatureSwitchRow(Performance::kFastCacheName, "Faster cache compression", "Fewer hitches when the game stores Sims and objects in its caches");
@@ -3607,7 +3607,7 @@ std::string PartValue(int part, const toml::table& state, const toml::table& now
         return I18n::Tr(number("patches.EdgeSmoothing.metodo")==1?smaa[std::clamp(number("patches.EdgeSmoothing.qualidadeSmaa"),0,4)]:fxaa[std::clamp(number("patches.EdgeSmoothing.qualidade"),0,3)]);
     }
     case 7: {
-        static const char* const quality[]={"Low","Medium","High","Ultra","Very Low"}; // (the saved indices)
+        static const char* const quality[]={"Low","Medium","High","Ultra","Very low"}; // (the saved indices)
         return I18n::Tr(on("patches.AmbientOcclusion.enabled")?quality[std::clamp(number("patches.AmbientOcclusion.qualidade"),0,4)]:"Off");
     }
     case 10: {

@@ -1656,7 +1656,7 @@ class AmbientOcclusionPatch : public ApexPatch {
         RegisterFloatSetting(&g.p.strength, "forca", SettingWidget::Slider, Params{}.strength, 0.0f, 2.0f, "How dark the shade gets where things meet");
         RegisterFloatSetting(&g.p.reach, "alcance", SettingWidget::Slider, Params{}.reach, 0.5f, 2.0f, "How far the shade spreads from where things meet (scales the radii)");
         RegisterFloatSetting(&g.p.protect, "protegerLuz", SettingWidget::Slider, Params{}.protect, 0.0f, 1.0f, "Lamp-lit and bright spots keep this share of their light");
-        RegisterEnumSetting(&g.p.quality, "qualidade", Params{}.quality, "Directions per pixel: higher is smoother and costs more GPU", {"Low", "Medium", "High", "Ultra", "Very Low"});
+        RegisterEnumSetting(&g.p.quality, "qualidade", Params{}.quality, "Directions per pixel: higher is smoother and costs more GPU", {"Low", "Medium", "High", "Ultra", "Very low"});
         RegisterBoolSetting(&g.p.inMapView, "noMapa", true, "Also shade the map view (radii for houses and trees seen from far away)");
         RegisterFloatSetting(&g.p.distance, "distance", SettingWidget::Slider, Params{}.distance, 25.0f, 1000.0f, "The shade fades out beyond this distance; not used in map view");
         RegisterFloatSetting(&g.p.simStrength, "simStrength", SettingWidget::Slider, Params{}.simStrength, 0.0f, 1.0f, "Shade on supported Sim materials; 0% removes it, 100% keeps the original");
@@ -1778,7 +1778,7 @@ class AmbientOcclusionPatch : public ApexPatch {
         changed |= ApexUi::Slider("Distance", &g.p.distance, 25.0f, 1000.0f,
                                  {.format = "%.0f m", .tooltip = "The shade fades out beyond this distance; not used in map view", .defaultValue = kDefaults.distance});
         // Quality: shown from the lightest to the smoothest; the saved value keeps 2.1.0's indices (kQualityShown)
-        static const char* const kQualities[] = {"Very Low", "Low", "Medium", "High", "Ultra"};
+        static const char* const kQualities[] = {"Very low", "Low", "Medium", "High", "Ultra"};
         static const char* const kQualityTips[] = {"Lightest; a little more shimmer while the camera moves", "Light", "Balanced",
                                                    "The default", "Steadiest while the camera moves; costs the most"};
         int shown = 3;

@@ -562,7 +562,7 @@ const I18n::Entry kEntries[] = {
      "Quão escura a sombra fica onde as coisas se encontram; 100% é o visual recomendado",
      "Qué tan oscura queda la sombra donde las cosas se juntan; 100% es el aspecto recomendado",
      "L'intensité de l'ombre là où les choses se rencontrent ; 100 % est le rendu recommandé"},
-    {"Very Low", "Muito baixa", "Muy baja", "Très basse"},
+    {"Very low", "Muito baixa", "Muy baja", "Très basse"},
     {"Light", "Leve", "Ligera", "Légère"},
     {"Lightest; a little more shimmer while the camera moves", "A mais leve; um pouco mais de tremor com a câmera em movimento",
      "La más ligera; un poco más de parpadeo con la cámara en movimiento", "La plus légère ; un peu plus de scintillement quand la caméra bouge"},

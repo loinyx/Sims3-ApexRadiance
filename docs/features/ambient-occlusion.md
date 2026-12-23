@@ -48,7 +48,7 @@ The six direction and smoothing options sit under *Advanced* in the card (Distan
 | Ambient Occlusion (card switch) | `enabled` | bool | on | | Turns the effect on |
 | Strength | `forca` | float | 158% | 0 to 200% | How dark the shade gets; 0 skips every pass |
 | Distance | `distance` | float | 752 m | 25 to 1000 m | View distance where the shade fades out (fade starts at 37.5% of it). Not used in map view |
-| Quality | `qualidade` | enum | High | Very Low, Low, Medium, High, Ultra | Directions per pixel: 2, 4, 6, 8, 12. Stored as 4, 0, 1, 2, 3 for compatibility with 2.1.0 |
+| Quality | `qualidade` | enum | High | Very low, Low, Medium, High, Ultra | Directions per pixel: 2, 4, 6, 8, 12. Stored as 4, 0, 1, 2, 3 for compatibility with 2.1.0 |
 | Also in map view | `noMapa` | bool | on | | Shades the map view with radii sized for houses and trees (contact 4 m, large 15 m, no distance fade). Needs the map view detection ([camera-and-map-view.md](../engine/camera-and-map-view.md)), which also works when a mod such as Sims3SettingsSetter wraps it |
 | Faster when far away | `zoomSlices` | bool | on | | One direction count per frame, from the depth at the screen centre: the Quality's count closer than 60 m, 3/4 of it from 60 m, 1/2 from 120 m (at least 2) |
 | No flicker while zooming | `zoomHysteresis` | bool | on | | With Faster when far away: the count changes 10% past a threshold and changes back 10% before it (60 m: 66 and 54 m; 120 m: 132 and 108 m) |
@@ -198,7 +198,7 @@ device reset and rebuilt on the next frame.
 
 | Quality | Slices | Total |
 |---|---|---|
-| Very Low | 2 | 1.3 ms |
+| Very low | 2 | 1.3 ms |
 | Low | 4 | 1.8 to 2.0 ms |
 | Medium | 6 | 2.5 to 2.65 ms |
 | High | 8 | 3.0 to 3.2 ms |

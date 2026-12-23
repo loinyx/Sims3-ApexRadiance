@@ -2324,7 +2324,7 @@ const I18n::Pair kPairs[] = {
     {"Soft shade where things meet: under furniture, in corners, where walls meet the floor and around houses and trees. Computed at full resolution with no noise, so it stays still when the camera does. Works with the game's own Edge Smoothing turned off. Part of Apex Radiance. Credits: @loinyx", "Pehmeä varjo kohdissa, joissa pinnat kohtaavat: huonekalujen alla, nurkissa, seinien ja lattian liitoksissa sekä talojen ja puiden ympärillä. Lasketaan täydellä resoluutiolla ilman kohinaa, joten se pysyy paikallaan kameran ollessa paikallaan. Toimii, kun pelin oma reunanpehmennys on pois päältä. Osa Apex Radiancea. Tekijät: @loinyx"},
     {"How dark the shade gets where things meet", "Kuinka tummaksi varjo muuttuu pintojen kohdatessa"},
     {"How dark the shade gets where things meet; 100% is the recommended look", "Kuinka tummaksi varjo muuttuu pintojen kohdatessa; 100 % on suositeltu ilme"},
-    {"Very Low", "Hyvin matala"},
+    {"Very low", "Hyvin matala"},
     {"Light", "Kevyt"},
     {"Lightest; a little more shimmer while the camera moves", "Kevyin; hieman enemmän värinää kameran liikkuessa"},
     {"Steadiest while the camera moves; costs the most", "Vakain kameran liikkuessa; maksaa eniten"},

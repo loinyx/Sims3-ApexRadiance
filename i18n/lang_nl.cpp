@@ -2324,7 +2324,7 @@ const I18n::Pair kPairs[] = {
     {"Soft shade where things meet: under furniture, in corners, where walls meet the floor and around houses and trees. Computed at full resolution with no noise, so it stays still when the camera does. Works with the game's own Edge Smoothing turned off. Part of Apex Radiance. Credits: @loinyx", "Zachte schaduw waar dingen elkaar raken: onder meubels, in hoeken, waar muren de vloer raken en rond huizen en bomen. Berekend op volledige resolutie zonder ruis, dus hij blijft stil als de camera stilstaat. Werkt met de eigen randvereffening van het spel uit. Onderdeel van Apex Radiance. Credits: @loinyx"},
     {"How dark the shade gets where things meet", "Hoe donker de schaduw wordt waar dingen elkaar raken"},
     {"How dark the shade gets where things meet; 100% is the recommended look", "Hoe donker de schaduw wordt waar dingen elkaar raken; 100% is de aanbevolen look"},
-    {"Very Low", "Zeer laag"},
+    {"Very low", "Zeer laag"},
     {"Light", "Licht"},
     {"Lightest; a little more shimmer while the camera moves", "Lichtst; iets meer glinstering terwijl de camera beweegt"},
     {"Steadiest while the camera moves; costs the most", "Het stabielst terwijl de camera beweegt; kost het meest"},
