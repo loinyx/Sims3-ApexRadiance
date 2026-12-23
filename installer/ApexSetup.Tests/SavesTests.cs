@@ -864,6 +864,7 @@ static partial class SavesTests
         var (z1, z2) = (Saves.Backup(dmg, docs, SaveBackups.AutoClose), Saves.Backup(dmg, docs, SaveBackups.AutoClose));
         var clockBack = Path.Combine(Path.GetDirectoryName(z2)!, "Dmg " + Saves.Stamp(DateTime.Now.AddHours(-1)) + ".zip");
         File.Move(z2, clockBack);
+        File.SetLastWriteTimeUtc(clockBack, File.GetLastWriteTimeUtc(z1).AddSeconds(1)); // (not in the same clock tick)
         var order = SaveBackups.Extra(docs, dmg, 3).Select(x => x.Path).SequenceEqual([z1]) && !SaveBackups.Due(docs, BackupMoment.Close).Any(x => x.Name == "Dmg");
         File.Delete(z1);
         File.WriteAllText(clockBack, "not a zip any more");
