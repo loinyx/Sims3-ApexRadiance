@@ -523,7 +523,8 @@ public sealed partial class MainWindow
         if (await SaveWork(T("Moving the backups"), (say, ct) => { say(T("Reading the backups…"), -1, true); stayed = SaveBackups.MoveTo(docs, folder, (i, n) => say(T("{0} of {1}", i + 1, n), (double)i / n, true), ct, gone); return docs; }) is not null)
         {
             // (copies that were in use in the old folder: the moved ones are whole, these are only left to delete)
-            if (stayed > 0) SavesSay(InfoBarSeverity.Warning, T("The backups are in the new folder"), stayed == 1 ? T("1 copy stayed in the old folder because it was in use. You can delete it.") : T("{0} copies stayed in the old folder because they were in use. You can delete them.", stayed), T("Open old folder"), () => OpenFolder(old));
+            if (gone) SavesSay(InfoBarSeverity.Warning, T("New backups go to the new folder"), T("The earlier ones are still in {0}. When that folder is available again, choose it to have them all together.", old), stays: true);
+            else if (stayed > 0) SavesSay(InfoBarSeverity.Warning, T("The backups are in the new folder"), stayed == 1 ? T("1 copy stayed in the old folder because it was in use. You can delete it.") : T("{0} copies stayed in the old folder because they were in use. You can delete them.", stayed), T("Open old folder"), () => OpenFolder(old));
             else SavesSay(InfoBarSeverity.Success, T("The backups are in the new folder"), "", T("Open folder"), () => OpenFolder(Saves.BackupDir(docs)));
         }
         _savesSig = "";
@@ -677,7 +678,14 @@ public sealed partial class MainWindow
     {
         if (_running || _starting) { if (_running) _autoStop?.Cancel(); _closeDue = 0; return; }
         if (closed) _closeDue = Environment.TickCount64 + 10_000;
-        if (_closeDue != 0 && Environment.TickCount64 >= _closeDue) { _closeDue = 0; AutoBackup(BackupMoment.Close); }
+        if (_closeDue != 0)
+        {
+            // (it waits for a backup being made, and the daily one for it: the one that starts second would be dropped)
+            if (Environment.TickCount64 < _closeDue || _autoBackup is { IsCompleted: false }) return;
+            _closeDue = 0;
+            AutoBackup(BackupMoment.Close);
+            return;
+        }
         if (Environment.TickCount64 < _nextDaily) return;
         _nextDaily = Environment.TickCount64 + 600_000;
         AutoBackup(BackupMoment.Day);

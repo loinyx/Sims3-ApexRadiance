@@ -98,7 +98,8 @@ their files and what is never touched: [mod tools](mod-tools.md#game-caches).
   file by hash (when *Check each backup* is on, and always before a clean or a restore), then renamed. The zip's comment
   holds the reason (automatic, made by the player, before cleaning, before restoring), an optional name (up to 120
   characters) and a pin; `apex-mods.txt` inside lists the packages that were in `Mods\Packages` (merges expanded), so a
-  restore can say which mods from that day are not on now. It is never written into the restored save.
+  restore can say which mods from that day are not on now. It is never written into the restored save. Files and folders
+  marked by OneDrive are in every copy; only a folder that is really a link is not entered (`Saves.Under`).
 - **Restore** (`SaveCopies.Restore`): *Replace the current save* (the current one becomes a *Before restoring* backup,
   with Undo) or *Open as another save*. The zip is unpacked into a work folder and checked before the folders swap; the
   old folder goes to the Recycle Bin. A swap that fails and cannot put the save back keeps the zip made before it while
@@ -115,7 +116,8 @@ their files and what is never touched: [mod tools](mod-tools.md#game-caches).
 - **Folder.** A new folder receives a checked copy of every zip before they leave the old one; any failure rolls back. A
   folder inside Saves or Mods, or one another game uses, is refused. Zips already in the chosen folder (the old
   `Saves backups (Apex Launcher)` folder chosen again, or a folder reached by another path) are neither copied nor
-  removed. The choice is kept by the Documents folder's path and by its id, which moves with it, so a Documents folder
+  removed. When the old folder is not there (a drive taken out), new backups go to the new one and the launcher says where
+  the earlier ones are; choosing that folder again later brings them together. The choice is kept by the Documents folder's path and by its id, which moves with it, so a Documents folder
   that Windows moves (to OneDrive or another drive) keeps its backups; a copy of a Documents folder that is still there
   never takes the original's folder ([Data and files](data-and-files.md)).
 
@@ -173,7 +175,9 @@ the game carry it. Stored in `save-experiences.json` in the data folder, by save
 
 Play records every option the save owns, also when nothing differs, and stores that record before it writes
 `Options.ini`; when that fails it asks before playing, and a restore still due is kept when this Play is not to go
-back. The save's mod profile is switched back when the game closes. A held `save-experiences.json` is retried, then
+back. The save's mod profile is switched back when the game closes; what was on before is in `save-experiences.json`
+before any mod moves, so a launcher closed meanwhile puts it back at its next start, and *Open this save again* switches to
+the profile again. A held `save-experiences.json` is retried, then
 fails the change instead of being written over every save's experience; it is reported as a warning that never hides a
 move, copy or rename that worked. A damaged one is kept aside under its own name. Copying another save's experience
 offers Undo. A deleted save keeps its experience while its zips are kept; one deleted with nothing left to bring back
@@ -185,6 +189,7 @@ When chosen, a backup is made of each save that changed since its newest zip: 10
 (a dialog with *Play without waiting*), or once a day (first check 60 s after start, then every 10 minutes while the
 launcher is open and the game closed). A save that looks incomplete or cut short is skipped and reported, so a
 damaged copy never pushes a good one out; only zips that open count, so a damaged newest zip does not stop new ones.
+The daily backup waits while the one for the game's close is due, and that one waits for a backup being made.
 Each save can have its own times (*Only for this save*). Past the number to keep, and then past the space limit, the
 oldest automatic backups go to the Recycle Bin (deleted for good on a drive without one, which the page says); the ones
 the player made, named or pinned, each save's newest, and the zip holding a save's newest play (the newest file time
@@ -210,7 +215,8 @@ Per-save choices are kept under `Saves` in the same file.
 
 ## Compatibility and interactions
 
-- A save renamed by the launcher keeps its backups, Gallery household and stars; one renamed outside the launcher
+- A save renamed by the launcher keeps its backups (each zip moves by itself: one in use does not hold back the others),
+  Gallery household and stars; one renamed outside the launcher
   shows its old backups under *Gone from the game*.
 - Home shows how many of the newest saves have no backup ([Home and Play](home-and-play.md)).
 - The [uninstall](uninstall.md) puts saves kept out of the game back in Saves and keeps every backup.

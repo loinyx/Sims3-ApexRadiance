@@ -110,9 +110,10 @@ public sealed partial class MainWindow
     // the same screen drawn again, for a choice made on it
     void SavesAgain() { _savesSig = ""; if (_savesNow is { } now && _step == SavesScreen) DrawSaves(now); }
 
-    // what the screen shows, as one text
+    // what the screen shows, as one text (the saves' experiences and the profiles they can have with it)
     string SavesSig(SavesNow now) => string.Join('\n', now.Entries.Select(e => $"{e.Kind}|{e.Key}|{e.Look?.Info.LastPlayed.Ticks}|{e.Look?.Info.Bytes}|" + string.Join('|', e.Points.Select(p => p.Path + p.When.Ticks + p.Label + p.Pinned + p.Stored)))
-            .Prepend($"{SideFits}|{Lang}|{_light}|{_running}|{_busy}|{Maintenance}|{_settings.InstallUpdatesOnPlay}|{_savePick}|{_savesPage}|{now.FolderGone}|{_autoError}|{now.CachesKept}|"
+            .Prepend($"{SideFits}|{Lang}|{_light}|{_running}|{_busy}|{Maintenance}|{_settings.InstallUpdatesOnPlay}|{_savePick}|{_savesPage}|{now.FolderGone}|{_autoError}|{now.CachesKept}|{SaveExperiences.Written.Ticks}|"
+                + string.Concat(ModProfiles.All().Select(p => $"{p.Name}|{p.Mods.Count(m => m.Value)}|"))
                 + string.Join('|', now.Caches.Select(c => c.Path + c.Size))));
 
     void DrawSaves(SavesNow now)
@@ -735,7 +736,7 @@ public sealed partial class MainWindow
             {
                 ct.ThrowIfCancellationRequested();
                 say(saves[i].Name + "\n" + T("Copying the save and checking the copy"), saves.Count == 1 ? -1 : (double)i / saves.Count, true);
-                Saves.Backup(saves[i], docs);
+                Saves.Backup(saves[i], docs, ct: ct);
             }
             return saves;
         }, keepsDone: saves.Count > 1) is null) { FillSaves(); return; }

@@ -435,6 +435,8 @@ public static class SaveBackups
         {
             using var z = ZipFile.OpenRead(zip);
             var worlds = z.Entries.Where(e => e.Name.EndsWith(".nhd", StringComparison.OrdinalIgnoreCase) && !SaveCompanions.IsCompanion(e.FullName)).Select(e => e.FullName.Replace('\\', '/')).Select(n => n[..(n.LastIndexOf('/') + 1)]).Distinct().ToList();
+            // (a copy of the save inside its own folder is part of it)
+            worlds.RemoveAll(w => worlds.Any(o => o.Length > 0 && w.Length > o.Length && w.StartsWith(o, StringComparison.Ordinal)));
             if (worlds.Count == 0) throw new SetupException("There is no save in this file.");
             if (worlds.Count > 1) throw new SetupException("This file has more than one save. Put each one in its own zip.");
             top = worlds[0];

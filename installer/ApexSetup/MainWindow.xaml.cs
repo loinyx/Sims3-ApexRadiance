@@ -173,6 +173,7 @@ public sealed partial class MainWindow : Window
         Localize();
         RefreshGame();
         Show(Maintenance ? MaintenanceScreen(Elevation.Parse(Environment.GetCommandLineArgs()).Screen) : FirstInstall ? Welcome : Home);
+        ExperienceAfter(); // (and that session's mods: the games are known now)
         _ = DetectVulkanAsync();
         // (at once, not after the releases are read: that can take half a minute, or the player can be playing by then)
         var tour = AuditFile is not null && Environment.GetEnvironmentVariable("APEX_LAUNCHER_AUDIT_TOUR") == "1";
@@ -2924,6 +2925,7 @@ public sealed partial class MainWindow : Window
             _ when Engine.IsNetwork(ex) => T("Check your internet connection, then try again."),
             UnauthorizedAccessException => T("Windows didn't let the launcher change a file. If Controlled folder access is on in Windows Security, allow ApexLauncher.exe there. A read-only or locked file can also cause this."),
             IOException when Engine.IsVirusBlock(ex) => T("Your antivirus blocked a file the launcher needs. Add an exception for {0} and open the launcher again.", GitHubSource.TempRoot + ", " + (_game?.Bin ?? "Game\\Bin")),
+            IOException when (ex.HResult & 0xFFFF) is 0x70 or 0x27 /* ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL */ => T("The drive is full. Free some space, then try again."),
             IOException => T("A file the launcher needs is in use or can't be saved. Close the game and other programs using it, then try again."),
             // an English text Setup throws and translates (Close The Sims 3 first, the restart host's wait): that text alone
             _ when Has(ex.Message) => T(ex.Message),

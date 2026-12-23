@@ -20,7 +20,6 @@ public static class SaveCompanions
     static readonly Regex Plain = new("^[A-Za-z0-9._-]{1,64}$");
     // key.allowed: letters, digits, ranges of them and plain punctuation, nothing a regular expression reads otherwise
     static readonly Regex Allowed = new(@"^(?:[A-Za-z0-9]-[A-Za-z0-9]|[A-Za-z0-9 ._~!#$%&'()+,;=@{}-])+$");
-    static readonly EnumerationOptions Deep = new() { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
 
     // the declarations that can be used; one that can't be read or points where it must not is logged and left out
     public static List<SaveCompanion> Of(string docs)
@@ -109,7 +108,7 @@ public static class SaveCompanions
             var entry = Top + c.Mod + "/" + p;
             if (File.Exists(full)) list.Add((entry, full));
             else if (Directory.Exists(full))
-                foreach (var f in Directory.EnumerateFiles(full, "*", Deep).Where(f => !Saves.Passing(f)))
+                foreach (var f in Saves.Under(full, skip: true).Where(f => !Saves.Passing(f)))
                     list.Add((entry + "/" + Path.GetRelativePath(full, f).Replace('\\', '/'), f));
         }
         return list;

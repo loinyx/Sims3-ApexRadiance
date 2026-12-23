@@ -358,7 +358,7 @@ public sealed partial class MainWindow
             var reopen = Saves.Newest(Docs) is { } last && (save is null || last.LastPlayed >= info.Started) ? last.Name : save;
             if (again && reopen is not null)
             {
-                _xpPlay = SaveExperiences.Of(reopen) is { Empty: false, Off: false } x ? (reopen, null, x) : null;
+                _xpPlay = SaveExperiences.Of(reopen) is { Empty: false, Off: false } x ? (reopen, x) : null;
                 await StartGameAsync(g, reopen);
             }
         }
