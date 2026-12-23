@@ -387,16 +387,16 @@ public static partial class ModLibrary
     }
 
     // to another folder under Mods (relative to Mods; "" is Mods itself), on or off as it was
-    public static ModFile Move(ModFile m, string docs, string folderRel)
+    public static ModFile Move(ModFile m, string docs, string folderRel, string? name = null)
     {
         Mine(m);
         // (a list read before another change: the file is elsewhere now, and "already there" would hide that)
         if (!File.Exists(m.Path)) throw new SetupException("A mod moved since this page was shown, so nothing was moved. Try again.");
-        var rel = Path.Combine("Mods", folderRel, m.Name);
-        if (rel.Equals(m.Rel, StringComparison.OrdinalIgnoreCase)) return m;
+        var rel = Path.Combine("Mods", folderRel, name ?? m.Name);
+        if (rel.Equals(m.Rel, StringComparison.OrdinalIgnoreCase)) return name is null ? m : Rename(m, name);
         Under(docs, folderRel);
         string onDir = Path.Combine(docs, "Mods", folderRel), offDir = Path.Combine(Mods.Disabled(docs), folderRel);
-        var target = m.Enabled ? Mods.Free(Path.Combine(onDir, m.Name), offDir) : Mods.Free(Path.Combine(offDir, m.Name), onDir);
+        var target = m.Enabled ? Mods.Free(Path.Combine(onDir, name ?? m.Name), offDir) : Mods.Free(Path.Combine(offDir, name ?? m.Name), onDir);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         Fs.Retry(() => File.Move(m.Path, target)); // (a file just added: the antivirus may still hold it)
         var moved = m with { Path = target, Rel = Path.Combine("Mods", folderRel, Path.GetFileName(target)) };

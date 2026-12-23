@@ -261,7 +261,7 @@ public sealed partial class MainWindow
             return;
         }
         var told = new List<string>();
-        if (done.Count > 0) told.Add(T("Mods turned on: {0}. Mods turned off: {1}.", plan.TurnOn.Count, plan.TurnOff.Count));
+        if (done.Count > 0) told.Add(T("Mods turned on: {0}. Mods turned off: {1}.", done.Count(m => m.Enabled), done.Count(m => !m.Enabled)));
         if (saved is not null) told.Add(T("What was on before is saved as {0}.", saved));
         if (plan.Gone.Count > 0)
             told.Add(T("No longer in your mods: {0}.", string.Join(", ", plan.Gone.Take(5).Select(x => Path.GetFileNameWithoutExtension(x))) + (plan.Gone.Count > 5 ? ", " + T("and {0} more", plan.Gone.Count - 5) : "")));

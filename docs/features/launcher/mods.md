@@ -162,8 +162,9 @@ to save the mods that are on now as a profile first (*Before X*), and has Undo. 
 left as they are. Moves, renames, merges and splits update every profile. Profiles cannot be switched during *Find a
 problem mod* or while the game runs.
 
-A switch leaves a mod off when the same mod (the same bytes or shared resources) under its file name is on in another
-folder and stays on. Before the first move, `ModProfiles.Apply` writes `profile-switch.json` (atomically) with the
+A switch leaves a mod off, and goes on with the rest, when the same mod (the same bytes, or the same name with its version
+left out and a shared resource) is on and stays on, or goes on first: a profile saved with two versions on turns one of
+them on. Undo, and putting a stopped switch back, turn on both when both were on. Before the first move, `ModProfiles.Apply` writes `profile-switch.json` (atomically) with the
 profile and the mods to turn on and off, and the launcher log gets the same list; the record goes once every mod is
 switched or put back. A switch stopped halfway (the launcher closed, a file held open) is offered when the Mods screen
 opens: finish it, so the profile is the one in use, or put every mod back. Both run through `ModProfiles.Resume`, which

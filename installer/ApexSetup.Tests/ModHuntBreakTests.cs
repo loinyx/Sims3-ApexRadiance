@@ -192,6 +192,17 @@ static class ModHuntBreakTests
                 "hunt: a suspect deleted during the hunt does not stop it; Stop puts every other mod back");
             Clear();
 
+            // two versions of a mod and one mod under two names, all on before the hunt: each is a suspect to the end, and on again after it
+            foreach (var (n, i) in new[] { ("Hair", 1), ("Hair (2)", 2), ("Copy", 2), ("x1", 3), ("x2", 4), ("x3", 5) }) Put($@"Packages\{n}.package", Pkg(i < 3 ? 900 : (ulong)(900 + i), $"hair {i}"));
+            var onBefore = List().Count(m => m.Enabled);
+            var st6 = ModHunt.Start(List(), docs);
+            var seen = st6.Suspects.Count;
+            while (ModHunt.Found(st6) is null) { var lost = !File.Exists(Path.Combine(mods, @"Packages\Hair (2).package")); st6 = ModHunt.Answer(!lost, List(), docs)!; }
+            ModHunt.Stop(List(), docs);
+            check(seen == 6 && ModHunt.Found(st6) == @"Mods\Packages\Hair (2).package" && List().Count(m => m.Enabled) == onBefore,
+                $"hunt: two versions of a mod on together stay suspects and are both on again after it ({ModHunt.Found(st6)}; {List().Count(m => m.Enabled)} of {onBefore} on)");
+            Clear();
+
             // an on and an off mod whose names differ only in case are one place: the hunt leaves both alone
             var cOn = Put(@"Packages\Pair.package", Pkg(200, "on"));
             var cOff = Put(@"Packages\pair.package", Pkg(201, "off"), on: false);

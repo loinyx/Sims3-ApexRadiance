@@ -68,6 +68,18 @@ static class ModAddBreakTests
 
             // ---------- adding ----------
 
+            // accented names in a zip: marked as UTF-8, UTF-8 without the mark, and in the PC's own code page (Windows' own zips)
+            var oem = CodePagesEncodingProvider.Instance.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage);
+            if (oem is not null && oem.GetString(oem.GetBytes("é ü")) == "é ü")
+                foreach (var (how, enc) in new (string, Encoding?)[] { ("marked", null), ("UTF-8", new UTF8Encoding(false)), ("code page", oem) })
+                {
+                    Directory.CreateDirectory(drop);
+                    var p = Path.Combine(drop, how + ".zip");
+                    using (var z = ZipFile.Open(p, ZipArchiveMode.Create, enc)) foreach (var n in new[] { "café.package", "cafü.package" }) using (var s = z.CreateEntry(n).Open()) s.Write(Pkg(900UL + n[3], n[..3]));
+                    using var add = Open(p);
+                    check(add.Items.Select(i => i.Name).SequenceEqual(["café.package", "cafü.package"]), $"add: accented names in a zip are kept ({how}: {string.Join(", ", add.Items.Select(i => i.Name))})");
+                }
+
             // installed three times (two the same bytes, one an older build under a name in other case) and once turned off:
             // Replace leaves one copy on, the new one; the others go to the Recycle Bin, the one turned off stays off
             Put(Path.Combine("Packages", "T1", "hair.package"), Pkg(1, "hair old"));

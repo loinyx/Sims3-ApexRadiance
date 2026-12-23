@@ -137,20 +137,32 @@ public static class ModLoadOrder
     static string LauncherName(Section s) => (s.Folder.Length == 0 ? "Mods" : s.Folder.Replace('/', '_').Replace(' ', '_'))
         + s.Depth switch { 0 => "", 1 => "_subfolders", var n => $"_{n}levels" };
 
-    // the files to their new paths (relative to Mods, '/'): first under a name of the launcher's, then under their own, so
-    // a folder numbered again never meets its own names; all or none
+    // the files to their new paths (relative to Mods, '/'), each in one move: a launcher stopped halfway leaves every mod
+    // under its own name. A path another file of the change still holds is free once that one moved; of files that hold each
+    // other's, one steps aside first, under a name that keeps its own. All or none
     static List<(ModFile Now, string Was)> Shuffle(string docs, List<(ModFile Mod, string To)> moves, bool back = false)
     {
         var now = moves.Select(x => x.Mod).ToList();
         var tag = Guid.NewGuid().ToString("N")[..8];
+        bool Taken(int i) => !moves[i].To.Equals(Under(now[i]), StringComparison.OrdinalIgnoreCase)
+            && (File.Exists(Path.Combine(docs, "Mods", moves[i].To)) || File.Exists(Path.Combine(Mods.Disabled(docs), moves[i].To)));
         try
         {
-            for (var i = 0; i < moves.Count; i++)
+            var aside = new HashSet<int>();
+            for (var left = Enumerable.Range(0, moves.Count).ToList(); left.Count > 0;)
             {
-                now[i] = ModLibrary.Move(now[i], docs, Path.GetDirectoryName(moves[i].To.Replace('/', Path.DirectorySeparatorChar)) ?? "");
-                now[i] = ModLibrary.Rename(now[i], $"~{tag} {i}.package");
+                var wait = new List<int>();
+                foreach (var i in left)
+                    if (Taken(i)) wait.Add(i);
+                    else now[i] = ModLibrary.Move(now[i], docs, Path.GetDirectoryName(moves[i].To.Replace('/', Path.DirectorySeparatorChar)) ?? "", Path.GetFileName(moves[i].To));
+                if (wait.Count == left.Count)
+                {
+                    if (wait.FirstOrDefault(i => !aside.Contains(i), -1) is var a && a < 0) throw new SetupException("A file with that name already exists here.");
+                    aside.Add(a);
+                    now[a] = ModLibrary.Rename(now[a], $"{Path.GetFileNameWithoutExtension(now[a].Name)} ~{tag}");
+                }
+                left = wait;
             }
-            for (var i = 0; i < moves.Count; i++) now[i] = ModLibrary.Rename(now[i], Path.GetFileName(moves[i].To));
         }
         catch when (!back)
         {
@@ -183,13 +195,15 @@ public static class ModLoadOrder
 
     // ---------- Resource.cfg's lines ----------
 
-    // a section's priority: the number on its Priority line (one that governs the lines after it as well)
-    public static Undo SetPriority(string docs, int section, int priority)
+    // a section's priority: the number on its Priority line (one that governs the lines after it as well). Null when that is
+    // its number already (nothing written, so the Undo of the change that set it stays)
+    public static Undo? SetPriority(string docs, int section, int priority)
     {
         Engine.CheckWritable();
         var cfg = Cfg.Read(docs);
         var at = cfg.DirLine[section];
         var line = Enumerable.Range(0, at).Reverse().FirstOrDefault(i => cfg.IsPriority(i), -1);
+        if (line >= 0 && cfg.PriorityOf(line) == priority) return null;
         if (line >= 0) cfg.Lines[line] = new Regex(@"(?i)(priority\s+)[^\s#]+").Replace(cfg.Lines[line], "${1}" + priority, 1);
         else cfg.Insert(0, "Priority " + priority);
         cfg.Write();

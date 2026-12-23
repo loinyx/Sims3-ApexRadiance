@@ -878,17 +878,26 @@ public sealed partial class MainWindow
         }
         if (back.Count > 0) App.Event("Mods", $"moved to {Path.Combine("Mods", dir)}:{string.Join(", ", back.Select(b => Path.GetFileName(b.Row.File.Path) + " from " + Path.Combine("Mods", b.Dir)))}");
         var where = Path.GetFileName(dir) is { Length: > 0 } f ? f : "Mods";
-        void Undo()
+        async Task Undo()
         {
+            var undone = await ModWork(() =>
+            {
+                var list = new List<(ModRow Row, ModFile? Moved, Exception? Error)>();
+                foreach (var (r, d) in back)
+                    try { list.Add((r, ModLibrary.Move(r.File, docs, d), null)); }
+                    catch (Exception e) { list.Add((r, null, e)); }
+                return list;
+            });
             string? failed = null;
-            foreach (var (r, d) in back) try { Replace(r, ModLibrary.Move(r.File, Docs, d)); } catch (Exception e) { App.Log(e); failed ??= ErrorText(e); }
+            foreach (var (r, moved, e) in undone)
+                if (moved is null) { App.Log(e!); failed ??= ErrorText(e!); } else Replace(r, moved);
             if (failed is not null) SetInfo(ModsInfo, InfoBarSeverity.Error, T("Some mods were not moved"), failed);
-            Safe(ModsAgain()); // (the list may have been read again since: its rows are new ones)
+            await ModsAgain(); // (the list may have been read again since: its rows are new ones)
         }
         // (some moved, some not: the ones that moved can still be undone)
         if (error is not null && back.Count == 0) SetInfo(ModsInfo, InfoBarSeverity.Error, T("Some mods were not moved"), error);
-        else if (error is not null) ModsResult(T("Some mods were not moved"), Undo, error, InfoBarSeverity.Warning);
-        else if (back.Count > 0) ModsResult(back.Count == 1 ? T("Mod moved to {0}", where) : T("{0} mods moved to {1}", back.Count, where), Undo);
+        else if (error is not null) ModsResult(T("Some mods were not moved"), () => Safe(Undo()), error, InfoBarSeverity.Warning);
+        else if (back.Count > 0) ModsResult(back.Count == 1 ? T("Mod moved to {0}", where) : T("{0} mods moved to {1}", back.Count, where), () => Safe(Undo()));
         _folderSig = "";
         FillMods();
     }
@@ -917,7 +926,7 @@ public sealed partial class MainWindow
         var done = await ModWork(() =>
         {
             var list = new List<(ModRow Row, string? Path, Exception? Error)>();
-            var loaded = on ? ModMerge.LoadedPackages(docs) : null; // (never a second copy of a mod the game loads from another folder)
+            var loaded = on && !undo ? ModMerge.LoadedPackages(docs) : null; // (never a second copy of a mod the game loads from another folder; an undo puts back what was on together before)
             foreach (var r in todo)
                 try { var to = Mods.SetEnabled(r.File, on, docs, loaded); Mods.Said(on ? "on" : "off", docs, r.File.Path, to); list.Add((r, to, null)); } // (logged here: a line per mod is a file write)
                 catch (Exception e) { list.Add((r, null, e)); if (e is SetupException { Key: Engine.CloseGameText } or InvalidOperationException and not SetupException) break; } // (game running, dry run: so would every other; another copy on stops only that mod)

@@ -193,11 +193,13 @@ public static class ModProfiles
         return moves.Count > 0;
     });
 
-    // a merge was split: its mods are as the merge was, in the profiles that had the merge
+    // a merge was split, or some of its mods were taken out of it (stays): they are as the merge was, in the profiles that
+    // had the merge
     [MethodImpl(MethodImplOptions.Synchronized)]
-    public static void Split(string mergedRel, IEnumerable<string> originals) => Follow(mods =>
+    public static void Split(string mergedRel, IEnumerable<string> originals, bool stays = false) => Follow(mods =>
     {
-        if (!mods.Remove(mergedRel, out var on)) return false;
+        if (!mods.TryGetValue(mergedRel, out var on)) return false;
+        if (!stays) mods.Remove(mergedRel);
         foreach (var o in originals) mods[o] = on;
         return true;
     });
@@ -241,13 +243,21 @@ public static class ModProfiles
             if (to) on++;
             if (to != m.Enabled) (to ? plan.TurnOn : plan.TurnOff).Add(m);
         }
-        // a copy of the same name that is on and stays on (got again into another folder since) keeps this one off: both
-        // would load. Two creators' files that only share a name (no resource, other bytes) are two mods.
-        var onAfter = mods.Where(m => m.FileType == "package" && m.Enabled && !plan.TurnOff.Contains(m)).Select(m => m.Path).ToList();
-        foreach (var m in plan.TurnOn.ToList())
-            if (onAfter.Where(x => Path.GetFileName(x).Equals(m.Name, StringComparison.OrdinalIgnoreCase)).ToList() is { Count: > 0 } named
-                && ModMerge.LoadedCopy(named, m.Path, m.Name) is not null) { plan.TurnOn.Remove(m); plan.Left.Add(m); on--; }
-            else onAfter.Add(m.Path);
+        // a copy or another version of the same name (its version left out) that is on and stays on, or goes on first, keeps
+        // this one off: both would load. Two creators' files that only share a name (no resource, other bytes) are two mods.
+        // (the same bytes under another name are only met by the switch, which leaves them off too: this runs while the page is
+        // drawn, and would read every file of the same size)
+        if (plan.TurnOn.Count > 0)
+        {
+            var off = plan.TurnOff.ToHashSet();
+            var onAfter = mods.Where(m => m.FileType == "package" && m.Enabled && !off.Contains(m)).GroupBy(m => ModMerge.NameKeyOf(m.Name)).ToDictionary(g => g.Key, g => g.Select(m => m.Path).ToList());
+            foreach (var m in plan.TurnOn.ToList())
+            {
+                if (!onAfter.TryGetValue(ModMerge.NameKeyOf(m.Name), out var named)) onAfter[ModMerge.NameKeyOf(m.Name)] = named = [];
+                if (ModMerge.LoadedCopy(named, m.Path, m.Name) is not null) { plan.TurnOn.Remove(m); plan.Left.Add(m); on--; }
+                else named.Add(m.Path);
+            }
+        }
         plan.Gone.AddRange(p.Mods.Where(x => x.Value && !here.Contains(x.Key)).Select(x => x.Key).Order(StringComparer.OrdinalIgnoreCase));
         return plan with { On = on };
     }
@@ -287,7 +297,7 @@ public static class ModProfiles
         var (on, off) = finish ? (j.TurnOn, j.TurnOff) : (j.TurnOff, j.TurnOn);
         var mine = Mine(mods).Mods;
         static bool In(List<string> rels, ModFile m) => rels.Contains(m.Rel, StringComparer.OrdinalIgnoreCase);
-        var done = Switch(mine.Where(m => !m.Enabled && In(on, m)).ToList(), mine.Where(m => m.Enabled && In(off, m)).ToList(), docs, null);
+        var done = Switch(mine.Where(m => !m.Enabled && In(on, m)).ToList(), mine.Where(m => m.Enabled && In(off, m)).ToList(), docs, null, finish ? Copy.Refused : Copy.WasOn);
         // (a profile deleted or renamed meanwhile is not named as in use)
         if (finish && (j.Activate || j.Profile is not null))
             try { SetActive(j.Profile is { } p && Exists(p) ? p : null); }
@@ -297,16 +307,21 @@ public static class ModProfiles
 
     // Every mod switched, or none: one that can't be (held open by another program) puts the ones already switched back.
     // The mods as they are now, to switch back with. profile: the one switched to, made the one in use when a stopped
-    // switch is finished; activate: so is a null profile (an undo back to none in use).
+    // switch is finished; activate: an undo, which puts back what was on before and the profile then in use, or none.
     public static List<ModFile> Apply(IReadOnlyList<ModFile> turnOn, IReadOnlyList<ModFile> turnOff, string docs, string? profile = null, bool activate = false)
     {
         CheckCanSwitch();
-        return Switch(turnOn, turnOff, docs, new ProfileSwitch { Profile = profile, Activate = activate || profile is not null, TurnOn = turnOn.Select(m => m.Rel).ToList(), TurnOff = turnOff.Select(m => m.Rel).ToList() });
+        return Switch(turnOn, turnOff, docs, new ProfileSwitch { Profile = profile, Activate = activate || profile is not null, TurnOn = turnOn.Select(m => m.Rel).ToList(), TurnOff = turnOff.Select(m => m.Rel).ToList() },
+            activate ? Copy.WasOn : profile is not null ? Copy.LeftOff : Copy.Refused);
     }
+
+    // a mod to turn on that the game already loads as another copy or version: nothing is switched; it is left off and the
+    // rest goes on (a profile with both on, saved before); it goes on all the same (both were on before what is undone)
+    enum Copy { Refused, LeftOff, WasOn }
 
     // journal: written before the first move (null: the one there stays, and goes only once every mod is switched); removed
     // once every mod is switched or back, kept when some could not be put back
-    static List<ModFile> Switch(IReadOnlyList<ModFile> turnOn, IReadOnlyList<ModFile> turnOff, string docs, ProfileSwitch? journal)
+    static List<ModFile> Switch(IReadOnlyList<ModFile> turnOn, IReadOnlyList<ModFile> turnOff, string docs, ProfileSwitch? journal, Copy copy)
     {
         if (journal is not null && turnOn.Count + turnOff.Count > 0)
         {
@@ -329,8 +344,10 @@ public static class ModProfiles
         try
         {
             foreach (var m in turnOff) done.Add(Set(m, false));
-            loaded = ModMerge.LoadedPackages(docs);
-            foreach (var m in turnOn) done.Add(Set(m, true));
+            if (copy != Copy.WasOn) loaded = ModMerge.LoadedPackages(docs);
+            foreach (var m in turnOn)
+                try { done.Add(Set(m, true)); }
+                catch (SetupException e) when (copy == Copy.LeftOff && e.Key != Engine.CloseGameText) { Engine.Log(e); }
         }
         catch
         {
