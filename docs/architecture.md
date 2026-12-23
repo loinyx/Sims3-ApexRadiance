@@ -660,7 +660,11 @@ When the folder of Windows' language is in use by another edition (it has an `Op
 | `[dev_build]` | Development builds only: the development switches, read once at start-up by `DevSwitches::Load` and kept by Save, which preserves tables it does not write ([workflow.md](workflow.md#development-switches-dev_build)) |
 
 - **Writes** are atomic (temporary file, then replace) and debounced: `RequestSave` marks the file dirty and the pump
-  thread writes it about a second later (`PumpAutosave`). Menu changes are therefore saved automatically.
+  thread writes it about a second later (`PumpAutosave`). Menu changes are therefore saved automatically. A save that
+  fails is tried again every 10 s. The features are read under `ApexConfig::SettingsLock`, which the menu's frame also
+  holds: both walk the same lists on two threads.
+- **A file that cannot be read** (a typing mistake, or another program holding it at the start) loads as defaults, with
+  a warning in the log; the next save first copies it to `ApexRadiance.toml.bak` and waits while that copy cannot be made.
 - **Profiles:** `Profiles\<name>.toml` in the same folder, with the same feature tables ([ui.md](ui.md)).
 - **One-time migration** (`ApexConfig::EnsureMigrated`, only while `ApexRadiance.toml` is missing; the log line
   `[Config] Migration path: ...` and Settings > Status say which path ran):

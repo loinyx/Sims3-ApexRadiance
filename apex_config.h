@@ -114,7 +114,9 @@ void LoadSettings();
 void LoadFeatures();
 
 // Parses ApexRadiance.toml; false when it is missing or unreadable (out is left empty).
-bool ReadRoot(toml::table& out);
+bool ReadRoot(toml::table& out, bool* damaged = nullptr);
+// The menu's frame and a save's reading of the features take turns: both walk the same lists, on two threads
+std::recursive_mutex& SettingsLock();
 bool Save(std::string* error = nullptr);
 void RequestSave();
 void PumpAutosave(); // pump thread

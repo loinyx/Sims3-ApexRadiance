@@ -60,6 +60,7 @@ told by the content or the extension:
 | ReShade preset (`.ini` with a `Techniques` line) | A preset with only the Shaders part. The file is stored in `Looks`; the packs its effects come from are read from the pack index (`Looks::NeededPacksOf`) and offered as a download |
 | Lighting mod (`.package`) | A preset with only the Atmosphere part, converted as in [Import a lighting mod](sky-and-light.md#import-a-lighting-mod); what the conversion leaves out is listed |
 | Atmosphere style (`.apexsky`) | A preset with only the Atmosphere part |
+| A preset's ZIP compressed again | The same preset, also when all its files are inside one folder of the ZIP |
 | Any other ZIP | The files above found in it; with several, *File in the ZIP* chooses which |
 
 The day dial of a lighting mod under review is drawn from memory (`SkyLight::PreviewStyle`). *Already on your PC* lists the
@@ -69,6 +70,10 @@ lighting mods of the Mods folder (the scan of Atmosphere) and the ReShade preset
 ## Compatibility and interactions
 
 Existing TOML presets, category bits and the `Profiles` and `LUTs` folders remain supported. A preset saved before the Shadows part has no `[patches.SunShadows]` table: applying it leaves Shadows as they are, and *Update with your setup now* keeps its parts; saving under the same name adds the part. A build without the part ignores the table. The built-in presets do not hold it. Keeping the disk folder named `Profiles` avoids moving or losing older presets; visible menu labels use Presets. Public builds hide and ignore Development, including when the imported file contains it. Developer builds retain the explicit activation confirmation.
+
+A preset file put in `Profiles` by hand whose name has characters a preset name cannot have is renamed to the nearest name that
+works (`Cinema (1).toml` becomes `Cinema 1.toml`), noted in the log, unless that name is taken. The stars of the Look list and the
+looks waiting to be deleted belong to the install: a preset neither saves nor changes them.
 
 ## Limitations
 

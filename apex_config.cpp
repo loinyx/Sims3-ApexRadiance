@@ -48,6 +48,7 @@ std::mutex g_uiLock;
 UiSettings g_ui;
 toml::table g_importedDeveloper; // pending preferences imported while restart is required
 std::atomic<bool> g_saveRequested{false};
+std::atomic<bool> g_unread{false}; // ApexRadiance.toml is there and could not be read: the next save keeps it as .bak
 std::atomic<std::chrono::steady_clock::time_point> g_saveRequestedAt{};
 std::once_flag g_migrateOnce;
 std::string g_migrationNote = "not run";
@@ -352,7 +353,8 @@ std::string MigrationNote() {
     return g_migrationNote;
 }
 
-bool ReadRoot(toml::table& out) {
+// damaged: for a reader that only looks again later. Without it, a file that cannot be read is kept by the next save
+bool ReadRoot(toml::table& out, bool* damaged) {
     std::lock_guard<std::mutex> lock(g_fileLock);
     std::string error;
     if (ParseFile(ApexPaths::ConfigFile(), out, &error)) {
@@ -375,6 +377,8 @@ bool ReadRoot(toml::table& out) {
         return true;
     }
     if (!error.empty()) LOG_ERROR("[Config] ApexRadiance.toml: " + error);
+    if (damaged) *damaged = !error.empty();
+    else if (ApexUtil::FileExists(ApexPaths::ConfigFile())) g_unread = true;
     out = toml::table{};
     return false;
 }
@@ -409,8 +413,10 @@ static void PumpTheme() {
     const auto time = ConfigFileTime();
     if (time == g_themeFileTime || time == std::filesystem::file_time_type{}) return;
     toml::table root;
-    if (!ReadRoot(root)) return;
-    g_themeFileTime = time;
+    bool damaged = false;
+    const bool read = ReadRoot(root, &damaged);
+    if (read || damaged) g_themeFileTime = time; // (a damaged file is read once, not every second)
+    if (!read) return;
     if (const toml::table* ui = root["ui"].as_table()) ReadThemeColours(*ui);
 }
 
@@ -418,7 +424,8 @@ void LoadSettings() {
     I18n::SetChoice(-1); // Windows' language until [ui] language says otherwise
     toml::table root;
     if (!ReadRoot(root)) {
-        LOG_INFO("[Config] No ApexRadiance.toml yet: defaults");
+        if (g_unread) LOG_WARNING("[Config] ApexRadiance.toml could not be read: defaults (the next save keeps it as ApexRadiance.toml.bak)");
+        else LOG_INFO("[Config] No ApexRadiance.toml yet: defaults");
         return;
     }
     if (const toml::table* ui = root["ui"].as_table()) {
@@ -541,10 +548,16 @@ void LoadFeatures() {
     PatchManager::Get().SetUnsavedChanges(false);
 }
 
+std::recursive_mutex& SettingsLock() {
+    static std::recursive_mutex lock;
+    return lock;
+}
+
 bool Save(std::string* error) {
     try {
         toml::table root;
         ReadRoot(root); // keeps what this build does not write (tables of features it does not have)
+        std::unique_lock<std::recursive_mutex> settings(SettingsLock()); // (held only while the features are read, not for the file)
         toml::table meta;
         if (const toml::table* old = root["meta"].as_table()) meta = *old;
         meta.insert_or_assign("version", kConfigVersion);
@@ -640,12 +653,16 @@ bool Save(std::string* error) {
         if (toml::table* saved = root["patches"].as_table()) // compared features: saved as on (review H2)
             for (const std::string& n : g_compareOff)
                 if (toml::table* pt = (*saved)[n].as_table()) pt->insert_or_assign("enabled", true);
+        settings.unlock();
 
         std::string err;
         bool ok;
         {
             std::lock_guard<std::mutex> lock(g_fileLock);
-            ok = ApexPaths::EnsureApexDirectory() && ApexUtil::WriteFileAtomic(ApexPaths::ConfigFile(), Serialize(root), &err);
+            const std::wstring file = ApexPaths::ConfigFile();
+            if (g_unread && (CopyFileW(file.c_str(), (file + L".bak").c_str(), FALSE) || !ApexUtil::FileExists(file))) g_unread = false;
+            if (g_unread) ok = false, err = "the file that could not be read is not kept as ApexRadiance.toml.bak yet";
+            else ok = ApexPaths::EnsureApexDirectory() && ApexUtil::WriteFileAtomic(file, Serialize(root), &err);
         }
         if (!ok) {
             LOG_ERROR("[Config] Save failed: " + err);
@@ -673,7 +690,8 @@ void PumpAutosave() {
     const auto now = std::chrono::steady_clock::now();
     const bool requested = g_saveRequested.load() && now - g_saveRequestedAt.load() >= kSaveDelay;
     const bool featureChange = PatchManager::Get().HasUnsavedChanges() && now - PatchManager::Get().LastChange() >= kSaveDelay;
-    if (requested || featureChange) Save();
+    static std::chrono::steady_clock::time_point retryAt{}; // a save that failed is not tried again at every tick
+    if ((requested || featureChange) && now >= retryAt && !Save()) retryAt = now + std::chrono::seconds(10);
 }
 
 bool SavePending() { return g_saveRequested.load() || PatchManager::Get().HasUnsavedChanges(); }
@@ -928,6 +946,8 @@ void KeepProfileParts(toml::table& state, unsigned parts) {
         for (const std::string& k : drop) patches->erase(k);
         // the style files waiting for their undo toast are this install's, never a preset's (applying one keeps them waiting)
         if (toml::table* sky = (*patches)["SkyLight"].as_table()) sky->erase("deleting");
+        // (and the looks waiting for theirs, with the stars of the Look list)
+        if (toml::table* looks = (*patches)[Looks::kPatchName].as_table()) looks->erase("deleting"), looks->erase("favorites");
     }
     if (!(parts & kPartColor)) state.erase("qol");
     state.erase("display"); // obsolete controller table is never applied/exported
@@ -989,10 +1009,18 @@ std::vector<std::string> ListProfiles() {
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
         std::wstring file = fd.cFileName;
         if (file.size() <= 5) continue;
-        const std::string name = ApexUtil::ToUtf8(file.substr(0, file.size() - 5));
-        if (SanitizeProfileName(name) == name) names.push_back(name); // only names the menu can load back
+        names.push_back(ApexUtil::ToUtf8(file.substr(0, file.size() - 5)));
     } while (FindNextFileW(h, &fd));
     FindClose(h);
+    // only names the menu can load back: a file put in by hand ("Cinema (1)", "Night v1.2") takes the nearest one, unless it is taken
+    std::erase_if(names, [](std::string& name) {
+        const std::string clean = SanitizeProfileName(name);
+        if (clean == name) return false;
+        if (clean.empty() || !MoveFileW(ProfileFile(name).c_str(), ProfileFile(clean).c_str())) return true;
+        LOG_INFO("[Config] Preset file " + name + ".toml renamed to " + clean + ".toml");
+        name = clean;
+        return false;
+    });
     std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) { return Upper(a) < Upper(b); });
     return names;
 }
@@ -1315,20 +1343,6 @@ void ReadLightingMod(const std::wstring& path, const std::string& file, ProfileI
         throw std::runtime_error(mod.error==SkyLight::Import::Error::NotPackage?"This file is not a Sims 3 package":mod.error==SkyLight::Import::Error::NoSky?"This package has no sky or light settings":"This package could not be read");
     ReadSkyStyle(mod.style.name.empty()?file.substr(0,file.rfind('.')):mod.style.name,SkyLight::SerializeStyle(mod.style),out);
 }
-// A ZIP held in memory (bytes outlives it)
-struct Zip {
-    mz_zip_archive archive{};
-    explicit Zip(const std::string& bytes) {if(!mz_zip_reader_init_mem(&archive,bytes.data(),bytes.size(),0)) throw std::runtime_error("This ZIP file is damaged");}
-    ~Zip() {mz_zip_reader_end(&archive);}
-    Zip(const Zip&)=delete;
-    Zip& operator=(const Zip&)=delete;
-    bool Extract(const mz_zip_archive_file_stat& st, std::string& out) { // the caller bounds the size first
-        out.assign(size_t(st.m_uncomp_size),'\0');
-        return out.empty() || mz_zip_reader_extract_to_mem(&archive,st.m_file_index,out.data(),out.size(),0);
-    }
-    // Apex's own package: profile.toml with the files it uses (alone it is a preset like any other .toml)
-    bool HasProfile() {return mz_zip_reader_get_num_files(&archive)>1 && mz_zip_reader_locate_file(&archive,"profile.toml",nullptr,MZ_ZIP_FLAG_CASE_SENSITIVE)>=0;}
-};
 // An entry's path as UTF-8 with '/': older ZIP tools store names in the system's OEM code page and may write '\\'
 std::string ZipPath(const char* raw) {
     std::string path=raw;
@@ -1340,6 +1354,36 @@ std::string ZipPath(const char* raw) {
     std::replace(path.begin(),path.end(),'\\','/');
     return path;
 }
+// A ZIP held in memory (bytes outlives it)
+struct Zip {
+    mz_zip_archive archive{};
+    explicit Zip(const std::string& bytes) {if(!mz_zip_reader_init_mem(&archive,bytes.data(),bytes.size(),0)) throw std::runtime_error("This ZIP file is damaged");}
+    ~Zip() {mz_zip_reader_end(&archive);}
+    Zip(const Zip&)=delete;
+    Zip& operator=(const Zip&)=delete;
+    bool Extract(const mz_zip_archive_file_stat& st, std::string& out) { // the caller bounds the size first
+        out.assign(size_t(st.m_uncomp_size),'\0');
+        return out.empty() || mz_zip_reader_extract_to_mem(&archive,st.m_file_index,out.data(),out.size(),0);
+    }
+    // "My preset/" when every file is in that one folder (a package unpacked, then its folder compressed), else ""
+    std::string Folder() {
+        std::string folder;
+        for(mz_uint i=0;i<mz_zip_reader_get_num_files(&archive);++i) {
+            mz_zip_archive_file_stat st;
+            if(!mz_zip_reader_file_stat(&archive,i,&st)) return {};
+            const std::string path=ZipPath(st.m_filename);
+            if(!i) folder=path.substr(0,path.find('/')+1);
+            if(folder.empty() || !path.starts_with(folder)) return {};
+        }
+        return folder;
+    }
+    // Apex's own package: profile.toml with the files it uses (alone it is a preset like any other .toml)
+    bool HasProfile() {
+        int files=0;
+        for(mz_uint i=0;i<mz_zip_reader_get_num_files(&archive);++i) files+=!mz_zip_reader_is_file_a_directory(&archive,i);
+        return files>1 && mz_zip_reader_locate_file(&archive,(Folder()+"profile.toml").c_str(),nullptr,MZ_ZIP_FLAG_CASE_SENSITIVE)>=0;
+    }
+};
 void ReadPresetText(const std::string& bytes, ProfileImport& out) {
     if(bytes.size()>kMaxPresetText) throw std::runtime_error("The preset is too large");
     out.state=toml::parse(bytes);
@@ -1349,12 +1393,13 @@ std::vector<ProfilePackage::Entry> ReadRepacked(const std::string& bytes) {
     Zip zip(bytes);
     std::vector<ProfilePackage::Entry> entries;
     size_t total=0;
+    const std::string folder=zip.Folder();
     for(mz_uint i=0;i<mz_zip_reader_get_num_files(&zip.archive);++i) {
         mz_zip_archive_file_stat st;
         if(!mz_zip_reader_file_stat(&zip.archive,i,&st)) throw std::runtime_error("This ZIP file is damaged");
         if(st.m_is_directory) continue;
         if(st.m_is_encrypted || !st.m_is_supported) throw std::runtime_error("Use the original ZIP exported by Apex Radiance");
-        ProfilePackage::Entry entry{ZipPath(st.m_filename),{}};
+        ProfilePackage::Entry entry{ZipPath(st.m_filename).substr(folder.size()),{}};
         if(!ProfilePackage::SafeName(entry.name) || entries.size()>=ProfilePackage::kMaxEntries || st.m_uncomp_size>ProfilePackage::kLimit-total) throw std::runtime_error("Invalid profile package");
         for(const auto& e:entries) if(e.name==entry.name) throw std::runtime_error("Duplicate profile package entry");
         total+=size_t(st.m_uncomp_size);
@@ -1601,6 +1646,7 @@ bool RenameProfile(const std::string& name, const std::string& newName, const st
 bool DeleteProfile(const std::string& name, std::string* error) {
     const std::string clean = SanitizeProfileName(name);
     if (clean.empty() || !DeleteFileW(ProfileFile(clean).c_str())) {
+        LOG_ERROR(std::format("[Config] Preset {} could not be deleted (error {})", clean, GetLastError()));
         if (error) *error = "the file could not be deleted";
         return false;
     }

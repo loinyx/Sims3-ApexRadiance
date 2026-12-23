@@ -623,17 +623,19 @@ Result FromPackage(const std::wstring& path, const std::string& fileName) {
     std::set<uint64_t> dot, itf;
     VariantHashes(dot, itf);
     for (const char* n : {"Sky_Sun", "Sky_SunHalo", "pond", "Sky_Moon", "Sky_Stars"}) names.try_emplace(NameHash(n), n);
+    size_t unread = 0; // (a merged package holds thousands: the log gets the first ones and the count)
     for (const auto& [k, e] : pk.index) {
         if (used.count({k.t, k.i}) || k.t == Dbpf::Packs::kNmap) continue;
         const auto nm = names.find(k.i);
         const std::string name = Lower(nm != names.end() ? nm->second : std::format("{:016X}", k.i));
-        notes.push_back(std::format("{:08X}:{:08X}:{:016X} {}: not read by the lighting loaders", k.t, k.g, k.i, name));
+        if (++unread <= 100) notes.push_back(std::format("{:08X}:{:08X}:{:016X} {}: not read by the lighting loaders", k.t, k.g, k.i, name));
         if (dot.count(k.i)) AddLeftOut(out, "variantsDot");
         else if (itf.count(k.i)) AddLeftOut(out, "variantsItf");
         else if (k.t == kIniType && name == "lotrendersettings") AddLeftOut(out, "lotRender");
         else if (k.t == kTexType && name.find("cloud") != std::string::npos) AddLeftOut(out, "cloudPicture");
         else if (k.t == kTexType && name.find("star") != std::string::npos) AddLeftOut(out, "cubePictures");
     }
+    if (unread > 100) notes.push_back(std::format("{} more not read by the lighting loaders", unread - 100));
     any = !out.curves.empty() || !out.weather.empty() || std::any_of(out.sky.begin(), out.sky.end(), [](const SkyIni& k) { return k.set; }) || out.hasLighting || !out.sea.empty() || !out.pond.empty() || out.pictures || !out.lites.empty();
     if (!any) res.error = unreadable ? Error::Unreadable : Error::NoSky;
     return res;

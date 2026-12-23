@@ -14,6 +14,9 @@
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2026-12-23 | 5.0.0 working tree | `profile_package_test` | 4,058 checks passed, a preset's ZIP compressed again inside its folder included | Wine |
+| 2026-12-23 | 5.0.0 working tree | Settings file saved by the real code, one run each: good, with a typing mistake, held at the start, held while saving, its `.bak` held | The player's file or its `.bak` is whole every time; a failed save waits 10 s; hand-made preset names renamed, taken ones left alone | Wine |
+| 2026-12-23 | 5.0.0 working tree | Menu drawn with a shader's settings open while another thread saves, 45 s, two runs | 22,864 saves, no crash; without the lock most runs crashed | Wine |
 | 2026-12-22 | Menu refinement (branch, before release) | `profile_package_test` | 4,055 checks passed | clang x86 under Wine |
 | 2026-11-05 | `1f76e83` with the 3.0.0 working tree | `settings_migration_test` | 30 passed; `ApexLightingDefaults::Apply` on 75 real tomls of older versions | MSVC x86 |
 | 2026-10-09 | 7ddaa214 (release source) | Production package/backend fixture | 3,869 checks passed | Windows files |

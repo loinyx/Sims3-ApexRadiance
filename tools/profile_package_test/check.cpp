@@ -121,6 +121,7 @@ void ForeignFiles() {
     Check(read(L"alone.zip",MakeZip({{"profile.toml",cinema}}),in) && ProfilePartsOf(in.state)==kPartColor,"a preset saved as profile.toml, zipped alone");
     const std::string tone=cinema+"[qol.picture.filters]\nlut_file='Tone.cube'\n";
     Check(read(L"repacked.zip",MakeZip({{"LUTs/",""},{"profile.toml",tone},{"LUTs/Tone.cube","LUT LUT LUT LUT"}}),in) && in.lutBytes=="LUT LUT LUT LUT" && in.choices.empty(),"package compressed again");
+    Check(read(L"folder.zip",MakeZip({{"My preset/",""},{"My preset/profile.toml",tone},{"My preset/LUTs/Tone.cube","LUT"}}),in) && in.lutName=="Tone.cube" && in.lutBytes=="LUT" && in.choices.empty(),"package compressed again inside its folder");
     Check(read(L"backslash.zip",MakeZip({{"profile.toml",tone},{"LUTs\\Tone.cube","LUT"}}),in) && in.lutName=="Tone.cube","package compressed again with backslashes");
     Check(!read(L"extra.zip",MakeZip({{"profile.toml",tone},{"LUTs/Tone.cube","LUT"},{"run.exe","x"}}),in) && error=="Invalid profile package","compressed again: unknown entry refused");
     Check(!read(L"travel.zip",MakeZip({{"profile.toml",tone},{"LUTs/../Tone.cube","LUT"}}),in) && error=="Invalid profile package","compressed again: unsafe path refused");
