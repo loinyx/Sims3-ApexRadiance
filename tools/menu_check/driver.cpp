@@ -6,6 +6,7 @@
 #include "tools/menu_check/model.h"
 #include "third_party/miniz/miniz.h"
 #include "ui/logo_data.h"
+#include <array>
 
 extern bool g_overlayVisible;
 
@@ -19,6 +20,7 @@ std::vector<std::pair<Text, bool>> g_folds; // "Advanced" rows of the last frame
 std::string g_geo;                          // the recorded frame's shapes, one per line
 std::vector<std::string> g_errors;
 bool g_record = false;
+int g_lists = 0;                            // dropdowns drawn so far (their chevrons)
 ImVec4 g_lastFill;
 std::string g_layer;                        // the window being drawn in: a popup is checked on its own
 
@@ -28,15 +30,21 @@ std::string OneLine(const char* begin, const char* end) {
         if (c == '\t' || c == '\n' || c == '\r') c = ' ';
     return s;
 }
+// Is the last item a part of ColorField? What it draws is in the player's color: no theme has it
+bool PlayersColor() {
+    const ImGuiID id = ImGui::GetCurrentContext()->LastItemData.ID;
+    return id && std::ranges::any_of(std::array{"##Swatch", "##Idea", "##Strip", "##Hex"}, [&](const char* part) { return ImGui::GetID(part) == id; });
+}
 void Line(char kind, ImVec4 box, float size, unsigned color, const ImVec4& clip, const std::string& text) {
-    g_geo += std::format("{}\t{:.2f}\t{:.2f}\t{:.2f}\t{:.2f}\t{:.2f}\t{:08x}\t{:.0f},{:.0f},{:.0f},{:.0f}\t{}\t{}\n", kind, box.x, box.y, box.z, box.w, size,
-                         color, clip.x, clip.y, clip.z, clip.w, text, g_layer);
+    g_geo += std::format("{}\t{:.2f}\t{:.2f}\t{:.2f}\t{:.2f}\t{:.2f}\t{:08x}\t{:.0f},{:.0f},{:.0f},{:.0f}\t{}\t{}\t{}\n", kind, box.x, box.y, box.z, box.w, size,
+                         color, clip.x, clip.y, clip.z, clip.w, text, g_layer, PlayersColor() ? "player" : "");
 }
 bool Recorded(const ImDrawList* dl) {
     if (!g_record) return false;
     const std::string_view owner = dl->_OwnerName ? dl->_OwnerName : "";
     g_layer = owner.substr(0, owner.find('/'));
-    if (owner.find("/##Notice") != owner.npos || owner.find("/##UndoToast") != owner.npos) g_layer = "##Toast"; // (over the page)
+    for (const char* over : {"##Notice", "##UndoToast"}) // (over the page, each on its own)
+        if (owner.find(std::string("/") + over) != owner.npos) g_layer = over;
     if (g_layer == "Page" || g_layer.ends_with("###ApexWindow")) g_layer.clear(); // (else "##Popup_...", "##Tooltip_00", "##Combo_00" or a dialog's name)
     return !owner.starts_with("Debug##"); // (ImGui's own fallback window)
 }
@@ -138,11 +146,11 @@ WRAP_FREE(void, Gradient, "_ZN5ImGui38ShadeVertsLinearColorGradientKeepAlphaEP10
     real_Gradient(dl, first, last, from, to, a, b);
 }
 WRAP_FREE(void, Icon, "_ZN6ApexUi8DrawIconEP10ImDrawListNS_6IconIdE6ImVec2fj", ImDrawList* dl, ApexUi::IconId id, ImVec2 pos, float size, ImU32 color) {
-    const bool recorded = MenuCheck::Recorded(dl);
-    if (recorded) {
+    if (id != ApexUi::IconId::None && MenuCheck::Recorded(dl)) { // (None draws nothing)
         const char* name = ApexUi::IconName(id);
         MenuCheck::Line('C', ImVec4(pos.x, pos.y, pos.x + size, pos.y + size), size, color, dl->_CmdHeader.ClipRect, name ? name : "icon");
     }
+    MenuCheck::g_lists += id == ApexUi::IconId::ChevronDown;
     if (id == ApexUi::IconId::ChevronRight || id == ApexUi::IconId::ChevronDown)
         MenuCheck::g_folds.push_back({{"", pos, ImVec2(pos.x + size, pos.y + size)}, id == ApexUi::IconId::ChevronDown});
     const bool was = std::exchange(MenuCheck::g_record, false); // (the shapes the icon is made of are not the menu's)
@@ -155,6 +163,17 @@ WRAP_FREE(bool, Item, "_ZN5ImGui7ItemAddERK6ImRectjPS1_i", const ImRect& box, Im
     if (id && MenuCheck::Recorded(window->DrawList))
         MenuCheck::Line('I', ImVec4(box.Min.x, box.Min.y, box.Max.x, box.Max.y), 0.0f, id, window->ClipRect.ToVec4(), window->Name);
     return shown;
+}
+// (choices too long for the control column become a list)
+WRAP_FREE(bool, Choices, "_ZN6ApexUi12SegmentedRowEPKcS1_S1_PiPKS1_iS4_PKNS_6IconIdEi", const char* label, const char* description, const char* id, int* current,
+          const char* const* labels, int count, const char* const* tooltips, const ApexUi::IconId* icons, int standard) {
+    const int lists = MenuCheck::g_lists;
+    const bool changed = real_Choices(label, description, id, current, labels, count, tooltips, icons, standard);
+    if (count <= 3 && MenuCheck::g_lists > lists && MenuCheck::Recorded(ImGui::GetWindowDrawList())) {
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        MenuCheck::Line('N', ImVec4(a.x, a.y, b.x, b.y), 0.0f, 0, ImGui::GetCurrentWindow()->ClipRect.ToVec4(), std::string(I18n::TrLabel(label)));
+    }
+    return changed;
 }
 // I18n notes the texts without a translation only in developer mode, which would also show the developer's pages: on for the
 // call alone, and not for a translation handed on to a widget that asks for its translation again
@@ -220,7 +239,7 @@ void DrawPage() { // a page of model.cpp in a window like the menu's
     ImGui::SetNextWindowSize(ImVec2(g_pageSize.x * g_unit, g_pageSize.y > 0.0f ? g_pageSize.y * g_unit : content));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.0f * g_unit, 24.0f * g_unit));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, VioletTheme::Col(VioletTheme::kWindowBg));
-    if (ImGui::Begin("Page", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings)) (g_drawn == Drawn::Model ? MenuCheck::Model : MenuCheck::Wrong)();
+    if (ImGui::Begin("Page", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings)) g_drawn == Drawn::Model ? MenuCheck::Model() : MenuCheck::Wrong(g_page);
     content = ImGui::GetCursorPosY() + ImGui::GetScrollY() + 24.0f * g_unit;
     ApexGui::g_windowMin = ImGui::GetWindowPos();
     ApexGui::g_windowMax = ImVec2(ApexGui::g_windowMin.x + ImGui::GetWindowWidth(), ApexGui::g_windowMin.y + ImGui::GetWindowHeight());
@@ -383,11 +402,17 @@ void Click(ImVec2 at, int button = ImGuiMouseButton_Left) {
 ImVec2 Middle(const Text& t) { return ImVec2((t.min.x + t.max.x) * 0.5f, (t.min.y + t.max.y) * 0.5f); }
 
 bool g_fitted = false; // the script's window has no height of its own: it keeps the whole page in view
+float Hidden() { // how much of the page, or of the places beside it, is scrolled away
+    float most = ApexGui::g_tourMax;
+    for (const ImGuiWindow* w : ImGui::GetCurrentContext()->Windows)
+        if (w->Active && std::strstr(w->Name, "##Places")) most = std::max(most, w->ScrollMax.y);
+    return most;
+}
 void Grow() {
     for (int i = 0; i < 4; i++) {
         Frames(3);
         const ImVec2 size = ImGui::FindWindowByName("###ApexWindow")->Size;
-        if (ApexGui::g_tourMax > 0.0f) ImGui::SetWindowSize("###ApexWindow", ImVec2(size.x, std::min(g_height - 40.0f, size.y + ApexGui::g_tourMax + 1.0f)));
+        if (Hidden() > 0.0f) ImGui::SetWindowSize("###ApexWindow", ImVec2(size.x, std::min(g_height - 40.0f, size.y + Hidden() + 1.0f)));
     }
     Frames(3);
 }
@@ -397,7 +422,7 @@ void Fit() { // the window as tall as its page
 }
 void Settle() { // after the script's input: what it opened has faded in, the fields' edges have their color, and all of it is in view
     Frames(30);
-    if (g_fitted && g_drawn == Drawn::Menu && ApexGui::g_tourMax > 0.0f) Grow(), Frames(20);
+    if (g_fitted && g_drawn == Drawn::Menu && Hidden() > 0.0f) Grow(), Frames(20);
 }
 void PointerAway() {
     ImGui::GetIO().AddMousePosEvent(g_width - 10.0f, g_height - 10.0f);
@@ -450,7 +475,7 @@ bool Go(const std::string& name) {
     ApexGui::g_search[0] = '\0';
     ApexGui::g_welcomeState = name == "welcome"; // (what a new player sees over Home)
     ImGui::ClosePopupsExceptModals();
-    g_drawn = name == "model" ? Drawn::Model : name == "wrong" ? Drawn::Wrong : Drawn::Menu;
+    g_drawn = name == "model" ? Drawn::Model : name.starts_with("wrong") ? Drawn::Wrong : Drawn::Menu;
     if (g_drawn == Drawn::Menu && name == "studio") {
         ApexGui::Go(ApexGui::PageSkyLight, &ApexGui::g_skyPage, 0);
         SkyLight::OpenStudio(SkyLight::Page::Hub, 7);
@@ -459,10 +484,10 @@ bool Go(const std::string& name) {
         if (stop == std::end(ApexGui::kTour)) return false;
         ApexGui::Go(stop->page, stop->tab, stop->value);
     }
+    g_page = name;
     PointerAway();
     Frames(10);
     MenuCheck::g_errors.clear(); // (the page before's)
-    g_page = name;
     return true;
 }
 
@@ -541,7 +566,8 @@ int main(int argc, char** argv) {
             const std::string name = rest.substr(0, rest.find(' '));
             if (ApexPatch* p = PatchManager::Get().Find(name)) Switch::Set(p, rest.ends_with(" on")), Frames(3);
             else fail("no feature " + name);
-        } else if (command == "go") {
+        } else if (command == "seasons") SkyLight::OverrideSeasons(rest == "on"), Frames(3);
+        else if (command == "go") {
             if (!Go(rest)) fail("no page " + rest);
         } else if (command == "window") { // width, height (0: as tall as the page)
             g_pageSize = ImVec2(a, b);

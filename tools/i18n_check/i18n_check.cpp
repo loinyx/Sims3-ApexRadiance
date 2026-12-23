@@ -6,6 +6,8 @@
 // that no tr_*.cpp table has any more (stale), and whether i18n/keys.tsv still lists exactly the current keys.
 // Build and run (x86 Native Tools prompt, from the repository root; the release script does the same):
 //   cl /nologo /std:c++20 /utf-8 /EHsc /I. /Iui /Iframework tools\i18n_check\i18n_check.cpp ui\i18n.cpp i18n\tr_*.cpp i18n\lang_*.cpp user32.lib /Fe:%TEMP%\i18n_check.exe
+// On Linux, run by Wine from the repository root as tools/menu_check/run.py runs its program:
+//   i686-w64-mingw32-g++-posix -static -std=c++20 -O1 -w -Wl,--stack,8388608 -I. -Iui -Iframework tools/i18n_check/i18n_check.cpp ui/i18n.cpp i18n/tr_*.cpp i18n/lang_*.cpp -luser32 -o i18n_check.exe
 #include "ui/i18n.h"
 #include <cstdio>
 #include <fstream>

@@ -23,12 +23,7 @@ color | color-* | moon #?????? | The end of a temperature or tint track
 color | color-* | sun #?????? | The end of a temperature or tint track
 color | color-* | droplet #?????? | The end of a temperature or tint track
 color | sky* | #?????? | Swatches and the day's ring
-color | sky* | dot #?????? | The handle of a color's strip, in that color
-color | sky-overall | check #000000 | The mark on a light swatch: black, readable on any theme
 color | studio | #?????? | The hour's curves and swatches
-color | studio | dot #?????? | The handle of a color's strip, in that color
-color | shaders-look | #?????? | A shader's color: its swatch and the strips of its picker
-color | shaders-look | dot #?????? | The handle of a color's strip, in that color
 words-column | banding | * 16 units* | The labels on the picture
 
 # Atmosphere's hub and studio are tools with a layout of their own

@@ -1,5 +1,6 @@
 // Two pages outside the menu, drawn with its own widgets. Model() is a feature's page as it should be written: copy from
-// here. Wrong() makes one mistake per design rule, and run.py --self-test stops when a rule misses its own.
+// here. Wrong() makes one mistake per design rule, and run.py --self-test stops when a rule misses its own. On its other
+// pages a rule has several: what follows "//!" is the rule and words of what it says about the mistake on that line.
 #include "model.h"
 #include "ui/i18n.h"
 #include "ui/widgets.h"
@@ -19,6 +20,182 @@ struct Settings {
 const Settings kDefaults;
 Settings g_now;
 bool g_on = true;
+
+template <class Body> void WrongCard(const char* id, const Body& body) {
+    ImGui::PushID(id);
+    if (ApexUi::BeginCard("##Card")) body();
+    ApexUi::EndCard();
+    ImGui::PopID();
+}
+void Header(IconId icon = IconId::Library) { ApexUi::CardHeader(icon, "LUTs", "Applies a color treatment defined in a file", nullptr, nullptr); }
+void ButtonRow() {
+    if (ApexUi::BeginControlRow("Folder", nullptr, ApexUi::ButtonWidth("Import", true))) {
+        ApexUi::IconTextButton("Import", IconId::Download);
+        ApexUi::EndControlRow();
+    }
+}
+void SwitchAt(const char* label, IconId icon = IconId::None) { ApexUi::SwitchRow(label, &g_now.inMapView, "Soft shade around houses and trees when the map view is open", {}, icon); }
+void Space(float units) { ImGui::Dummy(ImVec2(1.0f, units * ApexUi::Unit())); }
+template <class Body> void Dialog(const char* id, const Body& body) { // (one opens over another)
+    if (!ImGui::IsPopupOpen(id)) ImGui::OpenPopup(id);
+    if (ApexUi::BeginModal(id, ApexUi::kModalNarrow)) {
+        body();
+        ImGui::EndPopup();
+    }
+}
+
+void WrongPage() {
+    ApexUi::TextButton("Copy"); //! page-title: a control on top of the title
+    ApexUi::SetPageIcon(IconId::Contrast);
+    ApexUi::PageTitle("Ambient Occlusion", "Soft shade where things meet");
+    ApexUi::SetPageIcon(IconId::Image);
+    ApexUi::PageTitle("Display", nullptr); //! page-title: "Display" a second title //! page-title: "Display" no line under it
+    if (ImGui::BeginChild("##Half", ImVec2(ImGui::GetContentRegionAvail().x * 0.5f, 0.0f), ImGuiChildFlags_AutoResizeY)) //! card-shape: units before the window
+        WrongCard("half", [] { ApexUi::OpenIconColumn(); SwitchAt("Lamps light objects"); Space(300.0f); });
+    ImGui::EndChild();
+}
+void WrongCards() {
+    const float u = ApexUi::Unit();
+    ApexUi::SetPageIcon(IconId::Contrast);
+    ApexUi::PageHeader("Ambient Occlusion", "Soft shade where things meet", &g_on);
+    ImGui::Indent(24.0f * u);
+    ApexUi::IconNote(IconId::Info, "Shows the next time you open the map view"); //! card-shape: starts 24 units after the others
+    ImGui::Unindent(24.0f * u);
+    WrongCard("headers", [] {
+        Header();
+        ApexUi::CardDivider();
+        ButtonRow();
+        ApexUi::Gap(ApexUi::kRowGap);
+        ImGui::Unindent(ApexUi::IconColumn());
+        ApexUi::CardHeader(IconId::Moon, "Shadows", nullptr, nullptr, nullptr); //! card-shape: a second header in one card
+    });
+    ImGui::Indent(40.0f * u);
+    WrongCard("indented", [] { ApexUi::OpenIconColumn(); SwitchAt("Lamps light objects"); }); //! card-shape: starts 40 units after the others
+    ImGui::Unindent(40.0f * u);
+    ApexUi::MutedText("Shows the next time you open the map view"); //! words-column: loose between cards
+    WrongCard("under words", [] { ApexUi::OpenIconColumn(); SwitchAt("Lamps light objects"); });
+    ApexUi::IconTextButton("Import", IconId::FolderOpen);
+    WrongCard("under a button", [] { ApexUi::OpenIconColumn(); SwitchAt("Lamps light objects"); }); //! card-gap: units under what is over it
+    ImGui::Separator(); //! card-gap: a line between cards
+    Space(6.0f);
+    WrongCard("under a line", [] { ApexUi::OpenIconColumn(); SwitchAt("Lamps light objects"); });
+    ApexUi::Gap(32.0f);
+    ApexUi::GalleryHeading(IconId::Image, "Image"); //! card-gap: "Image" a heading
+    ApexUi::Gap(24.0f);
+    const float width = std::floor((ImGui::GetContentRegionAvail().x - 16.0f * u) / 2.0f), y = ImGui::GetCursorPosY(), x = ImGui::GetCursorPosX();
+    for (int i = 0; i < 2; i++) { //! card-gap: not level with the card beside it
+        ImGui::SetCursorPos(ImVec2(x + (width + 16.0f * u) * static_cast<float>(i), y));
+        if (ImGui::BeginChild(i ? "##Right" : "##Left", ImVec2(width, 0.0f), ImGuiChildFlags_AutoResizeY))
+            WrongCard("beside", [i] { ApexUi::OpenIconColumn(); SwitchAt("Lamps light objects"); if (i) SwitchAt("Lamps light walls"); });
+        ImGui::EndChild();
+    }
+    static constexpr const char* kQuality[] = {"Low", "Medium", "High"};
+    ApexUi::SelectRow("Quality", nullptr, "##Quality", &g_now.quality, kQuality, 3); //! card-shape: a field outside a card
+}
+void WrongRows() {
+    const float u = ApexUi::Unit();
+    ApexUi::SetPageIcon(IconId::Contrast);
+    ApexUi::PageHeader("Ambient Occlusion", "Soft shade where things meet", &g_on);
+    WrongCard("header", [&] {
+        Header(IconId::Folder);
+        ApexUi::CardDivider();
+        Space(14.0f); //! row-gap: units from the line between "LUTs" and "Folder"
+        ApexUi::SetNextRowIconColor(VioletTheme::kCardBorder); //! contrast: "folder" 1.1:1, at least 1.5:1
+        ButtonRow(); //! row-icon: "Folder" has the icon of "LUTs"
+        ApexUi::MutedText("Map view"); //! row-gap: "Map view" 8 units between "Folder"
+        ApexUi::Gap(ApexUi::kRowGap);
+        ApexUi::CardHeader(IconId::Moon, "Shadows", nullptr, nullptr, nullptr); //! words-column: "Shadows" 112 units
+    });
+    WrongCard("lines", [] {
+        Header();
+        ApexUi::CardDivider();
+        ApexUi::CardDivider(); //! row-gap: two lines under "LUTs"
+        SwitchAt("Lamps light objects");
+        ApexUi::CardGroup("Map view"); //! row-gap: nothing under "Map view"
+    });
+    WrongCard("controls", [&] {
+        const auto low = [&] { return ImGui::CalcTextSize(I18n::Tr("Low")).x; };
+        ApexUi::OpenIconColumn();
+        if (ApexUi::BeginControlRow("Lamps light objects", nullptr, 68.0f * u)) {
+            ApexUi::ToggleSwitch("##One", &g_now.inMapView);
+            ImGui::SameLine(0.0f, 4.0f * u);
+            ApexUi::ToggleSwitch("##Two", &g_now.smoothEdges); //! crowded: 4 units from another control
+            ApexUi::EndControlRow();
+        }
+        if (ApexUi::BeginControlRow("Lamps light walls", nullptr, 200.0f * u)) {
+            ApexUi::ToggleSwitch("##Adrift", &g_now.inMapView); //! right-edge: 184 units from the card's right side
+            ApexUi::EndControlRow();
+        }
+        static const char* const kLong[] = {"Lamps light objects", "Lamps light walls", "Also in map view"};
+        ApexUi::SegmentedRow("Light detail", nullptr, "Detail", &g_now.quality, kLong, 3); //! control: "Light detail" two or three choices drawn as a list
+        if (ApexUi::BeginControlRow("Reach", nullptr, low())) {
+            ImGui::TextUnformatted(I18n::Tr("Low")); //! row-shape: "Low" 7 units off the middle of its row
+            ApexUi::EndControlRow();
+        }
+        if (ApexUi::BeginControlRow("Quality", nullptr, ApexUi::ChipSize(I18n::Tr("Medium")).x)) {
+            ApexUi::Chip(I18n::Tr("Medium")); //! row-shape: "Medium" 6 units off the middle of its row
+            ApexUi::EndControlRow();
+        }
+        SwitchAt("Keep lamp\xE2\x80\xA6", IconId::Moon); //! row-shape: cut short with
+        ApexUi::Gap(ApexUi::kRowGap);
+        ApexUi::TextButton("Import", nullptr, ApexUi::ButtonKind::Secondary, ImGui::GetContentRegionAvail().x); //! control: as wide as its words is enough
+        ApexUi::CardDivider(); //! card-padding: 44 units from the card's bottom
+    });
+}
+void WrongDialogs() {
+    const float u = ApexUi::Unit();
+    ApexUi::SetPageIcon(IconId::Contrast);
+    ApexUi::PageHeader("Ambient Occlusion", "Soft shade where things meet", &g_on);
+    WrongCard("rows", [] { ApexUi::OpenIconColumn(); SwitchAt("Lamps light objects"); Space(700.0f); });
+    const auto footer = [](ApexUi::ButtonKind first, ApexUi::ButtonKind last) {
+        const float width = ApexUi::ButtonWidth("Save", true);
+        const bool oneRow = ApexUi::ModalFooter(ApexUi::ButtonWidth("Copy", false), width);
+        ApexUi::TextButton("Copy", nullptr, first);
+        ApexUi::ModalLastAction(width, oneRow);
+        ApexUi::IconTextButton("Save", IconId::Save, nullptr, last);
+    };
+    using enum ApexUi::ButtonKind;
+    Dialog("##WrongRows", [&] {
+        ApexUi::ModalHeader(IconId::Save, "Save", "Applies a color treatment defined in a file");
+        SwitchAt("Lamps light walls");
+        Space(12.0f);
+        SwitchAt("Lamps light objects"); //! row-gap: units between "Lamps light walls" and "Lamps light objects"
+        Space(36.0f); //! row-gap: units from the line between "Lamps light objects" and "Copy"
+        footer(Primary, Secondary); //! main-button: not the last of its buttons
+        Dialog("##WrongHeader", [&] {
+            ApexUi::MutedText("Shows the next time you open the map view"); //! page-title: a dialog without a header
+            ApexUi::CardDivider();
+            ApexUi::IconTextButton("Save", IconId::Save, nullptr, Primary); //! main-button: units from the dialog's right side
+            Dialog("##WrongHeight", [&] {
+                ApexUi::ModalHeader(IconId::Save, "Save", nullptr);
+                Space(1100.0f); //! popup: pixels high
+                ApexUi::MutedText("Shows the next time you open the map view");
+                ApexUi::TextButton("Save", nullptr, Primary, ImGui::GetContentRegionAvail().x); //! main-button: units under the dialog's words, without a line
+                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4.0f * u, 4.0f * u));
+                if (!ImGui::IsPopupOpen("Raw")) ImGui::OpenPopup("Raw");
+                if (ImGui::BeginPopupModal("Raw", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize)) {
+                    ImGui::TextUnformatted(I18n::Tr("Map view")); //! popup: "Map view" 4 units from the popup's side
+                    ImGui::EndPopup();
+                }
+                ImGui::PopStyleVar();
+            });
+        });
+    });
+}
+void WrongMenu() {
+    ApexUi::SetPageIcon(IconId::Contrast);
+    ApexUi::PageHeader("Ambient Occlusion", "Soft shade where things meet", &g_on);
+    WrongCard("rows", [] { ApexUi::OpenIconColumn(); SwitchAt("Lamps light objects"); Space(300.0f); });
+    if (!ImGui::IsPopupOpen("WrongMenu")) ImGui::OpenPopup("WrongMenu");
+    if (ApexUi::BeginActionMenu("WrongMenu", I18n::Tr("Shadows"))) {
+        ApexUi::ActionMenuItem("Rename", IconId::Pencil);
+        ApexUi::ActionMenuItem("Delete", IconId::Trash2);
+        ApexUi::ActionMenuItem("Duplicate", IconId::None); //! row-icon: "Duplicate" has no icon
+        ImGui::Selectable(I18n::Tr("Copy")); //! small-target: ##Popup
+        ApexUi::MenuSeparator(); //! popup: a line with nothing under it
+        ApexUi::EndActionMenu();
+    }
+}
 } // namespace
 
 // (The words are those of Ambient Occlusion and of the LUTs card, which every language has.)
@@ -72,7 +249,12 @@ void MenuCheck::Model() {
     ImGui::PopID();
 }
 
-void MenuCheck::Wrong() {
+void MenuCheck::Wrong(const std::string& page) {
+    if (page == "wrong-page") return WrongPage();
+    if (page == "wrong-cards") return WrongCards();
+    if (page == "wrong-rows") return WrongRows();
+    if (page == "wrong-dialogs") return WrongDialogs();
+    if (page == "wrong-menu") return WrongMenu();
     const float u = ApexUi::Unit();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImU32 ink = ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kText));

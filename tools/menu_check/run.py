@@ -226,15 +226,15 @@ def play(exe, prefix, script, folder, theme="", label=""):
 
 # name: what the script sets, widths, height (0: as tall as the page), theme
 SWEEPS = {
-    "dark": ("features on\nlanguage en\ntext 1", (1280, 960, 820, 560, 420), 0, ""),
-    "off": ("features off\nlanguage en\ntext 1", (960, 420), 0, ""),
-    "low": ("features on\nlanguage en\ntext 1", (960, 420), 460, ""),
-    "german": ("features on\nlanguage de\ntext 1.5", (960, 420), 0, ""),
-    "french": ("features on\nlanguage fr\ntext 2", (820, 420), 0, ""),
-    "japanese": ("features on\nlanguage ja\ntext 1", (960, 420), 0, ""),
+    "dark": ("features on\nseasons on\nlanguage en\ntext 1", (1280, 960, 820, 560, 420), 0, ""),
+    "off": ("features off\nseasons off\nlanguage en\ntext 1", (960, 420), 0, ""),
+    "low": ("features on\nseasons off\nlanguage en\ntext 1", (960, 420), 460, ""),
+    "german": ("features on\nseasons on\nlanguage de\ntext 1.5", (960, 420), 0, ""),
+    "french": ("features on\nseasons off\nlanguage fr\ntext 2", (820, 420), 0, ""),
+    "japanese": ("features on\nseasons on\nlanguage ja\ntext 1", (960, 420), 0, ""),
     "fresh": ("fresh", (960,), 0, ""), # (last of its theme: it puts the settings back)
-    "light": ("features on\nlanguage en\ntext 1", (960, 420), 0, "light.toml"),
-    "russian": ("features on\nlanguage ru\ntext 0.9", (960, 420), 0, "light.toml"),
+    "light": ("features on\nseasons on\nlanguage en\ntext 1", (960, 420), 0, "light.toml"),
+    "russian": ("features on\nseasons off\nlanguage ru\ntext 0.9", (960, 420), 0, "light.toml"),
 }
 STATES = {"states": "", "states-light": "light.toml"} # a script's pictures, in both themes
 PICTURES = ("dark~960", "dark~420", "light~960") # always drawn; the others when they have a finding, or with --page
@@ -365,18 +365,25 @@ def list_pages(exe):
 
 
 def self_test(exe):
-    """Each rule must find its own mistake on the page Wrong(), and the page Model() must have none"""
+    """Each rule must find its own mistakes on the pages of Wrong(), and the page Model() must have none"""
+    source = (HERE / "model.cpp").read_text(encoding="utf-8")
     clear_report()
-    draw(exe, names_of(["model", "wrong"]), lambda name: True)
+    draw(exe, names_of(["model", "wrong", *re.findall(r'page == "([\w-]+)"', source)]), lambda name: True)
     found = check(REPORT)
     write_report(found)
+    said = {f'{f.rule}: "{f.text}" {f.detail}' for f in found if f.page.startswith("wrong")}
     missed = sorted(set(rules.RULES) - {f.rule for f in found if f.page.startswith("wrong~")})
+    mistakes = [m.strip() for line in source.splitlines() for m in line.split("//!")[1:] if ": " in m]
+    for mistake in mistakes: # (the rule, then words of what it says)
+        rule, words = mistake.split(": ", 1)
+        if not any(s.startswith(rule + ": ") and words in s for s in said):
+            missed.append(mistake)
     model = [f for f in found if f.page.startswith("model~")]
     for f in model:
         print(f"  {f.rule}: {f.page}: {f.text} {f.detail}")
     if missed or model:
         raise Failed((f"rules that missed their mistake: {', '.join(missed)}. " if missed else "") + (f"{len(model)} finding(s) on the model page" if model else ""))
-    print(f"Self-test passed: {len(rules.RULES)} rules found their mistake; the model page has none")
+    print(f"Self-test passed: {len(rules.RULES)} rules found their mistake and {len(mistakes)} more; the model page has none")
 
 
 def main():
