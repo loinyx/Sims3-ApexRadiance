@@ -9,6 +9,8 @@ The dry run also keeps it portable: it does not install itself, add shortcuts or
 
 The launcher's data (settings, log) is kept in -Data, its Documents folder too unless APEX_SETUP_DOCUMENTS names one, and
 no other game is looked for: the player's own are not used. Explorer windows the log folder opens are closed again.
+The game needs Apex Radiance in it (without it the launcher opens on its first install); Run-ChannelRound.ps1 runs this on
+the stand-in game it installs.
 Exit code: the number of failed steps.
 #>
 param(
@@ -23,6 +25,7 @@ param(
     [string]$Shots = $null # (a folder: each notice and dialog state saved there as a PNG)
 )
 $ErrorActionPreference = 'Stop'
+if (-not (Get-ChildItem (Join-Path $Game 'Game\Bin') -Recurse -File -Filter ApexRadiance.asi)) { throw "$Game has no Apex Radiance: use Run-ChannelRound.ps1, which installs it in a stand-in game" }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type @"
 using System; using System.Runtime.InteropServices;
@@ -316,7 +319,8 @@ function OneRun([int]$run) {
 }
 
 for ($r = 1; $r -le $Runs; $r++) {
-    try { OneRun $r } catch { Write-Output "run $r stopped: $($_.Exception.Message)" }
+    # (what stopped it is a failure too: the steps after it did not run)
+    try { OneRun $r } catch { $script:failures.Add("run ${r} stopped: $($_.Exception.Message) $($_.InvocationInfo.PositionMessage -replace '\s+', ' ')") }
 }
 Write-Output "steps: $script:steps, failures: $($script:failures.Count)"
 $script:failures | ForEach-Object { Write-Output "FAIL $_" }

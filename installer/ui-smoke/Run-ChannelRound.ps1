@@ -1,7 +1,7 @@
 <#
-Installs Apex Radiance for real in a stand-in game (New-TestGame.ps1), then changes its channel back and forth in the
-launcher's own window: Beta, Stable, Beta, Stable, with Apply each time. After each one the mod's file must be the chosen
-channel's. From the third change on, with -BlockApi, api.github.com is refused on this machine (the hosts file, put back at
+Installs Apex Radiance for real in a stand-in game (New-TestGame.ps1) and uses every screen on it in a dry run
+(Run-UiSmoke.ps1), then changes its channel back and forth in the launcher's own window: Beta, Stable, Beta, Stable, with
+Apply each time. After each one the mod's file must be the chosen channel's. From the third change on, with -BlockApi, api.github.com is refused on this machine (the hosts file, put back at
 the end), as it is for a player whose 60 calls an hour are used up. Then two of its files are taken away, as an antivirus
 would, and Repair must bring them back; and Uninstall everything must leave the game folder with only what was in it.
 Everything stays in the stand-in's own folders: its Documents, the launcher's data in -Data, and no other game is looked
@@ -119,6 +119,17 @@ try {
         Shot 'done'
         if ((Version) -eq '(none)' -or (Version) -like '*beta*') { throw "installed $(Version), not the stable release" }
         Leave-Done
+    }
+    # (a process of its own, so its dry run and its data folder stay out of the round; the card is a stand-in too)
+    Step 'every screen, in a dry run' {
+        Stop-Launcher
+        try {
+            $more = if ($Shots) { @('-Shots', $Shots) } else { @() }
+            & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-UiSmoke.ps1') -Exe $Exe -Game $Game -Data (Join-Path $Data 'smoke') `
+                -FakeNv 'NVIDIA GeForce RTX 4070|62124|0|' -FakeAmd none -Runs 1 -Quick -Trace @more
+            if ($LASTEXITCODE -ne 0) { throw "$LASTEXITCODE steps failed" }
+        }
+        finally { Start-Launcher }
     }
     $n = 0
     foreach ($to in 'Beta', 'Stable', 'Beta', 'Stable') {

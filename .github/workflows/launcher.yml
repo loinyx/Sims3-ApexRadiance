@@ -33,15 +33,7 @@ jobs:
           path: installer/publish/ApexLauncher.exe
           if-no-files-found: error
           retention-days: 14
-      - name: Use every screen in a dry run
-        shell: powershell
-        run: |
-          $game = & installer/ui-smoke/New-TestGame.ps1 -Out "$env:RUNNER_TEMP\smoke"
-          $env:APEX_SETUP_DOCUMENTS = "$env:RUNNER_TEMP\smoke\Documents"
-          & installer/ui-smoke/Run-UiSmoke.ps1 -Exe (Resolve-Path installer/publish/ApexLauncher.exe) -Game $game -Data "$env:RUNNER_TEMP\smoke\Data" -Runs 1 -Quick -Trace -Shots "$env:RUNNER_TEMP\shots"
-          exit $LASTEXITCODE
-      - name: Install for real and change the channel back and forth
-        if: always()
+      - name: Install for real, use every screen and change the channel back and forth
         shell: powershell
         run: |
           $game = & installer/ui-smoke/New-TestGame.ps1 -Out "$env:RUNNER_TEMP\round"
@@ -53,7 +45,7 @@ jobs:
         shell: powershell
         run: |
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\shots" | Out-Null
-          Copy-Item "$env:RUNNER_TEMP\smoke\Data\Apex Launcher\*.log" "$env:RUNNER_TEMP\shots" -ErrorAction SilentlyContinue
+          Copy-Item "$env:RUNNER_TEMP\round\Data\smoke\Apex Launcher\ApexLauncher.log" "$env:RUNNER_TEMP\shots\smoke.log" -ErrorAction SilentlyContinue
           Copy-Item "$env:RUNNER_TEMP\round\Data\Apex Launcher\ApexLauncher.log" "$env:RUNNER_TEMP\shots\round.log" -ErrorAction SilentlyContinue
           & installer/ui-smoke/Show-Pictures.ps1 -Folder "$env:RUNNER_TEMP\shots"
       - name: Upload the pictures and the logs

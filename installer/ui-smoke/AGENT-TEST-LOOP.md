@@ -63,18 +63,16 @@ unit tests, set `APEX_LAUNCHER_LOCALAPPDATA`, `APEX_SETUP_DOCUMENTS` and `APEX_L
 
 ```
 powershell -ExecutionPolicy Bypass -File installer\ui-smoke\New-TestGame.ps1 -Out <new folder>
-powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-UiSmoke.ps1 -Exe <exe> -Game "<stand-in game>" -Data <new folder> -Runs 1 -Quick
 powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-ModsHarness.ps1 -Exe <exe> -Game "<stand-in game>" -Packages "<folder of .package files>" -Out <temp folder>
 powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-ChannelRound.ps1 -Exe <exe> -Game "<new stand-in game>" -Data <new folder>
 dotnet run --project installer/ApexSetup.Tests -c Release
 ```
 
-- The smoke run drives every button in a dry run and fails on any new error in the log.
 - The Mods harness checks 14 Mods features on disk in a sandbox. A step that types text needs the launcher in front;
   if the tester uses the PC at the same time, a step can fail for that reason alone: run it again before reporting.
 - The channel round really installs from GitHub, in a new stand-in game (`New-TestGame.ps1`) and never in a player's:
-  first install, Beta and Stable twice, Repair with files missing, Uninstall everything. It needs the internet and about
-  two minutes. Leave `-BlockApi` out on a tester's PC: it changes Windows' hosts file.
+  first install, `Run-UiSmoke.ps1` on that game (every button in a dry run; any new error in the log is a failure), Beta
+  and Stable twice, Repair with files missing, Uninstall everything. It needs the internet and several minutes. Leave `-BlockApi` out on a tester's PC: it changes Windows' hosts file.
 - The unit tests end with `ALL PASSED`. A file test that fails once and passes on the next run is an antivirus lock;
   report it only if it repeats.
 

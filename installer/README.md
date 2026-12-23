@@ -151,7 +151,8 @@ The UI smoke run drives the published exe through UI Automation in a dry run and
 runs and that its log has nothing new but the dry run's refusals: every switch, the renderer cards, the frame limit list
 through every item and custom values (15, 20, 75, 1000, 5000, empty) with frame generation off and turning on, Apply (a
 driver change and a component change), the Done screen, every action of Repair or remove with Copy details and Open log
-folder, the licences, all 21 languages, a narrow and a wide window. It puts Setup's language choice back.
+folder, the licences, all 21 languages, a narrow and a wide window. Its settings and log
+stay in a folder of their own; the game given needs Apex Radiance in it.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-UiSmoke.ps1 -Exe installer\publish\ApexLauncher.exe `
