@@ -740,7 +740,8 @@ static partial class SavesTests
         Directory.CreateDirectory(Path.Combine(docs, "Mods", "Packages", "Sub"));
         foreach (var m in new[] { "one.package", @"Sub\two.package" }) File.WriteAllText(Path.Combine(docs, "Mods", "Packages", m), "x");
         var (a, b) = (Make(docs, "A"), Make(docs, "B"));
-        SavePoint[] Zips(string n) => SaveCopies.Zips(docs, x => x == n).Select(z => z.Point).OrderBy(p => p.When).ToArray();
+        // (oldest first; two of the same clock tick in the order the launcher has them)
+        SavePoint[] Zips(string n) => SaveCopies.Zips(docs, x => x == n).Select(z => z.Point).OrderByDescending(p => p.When).Reverse().ToArray();
         var dir = Saves.BackupDir(docs);
         var beside = Path.GetDirectoryName(docs)!;
 

@@ -40,7 +40,7 @@ public sealed partial class MainWindow
             below.Children.Add(Banner(InfoBarSeverity.Informational, Sentences(T("Apex Radiance is not installed in this game.")).Item1, "", T("Install"), () => Show(ComponentsStep)));
         else if (_healthState == HealthState.Blocked)
             below.Children.Add(Banner(InfoBarSeverity.Error, T("Apex Radiance can't start"), T("The game still starts, but without Apex Radiance until this is fixed."), T("Open Health"), () => Show(HealthScreen)));
-        if (_offline) below.Children.Add(Banner(InfoBarSeverity.Warning, T("No internet"), T("You can still play. Updates wait until you're back online."), T("Try again"), async () => await LoadReleasesAsync()));
+        if (_offline) below.Children.Add(Banner(InfoBarSeverity.Warning, _releaseError is null ? T("No internet") : T("The launcher can't reach GitHub"), _releaseError is { } limit ? T(limit.Key, limit.Args) : T("You can still play. Updates wait until you're back online."), T("Try again"), async () => await LoadReleasesAsync()));
         // the last session shows only when it went wrong: straight back into the newest save
         // (its close button hides that session's note for good)
         if (!_running && SessionHistory.List().FirstOrDefault() is { End: SessionEnd.Crash or SessionEnd.LowMemory } last && last.Started != _settings.SessionDismissed
@@ -283,14 +283,14 @@ public sealed partial class MainWindow
         var ups = WelcomeUpdates();
         var update = ups.Count > 0 && _settings.InstallUpdatesOnPlay;
         var blocked = _healthState == HealthState.Blocked;
-        var play = new Button { Height = 56, Padding = new Thickness(22, 0, 28, 0), CornerRadius = new CornerRadius(8), IsEnabled = !_busy && !Maintenance };
+        var play = new Button { Height = 56, Padding = new Thickness(22, 0, 28, 0), CornerRadius = new CornerRadius(8), IsEnabled = !_busy && !Maintenance && !_playWaits };
         if (!blocked) play.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         var pc = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
         pc.Children.Add(new LucideIcon { Solid = true, Kind = "play", Size = 14, VerticalAlignment = VerticalAlignment.Center, Follow = true, StrokeWidth = 1.75 });
         var label = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var title = blocked ? T("Play anyway") : T("Play");
         label.Children.Add(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeights.SemiBold });
-        var sub = blocked ? T("The game starts without Apex Radiance") : update ? (ups.Count == 1 ? T("1 update installs first") : T("{0} updates install first", ups.Count)) : null;
+        var sub = _playWaits ? T("Waiting for the game to close\u2026") : blocked ? T("The game starts without Apex Radiance") : update ? (ups.Count == 1 ? T("1 update installs first") : T("{0} updates install first", ups.Count)) : null;
         if (sub is not null) label.Children.Add(new TextBlock { Text = sub, FontSize = 12, Opacity = 0.75 });
         pc.Children.Add(label);
         play.Content = pc;

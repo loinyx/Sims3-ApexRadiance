@@ -990,7 +990,7 @@ finally
     {
         Directory.CreateDirectory(Manifest.DirOf(b));
         File.WriteAllText(Path.Combine(b, "ApexRadiance.asi"), "apex");
-        File.WriteAllText(Path.Combine(b, "d3d9.dll"), "bridge");
+        File.WriteAllText(Path.Combine(b, "d3d9.dll"), "bridge remixapi_InitializeLibrary");
         File.WriteAllText(Path.Combine(Manifest.DirOf(b), "Options.ini.bak"), "options");
     }
     var m = new Manifest { OptionsBackup = Path.Combine(Manifest.DirOf(orig), "Options.ini.bak") };
@@ -1399,7 +1399,7 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
         // second validation (Setup 1.2.6)
         {
             // a damaged setup.json: the rebuilt record is saved, so the second load still has it and removing puts the file back
-            File.WriteAllText(Path.Combine(abin, "d3d9.dll"), "bridge");
+            File.WriteAllText(Path.Combine(abin, "d3d9.dll"), "bridge remixapi_InitializeLibrary");
             Directory.CreateDirectory(Path.Combine(abin, ".trex"));
             File.WriteAllText(Path.Combine(Manifest.DirOf(abin), "d3d9.dll.bak"), "reshade");
             foreach (var f in new[] { "Options.ini.bak", "unknown.bin.bak" }) File.Delete(Path.Combine(Manifest.DirOf(abin), f));
@@ -2040,11 +2040,13 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
 
 ModConflictsTests.Run(Check);
 InstallTests.Run(Check);
+CancelInstallTests.Run(Check);
 ChannelTests.Run(Check);
 DownloadTests.Run(Check);
 DesignTests.Run(Check);
 SendLogsTests.Run(Check);
 KitsTests.Run(Check);
+EngineBreakTests.Run(Check);
 ModMergeTests.Run(Check);
 ModMergeBreakTests.Run(Check);
 MergeDraftTests.Run(Check);
@@ -2059,6 +2061,7 @@ ModAddTests.Run(Check);
 ModAddBreakTests.Run(Check);
 ModHuntBreakTests.Run(Check);
 GalleryTests.Run(Check);
+SettingsTests.Run(Check);
 DefaultReplacementsTests.Run(Check);
 ModInspectTests.Run(Check);
 ModFindTests.Run(Check);

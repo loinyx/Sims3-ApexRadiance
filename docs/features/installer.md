@@ -42,9 +42,16 @@ The launcher finds the game, compares what is installed with the player's choice
    [installer/README.md](../../installer/README.md#what-it-does).
 3. **Install.** Every file is downloaded at install time from its author's GitHub release (never re-hosted) and checked
    against the release's SHA-256 digest when it has one. A file is copied only when it is missing or older than the
-   latest release. Switching an installed component off removes it.
+   latest release. Switching an installed component off removes it, and only once everything new is downloaded: a failed
+   download leaves the renderer that was there. An optional mod by another author (Sims 3 Modernization, MonoPatcher, the
+   Performance Patch, Sims3SettingsSetter) whose download fails is left out and the rest is installed; the Done screen
+   lists it with the reason and *Try again*. Before *All installed* the launcher looks for every file it placed, since an
+   antivirus can remove one a moment after the copy.
 4. **Backups.** Every file the launcher replaces is moved to `Game\Bin\Apex Radiance backup` with `.bak` appended, so no
-   loader reads it. `setup.json` in that folder records what the launcher installed.
+   loader reads it. `setup.json` in that folder records what the launcher installed, saved before each new file is copied,
+   so a launcher ended half way still knows which file was the player's. A `d3d9.dll` the player put over the launcher's
+   since is theirs: a removal leaves it, and another renderer moves it to the backup folder. Going from the bridge to DXVK
+   or back leaves `Options.ini` as it is; the copy made before the first of them comes back with the game's own Direct3D 9.
    **Packages in Mods** (MonoPatcher's `ld_MonoPatcher.package`, Sims 3 Modernization's `ts3fixes.package`) are never
    placed where the game would load them twice (`Engine.ModsCopy`): install, repair and update first look for the
    package wherever `Resource.cfg` loads it (copies the game does not load, in the switched-off folder or kept by a
@@ -72,10 +79,14 @@ The launcher finds the game, compares what is installed with the player's choice
    too. When a change fails, its error offers *Undo these changes*.
 8. **Check installation.** On a game that has Apex Radiance, Components shows what is installed and whether it is up
    to date, with *Update now* for the components that have a newer release. *Check installation* scans the game again
-   and verifies the installed files and the compatibility checks. The launcher's own update is described in
+   and verifies the installed files and the compatibility checks. A component the launcher installed whose file is gone
+   is named ("{0} is missing, so {1} is off"), except a restart host the player turned off in the menu. The launcher's own
+   update is described in
    [self-update](launcher/self-update.md).
-9. **Repair or remove.** *Repair* downloads and copies again everything installed. Each component can be removed on its
-   own, putting back the files it replaced. *Uninstall everything* removes Apex Radiance and what the launcher installed and
+9. **Repair or remove.** *Repair* downloads and copies again everything installed, with what went missing
+   (`Verify.ToRepair`). Each component can be removed on its own, putting back the files it replaced. What another game on
+   the same Documents folder still uses there (the packages of MonoPatcher and Sims 3 Modernization, the restart host's
+   key) stays. *Uninstall everything* removes Apex Radiance and what the launcher installed and
    restores every replaced file; mods installed by hand and the settings in Documents stay.
 
 **NVIDIA Smooth Motion** (Setup 1.2.0) is the last row of the Components step: frame generation in the NVIDIA driver, about
@@ -183,8 +194,12 @@ one card in the middle of the window, without the sidebar: Game, Components (wit
 when something is added; [Game settings](launcher/game-settings.md)), Install, Done. The wizard counts the expansions and
 stuff packs it finds. Play with updates first lists them (*Update and play*, *Play without updating*); they run in the
 same card (*Updating*) and the game starts from Home. A failed first install or update is taken back out at once and
-one card says why (*Try again*, *Play anyway* for an update, *Copy details*). A game that is running, no internet or a
-protected game folder are said in the card.
+one card says why (*Try again*, *Play anyway* for an update, *Copy details*). What would stop the install (the game
+running, too little free space, a folder Windows protects) shows on the Game step already, and no internet in the card.
+*Cancel* is read before each file; what went in until then is put back.
+
+**Not installed yet.** Home of a game without Apex Radiance shows *Apex Radiance is not installed in this game* with
+*Install*, which opens Components.
 
 ## Settings
 

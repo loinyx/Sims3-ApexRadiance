@@ -10,6 +10,9 @@ public static class Components
     // removal order: what depends on the loader goes first (installs run in the reverse order)
     public static readonly string[] All = { Bridge, Dxvk, Modernization, MonoPatcher, S3pp, S3ss, RestartHost, Apex, Loader };
 
+    // another author's mod: the install goes on without it
+    public static bool Optional(string c) => c is Modernization or MonoPatcher or S3pp or S3ss;
+
     public static string Name(string c) => c switch
     {
         Apex => "Apex Radiance", Bridge => "RTX Remix bridge", Loader => "Ultimate ASI Loader", Dxvk => "DXVK", S3ss => "Sims3SettingsSetter",
@@ -99,8 +102,9 @@ public sealed class Manifest
     // removing or repairing here would change the files of the other folder.
     void MoveTo(string bin)
     {
-        if (Files.FirstOrDefault(f => System.IO.Path.GetFileName(f.Path).Equals("ApexRadiance.asi", StringComparison.OrdinalIgnoreCase)) is not { } apex) return;
-        var old = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetDirectoryName(apex.Path)!) + System.IO.Path.DirectorySeparatorChar;
+        // (a file that is always in Game\Bin itself: Apex Radiance may have been put there by hand, with no record)
+        if (Files.FirstOrDefault(f => System.IO.Path.GetFileName(f.Path).ToLowerInvariant() is "apexradiance.asi" or "d3d9.dll" or "wininet.dll" or "ts3wrap.exe") is not { } there) return;
+        var old = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetDirectoryName(there.Path)!) + System.IO.Path.DirectorySeparatorChar;
         var now = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(bin)) + System.IO.Path.DirectorySeparatorChar;
         if (old.Equals(now, StringComparison.OrdinalIgnoreCase)) return;
         string? Move(string? path) => path is not null && path.StartsWith(old, StringComparison.OrdinalIgnoreCase) ? now + path[old.Length..] : path;
@@ -493,8 +497,12 @@ public static class Engine
     // the part of an install's progress that is downloads: they take nearly all of its time, and change nothing
     public const double Downloaded = 0.9;
 
+    // remove: components this change takes out, once everything is downloaded. leftOut (one a run can share with its window):
+    // another author's mod whose download fails goes in it with the reason and the rest is installed; without it, or when nothing
+    // else is installed, that failure is the install's
     public static async Task InstallAsync(Game g, IReadOnlyCollection<string> components, ISource src, IProgress<Progress>? p = null,
-                                          string? docs = null, CancellationToken ct = default)
+                                          string? docs = null, CancellationToken ct = default, IReadOnlyCollection<string>? remove = null,
+                                          System.Collections.Concurrent.ConcurrentDictionary<string, Exception>? leftOut = null)
     {
         docs ??= Scan.DocumentsFor(g);
         p?.Report(new(0, "Checking that the game is closed"));
@@ -521,17 +529,36 @@ public static class Engine
                 if (part - at >= 0.01) p?.Report(new(at = part, "Downloading {0}", c));
             };
             p?.Report(new(at = Math.Max(at, src.Bytes > 0 ? 0 : Downloaded * i / list.Count), "Downloading {0}", c));
-            try { fetched.Add(await src.FetchAsync(list[i], g, docs, ct)); }
+            try { fetched.Add(await FetchAsync(c)); }
+            catch (Exception e) when (leftOut is not null && Components.Optional(c) && !ct.IsCancellationRequested) { Log(e); leftOut[c] = e; list.RemoveAt(i--); }
+        }
+        // (the loader alone is not what was asked for)
+        if (leftOut is { IsEmpty: false } && list.All(c => c == Components.Loader)) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(leftOut.First().Value);
+        async Task<(List<(string Src, string Dest)> Files, string Version)> FetchAsync(string c)
+        {
+            try { return await src.FetchAsync(c, g, docs, ct); }
             // (downloaded, then gone or blocked: a scan took it; the Performance Patch archive is the player's own file)
-            catch (FileNotFoundException e) when (list[i] == Components.S3pp)
+            catch (FileNotFoundException e) when (c == Components.S3pp)
             { throw new SetupException("The launcher can't find {0}. Download the Sims 3 Performance Patch again, or choose the file you downloaded.", Path.GetFileName(e.FileName ?? "")); }
             catch (FileNotFoundException e) when (OwnLibrary(e)) { throw LauncherDamaged(e); }
             catch (FileNotFoundException e) { throw Antivirus(e.FileName, GitHubSource.TempRoot); }
-            catch (IOException e) when (IsVirusBlock(e)) { throw Antivirus(Components.Name(list[i]), GitHubSource.TempRoot); }
+            catch (IOException e) when (IsVirusBlock(e)) { throw Antivirus(Components.Name(c), GitHubSource.TempRoot); }
         }
         if (list.Count > 0) CheckWritable(); // the downloads can take minutes: the game may have started since
+        if (remove is { Count: > 0 })
+        {
+            foreach (var c in Components.All.Where(remove.Contains))
+            {
+                p?.Report(new(Downloaded, "Removing {0}", c));
+                Remove(g, c, docs, switching: c is Components.Bridge or Components.Dxvk && list.Any(x => x is Components.Bridge or Components.Dxvk));
+            }
+            s = Scan.Run(g, docs);
+            m = s.Manifest;
+        }
+        var placed = new List<string>();
         for (int i = 0; i < list.Count; i++)
         {
+            ct.ThrowIfCancellationRequested(); // (Cancel and undo: the caller puts back what went in)
             var c = list[i];
             var (files, version) = fetched[i];
             // a mod the player keeps in the loader's scripts or plugins folder is updated there, beside its .ini
@@ -549,6 +576,7 @@ public static class Engine
                     Fs.CreateDir(Manifest.DirOf(g.Bin));
                     Fs.Copy(OptionsIni(docs), m.OptionsBackup);
                 }
+                if (c is Components.Bridge or Components.Dxvk) TheirsNow(m, s.Layer);
                 // a bridge installed by hand is this component's own files, not foreign ones to back up and restore on removal
                 var own = c == Components.Bridge && s.Layer == Layer.Bridge;
                 // Sims 3 Modernization moved between stable and experimental: that channel's ts3native.ini replaces the player's
@@ -558,6 +586,7 @@ public static class Engine
                 var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
                 foreach (var (from, to) in files)
                 {
+                    ct.ThrowIfCancellationRequested();
                     try
                     {
                         // (the player's ts3native.ini is kept as it is, except on a channel change: no size to check)
@@ -569,6 +598,7 @@ public static class Engine
                     catch (IOException e) when (IsVirusBlock(e)) { throw Antivirus(Path.GetFileName(to), g.Bin); }
                 }
                 if (Missing(sizes) is { Count: > 0 } gone) throw Antivirus(string.Join(", ", gone), g.Bin);
+                placed.AddRange(sizes.Keys);
                 if (c == Components.Modernization) m.ModernizationChannel = src.ModernizationExperimental ? "experimental" : null;
                 if (c == Components.Bridge)
                     foreach (var conf in new[] { Path.Combine(g.Bin, "bridge.conf"), Path.Combine(g.Bin, ".trex", "bridge.conf") })
@@ -590,18 +620,27 @@ public static class Engine
         }
         // the install leaves nothing known broken (checks after the copies: the bridge, Sims3Performance and S3SS rules depend on them)
         p?.Report(new(0.98, "Fixing incompatible settings"));
+        ct.ThrowIfCancellationRequested();
         // (Sims3Performance's ini is the player's: set only when this install brings Sims3Performance)
-        foreach (var fix in Compat.Check(g, Scan.Run(g, docs), docs).Where(x => x.CanFix || x.Suggest == Compat.S3ppWaitSuggest && components.Contains(Components.S3pp)))
+        List<Finding> fixes = new();
+        try { fixes = Compat.Check(g, Scan.Run(g, docs), docs).Where(x => x.CanFix || x.Suggest == Compat.S3ppWaitSuggest && components.Contains(Components.S3pp)).ToList(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log(e); } // (another mod's file held open: no reason to fail an install that is in place)
+        foreach (var fix in fixes)
             try { fix.Fix!(); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // the files are in place; Check installation still shows this one
+        // (an antivirus can take a file a moment after it was copied: "All installed" is said of what is there now)
+        if (placed.Where(f => !File.Exists(f)).Select(f => Path.GetFileName(f)!).ToList() is { Count: > 0 } taken) throw Antivirus(string.Join(", ", taken), g.Bin);
         p?.Report(new(1, "Done"));
     }
 
-    public static void Remove(Game g, string c, string? docs = null)
+    // switching: this renderer makes way for the other one in the same change
+    public static void Remove(Game g, string c, string? docs = null, bool switching = false)
     {
         docs ??= Scan.DocumentsFor(g);
         CheckWritable();
         using var point = RestorePoints.Begin(g.Bin, "Remove {0}", Components.Name(c));
+        // a test fix in the game goes first: taken out later, it would put back the file it replaced
+        if (c is Components.Apex or Components.Modernization && Kits.LoadRecord(g.Bin) is not null) Kits.Remove(g.Bin, docs);
         // the restart host is Apex's: it goes first, so its setting is turned off too
         if (c == Components.Apex && (Manifest.Load(g.Bin).Versions.ContainsKey(Components.RestartHost) || Scan.Run(g, docs).RestartHost))
             Remove(g, Components.RestartHost, docs);
@@ -610,6 +649,15 @@ public static class Engine
         if (c == Components.RestartHost)
             foreach (var f in m.Files.Where(f => Path.GetFileName(f.Path).Equals("ts3wrap.exe", StringComparison.OrdinalIgnoreCase))) f.Component = c;
         var layerBefore = Scan.Run(g, docs).Layer;
+        if (c is Components.Bridge or Components.Dxvk) TheirsNow(m, layerBefore);
+        // what another game on the same Documents folder (Steam's and the EA app's) still uses there stays
+        var shared = c switch
+        {
+            Components.Modernization => UsedByAnother(g, docs, o => Scan.FindAsi(o.Bin, "ts3native.asi") is not null),
+            Components.MonoPatcher => UsedByAnother(g, docs, o => Scan.FindAsi(o.Bin, "MonoPatcher.asi") is not null),
+            Components.RestartHost => UsedByAnother(g, docs, o => RestartHostOn(o.Bin, docs)),
+            _ => false,
+        };
         // setup.json is saved even when a file fails: an entry whose original is already back must not be read again on a retry
         try
         {
@@ -624,7 +672,7 @@ public static class Engine
             foreach (var f in m.Files.Where(f => f.Component == c).ToList())
             {
                 // (a file already gone with nothing to put back needs no work wherever it was, as after Documents moved)
-                if (f.Backup is null && !File.Exists(f.Path)) { m.Files.Remove(f); continue; }
+                if (f.Backup is null && !File.Exists(f.Path) || shared && Within(f.Path, docs)) { m.Files.Remove(f); continue; }
                 if (!Within(f.Path, g.Bin, docs) || f.Backup is not null && !Within(f.Backup, Manifest.DirOf(g.Bin)))
                 {
                     Engine.Log(new InvalidOperationException("Manifest entry outside the game left alone: " + f.Path + " <- " + f.Backup));
@@ -635,9 +683,9 @@ public static class Engine
                 if (f.Backup is not null && File.Exists(f.Backup)) Fs.Move(f.Backup, f.Path);
                 m.Files.Remove(f);
             }
-            if (c == Components.MonoPatcher && Directory.Exists(Path.Combine(Scan.Packages(docs), "MonoPatcher")))
+            if (c == Components.MonoPatcher && !shared && Directory.Exists(Path.Combine(Scan.Packages(docs), "MonoPatcher")))
                 foreach (var f in Directory.EnumerateFiles(Path.Combine(Scan.Packages(docs), "MonoPatcher"), "ld_MonoPatcher*.package")) Fs.Delete(f);
-            if (c == Components.Modernization)
+            if (c == Components.Modernization && !shared)
             {
                 var pkg = Path.Combine(Scan.Packages(docs), "ts3fixes.package");
                 Fs.Delete(pkg);
@@ -647,21 +695,29 @@ public static class Engine
                 foreach (var d in new[] { Path.Combine(g.Bin, ".trex"), Path.Combine(g.Bin, "licenses") })
                     if (Directory.Exists(d) && Fs.Emptied(d)) Fs.DeleteDir(d);
                 // the game is back on its own D3D9 (a restored loader or wrapper included): the copy taken then matches the card it sees again
-                if (m.OptionsBackup is not null && File.Exists(m.OptionsBackup) && Scan.Run(g, docs).Layer is Layer.Native or Layer.Other)
-                    Fs.Copy(m.OptionsBackup, OptionsIni(docs));
-                if (m.OptionsBackup is not null) Fs.Delete(m.OptionsBackup);
-                m.OptionsBackup = null;
+                // (switching: the options stay as they are now, and the copy waits for that day)
+                if (!switching)
+                {
+                    if (m.OptionsBackup is not null && File.Exists(m.OptionsBackup) && Scan.Run(g, docs).Layer is Layer.Native or Layer.Other)
+                        Fs.Copy(m.OptionsBackup, OptionsIni(docs));
+                    if (m.OptionsBackup is not null) Fs.Delete(m.OptionsBackup);
+                    m.OptionsBackup = null;
+                }
             }
-            if (c == Components.RestartHost) SetRestartHost(docs, false);
+            if (c == Components.RestartHost && !shared) SetRestartHost(docs, false);
             m.Versions.Remove(c);
         }
         finally { m.Save(); }
         // after the files are gone (a failed removal leaves frame generation as it was); never fails the removal: the UI logs it and shows it on the row
         if (TurnsFrameGenOff(c)) { var (nv, amd) = FrameGenOff(g); FrameGenOffError = (nv ?? FrameGenOffError.Nv, amd ?? FrameGenOffError.Amd); }
         // the restored d3d9.dll is a loader again: the one Setup added for the bridge would load every mod twice
-        if (c is Components.Bridge or Components.Dxvk && m.Versions.ContainsKey(Components.Loader) && Scan.Run(g, docs).LoaderIsD3d9)
+        // (looked for among all loaders: LoaderIsD3d9 is about the first one, which is Setup's)
+        if (!switching && c is Components.Bridge or Components.Dxvk && m.Versions.ContainsKey(Components.Loader) && Scan.Loaders(g.Bin).Contains("d3d9.dll"))
             Remove(g, Components.Loader, docs);
     }
+
+    static bool UsedByAnother(Game g, string docs, Func<Game, bool> uses) =>
+        Games.Detect().Concat(Games.Remembered()).Any(o => !Same(o.Bin, g.Bin) && Same(Scan.DocumentsFor(o), docs) && uses(o));
 
     // a path inside one of the folders (after .. and the like are resolved)
     public static bool Within(string path, params string[] roots)
@@ -682,6 +738,14 @@ public static class Engine
         foreach (var c in Components.All)
             // (a component whose copy failed halfway has files but no version)
             if (c == Components.Apex || s.Manifest.Versions.ContainsKey(c) || s.Manifest.Files.Any(f => f.Component == c)) Remove(g, c, docs);
+    }
+
+    // A d3d9.dll the player put over the launcher's since (ReShade, another renderer) is theirs: its record goes, so a removal
+    // leaves it there and a renderer installed over it moves it to the backup folder, as Preflight says.
+    static void TheirsNow(Manifest m, Layer there)
+    {
+        if (m.Files.FirstOrDefault(f => Same(f.Path, Path.Combine(m.Bin, "d3d9.dll"))) is { } f && File.Exists(f.Path)
+            && there != (f.Component == Components.Bridge ? Layer.Bridge : Layer.Dxvk)) m.Files.Remove(f);
     }
 
     static void Place(Manifest m, string c, string from, string to, bool own = false, string? channelLeft = null)
@@ -711,14 +775,13 @@ public static class Engine
             && !(own && !to.EndsWith(".conf", StringComparison.OrdinalIgnoreCase) && Known[c].Contains(Path.GetRelativePath(m.Bin, to), StringComparer.OrdinalIgnoreCase)))
         {
             var rel = to.StartsWith(m.Bin, StringComparison.OrdinalIgnoreCase) ? Path.GetRelativePath(m.Bin, to) : Path.GetFileName(to);
-            backup = Path.Combine(Manifest.DirOf(m.Bin), rel.Replace('\\', '_') + ".bak");
-            // a backup already there (one a damaged setup.json lost) is never overwritten: the next free name
-            for (var k = 2; File.Exists(backup); k++) backup = Path.Combine(Manifest.DirOf(m.Bin), rel.Replace('\\', '_') + "-" + k + ".bak");
+            backup = FreeBackup(m.Bin, rel);
             Fs.CreateDir(Manifest.DirOf(m.Bin));
             Fs.Move(to, backup);
         }
         // recorded before the copy: a copy that fails still leaves the backup linked to its file (setup.json is saved in a finally)
-        if (owned is null) m.Files.Add(owned = new ManifestFile { Component = c, Path = to, Backup = backup });
+        // and saved before it: a launcher ended half way (a power cut, Task Manager) must not lose track of the player's file
+        if (owned is null) { m.Files.Add(owned = new ManifestFile { Component = c, Path = to, Backup = backup }); m.Save(); }
         else owned.Component = c;
         if (to.EndsWith(".package", StringComparison.OrdinalIgnoreCase)) owned.Sha256 = Verify.Sha256Of(from);
         Fs.CreateDir(Path.GetDirectoryName(to)!);
@@ -742,8 +805,18 @@ public static class Engine
             if (File.Exists(p))
             {
                 Fs.CreateDir(Manifest.DirOf(bin));
-                Fs.Move(p, Path.Combine(Manifest.DirOf(bin), Path.GetRelativePath(bin, p).Replace('\\', '_') + ".bak"));
+                Fs.Move(p, FreeBackup(bin, Path.GetRelativePath(bin, p)));
             }
+    }
+
+    // where a file set aside goes in the backup folder: a backup already there (an earlier one, or one a damaged setup.json lost)
+    // is never overwritten, the next free name is taken
+    internal static string FreeBackup(string bin, string rel)
+    {
+        string At(string more) => Path.Combine(Manifest.DirOf(bin), rel.Replace('\\', '_') + more + ".bak");
+        var to = At("");
+        for (var k = 2; File.Exists(to); k++) to = At("-" + k);
+        return to;
     }
 
     public static void SetTargetProcess(string conf, string exe)
@@ -849,6 +922,13 @@ public static class Engine
     public static bool RestartHostOn(string bin, string docs)
     {
         try { return File.Exists(Path.Combine(bin, "ts3wrap.exe")) && File.Exists(ApexToml(docs)) && RestartHostKey(File.ReadAllText(ApexToml(docs))) == true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    // turned off by the player in Apex Radiance's menu: its file, when gone, is not missed
+    public static bool RestartHostOff(string docs)
+    {
+        try { return File.Exists(ApexToml(docs)) && RestartHostKey(File.ReadAllText(ApexToml(docs))) == false; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 

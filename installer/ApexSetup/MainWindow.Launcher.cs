@@ -15,7 +15,7 @@ namespace ApexSetup;
 public sealed partial class MainWindow
 {
     const int Home = 8, ModsScreen = 9, WorldsScreen = 10, SavesScreen = 11, HealthScreen = 12, NewsScreen = 13, SettingsScreen = 14;
-    readonly LauncherSettings _settings = LauncherSettings.Load();
+    LauncherSettings _settings = LauncherSettings.Load(); // (read again when the administrator window closes)
     List<Health.Item> _healthAll = [], _health = []; // (all a check found, and without what the player ignored)
     HealthState _healthState;
     DateTime _checked;
@@ -23,7 +23,7 @@ public sealed partial class MainWindow
     HashSet<string> _modLooks = new(StringComparer.OrdinalIgnoreCase);
     bool _modsLoaded, _modsLoading;
     Session? _session;
-    bool _starting;
+    bool _starting, _playWaits;
     Process? _maintenance;
     Tray? _tray;
     Crystal? _homeCrystal, _healthCrystal;
@@ -203,9 +203,7 @@ public sealed partial class MainWindow
     // without that choice.
     async Task PlayAsync(string? save, bool update = false)
     {
-        if (_game is not { } g || _busy || _starting) return;
-        // (the game closed and its watch is still seeing whether it restarts on its own, about 20 s: wait for it)
-        for (int i = 0; i < 50 && !Playing && _session is not null; i++) await Task.Delay(500);
+        if (_game is not { } g || !await LastPlayEnded()) return;
         if (Playing || _session is not null) { await Message(T("The Sims 3 is already running"), T("Switch to the game, or close it and press Play again.")); return; }
         // (the game closed, but its launcher or the RTX Remix bridge is still open)
         if (Games.IsRunning()) { await Message(T("Close The Sims 3 to continue"), T("The game, its launcher and the RTX Remix bridge have to be closed while files change.")); return; }
@@ -215,10 +213,24 @@ public sealed partial class MainWindow
         finally { _starting = false; }
     }
 
+    // False when there is nothing to do: work is on, or a Play is under way. While the game is open that is for the caller to
+    // say. When it has closed its watch is still seeing whether it restarts on its own, about 20 s, and the launcher then puts
+    // things back: a press meanwhile waits for that (Play says so); one that is overtaken by another start ends here.
+    async Task<bool> LastPlayEnded()
+    {
+        if (_busy || _playWaits || _starting && _session is null) return false;
+        if (_session is not { Live: false } ended) return true;
+        _playWaits = true;
+        if (_step == Home) BuildHome();
+        try { while (_starting && (_session is null || _session == ended && !ended.Live)) await Task.Delay(250); }
+        finally { _playWaits = false; if (_step == Home) BuildHome(); }
+        return !_starting && !_busy;
+    }
+
     // Home's update button: the ready updates in the install card, then the done screen; the game is not started
     async Task UpdateOnlyAsync()
     {
-        if (_game is null || _busy || _starting) return;
+        if (_game is null || !await LastPlayEnded()) return;
         var ups = WelcomeUpdates();
         if (ups.Count == 0) { _launcherUpdate?.Install(); return; } // (the launcher's own alone: it restarts at once)
         if (_running || _session is not null || Games.IsRunning()) { await Message(T("The Sims 3 is already running"), T("Close the game, then install the updates.")); return; }
@@ -384,33 +396,48 @@ public sealed partial class MainWindow
     // the same screen (Components: with the choices made here, applied there at once); this window waits, hidden, and reads
     // the game again when it closes. False when the change was not made here (the caller stops).
     // drivers: NVIDIA's and AMD's driver settings (Smooth Motion, AFMF) are machine-wide and always need it
-    // updates: Update and play's list, the only thing carried then (TakeChoices installs it alone)
-    async Task<bool> CanChangeHere(string screen, bool drivers = false, IReadOnlyList<string>? updates = null)
+    // updates: the list of an update or a repair, the only thing carried then (TakeChoices installs it alone)
+    // act: an action of Repair or remove, confirmed here and done there at once (DoAsync)
+    async Task<bool> CanChangeHere(string screen, bool drivers = false, IReadOnlyList<string>? updates = null, string? act = null)
     {
         // (a dry run changes nothing and refuses in place: it never asks Windows for administrator)
         if (_game is not { } g || Elevation.IsElevated || DryRun || (!drivers && Elevation.CanWrite(g.Bin))) return true;
         if (Environment.ProcessPath is not { } exe) return true;
-        var carry = screen == "components";
+        var carry = screen == "components" || act is not null;
         if (!await Confirm(T("Administrator permission needed"), carry
                 ? T("Windows will ask for permission. Then your changes are applied in a separate window.")
                 : T("Windows will ask for permission. Then this screen opens in a separate window."), T("Continue"))) return false;
         string? choices = null;
-        try { if (carry) choices = Elevation.SaveChoices(updates is null ? ChoicesNow() : new Dictionary<string, string> { ["updates"] = string.Join(",", updates) }); }
+        var plan = act is not null ? new() { ["do"] = act } : updates is null ? ChoicesNow() : new Dictionary<string, string> { ["updates"] = string.Join(",", updates) };
+        if (updates?.Contains(Components.S3pp) == true && _s3ppArchive is { } patch) plan["s3pparchive"] = patch;
+        try { if (carry) choices = Elevation.SaveChoices(plan); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
         _maintenance = Elevation.StartMaintenance(exe, g.Bin, screen, choices);
         if (_maintenance is null) { await Message(T("Nothing was changed"), T("Windows did not get your permission. Try again and choose Yes when it asks.")); return false; }
+        var first = act is null && carry && FirstInstall;
         AppWindow.Hide();
+        // (busy: a second start of the launcher shows this window again, and two windows must not change the same game)
+        _busy = true;
+        RefreshAll();
         try { await _maintenance.WaitForExitAsync(); } catch (Exception e) { App.Log(e); }
+        _busy = false;
         _maintenance = null;
-        _settings.BetaNewsSeen = LauncherSettings.Load().BetaNewsSeen; // (a beta's news read there)
+        // (what was chosen there: the Stable or Beta channel, what Health ignores, a beta's news read)
+        var beta = _settings.ApexBeta;
+        _settings = LauncherSettings.Load();
+        _conflicts = null; // (it holds the ignored conflicts as they were)
+        if (_settings.ApexBeta != beta) _ = SetApexChannel(!beta);
         AppWindow.Show();
         Activate();
-        _defaultsFor = null;
         _modsLoaded = false;
         RefreshGame(); // (starts the full check too)
+        // (a first install that did not happen there, closed or failed: the choices stay, and it is said)
+        var none = first && FirstInstall;
+        if (!none) _defaultsFor = null;
         // (the administrator window's Finish closes it; this window then opens on Home, as Finish does here)
         if (!FirstInstall) Show(Home);
         else RefreshAll();
+        if (none) await Message(T("Nothing was changed"), T("Apex Radiance is not installed in this game."));
         return false;
     }
 
@@ -435,11 +462,14 @@ public sealed partial class MainWindow
     bool TakeChoices()
     {
         var d = Elevation.Choices(Environment.GetCommandLineArgs());
-        if (d.Count == 0 || _game is null || _step != ComponentsStep) return false;
-        // (Update and play: those updates alone, of components the launcher knows)
+        if (d.Count == 0 || _game is null) return false;
+        if (d.TryGetValue("do", out var act)) { _ = DoAsync(act); return false; }
+        if (_step != ComponentsStep) return false;
+        if (d.TryGetValue("s3pparchive", out var a) && File.Exists(a)) { _s3ppArchive = a; _s3ppFor = _game.Bin; }
+        // (an update or a repair: those components alone, of the ones the launcher knows)
         if (d.TryGetValue("updates", out var only))
         {
-            if (only.Split(',').Where(Components.All.Contains).ToList() is { Count: > 0 } ups) _ = InstallAsync(ups);
+            if (only.Split(',').Where(Components.All.Contains).ToList() is { Count: > 0 } ups) _ = InstallAsync(ups, only: true);
             return false;
         }
         bool On(string k) => d.TryGetValue(k, out var v) && v == "1";
@@ -455,12 +485,19 @@ public sealed partial class MainWindow
         if (d.ContainsKey("smooth")) _smoothWant = On("smooth");
         if (d.ContainsKey("afmf")) _afmfWant = On("afmf");
         if (d.TryGetValue("fps", out var f) && int.TryParse(f, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var fps)) _fpsWant = fps;
-        if (d.TryGetValue("s3pparchive", out var a) && File.Exists(a)) { _s3ppArchive = a; _s3ppFor = _game.Bin; }
         LoadGameSettings();
         foreach (var (k, v) in d.Where(x => x.Key.StartsWith("game.", StringComparison.Ordinal))) _gsWant[k["game.".Length..]] = v;
         RefreshAll();
         return true;
     }
+    // Repair or remove's action, confirmed before Windows asked
+    Task DoAsync(string act) => act.Split(':', 2) switch
+    {
+        ["uninstall"] => UninstallAll(ask: false),
+        ["remove", var c] when Components.All.Contains(c) => RemoveAsync(c, ask: false),
+        ["restore", var name] when RestorePoints.List(_game!.Bin).FirstOrDefault(p => Path.GetFileName(p.Dir) == name) is { } p => RestoreAsync(p, ask: false),
+        _ => Task.CompletedTask,
+    };
     static bool DryRun => Environment.GetEnvironmentVariable("APEX_SETUP_DRY_RUN") == "1";
 
     // the screen the administrator window opens on

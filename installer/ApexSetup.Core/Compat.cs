@@ -373,6 +373,6 @@ public static class Compat
     {
         var dir = Manifest.DirOf(bin);
         Fs.CreateDir(dir);
-        Fs.Move(Path.Combine(bin, rel), Path.Combine(dir, rel.Replace('\\', '_') + ".bak"));
+        Fs.Move(Path.Combine(bin, rel), Engine.FreeBackup(bin, rel));
     }
 }
