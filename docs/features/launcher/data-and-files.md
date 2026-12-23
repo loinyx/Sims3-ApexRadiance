@@ -121,12 +121,12 @@ Environment variables for test runs (they never change a normal start):
 
 | Variable | Effect |
 |---|---|
-| `APEX_LAUNCHER_LOCALAPPDATA` | Another data folder, and with it another single-instance mutex |
+| `APEX_LAUNCHER_LOCALAPPDATA` | Another data folder, and with it another single-instance mutex and its own record of the driver settings turned on |
 | `APEX_SETUP_DOCUMENTS` | A fake Documents folder |
 | `APEX_SETUP_DRY_RUN=1` | Shows what the launcher finds and would change, writes nothing, never starts the game; also keeps the copy portable |
 | `APEX_LAUNCHER_PORTABLE=1` | Runs as a portable copy |
 | `APEX_LAUNCHER_LANG`, `APEX_LAUNCHER_THEME` | A language; `light` or `dark` |
-| `APEX_LAUNCHER_NO_DETECT=1` | No automatic game detection; only games the launcher already knows or is given |
+| `APEX_LAUNCHER_NO_DETECT=1` | No automatic game detection; only games the launcher already knows or is given. No administrator window opens |
 | `APEX_LAUNCHER_FAKE_UPDATE` | A fake newer launcher |
 | `APEX_LAUNCHER_AUDIT`, `APEX_LAUNCHER_AUDIT_TOUR` | Layout checks and the tour of screens at several window sizes |
 | `APEX_SETUP_FAKE_GPU`, `APEX_SETUP_FAKE_NV`, `APEX_SETUP_FAKE_AMD` | Stand-ins for the Vulkan driver, NVAPI and ADLX ([installer/README.md](../../../installer/README.md#build-and-test)) |

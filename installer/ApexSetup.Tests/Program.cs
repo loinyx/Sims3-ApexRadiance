@@ -2076,6 +2076,22 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
             "the launcher's choices reach the administrator window once");
         Check(Elevation.Parse(["--maintain", @"C:\G\Bin", "--open", "components"]) == (@"C:\G\Bin", "components") && Elevation.Parse([]) == (null, null),
             "the administrator window opens on the game and screen it was given");
+        var noDetect = Environment.GetEnvironmentVariable("APEX_LAUNCHER_NO_DETECT");
+        Environment.SetEnvironmentVariable("APEX_LAUNCHER_NO_DETECT", "1");
+        try { Check(Elevation.StartMaintenance(Path.Combine(lr, "none.exe"), "*", "uninstall") is null, "a test run opens no administrator window: it would reach the player's games"); }
+        catch (Exception e) { Check(false, "a test run opens no administrator window: " + e.Message); }
+        finally { Environment.SetEnvironmentVariable("APEX_LAUNCHER_NO_DETECT", noDetect); }
+        var ownData = Environment.GetEnvironmentVariable("APEX_LAUNCHER_LOCALAPPDATA");
+        try
+        {
+            Environment.SetEnvironmentVariable("APEX_LAUNCHER_LOCALAPPDATA", lr);
+            var testRun = Paths.Machine;
+            Environment.SetEnvironmentVariable("APEX_LAUNCHER_LOCALAPPDATA", null);
+            Check(testRun.StartsWith(lr, StringComparison.OrdinalIgnoreCase)
+                && Paths.Machine == Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Apex Radiance Setup"),
+                "the drivers' records: a test run keeps its own, the player's stay where they were");
+        }
+        finally { Environment.SetEnvironmentVariable("APEX_LAUNCHER_LOCALAPPDATA", ownData); }
     }
     finally { try { Directory.Delete(lr, true); } catch (Exception) { } }
 }

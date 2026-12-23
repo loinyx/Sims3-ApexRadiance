@@ -43,7 +43,12 @@ The launcher reads these environment variables. Set them in the process that sta
 | `APEX_LAUNCHER_PORTABLE=1` | Runs where it is: no install, no shortcuts, no Installed apps entry. |
 | `APEX_SETUP_DRY_RUN=1` | Never writes to the game folder or the drivers (Play, Components and Repair refuse). Mods in the sandbox still change. |
 | `APEX_LAUNCHER_LANG=<code>` | Forces a language (`en`, `pt`, `de`, `ja`...). |
-| `APEX_LAUNCHER_NO_DETECT=1` | Finds no game by itself: only the one it is given. Without it, *Uninstall* reaches every game on the PC. |
+| `APEX_LAUNCHER_NO_DETECT=1` | Finds no game by itself: only the one it is given. Without it, *Uninstall* reaches every game on the PC. With it, no administrator window opens: Windows would give that one none of these variables. |
+| `APEX_SETUP_FAKE_NV="\|0\|0\|"`, `APEX_SETUP_FAKE_AMD=none` | No NVIDIA or AMD card: the PC's driver settings are neither read nor changed. |
+
+These still reach the tester's own Windows account, so leave them alone in a sandbox: *Uninstall* of the launcher itself in
+Settings (it takes the installed launcher's shortcuts and its Installed apps entry), *Start with Windows* and the file types
+the launcher opens.
 
 Build a sandbox for each round: a new temporary folder with `Mods\Packages\...` holding **copies** of a few packages
 (take them from the tester's Mods folder by copying, never moving), a `Mods\Resource.cfg` that loads

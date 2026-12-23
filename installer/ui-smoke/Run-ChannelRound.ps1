@@ -18,6 +18,7 @@ if ((Get-ChildItem $bin -File).Count -gt 1 -or (Get-Item (Join-Path $bin 'TS3W.e
 $docs = Join-Path (Split-Path (Resolve-Path $Game).Path) 'Documents'
 if (-not (Test-Path (Join-Path $docs 'Mods\Resource.cfg'))) { throw "$docs is not the Documents folder New-TestGame.ps1 makes beside the game" }
 $env:APEX_SETUP_DOCUMENTS = $docs; $env:APEX_LAUNCHER_NO_DETECT = '1'
+$env:APEX_SETUP_FAKE_NV = '|0|0|'; $env:APEX_SETUP_FAKE_AMD = 'none' # (the PC's drivers are neither read nor changed)
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 Add-Type @"
 using System; using System.Runtime.InteropServices;
