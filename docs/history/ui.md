@@ -647,7 +647,7 @@ a new feature leaves no hole.
 
 **Second trial:** another page made with nothing but the guide had no wrong measure. What it got wrong was meaning: a
 subtitle its own default denied, no word about an effect that only shows at night, one word for three things, an action
-among settings about something else. The guide now asks about each. Of about 200 more mistakes made on purpose, 124 passed.
+among settings about something else. The guide now asks about each. Of about 200 more mistakes made on purpose, 127 passed.
 Most dialogs were measured as tooltips, Atmosphere > Weather was never drawn because the tool had no Seasons, and the audit
 read the settings that register themselves but not the ones saved by hand, Undo, the built-in presets or What's new. All
 but 16 are found now; most of the rest needs an eye: whether a note is one too many, or an icon says the wrong thing.
