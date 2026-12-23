@@ -29,6 +29,7 @@
 #include "render_callbacks.h"
 #include "depth_share.h"
 #include "d3d9_extra_hooks.h"
+#include "plain_streams.h"
 #include "post_scene.h"
 #include "gpu_timing_policy.h"
 #include "world_session.h"
@@ -837,6 +838,7 @@ void RunBlur(IDirect3DDevice9* dev, float dt) {
 
     SavedState saved;
     if (!saved.Capture(dev)) return;
+    const PlainStreams streams(dev);
     struct BlurFlagGuard {
         bool& flag;
         ~BlurFlagGuard() { flag = false; }

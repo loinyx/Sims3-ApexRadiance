@@ -29,6 +29,7 @@
 #include "d3d9_hooks.h"
 #include "depth_share.h"
 #include "d3d9_extra_hooks.h"
+#include "plain_streams.h"
 #include "post_scene.h"
 #include "gpu_timing_policy.h"
 #include "build_flavor.h"
@@ -914,6 +915,7 @@ void CopyDepth(IDirect3DDevice9* dev) {
     dev->GetViewport(&vp);
     for (size_t i = 0; i < std::size(kStates); i++) dev->GetRenderState(kStates[i], &rs[i]);
     for (size_t i = 0; i < std::size(kSamp); i++) dev->GetSamplerState(0, kSamp[i], &ss[i]);
+    const PlainStreams streams(dev);
 
     ExtraHooks::RawSetDepthStencilSurface(dev, nullptr); // the depth is read, so it must not be bound
     dev->SetRenderTarget(0, gpu.depthSurf);
@@ -1775,6 +1777,7 @@ void Picture::OnEndScene(IDirect3DDevice9* dev) {
     dev->GetPixelShaderConstantF(0, oldConst, kConsts);
     dev->GetViewport(&oldVp);
     dev->GetScissorRect(&oldScissor);
+    const PlainStreams streams(dev);
 
     const D3DVIEWPORT9 vp{0, 0, gpu.width, gpu.height, 0.0f, 1.0f};
     dev->SetViewport(&vp);

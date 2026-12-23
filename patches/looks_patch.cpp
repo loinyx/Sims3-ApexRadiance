@@ -10,6 +10,7 @@
 #include "apex_util.h"
 #include "d3d9_hooks.h"
 #include "d3d9_extra_hooks.h"
+#include "plain_streams.h"
 #include "d3d9_bootstrap.h"
 #include "render_callbacks.h"
 #include "depth_share.h"
@@ -1077,6 +1078,7 @@ void EffectImpl(IDirect3DDevice9* dev, bool atEndScene, unsigned mask, int restG
     {
         SavedState saved;
         if (!saved.Capture(dev, userFx, (UINT)Looks::PsConstsUsed(steps))) { PartWhy("stopped: device state could not be read (" + saved.failed + ")"); rt->Release(); return; }
+        const PlainStreams streams(dev);
         ExtraHooks::RawSetDepthStencilSurface(dev, nullptr); // depth is sampled, so it must not be bound
         // Everything the passes change is put back by hand (SavedState). Only when a getter failed (a D3D9 wrapper such as
         // the RTX Remix bridge may not answer all of them) does a D3DSBT_ALL state block keep what could not be read.

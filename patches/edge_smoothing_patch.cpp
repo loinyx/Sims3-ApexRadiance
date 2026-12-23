@@ -18,6 +18,7 @@
 #include "d3d9_bootstrap.h"
 #include "d3d9_hooks.h"
 #include "d3d9_extra_hooks.h"
+#include "plain_streams.h"
 #include "depth_share.h"
 #include "render_callbacks.h"
 #include "post_scene.h"
@@ -648,6 +649,7 @@ bool RunDepthPass(IDirect3DDevice9* dev) {
     dev->GetPixelShaderConstantF(2, oldConst, 1);
     dev->GetViewport(&oldVp);
     dev->GetScissorRect(&oldScissor);
+    const PlainStreams streams(dev);
 
     dev->SetRenderTarget(0, g.depthLogSurf);
     dev->SetVertexShader(nullptr);
@@ -766,6 +768,7 @@ void RunFxaa(IDirect3DDevice9* dev, bool useDepth) {
     dev->GetPixelShaderConstantF(0, oldConst, kPSConsts);
     dev->GetViewport(&oldVp);
     dev->GetScissorRect(&oldScissor);
+    const PlainStreams streams(dev);
 
     // pass: copy -> backbuffer (the render target is already the backbuffer)
     const D3DVIEWPORT9 vp{0, 0, g.width, g.height, 0.0f, 1.0f};
@@ -881,6 +884,7 @@ void RunSmaa(IDirect3DDevice9* dev, bool useDepth, const float subsample[4]) {
     dev->GetPixelShaderConstantF(0, oldConst, kPSConsts);
     dev->GetViewport(&oldVp);
     dev->GetScissorRect(&oldScissor);
+    const PlainStreams streams(dev);
 
     dev->SetRenderState(D3DRS_MULTISAMPLEANTIALIAS, TRUE);
     dev->SetRenderState(D3DRS_MULTISAMPLEMASK, 0xFFFFFFFF);

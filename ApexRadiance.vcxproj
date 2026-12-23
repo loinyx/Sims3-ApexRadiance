@@ -514,6 +514,7 @@
     <ClInclude Include="framework\entry_chain.h" />
     <ClInclude Include="framework\game_addresses.h" />
     <ClInclude Include="framework\game_version.h" />
+    <ClInclude Include="framework\plain_streams.h" />
     <ClInclude Include="framework\platform.h" />
     <ClInclude Include="framework\hook_chain.h" />
     <ClInclude Include="framework\memory_patch.h" />

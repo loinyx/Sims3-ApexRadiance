@@ -23,6 +23,7 @@
 #include "apex_log.h"
 #include "d3d9_hooks.h"
 #include "d3d9_extra_hooks.h"
+#include "plain_streams.h"
 #include "depth_share.h"
 #include "post_scene.h"
 #include "world_session.h"
@@ -912,7 +913,6 @@ struct SavedState {
     DWORD fvf = 0;
     IDirect3DVertexBuffer9* stream0 = nullptr;
     UINT stream0Offset = 0, stream0Stride = 0;
-    UINT freq[2] = {1, 1}; // the instancing of streams 0 and 1
     IDirect3DBaseTexture9* tex[kStages] = {};
     DWORD rs[kRS] = {};
     DWORD ss[kStages][kSS] = {};
@@ -951,11 +951,6 @@ struct SavedState {
             Release();
             return false;
         }
-        // (at a copy or at the scene's end the game's instancing can still be set: DrawPrimitiveUP needs both streams at frequency 1)
-        for (UINT i = 0; i < 2; i++) {
-            if (FAILED(dev->GetStreamSourceFreq(i, &freq[i]))) freq[i] = 1;
-            if (freq[i] != 1) dev->SetStreamSourceFreq(i, 1);
-        }
         capturedDevice = dev;
         return true;
     }
@@ -975,8 +970,6 @@ struct SavedState {
         if (decl) dev->SetVertexDeclaration(decl);
         else dev->SetFVF(fvf);
         dev->SetStreamSource(0, stream0, stream0Offset, stream0Stride); // DrawPrimitiveUP clears stream 0
-        for (UINT i = 0; i < 2; i++)
-            if (freq[i] != 1) dev->SetStreamSourceFreq(i, freq[i]);
         dev->SetViewport(&viewport);
         dev->SetScissorRect(&scissor);
         Release();
@@ -1658,6 +1651,7 @@ void DrawSunlight(IDirect3DDevice9* dev) {
     UpdateBars(dev);
     SavedState saved;
     if (!saved.Capture(dev)) return;
+    const PlainStreams streams(dev);
     D3DSURFACE_DESC bd{};
     saved.rt0->GetDesc(&bd);
 

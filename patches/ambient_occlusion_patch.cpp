@@ -32,6 +32,7 @@
 #include "d3d9_bootstrap.h"
 #include "d3d9_hooks.h"
 #include "d3d9_extra_hooks.h"
+#include "plain_streams.h"
 #include "render_callbacks.h"
 #include "depth_share.h"
 #include "post_scene.h"
@@ -1330,6 +1331,7 @@ float CameraShift(const float now[4][4], const float last[4][4], float W, float 
 void RunAo(IDirect3DDevice9* dev, IDirect3DTexture9* depth, IDirect3DSurface9* bb, IDirect3DPixelShader9* psGtao) {
     SavedState saved;
     if (!saved.Capture(dev)) return;
+    const PlainStreams streams(dev);
     if (FAILED(dev->StretchRect(bb, nullptr, g.colorSurf, nullptr, D3DTEXF_NONE))) return;
     SetPassStates(dev);
 

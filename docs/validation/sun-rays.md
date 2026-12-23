@@ -23,7 +23,7 @@ The feature is described in [features/sun-rays.md](../features/sun-rays.md). It 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
 | 2026-12-23 | 5.0.0 working tree | `sun_windows_test` | OK, all checks | None |
-| 2026-12-23 | 5.0.0 working tree | `post_scene_test` | 71 checks passed | Wine D3D9 |
+| 2026-12-23 | 5.0.0 working tree | `post_scene_test` | 73 checks passed | Wine D3D9 |
 | 2026-12-23 | 5.0.0 working tree | `outdoor_delta_test` | 302 checks, 0 failures | None |
 | 2026-12-23 | 5.0.0 working tree | `world_lamp_test` | 58,249 checks, 0 failures | None |
 

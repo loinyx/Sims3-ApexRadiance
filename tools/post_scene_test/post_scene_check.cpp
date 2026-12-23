@@ -40,6 +40,7 @@ namespace ApexPaths { const std::wstring& ApexDirectory() { static const std::ws
 #include "lot_lighting_motion.h"
 namespace LotLightingMotion { bool CameraEye(float*) { return false; } }
 #include "features/post_scene.cpp"
+#include "framework/plain_streams.h"
 std::vector<int> applied;
 void Ao(IDirect3DDevice9*) { applied.push_back(10); }
 void Aa(IDirect3DDevice9*) { applied.push_back(20); }
@@ -147,6 +148,13 @@ int main() {
     g_plainWanted=0;VoteCamera(dev);Check(!g_plainVpValid,"no plain vote winner unless a recording tool wants it");
     g_plainWanted=1;VoteCamera(dev);Check(g_plainVpValid&&std::memcmp(g_plainVp,projection,sizeof got)==0,"plain vote winner taken directly");
     g_cameraWanted=0;g_plainWanted=0;
+    // The game's instancing around an effect's quad
+    const UINT instanced[2]={D3DSTREAMSOURCE_INDEXEDDATA|3u,D3DSTREAMSOURCE_INSTANCEDATA|1u};
+    const auto frequencies=[&](UINT a,UINT b){UINT f[2]={};dev->GetStreamSourceFreq(0,&f[0]);dev->GetStreamSourceFreq(1,&f[1]);return f[0]==a&&f[1]==b;};
+    for(UINT i=0;i<2;++i)dev->SetStreamSourceFreq(i,instanced[i]);
+    {const PlainStreams streams(dev);Check(frequencies(1,1),"an effect's quad is drawn with the game's instancing off");}
+    Check(frequencies(instanced[0],instanced[1]),"the game's instancing is back after an effect");
+    for(UINT i=0;i<2;++i)dev->SetStreamSourceFreq(i,1);
     snapshot->Release();bb->Release();
     other->Release();expectedDepth->Release();expectedDepth=nullptr;dev->Release();d3d->Release();DestroyWindow(window);
     std::printf("PASS: %d native post-scene checks\n",checks);
