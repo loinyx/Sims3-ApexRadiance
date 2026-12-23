@@ -1484,6 +1484,9 @@ struct Xform {
     float r[4][4];
 };
 bool ReadXform(uintptr_t mgr, Xform& x) {
+    // A room freed since its light rig was cached reads 0, 1, 0xDF or -1 here (an outdoor rig asks again every pass). Nothing is
+    // mapped below 64 KB, so the copy would only fault: the same answer without the exception.
+    if (mgr + 0xE0 < 0x10000) return false;
     __try {
         std::memcpy(&x, reinterpret_cast<const void*>(mgr + 0xE0), sizeof x);
         return true;

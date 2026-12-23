@@ -1072,3 +1072,16 @@ sharing, plus Apex's own sends of the rooms near openings. The picture wait itse
 **Outcome:** no change. The extra time is mostly the cost of the shared light itself; removing a duplicate send (the
 loading send folded into the settle for a rebuilt lot) is the only candidate left in the seconds range, and it can
 change which pass a room's final light comes from.
+
+### 2026-12-23: freed rooms no longer read through an exception
+
+**Context:** a stack sampler and an exception log on a large custom world (Icopolis, Steam 1.67.2, 45 minutes of play)
+counted 418,199 access violations inside `ReadXform`, all handled by its `__except`.
+
+**Finding:** the gather's cached room pointer of a light rig is dropped on a world change only. After a room is freed its
+outdoor rigs keep handing the old pointer over on every pass; it then reads 0, 1, 0xDF or -1. Nothing is mapped below
+64 KB, so the copy always faults there. One handled fault cost 8 to 9 microseconds on the main thread, up to about 18 ms
+per second in bursts.
+
+**Outcome:** `ReadXform` answers "no transform" for a room whose matrix would lie below 64 KB, without the read. The
+result is the same as before. A stale pointer above 64 KB still goes through the `__except`.
