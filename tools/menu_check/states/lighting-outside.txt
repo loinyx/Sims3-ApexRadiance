@@ -1,0 +1,9 @@
+# Walls off: their brightness has nothing to do
+features on
+go lighting-outside
+window 960 0
+clickat 902 556
+hover Walls
+window 960 0
+expect Lamps light walls turned off
+check off

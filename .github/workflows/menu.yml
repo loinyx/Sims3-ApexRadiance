@@ -1,7 +1,7 @@
 name: Menu design
 on:
   pull_request:
-    paths: ['*.cpp', '*.h', '*.vcxproj', 'features/**', 'framework/**', 'i18n/**', 'patches/**', 'ui/**', 'tools/atmosphere_snapshot/**', 'tools/menu_check/**', 'tools/menu_audit.pl', '.github/workflows/menu.yml']
+    paths: ['*.cpp', '*.h', '*.vcxproj', 'docs/features/**', 'features/**', 'framework/**', 'i18n/**', 'patches/**', 'ui/**', 'tools/atmosphere_snapshot/**', 'tools/menu_check/**', 'tools/menu_audit.pl', '.github/workflows/menu.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,6 +14,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check that the audit finds what it looks for
+        run: perl tools/menu_audit.pl --self-test
       - name: Read the menu's code
         run: perl tools/menu_audit.pl .
       - name: Install the compiler, Wine and fonts

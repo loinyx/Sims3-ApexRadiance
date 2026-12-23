@@ -1,0 +1,187 @@
+Small sources with every mistake tools/menu_audit.pl looks for, for its --self-test. None of it is compiled.
+"=== path" starts a file. After "//!" is what the audit has to say about the mistake on that line: once, and nothing else.
+A new check needs its mistake here; what a check must leave alone belongs here too, with no "//!".
+
+=== i18n/tr_menu.cpp
+const I18n::Entry kEntries[] = {
+    {"Right", "Certo", "Correcto", "Juste"},
+    {"A line", "Uma linha", "Una línea", "Une ligne"},
+    {"Fixed##Changes", "Corrigido", "Corregido", "Corrigé"},
+    {"Of " APEX_PRODUCT_NAME
+     ", in two parts", "Do Apex Radiance", "De Apex Radiance", "D'Apex Radiance"},
+    {"No French", "Sem francês", "Sin francés", ""}, //! i18n/tr_menu.cpp: "No French"
+    {"No German", "Sem alemão", "Sin alemán", "Sans allemand"}, //! i18n/lang_de.cpp: "No German"
+    {"An empty German", "Alemão vazio", "Alemán vacío", "Allemand vide"}, //! i18n/lang_de.cpp: "An empty German"
+    {"A name much too long for a row of the menu", "a", "b", "c"}, {"Written In Capital Letters", "a", "b", "c"},
+    {"Ends with a period.", "a", "b", "c"}, {"Dithered texels", "a", "b", "c"}, {"The color of grass", "a", "b", "c"}, {"Grass color", "a", "b", "c"},
+    {"A line that goes on for so long that nobody who looks for a setting in the game would ever read it whole", "a", "b", "c"},
+    {"Turn on Good Feature", "a", "b", "c"}, {"Like its button", "a", "b", "c"}, {"Off", "a", "b", "c"},
+};
+=== i18n/lang_de.cpp
+const I18n::Pair kPairs[] = {
+    {"Right", "Richtig"}, {"A line", "Eine Zeile"}, {"Fixed##Changes", "Behoben"}, {"Of Apex Radiance, in two parts", "Von Apex Radiance"}, {"No French", "a"},
+    {"An empty German", ""}, {"A name much too long for a row of the menu", "a"}, {"Written In Capital Letters", "a"}, {"Ends with a period.", "a"},
+    {"Dithered texels", "a"}, {"The color of grass", "a"}, {"Grass color", "a"}, {"Turn on Good Feature", "a"}, {"Like its button", "a"}, {"Off", "a"},
+    {"A line that goes on for so long that nobody who looks for a setting in the game would ever read it whole", "a"},
+    {nullptr, nullptr},
+};
+=== ui/row_icons.h
+inline constexpr std::pair<std::string_view, IconId> kRowIcons[] = {
+    {"Right", IconId::Check},
+    {"Grass color", IconId::Palette},
+    {"Same icon", IconId::Palette},
+    {"Like its card", IconId::House},
+    {"Like its button", IconId::Folder},
+};
+=== docs/features/texts.md
+| Source | `features/settings.cpp` | Settings: `documented`, `tintRed`, `[patches.X] inATable` |
+The word notInTicks is not a setting's row.
+=== docs/features/other.md
+A page of another source has `elsewhere`.
+=== features/settings.cpp
+void Register() {
+    RegisterBoolSetting(&g_on, "documented", true);
+    RegisterFloatSetting(&g.p.shape, "inATable", SettingWidget::Slider, 0.5f, 0.0f, 1.0f);
+    RegisterFloatSetting(&g_now.tint[0], "tintRed", SettingWidget::Slider, 1.0f, 0.0f, 1.0f); //! "tintRed" (g_now.tint) is not put back
+    RegisterFloatSetting(&g.p.strength, "notInTicks", SettingWidget::Slider, 1.0f, 0.0f, 1.0f); //! "notInTicks" is not in the settings table
+    RegisterEnumSetting(&g.p.quality, "elsewhere", 1, "", {"Low", "High"}); //! "elsewhere" is not in the settings table
+    RegisterIntSetting(&g.p.count, kKey, 1, 0, 9); //! RegisterIntSetting: write its key as a text
+}
+    static void ResetDefaults() {
+        g_on = true;
+        g.p = Params{};
+    }
+=== features/words.cpp
+constexpr const char* kLine = "A line in " "a constant";
+void Words() {
+    ApexUi::MutedText(kLine); //! "A line in a constant"
+    static const char* const kChoices[] = {"Right", "A choice in English"}; //! "A choice in English"
+    ApexUi::SegmentedRow("Right", nullptr, "##Choice", &v, kChoices, 2);
+    ApexUi::SwitchRow("Right", &v, "A line in English", true); //! "A line in English"
+    ApexUi::SwitchRow("Right", &v, night ? "A line at night" : I18n::Tr("A line"), true); //! "A line at night"
+    ApexUi::NoteAction(IconId::Info, I18n::Trf("{} left", Count(a, b)).c_str(), "A button in English"); //! "A button in English"
+    ApexUi::Slider("Right", &v, 0.0f, 1.0f, {.format = "%lld m", .tooltip = "An option in English"}); //! "An option in English"
+    o.format = "%.0f fps"; //! "%.0f fps"
+    o.format = "%.0f%% of the way"; //! "%.0f%% of the way"
+    ApexUi::SwitchRow("Right", &v, "Off", true);
+    ApexUi::TextButton("Fixed##Changes");
+    ApexUi::MutedText("Of " APEX_PRODUCT_NAME ", in two parts");
+    ApexUi::TextButton("Turn on Good Feature"); // (a page's name keeps its capitals, "even in a comment")
+    ApexUi::TextButton("A name much too long for a row of the menu"); //! is over 32 characters
+    ApexUi::TextButton("Written In Capital Letters"); //! is not in sentence case
+    ApexUi::Tooltip("Ends with a period."); //! ends with a period
+    ApexUi::Tooltip("Dithered texels"); //! has a technical or British word, Dithered
+    ApexUi::Tooltip("A line that goes on for so long that nobody who looks for a setting in the game would ever read it whole"); //! is over 90 characters
+    ApexUi::SwitchRow("Grass color", &v, "The color of grass", true); //! says its name again ("Grass color")
+}
+=== features/icons.cpp
+void Icons() {
+    ApexUi::CardHeader(IconId::House, "Right", "A line", nullptr, nullptr);
+    row("Like its card", 1); //! "Like its card" has its card's icon, House
+    row("Grass color", 1);
+    row("Same icon", 1); //! "Same icon" and "Grass color" share Palette
+    ApexUi::EndCard();
+    row("Like its card", 1);
+    if (ApexUi::BeginControlRow("Like its button", nullptr, 0.0f)) {
+        ApexUi::IconTextButton("Right", IconId::Folder); //! "Like its button" has the icon of its button "Right", Folder
+        ApexUi::EndControlRow();
+    }
+    ApexUi::Slider("DXVK", &v, 0.0f, 1.0f, options); //! "DXVK" has no icon
+    ApexUi::Slider("DXVK##WithOne", &v, 0.0f, 1.0f, {.icon = IconId::Sun});
+}
+=== features/picture.cpp
+const IconId kFamilyIcons[] = {IconId::Film, IconId::Sun};
+const Filter kFilters[] = {{"Halation", &q.halation, 1}};
+card("Halation", IconId::Sun, "Halation", "A line", &q.halation); //! "Halation" has its heading's icon, Sun
+=== features/design.cpp
+namespace Gui = ImGui; //! ImGui under another name
+void Design() {
+    ImGui::Button("Right"); //! features/design.cpp: 1 raw ImGui controls
+    const ImVec4 mine(0.1f, 0.2f, 0.3f, 1.0f); //! features/design.cpp: 1 colors of its own
+    ImGui::SameLine(12.0f); //! features/design.cpp: 4 sizes in pixels
+    ImGui::Dummy(ImVec2(x + 8.0f, 1.0f));
+    dl->AddRectFilled(a, b, Col(kInk), 6.0f);
+    dl->AddRect(a, b, ImGui::GetColorU32(Col(0x1A2B3C)), 4.0f * u); //! a color written as a number, 0x1A2B3C
+    dl->AddCircle(ImVec2(x, y), 4.0f, ink);
+    ColorRow(label, nullptr, rgba, 3); //! ColorRow shows a shader file's own numbers
+    if (ApexUi::BeginAdvanced("More")) {
+        ApexUi::SwitchRow("Right", &v, nullptr, true);
+        ApexUi::EndAdvanced();
+    }
+    ApexUi::SwitchRow("Right", &v, nullptr, true); //! "Right" comes after the card's Advanced
+}
+=== features/fewer.cpp
+//! features/gone.cpp is counted in tools/menu_audit.pl and draws nothing
+void Fewer() { ApexUi::EndCard(); } //! features/fewer.cpp: only 0 raw ImGui controls
+=== features/features.cpp
+GoodPatch() : ApexPatch("Good", nullptr) {}
+NamedPatch() : ApexPatch(Named::kName, nullptr) {}
+UnlistedPatch() : ApexPatch("Unlisted", nullptr) {} //! Unlisted is not in Turn off Apex
+OnPurposePatch() : ApexPatch("OnPurpose", nullptr) {} //! Unlisted is not in Compare with the game
+StalePatch() : ApexPatch("Stale", nullptr) {} //! Stale is in the presets, or gone
+APEX_REGISTER_FEATURE(GoodPatch, {.displayName = "Good", .description = "Does good. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx", .category = "Graphics"})
+APEX_REGISTER_FEATURE(NamedPatch, {.description = "Credits: @loinyx"})
+APEX_REGISTER_FEATURE(UnlistedPatch, {.description = "Credits: @loinyx"}) //! Unlisted is not in the presets
+APEX_REGISTER_FEATURE(OnPurposePatch, {.description = "Nobody is named."}) //! the description of OnPurposePatch does not end with
+APEX_REGISTER_FEATURE(StalePatch, {.description = "Credits: @loinyx"})
+APEX_REGISTER_FEATURE(NamelessPatch, {.description = "Credits: @loinyx"}) //! the name of the feature NamelessPatch was not found
+=== features/named.h
+namespace Named {
+inline constexpr const char* kName = "Named";
+} // namespace Named
+=== features/forgotten.cpp
+int g_forgotten; //! features/forgotten.cpp is not in ApexRadiance.vcxproj
+=== ApexRadiance.vcxproj
+<ClCompile Include="apex_gui.cpp" /><ClCompile Include="apex_config.cpp" /><ClCompile Include="i18n\tr_menu.cpp" /><ClCompile Include="i18n\lang_de.cpp" />
+<ClCompile Include="features\settings.cpp" /><ClCompile Include="features\words.cpp" /><ClCompile Include="features\icons.cpp" />
+<ClCompile Include="features\picture.cpp" /><ClCompile Include="features\design.cpp" /><ClCompile Include="features\fewer.cpp" /><ClCompile Include="features\features.cpp" />
+<ClInclude Include="features	named.h" /> //! no file is called "features\x09named.h"
+=== apex_config.cpp
+unsigned FeaturePart(const std::string& name) {
+    if (name == "Good" || name == Named::kName) return kPartGood;
+    if (name == "Stale") return kPartGood;
+    return 0;
+}
+=== apex_gui.cpp
+enum Page : int { PageOverview, PageGood, PageNever, PageNowhere };
+const std::vector<Workspace>& Workspaces() {
+    return {{PageOverview, "Home"}, {PageGood, "Good Feature"}, {PageNever, "Never"}}; //! PageNowhere has no place in Workspaces()
+}
+void DrawPage() {
+    switch (g_page) {
+    case PageGood: break;
+    case PageNowhere: break; //! PageNever is never drawn
+    }
+}
+constexpr const char* kOverviewMainPatches[] = {
+    "Good", Named::kName, "OnPurpose",
+};
+APEX_PATCH_TILE(Good, "Good")
+APEX_PATCH_TILE(Unlisted, "Unlisted")
+const OverviewTile* OverviewTiles(int& count) {
+    static const OverviewTile kTiles[] = {
+        {"Good", IconId::Sun, "Good Feature", "A line", PageGood, nullptr, 0, GoodOn, [] { return std::string(); }, true},
+        {"Lost", IconId::Moon, "Lost Feature", "A line", PageGood, nullptr, 0, GoodOn, GoodDetail, true}, //! the tile "Lost" is in no group
+    };
+}
+void GoodPage() {
+    FeaturePageHeader("Good", "Good Feature", "A line");
+    FeatureBody("Good", IconId::Sun, "Good Feature", "No German"); //! no tile on Home says "Good Feature", "No German"
+    ApexUi::PageHeader("Good Feature", "Right", &on, true); //! no tile on Home says "Good Feature", "Right"
+    FeatureBody("Good", IconId::Sun, "Good Feature", "No French");
+    FeatureBody("Good", IconId::Moon, "Lost Feature", "A line"); //! "Lost Feature" says what its tile says
+    Find("Misspelled")->Update(); //! no feature is called "Misspelled"
+}
+void SetApexOff(bool off) {
+    std::vector<const char*> names(std::begin(kOverviewMainPatches), std::end(kOverviewMainPatches));
+    names.push_back("Stale");
+    if (off) return;
+}
+void HomeTiles() {
+    static const Group kGroups[] = {
+        {IconId::Globe, "World", {"Good"}},
+    };
+}
+void ToggleCompare() {
+    for (const char* name : {"Good", Named::kName}) Pause(name);
+}

@@ -1,0 +1,18 @@
+go report
+window 960 0
+# the switch of Detailed log
+clickat 904 724
+expect Undo
+check undo
+# a report without a capture: the note that says where it is, and the list of what is saved
+click Save report
+expect Report saved
+expect Today at
+check saved
+window 420 0
+check saved-narrow
+window 960 0
+click Delete all
+expect Delete all saved reports?
+check delete-all
+click Cancel

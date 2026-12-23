@@ -1,0 +1,12 @@
+# The tint's picker, whose strip ends where light can take no more color, also in a narrow window
+features on
+go sky-overall
+window 960 0
+clickat 898 406
+expect Style's color
+check color
+key esc
+window 420 0
+clickat 357 631
+expect Style's color
+check narrow

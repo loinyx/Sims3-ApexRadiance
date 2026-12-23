@@ -3,7 +3,7 @@
 
     python3 tools/menu_check/run.py                     every page, width, theme and language, as CI runs it
     python3 tools/menu_check/run.py --page shadows      one page (or several: a,b), while working on it
-    python3 tools/menu_check/run.py --script file.txt   a script of clicks and expectations
+    python3 tools/menu_check/run.py --script file.txt   what a script opens: clicks, expectations, pictures
     python3 tools/menu_check/run.py --self-test         every rule finds its own mistake, and the model page has none
 
 Pictures and the report (index.html) go to outputs/menu_check/report. Exits with 1 on a finding not in accepted.txt.
@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 import rules
 
@@ -92,12 +93,16 @@ def newest(depfile):
 
 
 def compile_one(source, target, extra=()):
+    started = time.time()
     if target.exists() and target.with_suffix(".d").exists() and newest(target.with_suffix(".d")) < target.stat().st_mtime:
         return None
     language = [] if source.suffix != ".c" else ["-x", "c"]
     flags = [f for f in FLAGS if source.suffix != ".c" or not f.startswith("-std")]
     done = run(["clang" if language else "clang++", *flags, *extra, *language, "-MMD", "-c", source, "-o", target])
-    return None if done.returncode == 0 else f"{source}\n" + "\n".join([l for l in done.stderr.splitlines() if "error:" in l][:6])
+    if done.returncode:
+        return f"{source}\n" + "\n".join([l for l in done.stderr.splitlines() if "error:" in l][:6])
+    os.utime(target, (started, started)) # (a source edited while it compiled is newer than this)
+    return None
 
 
 def sources():
@@ -123,8 +128,8 @@ def build():
         write_new(OUT / "include" / header, f"#include <{header.lower()}>\n")
     write_new(OUT / "include/detours/detours.h", "#include <detours.h>\n")
 
-    prelude = OBJ / "prelude.pch"
-    if not prelude.exists() or prelude.stat().st_mtime < max((HERE / "prelude.h").stat().st_mtime, write_new(OUT / "flags.txt", " ".join(FLAGS)).stat().st_mtime):
+    prelude, flags = OBJ / "prelude.pch", write_new(OUT / "flags.txt", " ".join(FLAGS)) # (written before the first one is built, or the second run builds all again)
+    if not prelude.exists() or prelude.stat().st_mtime < max((HERE / "prelude.h").stat().st_mtime, flags.stat().st_mtime):
         done = run(["clang++", *FLAGS, "-x", "c++-header", HERE / "prelude.h", "-o", prelude])
         if done.returncode:
             raise Failed(done.stderr[:2000])
@@ -135,14 +140,19 @@ def build():
     units = [HERE / "stubs.cpp", HERE / "driver.cpp", HERE / "model.cpp", REPO / "tools/atmosphere_snapshot/fixture.cpp"] + sources()
     units += [DEPS / "imgui" / f for f in ("imgui.cpp", "imgui_draw.cpp", "imgui_widgets.cpp", "imgui_tables.cpp")]
     objects = [OBJ / (str(u.relative_to(REPO)).replace("/", "_") + ".o") for u in units]
+    began = time.time()
     with futures.ThreadPoolExecutor(JOBS) as pool:
         work = [pool.submit(compile_one, replaced.get(u, u), o, () if u.suffix == ".c" else ("-include-pch", prelude)) for u, o in zip(units, objects)]
-        problems = [p for p in (w.result() for w in work) if p]
+        problems = []
+        for number, one in enumerate(futures.as_completed(work), 1):
+            problems += [one.result()] if one.result() else []
+            if number % 40 == 0 and time.time() - began > 5:
+                print(f"compiled {number} of {len(work)}", flush=True)
     if problems:
         raise Failed("clang could not build (see WITHOUT in run.py):\n" + "\n".join(problems))
 
     wraps = [f"-Wl,--wrap={s}" for s in re.findall(r'WRAP(?:_FREE)?\([\w:* ]+, \w+, "(\w+)"', (HERE / "driver.cpp").read_text())]
-    exe, linked = OUT / "menu.exe", write_new(OUT / "wraps.txt", "\n".join(wraps))
+    exe, linked = OUT / "menu.exe", write_new(OUT / "linked.txt", "\n".join([*wraps, *map(str, objects)]))
     if exe.exists() and exe.stat().st_mtime > max(f.stat().st_mtime for f in (*objects, linked)):
         return exe
     # (stubs.o comes first: its definitions are the ones used)
@@ -203,11 +213,11 @@ def clear_report():
     REPORT.mkdir(parents=True)
 
 
-def play(exe, prefix, script, folder, theme=""):
+def play(exe, prefix, script, folder, theme="", label=""):
     """One script: its output lines. The menu's own files start empty every time"""
     for documents in prefix.glob("drive_c/users/*/Documents/Electronic Arts"):
         shutil.rmtree(documents)
-    done = wine(prefix, folder, exe, script, *([HERE / theme] if theme else []))
+    done = wine(prefix, folder, exe, script, HERE / theme if theme else "-", label)
     lines = done.stdout.splitlines()
     if not lines or not lines[-1].startswith("END"):
         raise Failed(f"{pathlib.Path(script).name} did not end:\n" + "\n".join(lines[-8:]) + done.stderr[-500:])
@@ -222,17 +232,19 @@ SWEEPS = {
     "german": ("features on\nlanguage de\ntext 1.5", (960, 420), 0, ""),
     "french": ("features on\nlanguage fr\ntext 2", (820, 420), 0, ""),
     "japanese": ("features on\nlanguage ja\ntext 1", (960, 420), 0, ""),
+    "fresh": ("fresh", (960,), 0, ""), # (last of its theme: it puts the settings back)
     "light": ("features on\nlanguage en\ntext 1", (960, 420), 0, "light.toml"),
     "russian": ("features on\nlanguage ru\ntext 0.9", (960, 420), 0, "light.toml"),
 }
+STATES = {"states": "", "states-light": "light.toml"} # a script's pictures, in both themes
 PICTURES = ("dark~960", "dark~420", "light~960") # always drawn; the others when they have a finding, or with --page
 RUN = 90 # drawings in one run of the menu
 
 
-def draw(exe, names, pictures):
+def draw(exe, names, pictures, scripts=()):
     """Draws these ("page~sweep~width"), as many runs at a time as there are cores: the shapes, and the picture where
-    pictures(name) says so. Returns the lines the runs printed"""
-    works = []
+    pictures(name) says so; and what these scripts open. Returns the lines the runs printed"""
+    works = [(script, theme, label) for script in scripts for label, theme in STATES.items()]
     for theme in sorted({s[3] for s in SWEEPS.values()}):
         mine = [n for n in names if SWEEPS[n.split("~")[1]][3] == theme]
         mine.sort(key=lambda n: (list(SWEEPS).index(n.split("~")[1]), names.index(n)))
@@ -250,7 +262,7 @@ def draw(exe, names, pictures):
                     lines.append("unfold")
                 lines.append(("check " if pictures(name) else "shapes ") + name)
                 sweep, page = now[1], now[0]
-            works.append((write_new(OUT / f"run{len(works)}.txt", "\n".join(lines)), theme))
+            works.append((write_new(OUT / f"run{len(works)}.txt", "\n".join(lines)), theme, ""))
     if not works:
         return []
     free = queue.Queue()
@@ -260,7 +272,7 @@ def draw(exe, names, pictures):
     def one(work):
         prefix = free.get()
         try:
-            return play(exe, prefix, work[0], REPORT, work[1])
+            return [f"FAIL {work[0].name}{l[4:]}" if l.startswith("FAIL") else l for l in play(exe, prefix, work[0], REPORT, *work[1:])]
         finally:
             free.put(prefix)
     with futures.ThreadPoolExecutor(free.qsize()) as pool:
@@ -296,17 +308,19 @@ def accepted():
             parts = [p.strip() for p in line.split("|")]
             if len(parts) != 4 or parts[0] not in rules.RULES or not parts[3]:
                 raise Failed(f"accepted.txt:{number}: rule | page | finding | why")
+            if not re.match(r"\w", parts[1]) or ("*" in parts[1] and not re.search(r"\w|#", parts[2])):
+                raise Failed(f"accepted.txt:{number}: too wide. Name the page, and what is accepted on it")
             out.append(parts[:3])
     return out
 
 
 def check(folder):
-    themes = {name: tokens(sweep[3]) for name, sweep in SWEEPS.items()}
+    themes = {name: tokens(theme) for name, theme in [*((n, s[3]) for n, s in SWEEPS.items()), *STATES.items()]}
     found = []
     for file in sorted(folder.glob("*.geo")):
         with open(file, encoding="utf-8", errors="replace") as lines:
             page = rules.Page(file.stem, lines)
-        found += rules.check(page, themes[file.stem.split("~")[1]])
+        found += rules.check(page, themes[page.sweep])
     return found
 
 
@@ -320,10 +334,10 @@ def write_report(findings):
     by_page = {}
     for f in findings:
         by_page.setdefault(f.page, []).append(f)
-    unit = {"german": 1.5, "russian": 0.9, "french": 2.0}
     def figure(page):
         left, top, width, height = map(int, (REPORT / f"{page}.at").read_text().split())
-        scale = unit.get(page.split("~")[1], 1.0)
+        with open(REPORT / f"{page}.geo", encoding="utf-8", errors="replace") as shapes:
+            scale = float(shapes.readline().split("\t")[5])
         marks = "".join(f'<i style="left:{(f.x0 * scale + 20 - left) / width:.4%};top:{(f.y0 * scale + 20 - top) / height:.4%};width:{max(f.x1 - f.x0, 4) * scale / width:.4%};'
                         f'height:{max(f.y1 - f.y0, 4) * scale / height:.4%}" title="{html.escape(f.rule)}"></i>' for f in by_page.get(page, []) if f.x1)
         notes = "".join(f"<li><b>{f.rule}</b> {html.escape(f.text[:80])} <span>{html.escape(f.detail)}</span></li>" for f in by_page.get(page, []))
@@ -342,9 +356,12 @@ def list_pages(exe):
     script.write_text("list\n")
     lines = play(exe, prefixes(1)[0], script, OUT)
     unlisted = [l[9:] for l in lines if l.startswith("UNLISTED")]
+    texts = [l[5:] for l in lines if l.startswith("TEXT")]
+    if texts:
+        raise Failed("the tables of i18n/ do not agree:\n  " + "\n  ".join(texts[:40]))
     if unlisted:
         raise Failed("a page of the menu is missing in apex_gui.cpp: " + "; ".join(unlisted) + ". Without a kTour stop it is not checked, and without a SearchParts line the search does not find its settings")
-    return [l[5:] for l in lines if l.startswith("PAGE")] + ["studio", "model"]
+    return [l[5:] for l in lines if l.startswith("PAGE")] + ["welcome", "studio", "model"]
 
 
 def self_test(exe):
@@ -365,27 +382,30 @@ def self_test(exe):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--page", help="only these pages, separated by commas")
-    parser.add_argument("--script", type=pathlib.Path, help="run this script instead (README.md)")
+    parser.add_argument("--script", type=pathlib.Path, help="only what this script opens (README.md)")
     parser.add_argument("--self-test", action="store_true")
     options = parser.parse_args()
     exe = build()
-    if options.script:
-        REPORT.mkdir(parents=True, exist_ok=True)
-        lines = play(exe, prefixes(1)[0], options.script.resolve(), REPORT)
-        print("\n".join(l for l in lines if not l.startswith("STUB")))
-        return any(l.startswith("FAIL") for l in lines)
     if options.self_test:
         self_test(exe)
         return False
-    pages = list_pages(exe)
-    if options.page:
+    pages, scripts = list_pages(exe), sorted((HERE / "states").glob("*.txt"))
+    lost = [s.name for s in scripts if s.stem not in pages]
+    if lost:
+        raise Failed(f"states/{', states/'.join(lost)}: name it after its page: {', '.join(pages)}")
+    if options.script:
+        pages, scripts = [], [options.script.resolve()]
+    elif options.page:
         wanted = options.page.split(",")
         unknown = set(wanted) - set(pages)
         if unknown:
             raise Failed(f"no page {', '.join(sorted(unknown))}. Pages: {', '.join(pages)}")
-        pages = wanted
+        pages, scripts = wanted, [s for s in scripts if s.stem in wanted]
     clear_report()
-    failures = [l for l in draw(exe, names_of(pages), lambda name: options.page or name.split("~", 1)[1] in PICTURES) if l.startswith("FAIL")]
+    lines = draw(exe, names_of(pages), lambda name: options.page or name.split("~", 1)[1] in PICTURES, scripts)
+    failures = sorted({l for l in lines if l.startswith("FAIL")})
+    if options.script:
+        print("\n".join(dict.fromkeys(l for l in lines if l not in failures and not l.startswith(("STUB", "END"))))) # (what "texts" lists)
     exceptions, used = accepted(), []
     findings = []
     for f in check(REPORT):
@@ -404,11 +424,11 @@ def main():
             if _ == rule:
                 where = ", ".join(sorted({" ".join(f.page.split("~")[1:]) for f in same}))
                 print(f'  {page}: "{text}" {same[0].detail} ({where})')
-    unused = [e for e in exceptions if e not in used] if not options.page else []
+    unused = [e for e in exceptions if e not in used] if not options.page and not options.script else []
     for e in unused:
         print("accepted.txt: no longer needed: " + " | ".join(e))
     print("\n".join(failures))
-    print(f"{len(list(REPORT.glob('*.geo')))} drawings of {len(pages)} pages, {len(findings)} finding(s). Report: {REPORT / 'index.html'}")
+    print(f"{len(list(REPORT.glob('*.geo')))} drawings of {len(pages)} pages and {len(scripts)} script(s), {len(findings)} finding(s). Report: {REPORT / 'index.html'}")
     return bool(findings or failures or unused)
 
 

@@ -1,6 +1,7 @@
 // Runs the real menu outside the game: apex_gui.cpp is compiled into this file, a script gives it input (README.md, "Scripts")
 // and each stop is written as a picture (.png) and as the shapes it drew (.geo, read by rules.py).
 #include "apex_gui.cpp"
+#include "features/looks_fx.h"
 #include "tools/atmosphere_snapshot/fixture.h"
 #include "tools/menu_check/model.h"
 #include "third_party/miniz/miniz.h"
@@ -19,6 +20,7 @@ std::string g_geo;                          // the recorded frame's shapes, one 
 std::vector<std::string> g_errors;
 bool g_record = false;
 ImVec4 g_lastFill;
+std::string g_layer;                        // the window being drawn in: a popup is checked on its own
 
 std::string OneLine(const char* begin, const char* end) {
     std::string s(begin, end);
@@ -27,13 +29,22 @@ std::string OneLine(const char* begin, const char* end) {
     return s;
 }
 void Line(char kind, ImVec4 box, float size, unsigned color, const ImVec4& clip, const std::string& text) {
-    g_geo += std::format("{}\t{:.2f}\t{:.2f}\t{:.2f}\t{:.2f}\t{:.2f}\t{:08x}\t{:.0f},{:.0f},{:.0f},{:.0f}\t{}\n", kind, box.x, box.y, box.z, box.w, size,
-                         color, clip.x, clip.y, clip.z, clip.w, text);
+    g_geo += std::format("{}\t{:.2f}\t{:.2f}\t{:.2f}\t{:.2f}\t{:.2f}\t{:08x}\t{:.0f},{:.0f},{:.0f},{:.0f}\t{}\t{}\n", kind, box.x, box.y, box.z, box.w, size,
+                         color, clip.x, clip.y, clip.z, clip.w, text, g_layer);
 }
-bool Recorded(const ImDrawList* dl) { return g_record && (!dl->_OwnerName || std::strncmp(dl->_OwnerName, "Debug##", 7) != 0); } // (ImGui's own fallback window)
+bool Recorded(const ImDrawList* dl) {
+    if (!g_record) return false;
+    const std::string_view owner = dl->_OwnerName ? dl->_OwnerName : "";
+    g_layer = owner.substr(0, owner.find('/'));
+    if (owner.find("/##Notice") != owner.npos || owner.find("/##UndoToast") != owner.npos) g_layer = "##Toast"; // (over the page)
+    if (g_layer == "Page" || g_layer.ends_with("###ApexWindow")) g_layer.clear(); // (else "##Popup_...", "##Tooltip_00", "##Combo_00" or a dialog's name)
+    return !owner.starts_with("Debug##"); // (ImGui's own fallback window)
+}
 
-// Does a line of a wrapped text end inside a word? Not at a space, after a mark or between characters of a script without spaces
+// Does a line of a wrapped text end inside a word? Not at a space, after a mark (but the dot of a file's name) or between
+// characters of a script without spaces
 bool BreaksWord(const char* line, const char* cut, const char* end) {
+    if (cut < end && cut[-1] == '.' && std::isalnum(static_cast<unsigned char>(*cut))) return true;
     if (cut >= end || *cut == ' ' || *cut == '\n' || cut[-1] == ' ' || std::strchr(".,;:!?-/\\_)", cut[-1])) return false;
     if (static_cast<unsigned char>(*cut) >= 0xE0) return false;
     for (const char* k = cut - 1; k >= line && k > cut - 4; --k)
@@ -52,6 +63,7 @@ void SeeText(ImDrawList* dl, ImFont* font, float size, ImVec2 pos, unsigned colo
     if (!Recorded(dl)) return;
     float y = pos.y;
     for (const char* line = begin; line < end; y += size) { // each line on its own: a chip may stand after a short last one
+        if (*line == '\n') { ++line; continue; }
         const char* newline = static_cast<const char*>(std::memchr(line, '\n', end - line));
         const char* cut = newline ? newline : end;
         if (wrap > 0.0f) cut = std::max(font->CalcWordWrapPosition(size, line, cut, wrap), line + 1);
@@ -88,14 +100,35 @@ WRAP(void, TextWith, "_ZN10ImDrawList7AddTextEP6ImFontfRK6ImVec2jPKcS6_fPK6ImVec
     MenuCheck::SeeText(dl, font, size, pos, color, begin, end, wrap, fine);
     real_TextWith(dl, font, size, pos, color, begin, end, wrap, fine);
 }
+// (what a text field shows)
+WRAP(void, TextField, "_ZN6ImFont10RenderTextEP10ImDrawListfRK6ImVec2jRK6ImVec4PKcS9_fi", ImFont* font, ImDrawList* dl, float size, const ImVec2& pos, ImU32 color,
+     const ImVec4& clip, const char* begin, const char* end, float wrap, ImDrawTextFlags flags) {
+    const bool scrolls = pos.x < clip.x || pos.x + font->CalcTextSizeA(size, FLT_MAX, wrap, begin, end).x > clip.z; // (longer than its field: not cut)
+    const bool was = std::exchange(MenuCheck::g_record, MenuCheck::g_record && !scrolls);
+    MenuCheck::SeeText(dl, font, size, pos, color, begin, end, wrap, &clip);
+    MenuCheck::g_record = was;
+    real_TextField(font, dl, size, pos, color, clip, begin, end, wrap, flags);
+}
 WRAP(void, Outline, "_ZN10ImDrawList7AddRectERK6ImVec2S2_jffi", ImDrawList* dl, const ImVec2& min, const ImVec2& max, ImU32 color, float rounding, float thickness,
      ImDrawFlags flags) {
     MenuCheck::SeeBox(dl, 'S', min, max, rounding, color);
     real_Outline(dl, min, max, color, rounding, thickness, flags);
 }
 WRAP(void, Fill, "_ZN10ImDrawList13AddRectFilledERK6ImVec2S2_jfi", ImDrawList* dl, const ImVec2& min, const ImVec2& max, ImU32 color, float rounding, ImDrawFlags flags) {
-    MenuCheck::SeeBox(dl, 'F', min, max, rounding, color);
+    MenuCheck::SeeBox(dl, color == ImGui::GetColorU32(ImGuiCol_TextSelectedBg) ? 'D' : 'F', min, max, rounding, color); // (a selection lies behind the words, it does not hold them)
     real_Fill(dl, min, max, color, rounding, flags);
+}
+WRAP(void, Gradation, "_ZN10ImDrawList23AddRectFilledMultiColorERK6ImVec2S2_jjjj", ImDrawList* dl, const ImVec2& min, const ImVec2& max, ImU32 a, ImU32 b, ImU32 c, ImU32 d) {
+    for (const ImU32 color : {a, b, c, d}) MenuCheck::SeeBox(dl, 'M', min, max, 0.0f, color);
+    real_Gradation(dl, min, max, a, b, c, d);
+}
+WRAP(void, Disc, "_ZN10ImDrawList15AddCircleFilledERK6ImVec2fji", ImDrawList* dl, const ImVec2& at, float radius, ImU32 color, int segments) {
+    MenuCheck::SeeBox(dl, 'D', ImVec2(at.x - radius, at.y - radius), ImVec2(at.x + radius, at.y + radius), radius, color);
+    real_Disc(dl, at, radius, color, segments);
+}
+WRAP(void, Stroke, "_ZN10ImDrawList7AddLineERK6ImVec2S2_jf", ImDrawList* dl, const ImVec2& a, const ImVec2& b, ImU32 color, float thickness) {
+    MenuCheck::SeeBox(dl, 'L', ImMin(a, b), ImMax(a, b), thickness, color);
+    real_Stroke(dl, a, b, color, thickness);
 }
 // (a gradient button: its fill, then its two colors over it)
 WRAP_FREE(void, Gradient, "_ZN5ImGui38ShadeVertsLinearColorGradientKeepAlphaEP10ImDrawListii6ImVec2S2_jj", ImDrawList* dl, int first, int last, ImVec2 from, ImVec2 to,
@@ -148,15 +181,29 @@ extern "C" void menu_check_stub(const char* name) { // a function nothing here d
 namespace {
 using MenuCheck::Text;
 
-// (the feature's switch without Install: the hooks it would write are the game's)
+// A feature's switch without its Install and Uninstall, whose hooks are the game's: a click on it in the menu only turns it on
+// or off, through a copy of the feature's own table of functions
 struct Switch : ApexPatch {
     static void Set(ApexPatch* p, bool on) { static_cast<Switch*>(p)->isEnabled = on; }
+    bool On() { return isEnabled = true; }
+    bool Off() { return isEnabled = false, true; }
+    static void Detach(ApexPatch* p) {
+        constexpr int kBefore = 2, kFunctions = 64; // (what the compiler keeps before the functions; more than a feature has)
+        const auto value = [](auto member) { std::uintptr_t v; std::memcpy(&v, &member, sizeof v); return v; }; // (a virtual one: its place, plus 1)
+        void**& table = *reinterpret_cast<void***>(p);
+        void** copy = new void*[kBefore + kFunctions];
+        std::copy(table - kBefore, table + kFunctions, copy);
+        copy[kBefore + (value(&ApexPatch::Install) - 1) / sizeof(void*)] = reinterpret_cast<void*>(value(&Switch::On));
+        copy[kBefore + (value(&ApexPatch::Uninstall) - 1) / sizeof(void*)] = reinterpret_cast<void*>(value(&Switch::Off));
+        table = copy + kBefore;
+    }
 };
 
 ImGuiStyle g_unscaled;
 int g_width = 2400, g_height = 2600;
 float g_unit = 0.0f;
 enum class Drawn { Menu, Model, Wrong } g_drawn = Drawn::Menu;
+std::string g_page; // its name
 ImVec2 g_pageSize(760.0f, 0.0f); // Model and Wrong; height 0: as tall as the page
 
 void KeepTextures() {
@@ -240,9 +287,9 @@ Pixel LogoPixel(float u, float v, float texels) { // the mean over the texels on
     return sum;
 }
 void Triangle(std::vector<float>& image, int left, int top, int width, int height, const ImDrawCmd& cmd, const ImDrawVert* const v[3]) {
-    const auto edge = [](const ImVec2& a, const ImVec2& b, float x, float y) { return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x); };
+    const auto edge = [](const ImVec2& a, const ImVec2& b, double x, double y) { return (b.x - double(a.x)) * (y - a.y) - (b.y - double(a.y)) * (x - a.x); };
     const ImVec2 a = v[0]->pos, b = v[1]->pos, c = v[2]->pos;
-    const float area = edge(a, b, c.x, c.y);
+    const double area = edge(a, b, c.x, c.y);
     if (std::fabs(area) < 1e-6f) return;
     const ImTextureData* font = ImGui::GetIO().Fonts->TexData;
     const bool logo = cmd.GetTexID() == 2;
@@ -254,9 +301,10 @@ void Triangle(std::vector<float>& image, int left, int top, int width, int heigh
     const int y1 = std::min({top + height, static_cast<int>(cmd.ClipRect.w), static_cast<int>(std::ceil(std::max({a.y, b.y, c.y}))) + 1});
     for (int y = y0; y < y1; y++)
         for (int x = x0; x < x1; x++) {
-            const float px = x + 0.50013f, py = y + 0.50029f; // (off the pixel's middle: an edge two triangles share is filled once)
-            const float k[3] = {edge(b, c, px, py) / area, edge(c, a, px, py) / area, 1.0f - (edge(b, c, px, py) + edge(c, a, px, py)) / area};
-            if (k[0] < 0.0f || k[1] < 0.0f || k[2] < 0.0f) continue;
+            const double px = x + 0.50013, py = y + 0.50029; // (off the pixel's middle: an edge two triangles share is filled once)
+            const double first = edge(b, c, px, py) / area, second = edge(c, a, px, py) / area, third = 1.0 - first - second;
+            if (first < 0.0 || second < 0.0 || third < 0.0) continue;
+            const float k[3] = {static_cast<float>(first), static_cast<float>(second), static_cast<float>(third)};
             const auto mix = [&](const auto& get) { return get(*v[0]) * k[0] + get(*v[1]) * k[1] + get(*v[2]) * k[2]; };
             const float u = mix([](const ImDrawVert& p) { return p.uv.x; }), t = mix([](const ImDrawVert& p) { return p.uv.y; });
             Pixel texel{1.0f, 1.0f, 1.0f, 1.0f};
@@ -323,19 +371,19 @@ const Text* Find(std::string_view text) { // the whole text first, then its star
         if (t.text.starts_with(text)) return &t;
     return nullptr;
 }
-void Click(ImVec2 at) {
+void Click(ImVec2 at, int button = ImGuiMouseButton_Left) {
     ImGuiIO& io = ImGui::GetIO();
     io.AddMousePosEvent(at.x, at.y);
     Frames(2);
-    io.AddMouseButtonEvent(0, true);
+    io.AddMouseButtonEvent(button, true);
     Frames(2);
-    io.AddMouseButtonEvent(0, false);
+    io.AddMouseButtonEvent(button, false);
     Frames(2);
 }
 ImVec2 Middle(const Text& t) { return ImVec2((t.min.x + t.max.x) * 0.5f, (t.min.y + t.max.y) * 0.5f); }
 
-void Fit() { // the window as tall as its page
-    ImGui::SetWindowSize("###ApexWindow", ImVec2(ImGui::FindWindowByName("###ApexWindow")->Size.x, 400.0f * g_unit));
+bool g_fitted = false; // the script's window has no height of its own: it keeps the whole page in view
+void Grow() {
     for (int i = 0; i < 4; i++) {
         Frames(3);
         const ImVec2 size = ImGui::FindWindowByName("###ApexWindow")->Size;
@@ -343,8 +391,20 @@ void Fit() { // the window as tall as its page
     }
     Frames(3);
 }
+void Fit() { // the window as tall as its page
+    ImGui::SetWindowSize("###ApexWindow", ImVec2(ImGui::FindWindowByName("###ApexWindow")->Size.x, 400.0f * g_unit));
+    Grow();
+}
+void Settle() { // after the script's input: what it opened has faded in, the fields' edges have their color, and all of it is in view
+    Frames(30);
+    if (g_fitted && g_drawn == Drawn::Menu && ApexGui::g_tourMax > 0.0f) Grow(), Frames(20);
+}
+void PointerAway() {
+    ImGui::GetIO().AddMousePosEvent(g_width - 10.0f, g_height - 10.0f);
+    Frames(20);
+}
 void OpenFolds() { // every closed "Advanced" of the page
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 12; i++, PointerAway()) {
         const std::string name = I18n::Tr("Advanced");
         std::optional<ImVec2> closed;
         for (const Text& t : MenuCheck::g_texts)
@@ -379,9 +439,17 @@ bool ListPages() {
             for (const ApexGui::SectionPart& part : s.parts)
                 if (part.value != ApexGui::SkyAt(SkyLight::Page::Hours)) has(s.page, s.partTab, part.value, part.label); // (the studio: the page "studio")
         }
+    // (what tools/i18n_check looks for at a release)
+    for (const std::string& problems : {I18n::TableProblems(), I18n::PlaceholderProblems()}) {
+        std::istringstream lines(problems);
+        for (std::string line; std::getline(lines, line); all = false) std::printf("TEXT %s\n", line.c_str());
+    }
     return all;
 }
 bool Go(const std::string& name) {
+    ApexGui::g_search[0] = '\0';
+    ApexGui::g_welcomeState = name == "welcome"; // (what a new player sees over Home)
+    ImGui::ClosePopupsExceptModals();
     g_drawn = name == "model" ? Drawn::Model : name == "wrong" ? Drawn::Wrong : Drawn::Menu;
     if (g_drawn == Drawn::Menu && name == "studio") {
         ApexGui::Go(ApexGui::PageSkyLight, &ApexGui::g_skyPage, 0);
@@ -391,9 +459,10 @@ bool Go(const std::string& name) {
         if (stop == std::end(ApexGui::kTour)) return false;
         ApexGui::Go(stop->page, stop->tab, stop->value);
     }
-    ImGui::GetIO().AddMousePosEvent(g_width - 10.0f, g_height - 10.0f);
-    Frames(30);
+    PointerAway();
+    Frames(10);
     MenuCheck::g_errors.clear(); // (the page before's)
+    g_page = name;
     return true;
 }
 
@@ -428,6 +497,7 @@ int main(int argc, char** argv) {
     g_unscaled = ImGui::GetStyle();
     VioletTheme::LoadFonts(io);
     ApexGui::SetStartup(ApexGui::Startup::Running);
+    for (auto& p : PatchManager::Get().GetPatches()) Switch::Detach(p.get());
     Fixture::SetState(1);
     Frames(3);
     ApexGui::MarkWelcomeShown();
@@ -449,6 +519,8 @@ int main(int argc, char** argv) {
         float a = 0.0f, b = 0.0f;
         std::sscanf(rest.c_str(), "%f %f", &a, &b);
         const auto fail = [&](const std::string& why) { std::printf("FAIL line %d: %s\n", number, why.c_str()), failures++; };
+        // (a script's picture: "<page>~<the third argument>~<its name>")
+        const std::string file = argc > 3 && *argv[3] ? g_page + "~" + argv[3] + "~" + rest : rest;
         const auto ui = [](const auto& change) {
             auto settings = ApexConfig::GetUi();
             change(settings);
@@ -461,6 +533,10 @@ int main(int argc, char** argv) {
         else if (command == "features") {
             for (auto& p : PatchManager::Get().GetPatches()) Switch::Set(p.get(), rest == "on");
             Frames(3);
+        } else if (command == "fresh") { // as a player's first start: every setting and feature at its default
+            Fixture::SetState(0);
+            for (auto& p : PatchManager::Get().GetPatches()) Switch::Set(p.get(), p->IsEnabledByDefault());
+            ui([](auto& s) { s.language = -1, s.fontScale = 1.0f; });
         } else if (command == "feature") {
             const std::string name = rest.substr(0, rest.find(' '));
             if (ApexPatch* p = PatchManager::Get().Find(name)) Switch::Set(p, rest.ends_with(" on")), Frames(3);
@@ -469,36 +545,64 @@ int main(int argc, char** argv) {
             if (!Go(rest)) fail("no page " + rest);
         } else if (command == "window") { // width, height (0: as tall as the page)
             g_pageSize = ImVec2(a, b);
+            g_fitted = b <= 0.0f;
             if (g_drawn == Drawn::Menu) {
                 ImGui::SetWindowPos("###ApexWindow", ImVec2(20.0f, 20.0f));
                 ImGui::SetWindowSize("###ApexWindow", ImVec2(a * g_unit, (b > 0.0f ? b : 400.0f) * g_unit));
                 Frames(3);
-                if (b <= 0.0f) Fit();
+                if (g_fitted) Fit();
             }
             Frames(20);
         } else if (command == "unfold") OpenFolds();
         else if (command == "frames") Frames(static_cast<int>(a));
-        else if (command == "click" || command == "hover") {
+        else if (command == "click" || command == "rightclick" || command == "hover") {
             const Text* t = Find(rest);
             if (!t) fail("no text \"" + rest + "\"");
-            else if (command == "click") Click(Middle(*t));
+            else if (command != "hover") Click(Middle(*t), command == "click" ? ImGuiMouseButton_Left : ImGuiMouseButton_Right), Settle();
             else io.AddMousePosEvent(Middle(*t).x, Middle(*t).y), Frames(40);
-        } else if (command == "clickat") Click(ImVec2(ApexGui::g_windowMin.x + a * g_unit, ApexGui::g_windowMin.y + b * g_unit));
-        else if (command == "wheel") io.AddMouseWheelEvent(0.0f, a), Frames(20);
-        else if (command == "type") io.AddInputCharactersUTF8(rest.c_str()), Frames(4);
+        } else if (command == "clickat" || command == "hoverat") {
+            const ImVec2 at(ApexGui::g_windowMin.x + a * g_unit, ApexGui::g_windowMin.y + b * g_unit);
+            if (command == "clickat") Click(at), Settle();
+            else io.AddMousePosEvent(at.x, at.y), Frames(40);
+        } else if (command == "search") {
+            snprintf(ApexGui::g_search, sizeof ApexGui::g_search, "%s", rest.c_str());
+            Settle();
+        }
+        else if (command == "open") { // a preset saved by the script, as the file chosen for Import
+            ApexGui::ReadPresetFile(ApexConfig::ProfilesFolder() + ApexUtil::ToWide(rest + ".toml"));
+            for (int i = 0; i < 200 && ApexGui::g_profilePickerBusy; i++) Frame(), Sleep(5);
+            Settle();
+        } else if (command == "shader") { // a file of the player's own, on the page Installed shaders
+            Looks::Fx::EnsureShadersFolder();
+            std::ofstream(Looks::Fx::ShadersFolder() + L"Shaders\\" + ApexUtil::ToWide(rest)) << "technique Mine {}\n";
+            Looks::Fx::RequestScan();
+            for (int i = 0; i < 500 && (Looks::Fx::OwnFiles().empty() || Looks::Fx::Pending(rest)); i++) Looks::Fx::Poll(1920, 1080), Sleep(5);
+            Settle();
+        } else if (command == "wheel") io.AddMouseWheelEvent(0.0f, a), Frames(20);
+        else if (command == "type") io.AddInputCharactersUTF8(rest.c_str()), Settle();
+        else if (int f = 0; command == "key" && std::sscanf(rest.c_str(), "f%d", &f) == 1) ApexGui::Client().HotkeyDown(VK_F1 + f - 1, false), Settle(); // (a shortcut, as the game's window hands it over)
         else if (command == "key") {
             static const std::map<std::string, ImGuiKey> kKeys{{"esc", ImGuiKey_Escape}, {"enter", ImGuiKey_Enter}, {"tab", ImGuiKey_Tab}, {"space", ImGuiKey_Space},
                 {"up", ImGuiKey_UpArrow}, {"down", ImGuiKey_DownArrow}, {"left", ImGuiKey_LeftArrow}, {"right", ImGuiKey_RightArrow}};
             const auto key = kKeys.find(rest);
             if (key == kKeys.end()) { fail("no key " + rest); continue; }
             io.AddKeyEvent(key->second, true), Frames(2);
-            io.AddKeyEvent(key->second, false), Frames(2);
+            io.AddKeyEvent(key->second, false), Settle();
         } else if (command == "expect" || command == "absent") {
-            if ((Find(rest) != nullptr) != (command == "expect")) fail((command == "expect" ? "missing \"" : "still there: \"") + rest + "\"");
+            const bool wanted = command == "expect";
+            if ((Find(rest) != nullptr) != wanted) { // (what another thread brings: a saved report, a file read)
+                for (int i = 0; i < 500 && (Find(rest) != nullptr) != wanted; i++) Frame(), Sleep(10);
+                Settle();
+            }
+            if ((Find(rest) != nullptr) != wanted) fail((wanted ? "missing \"" : "still there: \"") + rest + "\"");
         } else if (command == "texts") {
             for (const Text& t : MenuCheck::g_texts) std::printf("%s\n", t.text.c_str());
-        } else if (command == "check") Shapes(rest), Photograph(rest);
-        else if (command == "shapes") Shapes(rest);
+        } else if (command == "check") {
+            const auto& note = ApexGui::g_captureNoticeMotion; // (a notice comes and goes by the clock, not by the frames)
+            while (GetTickCount64() - std::max(note.enteredAt, note.exitedAt) < 400) Frame(), Sleep(10);
+            Shapes(file), Photograph(file);
+        }
+        else if (command == "shapes") Shapes(file);
         else fail("no command " + command);
     }
     std::printf("END %d\n", failures);

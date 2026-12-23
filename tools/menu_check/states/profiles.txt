@@ -1,0 +1,40 @@
+features on
+go profiles
+window 960 0
+click Share
+expect Cancel
+check share
+click Cancel
+# a built-in preset's menu, and a key for it
+rightclick Performance
+expect Set shortcut
+check menu-apex
+click Set shortcut
+expect Press the keys
+check shortcut
+key esc
+# the look in use, saved; the notice says so
+click Save setup
+check save
+type Cozy winter evenings
+click Save preset
+check saved
+# a preset of the player's own: its menu, the question before it goes, its new name
+rightclick Cozy winter evenings
+check menu-mine
+click Delete
+check delete
+window 420 0
+check delete-narrow
+window 960 0
+click Cancel
+rightclick Cozy winter evenings
+click Rename
+check rename
+click Cancel
+# a file chosen for Import, then the page that asks for one
+open Cozy winter evenings
+check import-file
+click Discard
+click Import
+check import

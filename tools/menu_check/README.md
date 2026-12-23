@@ -1,20 +1,22 @@
 # menu_check
 
-Draws the real menu outside the game, on Linux, and checks its design: every page, in eight combinations of theme,
-language, text size and height, at up to five widths. It compiles `apex_gui.cpp`, the widgets and every feature as they
-are, so a new page is checked as soon as it is in the menu.
+Draws the real menu outside the game, on Linux, and checks its design: every page, in nine combinations of theme,
+language, text size, height and features on, off or at their defaults, at up to five widths, and what opens after a click.
+It compiles `apex_gui.cpp`, the widgets and every feature as they are, so a new page is checked as soon as it is in the
+menu.
 
 ## Run
 
 ```sh
-python3 tools/menu_check/run.py                   # everything, as CI does
-python3 tools/menu_check/run.py --page banding    # one page, with every picture: while working on it
+python3 tools/menu_check/run.py                   # everything, as CI does; keeps three pictures of each page
+python3 tools/menu_check/run.py --page banding    # one page and its states, with every picture: while working on it
+python3 tools/menu_check/run.py --script file.txt # what a script opens: while writing it
 python3 tools/menu_check/run.py --self-test       # each rule finds its own mistake, and the model page has none
 ```
 
 The report is `outputs/menu_check/report/index.html`: what was found, marked on its picture, then the pages. The first
-run downloads ImGui, toml++ and Detours (the versions of `vcpkg.json`) and compiles for about two minutes; the next ones
-compile what changed. The menu then takes about a minute on four cores.
+run downloads ImGui, toml++ and Detours (the versions of `vcpkg.json`) and compiles about 190 files, a few minutes on four
+cores; the next ones compile what changed. Drawing the whole menu then takes about a minute.
 
 Packages on Ubuntu 24.04:
 
@@ -31,12 +33,16 @@ keeps the report.
 
 `rules.py` has the rules, each with what to do about it:
 
-- Words, at every size and language: cut, drawn over each other, broken inside, too close to their ground's color, of a
-  size outside the scale, or without a translation.
+- Words, in English, German, French, Japanese and Russian: cut, drawn over each other or under a control, broken inside,
+  too close to their ground's color, of a size outside the scale, without a translation, or drawn without asking for one.
 - Colors: only the theme's.
-- Shapes, at 100% and 200%: card padding and gaps, the words' and the icons' columns, the right edge, the space between
-  rows, corners, icon sizes, edges between two pixels, targets too low to click.
-- The page: its title, a stop in `kTour`, a line in `SearchParts`, and ImGui's own errors.
+- A card, at 100% and 200%: its padding, the gaps around it, nothing in it, a card inside a card, a setting outside one.
+- A row: the words' and the icons' columns, the right edge, the space to the next row, its name, description, icon and
+  control on one middle line, an icon of its own.
+- A control: its height, corners and words, the space around it, one main button, targets too low to click.
+- What opens: inside the window, its words off its edge.
+- The page: its title once, a stop in `kTour`, a line in `SearchParts`, no changed dot while every setting is at its
+  default, no two controls with one id, and ImGui's own errors.
 
 A finding is to be fixed. What breaks a rule on purpose has a line in `accepted.txt` with the reason; a line that no
 longer matches fails the run, so the list does not go stale.
@@ -44,11 +50,14 @@ longer matches fails the run, so the list does not go stale.
 `model.cpp` has the page to copy from (`Model`) and the page with one mistake per rule (`Wrong`). A new rule needs its
 mistake there.
 
-## Scripts
+## States
 
-`--script file.txt` drives the menu for what a still page does not show: a popup, a confirmation, a state after a click.
+A still page does not show its lists, popups, questions and notices. `states/<page>.txt` opens them, with the page's name
+in `kTour`; every run plays it in the dark and in the light theme and measures each `check`. A page that opens something
+has one.
 
 ```text
+# profiles: the question before a preset is shared
 features on
 go profiles
 window 960 0
@@ -59,20 +68,30 @@ check share
 
 | Command | Does |
 |---|---|
-| `go <page>` | Opens a page by its `kTour` name; `model` and `wrong` are the pages of `model.cpp` |
+| `go <page>` | Opens a page by its `kTour` name, without what was searched or open before; `welcome` is what a new player sees, `model` and `wrong` are the pages of `model.cpp` |
 | `window <width> <height>` | In units; height 0 makes it as tall as the page |
 | `language <code>`, `text <scale>` | Menu language and text size |
-| `features on\|off`, `feature <name> on\|off` | Every feature's switch, or one |
+| `features on\|off`, `feature <name> on\|off`, `fresh` | Every feature's switch, or one; every setting and feature at its default |
 | `unfold` | Opens every Advanced of the page |
-| `click <text>`, `hover <text>`, `clickat <x> <y>`, `wheel <n>`, `type <text>`, `key <name>`, `frames <n>` | Input; a text is found whole, then by its start |
-| `expect <text>`, `absent <text>`, `texts` | Fails when the text is missing or still there; lists the texts |
-| `check <name>`, `shapes <name>` | Writes the picture and the shapes, or the shapes alone, to the report folder |
+| `click <text>`, `rightclick <text>`, `hover <text>` | The pointer on a text: the one that is the whole text, else the first that starts with it |
+| `clickat <x> <y>`, `hoverat <x> <y>` | The pointer on what has no words (a switch, a color), in units from the window's corner; a picture has 12 pixels around the window |
+| `search <words>`, `type <text>`, `key <name>`, `wheel <n>`, `frames <n>` | The menu's search (alone: empty again); input, `f7` pressed as in the game included; time |
+| `open <preset>`, `shader <name.fx>` | A saved preset as the file chosen for Import; a shader file of the player's |
+| `expect <text>`, `absent <text>`, `texts` | Fails when the text is missing or still there after five seconds; lists the texts |
+| `check <name>`, `shapes <name>` | The picture and its shapes, or the shapes alone, as `<page>~states~<name>` and `<page>~states-light~<name>` |
+
+A place in units is right until the page changes above it, so `expect` what the click brings by its own words ("Update
+at dusk turned off", not "Undo"). The red button of a question ignores a double click: write `frames 80` before clicking
+it. A click on a feature's switch turns it on or off without its hooks, which are the game's.
 
 ## Limits
 
-- The game is not there: what a page shows from it (lamps, weather, a save) comes from
+- The game is not there: what a page shows from it (lamps, weather, a save, an expansion) comes from
   `tools/atmosphere_snapshot/fixture.cpp` or is empty, and a call to it returns 0 (`missing.s` in the output folder).
 - The fonts are Open Sans, Noto Sans CJK and Loma in the place of Windows' own, so a word may be a little wider or
   narrower than in the game.
-- `framework/overlay.cpp`, `ui/logo.cpp` and `features/video_mp4.cpp` are not part of it (`WITHOUT` in `run.py`).
+- `framework/overlay.cpp`, `ui/logo.cpp`, `features/video_mp4.cpp` and `dllmain.cpp` are not part of it (`WITHOUT` in
+  `run.py`).
+- Words over a picture, and what moves when something opens, are not measured. The shapes of a page are measured only
+  while all of it is in the window.
 - It says whether a page keeps the design, not whether it is a good page. Look at the pictures.

@@ -1,0 +1,7 @@
+# A changed row under the pointer: its mark, what it says and the way back to the style
+features on
+go sky-lamps
+window 960 0
+hover Lamp warmth
+expect Style
+check row

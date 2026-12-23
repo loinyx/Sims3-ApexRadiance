@@ -1,0 +1,18 @@
+go settings-menu
+window 960 0
+click Automatic (
+check languages
+key esc
+# the question, then what it did, with Undo
+window 420 0
+click Reset all
+expect Cancel
+check reset-narrow
+click Cancel
+window 960 0
+click Reset all
+expect Cancel
+check reset
+click Reset all
+expect Undo
+check reset-done

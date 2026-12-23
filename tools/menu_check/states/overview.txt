@@ -1,0 +1,40 @@
+features on
+shader Evening glow.fx
+go overview
+window 960 0
+# results of many pages, and none
+search brightness
+check search
+search zzz
+check search-none
+# a question in the place of the row the search found, though it does not have the words; other words end it
+search mine runs
+clickat 863 170
+expect Remove Evening glow.fx?
+check search-remove
+search preferences
+absent Remove Evening glow.fx?
+# and so does an empty field in between
+search mine runs
+clickat 863 170
+expect Remove Evening glow.fx?
+search
+search preferences
+absent Remove Evening glow.fx?
+click Reset all
+expect Restore the whole mod?
+check search-reset
+window 420 0
+check search-reset-narrow
+click Cancel
+search
+# the notice of a change, with Undo
+window 960 0
+click Effects
+expect Undo
+check undo
+click Undo
+click Turn off Apex
+check off
+window 420 0
+check off-narrow
