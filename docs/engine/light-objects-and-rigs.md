@@ -73,7 +73,18 @@ to 0, the other two to the half extents +0x1A0) and `dir` is the normalised dire
 point, in the light's axes. There is no `N.L` term. An area light therefore lights only the side its third axis points
 away from. Apex's per-pixel lamps take that facing as the light's cone
 ([objects-and-rigs.md](../features/night-lighting/objects-and-rigs.md#per-pixel-patch)).
-Read again 02/11 with dumpbin: L = (U.v, V.v, N.v) for v = position (+0x120) - point, U +0x170, V +0x190, N +0x180 (dots summed
+Window light room law (`0x006BEFD0` rectangle, `0x006BF880` circle; the light's axes at `+0x190`, `+0x1B0` and, along the
+window's normal, `+0x1A0`; half the pane's width and height at `+0x210`): `E = tint(+0x10) x (S x N.l + B x N.sun)`, two lights in one.
+- **The sky** (`S`, `0x006BE440`): the hemisphere colour of the direction to the window (`+0x1E0`, one value for a window the
+  sun stands before and one for the others, told by the byte `+0x200`), times the pane's area (`+0x208`), less with the
+  distance in a straight line down to 0 at the light's range. Soft, strongest near the window.
+- **A sunbeam** (`B`, vfunc `+0x54`: `0x006BEBF0` and `0x006BF540`): only with `+0x200` set. The point is carried along the
+  sun (`+0x180`, in the light's axes) to the plane of the pane and gets the sun's colour (`+0x1F0`) times
+  `clamp(1 - 0.66 x (|p| - half + 1), 0, 1)` on both axes: full up to a metre inside the frame, gone half a metre outside it, so
+  every patch is a blurred blob wider than its window. The room's walls are tested from the window's middle, as for a lamp;
+  nothing that stands outside (a roof, a tree, another wing) and no furniture stops it.
+
+Read again 02/11 with dumpbin (area lights): L = (U.v, V.v, N.v) for v = position (+0x120) - point, U +0x170, V +0x190, N +0x180 (dots summed
 (z + y) + x; the vector's w lane is stack garbage that no sum reads); the nearest point holds L's first two lanes within
 +-(+0x1A0, +0x1A4) (rectangle) or, for the disc (`0x006BD7C0`), scales them to length +0x1A4 when x^2 + y^2 exceeds +0x1A0,
 and its third lane is 0. `d` is `sqrtps`, 1 / (k1 d^2) one `rcpps` Newton step, `dir` `rsqrtps` with two; the cap comes
@@ -304,6 +315,12 @@ Sky & Light queues the exterior probe after a live style switch (`0x006AE990`, h
 and state +0xB0 = 2 (left at 1 during a full reset); to show the switch while paused it also sets byte `0x01183F70` for
 one sky update, the flag that lets the sky's keyframe, sun, moon and fog pass (`0x00C15D9F`) run with a zero sim step
 ([sky-and-light.md](../features/sky-and-light.md#how-it-works)).
+
+The outdoor light is two captures, now's and a coming hour's, blended by the clock. State `+0xB0`: 1 asks for both, 2 for the coming hour's only,
+4 both stand (`0x006AEB40` queues them, `0x006AE580` takes them, `0x006ACBC0` watches the clock). `0x006AE990` drops a request with hour -1 while
+the probe still stands in the queue, but not one with an hour. Two refreshes on successive frames therefore left the coming hour's sky in both
+places: at dusk the light outside stood at the coming hour's until the next refresh. So Sky & Light asks again only once the probe has left the queue
+(`ExteriorProbeQueued`).
 
 Changing the hour the probes take would remove the exterior probe's blend between sky keyframes (visible jumps), so
 Apex leaves the queue alone. A future-hour exterior capture keeps the live lamps (a small mismatch, softened at night by

@@ -441,9 +441,10 @@ One shared trigger runs effects on the finished 3D scene, before any game UI
   draw can precede the finished scene (Picture re-copies at every depth-on to depth-off transition for that reason). The
   EndScene fallback does not change that.
 - **Camera:** while a caller asks for it (`PostScene::WantCamera`, reference counted: Ambient Occlusion, and the light
-  capture and recordings for their ground light points), the scene draws' vertex constants vote for the near plane
-  (`CameraNear`, 0.2 to 0.3 m with zoom and height), the view-projection (`CameraViewProj`, rows `c40..c43`;
-  `RecentCameraViewProj` gives the last frame's when the current one has none yet) and A of the projection
+  capture and recordings for their ground light points), the game's own camera (`[0x011D1860]+0x24`, matrix +0x130) is
+  read at the frame's first scene draw; where its address is not known, the scene draws' vertex constants vote. Both give
+  the near plane (`CameraNear`, 0.2 to 0.3 m with zoom and height), the view-projection (`CameraViewProj`, as the rows
+  `c40..c43`; `RecentCameraViewProj` gives the last frame's when the current one has none yet) and A of the projection
   (`CameraDepthA`; device depth `d = A - near * A / z`, A = 1.00008 measured, far plane about 3 km). The draw hooks stay
   registered while an effect is registered or the camera is wanted. Recipe:
   [engine/camera-and-map-view.md](engine/camera-and-map-view.md).
@@ -521,7 +522,7 @@ Night Lighting's lot pass and light map smoothing (`lot_light_bridge.cpp`, `ligh
 | `MemPatch::ReadBytes` / `ValidateBytes` | Guarded read; compare with expected bytes |
 | `MemPatch::WriteBytes` / `WriteDWORD` | Write code or data (protection lifted, instruction cache flushed); with `expected`, nothing is written unless the current bytes match; `undo` receives the old bytes |
 | `MemPatch::RestoreAll(undo)` | Restores every recorded write, newest first; keeps what could not be restored |
-| `MemPatch::WriteCodeSuspended(address, bytes, n)` | Writes 1 to 16 code bytes with every other thread suspended and none stopped inside them (retried for about 100 ms), for CALL rewrites that several threads may run. Nothing is allocated and no lock is taken while threads are suspended. The list of the other threads (a Toolhelp snapshot of every thread of the system, about 60 ms) is kept for 1 s and reused by later writes from the same thread; a thread started in that second is not suspended, which is safe because these writes happen at feature install, when no new thread runs the game's code |
+| `MemPatch::WriteCodeSuspended(address, bytes, n)` | Writes 1 to 16 code bytes with every other thread suspended and none stopped inside them (retried for about 100 ms), for CALL rewrites that several threads may run. Nothing is allocated and no lock is taken while threads are suspended. The list of the other threads (a Toolhelp snapshot of every thread of the system, about 60 ms) is kept for 1 s and reused by later writes from the same thread; a thread started in that second is not suspended, which is safe because these writes happen at feature install, when no new thread runs the game's code. `ListThreadsAhead()` has another thread make that list before it is needed: the menu calls it when a mouse button goes down, so the switch the click turns does not wait for it |
 | `MemPatch::CalculateRelativeOffset(from, to, length)` | rel32 for a JMP or CALL |
 | `MemPatch::ScanPattern(base, size, "8B 4E ?? E8")` | First match of an IDA-style pattern; unreadable memory skipped |
 | `DetourBatch::InstallHooks` / `RemoveHooks` | Several Detours hooks in one all-or-nothing transaction |
@@ -577,6 +578,7 @@ outermost layer's hook is written with `MemPatch::WriteCodeSuspended`. Layers: 0
 | SceneHolderTeardown | `0x006E4DE0` | `53 55 56 57 8B F9` | same |
 | RoomInvalidate | `0x0069EED0` thiscall(room, char full, char keep), ret 8 | `56 8B F1 8B 0E` | Night Lighting level light share |
 | RoomInvalidateFlag | `0x0069F160` thiscall(room, char flag), ret 4 | `8A 44 24 04 56` | same |
+| StoryQuality | `0x006A5EF0` thiscall(story manager, char high), ret 4 | `8A 44 24 04 56` | Night Lighting level light share (a lot the camera leaves or comes to) |
 | CasTriSort | `0x005D1960` cdecl(6 args) | `55 8B EC 83 E4 F0` | Fast CAS sort |
 | RecordCrc | `0x004FA4C0` cdecl(bytes, length, crc, bool invert) | `8B 4C 24 04 8B 44 24 08` | Fast CRC |
 | ObjMapFind / ObjMapInsert / ObjMapErase | `0x00939100` / `0x00939170` / `0x00938D00`: the object service's map by ID | `83 EC 08 56 8B 74 24 14` / `53 55 56 8B 74 24 14` / `8B 44 24 04 53` | Faster Object Lookups (`ObjectIdMap`) |

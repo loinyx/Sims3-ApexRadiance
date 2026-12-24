@@ -465,6 +465,7 @@ the fixed Steam address.
 | LodStepSite | 0x0069EAA2 | Sig | `85 FF 75 0A BF 01 00 00 00 8D 5F 01 EB 0C` +4 | "mov edi,1; lea ebx,[edi+1]" in FUN_0069ea70: class 0 -> 1 after a solve |
 | KeepClassA | 0x0069EF58 | Sig | `83 F9 04 74 0F 3B C8 7C 0B 5F 89 86 F4 00 00 00` +7 | "jl" in FUN_0069eed0: an invalidated room restarts at class 0 when shown < LodChoice |
 | KeepClassB | 0x0069F1C5 | Sig | `83 F9 04 74 06 3B C8 7C 02 8B F8 89 BE F4 00 00 00` +7 | the same "jl" in FUN_0069f160 |
+| StoryQuality | 0x006A5EF0 | Sig | `8A 44 24 04 56 8B F1 38 86 88 02 00 00 74 ?? 6A 01 88 86 88 02 00 00 E8` +0 | FUN_006a5ef0 thiscall(story manager, char high) ret 4: a story's lighting quality (+0x288); a change invalidates its rooms and releases the maps of classes 1 and 2 and the side maps. The hook reads the calls and addresses it needs from the function's own bytes (`ReadQualitySteps`); where they differ, the game's function runs and the rooms show their quick light |
 | InvalidateFlag | 0x0069F160 | Sig | `8A 44 24 04 56 8B F1 3A 46 19 74 ?? 8B 0E 85 C9 88 46 19` +0 | FUN_0069f160 thiscall(room, char flag) ret 4: invalidates a room when its +0x19 flag changes (from 0x006A5E00) |
 | RoomPickJump | 0x006C5E39 | Sig | `8B CE 5E E9 ?? ?? ?? ?? CC CC 8B 4C 24 04` +3 | "jmp FUN_006c5c20" at the end of FUN_006c5e20 (the per-frame light tree update) |
 | RoomPick | 0x006C5C20 | Sig | `81 EC 14 04 00 00 55 8B E9 83 7D 74 00 0F 85` +0 | FUN_006c5c20 fastcall(tree): makes the best pending room current |

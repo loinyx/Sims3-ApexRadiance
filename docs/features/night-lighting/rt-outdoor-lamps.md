@@ -80,7 +80,9 @@ The bake is kept, and the lamps the graphics card draws are taken out of it exac
    2 ms CPU budget (within the GPU's), so a story with room 0 alone (a roof's half walls) follows a drag in the same frame.
 6. **Drags.** While a lamp keeps changing (within 300 ms of its last change) its maps are relit at every move with a
    cheaper shadow estimate (`AccFastPS`), as the ground past the lot follows it
-   ([terrain relight](terrain-relight.md#dragged-lamps-on-the-gpu)); no map is uploaded, and the floor mask's under-floor
+   ([terrain relight](terrain-relight.md#dragged-lamps-on-the-gpu)); no map is uploaded (unless one of a story of the lot being
+   played has no relit copy to show, as after its room 0 took another class: the game's own map would show for the whole drag),
+   and the floor mask's under-floor
    share is computed on a worker thread (the map keeps its last copy until it arrives). Once the lamp stays put every map
    is relit with the full estimate. Each frame starts maps only while its relight work stays under about 2 ms of CPU, and
    each round takes the maps without floor-mask texels (wall atlases, ceilings) first: every story's walls are relit in
@@ -225,11 +227,15 @@ handled, the shadow tiles rendered and the last relight times, or why the featur
 
 ## Limitations
 
+- When a story's room 0 changes class, its relit copies go at once and the game's own maps show until the new ones are relit.
+- The ground under a roofed ground-floor room, a closed foundation included, takes the wall test like any other place. The last map
+  texel along an outside wall (0.25 to 1 m by detail) keeps the light without it, because the ground outside is filtered from it and
+  would show a dark band. Lots next to the active one keep that light everywhere.
 - The cause of the courtyard's stale light (2.16.0) is not confirmed, and the accounting check has not been seen to refuse
   a solve in game ([validation](../../validation/night-lighting-level-light-share.md)). If old light stays, *Restart
   lighting* clears it.
 - On the lots next to the active one, only the active lot's lamp posts are drawn, and their own walls cast no shadow yet
-  (the occluders are the active lot's).
+  (the occluders are the active lot's, read again once after the lot's glass changes, because the glass shapes the openings).
 - Only the active lot's lamps. Other lots, the world grass and roads (terrain bake) and the world's street lamps stay baked;
   while one of the active lot's lamps is dragged, its light on the ground past the lot is drawn on the GPU too
   ([terrain relight](terrain-relight.md#dragged-lamps-on-the-gpu)).

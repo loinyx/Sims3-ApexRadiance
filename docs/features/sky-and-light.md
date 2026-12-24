@@ -28,13 +28,13 @@ these timings has been seen in game yet ([Not verified](#not-verified)).
 
 | Change | When it shows | Limits |
 |---|---|---|
-| Style, page switch, Turn off Apex | Next sky update; the lighting fades over 5 s; paused too (one forced sky pass) | The exterior probe is captured again (one capture a frame, once more at the fade end); room probes, lot ambient and light maps keep the old sky until the game makes them again |
+| Style, page switch, Turn off Apex | Next sky update; the lighting fades over 5 s; paused too (one forced sky pass) | The exterior probe is captured again (both its captures in one frame, once more at the fade end); room probes, lot ambient and light maps keep the old sky until the game makes them again |
 | Hold eye | Next sky update, 0.25 s fade both ways | The sea mesh is not rebuilt for a hold |
 | Day and night (Night brightness too), Fog's "…, as picked" row, the pages' colour rows, the Hour & weather studio | Next sky update (a drag at most once per update); lighting rows through a 0.25 s fade | |
 | *Full moon nights* off | Next sky update | On Game only once the game has parsed a `[Lighting]` section (a load or a full-moon switch); before that, from the next night's switch |
 | *Sunrise* / *Sunset* | Next sky update for the sky, the sun and shadows | Scripts keep the game's sun times (`World_GetSunriseTime`), so gameplay never depends on them |
 | *Weather chances*, *Weather changes every* | The game's next weather pick | The weather already picked stays |
-| Water rows, a style's sea and ponds | Next frame (the sea's tick) | WaterDepthFactor: the sea mesh is rebuilt next frame, lakes (the world's water bodies) only at the next load; with another mod's map view open the lakes and the sea mesh rebuild wait for it to close |
+| Water rows, a style's sea and ponds | Next frame (the sea's tick) | WaterDepthFactor: the sea mesh is rebuilt from the next frame on, one patch a frame, the ones by the camera first; lakes (the world's water bodies) only at the next load; with another mod's map view open the lakes and the sea mesh rebuild wait for it to close |
 | Sky pictures | Next frame | `Sky_Sun` and `Sky_SunHalo` are swapped when each is a grey 128 px, 8-level chain; any other picture stays the game's |
 | A style's lamps, *Use the style's lamps* | Placed again live, 16 objects a frame | Lamps the recorder never saw placed (page turned on in a world) wait for a reload; the Lamps page's clock note says when lamps cannot be placed again live |
 | Lamp light rows, a style's single-lamp edits (`[[lamp]]`) | Once a slider is let go, or when the style is applied | Reach of light types 9 / 10 keeps the game's |
@@ -194,7 +194,7 @@ The edits are the same `[[curve]]` points as before ([By hour](#how-it-works)); 
 
 Addresses are Steam 1.67.2. WM = `[0x011ECBC4]` (world manager); the weather timeline T = `[WM+0x74] + 0x10`
 (`FUN_00580430` is `lea eax,[ecx+10h]`); the sky = `[WM+0x64]`; the LightingCommon blocks sit at G = `0x011D08D0`
-(current `+0x00`, fade start `+0x50`, target `+0xA0`, full-moon saved `+0xF0`, each `0x50` bytes; fade length `+0x140`,
+(current `+0x00`, fade start `+0x50`, target `+0xA0`, saved for Create a Sim `+0xF0`, each `0x50` bytes; fade length `+0x140`,
 time `+0x144`).
 
 - **Curves.** Weather w (Clear, PartlyCloudy, Overcast, Stormy, Custom) is the block B_w = T + 0x10 + w·0x1A0: its 12
@@ -223,9 +223,11 @@ time `+0x144`).
 - **Scripts' sunrise and sunset.** The copy of sky `0x9C4` / `0x9C0` into WM+0x12C / +0x130 at `0x00C6248B`
   (`FUN_00C10CD0`, read only by `World_GetSunriseTime` / `World_GetSunsetTime`) gets the game's times, so gameplay never
   depends on the Look.
-- **Full-moon switch.** The script native `0x00786BD0` calls `0x006C4770` (`0x00786BE3`): n = −1 saves the current block in
-  G+0xF0 and parses section 0, n = −2 fades back to the saved block without a parse. Apex notes which section the saved
-  block belongs to, and on a Look change gives the saved block the new Look's (or the game's) values of that section.
+- **Lighting switch.** The script native `0x00786BD0` calls `0x006C4770` (`0x00786BE3`): n = 0 and n = 1 are the sunrise and
+  the full moon, n = −1 (Create a Sim opens) saves the current block in G+0xF0 and parses section 0, n = −2 (it closes)
+  fades back to the saved block without a parse. Apex notes which section the saved block belongs to, and on a Look
+  change gives the saved block the new Look's (or the game's) values of that section. The current block is a mix of two
+  while a fade runs, and the game would save that mix and keep the town on it: Apex saves what the fade leads to instead.
 - **Snapshots.** Each written float keeps {address, game value, Look value}. A field that still holds the Look's value
   after a load keeps the game value recorded before (a loader that cannot open its file leaves its fields as they were).
   Putting back writes the game value only where the field still holds the Look's: values the game changed since are left.
@@ -258,9 +260,10 @@ time `+0x144`).
   *Sky color* k2 / k3, *Horizon color* k4 / k5, *Cloud color* the eight ColorWRTSun / ColorWRTHorizon curves, *Water
   color* k9, *Water glint* k10, at every hour. The row's swatch is the curve's Clear colour at noon for every row that covers the day (at dawn the curves pass through the night's dark colours, the glint's through black), *Sunset sky*'s at sunset (18:00)
   (the studio's edits included), S, at the curve's scale m there; a pick stores it as the row's target P (`sky.<row>Target`,
-  dropping the factors), which every key of the row's curves takes as c + (P − S) × luma(c) ÷ luma(S), no channel below
-  0, blended by the part weights after the factors: exactly P × m at that hour, any hue (also one S lacks), the other
-  hours keep their own variation. P's luma is held to 4× S's; a black S (luma below 0.001) is left alone. Older factors
+  dropping the factors), which every key of the row's curves takes as r × (c + (P ÷ luma(P) − S ÷ luma(S)) × luma(c)),
+  r = luma(P) ÷ luma(S), no channel below 0, blended by the part weights after the factors: exactly P × m at that hour,
+  any hue (also one S lacks), the other hours keep their own variation, as much darker or lighter (a darker pick of the
+  same hue only scales them). P's luma is held to 4× S's; a black S (luma below 0.001) is left alone. Older factors
   still multiply as before when no target is stored, and the swatch then shows S times them. Two targets on the same
   curve add their shifts (*Sunset sky* and *Horizon color* both move k4 / k5 at dusk), so each swatch shows its own
   pick and not the sum. On Game with no world yet the target is kept and graded once the world's keys are read; the
@@ -294,9 +297,10 @@ time `+0x144`).
   brighter, that differ only in the night keys of AmbientSkyTop / AmbientSkyBottom (k7 / k8; on 0..255: default top 45
   in Clear and Partly cloudy, 40 in Overcast, Stormy and Custom, bottom 30, Overcast 35; darker top 1, bottom 0; brighter
   top 95, bottom 70, in every weather). `Compile` bakes the step into k7 / k8 of every weather on the style's own keys,
-  before Dusk speed re-times them and before the Day and night grade (`NightBrightness`): only keys whose Night weight is
+  before Dusk speed re-times them and before the Day and night grade (`NightBrightness`): the keys whose Night weight is
   1 (canonical time before 4.5 h or from 19.5 h, the keys the source changes; a Dusk key such as Overcast bottom's −6 h is
-  left as it is), no keys added. The grade then scales the result, and the knots it adds at 4.5 h / 19.5 h take the
+  left as it is) and, where keys stand less than an hour apart (Ethereal Glow's every 12 minutes, the studio's), the ones
+  of the dawn and dusk ramps by their Night weight, else the whole step would come between two of them; no keys added. The grade then scales the result, and the knots it adds at 4.5 h / 19.5 h take the
   value between the changed keys (the source's own ramp toward dawn). ±2 go to the source's darker /
   brighter value, ±1 half way. A channel holding the source's default value of that weather gets the source's value
   exactly, so Director's Cut (byte-identical to the source's default variant with its shadow sky settings) gives the
@@ -307,7 +311,7 @@ time `+0x144`).
   the sky then gives almost no ambient light and only the moon and lamps light the scene.
 - **Full moon nights** (Day and night, Night). Off: `[Lighting1]` gets `[Lighting]`'s values (the style's, or on Game
   the game's, known once a parse or a switch at section 0 was seen), in the LightingCommon hook and live (target and the
-  full-moon saved block, with the edit fade). Limit: switched off on Game in the middle of a full-moon night before the
+  block saved for Create a Sim, with the edit fade). Limit: switched off on Game in the middle of a full-moon night before the
   hook has seen a `[Lighting]` parse, it applies from the next night's switch.
 - **Sky rows** (live overrides on the style, on the Sun, Sky & clouds, Fog, Water, Night and Overall look pages). Each row compiles (`SkyEdits` in `features/sky_style.cpp`) to a field edit
   {offset, op, value} on the weather timeline, the sky or both LightingCommon sections, or to a bake. At every apply the
@@ -323,14 +327,17 @@ time `+0x144`).
   the bake (`DuskWarp`: canonical 18..21 h, the first 1.5 h of dusk take 1.5 / speed h, at most 2.5 h, the rest fills up
   to 21; 18 and 21 fixed, keys strictly increasing, a key landing within 1e-4 h of its neighbour dropped) and scales
   SunsetDimmingSpeed `0x9BC` so the moon on water keeps pace; *Stars* × StarIntensity (+0x190, every weather); *Sun size*,
-  *Sun glow*, *Moon size* × `0x994` / `0x998` / `0x99C`; *Cloud cover* and *Cloud softness* 1 − (1 − x)·R on the cloud
-  visibility (+0x160) and sharpness (+0x168) of both layers; *Wind* × the scroll rates (+0x170 / +0x174, +0x180 / +0x184);
+  *Sun glow*, *Moon size* × `0x994` / `0x998` / `0x99C`; *Cloud softness* 1 − (1 − x)·R on the cloud
+  sharpness (+0x168) of both layers; *Cloud cover* on their visibility threshold (+0x160): the same up to 100 %, then
+  x·(2 − R), so 0 % is 1 (no clouds), 200 % is 0 (everywhere) and every step between changes it; *Wind* × the scroll rates (+0x170 / +0x174, +0x180 / +0x184);
   *Fog distance* (25–400 %) × the k11 start and end and *Fog thickness* × k11 .w (the INI `curve`, vanilla 1; kept above 0, not clamped to 1; which way it thickens is not read from the shader yet) in the bake; *Underwater
   fog* divides `0x7C0` / `0x7C4` (at most ×20); *Weather chances* write ProbabilityWeight (+0x198) = chance × the largest
   base weight of the four weathers (shown as each weight over the largest); *Weather changes every* sets
   WeatherRandomizeInterval `0x9DC` (1–24 h); *Colorful light* × LightProbeSaturation (+0x10), *Washed out* ×
   GrayscaleProbeIntensity (+0x14), *Light glow* × BloomRampIntensity (+0x04), *What glows* adds −1..+1 to
-  BloomRampThreshold (+0x00, at least 0), all in both sections through the edit fade (0.25 s; on Game on top of the game's
+  BloomRampThreshold (+0x00, at least 0; the Glow card is grey with its reason while the game's bloom is off: renderer
+  byte `[0x011D1860]+0x265`, RenderPostProcessEnabled of `GraphicsRules.sgr`, which the Launcher's *Turn off bloom*
+  clears), all in both sections through the edit fade (0.25 s; on Game on top of the game's
   block of that section); *Light contrast* C bakes k6 and k10 × √C and k7 / k8 ÷ √C, *Light tint* bakes k6, k7, k8 and k10
   × tint / luma(tint) (white is none); *Glow in daytime* off writes DaytimeBloom (+0x19C) 0; *Waves* × the sea's and
   the water bodies' big-wave heights (`+0x284` / `+0x288`; ponds have none), *Reflection blur* × the ripple normal
@@ -348,9 +355,14 @@ time `+0x144`).
   the next load. A replaced style is kept 2 s and freed by the sky update's thread, or with no world loaded or no code
   site written (the thunk may still be reading it). Lighting goes to the target block and the game's fade starts
   (`+0x144` = 0, then `+0x140` = 5 s between two styles, 0.25 s for edits of the same style and for the
-  page's hold eye, a value still to tune in game), as the parser does. The hold eye shows the game's sky while it is held and
+  page's hold eye, a value still to tune in game), as the parser does. Every step of the game's fade also calls the current
+  block's `+0x4C` (`0x006C2270`), which marks each room of the lot to be lit again: for the 5 s of a switch the frames took 17 to 32 ms, and
+  Apex solved rooms for light that had hardly moved. While a fade it started runs, Apex puts `RoomsFadeStep` there. It lets the first and the
+  last step through, and one between them when the light's scale has moved by 5 % and the rooms marked before have been lit, or
+  after 1.25 s, never two within 0.25 s, and puts the game's pointer back with the last. While a style's fade runs, and for 3 s after
+  it, the rooms are lit in the background: 4 ms a frame instead of the played lot's 15 (`LotLightingMotion`; not while a lamp is edited). The hold eye shows the game's sky while it is held and
   puts the style back on mouse-up (2 s after the last frame the page drew, if the menu closed while held); the code sites
-  stay written meanwhile (the thunks pass the game's values through), so the full-moon save stays tracked. A style that holds copies of the world's own keys is made again after each weather load. With no
+  stay written meanwhile (the thunks pass the game's values through), so the saved block stays tracked. A style that holds copies of the world's own keys is made again after each weather load. With no
   parse seen yet (a style chosen mid-world) the section is read from the target's GammaCurveRed (+0x20): no style and no
   game file sets it, so 1.84, the exe's `[Lighting1]` default, means section 1; anything else is taken as section 0.
 - **ExteriorLightData.** G+0x220 = SunlightScale × 0.35 and G+0x228 = AmbientProbeScale × 0.75 are made only by the
@@ -378,20 +390,25 @@ time `+0x144`).
   ponds once, and only the water bodies wait for the tick (a flag of their own; the pump never walks their list while the game may change it); with no
   sea, or the tick's site taken by another mod, the pump does all of it. The code goes back only once the water is.
   **WaterDepthFactor** (sea `+0x29C`) is read only when the sea mesh is built (`0x00B62900` copies it per chunk; it
-  decides how finely the shore is tiled, not the water's colour): when a switch changes it, the tick writes the rect
-  {−2³⁰, −2³⁰, 2³⁰, 2³⁰} to `WM+0x114` and sets `WM+0x110` 0 → 1 (compare-exchange), only while `WM+0x1B4` allows a
+  decides how finely the shore is tiled, not the water's colour). When a switch changes it, the tick writes a rect of
+  whole metres to `WM+0x114` and sets `WM+0x110` 0 → 1 (compare-exchange), only while `WM+0x1B4` allows a
   rebuild and no rebuild of the game's own is pending (else it tries again next frame); WorldManager::Update
-  (`0x00C6D6FB`) rebuilds every sea patch on the next frame. The game's setter `0x00C61FE0` is not called (it posts a
-  message). WaterDepthFactor changes the sea mesh on the next frame; lakes at the next load (the water bodies' copy,
+  (`0x00C6D6FB`) rebuilds every sea patch the rect touches on the next frame. All the patches at once (68 in Sunset
+  Valley) held one frame for about a quarter of a second, so the rect is a point in the middle of one patch, a patch a
+  frame, the ones by the camera first (`features/sea_patches.h`; bounds at patch `+0x220`..`+0x22C`, the list at
+  sea `+0x2C8`). The game's setter `0x00C61FE0` is not called (it posts a message). Lakes change at the next load (the water bodies' copy,
   `+0x460`, is never read, and their meshes take the sea's value when built). With another mod's map view open the rebuild waits
   until WorldManager::Update runs again; when the tick cannot run at all, at the next world load. The hold eye's switch
   never rebuilds (it would hitch twice per hold). A world save re-tessellates the sea with the value in place too
   (`0x00C0E4C0`); a load rebuilds it.
 - **After a switch** (render thread, at Present, outside the lock: these evaluate the sky, which would re-enter the curve
   thunk; the switch itself, on the curve thread or the pump, only sets flags):
-  - the exterior light probe (light manager `[[0x011D1860]+0x1C0]`) queues a live-sky capture (`0x006AE990`, probe
-    `+0x64`, hour −1), `+0xC4` = 0 and state `+0xB0` = 2 unless a full reset (1) is under way, so the game's scheduler
-    queues the blend target itself: one capture per frame, the game's cadence. Once more when the 5 s fade ends.
+  - the exterior light probe (light manager `[[0x011D1860]+0x1C0]`, probe `+0x64`) is captured again as after a jump of the
+    clock: state `+0xB0` = 1, and the game takes both captures, the sky of now and that of the coming hour, in one frame.
+    Asked for one after the other (state 2) they took 8 frames each, and the first one done swapped the two: the light
+    outside flashed to the coming hour's. Apex first waits until the probe has left the game's queue (`+0x38`): asked
+    again while it stands there, the game drops the request for now and takes the coming hour twice, so at dawn and dusk
+    the light jumped. At most four times a second, once more when the 5 s fade ends, and when *Night color* changes.
     Force Probe Update (`0x006AEF60`) is not used: its hour for room probes arms full resets. Room probes are left to
     the game. Development builds log each queued refresh.
   - byte `0x01183F70` is set for one sky update (and put back at the next Present): the keyframe, sun, moon and fog pass
@@ -856,7 +873,7 @@ Nothing here has been seen in game yet:
 - G+0x220 / G+0x228: the parser takes them from the current block (one parse behind); a live switch writes the style's
   section values at once. Whether that differs visibly from the parser's timing is not checked.
 - The exterior probe refresh after a switch: capture cost under the bridge, and whether a capture bakes SunlightScale or
-  the probe saturation (hence the second capture at the fade end). Room probes keep the old sky until the game recaptures
+  the probe saturation (hence the refresh at the fade end). Room probes keep the old sky until the game recaptures
   them; lot ambient and light maps keep it until the game rebakes them. A world reload gives the exact look.
 - Byte `0x01183F70` (one forced sky pass) has no other known writer; that the fade's time step is 0 while paused.
 - The section from GammaCurveRed assumes the game's LightingCommon files set no GammaCurveRed. After every switch to
@@ -897,8 +914,7 @@ Nothing here has been seen in game yet:
 - Water: the offsets and lane order read back in game against the active Sea.ini / Pond.ini (the pond ripple lanes
   were read from the parser's stack moves); that the mod's Sea.ini wins over the world's (in Isla Paradiso with
   the Ethereal Glow source package installed, sea `+0x29C` should read 5); what the `WM+0x100` water bodies are in ordinary worlds; that
-  WorldManager::Update runs on the render thread (assumed, so the pump's writes are the only ones off it); the sea
-  mesh rebuild's hitch; how much WaterDepthFactor shows at the shore; the look of Waves, Reflection blur and Ripples.
+  WorldManager::Update runs on the render thread (assumed, so the pump's writes are the only ones off it); how much WaterDepthFactor shows at the shore; the look of Waves, Reflection blur and Ripples.
 - The ASI grows by about 275 KB of read-only data, plus 44 KB for the sky pictures.
 - Sky pictures: that the sky's draws bind exactly `*(res+0x58)` each frame (development builds log the game's pointers
   and the first frame drawn with the style's), that the sky sampler reads them without sRGB (the copies are `A8R8G8B8` as

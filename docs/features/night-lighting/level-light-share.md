@@ -190,8 +190,8 @@ patch.
   `WallOpenings::BakedMask`, `MaskRunsBack`), so two windows side by side keep the wall between them; custom masks take their kind's
   default shape; windows without a baked mask take their panes'
   rectangle (unverified in game) and pass 0.765 of the light. With *Doors block light* on a door
-  is closed whether the Sim is walking through it or not (the open animation is not followed) and a glass door lets no
-  light through; off, a door is an open hole whether the door object is open or closed (the cut stays while the door
+  is closed whether the Sim is walking through it or not (the open animation is not followed), and a glass door is open as far as its
+  glass goes; off, a door is an open hole whether the door object is open or closed (the cut stays while the door
   stands). A cut noted in an earlier load of the same lot (a save loaded again without that door) stays noted: the notes are not cleared when a save is loaded again.
 - Indoor light through openings goes through one opening only: a lamp two rooms away (through two arches in a row), or
   light leaving through one opening and coming back in through another, is not taken. Only room 0 of the story below takes
@@ -812,9 +812,16 @@ half wall and the objects in them.
   (`StoryWallCopy::doorsBlock`). A change (`SetDoorsBlockLight`) gives every story with such a cut a new cut generation
   and sends it as a story whose openings changed (`RequeueCutStories`: its roofless rooms and its room 0; then
   `DrainWarmStories`: its grid, its walls' copy, the roofed rooms whose doors changed); at most 512 stories, no other
-  room. The game opens a door only during its animation; a door seen open at that moment, and glass doors, are not
-  modelled: real-time door state belongs to per-pixel lighting on the GPU, and a glass door would need the cutout mask's
-  shape (no resource read path yet).
+  room. The game opens a door only during its animation; a door seen open at that moment is not modelled: real-time door state
+  belongs to per-pixel lighting on the GPU.
+- **Glass in doors** (`GlazedCuts`): a door opens every cell that a pane of its own object covers, only as wide as the glass. A fan
+  light above a solid door and a window beside one leave the door shut.
+- **Cuts of unknown kind** with a window light or a pane over their cell count as windows, take the pane's shape and stay windows when
+  the camera closes them (`WindowsByGlass`).
+- **Glass that comes late:** the rooms' signatures hold each opening's shape (jambs, sill, head and glass in 1 cm steps) beside its cell
+  and kind, and the lot's geometry key counts the glass found (`StoryCuts::glass`). A pane whose size arrives after the first gather
+  sends the rooms that took the default shape once more, room 0 included. Before, some windows of a house let light through and
+  others of the same kind did not, by the order in which their panes came in.
 - **Closes held** ([`cut_close_hold.h`](../../../features/cut_close_hold.h)): a cut closed again counts for lamp light
   only after it stays closed for 2 s (`CutCloseHold::kHoldMs`, applied by `RequeueCutStories`); an add of the same edge
   within that time cancels it. In game, camera turns made the game post a lot's cuts again (21 posts each, 3 times): its

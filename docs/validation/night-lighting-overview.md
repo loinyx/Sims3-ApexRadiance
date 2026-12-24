@@ -27,6 +27,7 @@ The harnesses only read captures and the repository; they never write into the g
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2026-12-24 | 5.0.0 working tree | `tools/lighting_restart_test` | 90 checks passed, with when a basement is read again | None |
 | 2026-12-23 | 5.0.0 working tree | `tools/lighting_restart_test` | 74 checks passed, with the panes other lots' lamps cross; it compiles again and runs in the `Lighting` suite | Wine |
 | 2026-10-24 | `7425406` | Public x86 startup without external shader cache; resource inspection and menu footer | 78 embedded shaders, 0 to compile; embedded resource equals the validated 78-entry cache. Footer shows 2.15.4; previously unread changelog is acknowledged once in the saved menu state. General visual regression coverage remains incomplete | In game, Steam / DXVK |
 | | `a92b656` | `tools/lighting_restart_test`; `tools/i18n_check`; CPU Smoke | 63 restart checks passed; all 2,280 keys covered in every menu language; Smoke passed. Public/developer fixture results: [scene budget](performance-scene-node-budget.md) | Extracted CPU / menu tables |

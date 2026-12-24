@@ -9,8 +9,8 @@ LazyDuchess's Shadow Extender. The code is Apex Radiance's own, written from the
 | | |
 |---|---|
 | Availability | Released in 5.0.0 |
-| Default | Off |
-| Menu | World > Shadows, with its switch on the title line (the same in every sky style). Three cards: *Reach and sharpness* (Reach, Detail, Softness), *Sun and moon* (Shadow length, Shadow darkness, Moon shadow darkness, Follow the moon, and while there is no moonlight the note "Moonlight is off: night shadows show only at dusk and dawn" with *Set moonlight*, which opens Atmosphere > Night with the Moonlight row pulsed) and *Trees, plants and hair* (Shadows on trees, Tree shadows on plants, Bush shadows, Hair shadows, Tree shadows in map view, then after a change of the last one "Shows the next time you open the map view"). A card's status is "Changed · <its rows>" (in the accent) while one of its rows is off its default, else empty; while off only the first card's says "Off · the game's own shadows" (the rows stay readable, greyed). Every row has an info tooltip. A switch whose game code was not found is greyed with "Not available on this game version" (its setting is kept). *Detail* lists 16384 only where the graphics card takes it; a setting that still asks for it (a preset from another PC) gets the amber description "Your graphics card stops at <n>, so <m> is used" and *Use <m>*. No hold eye. Each slider moved off its default shows a quiet grey tick there. In the page header, while a row is off its default, *Put back Shadows* (an undo icon; greyed while off) returns every row to its default and leaves the switch as it is (toast "Shadows put back to their defaults"); each row's Reset does the same for one row. Overview > Shadows opens the same page. The Sim fixes below are on the Lighting page (Game fixes > Sims, Overview > Sims) and Moonlight on Lighting > Lamps & balance |
+| Default | On |
+| Menu | World > Shadows, with its switch on the title line (the same in every sky style). Three cards: *Reach and sharpness* (Reach, Detail, Softness), *Sun and moon* (Shadow length, Shadow darkness, Moon shadow darkness, Follow the moon, and while there is no moonlight the note "Moonlight is off: night shadows show only at dusk and dawn" with *Night*, which opens Atmosphere > Night with the Moonlight row pulsed) and *Trees, plants and hair* (Shadows on trees, Tree shadows on plants, Bush shadows, Hair shadows, Tree shadows in map view, then after a change of the last one "Shows the next time you open the map view"). A card's status is "Changed · <its rows>" (in the accent) while one of its rows is off its default, else empty; while off only the first card's says "Off · the game's own shadows" (the rows stay readable, greyed). Every row has an info tooltip. A switch whose game code was not found is greyed with "Not available on this game version" (its setting is kept). *Detail* lists 16384 only where the graphics card takes it; a setting that still asks for it (a preset from another PC) gets the amber description "Your graphics card stops at <n>, so <m> is used" and *Use <m>*. No hold eye. Each slider moved off its default shows a quiet grey tick there. In the page header, while a row is off its default, *Put back Shadows* (an undo icon; greyed while off) returns every row to its default and leaves the switch as it is (toast "Shadows put back to their defaults"); each row's Reset does the same for one row. Overview > Shadows opens the same page. The Sim fixes below are on the Lighting page (Game fixes > Sims, Overview > Sims) and Moonlight on Lighting > Lamps & balance |
 | Configuration | `[patches.SunShadows]` in `ApexRadiance.toml` |
 | Source | [`features/sun_shadows.cpp`](../../features/sun_shadows.cpp) |
 
@@ -40,6 +40,9 @@ missing, the feature stays off and says why.
   - It reads several points on a 12-point Vogel disc that turns per pixel (interleaved gradient noise of `vPos`). A
     shader's fetches share the disc between them: 12 points for 1 fetch, 3 each for 4 or 5, 2 for 7, 1 for 16.
   - It mixes the result with the pixel's 2×2 quad neighbours (`dsx` / `dsy`), so no fixed copies of the shadow show.
+  - Each point is compared at the depth the receiver's own plane has there (its slope from `dsx` / `dsy` of the shadow
+    coordinate, never deeper than the pixel), so a wide disc does not shade a sunlit deck, roof or Sim with itself. The
+    form with the shader's own depth test (586 shaders, the game's shadow path on some cards) does not have this yet.
   - Shadow darkness then lerps the result toward 1. At night Moon shadow darkness takes over, blended from the day's by the
     sky's smooth night (`sky+0x780`, mapped as the game's light setter snaps it), so dusk has no step.
   - The rewritten code is valid D3D9 bytecode (`D3DAssemble` accepts all 1,789): no `sge`, one constant register per
@@ -84,12 +87,16 @@ missing, the feature stays off and says why.
 
   The disc and the weights are constants (`c208` to `c222`) that Apex sets at every `BeginScene` (a device Reset zeroes
   them). The radius is in metres on the
-  ground: Softness 100% is 0.2 m, at most 10 texels of the real map times the Reach near-end saving (k / near). In map
+  ground: Softness 100% is 0.2 m, at most 10 texels of the map (counted on one of 2048 when it is larger) times the Reach near-end saving (k / near). In map
   view the square is about 280 m, so the radius has a floor of 0.0025 of the square (about 2 screen pixels). Apex reads the shadow square's side from the sun's
   call of the game's fit (`0x006EBEAB` → `0x00723BE0`, and `0x00723B70` inside it).
 
   No game pixel shader reads a constant above `c32`. Other features that read a shader back (`GetFunction`) get the
-  game's own code. Their copies go through the same rewrite: those made with the device's `CreatePixelShader` through
+  game's own code. Apex keeps it by the shader's address, next to the code the device holds for that shader, and answers
+  with it only while the device still holds the same code, because the device gives a freed shader's address to a new one,
+  and never while the device makes the shader (`D3D9Hooks::CreatingPixelShader`). The RTX Remix bridge asks a new shader
+  for its size inside `CreatePixelShader`. Until 5.0.0-beta.4 it was told the freed shader's size, so after Lighting was
+  turned off and on it sent the renderer cut shaders, or read past a shader's end. Their copies go through the same rewrite: those made with the device's `CreatePixelShader` through
   the hook, and Banding Fix's dithered copies and Ambient Occlusion's Sim masks through
   `D3D9Hooks::RewritePixelShaderCode`. If a driver refuses a rewritten shader, the game's own shader is created instead.
   The game makes some shaders before Apex's hooks are in (the hooks go in at the first frame), among them outside walls.
@@ -195,7 +202,7 @@ missing, the feature stays off and says why.
   is untouched) before the game scales it: at full night the moon light is `luar` x that colour (about 0.18 at 100 %,
   0.35 at 200 %). Exterior Sims, objects, roofs and terrain take it too; lamps do not change. Moonlight is Night
   Lighting's own row (Atmosphere > Night, in the *Moonlight and night color* card); while Night Lights runs with it at 0
-  the Shadows card shows a note and *Set moonlight*, which opens the Night page and highlights the Moonlight row. The `[Daylight]` log line shows the colour (`sun/moon light lum`)
+  the Shadows card shows a note and *Night*, which opens the Night page and highlights the Moonlight row. The `[Daylight]` log line shows the colour (`sun/moon light lum`)
   and what reaches the shaders (`applied lum`, `sky+0x810`).
 - **Hair shadows.** The CAS builder clears the hair drawables' "casts shadow" bit (`0x005C9747`) and no SimHair material
   variant has the shadow-technique flag (`variant+0x18 & 0x400`, read at `0x006F4B67`). Apex retargets the shadow pass's
@@ -305,8 +312,8 @@ missing, the feature stays off and says why.
 | Sun Shadows (card switch) | `enabled` | bool | on | | Turns the feature on |
 | Reach | `reach` | enum | `far` | `game`, `far`, `veryFar` | Distance from the camera at which shadows still show (×1, ×2, ×3) |
 | Shadow length | `shadowLength` | float | 100% | 100 to 300% | Sun shadows on flat ground are this many times the game's: the day light is held lower, as from a lower sun (never under the 12° twilight floor where it is whole). The moon is untouched; nothing changes at 100% |
-| Detail | `mapSize` | enum | `game` | `game`, `2048`, `4096`, `8192`, `16384` | Shadow map size. The game's own default is 2048. 8192 uses 256 MB of video memory, 16384 about 1 GB (8192 where the card does not take it) |
-| Softness | `softness` | float | 50% | 0 to 100% | Edge width: 0% is the game's edge, 100% is 0.2 m on the ground (at most 10 texels of the map). Live, also when Sun Shadows is turned on after the game made its shaders |
+| Detail | `mapSize` | enum | `game` | `game`, `2048`, `4096`, `8192`, `16384` | Shadow map size; the list shows the size the game's own option gives, 2048 by default. 8192 uses 256 MB of video memory, 16384 about 1 GB (8192 where the card does not take it) |
+| Softness | `softness` | float | 50% | 0 to 100% | Edge width: 0% is the game's edge, 100% is 0.2 m on the ground (at most 10 texels of the map, counted on one of 2048 when it is larger). Live, also when Sun Shadows is turned on after the game made its shaders |
 | Shadow darkness | `darkness` | float | 100% | 0 to 100% | How dark shadows are; 100% is the game's. Like Softness it works through the rewrite, live |
 | Moon shadow darkness | `nightDarkness` | float | 100% | 0 to 100% | How dark moonlit shadows are; 100% is the game's. Needs moonlight: with Night Lighting's `luar` at 0 (its default) it shows only at dusk and dawn |
 | Hair shadows | `hairShadows` | bool | on | | Sims' hair casts sun and moon shadows |
@@ -332,16 +339,14 @@ the M0 numbers first: development builds with `lamp_shadow_probe = true` in `[de
 
 ## Not verified
 
-- Shadow length has not been seen in game: acne and peter-panning near the 12° floor at 200 to 300% with Reach far, and
-  how often long shadows leave the shadow square. The light's w = 0 comes from the disassembly only.
+- Shadow length was seen in game at 100 to 300% on one lot (the shadows grow as set). Not looked for: acne and peter-panning near
+  the 12° floor with Reach far, and how often long shadows leave the shadow square. The light's w = 0 comes from the disassembly only.
 - Bit 0x04000000 of the caster mask has not been confirmed to be trees in game (the SpeedTree drawable's constructor
   sets flags 0x04000008, so it is very likely).
-- Tree shadows on plants has not been seen in game: whether the game's shadow list already holds the trees (the log
-  line says), whether the added trees draw their shadow geometry in the pass, its GPU cost, and how trees that read the
-  shadow map look with their own leaves' shadow. The stable pick (sun list's shadow LOD plus a 30-pass hold) has not
-  been seen in game: whether tree shadows still pop while the camera pans or zooms, and how many trees the sun list
-  holds at shadow LOD (the log line says). The log counts the trees Apex hands the pass, not shadows drawn: if the game's
-  full-detail distance test (`0x00710900`) runs inside the draw, trees beyond it are counted but cast nothing.
+- Tree shadows on plants adds nothing on the one lot it was measured on (Sunset Valley, five hours, eight views): the game's
+  own shadow list held the trees that matter at full detail and none at its shadow detail, and the 2 to 28 trees added from
+  the camera's list drew no pixel into the map (an occlusion query round them) for 2 to 14 us a pass. Turning the switch over changed
+  no pixel of the picture. A world where the sun's list holds trees at low detail has not been found yet.
 - Bush shadows has not been seen in game: whether the sun gather holds shrubs at all (the log line says), whether
   garden bushes and hedges are type 2 or cover (type 3), the look (leaf-shaped, no acne or shimmer on the bush itself in
   wind), map view, and its GPU cost. The 0.3 m shrub bias is sized from the leaf-card width, not seen: whether it ends

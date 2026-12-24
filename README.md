@@ -243,7 +243,7 @@ World > Shadows gives the sun longer, softer shadows: **Reach**, **Shadow length
 
 ### Window Sunlight
 
-World > Window Sunlight (off by default) lets the sun in through windows and glass doors: bright patches with the panes' shape on floors, walls, furniture and Sims, stopped by walls, roofs, furniture and Sims. **Light shafts**, **Soft glow**, **Moonlight through windows** and **Lamp light outside** start at 0%. It needs Lighting with *Lamp updates* on Instant (GPU).
+World > Window Sunlight (off by default) lets the sun in through windows and glass doors: bright patches with the panes' shape on floors, walls, furniture and Sims, stopped by walls, roofs, furniture and Sims. It also has **Light shafts**, **Soft glow** (starts at 0%), **Moonlight through windows** and **Lamp light outside**. It needs Lighting with *Lamp updates* on Instant (GPU).
 
 ### Sims
 
@@ -424,7 +424,7 @@ Performance settings are grouped by the type of operation they affect.
 | **Files & Objects** | Faster game-file lookups, remembered missing files, faster file lists and object lookups |
 | **Textures & Sims** | Faster texture compression, multithreaded texture compression, faster cache compression and faster Sim building |
 | **Memory Handling** | Improved memory handling and Room to Save |
-| **Game & Scripts** | Lighter window updates and faster selected script operations |
+| **Game & Scripts** | Lighter window updates, faster selected script operations, and shadows and water reflections drawn only when they can show in the picture |
 
 Each setting can be enabled or disabled independently. Keep the options that help your system and disable any that do not.
 

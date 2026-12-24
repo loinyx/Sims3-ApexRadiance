@@ -8,7 +8,7 @@ and openings keep their shape; only the way the baked light is stored and read c
 
 | | |
 |---|---|
-| Availability | Released in 2.13.0. The read of the room's own texels beside walls: Released in 2.16.0. The ambient-weight floor of roofed rooms: Released in 2.16.3. Floor reads off the walls (the story's wall mask): Released in 2.17.1. |
+| Availability | Released in 2.13.0. The read of the room's own texels beside walls: Released in 2.16.0. The ambient-weight floor of roofed rooms: Released in 2.16.3. Floor reads off the walls (the story's wall mask): Released in 2.17.1. The ground of a room with no floor: new in 5.0.0. |
 | Default | On |
 | Menu | Lighting > Inside & floors > Rooms at night, group *Lamp light* (needs *Outdoor light between floors*) |
 | Configuration | `mapasDosComodosSuaves` under `[patches.NightTerrainRelight]` in `ApexRadiance.toml` |
@@ -61,6 +61,11 @@ texels per metre by lighting class (twice that with *Light detail* High). Three 
    (4 texels a tile, 8 with *Light detail* High, the size n x the lot's tiles rounded up to a power of two, twice as wide
    with the split tiles' atlas after it); the atlas of tiles split by diagonal walls, the lower classes and a story with
    no mask keep the read without walls.
+   A room with no floor of its own shows the lot's ground, which the game lights in a pass of its own
+   (`TerrainLight_Indoor`, `TerrainLight_IndoorWithStrobeLight`): the same map and the same arithmetic, with the map's uv in
+   TEXCOORD5, the shader's only input. Since 5.0.0 its two ps_3_0 shaders are drawn with the same copy, as one block of a
+   floor map (the vertex shader is one `PatchTerrainRoomMapUv` knows). Before, that ground alone kept the game's read, and
+   showed the squares of the map's texels beside smooth floors.
 2. **Dither.** Before the game packs a texel, Apex adds up to half an 8-bit level of interleaved gradient noise taken from
    the texel's position: the mean light stays, the rings become a fine grain the B-spline smooths out. The same texel
    always gets the same offset, so a room lit again does not shimmer.

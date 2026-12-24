@@ -45,7 +45,8 @@ walls and floors on the next frame, without a new light solve where possible.
    rig lights one saturated slot at a time (`mul_sat rX.xyz, rN.<lane>, c4..c7`) and weights its ambient cube by a `.y`
    lane (SimLightingTweaks3), a layout the rig analysis now takes (152 of the 152 interior simskin pixel shaders), so
    their fill, [NoLight] lights and cube follow Brightness and Blue tint as the furniture next to them does.
-5. **Recovery.** Rooms that were busy, rebuilt, streamed in or structurally changed are reconciled once a second.
+5. **Recovery.** Rooms that were busy, rebuilt, streamed in or structurally changed are reconciled once a second, and ten
+   times a second while rooms of the played lot wait for their first light.
 
 ## Settings
 

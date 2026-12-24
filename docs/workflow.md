@@ -259,7 +259,12 @@ failure; CI runs `Smoke` and `Lighting`.
 | `tools/memory_owners_test/` | Apex memory by owner: `operator new` counts, container estimates, Direct3D resources on a real device (`run.ps1`, native D3D9 and DXVK) |
 | `tools/mesh_occlusion_test/` | The mesh blockers' collector, BVH and replacement policy (`run.ps1 -OpaqueShader <ps.bin> -CutoutShader <ps.bin> -Standard` or `-Development`) |
 | `tools/opening_bounce_test/` | Bounce light through floor openings (`features/opening_bounce.h`, `run.ps1`) |
-| `tools/post_scene_test/` | Post-scene boundary on a native D3D9 device |
+| `tools/post_scene_test/` | Post-scene boundary and the camera read from the game, on a native D3D9 device |
+| `tools/sun_windows_test/` | Window Sunlight's windows without the game: panes and openings, wall faces, outlines on the screen, the light of a room's lamps |
+| `tools/shadow_receivers_test/` | Shadows' softness on every shadow receiver of the game's shader package (needs the installed package) |
+| `tools/shadow_square_test/` | Shadows: the shadow square moves in whole texels, so the edges of shadows stay still while the camera moves |
+| `tools/sun_rays_test/` | Window Sunlight (`patches/sun_rays_patch.cpp`): whole frames drawn on a native D3D9 device and compared with ray casting (`run.ps1`) |
+| `tools/unseen_draws_test/` | Skip what's out of view: which shadow casters and which water a camera needs, against random rays (`features/unseen_math.h`, `run.ps1`) |
 | `tools/refpack_test/` | Fast RefPack compressor against the game's decompressor and compressor |
 | `tools/menu_check/` | The design of the real menu, page by page and after a click; the placeholders and conflicts of the translation tables (Linux, Wine) |
 | `tools/report_check/` | Report a problem: capture storage, recorder, overlay clock and loading gate |

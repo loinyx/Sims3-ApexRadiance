@@ -229,7 +229,9 @@ opening). Before 2.13.0 the record took the ground footprint's boost (`BoostRec`
 strength within half its bounds), 6x the law 6 to 10 m from a garden post, so the columns inside an arcade were almost
 white beside the outer columns facing the post (in game). With the per-pixel lamps off the boost stays, as on the
 outdoor objects; a roofed neighbour's lamp (indoor light through openings) keeps the game's colour, as on its own room's
-objects. A story-0 lamp
+objects. At night an outdoor lamp's share is also multiplied by what the room takes of outdoor lamps with its own lamps on
+(`OutdoorDelta::OutdoorKeep`, [gpu-room-lamps.md](gpu-room-lamps.md#a-lit-room-by-night)), the dragged lamp and one that comes in through a
+floor hole included; at 0 it is not offered. These rigs gather again as the night level moves a step. A story-0 lamp
 listed twice is offered once. The rigs of a room whose set of such lamps changed gather again on the render thread
 (`TakeOpeningRigRooms`, the rigs the room's last gathers recorded). Status: *indoor objects given outdoor lamps through
 openings: N (lamps offered, kept)*; F7 (`DescribeDraw`) lists the rig's lamps through openings with their share and

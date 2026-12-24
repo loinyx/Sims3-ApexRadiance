@@ -23,6 +23,8 @@ The feature is described in [features/sky-and-light.md](../features/sky-and-ligh
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2026-12-24 | 5.0.0 working tree (sea one patch a frame, the rooms' light in a fade) | `tools/sky_light_test` | 230,218 checks, 0 failed, with the order and the bounds of the sea's patches; the import parity was skipped (source packages not on the machine) | CPU |
+| 2026-12-24 | 5.0.0 working tree | `tools/ingame_runner` with `-Profiler Frames`, Atmosphere switched off and on twice in a large house in Sunset Valley, 6.9 ms a frame before it | Longest frame of the switch: 190 to 300 ms before these changes, 23 to 63 ms after. Frames of the fade: 14 to 16 ms on average before, 9 to 12 ms after. Within 30 s of entering a lot the fade still takes about 21 ms a frame: the rooms are being lit for the first time | In game, 3840 x 2160 |
 | 2026-12-08 | `f4ee63b7` (`release/5.0.0`, after the Atmosphere redesign) | `tools/sky_light_test` | 230,113 checks, 0 failed; the import parity was skipped (source packages not on the machine) | CPU |
 | 2026-12-08 | `f4ee63b7` | `perl tools/menu_audit.pl .` | No new findings; no settings key missing from docs/ | None |
 | 2026-12-08 | `faedecbd` (`release/5.0.0`) | `tools/sky_light_test` | 230,072 checks, 0 failed; the import parity was skipped (source packages not on the machine) | CPU |
@@ -63,7 +65,7 @@ On the automated test save only, with nobody playing:
    placed again live, 16 a frame; the Style row's Reload save chip and the Lamps page's clock note only when that cannot
    be done. A settings file with old `[[lamp]]` edits: the leftover line and its *Put back*.
 10. Shadows from the hub and from Overview: each group's rows, Detail on a card below 16384 with a 16384 preset (*Use
-    8192*), Tree shadows in map view's clock note, *Set moonlight*. **Expected:** each row applies as
+    8192*), Tree shadows in map view's clock note, Shadows' *Night* button. **Expected:** each row applies as
     [sun-shadows.md](../features/sun-shadows.md#settings) describes.
 11. The Style card: *Save* / *Save as my style*, *Put back*, Export, Import a lighting package (the message slot while busy
     and after), a package put in Sky styles by hand (Found in Sky styles), rename and delete a style file with Undo, the
@@ -75,14 +77,15 @@ On the automated test save only, with nobody playing:
 
 ## Confirmed in game
 
-- None yet on the release commit. The scripted in-game run prepared for this release (job `skylight-manual`, the test
-  save, the developer build of `faedecbd` installed) has no recorded results.
+- On the 5.0.0 working tree, 2026-12-24, Steam 1.67.2, 3840 x 2160, Sunset Valley: Atmosphere switched off and on in play. The light fades
+  over, the rooms follow, and no frame is held (the times are in the table above).
+- The scripted in-game run prepared for this release (job `skylight-manual`) has no recorded results.
 
 ## Open checks
 
 Everything in the feature page's [Not verified](../features/sky-and-light.md#not-verified) list, in particular:
 
-- The curve thunk, the live style switch and fade, and the hold eye have never run in game.
+- The hold eye, and one style changed for another, have not been looked at in game.
 - Lamps placed again live, the Lamp light card, and saved single-lamp edits applied.
 - The redesigned hub, drill-in pages and the Hour & weather studio (steps 4 to 7 and 13): not seen in game; offline
   renders only (`tools/atmosphere_snapshot`).

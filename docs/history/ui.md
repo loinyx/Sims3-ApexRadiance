@@ -543,7 +543,7 @@ shared part. Decisions that settled opposing suggestions:
 - A question is asked in the row's own place or in the bar at the bottom, and only for what Undo cannot bring back. The
   second click on the same button ("Click again to delete") is gone everywhere.
 - A slider's fill shows the distance from its default. A fill from the left end said "a lot" for values that were
-  simply the default.
+  simply the default. (Changed on 2026-12-23, below.)
 
 **Outcome:** the shared parts carry the rules and the screens were moved onto them; the numbers are in
 [ui.md](../ui.md). Dialogs share one header and footer, the two bottom bars one layout, menus open from the button that
@@ -669,3 +669,32 @@ another page used the scroll, so closing the menu to look at a change and openin
 menu took. The client ends the open questions itself while the menu is closed, and the Atmosphere pages count the menu's
 own frames, because with the FPS counter on ImGui keeps counting behind a closed menu. What the game did with a missing
 release was not seen: it may read the keys directly, and then nothing showed.
+
+### 2026-12-23: Sliders filled up to the grab
+
+**Context:** a slider's fill showed the distance from its default, so a card with every setting at its default had only
+grey tracks.
+
+**Finding:** in play the grey tracks read as sliders that were off, and how much of each was in use could not be seen at a
+glance. That a value was changed is said three times without the fill: the dot by the name, the accent grab and the tick at
+the default.
+
+**Outcome:** the fill goes from the left end to the grab, whatever the default is. On a range that crosses zero (Fog
+distance, Ripples, What glows) it goes from zero, so the neutral value has none.
+
+### 2026-12-23: Greyed controls say why, and the report tiles have buttons
+
+**Context:** what depends on another feature is greyed. Its tooltip still described the control, and the tiles of Report a
+problem started a capture from anywhere on them, with the action as colored words.
+
+**Finding:** in play a greyed control was a dead end: nothing said which switch, or which task, it waited for. The tiles
+did not read as something to click, and the capture being collected had no way to its folder on the page.
+
+**Rejected:** a note above each greyed group: with everything off a page would open on several of them. A tile that is
+clickable and has a button too: two targets for one action, and two stops for the keyboard.
+
+**Outcome:** `BeginGreyed` takes the reason with the greying (`BeginNeeds` writes it from the name of what is off), and the
+reason replaces the control's tooltip anywhere on its row; of nested scopes the outermost speaks, as it is the first to turn
+on. Limits (the largest text size, nothing changed yet) have none, as the control itself shows them. Each report tile is a
+still card with one button and its key beside it, or in the tooltip where the three keys do not all fit; Current report has
+*Open folder*, also while a capture runs. The keyboard skips greyed controls, so there the reason is not reachable yet.

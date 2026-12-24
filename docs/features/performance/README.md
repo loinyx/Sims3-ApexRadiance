@@ -2,7 +2,7 @@
 
 Performance reduces the stutters (single long frames, also called hitches) that The Sims 3 produces while lots stream
 in, the camera pans over a neighbourhood, Sims are built in Create a Sim, textures and caches are written, and rooms
-relight. It is a group of eighteen independent switches, plus the separate [Lot Streaming](lot-streaming.md) page. Each
+relight. It is a group of nineteen independent switches, plus the separate [Lot Streaming](lot-streaming.md) page. Each
 one replaces or reschedules one specific piece of game work; none of them changes what the game draws once its work is
 done. Most of them produce exactly the game's own result faster; the scheduling switches spread the same work over more
 frames while the camera moves.
@@ -11,9 +11,9 @@ frames while the camera moves.
 
 | | |
 |---|---|
-| Availability | Released. The individual switches were introduced between 2.1.0 and 2.7.0 (see the table below); the first twelve are on by default since 2.5.5. The single Overview switch for the group: Released in 2.6.0, covering fifteen switches since 2.7.0. Room to save, Lighter window updates and Faster scripts: Released in 2.7.0 (Experimental until 2.15.0). Lamp lighting card: Released in 2.13.0 |
+| Availability | Released. The individual switches were introduced between 2.1.0 and 2.7.0 (see the table below); the first twelve are on by default since 2.5.5. The single Overview switch for the group: Released in 2.6.0, covering fifteen switches since 2.7.0. Room to save, Lighter window updates and Faster scripts: Released in 2.7.0 (Experimental until 2.15.0). Lamp lighting card: Released in 2.13.0. Skip what's out of view: In development (5.0.0) |
 | Default | All on but *Faster text lookups* when no saved choice exists. An explicit saved off choice stays off. The Lot Streaming switches are off by default |
-| Menu | Game > Performance (cards *Camera and lighting*, *Files and objects*, *Textures and Sims*, *Memory*, *Game and scripts*); Game > Lot Streaming; Home > Performance (one switch for seventeen); *Lamp lighting* is on Lighting > Lamps & balance |
+| Menu | Game > Performance (cards *Camera and lighting*, *Files and objects*, *Textures and Sims*, *Memory*, *Game and scripts*); Game > Lot Streaming; Home > Performance (one switch for eighteen); *Lamp lighting* is on Lighting > Lamps & balance |
 | Configuration | One `[patches.<Name>]` table per switch in `ApexRadiance.toml` |
 | Developer mode | Switches: no. Counters, verification controls and tuning: Developer > Performance |
 | Source | [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp), [`patches/performance.h`](../../../patches/performance.h), the feature modules linked from each page |
@@ -61,9 +61,9 @@ Every switch works at the exact game function behind one measured cost, and foll
 | Faster room lighting (with *Lamp edits all at once*, 2.7.0 as *Lamp switches all at once*) | Camera and lighting | 2.1.0 or earlier | [room-light-queue.md](room-light-queue.md) |
 | Spread lot lighting while moving | Camera and lighting | 2.1.0 or earlier | [lot-lighting-motion.md](lot-lighting-motion.md) |
 | Wall shading waits while moving | Camera and lighting | 2.1.0 or earlier | [wall-shading-while-moving.md](wall-shading-while-moving.md) |
-| Fewer mouse picks when still (on) | Camera and lighting | Released in 4.0.7 | [pick-skip-when-still.md](pick-skip-when-still.md) |
+| Fewer mouse checks when still (on) | Camera and lighting | Released in 4.0.7 | [pick-skip-when-still.md](pick-skip-when-still.md) |
 | Spread new objects over frames | Camera and lighting | 2.1.0 or earlier | [scene-node-budget.md](scene-node-budget.md) |
-| Frame deadline while moving (on) | Camera and lighting | Released in 4.0.7 | [deadline-slicing.md](deadline-slicing.md) |
+| Delay work in slow frames (on) | Camera and lighting | Released in 4.0.7 | [deadline-slicing.md](deadline-slicing.md) |
 | Faster game file lookups | Files and objects | 2.1.0 or earlier | [resource-lookup-cache.md](resource-lookup-cache.md) |
 | Remember missing files (shown under the row above) | Files and objects | 2.1.0 or earlier | [remember-missing-files.md](remember-missing-files.md) |
 | Faster file lists | Files and objects | 2.1.0 or earlier | [file-list-cache.md](file-list-cache.md) |
@@ -76,6 +76,7 @@ Every switch works at the exact game function behind one measured cost, and foll
 | Room to save | Memory | 2.7.0 | [room-to-save.md](room-to-save.md) |
 | Restart host (no menu option, `[ui] restart_host`, off) | None | In development | [restart-host.md](restart-host.md) |
 | Lighter window updates | Game and scripts | 2.7.0 | [lighter-window-updates.md](lighter-window-updates.md) |
+| Skip what's out of view | Game and scripts | In development (5.0.0) | [skip-out-of-view.md](skip-out-of-view.md) |
 | Faster scripts | Game and scripts | 2.7.0 | [faster-scripts.md](faster-scripts.md) |
 | Per-draw light cache (no menu option, `[dev_build]` switches, off) | None | In development | [per-draw-light-cache.md](per-draw-light-cache.md) |
 
@@ -157,7 +158,7 @@ Each switch's settings are documented once, on its own page. The group-level con
 
 | Menu label | TOML key | Type | Default | Range | Effect |
 |---|---|---|---|---|---|
-| Home > Performance | (none: sets the seventeen `enabled` keys) | bool | | | Turns all seventeen on or off; a switch the game version does not have counts neither as on nor as off. Turning on enables *Faster game file lookups* before *Remember missing files*; turning off stops them in the reverse order. Not switchable while the game is loading |
+| Home > Performance | (none: sets the eighteen `enabled` keys) | bool | | | Turns all eighteen on or off; a switch the game version does not have counts neither as on nor as off. Turning on enables *Faster game file lookups* before *Remember missing files*; turning off stops them in the reverse order. Not switchable while the game is loading |
 | Home > Effects | (none) | bool | | | Also turns the Performance group on or off; turning everything off leaves Room to save on (it protects saves and changes nothing on screen) |
 | (row switch on each page) | `[patches.<Name>] enabled` | bool | on | | A missing key reads as on; an explicit `false` stays off |
 
@@ -184,8 +185,8 @@ switch's description, ending with the credit.
 - A literal scan of `Sims3SettingsSetter.asi`, `Sims3Performance.asi` and `MonoPatcher.asi` for the addresses and slots
   used by these switches finds none.
 - **Old combined build / older `S3SSApex.asi`:** Apex Radiance idles when one is loaded (see [architecture](../../architecture.md)).
-- **Presets:** the Performance part carries fifteen of the switches and the lamp lighting mode (`FeaturePart` in
-  [`apex_config.cpp`](../../../apex_config.cpp)). *Fewer mouse picks when still*, *Frame deadline while moving*, *Faster
+- **Presets:** the Performance part carries sixteen of the switches and the lamp lighting mode (`FeaturePart` in
+  [`apex_config.cpp`](../../../apex_config.cpp)). *Fewer mouse checks when still*, *Delay work in slow frames*, *Faster
   text lookups* and the Lot Streaming switches are in no part: applying a preset leaves them as they are.
   Undo covers every `[patches.*]` table.
 - **Configurations from 2.5.6:** a `[ui] performance_mode` key (the removed *Optimize rendering* switch) still loads;
@@ -255,7 +256,7 @@ Developer > Performance shows a card per module with its counters (under *Live c
 (*Check 1 answer in N against the game*, *Check every answer for 10 s*, and similar) and tuning sliders. Cards exist
 for the file caches, object lookups, lot lighting, wall shading, scene objects, texture compression and cache
 compression. *Faster room lighting*, *Faster Sim building*, *Faster memory handling*, *Room to save*, *Lighter window updates*,
-*Faster scripts* and the Lot Streaming switches have no card; the Frame
+*Skip what's out of view*, *Faster scripts* and the Lot Streaming switches have no card; the Frame
 Profiler report carries the memory and record-checksum status lines. Tuning values are saved with the developer
 preferences ([developer-mode.md](../developer-mode.md)), never with profiles unless the Development part is chosen.
 

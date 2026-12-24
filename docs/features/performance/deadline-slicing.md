@@ -10,7 +10,7 @@ work on top; the work runs in the next frames.
 |---|---|
 | Availability | Released in 4.0.7 |
 | Default | On |
-| Menu | Game > Performance > Camera and lighting > *Frame deadline while moving* |
+| Menu | Game > Performance > Camera and lighting > *Delay work in slow frames* |
 | Configuration | `[patches.DeadlineSlicing]` in `ApexRadiance.toml` |
 | Needs | *Spread lot lighting while moving* (its camera motion detector) |
 | Source | [`features/deadline_slicing.{h,cpp}`](../../../features/deadline_slicing.cpp), [`features/scene_budget.cpp`](../../../features/scene_budget.cpp), [`features/lot_build_share.cpp`](../../../features/lot_build_share.cpp), [`features/lot_build_share_policy.h`](../../../features/lot_build_share_policy.h) |
@@ -48,7 +48,7 @@ changes only the frames that already ran long, and only while the camera moves.
 
 | Menu label | TOML key | Type | Default | Range | Effect |
 |---|---|---|---|---|---|
-| Frame deadline while moving | `[patches.DeadlineSlicing] enabled` | bool | on | | Turns the deadline and the shorter finalize slice on |
+| Delay work in slow frames | `[patches.DeadlineSlicing] enabled` | bool | on | | Turns the deadline and the shorter finalize slice on |
 | Developer > *Frame deadline* | (not saved) | float | 12 ms | 4 to 33 ms | Time after the frame start past which deferrable work waits |
 | Developer > *Finalize slice while moving* | (not saved) | int | 2 ms | 0 to 5 ms | Never above the game's own slice |
 

@@ -1,6 +1,6 @@
 # Presets
 
-Presets save a chosen set of Apex settings so it can be applied again or shared. The page lists personal presets first, followed by the built-in Apex presets: Performance, Balanced (a balance of looks and speed; not the code defaults, which each row's Reset restores) and Quality. The Performance part carries fifteen switches of the Performance page ([which](performance/README.md#compatibility-and-interactions)) and the lamp lighting mode. The built-in Performance preset sets lamp updates to Classic (easier on the graphics card); Balanced and Quality set Instant (GPU). The menu shows them as a list with the chosen one beside it ([ui.md](../ui.md#presets)). Import also turns a ReShade preset or a lighting mod into a preset.
+Presets save a chosen set of Apex settings so it can be applied again or shared. The page lists personal presets first, followed by the built-in Apex presets: Performance, Balanced (a balance of looks and speed; not the code defaults, which each row's Reset restores) and Quality. The Performance part carries sixteen switches of the Performance page ([which](performance/README.md#compatibility-and-interactions)) and the lamp lighting mode. The built-in Performance preset sets lamp updates to Classic (easier on the graphics card); Balanced and Quality set Instant (GPU). The menu shows them as a list with the chosen one beside it ([ui.md](../ui.md#presets)). Import also turns a ReShade preset or a lighting mod into a preset.
 
 ## Status
 

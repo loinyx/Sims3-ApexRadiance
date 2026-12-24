@@ -179,7 +179,7 @@ Notes:
   | Soft | 1.0 | 0.75 | 0.75 | 0.75 | 0.30 | 0.45 |
   | Natural (defaults) | 0.8966 | 1.0 | 1.0 | 1.0 | 0.56 | 0.6 |
 
-- **Dependencies** (`BeginDisabled`): `groundLight = g_bridge && g_smoothMaps` gates the Objects > Game fixes options
+- **Dependencies** (`BeginNeeds`): `groundLight = g_bridge && g_smoothMaps` gates the Objects > Game fixes options
   from *Doors and windows stay lit* to *Fence brightness* (they read the world atlas, which exists only with both on; a button turns both on). Ground and road
   brightness and *Sidewalk visibility* need *Street lamps light lots*. Street and lot lamp brightness need the bake stub
   (`g_bakeGainInstalled`). Strength sliders are hidden while their switch is off.
@@ -445,7 +445,7 @@ Native solar and sky constants are never raised.
   That colour (`sky+0x800`, weather colour curve 6) is a dim blue at full night in vanilla clear weather
   ((35,35,100..120)/255, Sky_ClearLight.ini) and 0 only with some lighting mods; `luar` 0 scales it to nothing. The same
   getter (5.0.0), while `luar` is above 0, raises it to at least a moon colour (0.15, 0.18, 0.26) x the smooth night
-  level and puts the game's colour back when `luar` returns to 0 or on uninstall. With no redirect there is no moon colour.
+  level, with Atmosphere's Night warmth and Light tint on it, and puts the game's colour back when `luar` returns to 0 or on uninstall. With no redirect there is no moon colour.
 - **Night color** (5.0.0, `corDaNoite`): every weather colour curve is read through one call, 0x00C175F1 in the curve
   getter `FUN_00C175E0` (pattern `D9 01 8B 44 24 08 56 8B 74 24 08 51 D9 1C 24 50 56 E8 ?? ?? ?? ?? 8B C6 5E C2 08 00`,
   one hit; old target `FUN_00C170A0`, checked by its first 12 bytes, ret 0Ch). Its 19 callers are the sky update
@@ -454,7 +454,8 @@ Native solar and sky constants are never raised.
   only (moon halo, sky, horizon, sun / moon, ambient top and bottom, sea moon glint; not the sun, water colour or fog
   distance), pulls bluish colours toward their own luma (`features/night_colour.h`: blue's lead over red and green, a
   smooth ramp to 10 %, so warm and grey colours are never touched, nothing steps and the sea glint (132,132,155) goes
-  fully grey at 0 %; negative or NaN colours are left alone). The clouds read their `ColorWRT*` curves through
+  fully grey at 0 %; negative or NaN colours are left alone). On the lights (curves 6, 7, 8, 10) Atmosphere's Night
+  warmth and Light tint are lifted off for the pull and put back after it (`NeutralUnderTint`), so they keep their colour at 0 %. The clouds read their `ColorWRT*` curves through
   `FUN_00C17140` instead (thiscall(out, colour 0..4, layer), ret 0Ch), from five calls in the cloud update loop
   (0x00A51207, 0x00A5121D, 0x00A51232, 0x00A51248, 0x00A5125E); with the curve call, all five go to `NightCloud`, which
   applies the same pull. Each site must be a call to `FUN_00C17140` and its first 15 bytes must match, else none is

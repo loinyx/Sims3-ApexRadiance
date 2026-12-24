@@ -130,7 +130,7 @@ keys with their defaults.
   `SetRenderTarget` calls do pass through the registry, so the RT0 tracker follows them and each effect restores RT0.
 - Night Lighting's draw replacements return `Skip` at `Priority::Normal`; the trigger sees every draw first. Its pond
   pass turns `ZENABLE` off and unbinds the depth-stencil, so it is wrapped in `DepthShare::SetInternalPass(true/false)`.
-- Camera votes (`CameraNear`, `CameraDepthA`, `CameraViewProj`) are available to effects that request them (Ambient
+- The camera (`CameraNear`, `CameraDepthA`, `CameraViewProj`: the game's own, else voted from the draws) is available to effects that request them (Ambient
   Occlusion; Edge Smoothing reads the near plane). Depth Blur does not need them: the Auto focus uses depth ratios.
 
 ### Depth share

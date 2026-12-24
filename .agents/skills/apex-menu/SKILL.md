@@ -46,7 +46,8 @@ A finding is fixed in the page, not silenced. A line in `tools/menu_check/accept
   a page that already has six, the new row goes there or an old one does. What only helps development goes to the
   Developer page. A button that repeats what a setting does is left out.
 - **What depends on what?** A row that matters only while another is on comes right after it, greyed while it is off
-  (`ImGui::BeginDisabled`): nothing moves when the switch is used.
+  (`ApexUi::BeginNeeds`, or `BeginGreyed` with the reason in the player's words, never a bare `ImGui::BeginDisabled`):
+  nothing moves when the switch is used, and the greyed row says under the pointer what turns it on.
 - **Where does an action go?** Right after the thing it acts on, or in a group of its own; never as one more row of
   settings about something else. It counts among the six. One that deletes is the last of its card, before Advanced.
 - **What is it called?** One name, the same in the places column, the title, the Home tile and the search. A page's name
