@@ -76,6 +76,14 @@ static class ModLoadOrderTests
             check(File.ReadAllBytes(cfgPath).SequenceEqual(original) && Snapshot(mods).SequenceEqual(files0) && !Directory.Exists(Path.Combine(mods, ModLoadOrder.FolderName)),
                 "load order: Undo puts the files and Resource.cfg back byte for byte");
 
+            // an antivirus's own file stands beside the moved ones for a moment
+            var u2b = ModLoadOrder.Apply(docs, Want("c", "a", "b", "d", "e"))!;
+            var scan = new FileStream(Path.Combine(dir, "scan.tmp"), FileMode.Create, FileAccess.Write, FileShare.Delete, 1, FileOptions.DeleteOnClose);
+            var letGo = Task.Run(() => { Thread.Sleep(400); scan.Dispose(); });
+            ModLoadOrder.Back(docs, u2b);
+            letGo.Wait();
+            check(Snapshot(mods).SequenceEqual(files0) && !Directory.Exists(Path.Combine(mods, ModLoadOrder.FolderName)), "load order: Undo waits for an antivirus's file in the folder it made");
+
             // d dropped at the end of Overrides: alphabetical there, so it only changes folder
             var u3 = ModLoadOrder.Apply(docs, Want("a", "b", "c", "d@0", "e"))!;
             check(Names() == "a,b,c,d,e" && File.Exists(Path.Combine(mods, "Overrides", "d.package")) && u3.Before is null,

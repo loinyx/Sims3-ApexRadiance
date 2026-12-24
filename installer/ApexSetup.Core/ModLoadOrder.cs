@@ -189,8 +189,8 @@ public static class ModLoadOrder
     static void Remove(List<string> made)
     {
         foreach (var d in made.OrderByDescending(p => p.Length))
-            try { if (Directory.Exists(d) && !Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d); }
-            catch (IOException) { } // (a folder left behind holds nothing)
+            try { Fs.DeleteClear(d, () => !Directory.EnumerateFileSystemEntries(d).Any()); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // (a folder left behind holds nothing)
     }
 
     // ---------- Resource.cfg's lines ----------
