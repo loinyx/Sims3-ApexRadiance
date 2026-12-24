@@ -2752,7 +2752,7 @@ void ProblemTiles() {
         buttons[i] = std::max(ApexUi::ButtonWidth(problems[i].action, true), i ? 0.0f : ApexUi::ButtonWidth("Start recording", true)); // (Stop: nothing moves while it records)
         l.button = std::max(l.button, buttons[i]), l.key = std::max(l.key, SmallTextWidth(problems[i].key));
     }
-    if (columns == 2 || l.button > l.width - 2.0f * pad) columns = 1; // (three: a row or a list, never one left over)
+    if (columns == 2 || l.button > l.width - ProblemWords() - pad) columns = 1; // (three: a row, each button under its words, or a list; never one left over)
     if (columns == 1) l.width = full;
     l.beside = columns == 1 && l.width >= 460.0f * u;
     l.left = l.button <= l.width - ProblemWords() - pad ? ProblemWords() : pad;
