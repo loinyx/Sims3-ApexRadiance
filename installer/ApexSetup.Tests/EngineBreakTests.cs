@@ -185,11 +185,13 @@ static class EngineBreakTests
     {
         using var b = new Bench();
         var ea = b.NewGame("The Sims 3 EA");
-        var (data, docsEnv) = (Paths.LocalAppData, Environment.GetEnvironmentVariable("APEX_SETUP_DOCUMENTS"));
+        var (data, docsEnv, noDetect) = (Paths.LocalAppData, Environment.GetEnvironmentVariable("APEX_SETUP_DOCUMENTS"), Environment.GetEnvironmentVariable("APEX_LAUNCHER_NO_DETECT"));
         try
         {
             Paths.LocalAppData = Path.Combine(b.Root, "local");
             Environment.SetEnvironmentVariable("APEX_SETUP_DOCUMENTS", b.Docs);
+            // (a game installed on this PC would count as one more on that Documents folder)
+            Environment.SetEnvironmentVariable("APEX_LAUNCHER_NO_DETECT", "1");
             Games.Remember(b.G);
             Games.Remember(ea);
             var all = new[] { Components.Apex, Components.Modernization, Components.MonoPatcher, Components.RestartHost };
@@ -205,7 +207,12 @@ static class EngineBreakTests
             Engine.RemoveAll(b.G, b.Docs);
             check(!File.Exists(fixes) && !File.Exists(mono) && !Scan.Run(b.G, b.Docs).RestartHost, "two games: gone with the last one");
         }
-        finally { Paths.LocalAppData = data; Environment.SetEnvironmentVariable("APEX_SETUP_DOCUMENTS", docsEnv); }
+        finally
+        {
+            Paths.LocalAppData = data;
+            Environment.SetEnvironmentVariable("APEX_SETUP_DOCUMENTS", docsEnv);
+            Environment.SetEnvironmentVariable("APEX_LAUNCHER_NO_DETECT", noDetect);
+        }
     }
 
     // a file held a moment by an antivirus scan
