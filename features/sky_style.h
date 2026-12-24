@@ -86,7 +86,8 @@ enum class FieldOp : uint8_t {
     Set,    // v
     Mul,    // x * v
     Add,    // max(x + v, 0) (the bloom threshold)
-    Soften, // 1 - clamp((1 - x) * v, 0, 1) (cloud visibility threshold and sharpness)
+    Soften, // 1 - clamp((1 - x) * v, 0, 1) (cloud sharpness)
+    Cover,  // cloud visibility threshold: 1 (none) at 0, the style's at 1, 0 (everywhere) at 2
     Divide, // x / max(v, 0.05) (under-sea fog distances)
     Chance, // v * the largest ProbabilityWeight of the four weathers (Weather chances)
 };
@@ -190,6 +191,7 @@ struct CompiledStyle {
     bool gameKeys = false;            // holds copies of the world's own keys: rebuilt after a weather load
     bool needGame = false;            // a graded slot still waits for the world's keys (compiled with no world reader)
     bool fullMoonOff = false;         // Full moon nights off: [Lighting1] gets [Lighting]'s values
+    float nightTint[3] = {1.0f, 1.0f, 1.0f}; // Light tint x Night warmth, in the light curves already (NightColour::g_tint)
     // The page rows on the weather timeline, the sky and both LightingCommon sections (merged at apply time)
     std::vector<FieldEdit> weatherEdits, skyEdits, lightEdits;
     Edits edits;                      // what it was compiled with (the rebuild)
@@ -235,7 +237,7 @@ void WarmthFactors(float a, float m[3]);
 // The page rows' part of a bake, the same at every hour: rgb factors (Light contrast and Light tint on the lights), the
 // fog's distances and thickness (.w), and Dusk speed (a re-timing of the keys of canonical 18..21 h). All 1 = none.
 // part: a colour per part of the day (the colour rows, CurveTint), blended by the part weights after the warmth; all 1 = none.
-// shift: the colour rows' targets per part (CurveTargetShift), blended the same way after part: c + shift x luma(c),
+// shift: the hue of the colour rows' targets per part (CurveTargetShift; their gain is in part), blended the same way after part: c + shift x luma(c),
 // no channel below 0; all 0 = none.
 struct BakeMods {
     float rgb[3] = {1.0f, 1.0f, 1.0f};
@@ -259,7 +261,8 @@ inline constexpr int kNightSteps = 5; // the menu's choices, index = step + 2
 int NightStep(const Edits& e);
 void SetNightStep(Edits& e, int step);
 // One key of weather w (0..4), curve k (7 or 8; any other is left as it is)
-void NightBrightness(Key& key, int w, int k, int step);
+// ramp: a key of the dawn or dusk ramp takes its share (its Night weight) too, else only the whole night's keys change
+void NightBrightness(Key& key, int w, int k, int step, bool ramp = false);
 
 // ---- The Hour & weather studio: a curve's points ----
 // A CurveEdit with wrap holds points in canonical hours [0, 24); its keys are made as FUN_00C178B0 wraps an INI curve: a copy
@@ -337,10 +340,11 @@ float CurveTintHour(const CurveTint& t);
 // The style's colour S of a row from its curve's Clear keys at CurveTintHour, brought down by its largest channel when above
 // 1 (m = max(1, r, g, b)); false: fewer than 2 keys (s left as it is)
 bool CurveTintShown(const CurveTint& t, const std::vector<Key>& keys, float s[3], float* m = nullptr);
-// The per-luma shift of a target P on the style's colour S: d = (P' - S) / luma(S), so c + d x luma(c) is P' x m where the
-// curve is S x m, S itself where P' = S, and the curve's own variation at every other hour. P' is P with its luma at most
-// kMaxTint x luma(S) (the factors' ceiling). luma(S) near 0 (a black style colour): d = 0, the row does nothing.
-void CurveTargetShift(const float s[3], const float p[3], float d[3]);
+// A target P on the style's colour S as a gain, returned, r = luma(P') / luma(S), and a shift of hue d = P' / luma(P') -
+// S / luma(S): r c + d x luma(r c) is P' x m where the curve is S x m, S itself where P' = S, and at every other hour the
+// curve's own variation, as much darker or lighter (a darker sky blue keeps the sunset's hue). P' is P with its luma at
+// most kMaxTint x luma(S) (the factors' ceiling). luma(S) near 0 (a black style colour): 1 and d = 0, the row does nothing.
+float CurveTargetShift(const float s[3], const float p[3], float d[3]);
 // Weather timeline offsets (T + 0x10 + w*0x1A0 + field) and the sky's
 inline constexpr uint16_t WeatherOff(int w, int field) { return static_cast<uint16_t>(0x10 + w * 0x1A0 + field); }
 inline constexpr int kStarField = 0x190, kChanceField = 0x198, kDayGlowField = 0x19C;

@@ -209,8 +209,18 @@ public:
 };
 
 // ---- text ----
-// Wrapped tooltip on the last item (also when it is disabled)
+// Wrapped tooltip on the last item (also when it is disabled: then why, see BeginGreyed)
 void Tooltip(const char* text);
+// What another feature, switch or running task has turned off is greyed with the reason: the tooltip of its rows and
+// controls says it, in place of their own. In scopes one inside the other the outer reason shows: it is the first to undo.
+// A row for more of its kind, a limit or an empty field needs none: ImGui::BeginDisabled
+void BeginGreyed(bool greyed, std::string_view why); // why: English, or already in the player's language
+void BeginNeeds(bool on, const char* name);          // greyed while `name` (a feature's or a row's English label) is off
+void EndGreyed();
+std::string OffReason(const char* name);             // what BeginNeeds says, for PushWhyGreyed
+// The reason alone, around a widget that greys a control by itself (PageHeader's switch, a header's or a note's button)
+void PushWhyGreyed(std::string_view why);
+void PopWhyGreyed();
 // Before ImGui::BeginTooltip: keeps it inside the menu window (see Tooltip), also when placed with SetNextWindowPos;
 // returns the width to wrap its text at
 float PlaceTooltip();
@@ -533,7 +543,7 @@ bool AdvancedNode(const char* label);
 // leftLabel / rightLabel are muted end labels under the track ("Pink" ...
 // "Warm white"); swatch (0 = none) draws a small colour square before the value; icon: only in the place of the
 // row's own (ui/row_icons.h). `tooltip` is the description (always visible). defaultValue = the default (changed dot + Reset; kNoDefault =
-// none). The track is violet up to the grab, or a colour gradient (trackFrom -> trackTo) or the hue circle (hueTrack,
+// none). The track is the accent up to the grab (from zero on a range that crosses it), or a colour gradient (trackFrom -> trackTo) or the hue circle (hueTrack,
 // the range is 0..360 degrees) over its whole length. Same return value as ImGui::SliderFloat, plus true when its Reset
 // button was clicked; SliderCommitted() is IsItemDeactivatedAfterEdit of the last slider (or its Reset). Esc during a drag puts
 // the value of the press back: true once with it, never SliderCommitted(), nothing reported.
@@ -744,8 +754,9 @@ bool BeginActionMenu(const char* id, const char* title, float minimumWidth = 210
 // ImGui::OpenPopup(id) with the last item (the button clicked) as the menu's anchor
 void OpenActionMenu(const char* id);
 // One action: the accent icon in the menu's icon column, the label beside it (translated here), kMenuRow high; disabled
-// greys both and ignores the click
-bool ActionMenuItem(const char* label, IconId icon, bool enabled = true);
+// greys both and ignores the click. why: what else greys it now ("" : nothing), said under the pointer while it is enabled
+// (disabled alone: there is nothing for it to do, and nothing to say)
+bool ActionMenuItem(const char* label, IconId icon, bool enabled = true, std::string_view why = {});
 // A line between groups of an action menu's items
 void MenuSeparator();
 void EndActionMenu();

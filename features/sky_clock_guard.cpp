@@ -3,6 +3,7 @@
 // Part of Apex Radiance. Credits: @loinyx
 #include "sky_clock_guard.h"
 #include "apex_log.h"
+#include "game_addresses.h"
 #include "memory_patch.h"
 #include <windows.h>
 #include <cstring>
@@ -19,6 +20,12 @@ constexpr BYTE kSceneFn[] = {0x8B, 0x41, 0x30, 0x85, 0xC0, 0x75, 0x01, 0xC3, 0x8
 // 0x006E8910: fld dword [ecx+370h]; ret
 constexpr BYTE kClockFn[] = {0xD9, 0x81, 0x70, 0x03, 0x00, 0x00, 0xC3};
 constexpr uint32_t kClock = 0x370;
+// 0x00C5F947, the clock the sky is sent: mov eax,[ecx+154h] (the view); cmp eax,0C9h (Build); movss xmm0,[ecx+124h]; movss [esp],xmm0;
+// je; cmp eax,0CAh (Buy); je; cmp eax,0CCh; jne; cmp dword [ecx+15Ch],1F5h (the day/night button on). ecx: the WorldManager
+constexpr const char* kButtonPattern = "8B 81 ?? ?? ?? ?? 3D C9 00 00 00 F3 0F 10 81 ?? ?? ?? ?? F3 0F 11 04 24 74 ?? 3D CA 00 00 00 74 ?? "
+                                       "3D CC 00 00 00 75 ?? 81 B9 ?? ?? ?? ?? F5 01 00 00";
+constexpr int kViewAt = 2, kButtonAt = 42; // where the pattern holds the two fields' offsets
+constexpr int kBuild = 0xC9, kBuy = 0xCA, kOtherTool = 0xCC, kNightOn = 0x1F5;
 constexpr unsigned kLoggedHolds = 8;
 
 using FnScene = uint8_t*(__fastcall*)(uint8_t* sky, void* edx);
@@ -26,6 +33,8 @@ FnScene g_scene = nullptr;
 Guard g_guard;
 // What the sky reads in place of its scene while the last clock is kept: only +0x370 is read (0x006E8910)
 alignas(16) uint8_t g_standIn[kClock + 16] = {};
+uintptr_t g_world = 0;               // the WorldManager's pointer
+uint32_t g_view = 0, g_button = 0;   // its fields: the view, the day/night button
 bool g_holding = false;
 uintptr_t g_holdScene = 0;
 unsigned long long g_holdSince = 0;
@@ -35,6 +44,18 @@ bool ReadClock(const uint8_t* scene, float& secs) {
     __try {
         secs = *reinterpret_cast<const float*>(scene + kClock);
         return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+// Build or Buy mode's day/night button is on, by the game's own test
+bool NightAsked() {
+    __try {
+        const uint8_t* const world = *reinterpret_cast<const uint8_t* const*>(g_world);
+        if (!world) return false;
+        const int view = *reinterpret_cast<const int*>(world + g_view);
+        return (view == kBuild || view == kBuy || view == kOtherTool) && *reinterpret_cast<const int*>(world + g_button) == kNightOn;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
@@ -80,7 +101,7 @@ uint8_t* __fastcall Scene(uint8_t* sky, void*) {
     float secs = 0.0f, out = 0.0f;
     if (scene && !ReadClock(scene, secs)) return scene; // the game's read fails the same way
     NoteThread();
-    const bool hold = g_guard.Read(reinterpret_cast<uintptr_t>(sky), scene != nullptr, secs, GetTickCount64(), out);
+    const bool hold = g_guard.Read(reinterpret_cast<uintptr_t>(sky), scene != nullptr, secs, GetTickCount64(), NightAsked(), out);
     NoteHold(hold, scene, out, scene && secs != 0.0f);
     if (!hold) return scene;
     std::memcpy(g_standIn + kClock, &out, sizeof(out));
@@ -112,6 +133,17 @@ int FindSites(const BYTE* base, size_t size, uintptr_t* sites, uintptr_t& sceneF
     return found;
 }
 
+// The button's fields, from the game's own test of them; false: not found, or found more than once
+bool FindButton(const BYTE* base, size_t size) {
+    const uintptr_t at = MemPatch::ScanPattern(base, size, kButtonPattern);
+    if (!at) return false;
+    const uintptr_t next = at + 1, end = reinterpret_cast<uintptr_t>(base) + size;
+    if (MemPatch::ScanPattern(reinterpret_cast<const BYTE*>(next), end - next, kButtonPattern)) return false;
+    std::memcpy(&g_view, reinterpret_cast<const void*>(at + kViewAt), 4);
+    std::memcpy(&g_button, reinterpret_cast<const void*>(at + kButtonAt), 4);
+    return g_view < 0x1000 && g_button < 0x1000;
+}
+
 } // namespace
 
 void Install() {
@@ -122,6 +154,11 @@ void Install() {
     const int found = FindSites(base, size, sites, sceneFn);
     if (found != kSites) {
         LOG_WARNING(std::format("[SkyClockGuard] The sky's clock reads: {} found in this game build, not {}: off", found, kSites));
+        return;
+    }
+    g_world = GameAddr::Get(GameAddr::Id::WorldManagerPtr);
+    if (!g_world || !FindButton(base, size)) { // the button's night would be kept back as well
+        LOG_WARNING("[SkyClockGuard] Build mode's day/night button is not found in this game build: off");
         return;
     }
     g_scene = reinterpret_cast<FnScene>(sceneFn);

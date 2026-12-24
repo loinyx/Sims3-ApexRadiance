@@ -99,18 +99,29 @@ void RoomFinalized(const void* room, bool gather = true);
 // (physical indoor lamps, stage 4) the active lot's registered lights for the render thread (gpu_room_lamps.cpp,
 // rt_outdoor_lamps.cpp): walked on the light tree thread after a room update (LevelLightShare::RegisteredLights), at most every
 // 250 ms and at once after a lamp edit taken; each with its story, the room it is registered in, that room's normalisation and
-// roofless flag (a room 0: outdoor). Returns the snapshot's version (0: none yet). gone: the lot's lamps that left the registry
-// since they were seen (deleted, or moved to a basement or off the lot; PhysLampPick::NoteGone), never drawn from a kept list
+// roofless flag (a room 0: outdoor), and the room whose space it hangs in (PhysLampPick::SpaceOf; space 0: outdoors). Returns the
+// snapshot's version (0: none yet). gone: the lot's lamps that left the registry since they were seen (deleted, or moved to a
+// basement or off the lot; PhysLampPick::NoteGone), never drawn from a kept list
 struct LotLamp {
     uintptr_t light = 0;
     int story = 0, home = 0;
     float homeNorm = 1.0f;
     bool homeOutdoor = false;
+    int spaceStory = 0, space = 0;
     bool operator==(const LotLamp&) const = default;
 };
 uint32_t LotLamps(std::vector<LotLamp>& out, std::vector<uintptr_t>* gone = nullptr);
+// (Sun Rays) the same for the rooms under the ground, which no snapshot above holds, while the window light wants them: no version
+void BasementLamps(std::vector<LotLamp>& out);
 // (LampMarkFilter's occluder mark) whether the snapshot is of the lot `tracker` (known) and holds `light`
 bool InLotLamps(uintptr_t tracker, uintptr_t light, bool& known);
+// (physical, any thread) the share of an outdoor lamp's light room `id` of `story` of lot `tracker` keeps now (PhysLampPick::OutdoorKeep):
+// at night a room whose own lamps are on takes none through its openings. Its lamps' laws are read now, so an edit counts at once.
+// 1 by day, for an outdoor or roofless room, for a lot without a snapshot and while nothing is on or readable
+float OutdoorKeep(uintptr_t tracker, int story, int id);
+float OutdoorKeepNight(); // the night level's step in it (PhysLampPick::KeepNight)
+// (physical, any thread) the lamp hangs outdoors by that snapshot; `unknown` when it does not hold it
+bool LampOutside(uintptr_t tracker, uintptr_t light, bool unknown);
 // (LampMarkFilter's occluder mark, light tree thread) a lamp stood on furniture of its kept physical room at its solve
 // (RoomLightTests::StandsOn): its object's mark still solves the room, whose solve reads the
 // furniture's records again (a table dragged with it; gpu_room_lamps moves the record until then)
@@ -130,10 +141,11 @@ void SolveUnkept();
 // Development build / a recording: a drag trace line may be written now (60 every 10 s at most)
 bool TraceLine();
 // (physical indoor lamps, stage 4; LampMarkFilter's lamp entry update, light tree thread) an edit of `light` (kind "value",
-// "switch on", "switch off", "move" (within its room), "move to another room", "move to another story" or "new" (first seen;
+// "switch on", "switch off", "move" (within its room), "turn" (in place), "move to another room", "move to another story" or "new" (first seen;
 // settles only when no room lists it yet); a literal) of a story 0 .. 7 of the active lot when every story 0 .. 7 draws the
-// lot's lamps from their laws now (phys_lamp_pick.h EditRefusal: each room > 0 a kept physical solve of the class it shows,
-// drawn on every map, the lamp not in its base; each room 0 drawn physically): true = the edit marks no room, the maps its
+// lot's lamps from their laws now (phys_lamp_pick.h EditRefusal: each room > 0 a kept physical solve of the class it is solved at,
+// drawn on every map, the lamp not in its base; each room 0 drawn physically; "move", "turn" and "move to another room" pass a room
+// whose full light is still to come, which draws the lamp where it is by then): true = the edit marks no room, the maps its
 // reach meets are relit from its law. settle: a switch or an intensity change (the rooms' normalisation, ambient and bounce in
 // their bases change): the rooms listing it and its own room are solved once 2 s after its last edit, with no urgency; a
 // colour or a move solves nothing. dry: only whether it would be taken now (no log, nothing noted)
@@ -143,6 +155,18 @@ bool TakesLampEditPhys(uintptr_t tl, uintptr_t light, const char* kind, bool set
 bool PhysCoversLamp(uintptr_t tracker, uintptr_t light);
 // (any thread) the room's kept solve is physical and every map of it is drawn by the GPU (as PhysCoverWhy finds it)
 bool PhysDrawnRoom(const void* room);
+// (any thread, DragLite's holds) a room of the active lot marked for or in its solve that the GPU cannot draw before that solve ends, or
+// that was never solved: a drag lets it through. gpuDrag (the GPU takes the drag's steps): also a room 0 drawn at another class than the one it is due at, for the
+// GPU draws the other rooms of its story in the class room 0 shows
+bool DragNeedsSolve(const void* room, bool gpuDrag);
+// (any thread) the dragged lamp's own room is gathered and waits to be picked for its full light: the others wait for it, 2 s at most
+bool YieldsToOwnRoom(const void* room);
+// (the log) "story S room R (shows A, next B, state C)" of a room of the active lot that waits for a solve and the GPU does not draw; else empty
+std::string UndrawnText(const void* room);
+// (any thread) the lamps of the room's last solve of that class are left to the GPU, which has not drawn them all yet (room_show_hold.h)
+bool AwaitsGpu(const void* room, int cls);
+// (any thread) the maps (bit per map: wall, floor, ceiling, objects) that last solve left without lamps the GPU draws; 0 = none, or nothing kept of it
+unsigned PhysicalMaps(const void* room, int cls);
 // GPU room lamps stage 2b (LampMarkFilter's lamp entry update, light tree thread): a value or switch edit of `light` (wasOn,
 // on: before and after) that every room of its lot listing it draws on the GPU (a room > 0: its kept solve of the class it
 // shows, every texel drawn, the lamp not in its base; a room 0: Real-time outdoor lamps draws it). True: the edit marks no

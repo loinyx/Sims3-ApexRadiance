@@ -159,6 +159,9 @@ enabled = true
 [patches.ScriptMath]
 enabled = true
 
+[patches.UnseenDraws]
+enabled = true
+
 [patches.WindowRepaint]
 enabled = true
 
@@ -337,6 +340,9 @@ enabled = true
 [patches.ScriptMath]
 enabled = true
 
+[patches.UnseenDraws]
+enabled = true
+
 [patches.WindowRepaint]
 enabled = true
 
@@ -513,6 +519,9 @@ enabled = true
 enabled = true
 
 [patches.ScriptMath]
+enabled = true
+
+[patches.UnseenDraws]
 enabled = true
 
 [patches.WindowRepaint]

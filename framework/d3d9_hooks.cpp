@@ -358,11 +358,54 @@ bool RunList(const Chain<Fn>& chain, const typename Chain<Fn>::List& list, Devic
 uint32_t g_dispatchCount = 0;   // render thread mostly (a statistic: plain increments)
 uint64_t g_dispatchSampled = 0, g_dispatchCycles = 0;
 
+// Run on the render thread with developer mode off, a draw not re-issued: the same list under one exception frame, not three
+template <typename Fn, typename... Args> bool RunPlain(Chain<Fn>& chain, IDirect3DDevice9* device, HRESULT& result, uint32_t* origCount, Args... args) {
+    struct OrigScope {
+        uint32_t* p; uint32_t v;
+        ~OrigScope() { if (p) *p = v; }
+    } origScope{origCount, origCount ? *origCount : 0u};
+    DeviceContext ctx{device};
+    RenderInside inside;
+    const auto& list = *chain.list.load(std::memory_order_acquire);
+    const Entry<Fn>* const entries = list.data();
+    const size_t n = list.size();
+    size_t i = 0;
+    bool returned = true;
+    uint32_t orig0 = 0;
+    while (true) {
+        HookAction r = HookAction::Continue;
+        try {
+            for (; i < n; ++i) {
+                const Entry<Fn>& e = entries[i];
+                if (e.offFlag->load(std::memory_order_relaxed)) continue;
+                returned = false;
+                orig0 = origCount ? *origCount : 0;
+                r = e.fn(e.self, ctx, args...);
+                returned = true;
+                if (r != HookAction::Continue) break;
+            }
+        } catch (...) {
+            const Entry<Fn>& e = entries[i];
+            e.offFlag->store(true, std::memory_order_relaxed);
+            NoteCallbackThrew(chain.method, e.name.c_str());
+            if (!returned) r = origCount && *origCount != orig0 ? HookAction::Skip : HookAction::Continue;
+        }
+        if (r == HookAction::Continue) {
+            if (i++ < n) continue; // (a callback that threw: the next one)
+            return true;
+        }
+        result = r == HookAction::Skip ? S_OK : E_FAIL;
+        return false;
+    }
+}
+
 // Runs the chain. false = a callback asked to skip the device call; result then holds what the game gets back.
 template <typename Fn, typename... Args> bool Run(Chain<Fn>& chain, IDirect3DDevice9* device, HRESULT& result, Args... args) {
     if (chain.count.load(std::memory_order_relaxed) == 0) return true;
     // a nested dispatch (a callback calling the hooked device) must not move the outer callback's CallOriginal* count
     uint32_t* const origCount = chain.origSlot >= 0 ? &t_origCalls[chain.origSlot] : nullptr;
+    if (kPublicBuild && chain.lockFree && ThreadId() == g_renderTid.load(std::memory_order_relaxed) && !(chain.reissueFilter && t_reissue))
+        return RunPlain(chain, device, result, origCount, args...);
     struct OrigScope {
         uint32_t* p; uint32_t v;
         ~OrigScope() { if (p) *p = v; }
@@ -757,6 +800,10 @@ constexpr uint32_t kOwnCopy = 0xFFFFFFFFu; // made by CallOriginalCreatePixelSha
 std::atomic<uint32_t> g_shaderGen{0};      // bumped when the rewrite's rules change (NewPixelShaderGeneration)
 struct Bound { IDirect3DPixelShader9* to; uint32_t gen; };
 std::unordered_map<IDirect3DPixelShader9*, Bound> g_bindAs; // render thread: what each pointer is bound as, and under which generation
+// (render thread) the last answers of g_bindAs, by address. Exact: g_bindAs never erases an entry and writes one again only when it is missing or of another
+// generation, so the same address and generation always give the map's own answer
+struct BindMemo { IDirect3DPixelShader9* s = nullptr; IDirect3DPixelShader9* to = nullptr; uint32_t gen = 0; };
+BindMemo g_bindMemo[256];
 constexpr int kRedoPerFrame = 16; // shader creates for a new generation per frame, so the switch spreads instead of a hitch
 int g_redoThisFrame = 0;          // render thread
 uint32_t g_redone = 0, g_redoneLogged = 0; // render thread: copies made for newer generations
@@ -768,8 +815,13 @@ IDirect3DPixelShader9* BindAs(IDirect3DDevice9* d, IDirect3DPixelShader9* s) {
     const PixelShaderFirstBind first = g_psFirstBind.load(std::memory_order_acquire);
     if (!s || !first || !OnRenderThread()) return s;
     const uint32_t gen = g_shaderGen.load();
+    BindMemo& memo = g_bindMemo[(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(s)) * 2654435761u) >> 24];
+    if (memo.s == s && memo.gen == gen) return memo.to;
     const auto it = g_bindAs.find(s);
-    if (it != g_bindAs.end() && it->second.gen == gen) return it->second.to;
+    if (it != g_bindAs.end() && it->second.gen == gen) {
+        memo = {s, it->second.to, gen};
+        return it->second.to;
+    }
     const bool pinned = it != g_bindAs.end() && it->second.to != s;
     uint32_t madeGen = 0;
     bool made;
@@ -782,7 +834,7 @@ IDirect3DPixelShader9* BindAs(IDirect3DDevice9* d, IDirect3DPixelShader9* s) {
     IDirect3DPixelShader9* to = s;
     // generation 0: a shader made before the hooks, once; later ones: also any shader made (or first bound) under older rules
     if (!made || (gen != 0 && madeGen != kOwnCopy && madeGen != gen)) {
-        if (gen != 0 && g_redoThisFrame >= kRedoPerFrame) return pinned ? it->second.to : s; // its turn comes in a later frame
+        if (gen != 0 && g_redoThisFrame >= kRedoPerFrame) return pinned ? it->second.to : s; // its turn comes in a later frame (never kept in g_bindMemo)
         t_gameShader = true; // (the rewrite's tallies take it as the game's)
         to = first(d, s);
         t_gameShader = false;
@@ -791,6 +843,7 @@ IDirect3DPixelShader9* BindAs(IDirect3DDevice9* d, IDirect3DPixelShader9* s) {
     }
     if (to != s && !pinned) s->AddRef(); // pinned: its address is never reused by a new shader, which would then be bound as this copy
     g_bindAs[s] = {to, gen};
+    memo = {s, to, gen};
     return to;
 }
 // Present (render thread): the frame's budget starts again; development builds say how many shaders a new generation redid
@@ -800,6 +853,13 @@ void EndRedoFrame() {
         g_redoneLogged = g_redone;
     }
     g_redoThisFrame = 0;
+}
+thread_local bool t_creatingPs = false; // the device makes a pixel shader on this thread (CreatingPixelShader)
+HRESULT DeviceCreatePixelShader(IDirect3DDevice9* d, const DWORD* fn, IDirect3DPixelShader9** s) {
+    t_creatingPs = true;
+    const HRESULT hr = o_cps ? o_cps(d, fn, s) : d->CreatePixelShader(fn, s);
+    t_creatingPs = false;
+    return hr;
 }
 bool FromApex(void* ret) {
     HMODULE mod = nullptr;
@@ -815,13 +875,13 @@ HRESULT STDMETHODCALLTYPE H_CreatePixelShader(IDirect3DDevice9* d, const DWORD* 
     const DWORD* use = rewrite && fn && rewrite(fn, rewritten) ? rewritten.data() : fn;
     t_gameShader = false;
     if (Run(g_cps, d, hr, use, s)) {
-        hr = o_cps(d, use, s);
+        hr = DeviceCreatePixelShader(d, use, s);
         if (DevSwitches::kCompiled && SUCCEEDED(hr)) ApexMemory::NoteShader(_ReturnAddress(), fn, true);
     }
     if (FAILED(hr) && use != fn) { // the driver refused the rewrite: the game's own shader
         use = fn;
         hr = S_OK;
-        if (Run(g_cps, d, hr, use, s)) hr = o_cps(d, use, s);
+        if (Run(g_cps, d, hr, use, s)) hr = DeviceCreatePixelShader(d, use, s);
         LOG_WARNING("[D3D9Hooks] A rewritten pixel shader was refused; the original was created instead");
     }
     if (SUCCEEDED(hr) && s && *s) NoteMadeHere(*s, gen);
@@ -841,10 +901,11 @@ HRESULT STDMETHODCALLTYPE H_SetPixelShaderConstantF(IDirect3DDevice9* d, UINT r,
     if (!Run(g_psc, d, hr, r, c, n)) return hr;
     return o_psc(d, r, c, n);
 }
+std::atomic<UINT> g_vscBelow{0}; // the largest `below` of the callbacks registered so far
 HRESULT STDMETHODCALLTYPE H_SetVertexShaderConstantF(IDirect3DDevice9* d, UINT r, const float* c, UINT n) {
     CountCall(kCallSetVSC);
     HRESULT hr = S_OK;
-    if (!Run(g_vsc, d, hr, r, c, n)) return hr;
+    if (r < g_vscBelow.load(std::memory_order_relaxed) && !Run(g_vsc, d, hr, r, c, n)) return hr;
     return o_vsc(d, r, c, n);
 }
 
@@ -910,7 +971,11 @@ void SetPixelShaderRewrite(PixelShaderRewrite rewrite, PixelShaderMade made, Pix
 }
 bool RegisterCreateVertexShader(const std::string& n, CreateVertexShaderHook h, Priority p) { return Add(g_cvs, n, std::move(h), p); }
 bool RegisterSetPixelShaderConstantF(const std::string& n, SetPixelShaderConstantFHook h, Priority p) { return Add(g_psc, n, std::move(h), p); }
-bool RegisterSetVertexShaderConstantF(const std::string& n, SetVertexShaderConstantFHook h, Priority p) { return Add(g_vsc, n, std::move(h), p); }
+bool RegisterSetVertexShaderConstantF(const std::string& n, SetVertexShaderConstantFHook h, Priority p, UINT below) {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    if (below > g_vscBelow.load(std::memory_order_relaxed)) g_vscBelow.store(below); // (before the callback is in the chain: it misses no call)
+    return Add(g_vsc, n, std::move(h), p);
+}
 
 std::recursive_mutex& RegistrationLock() { return g_lock; }
 
@@ -1008,9 +1073,10 @@ HRESULT CallOriginalSetPixelShader(IDirect3DDevice9* d, IDirect3DPixelShader9* s
     else ForgetBoundShaders();
     return hr;
 }
+bool CreatingPixelShader() { return t_creatingPs; }
 HRESULT CallOriginalCreatePixelShader(IDirect3DDevice9* d, const DWORD* fn, IDirect3DPixelShader9** s) {
     ++t_origCalls[kOrigCPS];
-    const HRESULT hr = o_cps ? o_cps(d, fn, s) : d->CreatePixelShader(fn, s);
+    const HRESULT hr = DeviceCreatePixelShader(d, fn, s);
     if (SUCCEEDED(hr) && s && *s) NoteMadeHere(*s, kOwnCopy);
     return hr;
 }

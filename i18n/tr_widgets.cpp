@@ -39,6 +39,7 @@ const I18n::Entry kEntries[] = {
     {"Measured cost on your GPU per frame", "Custo medido na sua GPU por quadro", "Costo medido en tu GPU por fotograma", "Coût mesuré sur votre GPU par image"},
     {"{} turned on", "{}: ligado", "{}: activado", "{} : activé"},
     {"{} turned off", "{}: desligado", "{}: desactivado", "{} : désactivé"},
+    {"{} is off. Turn it on to use this", "{}: desligado. Ligue para usar isto", "{}: desactivado. Actívalo para usar esto", "{} : désactivé. Activez-le pour utiliser ceci"},
     {"{} reset", "{}: restaurado", "{}: restablecido", "{} : réinitialisé"},
     {"{} changed", "{}: alterado", "{}: cambiado", "{} : modifié"},
     {"Pick a color", "Escolher uma cor", "Elegir un color", "Choisir une couleur"},

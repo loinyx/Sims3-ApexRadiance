@@ -718,7 +718,7 @@ unsigned FeaturePart(const std::string& name) {
     for (const char* p : {Performance::kResourceCacheName, Performance::kLookupMissesName, Performance::kFileListName, Performance::kLotLightingName,
                           Performance::kWallShadingName, Performance::kFastTextureName, Performance::kFastCacheName, Performance::kSceneBudgetName,
                           Performance::kObjectIndexName, Performance::kRoomLightQueueName, Performance::kFastCasName, Performance::kFastMemoryName,
-                          Performance::kMemoryGuardName, Performance::kWindowRepaintName, Performance::kScriptMathName})
+                          Performance::kMemoryGuardName, Performance::kWindowRepaintName, Performance::kUnseenDrawsName, Performance::kScriptMathName})
         if (name == p) return kPartPerformance;
     return 0;
 }

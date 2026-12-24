@@ -37,6 +37,7 @@ enum class Site : int {
     SceneHolderTeardown, // 0x006E4DE0 thiscall(), ret: the pending holder's teardown; prologue 53 55 56 57 8B F9
     RoomInvalidate,      // 0x0069EED0 thiscall(room, char full, char keep), ret 8; prologue 56 8B F1 8B 0E (push esi; mov esi,ecx; mov ecx,[esi])
     RoomInvalidateFlag,  // 0x0069F160 thiscall(room, char flag), ret 4; prologue 8A 44 24 04 56 (mov al,[esp+4]; push esi)
+    StoryQuality,        // 0x006A5EF0 thiscall(story manager, char high), ret 4; prologue 8A 44 24 04 56 (as RoomInvalidateFlag)
     CasTriSort,          // 0x005D1960 cdecl(6 args), ret: the CAS model builder's triangle sort; prologue 55 8B EC 83 E4 F0 (as the DXT encoders)
     RecordCrc,           // 0x004FA4C0 cdecl(bytes, length, crc, bool invert), ret: the cache records' CRC-32; prologue 8B 4C 24 04 8B 44 24 08 (two movs)
     MonoTypeGetObject,   // 0x00EA8A00 cdecl(domain, type), ret: mono_type_get_object; prologue 53 8B 5C 24 0C 55 56 57 (push ebx; mov ebx,[esp+0Ch]; push ebp; push esi; push edi)

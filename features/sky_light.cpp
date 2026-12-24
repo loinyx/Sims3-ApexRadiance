@@ -2,7 +2,7 @@
 //
 // Engine layout used (TS3W.exe 1.67.2):
 // - WM = [0x011ECBC4]; T (weather timeline) = [WM+0x74] + 0x10; sky = [WM+0x64]; LightingCommon blocks at G = 0x011D08D0:
-//   current +0x00, fade start +0x50, target +0xA0, saved (full moon) +0xF0, each 0x50 bytes; fade length +0x140, time +0x144.
+//   current +0x00, fade start +0x50, target +0xA0, saved (Create a Sim) +0xF0, each 0x50 bytes; fade length +0x140, time +0x144.
 // - Weather w: block B_w = T + 0x10 + w*0x1A0; curves at B_w+0xA0+k*0x10, clouds at B_w+0x20j+0x10L, cloud visibility
 //   +0x160, sharpness +0x168, scroll +0x170, Star / Manmade / Probability / DaytimeBloom +0x190..0x19C.
 // - FUN_00C16DD0 (thiscall: [ecx] begin, [ecx+4] end; out*, float time; ret 8): count <= 1 gives red, clamps at both
@@ -15,8 +15,12 @@
 #include "sky_style_import.h"
 #include "dbpf_read.h"
 #include "sky_light_lamps.h"
+#include "sea_patches.h"
+#include "lot_lighting_motion.h"
+#include "room_light_queue.h"
 #include "world_session.h"
 #include "lot_light_bridge.h"
+#include "night_colour.h"
 #include "night_lighting.h"
 #include "object_light_bridge.h"
 #include "patch_base.h"
@@ -81,6 +85,10 @@ bool WriteF(uintptr_t a, float v) {
     if (a < 0x10000) return false;
     __try { *reinterpret_cast<float*>(a) = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
+bool WriteU(uintptr_t a, uintptr_t v) {
+    if (a < 0x10000) return false;
+    __try { *reinterpret_cast<uintptr_t*>(a) = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 bool ReadB(uintptr_t a, BYTE& v) {
     __try { v = *reinterpret_cast<const BYTE*>(a); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
@@ -133,7 +141,7 @@ Snap g_ext; // ExteriorLightData scales G+0x220 / G+0x228
 float g_gameLight[2][kLightingFields] = {}; // the game's LightingCommon values per section
 bool g_haveLight[2] = {};
 int g_lastSection = -1;  // last parsed: 0 [Lighting], 1 [Lighting1], 2 another section (left alone), -1 unknown (taken as 0)
-int g_savedSection = -1; // the section that was current when the full-moon switch saved it (n = -1)
+int g_savedSection = -1; // the section that was current when Create a Sim saved it (n = -1)
 bool g_saveArmed = false; // saved block G+0xF0 is waiting for its restore (n = -2)
 DWORD g_gameThread = 0;
 
@@ -315,7 +323,41 @@ bool SameBlock(const float a[kLightingFields], const float b[kLightingFields]) {
 // current go to start (the callback pointers are the same), then the time and length. FUN_006C2480 fires the callbacks.
 // shortcut: 0.25 s for an edit of the same style is a guess, tune it in game
 constexpr float kStyleFade = 5.0f, kEditFade = 0.25f;
+using LightCallbackFn = void(__cdecl*)(uintptr_t);
+// The rooms' part of a fade. The game's step calls current +0x4C (0x006C2270) every frame, and that marks every room of every lot to be solved again: some
+// 20 ms a frame for the whole fade, a room marked again before its turn came. While a fade runs this stands in that place: it passes the first step on, the
+// last one, and those between where the sun's scale has moved enough to see and the rooms marked before have had their turn, and gives the place back with the
+// last. The rooms are solved in the background meanwhile (RoomsFading: kFadeMs a frame, LotLightingMotion).
+std::atomic<uintptr_t> g_roomsFn{0}; // the game's own
+std::atomic<float> g_roomsScale{0.0f};
+std::atomic<DWORD> g_roomsTick{0};
+std::atomic<bool> g_roomsLong{false}; // a style's fade, not an edit's
+constexpr DWORD kRoomsEvery = 250, kRoomsAtLeast = 1250; // ms between two: never sooner, and later than that whatever the scale did (the sky's colours move too)
+constexpr float kRoomsStep = 0.05f;                      // of the scale
+void __cdecl RoomsFadeStep(uintptr_t g) {
+    const uintptr_t fn = g_roomsFn.load();
+    float len = 0.0f, time = 0.0f, scale = 0.0f;
+    if (ReadF(Blocks() + 0x140, len) && len > 1e-5f && ReadF(Blocks() + 0x144, time) && ReadF(Blocks() + 0x48, scale)) { // (the game zeroes the length before the last step)
+        const DWORD since = GetTickCount() - g_roomsTick.load();
+        const float was = g_roomsScale.load();
+        constexpr DWORD kIdle = 80; // ms since a room was last seen waiting
+        const bool busy = GetTickCount() - RoomLightQueue::PlayedRoomWaitingAt() < kIdle || GetTickCount() - RoomLightQueue::PlayedRoomSolvingAt() < kIdle;
+        if (since < kRoomsEvery || (time > 0.0f && since < kRoomsAtLeast && (busy || std::fabs(scale - was) < kRoomsStep * std::max(std::fabs(was), 0.01f)))) return;
+        g_roomsTick = GetTickCount(), g_roomsScale = scale;
+    } else {
+        WriteU(Blocks() + 0x4C, fn);
+        g_roomsTick = GetTickCount();
+    }
+    if (fn) reinterpret_cast<LightCallbackFn>(fn)(g);
+}
 void StartFade(float len) {
+    uintptr_t rooms = 0, wm = 0, weather = 0;
+    const bool world = ReadU(At(AddrId::WorldManagerPtr), wm) && wm && ReadU(wm + 0x74, weather) && weather; // (none: a load marks the rooms itself, and is not to wait)
+    if (world && ReadU(Blocks() + 0x4C, rooms) && rooms && rooms != reinterpret_cast<uintptr_t>(&RoomsFadeStep)) {
+        g_roomsFn = rooms;
+        WriteU(Blocks() + 0x4C, reinterpret_cast<uintptr_t>(&RoomsFadeStep));
+    }
+    g_roomsLong = world && len > 1.0f;
     __try {
         std::memcpy(reinterpret_cast<void*>(Blocks() + 0x50), reinterpret_cast<const void*>(Blocks()), 0x30);
         std::memcpy(reinterpret_cast<void*>(Blocks() + 0x90), reinterpret_cast<const void*>(Blocks() + 0x40), 4);
@@ -366,7 +408,7 @@ int SwitchLighting(const CompiledStyle* prev, const CompiledStyle* next, bool qu
         n += Write(g_ext, Blocks(), w, 2);
     }
     if (back || !g_ext.v.empty()) g_after |= kAfterExt;
-    // The full-moon switch saved the block that was current (n = -1) and fades back to it (n = -2): it gets the values
+    // Create a Sim saved the block that was current (n = -1) and fades back to it (n = -2): it gets the values
     // of the Look now in use, or the game's
     if (g_saveArmed) {
         const int ss = g_savedSection < 0 ? 0 : g_savedSection;
@@ -420,19 +462,57 @@ int WriteBody(Snap& s, uintptr_t body, const CompiledStyle* l) {
 }
 // WorldManager::Update (0x00C6D6FB) rebuilds every sea patch overlapping the rect at WM+0x114 while WM+0x110 is set, and
 // each rebuild copies sea+0x29C again (0x00B62900). The game's setter 0x00C61FE0 is not called (it also posts a message).
-// WorldManager::Update's thread only. False: try again next frame (a rebuild of the game's own is pending). Steam 1.67.2
-// only (the rebuild test's bytes are checked there alone): elsewhere the depth factor takes effect at the next load.
-bool RebuildSea(uintptr_t wm) {
+// WorldManager::Update's thread only. Steam 1.67.2 only (the rebuild test's bytes are checked there alone): elsewhere the
+// depth factor takes effect at the next load.
+enum class Asked : uint8_t { Yes, Busy, Never }; // Busy: a rebuild is pending; Never: the game allows none now (next load)
+Asked AskRebuild(uintptr_t wm, const int at[4]) {
     __try {
-        if (!*reinterpret_cast<const int*>(wm + 0x1B4)) return true; // the game allows no rebuild now: next load
-        if (*reinterpret_cast<volatile LONG*>(wm + 0x110)) return false;
-        int* r = reinterpret_cast<int*>(wm + 0x114); // {min x, min y, max x, max y}: every patch
-        r[0] = r[1] = -0x40000000;
-        r[2] = r[3] = 0x40000000;
-        return InterlockedCompareExchange(reinterpret_cast<volatile LONG*>(wm + 0x110), 1, 0) == 0;
+        if (!*reinterpret_cast<const int*>(wm + 0x1B4)) return Asked::Never;
+        if (*reinterpret_cast<volatile LONG*>(wm + 0x110)) return Asked::Busy;
+        std::memcpy(reinterpret_cast<int*>(wm + 0x114), at, 4 * sizeof(int));
+        return InterlockedCompareExchange(reinterpret_cast<volatile LONG*>(wm + 0x110), 1, 0) == 0 ? Asked::Yes : Asked::Busy;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return true;
+        return Asked::Never;
     }
+}
+std::atomic<bool> g_seaHeld{false};       // the hold eye shows the game's sky, or the switch back is not asked for yet
+std::vector<SeaPatches::Patch> g_seaLeft; // the patches that still wait for their turn, of
+uintptr_t g_seaOf = 0;                    // that sea (0: to be listed)
+float g_seaDepth = 0.0f;                  // the depth factor they are made for
+bool ListSea(uintptr_t sea) {
+    g_seaLeft.clear();
+    uintptr_t b = 0, e = 0;
+    if (!ReadU(sea + 0x2C8, b) || !ReadU(sea + 0x2CC, e) || !b || e <= b || (e - b) % 4 || e - b > 4096 * 4) return false;
+    for (uintptr_t p = b; p < e; p += 4) {
+        SeaPatches::Patch& q = g_seaLeft.emplace_back();
+        if (!ReadU(p, q.at) || !q.at || !ReadF(q.at + 0x220, q.minX) || !ReadF(q.at + 0x224, q.minZ) || !ReadF(q.at + 0x228, q.maxX) || !ReadF(q.at + 0x22C, q.maxZ) || !q.ok()) return false;
+    }
+    float eye[3];
+    if (LotLightingMotion::CameraEye(eye)) SeaPatches::Order(g_seaLeft, eye[0], eye[2]);
+    return true;
+}
+// A patch a frame, the nearest first (all of them at once held a frame for a quarter of a second). True: nothing left to ask for
+bool RebuildSea(uintptr_t wm, uintptr_t sea) {
+    float depth = 0.0f;
+    if (ReadF(sea + kWaterDepthOff, depth) && !Same(depth, g_seaDepth)) {
+        if (g_seaHeld || g_reqSeq != g_doneSeq) return false; // (the hold eye has the game's in place: a patch made now would keep it)
+        g_seaDepth = depth, g_seaOf = 0;                      // (another one since they were listed: every patch again)
+    }
+    if (g_seaOf != sea) {
+        if (g_seaOf) return g_seaOf = 0, true; // another world: its sea is made with the value in place
+        g_seaOf = sea;
+        if (!ListSea(sea)) g_seaLeft.assign(1, {0, -1.0e9f, -1.0e9f, 1.0e9f, 1.0e9f}); // (not as expected: all at once)
+    }
+    std::vector<SeaPatches::Patch> after = g_seaLeft;
+    int at[4];
+    if (SeaPatches::Next(after, at)) {
+        if (g_seaLeft.back().at == 0) at[0] = at[1] = -0x40000000, at[2] = at[3] = 0x40000000;
+        const Asked asked = AskRebuild(wm, at);
+        if (asked == Asked::Busy) return false;
+        if (asked == Asked::Yes) g_seaLeft = std::move(after);
+        if (asked == Asked::Yes && !g_seaLeft.empty()) return false;
+    }
+    return g_seaOf = 0, true;
 }
 // The game's values back, then the style's (under the lock). onUpdate: on WorldManager::Update's thread, the sea's tick.
 // The pump (tickRuns: that tick can still run) leaves the water bodies and the sea mesh rebuild to it.
@@ -455,7 +535,7 @@ void ApplyWater(bool onUpdate, bool tickRuns) {
             if (g_sea.base == sea) Restore(g_sea, back, left);
             g_sea = {};
             if (WritesSea(l)) set += WriteMerged(g_sea, sea, l->sea, l->seaEdits, false);
-            if (ReadF(sea + kWaterDepthOff, after) && !Same(before, after) && !g_waterQuick && GameAddr::IsFixed()) g_seaRebuild = true;
+            if (ReadF(sea + kWaterDepthOff, after) && !Same(before, after) && !g_waterQuick && GameAddr::IsFixed()) g_seaRebuild = true, g_seaOf = 0, g_seaDepth = after;
         } else {
             g_sea = {}; // no world: its sea is gone
         }
@@ -493,7 +573,7 @@ void ApplyWater(bool onUpdate, bool tickRuns) {
         LOG_INFO(std::format("[SkyLight] water: {} values set, {} put back, {} changed by the game since (left){}", set, back, left,
                              g_seaRebuild ? "; the sea mesh is rebuilt for its depth factor" : ""));
     if (g_seaRebuild && (!sea || !tickRuns)) g_seaRebuild = false; // no world (the next builds its mesh with the value in place), or at the next load
-    else if (g_seaRebuild && onUpdate && RebuildSea(wm)) g_seaRebuild = false;
+    else if (g_seaRebuild && onUpdate && RebuildSea(wm, sea)) g_seaRebuild = false;
 }
 
 // Carries out the menu's request: the thread that reads the curves (CurveThunk), or the pump when no world is loaded
@@ -511,6 +591,7 @@ void SwitchLocked() {
     if (next.get() != prev) {
         int back = 0, left = 0;
         g_slots = next ? next->slots : nullptr; // (an aligned pointer store: the thunk sees the old or the new table)
+        NightColour::SetTint(next ? next->nightTint : nullptr);
         if (prev) {
             if (g_weather.base && g_weather.base == t) Restore(g_weather, back, left);
             if (g_sky.base && g_sky.base == sky) Restore(g_sky, back, left);
@@ -552,30 +633,60 @@ void Tick() {
     }
 }
 
+// The game draws its bloom, which all of Light glow is, only while its renderer's byte +0x265 is set: RenderPostProcessEnabled
+// of GraphicsRules.sgr (0x006E9293 reads it, 0x006F20CC tests it), which the Launcher's "Turn off bloom" sets to false
+bool GameBloomOff() {
+    uintptr_t root = 0;
+    BYTE on = 1;
+    return At(AddrId::RootPtr) && ReadU(At(AddrId::RootPtr), root) && root && ReadB(root + 0x265, on) && !on;
+}
+
 // ---- follow-ups of a switch, on the render thread at Present ----
-using QueueCaptureFn = void(__thiscall*)(void*, void*, float);
-using LightCallbackFn = void(__cdecl*)(uintptr_t);
 
 // The exterior light probe (light manager [[0x011D1860]+0x1C0]) captures the live sky on the next frame (0x006AE990,
 // hour -1), and its scheduler queues the blend target itself (+0xC4 = 0, state 2 unless a full reset, 1, is under way):
 // one capture per frame, the game's cadence. Not Force Probe Update 0x006AEF60: its hour for room probes arms resets.
-bool QueueExteriorProbe() {
+// The outdoor light is two captures, the sky of now and that of a coming hour, and the clock blends from one to the other. The game
+// drops a request for now while the probe still stands in its queue, but not the coming hour's: asked again too soon, both captures
+// were of the coming hour, and at dawn and dusk the light outside jumped to that hour's. So the queue is let through first.
+// Both are asked for as the game does after a jump of the clock (+0xB0 = 1): taken in one frame. Queued one after the other (a face a
+// frame, 8 frames each), the first one done swaps the two, and the old coming hour's sky lights the outside until the second is done.
+bool ExteriorProbeQueued(uintptr_t m, uintptr_t probe) { // the deque at +0x38 as 0x006AE990 walks it: chunks of 0x100 bytes, {probe, hour} each
+    uintptr_t at = *reinterpret_cast<const uintptr_t*>(m + 0x40), chunkEnd = *reinterpret_cast<const uintptr_t*>(m + 0x48), map = *reinterpret_cast<const uintptr_t*>(m + 0x4C);
+    const uintptr_t end = *reinterpret_cast<const uintptr_t*>(m + 0x50);
+    for (int n = 0; at != end && n < 1024; n++) {
+        if (*reinterpret_cast<const uintptr_t*>(at) == probe) return true;
+        if ((at += 8) != chunkEnd) continue;
+        map += 4;
+        at = *reinterpret_cast<const uintptr_t*>(map);
+        chunkEnd = at + 0x100;
+    }
+    return false;
+}
+enum class ProbeAsk { None, Queued, Busy };
+ProbeAsk QueueExteriorProbe() {
     __try {
         const uintptr_t root = *reinterpret_cast<const uintptr_t*>(At(AddrId::RootPtr));
         const uintptr_t m = root ? *reinterpret_cast<const uintptr_t*>(root + 0x1C0) : 0;
-        if (!m) return false;
+        if (!m) return ProbeAsk::None;
         void* const probe = *reinterpret_cast<void* const*>(m + 0x64);
-        if (!probe || !*reinterpret_cast<const uintptr_t*>(m + 0xD0)) return false;
-        reinterpret_cast<QueueCaptureFn>(At(AddrId::QueueCapture))(reinterpret_cast<void*>(m), probe, -1.0f);
-        *reinterpret_cast<int*>(m + 0xC4) = 0;
-        if (*reinterpret_cast<const int*>(m + 0xB0) != 1) *reinterpret_cast<int*>(m + 0xB0) = 2;
-        return true;
+        if (!probe || !*reinterpret_cast<const uintptr_t*>(m + 0xD0)) return ProbeAsk::None;
+        if (ExteriorProbeQueued(m, reinterpret_cast<uintptr_t>(probe))) return ProbeAsk::Busy;
+        *reinterpret_cast<int*>(m + 0xB0) = 1;
+        return ProbeAsk::Queued;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
+        return ProbeAsk::None;
     }
 }
-void QueueProbeLogged(const char* why) {
-    if (QueueExteriorProbe() && !kPublicBuild) LOG_INFO(std::format("[SkyLight] exterior light probe refresh queued ({})", why));
+const char* g_probeWhy = nullptr; // a refresh of it is wanted, and why (Present only)
+DWORD g_probeTick = 0;
+void ServeProbe() {
+    if (!g_probeWhy || GetTickCount() - g_probeTick < 250) return; // (two captures in one frame: a drag at most four times a second)
+    const ProbeAsk r = QueueExteriorProbe();
+    if (r == ProbeAsk::Busy) return; // (the next frame again)
+    g_probeTick = GetTickCount();
+    if (r == ProbeAsk::Queued && !kPublicBuild) LOG_INFO(std::format("[SkyLight] exterior light probe refresh queued ({})", g_probeWhy));
+    g_probeWhy = nullptr;
 }
 // [G+0x224] / [G+0x22C] (both 0x006C2270: the sun light update), called with G as the parser does after its writes
 void CallExteriorScales() {
@@ -607,6 +718,7 @@ void AfterSwitch() {
         WriteB(At(AddrId::SkyPassAnyway), static_cast<BYTE>(g_passByte));
         g_passByte = -1;
     }
+    ServeProbe();
     const LONG after = g_after.exchange(0);
     const bool pending = g_reqSeq != g_doneSeq && g_wantRaw.load() != g_lookRaw.load(); // read only to nudge the curve thread
     if (!after && !g_watchFade && !pending) return;
@@ -619,7 +731,7 @@ void AfterSwitch() {
     }
     if (pending || (after & kAfterWorld)) LetOneSkyPass();
     if (after & kAfterWorld) {
-        QueueProbeLogged("switch");
+        g_probeWhy = "switch";
         g_watchFade = true;
         g_fadeSeen = -1.0f;
         g_fadeStill = 0;
@@ -630,7 +742,7 @@ void AfterSwitch() {
     if (!ReadF(Blocks() + 0x140, len) || !ReadF(Blocks() + 0x144, time)) {
         g_watchFade = false;
     } else if (len <= 1e-5f) { // the fade ended (0x006C2480 zeroes the length): capture the final lighting
-        QueueProbeLogged("fade end");
+        if (g_fadeSeen >= 0.0f) g_probeWhy = "fade end"; // (no fade seen: the switch's own refresh, taken after it, is final)
         g_watchFade = false;
     } else if (!Same(time, g_fadeSeen)) {
         g_fadeSeen = time;
@@ -704,9 +816,9 @@ void FollowLampRows() {
     LOG_INFO(std::format("[SkyLight] Lamp light: {} lights re-coloured live, {} reaches set, {} objects solved again", recoloured, changed.size() - recoloured, owners));
 }
 
+std::atomic<bool> g_presentThere{false}; // AfterSwitch runs at Present
 void EnsureAfterSwitch() {
-    static std::atomic<bool> once{false};
-    if (once.exchange(true)) return;
+    if (g_presentThere.exchange(true)) return;
     D3D9Hooks::RegisterPresent(kName, [](D3D9Hooks::DeviceContext& ctx, const RECT*, const RECT*, HWND, const RGNDATA*) {
         AfterSwitch();
         UpdatePictures(ctx.device);
@@ -798,12 +910,17 @@ void __fastcall LightingThunk(void* g, void*, const void* file, int n, float* ta
     }
 }
 void __fastcall LightSwitchThunk(void* g, void*, int n) {
+    // Create a Sim keeps the current block (n = -1) and goes back to it (n = -2). In the middle of a fade that is a mix of two, and the town kept it: it gets
+    // what the fade leads to
+    float to[kLightingFields], len = 0.0f;
+    const bool mix = n == -1 && ReadF(Blocks() + 0x140, len) && len > 1e-5f && ReadBlock(Blocks() + 0xA0, to);
     if (n == -1) {
         Lock lock;
         g_savedSection = g_lastSection;
         g_saveArmed = true;
     }
     reinterpret_cast<void(__thiscall*)(void*, int)>(At(AddrId::LightSwitch))(g, n);
+    if (mix) WriteBlock(Blocks() + 0xF0, to);
     if (n == -2) {
         Lock lock;
         g_lastSection = g_savedSection;
@@ -1265,7 +1382,11 @@ void Service(bool force) {
             Lock lock;
             off = g_look == nullptr && !g_waterDirty && !g_bodiesDirty && !g_seaRebuild && g_sea.v.empty() && g_pond.v.empty() && g_bodies.empty();
         }
-        if (off && !g_held) RestoreSites(); // a hold keeps them: no thread suspends, and the full-moon save stays tracked
+        uintptr_t t = 0, sky = 0;
+        float len = 0.0f;
+        ResolveWorld(t, sky);
+        const bool fading = t && sky && ReadF(Blocks() + 0x140, len) && len > 1e-5f; // (LightSwitchThunk mends what Create a Sim saves in the middle of it)
+        if (off && !g_held && !fading) RestoreSites(); // a hold keeps them: no thread suspends, and the saved block stays tracked
     }
     uintptr_t t = 0, sky = 0;
     ResolveWorld(t, sky);
@@ -1443,6 +1564,14 @@ bool BaseField(bool skyField, const std::string& style, uint16_t off, float& v) 
 }
 
 } // namespace
+
+bool RoomsFading() { return g_roomsLong.load(std::memory_order_relaxed) && GetTickCount() - g_roomsTick.load(std::memory_order_relaxed) < 3000; } // (the last pass over the rooms takes its time too)
+
+void NightColorMoved(bool letGo) {
+    if (!g_presentThere.load()) return; // (nothing would put the byte back)
+    LetOneSkyPass();
+    if (letGo) g_probeWhy = "night color";
+}
 } // namespace SkyLight
 
 using ApexUi::IconId;
@@ -1495,6 +1624,7 @@ class SkyLightPatch : public ApexPatch {
         isEnabled = false;
         g_held = false;
         Request(nullptr); // the scalars go back on the sky update's thread; the code afterwards (Update)
+        g_seaHeld = false;
         Service(false);
         UseLamps(nullptr);
         Lamps::Recorder(false);
@@ -1507,7 +1637,10 @@ class SkyLightPatch : public ApexPatch {
         if ((pendingReinstall.exchange(false) || held != g_held) && isEnabled) {
             const bool quick = held != g_held;
             g_held = held;
-            if (!Apply(quick)) Fail("The sky code could not be changed; the game's sky is kept");
+            if (held) g_seaHeld = true;
+            const bool done = Apply(quick);
+            if (!held) g_seaHeld = false; // (now that the switch back is asked for)
+            if (!done) Fail("The sky code could not be changed; the game's sky is kept");
         }
         Service(false);
         if (isEnabled) CheckSkyStructs();
@@ -2013,6 +2146,12 @@ Imported ImportFile(const std::wstring& path) {
 std::atomic<HWND> g_importWnd{nullptr};
 std::atomic<bool> g_importCancel{false};
 std::atomic<bool> g_importDialog{false}; // the busy import is the dialog's (not a package from the Sky styles folder)
+const char* ExportWhy() { return Files::ExportBusy() ? "Choose where to save it in the window that opened" : ""; }
+std::string ImportWhy() { // why nothing else can be imported now (one at a time)
+    if (!g_importBusy.load()) return {};
+    std::lock_guard l(g_importMx);
+    return g_importDialog.load() || g_importName.empty() ? std::string(I18n::Tr("Choose the file in the window that opened")) : I18n::Trf("Importing {}\xE2\x80\xA6", g_importName);
+}
 
 // The dialog over the game: owned by the game's window, on top and in front (unowned, it opened behind a borderless game,
 // out of sight, and the Import button stayed busy). The game's window is enabled again: the game and the card's Cancel
@@ -2551,7 +2690,9 @@ void StyleRow(const StyleSetting::State& cur, const StyleFacts& x, bool off) {
                     continue;
                 }
                 const bool selected = item.id == cur.style;
+                ApexUi::PushWhyGreyed(ExportWhy());
                 const int did = ApexUi::PickerRow(item.id.c_str(), item.name, mods ? item.sourceFile : std::string(), selected, kMenu, kMenuIcons, 4, menuOn);
+                ApexUi::PopWhyGreyed();
                 if (selected && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
                 switch (std::exchange(entered, false) ? 0 : did) {
                 case 0: pick(item.id); break;
@@ -2574,7 +2715,7 @@ void StyleRow(const StyleSetting::State& cur, const StyleFacts& x, bool off) {
             if (query[0] && !ApexUi::MatchesQuery(query, name.c_str())) continue;
             group("Found in Sky styles", packHeader);
             ++shown;
-            ImGui::BeginDisabled(g_importBusy.load()); // (one import at a time, as the Import button)
+            ApexUi::BeginGreyed(g_importBusy.load(), ImportWhy()); // (one import at a time, as the Import button)
             bool lead = false; // (the import icon is the row's action too)
             if (ApexUi::PickerRow(("pkg:" + pkg).c_str(), name, I18n::Tr("A lighting mod: click to turn it into a style"), false, nullptr, nullptr, 0, nullptr,
                                   IconId::Import, 0, &lead) == 0 ||
@@ -2582,7 +2723,7 @@ void StyleRow(const StyleSetting::State& cur, const StyleFacts& x, bool off) {
                 StartImport(Files::Folder() + ApexUtil::ToWide(pkg));
                 ImGui::CloseCurrentPopup();
             }
-            ImGui::EndDisabled();
+            ApexUi::EndGreyed();
         }
         if (!shown) ApexUi::PickerEmpty("No style matches");
         const float right = ApexUi::EndPickerRows(), between = ApexUi::Px(ApexUi::kSpace2);
@@ -2591,12 +2732,12 @@ void StyleRow(const StyleSetting::State& cur, const StyleFacts& x, bool off) {
             ImGui::CloseCurrentPopup();
         }
         ApexUi::SameLineIfFits(ApexUi::ButtonWidth("Import", true), between, right);
-        ImGui::BeginDisabled(g_importBusy.load());
+        ApexUi::BeginGreyed(g_importBusy.load(), ImportWhy());
         if (ApexUi::IconTextButton("Import", IconId::Import, "Copy a lighting mod or a style file into Sky styles and choose it")) {
             StartImport();
             ImGui::CloseCurrentPopup();
         }
-        ImGui::EndDisabled();
+        ApexUi::EndGreyed();
         ApexUi::SameLineIfFits(ImGui::GetFrameHeight(), between, right);
         if (ApexUi::IconButton("##StylesFolder", IconId::FolderOpen, "Open the Sky styles folder: a lighting mod or style file put there shows in this list", false, ImGui::GetFrameHeight() / u)) {
             Files::ShowFolder();
@@ -2678,7 +2819,9 @@ void StyleTileMenu(const StyleSetting::State& cur) {
             g_renaming = g_tileStyle, g_renameFocus = true, g_renameRefused.clear();
             done();
         }
+        ApexUi::PushWhyGreyed(ExportWhy());
         if (ApexUi::ActionMenuItem("Export\xE2\x80\xA6", IconId::Share2, !Files::ExportBusy())) ExportStyle(g_tileStyle, nullptr), done();
+        ApexUi::PopWhyGreyed();
         ApexUi::MenuSeparator();
         if (ApexUi::ActionMenuItem("Delete", IconId::Trash2, file)) DeleteStyle(cur, g_tileStyle, g_tileName), done();
     }
@@ -2869,12 +3012,12 @@ void StyleGallery(const StyleSetting::State& cur, const StyleFacts& x) {
     const ApexUi::ChoiceTileOptions import = option(IconId::Import, I18n::Tr("Import"), I18n::Tr("A lighting mod or style file"));
     const ApexUi::ChoiceTileOptions create = option(IconId::Plus, I18n::Tr("New style"), I18n::Tr("From this sky or the game's"));
     if (columns == 2 && !(ApexUi::ChoiceTileFits(import, width) && ApexUi::ChoiceTileFits(create, width))) columns = 1, width = full;
-    ImGui::BeginDisabled(g_importBusy.load());
+    ApexUi::BeginGreyed(g_importBusy.load(), ImportWhy());
     for (const std::string& pkg : g_packages)
         if (const std::string name = pkg.substr(0, pkg.size() - 8); matches(name) && add(("pkg:" + pkg).c_str(), option(IconId::Import, name.c_str(), I18n::Tr("A lighting mod: click to turn it into a style"))))
             StartImport(Files::Folder() + ApexUtil::ToWide(pkg));
     if (add("##ImportStyle", import)) StartImport();
-    ImGui::EndDisabled();
+    ApexUi::EndGreyed();
     if (add("##NewStyleTile", create)) g_wantNew = true;
     StyleTileMenu(cur);
     ApexUi::CardGap();
@@ -2895,7 +3038,7 @@ void PictureRows(const StyleSetting::State& cur, unsigned has) {
                                            "Not available on this game version", "The style's sun pictures could not be made"};
     const int why = PictureProblem();
     ApexUi::CardGroup(kWhy[why]);
-    ImGui::BeginDisabled(why != 0);
+    ApexUi::BeginGreyed(why != 0, kWhy[why]);
     // shortcut: clouds and stars have no slot yet (kPictureSlot), so every style's pictures are a sun and a glow
     for (int k = 0; k < kPictureKinds; k++) {
         if (!(has >> k & 1)) continue;
@@ -2913,7 +3056,7 @@ void PictureRows(const StyleSetting::State& cur, unsigned has) {
             SetState(std::move(s));
         }
     }
-    ImGui::EndDisabled();
+    ApexUi::EndGreyed();
 }
 
 } // namespace
@@ -3035,11 +3178,11 @@ void SkyLight::DrawStyleActions(bool openNow) {
     }
     {
         const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-        const bool live = g_self->IsEnabled();
+        const std::string off = g_self->IsEnabled() ? std::string() : ApexUi::OffReason("Atmosphere");
         const auto done = [] { ImGui::CloseCurrentPopup(); };
         if (SavesInPlace(cur.style)) {
-            if (ApexUi::ActionMenuItem("Save a copy\xE2\x80\xA6", IconId::Save, live)) g_newFrom = StyleName(cur.style), g_wantNew = true, done();
-        } else if (ApexUi::ActionMenuItem("Save as my style", IconId::Save, live && there && (cur.style != kGameStyle || x.edited)))
+            if (ApexUi::ActionMenuItem("Save a copy\xE2\x80\xA6", IconId::Save, true, off)) g_newFrom = StyleName(cur.style), g_wantNew = true, done();
+        } else if (ApexUi::ActionMenuItem("Save as my style", IconId::Save, there && (cur.style != kGameStyle || x.edited), off))
             SaveHere(cur), done();
         if (ApexUi::ActionMenuItem("Duplicate", IconId::Copy, there && cur.style != kGameStyle)) DuplicateStyle(cur.style), done();
         if (ApexUi::ActionMenuItem("Rename", IconId::Pencil, file)) { // (its tile turns into the field)
@@ -3048,17 +3191,17 @@ void SkyLight::DrawStyleActions(bool openNow) {
             g_renameFocus = true;
             done();
         }
-        if (ApexUi::ActionMenuItem("Export\xE2\x80\xA6", IconId::Share2, (cur.style != kGameStyle || x.edited) && there && !Files::ExportBusy()))
+        if (ApexUi::ActionMenuItem("Export\xE2\x80\xA6", IconId::Share2, (cur.style != kGameStyle || x.edited) && there, ExportWhy()))
             ExportStyle(cur.style, &cur.edits), done();
         ApexUi::MenuSeparator();
-        if (ApexUi::ActionMenuItem("Import a lighting mod or style file\xE2\x80\xA6", IconId::Import, live && !g_importBusy.load())) StartImport(), done();
+        if (ApexUi::ActionMenuItem("Import a lighting mod or style file\xE2\x80\xA6", IconId::Import, true, off.empty() ? ImportWhy() : off)) StartImport(), done();
         if (ApexUi::ActionMenuItem("Open the Sky styles folder", IconId::FolderOpen)) Files::ShowFolder(), done();
         if (x.edited) {
             ApexUi::MenuSeparator();
-            if (ApexUi::ActionMenuItem("Undo changes", IconId::Undo2, live)) PutBackStyle(cur, x), done();
+            if (ApexUi::ActionMenuItem("Undo changes", IconId::Undo2, true, off)) PutBackStyle(cur, x), done();
         }
         ApexUi::MenuSeparator();
-        if (ApexUi::ActionMenuItem("Delete", IconId::Trash2, file && live)) DeleteStyle(cur, cur.style, StyleName(cur.style)), done();
+        if (ApexUi::ActionMenuItem("Delete", IconId::Trash2, file, off)) DeleteStyle(cur, cur.style, StyleName(cur.style)), done();
     }
     ApexUi::EndActionMenu();
     ImGui::PopID();
@@ -3122,8 +3265,11 @@ void SkyLight::DrawStyleCard() {
                     if (g_lineFix == LineFix::None) ApexUi::IconNote(IconId::TriangleAlert, g_line.c_str(), rgb);
                     else if (g_lineFix == LineFix::OpenFolder) {
                         if (ApexUi::NoteAction(IconId::TriangleAlert, g_line.c_str(), "Open folder", IconId::FolderOpen, true, rgb)) Files::ShowFolder();
-                    } else if (ApexUi::NoteAction(IconId::TriangleAlert, g_line.c_str(), "Try another file", IconId::Import, !g_importBusy.load(), rgb))
-                        StartImport();
+                    } else {
+                        ApexUi::PushWhyGreyed(ImportWhy());
+                        if (ApexUi::NoteAction(IconId::TriangleAlert, g_line.c_str(), "Try another file", IconId::Import, !g_importBusy.load(), rgb)) StartImport();
+                        ApexUi::PopWhyGreyed();
+                    }
                 }
             }
         }
@@ -3478,7 +3624,7 @@ void SkyLight::DrawLampsPage() {
     if (ApexUi::BeginCard("##Card")) {
         CardTop(IconId::Lamp, "Lamp light", Page::Lamps, {"Lamp warmth", "Lot lamp brightness", "Street lamp glow", "Use the style's lamps"});
         if (!code && !filter) ApexUi::IconNote(IconId::Info, "Lamps can't be changed on this game version");
-        ImGui::BeginDisabled(!code);
+        ApexUi::BeginGreyed(!code, "Lamps can't be changed on this game version");
         {
             float w = SkyValue(e, "lamps.warmth", 0.0f);
             char text[16];
@@ -3528,7 +3674,7 @@ void SkyLight::DrawLampsPage() {
                 ApexUi::ReportChange("Single lamps put back", "SkyLampsPutBack");
             }
         }
-        ImGui::EndDisabled();
+        ApexUi::EndGreyed();
     }
     ApexUi::EndCard();
     ImGui::PopID();
@@ -3621,10 +3767,11 @@ struct SkyRows {
     void SunGlow() const {
         const bool has = HasSunGlow();
         if (!filter && !has) return;
-        ImGui::BeginDisabled(!has); // (found by search)
+        constexpr const char* kNone = "This style has no sun glow to change";
+        ApexUi::BeginGreyed(!has, kNone); // (found by search)
         ApexUi::SetNextRowInfo("Size of the halo around the sun, 0 to 200%", "SunHaloRadius", true);
-        Factor("sunGlow", "Sun glow", has ? "How wide the glow around the sun is" : "This style has no sun glow to change");
-        ImGui::EndDisabled();
+        Factor("sunGlow", "Sun glow", has ? "How wide the glow around the sun is" : kNone);
+        ApexUi::EndGreyed();
     }
 };
 
@@ -3975,11 +4122,9 @@ void SkyLight::DrawWaterPage() {
         const char* const busyStatus = !busy ? nullptr : code ? "Waves and ripples are held by another mod" : "Waves and ripples can't be changed on this game version";
         // changes win over the busy cause in the status: then the note under it says why the rows are greyed
         const bool told = CardTop(IconId::WavesHorizontal, "Water surface", Page::Water, {"Waves", "Reflection blur", "Ripples"}, nullptr, busyStatus, false, code);
-        if (busy && !told && !r.filter)
-            ApexUi::IconNote(code ? IconId::TriangleAlert : IconId::Info,
-                             code ? "Another mod already changes the water surface, so these three stay as they are" : "Waves and ripples can't be changed on this game version",
-                             code ? VioletTheme::kWarning : VioletTheme::kTextMuted);
-        ImGui::BeginDisabled(busy);
+        const char* const why = code ? "Another mod already changes the water surface, so these three stay as they are" : "Waves and ripples can't be changed on this game version";
+        if (busy && !told && !r.filter) ApexUi::IconNote(code ? IconId::TriangleAlert : IconId::Info, why, code ? VioletTheme::kWarning : VioletTheme::kTextMuted);
+        ApexUi::BeginGreyed(busy, why);
         ApexUi::SetNextRowInfo("Scales the big-wave heights of the sea and lakes; ponds have none", "Sea.ini");
         r.Factor("waves", "Waves", "How tall the sea and lake waves are");
         ApexUi::SetNextRowInfo("Scales how much the ripples bend reflections", "Sea.ini, Pond.ini Level12NormalScale");
@@ -4003,7 +4148,7 @@ void SkyLight::DrawWaterPage() {
                 SkyRows::Put("sky.ripples", std::clamp(t < 0.0f ? 1.0f + 0.75f * t : 1.0f + t, 0.25f, 2.0f), 1.0f);
             }
         }
-        ImGui::EndDisabled();
+        ApexUi::EndGreyed();
     }
     ApexUi::EndCard();
     ImGui::PopID();
@@ -4011,12 +4156,12 @@ void SkyLight::DrawWaterPage() {
 
 // Night: the style's Darkness, whose last row opens By hour and weather on Night light, and Moon and stars, then Night
 // Lights' card (moonCard, the same in every style, live whatever Atmosphere says)
-void SkyLight::DrawNightPage(bool skyOff, void (*moonCard)(), void (*offNote)()) {
+void SkyLight::DrawNightPage(const std::string& skyOff, void (*moonCard)(), void (*offNote)()) {
     if (!g_self) return;
     const SkyRows r;
     ImGui::PushID("SkyNight");
-    if (skyOff && offNote) offNote();
-    ImGui::BeginDisabled(skyOff);
+    if (!skyOff.empty() && offNote) offNote();
+    ApexUi::BeginGreyed(!skyOff.empty(), skyOff);
     if (ApexUi::BeginCard("##Sky")) {
         CardTop(IconId::SunMoon, "Darkness", Page::Night, {"Night brightness", "Night sky brightness", "Night warmth", "Shaded side at night", "Night haze"});
         DrawNightBrightnessRow();
@@ -4036,7 +4181,7 @@ void SkyLight::DrawNightPage(bool skyOff, void (*moonCard)(), void (*offNote)())
         FullMoonRow();
     }
     ApexUi::EndCard();
-    ImGui::EndDisabled();
+    ApexUi::EndGreyed();
     if (moonCard) moonCard();
     ImGui::PopID();
 }
@@ -4094,12 +4239,15 @@ void SkyLight::DrawOverallPage() {
     // (an edit, current or saved, keeps the row live so it can still be set back)
     const bool noDayGlow = !styleGlow && !e.values.count("sky.dayGlow") && !r.sv.values.count("sky.dayGlow");
     const bool glowOff = std::lround(SkyValue(e, "sky.glow", 1.0f) * 100.0f) == 0; // (as the row's value text rounds it)
+    constexpr const char *kNoGlow = "Light glow is at 0%, so nothing glows", *kNoDayGlow = "This style has no glow by day to turn off";
+    const bool noBloom = GameBloomOff();
     if (ApexUi::BeginCard("##Glow")) {
         CardTop(IconId::Sparkles, "Glow", Page::Overall, {"Light glow", "What glows", "Glow in daytime"},
-                glowOff ? "Light glow is at 0%, so nothing glows" : nullptr, noDayGlow ? "Only at dawn, dusk and night in this style" : nullptr);
+                noBloom ? "The game's bloom is off" : glowOff ? kNoGlow : nullptr, noDayGlow ? "Only at dawn, dusk and night in this style" : nullptr);
+        ApexUi::BeginGreyed(noBloom, "The game's bloom is off, so nothing glows. Turn it on in Apex Launcher's Game settings");
         ApexUi::SetNextRowInfo("Strength of the glow, 0 to 200%, in every weather and hour", "BloomRampIntensity", true);
         r.Factor("glow", "Light glow", "Soft glow around bright things");
-        ImGui::BeginDisabled(glowOff && !r.filter);
+        ApexUi::BeginGreyed(glowOff && !r.filter, kNoGlow);
         {
             float v = SkyValue(e, "sky.whatGlows", 0.0f);
             char text[16];
@@ -4117,18 +4265,19 @@ void SkyLight::DrawOverallPage() {
         // a style without daytime glow has no row: the card's status says glow shows only at dawn, dusk and night
         if (!noDayGlow || r.filter) {
             bool on = !noDayGlow && SkyValue(e, "sky.dayGlow", 1.0f) != 0.0f;
-            ImGui::BeginDisabled(noDayGlow); // (found by search)
+            ApexUi::BeginGreyed(noDayGlow, kNoDayGlow); // (found by search)
             ApexUi::SetNextRowInfo("Off: glow only at dawn, dusk and night, in every weather", "DaytimeBloom");
-            if (ApexUi::SwitchRow("Glow in daytime", &on, noDayGlow ? "This style has no glow by day to turn off" : "Keep the style's soft glow by day too",
+            if (ApexUi::SwitchRow("Glow in daytime", &on, noDayGlow ? kNoDayGlow : "Keep the style's soft glow by day too",
                                   ApexUi::BoolDefault(!noDayGlow && SkyValue(r.sv, "sky.dayGlow", 1.0f) != 0.0f))) {
                 StyleSetting::State s = g_self->Style()->Get();
                 if (on) s.edits.values.erase("sky.dayGlow");
                 else s.edits.values.insert_or_assign("sky.dayGlow", Edits::Value{{0.0f}, true});
                 SetState(std::move(s));
             }
-            ImGui::EndDisabled();
+            ApexUi::EndGreyed();
         }
-        ImGui::EndDisabled();
+        ApexUi::EndGreyed();
+        ApexUi::EndGreyed();
     }
     ApexUi::EndCard();
     ImGui::PopID();
@@ -4221,7 +4370,7 @@ void TintRow(int tint, const char* label, const char* help, const char* info, co
     spec.style = known ? shown : nullptr; // (unknown: no style chip, ticks or Brightness %)
     spec.ideas = kIdeas[tint];
     spec.ideaCount = 6;
-    spec.heldBy = tint == 0 ? "How strong it shines: Sunlight, above" : tint == 1 ? "How bright it is: Shade, above" : nullptr;
+    spec.heldBy = tint == 0 ? "How strong it shines: Sunlight, above" : tint == 1 ? "How bright it is: Shaded side, above" : nullptr;
     spec.maxValue = kMaxTint;
     // the muted line says when the studio changes this colour at some hours
     int hours = 0;

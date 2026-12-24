@@ -47,6 +47,8 @@ bool Trailing();
 // (its story held, an urgent room), trailing after it, or on the lamp's own story and not solved since its mark when that
 // story is not held. Its furniture keeps its lights meanwhile (lot_light_bridge.cpp). Render thread
 bool RoomShowsOldLight(const void* room);
+// What the game wrote last into this map waits: the map still has what was on screen (any thread)
+bool KeepsBack(IDirect3DTexture9* map);
 // Render thread (Present): installs the texture lock hooks once (false: not available, logged), updates the switch hold,
 // then releases the maps whose atrium is solved or whose switch is over
 void OnPresent(IDirect3DDevice9* dev);

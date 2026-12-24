@@ -83,6 +83,7 @@ bool LightMatrix(float m[16]);
 // ---- Menu (Atmosphere > Shadows) ----
 // The largest texture the graphics card takes, read at the first frame Sun Shadows sees; 0 before that
 int MaxMapSize();
+int GameMapSize();     // the shadow map size the game's own option gives (0: not known yet)
 // Rows that need game code of their own: false once Start ran without finding it (true before Start)
 enum class Part { TreeCasters, BushCasters, TreeReceive, MapView, Hair, FollowMoon };
 bool Has(Part part);

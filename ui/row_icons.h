@@ -192,6 +192,7 @@ inline constexpr std::pair<std::string_view, IconId> kRowIcons[] = {
     {"Faster texture compression", IconId::ImageDown},
     {"Faster Sim building", IconId::Users},
     {"Lighter window updates", IconId::AppWindow},
+    {"Skip what's out of view", IconId::EyeOff},
     {"Light capture", IconId::Camera},
     {"Keep lot visibility stable", IconId::Shield},
     {"Every floor in full detail", IconId::Building2},

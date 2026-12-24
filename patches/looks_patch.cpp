@@ -1732,6 +1732,7 @@ std::string g_fxMessage; // translated, under the Shader library rows and the ca
 bool g_fxMessageError = false;
 bool g_checkPending = false; // "Check again" waits for the scan, then says whether anything is still missing
 std::atomic<bool> g_addBusy{ false };
+constexpr const char* kPicking = "Choose the file in the window that opened"; // why nothing else can be imported meanwhile
 std::mutex g_addLock;
 std::optional<Looks::Fx::AddResult> g_added;
 std::optional<std::pair<std::string, bool>> g_recycled; // RecycleFx's file name and whether it reached the Recycle Bin
@@ -2980,11 +2981,11 @@ bool ShaderRow(size_t i)
         if (panel) ApexUi::Gap(ApexUi::kSpace3);
         if (!panel || ApexUi::BeginInsetPanel("##Values"))
         {
-            ImGui::BeginDisabled(IsOff(i));
+            ApexUi::BeginGreyed(IsOff(i), I18n::Trf("{} is off. Turn it on to use this", label));
             const std::string card = ApexUi::SetRowCard(label); // (its values' place in the search's crumbs: many shaders have a "Strength")
             changed |= ValuesUi(i);
             ApexUi::SetRowCard(card);
-            ImGui::EndDisabled();
+            ApexUi::EndGreyed();
         }
         if (panel) ImGui::EndChild();
     }
@@ -3326,9 +3327,9 @@ bool AddShadersModal(bool openNow)
             ApexUi::Gap(ApexUi::kSpace4);
             const float gap = ApexUi::Px(ApexUi::kSpace2), doneW = ApexUi::ButtonWidth(I18n::Tr("Done"), false);
             const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-            ImGui::BeginDisabled(g_addBusy.load()); // the file picker is open
+            ApexUi::BeginGreyed(g_addBusy.load(), kPicking);
             if (ApexUi::IconTextButton("Import .fx\xE2\x80\xA6", IconId::Import, "Copy .fx, .fxh and texture files into the Shaders folder")) PickFxFiles();
-            ImGui::EndDisabled();
+            ApexUi::EndGreyed();
             ApexUi::SameLineIfFits(doneW, gap, right);
             ImGui::SetCursorScreenPos(ImVec2(right - doneW, ImGui::GetCursorScreenPos().y));
             if (ApexUi::TextButton("Done", nullptr, ApexUi::ButtonKind::Primary) || close) ImGui::CloseCurrentPopup();
@@ -3855,9 +3856,9 @@ public:
             ApexUi::IconNote(IconId::TriangleAlert, "This look can't be read", VioletTheme::kWarning);
 
         const bool chosen = !g.preset.empty() || ApexUi::FilterActive();
-        ImGui::BeginDisabled(!chosen);
+        ApexUi::BeginGreyed(!chosen, "Choose a look first");
         changed |= ApexUi::SliderPercent("Strength", &g.mix, 0.0f, 1.0f, nullptr, 1.0f);
-        ImGui::EndDisabled();
+        ApexUi::EndGreyed();
         bool clean = !g.onUi;
         if (ApexUi::SwitchRow("Interface without shaders", &clean, "Menus, the game's panels and loading screens keep their own colors", true))
         {
@@ -4153,9 +4154,10 @@ public:
                     {
                         PackMenu(*p, true);
                         ImGui::SameLine(0.0f, gap);
-                        ImGui::BeginDisabled(busy(p->folder) != nullptr); // not while it downloads again (Update)
+                        const Row* const again = busy(p->folder); // (Update downloads it again)
+                        ApexUi::BeginGreyed(again, !again ? std::string() : again->state == RowState::Waiting ? std::string(I18n::Tr("Waiting")) : I18n::Trf("Downloading {}%", static_cast<int>(again->progress * 100.0f)));
                         if (ApexUi::IconButton("##Remove", IconId::Trash2, "Remove", false, VioletTheme::kControlCompact)) confirm = key;
-                        ImGui::EndDisabled();
+                        ApexUi::EndGreyed();
                         ApexUi::EndControlRow();
                     }
                 }
@@ -4172,9 +4174,14 @@ public:
                                   : files.size() == 1 ? std::string(I18n::Tr("1 file in the Shaders folder")) : I18n::Trf("{} files in the Shaders folder", files.size());
             if (ApexUi::FilterActive()) ApexUi::CardHeader(IconId::FileCode, "Your shaders", sub.c_str(), nullptr, nullptr); // (names the results' card)
             // (off while the file picker is open)
-            else if (ApexUi::CardStatusHeader(IconId::FileCode, "Your shaders", sub.c_str(), VioletTheme::kTextMuted, false, nullptr, "Import .fx\xE2\x80\xA6", IconId::Import,
-                                              ApexUi::ButtonKind::Secondary, !g_addBusy.load()) == 1)
-                PickFxFiles();
+            else
+            {
+                ApexUi::PushWhyGreyed(kPicking);
+                if (ApexUi::CardStatusHeader(IconId::FileCode, "Your shaders", sub.c_str(), VioletTheme::kTextMuted, false, nullptr, "Import .fx\xE2\x80\xA6", IconId::Import,
+                                             ApexUi::ButtonKind::Secondary, !g_addBusy.load()) == 1)
+                    PickFxFiles();
+                ApexUi::PopWhyGreyed();
+            }
             if (!ApexUi::FilterActive())
             {
                 ApexUi::CardDivider();

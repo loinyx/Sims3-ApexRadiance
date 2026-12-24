@@ -134,7 +134,8 @@ bool RegisterSetViewport(const std::string& name, SetViewportHook hook, Priority
 bool RegisterCreatePixelShader(const std::string& name, CreatePixelShaderHook hook, Priority priority = Priority::Normal);
 bool RegisterCreateVertexShader(const std::string& name, CreateVertexShaderHook hook, Priority priority = Priority::Normal);
 bool RegisterSetPixelShaderConstantF(const std::string& name, SetPixelShaderConstantFHook hook, Priority priority = Priority::Normal);
-bool RegisterSetVertexShaderConstantF(const std::string& name, SetVertexShaderConstantFHook hook, Priority priority = Priority::Normal);
+// below: the callback wants only the sets that begin under this register (the others go to the device without the dispatch)
+bool RegisterSetVertexShaderConstantF(const std::string& name, SetVertexShaderConstantFHook hook, Priority priority = Priority::Normal, UINT below = ~0u);
 
 // Removes every callback registered under this name (all methods).
 void UnregisterAll(const std::string& name);
@@ -182,6 +183,9 @@ HRESULT CallOriginalSetVertexShaderConstantF(IDirect3DDevice9* device, UINT star
 HRESULT CallOriginalSetPixelShaderConstantF(IDirect3DDevice9* device, UINT start, const float* data, UINT count);
 HRESULT CallOriginalSetPixelShader(IDirect3DDevice9* device, IDirect3DPixelShader9* shader);
 HRESULT CallOriginalCreatePixelShader(IDirect3DDevice9* device, const DWORD* function, IDirect3DPixelShader9** shader);
+// True on this thread while the device makes a pixel shader. The RTX Remix bridge asks the new shader for its size there
+// (GetFunction), to know how much to send: only the device's own answer is right
+bool CreatingPixelShader();
 
 // One bytecode rewrite of every pixel shader created through the device, before the CreatePixelShader callbacks see it:
 // rewrite fills `out` and returns true to create from it; made is told of every shader created (rewritten or not).

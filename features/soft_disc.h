@@ -5,8 +5,8 @@
 namespace SoftDisc {
 
 // Softness 1: a disc radius of 0.2 m on the ground (8 texels of a 2048 map over the game's usual 50 m square), at most
-// 10 texels of the real map so a wide reach never spreads the points into separate copies
-inline constexpr float kMaxRadiusMetres = 0.2f, kMaxRadiusTexels = 10.0f;
+// 10 texels of the map, counted on one of 2048 when it is larger: in its own texels an 8192 map ended Softness at 44%
+inline constexpr float kMaxRadiusMetres = 0.2f, kMaxRadiusTexels = 10.0f, kCapSize = 2048.0f;
 // Map view (a square of about 280 m): 0.2 m is under a texel there, so the radius has a floor of 0.0025 of the square
 // (5 texels of a 2048 map, about 2 screen pixels at 1080p); Reach far / very far squares can reach it in live mode too
 inline constexpr float kMinRadiusUv = 0.0025f;
@@ -21,7 +21,7 @@ inline constexpr float kGameKernelTexels = 1.0f, kWallGround = 2.0f, kWallMaxTex
 inline float RadiusUv(float soft, float side, float size, float capScale) {
     float r = side > 1.0f ? soft * kMaxRadiusMetres / side : soft * 8.0f / 2048.0f;
     if (side > 1.0f) r = std::max(r, soft * kMinRadiusUv);
-    if (size >= 256.0f) r = std::min(r, kMaxRadiusTexels * capScale / size);
+    if (size >= 256.0f) r = std::min(r, kMaxRadiusTexels * capScale / std::min(size, kCapSize));
     return r;
 }
 

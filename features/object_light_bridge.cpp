@@ -30,6 +30,8 @@
 #include "apex_log.h"
 #include "hook_guard.h"
 #include "gpu_room_lamps.h"
+#include "outdoor_delta.h"
+#include "rt_outdoor_lamps.h"
 #include "drag_lite.h"
 #include <windows.h>
 #include <intrin.h>
@@ -199,6 +201,8 @@ std::atomic<bool> g_rigOpenAny{false}; // g_rigOpen has held a note (the gathers
 // open[k]: the lamp is one the room took through an opening (an outdoor lamp of room 0, or since 2.12.4 a lamp of a roofed
 // neighbour through an opening between them, LevelLightShare::OpeningLampReach): it goes through the game's per-light test
 // alone (OpeningLamps), as the room-list gather's wall test against the room's walls would pop it
+// (night) an outdoor lamp's share is also what the room keeps of it with its own lamps on (OutdoorDelta::OutdoorKeep), as its floors
+// and walls: none in a lit room. Still nearby, so a switch gathers the rig again
 int CrossCandidates(BYTE* rig, BYTE* room, const LightVector* list, uintptr_t* lamps, int* ids, float* shares, bool* open, bool& nearby) {
     int n = 0;
     nearby = false;
@@ -207,6 +211,14 @@ int CrossCandidates(BYTE* rig, BYTE* room, const LightVector* list, uintptr_t* l
         const float* centre = reinterpret_cast<const float*>(rig + 0x140);
         if (!list->begin || list->end < list->begin || list->end - list->begin > 4096) return 0;
         const uintptr_t dragged = GpuRoomLamps::PhysDragLight(DragLite::kStillMs);
+        const uintptr_t roomMgr = *reinterpret_cast<const uintptr_t*>(room);
+        const int story = roomMgr ? *reinterpret_cast<const int*>(roomMgr + 0x88) : 0, roomId = *reinterpret_cast<const int*>(room + 0xC);
+        uintptr_t tracker = 0;
+        float keep = -1.0f; // (asked at the first lamp that reaches the rig)
+        const auto kept = [&](uintptr_t light, bool unknown) { // (what the room keeps of a lamp: all of one indoors)
+            if (keep < 0.0f) tracker = RtOutdoorLamps::TrackerOf(room), keep = OutdoorDelta::OutdoorKeep(tracker, story, roomId);
+            return keep < 1.0f && OutdoorDelta::LampOutside(tracker, light, unknown) ? keep : 1.0f;
+        };
         for (const uintptr_t* p = list->begin; p < list->end && n < kCrossMax; p++) {
             const uintptr_t light = *p;
             if (!light || light == dragged) continue; // (the room's classes of it are its last gather's: below)
@@ -225,6 +237,7 @@ int CrossCandidates(BYTE* rig, BYTE* room, const LightVector* list, uintptr_t* l
             }
             if (reach >= 0.0f) nearby = true; // a lamp of another story (or through an opening) this room takes
             if (reach < kCrossReachMin) continue;
+            if (!((reach *= kept(light, id == 0)) > 0.0f)) continue; // (a deck's lamp through a floor hole too)
             lamps[n] = light;
             ids[n] = id;
             shares[n] = reach;
@@ -244,10 +257,10 @@ int CrossCandidates(BYTE* rig, BYTE* room, const LightVector* list, uintptr_t* l
             const bool gathered = id == own && std::find(list->begin, list->end, dragged) != list->end;
             if (id > 0 && !gathered && mgr && *reinterpret_cast<const int*>(dragged + 0xD0) == *reinterpret_cast<const int*>(mgr + 0x88) && kRigLightTest &&
                 dx * dx + dy * dy + dz * dz < kCrossRangeM * kCrossRangeM) {
-                const float share = LevelLightShare::LampVisibilityShared(head, centre);
+                float share = LevelLightShare::LampVisibilityShared(head, centre);
                 // (of the rig's own room: the game's gather of that lamp alone, the record its solve's gather will give, not the openings' law:
                 // metal, lit only by these records, showed another tone until the solve)
-                if (share >= kCrossReachMin) lamps[n] = dragged, ids[n] = id, shares[n] = share, open[n] = id != own, nearby = true, n++;
+                if (share >= kCrossReachMin && (id == own || (share *= kept(dragged, false)) > 0.0f)) lamps[n] = dragged, ids[n] = id, shares[n] = share, open[n] = id != own, nearby = true, n++;
             }
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -774,6 +787,7 @@ bool OpeningLawRec(const void* L, const float* pos, float* rec) {
 std::atomic<bool> g_reachLawOn{false}; // ObjectReachLawScale() >= 0, refreshed by OnPresent
 std::atomic<long> g_reachLaw{0};
 float g_reachLawScale = -1.0f;         // render thread: the scale the rigs were gathered with
+float g_keepNight = 0.0f;              // render thread: the night step (OutdoorDelta::OutdoorKeepNight) the lit rooms' rigs were gathered with
 bool ReachLawCandidate(const BYTE* L, bool street) { // POD only (SEH): BoostRec's lamp rule
     __try {
         const BYTE f = L[0x100];
@@ -880,6 +894,9 @@ void SmoothSimRec(const float* pos, float* rec) {
 template <int I> void __fastcall ClassColour(void* L, void* edx, const float* pos, float* rec) {
     reinterpret_cast<LightColour_t>(kClasses[I].orig)(L, edx, pos, rec);
     if (_ReturnAddress() != reinterpret_cast<void*>(kRigGatherReturn)) return;
+    if constexpr (kClassTypes[I] == 7 || kClassTypes[I] == 8) // the window lights: the share of them the rooms keep (Sun Rays, LevelLightShare's LightEvalHook)
+        if (const float glow = LevelLightShare::WindowGlow(); glow < 0.9999f)
+            for (const int k : {4, 5, 6, 10}) rec[k] *= glow;
     if (t_openShade.light == L) {
         bool law = false;
         HookGuard::Run("ObjectLightBridge opening lamp law", [&] { law = OpeningLawRec(L, pos, rec); });
@@ -1349,11 +1366,14 @@ void OnPresent() {
         g_reachLawScale = lawScale;
         g_refreshRequested = true;
     }
+    const float keepNight = OutdoorDelta::OutdoorKeepNight();
+    const bool nightStep = keepNight != g_keepNight;
+    g_keepNight = keepNight;
     if (g_refreshRequested.exchange(false)) {
         DirtyAllRigs();
         g_regatherLevel = -1.0f; // also the room-mode rigs
         RegatherCrossRigs();     // and those near a lamp of another story (the game never marks them for it)
-    }
+    } else if (nightStep) RegatherCrossRigs(); // (a lit room keeps another share of the outdoor lamps through its openings)
     RegatherOpeningRooms(); // and those of the rooms whose outdoor lamps through openings changed
     UpdateRoomRigs();
     if (kBoostInsideCones && !g_coneLogged && g_coneOutside.load(std::memory_order_relaxed) > 0) LogConeOnce(); // (a string: kept out of this __try function)

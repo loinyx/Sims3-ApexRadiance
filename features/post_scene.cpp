@@ -13,6 +13,7 @@
 #include "world_session.h"
 #include "lot_lighting_motion.h"
 #include "hook_guard.h"
+#include "game_addresses.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -218,7 +219,7 @@ bool g_vpValid = false;
 float g_lastVp[4][4] = {}; // the last frame's (read at its Present, after the boundary cleared g_vp)
 bool g_lastVpValid = false;
 // The camera's own (not mirrored) view-projection for recording tools: with water in view the first scene draws are the
-// reflection pass, so g_vp is its mirrored copy (vp[1][1] < 0). Effects keep reading g_vp.
+// reflection pass, so g_vp is its mirrored copy (vp[1][1] < 0). Effects read the game's camera where it is known, else g_vp.
 std::atomic<int> g_plainWanted{0};
 std::atomic<bool> g_rebuildWanted{false}; // (Sun Rays) look further for the plain camera and rebuild it from the mirrored one (WantRebuiltCamera)
 float g_plainVp[4][4] = {};
@@ -246,7 +247,44 @@ bool NearFromBlock(const float m[4][4], float& nearZ) {
     return true;
 }
 
+// ---- the camera as the game has it ----
+// The render manager holds the camera its frame is drawn with at +0x24, and that camera its eye at +0x60 and its world -> clip matrix at +0x130 (the
+// game multiplies a row, so its columns are the rows c40..c43 of a plain draw). It is there in every view. The draws are no measure of it: few of the
+// scene's shaders use c40..c43, so most draws carry what was left there, by the water's reflection of this frame (the mirrored copy) or, where that is
+// not drawn (UnseenDraws, reflections off), by some earlier frame
+float g_gameVp[4][4] = {};
+bool g_gameVpValid = false;
+float g_gameNear = 0.0f;
+
+bool CopyGameCamera(uintptr_t rootPtr, float m[16], float eye[3]) {
+    __try {
+        const uintptr_t manager = *reinterpret_cast<const uintptr_t*>(rootPtr);
+        const uintptr_t camera = manager ? *reinterpret_cast<const uintptr_t*>(manager + 0x24) : 0;
+        if (!camera) return false;
+        std::memcpy(m, reinterpret_cast<const void*>(camera + 0x130), 16 * sizeof(float));
+        std::memcpy(eye, reinterpret_cast<const void*>(camera + 0x60), 3 * sizeof(float));
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+void ReadGameCamera() { // at the frame's first scene draw
+    g_gameVpValid = false;
+    const uintptr_t rootPtr = GameAddr::Get(GameAddr::Id::RootPtr);
+    float m[16], eye[3];
+    if (!rootPtr || !CopyGameCamera(rootPtr, m, eye)) return;
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) g_gameVp[i][j] = m[j * 4 + i];
+    if (!NearFromBlock(g_gameVp, g_gameNear) || g_gameVp[1][1] < 0.0f) return;
+    for (const int i : {0, 1, 3}) // the eye itself is at the middle of the picture, at no distance: the matrix is this camera's
+        if (const float* v = g_gameVp[i]; !(std::fabs(v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2] + v[3]) < 0.05f)) return;
+    g_gameVpValid = true;
+    static bool told = false;
+    if (!std::exchange(told, true)) LOG_INFO(std::format("[PostScene] The camera is read from the game (near {:.3f} m, at {:.1f} {:.1f} {:.1f})", g_gameNear, eye[0], eye[1], eye[2]));
+}
+
 void VoteCamera(IDirect3DDevice9* dev) {
+    if (g_nearDraws == 0) ReadGameCamera();
     float cameraBlock[4][4];
     const bool haveCameraBlock = SUCCEEDED(dev->GetVertexShaderConstantF(40, &cameraBlock[0][0], 4));
     {
@@ -296,16 +334,22 @@ void VoteCamera(IDirect3DDevice9* dev) {
         }
     }
     g_vpValid = bestVp > 0;
-    if (g_plainWanted.load(std::memory_order_relaxed) > 0) {
-        int bestPlain = 0;
-        for (const auto& v : g_vpVotes) {
-            float n;
-            if (v.count > bestPlain && v.m[1][1] >= 0 && NearFromBlock(v.m, n) && std::fabs(n - g_near) < 1e-3f * g_near) {
-                bestPlain = v.count;
-                std::memcpy(g_plainVp, v.m, sizeof g_plainVp);
-            }
+    const float(*plain)[4] = nullptr;
+    int bestPlain = 0;
+    for (const auto& v : g_vpVotes) {
+        float n;
+        if (v.count > bestPlain && v.m[1][1] >= 0 && NearFromBlock(v.m, n) && std::fabs(n - g_near) < 1e-3f * g_near) {
+            bestPlain = v.count;
+            plain = v.m;
         }
-        if (bestPlain > 0) g_plainVpValid = true;
+    }
+    if (g_gameVpValid) {
+        plain = g_gameVp;
+        if (!(std::fabs(g_near - g_gameNear) < 1e-2f * g_gameNear)) g_near = g_gameNear; // (the blocks' own near is the cleaner number, the matrix here has the world's coordinates in it)
+    }
+    if (g_plainWanted.load(std::memory_order_relaxed) > 0) {
+        g_plainVpValid = plain != nullptr;
+        if (plain) std::memcpy(g_plainVp, plain, sizeof g_plainVp);
     }
 }
 
@@ -473,6 +517,7 @@ void OnFrameBoundary(IDirect3DDevice9* dev) {
     g_nearDraws = 0;
     g_nearVotes.clear();
     g_vpVotes.clear();
+    g_gameVpValid = false;
     if (g_vpValid) std::memcpy(g_lastVp, g_vp, sizeof g_vp);
     g_lastVpValid = g_vpValid;
     g_vpValid = false;
@@ -605,7 +650,7 @@ void SyncHooks() {
         g_sceneDraws = 0;
         g_done = true; // start at the next frame boundary
         // (nothing of the time before the hooks went off counts: another world may be open, with its own water)
-        g_vpValid = g_plainVpValid = false;
+        g_vpValid = g_plainVpValid = g_gameVpValid = false;
         g_mirrorKnown = g_mirrorSeedTried = false;
         g_mirrorSum = 0, g_mirrorCount = 0;
         RegisterHooks();
@@ -682,15 +727,16 @@ bool EffectsPending() {
 
 // (row2 . row3) / |row3|^2 of the camera block: 1.00008 in LightProbe-m80, a far plane near 3 km
 float CameraDepthA() {
-    if (!g_vpValid) return kDefaultDepthA;
-    const double r3 = double(g_vp[3][0]) * g_vp[3][0] + double(g_vp[3][1]) * g_vp[3][1] + double(g_vp[3][2]) * g_vp[3][2];
+    float m[4][4];
+    if (!CameraViewProj(m)) return kDefaultDepthA;
+    const double r3 = double(m[3][0]) * m[3][0] + double(m[3][1]) * m[3][1] + double(m[3][2]) * m[3][2];
     if (r3 < 1e-12) return kDefaultDepthA;
-    return float((double(g_vp[2][0]) * g_vp[3][0] + double(g_vp[2][1]) * g_vp[3][1] + double(g_vp[2][2]) * g_vp[3][2]) / r3);
+    return float((double(m[2][0]) * m[3][0] + double(m[2][1]) * m[3][1] + double(m[2][2]) * m[3][2]) / r3);
 }
 
 bool CameraViewProj(float vp[4][4]) {
-    if (!g_vpValid) return false;
-    std::memcpy(vp, g_vp, sizeof g_vp);
+    if (!g_vpValid && !g_gameVpValid) return false;
+    std::memcpy(vp, g_gameVpValid ? g_gameVp : g_vp, sizeof g_vp);
     return true;
 }
 bool RecentCameraViewProj(float vp[4][4]) {

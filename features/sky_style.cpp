@@ -416,15 +416,15 @@ float DuskWarp(float c, float speed) {
 int NightStep(const Edits& e) { return static_cast<int>(std::lround(std::clamp(SkyValue(e, "sky.nightBrightness", 0.0f), -2.0f, 2.0f))); }
 void SetNightStep(Edits& e, int step) { SetSky(e, "sky.nightBrightness", static_cast<float>(std::clamp(step, -2, 2)), 0.0f); }
 
-void NightBrightness(Key& key, int w, int k, int step) {
+void NightBrightness(Key& key, int w, int k, int step, bool ramp) {
     float part[kPartCount];
     PartWeights(key.t, part);
-    if (step == 0 || (k != 7 && k != 8) || w < 0 || w > 4 || part[kNight] != 1.0f) return;
+    if (step == 0 || (k != 7 && k != 8) || w < 0 || w > 4 || !(part[kNight] >= (ramp ? 1e-6f : 1.0f))) return;
     // Director's Cut source night ambient (0..255): its default variant per weather; darker / brighter the same in every weather
     static constexpr int kTop[5] = {45, 45, 40, 40, 40}, kBottom[5] = {30, 30, 35, 30, 30};
     const int b = k == 7 ? kTop[w] : kBottom[w], to = step < 0 ? (k == 7 ? 1 : 0) : (k == 7 ? 95 : 70);
     const float bf = static_cast<float>(b / 255.0), tf = static_cast<float>(to / 255.0), ratio = static_cast<float>(static_cast<double>(to) / b);
-    const float a = static_cast<float>(std::min(std::abs(step), 2)) * 0.5f;
+    const float a = static_cast<float>(std::min(std::abs(step), 2)) * 0.5f * part[kNight];
     for (int i = 0; i < 3; i++) { // alpha kept
         const float t = key.rgba[i] == bf ? tf : key.rgba[i] * ratio;
         key.rgba[i] = a == 1.0f ? t : key.rgba[i] + (t - key.rgba[i]) * a;
@@ -490,20 +490,21 @@ bool BakeCurve(const Key* begin, const Key* end, const float gain[kPartCount], c
         } else {
             for (int i = 0; i < 3; i++) k.rgba[i] *= g, k.rgba[i] *= mods.rgb[i]; // alpha kept
             WarmthShift(k.rgba, a);
-            if (tinted) // (only then: the weights' sum is not always exactly 1)
+            if (shifted) { // each part's own colour, then the blend: a shift on another part's brightness would flare in between
+                float sum[3] = {};
+                for (int p = 0; p < kPartCount; p++) {
+                    if (!(w[p] > 0.0f)) continue;
+                    const float q[3] = {k.rgba[0] * mods.part[p][0], k.rgba[1] * mods.part[p][1], k.rgba[2] * mods.part[p][2]};
+                    const float y = NightColour::Luma(q);
+                    for (int i = 0; i < 3; i++) sum[i] += w[p] * std::max(q[i] + mods.shift[p][i] * y, 0.0f);
+                }
+                std::copy(sum, sum + 3, k.rgba);
+            } else if (tinted) // (only then: the weights' sum is not always exactly 1)
                 for (int i = 0; i < 3; i++) {
                     float t = 0.0f;
                     for (int p = 0; p < kPartCount; p++) t += w[p] * mods.part[p][i];
                     k.rgba[i] *= t;
                 }
-            if (shifted) {
-                const float y = NightColour::Luma(k.rgba);
-                for (int i = 0; i < 3; i++) {
-                    float d = 0.0f;
-                    for (int p = 0; p < kPartCount; p++) d += w[p] * mods.shift[p][i];
-                    k.rgba[i] = std::max(k.rgba[i] + d * y, 0.0f);
-                }
-            }
         }
     }
     return valid(out);
@@ -766,15 +767,18 @@ bool CurveTintShown(const CurveTint& t, const std::vector<Key>& keys, float s[3]
     if (m) *m = scale;
     return true;
 }
-void CurveTargetShift(const float s[3], const float p[3], float d[3]) {
+float CurveTargetShift(const float s[3], const float p[3], float d[3]) {
     const float ys = NightColour::Luma(s);
     d[0] = d[1] = d[2] = 0.0f;
-    if (!(ys > 1e-3f)) return;
+    if (!(ys > 1e-3f)) return 1.0f;
     float q[3];
     for (int c = 0; c < 3; c++) q[c] = std::clamp(p[c], 0.0f, kMaxTint);
     if (const float yp = NightColour::Luma(q); yp > kMaxTint * ys)
         for (float& c : q) c *= kMaxTint * ys / yp;
-    for (int c = 0; c < 3; c++) d[c] = (q[c] - s[c]) / ys;
+    const float yq = NightColour::Luma(q);
+    if (!(yq > 1e-6f)) return 0.0f; // (black)
+    for (int c = 0; c < 3; c++) d[c] = q[c] / yq - s[c] / ys;
+    return yq / ys;
 }
 
 std::vector<FieldWrite> MergeWrites(const std::vector<FieldWrite>& style, const std::vector<FieldEdit>& edits, const GameField& game, bool sky) {
@@ -813,6 +817,7 @@ std::vector<FieldWrite> MergeWrites(const std::vector<FieldWrite>& style, const 
         case FieldOp::Mul: v = x * e.v; break;
         case FieldOp::Add: v = std::max(x + e.v, 0.0f); break;
         case FieldOp::Soften: v = 1.0f - std::clamp((1.0f - x) * e.v, 0.0f, 1.0f); break;
+        case FieldOp::Cover: v = e.v <= 1.0f ? 1.0f - std::clamp((1.0f - x) * e.v, 0.0f, 1.0f) : x * std::clamp(2.0f - e.v, 0.0f, 1.0f); break;
         case FieldOp::Divide: v = x / std::max(e.v, 0.05f); break;
         case FieldOp::Chance: v = e.v * most; break;
         }
@@ -858,7 +863,7 @@ void SkyEdits(const Edits& e, CompiledStyle& c) {
         const auto wx = [&](int field, FieldOp op, float v) { c.weatherEdits.push_back({WeatherOff(w, field), op, v}); };
         if (const float v = f("stars"); v != 1.0f) wx(kStarField, FieldOp::Mul, std::clamp(v, 0.0f, 2.0f));
         if (const float v = f("cloudCover"); v != 1.0f)
-            for (int L = 0; L < 2; L++) wx(0x160 + 4 * L, FieldOp::Soften, std::clamp(v, 0.0f, 2.0f));
+            for (int L = 0; L < 2; L++) wx(0x160 + 4 * L, FieldOp::Cover, std::clamp(v, 0.0f, 2.0f));
         if (const float v = f("cloudSoftness"); v != 1.0f)
             for (int L = 0; L < 2; L++) wx(0x168 + 4 * L, FieldOp::Soften, std::clamp(v, 0.0f, 2.0f));
         if (const float v = f("wind"); v != 1.0f)
@@ -1409,6 +1414,8 @@ std::shared_ptr<const CompiledStyle> CompileFrom(std::string_view style, const L
         if (const float y = NightColour::Luma(t); y > 0.01f && !(t[0] == 1.0f && t[1] == 1.0f && t[2] == 1.0f))
             for (int i = 0; i < 3; i++) tint[i] = std::min(t[i] / y, 2.0f); // a saturated pick (blue: x13.8) would blow out
     }
+    WarmthFactors(DayShown(edits, kWarmth, kNight, 0), c->nightTint); // (held to its range, as the curves' own)
+    for (int i = 0; i < 3; i++) c->nightTint[i] *= tint[i];
     // Day and night: Sky brightness on the sky and cloud colours (s 0..15), Sunlight and Warmth on the sun light and the
     // water glint (k6, k10), Shade and Warmth on the ambient top / bottom (k7, k8), Haze on the fog distances (k11);
     // Night brightness after them on the night keys of k7 / k8. Brightness on all of those but the fog, the colour rows last
@@ -1427,8 +1434,8 @@ std::shared_ptr<const CompiledStyle> CompileFrom(std::string_view style, const L
         }
         return true;
     };
-    // the colour rows: a target (a shift from the style's colour, read off the Clear curve as the row's swatch does) wins
-    // over the older factors
+    // the colour rows: a target (a gain and a shift from the style's colour, read off the Clear curve as the row's swatch
+    // does) wins over the older factors
     float tints[std::size(kCurveTints)][3], shifts[std::size(kCurveTints)][3] = {};
     bool tintOn[std::size(kCurveTints)], shiftOn[std::size(kCurveTints)] = {};
     for (size_t t = 0; t < std::size(kCurveTints); t++) {
@@ -1438,7 +1445,9 @@ std::shared_ptr<const CompiledStyle> CompileFrom(std::string_view style, const L
         if (CurveTargetOf(edits, kCurveTints[t].key, p)) {
             if (!baseOf(1 + kCurveTints[t].shown, keys)) any = true; // (kept with needGame: compiled again on the world's keys)
             else if (CurveTintShown(kCurveTints[t], keys, st)) {
-                CurveTargetShift(st, p, shifts[t]);
+                const float r = CurveTargetShift(st, p, shifts[t]);
+                for (float& x : tints[t]) x = r;
+                tintOn[t] = r != 1.0f;
                 shiftOn[t] = shifts[t][0] != 0.0f || shifts[t][1] != 0.0f || shifts[t][2] != 0.0f;
             }
         } else tintOn[t] = CurveTintOf(edits, kCurveTints[t].key, tints[t]);
@@ -1483,7 +1492,8 @@ std::shared_ptr<const CompiledStyle> CompileFrom(std::string_view style, const L
             if (!baseOf(slot, base)) continue;
             // on the style's canonical keys, before Dusk speed re-times them and the grade adds knots (the grade then scales it)
             if (nightKeys)
-                for (Key& key : base) NightBrightness(key, w, k, night);
+                for (size_t i = 0; i < base.size(); i++) // (keys less than an hour apart: a step without their share of the ramp)
+                    NightBrightness(base[i], w, k, night, (i && base[i].t - base[i - 1].t < 0.99f) || (i + 1 < base.size() && base[i + 1].t - base[i].t < 0.99f));
             if (BakeCurve(base.data(), base.data() + base.size(), gain, warm, k == 11, baked, mods)) own[slot] = std::move(baked);
         }
     if (!FullMoonNights(edits)) c->fullMoonOff = any = true;

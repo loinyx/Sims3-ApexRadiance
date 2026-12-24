@@ -1626,15 +1626,15 @@ void SimOcclusion::RenderUI(ApexPatch* patch) {
     bool changed = false;
     ImGui::PushID("SimOcclusion");
     if (ApexUi::BeginCard("##SimOcclusion")) {
-        ImGui::BeginDisabled(!patch->IsEnabled());
+        ApexUi::BeginNeeds(patch->IsEnabled(), "Ambient Occlusion");
         changed |= ApexUi::CardHeader(ApexUi::IconId::UserRound, "Sim occlusion", "Softer shade on Sims and hair",
                                      "Adjust occlusion on Sims separately from the scene", &g.p.simControls);
-        ImGui::EndDisabled();
+        ApexUi::EndGreyed();
         if (g.p.simControls || !patch->IsEnabled()) ApexUi::CardDivider();
         if (!patch->IsEnabled())
             ApexUi::IconNote(ApexUi::IconId::Info, "Needs Ambient Occlusion");
         if (g.p.simControls) {
-            ImGui::BeginDisabled(!patch->IsEnabled());
+            ApexUi::BeginNeeds(patch->IsEnabled(), "Ambient Occlusion");
             changed |= ApexUi::SliderPercent("Sim intensity", &g.p.simStrength, 0.0f, 1.0f,
                                             "Shade on the body, face and clothes; hair has its own control", defaults.simStrength);
             changed |= ApexUi::SliderPercent("Hair intensity", &g.p.hairStrength, 0.0f, 1.0f,
@@ -1645,7 +1645,7 @@ void SimOcclusion::RenderUI(ApexPatch* patch) {
                                         "Also adjust supported transparent hair strands", defaults.transparentHair);
             if (AoWantsSimMask() && simMask.failed)
                 ApexUi::IconNote(ApexUi::IconId::TriangleAlert, "Sim shading control is unavailable; original shade is kept", VioletTheme::kWarning);
-            ImGui::EndDisabled();
+            ApexUi::EndGreyed();
         }
     }
     ApexUi::EndCard();
@@ -1798,11 +1798,11 @@ class AmbientOcclusionPatch : public ApexPatch {
             changed |= ApexUi::SwitchRow("Faster when far away", &g.p.zoomSlices,
                                          "Slightly rougher shade when the camera looks far away; lighter on the graphics card",
                                          kDefaults.zoomSlices);
-            ImGui::BeginDisabled(!g.p.zoomSlices);
+            ApexUi::BeginNeeds(g.p.zoomSlices, "Faster when far away");
             changed |= ApexUi::SwitchRow("No flicker while zooming", &g.p.zoomHysteresis,
                                          "The shade does not switch back and forth when the camera rests between near and far",
                                          kDefaults.zoomHysteresis);
-            ImGui::EndDisabled();
+            ApexUi::EndGreyed();
             changed |= ApexUi::SwitchRow("Faster in open areas", &g.p.blockSlices,
                                          "Less work where nothing is near enough to cast shade; lighter on the graphics card",
                                          kDefaults.blockSlices);
@@ -1811,11 +1811,11 @@ class AmbientOcclusionPatch : public ApexPatch {
             changed |= ApexUi::SwitchRow("Edge-aware smoothing", &g.p.edgeBlur,
                                          "Smooths the shade without letting it bleed across the edges of objects",
                                          kDefaults.edgeBlur);
-            ImGui::BeginDisabled(g.p.quality != 0);
+            ApexUi::BeginGreyed(g.p.quality != 0, "Needs Quality: Low");
             changed |= ApexUi::SwitchRow("Refine while the camera is still", &g.p.temporalStill,
                                          "Quality Low: builds a smoother shade over a few frames while the camera is still",
                                          kDefaults.temporalStill);
-            ImGui::EndDisabled();
+            ApexUi::EndGreyed();
             ApexUi::EndAdvanced();
         }
         if (changed) NotifySettingChanged();

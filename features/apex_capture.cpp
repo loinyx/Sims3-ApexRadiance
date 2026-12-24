@@ -752,10 +752,10 @@ bool FolderRow(const char* label, const char* id, std::string& value, int slot, 
     const float w = ApexUi::ButtonWidth(change, true);
     // the row's description is the folder itself (as set: tokens such as %Day% stay visible)
     if (ApexUi::BeginControlRow(label, value.empty() ? "No folder set" : value.c_str(), w)) {
-        ImGui::BeginDisabled(g_pickBusy.load());
+        ApexUi::BeginGreyed(g_pickBusy.load(), "Choose the folder in the window that opened");
         if (ApexUi::IconTextButton(change, IconId::FolderOpen, pickTip))
             PickFolder(slot, ApexUtil::ToUtf8(ExpandFolder(value).wstring()), slot == 0 ? "Choose a folder for the screenshots" : "Choose a folder for the videos");
-        ImGui::EndDisabled();
+        ApexUi::EndGreyed();
         ApexUi::EndControlRow();
     }
     // the plain text box, for typing a path or tokens, behind its own arrow
@@ -1481,9 +1481,11 @@ void VideoCard(bool lookOn, bool gameAa) {
         }
         if (why) status = I18n::Tr(why); // in the header, in amber, with Record off
         const bool showLink = !rec && !finishing && !last.empty() && !why;
+        ApexUi::PushWhyGreyed(why ? why : finishing ? "Saving the video\xE2\x80\xA6" : "");
         const int hit = ApexUi::CardStatusHeader(IconId::Film, rec ? "Recording" : "Record a video", status.c_str(), rec ? VioletTheme::kError : why ? VioletTheme::kWarning : VioletTheme::kTextMuted, rec,
                                                  showLink ? "Show" : nullptr, rec ? "Stop" : "Record", rec ? IconId::Square : IconId::Video,
                                                  rec ? ApexUi::ButtonKind::Secondary : ApexUi::ButtonKind::Primary, rec || (!finishing && !why));
+        ApexUi::PopWhyGreyed();
         if (hit == 1) ToggleRecording();
         if (hit == 2) ShowInExplorer(last);
         ApexUi::CardDivider();

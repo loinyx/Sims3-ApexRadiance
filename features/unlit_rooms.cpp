@@ -31,6 +31,7 @@
 #include "level_light_share.h"
 #include "object_light_bridge.h"
 #include "room_ambient_policy.h"
+#include "room_light_queue.h"
 #include "s3ss_detect.h"
 #include <utility>
 #include <windows.h>
@@ -686,9 +687,14 @@ void OnPresent() {
     // Floor/lot streaming can replace rooms without changing either slider.
     // Retry known colours, including rooms skipped while their solve was active.
     if ((g_on || g_retryRetint) && (!g_nextReconcile || static_cast<int32_t>(now - g_nextReconcile) >= 0)) {
-        g_nextReconcile = now + 1000;
-        const bool retry = g_retryRetint && !g_retintDue && now - g_changedAt > 400;
-        g_retryRetint = false;
+        // A room the game cleared (its floor just shown, its lot just entered) draws black until it is seeded here: ten times a second while rooms of
+        // the played lot wait for their light, once a second otherwise. Rooms are sent to a solve again at the slow pace only
+        static DWORD s_fullAt = 0;
+        const DWORD waiting = RoomLightQueue::PlayedRoomWaitingAt();
+        const bool full = !g_nextReconcile || now - s_fullAt >= 1000;
+        g_nextReconcile = now + (LevelLightShare::SettlingAfterLoad() || (waiting && now - waiting < 1000) ? 100 : 1000);
+        const bool retry = full && g_retryRetint && !g_retintDue && now - g_changedAt > 400;
+        if (full) s_fullAt = now, g_retryRetint = false;
         if (Retint(retry)) ObjectLightBridge::RequestRigRefresh();
     }
     // The game may set its colours after Apex started (a world load): follow them

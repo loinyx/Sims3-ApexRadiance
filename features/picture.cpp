@@ -2250,8 +2250,8 @@ void Picture::RenderUI(int tab) {
         slide(label, v, 0.0f, 360.0f, o);
     };
 
-    const bool disabled=!q.enabled || !q.Group(tab);
-    if (disabled) ImGui::BeginDisabled(); // visible but greyed out while Picture is off
+    static constexpr const char* kGroups[]={"Basic","Tones","Tint and mixer","Detail","Filters"}; // (as their cards' switches)
+    ApexUi::BeginNeeds(q.enabled && q.Group(tab),q.enabled && tab<IM_COUNTOF(kGroups)?kGroups[tab]:"Color"); // visible but greyed out while Picture is off
     switch (tab) {
     case TabTones:
         percent("Midtones", &q.midtones, 0.6f, 1.6f, "Brighten or darken the middle tones; great for dark rooms", kDef.midtones, IconId::SunMoon);
@@ -2315,7 +2315,7 @@ void Picture::RenderUI(int tab) {
     }
     }
 
-    if (disabled) ImGui::EndDisabled();
+    ApexUi::EndGreyed();
     if (changed) SetParams(q, save);
 }
 
@@ -2327,6 +2327,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
     PictureParams q = GetParams();
     bool changed = false, save = false;
     const bool groupEnabled=lutOnly || q.filtersEnabled;
+    const std::string filtersWhy=!q.enabled ? ApexUi::OffReason("Color") : !groupEnabled ? ApexUi::OffReason("Filters") : std::string();
     auto slide = [&](const char* label, float* v, float lo, float hi, const ApexUi::SliderOptions& o) {
         if (ApexUi::Slider(label, v, lo, hi, o)) changed = true;
         save |= ApexUi::SliderCommitted();
@@ -2448,11 +2449,13 @@ void Picture::RenderFiltersUI(bool lutOnly) {
             }
             if (ApexUi::BeginCard("##Filter")) {
                 if (focus) ImGui::SetKeyboardFocusHere();
+                ApexUi::PushWhyGreyed(filtersWhy);
                 if (ApexUi::CardHeader(icon, name, what, nullptr, on, q.enabled && groupEnabled)) changed = save = true;
+                ApexUi::PopWhyGreyed();
                 ApexUi::CardDivider();
-                ImGui::BeginDisabled(!q.enabled || !groupEnabled);
+                ApexUi::BeginGreyed(!q.enabled || !groupEnabled, filtersWhy);
                 controls();
-                ImGui::EndDisabled();
+                ApexUi::EndGreyed();
             }
             ApexUi::EndCard();
             ImGui::PopID();
@@ -2461,16 +2464,17 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         if (!familyVisible) return;
         ImGui::PushID(id);
         if(ApexUi::FilterActive()) {
+            ApexUi::PushWhyGreyed(filtersWhy);
             if(ApexUi::CardHeader(icon,name,what,nullptr,on,q.enabled && groupEnabled)) changed=save=true;
-            ImGui::BeginDisabled(!q.enabled || !groupEnabled || !*on);
-            controls(); ImGui::EndDisabled(); ImGui::PopID(); return;
+            ApexUi::BeginNeeds(q.enabled && groupEnabled && *on,name); // (Color or the filters off: that first)
+            controls(); ApexUi::EndGreyed(); ApexUi::PopWhyGreyed(); ImGui::PopID(); return;
         }
         if(lutOnly) {
             if(ApexUi::CardHeader(icon,name,what,nullptr,on)) {if(*on) q.enabled=true; changed=save=true;}
             ApexUi::CardDivider();
-            ImGui::BeginDisabled(!q.enabled); // (the LUT folder and the file are usable before the LUT is on)
+            ApexUi::BeginNeeds(q.enabled,"Color"); // (the LUT folder and the file are usable before the LUT is on)
             controls();
-            ImGui::EndDisabled();
+            ApexUi::EndGreyed();
             ImGui::PopID();
             return;
         }

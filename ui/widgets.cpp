@@ -390,6 +390,22 @@ float GroupTop(bool line = false) {
     return g_lastRowTop = std::round(top);
 }
 
+// BeginGreyed's open scopes, outermost first. They are kept (not freed) from frame to frame; a frame an exception ended
+// early starts from none
+std::vector<std::string> g_greyed;
+size_t g_greyedDepth = 0;
+int g_greyedFrame = -1, g_whyFrame = -1, g_tipFrame = -1; // the frame of the last scope, of the last reason shown, of the last tooltip
+struct { std::string why; ImGuiID id = 0; ImVec2 at; int frame = -1; } g_closed; // the last item of the last scope closed: a Tooltip after EndGreyed is still its own
+const char* WhyGreyed() {
+    if (g_greyedFrame == ImGui::GetFrameCount())
+        for (size_t i = 0; i < g_greyedDepth; i++)
+            if (!g_greyed[i].empty()) return g_greyed[i].c_str();
+    return nullptr;
+}
+void ShowWhy(const char* why) { // (once a frame: a control and its row both ask)
+    if (std::exchange(g_whyFrame, ImGui::GetFrameCount()) != ImGui::GetFrameCount()) ShowTooltip(why);
+}
+
 void FocusPulse(float startX, float bottom, float width = 0.0f); // width: its own, else to the end of the row
 void RowHover(float bottom);
 bool g_rowFocused = false; // the row being drawn is the one FocusRow named
@@ -657,6 +673,7 @@ float PlaceTooltip() {
 
 // (its own padding, whatever the window it is shown over has pushed)
 static bool BeginTip() {
+    g_tipFrame = ImGui::GetFrameCount();
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Px(VioletTheme::kControlPadding), Px(kSpace2)));
     const bool shown = ImGui::BeginTooltip();
     ImGui::PopStyleVar();
@@ -1054,7 +1071,7 @@ bool RowDecorations(const RowDecor& d, const LabelInfo& li, ImVec2 rowMin, ImVec
         if (resettable && rowFocused && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Delete, false)) reset = true;
     }
     auto resetButton = [&](bool text) {
-        if (!resettable) return;
+        if (!resettable || (GImGui->CurrentItemFlags & ImGuiItemFlags_Disabled)) return; // (a greyed row takes no click)
         if (rowHovered || rowFocused) {
             ImGui::SetCursorScreenPos(ImVec2(x, std::round(cy - kResetButton * u * 0.5f)));
             if (text ? ResetText("##ResetRow", cy, li.top) : IconButtonImpl("##ResetRow", IconId::RotateCcw, "Reset to default", false, kResetButton)) reset = true;
@@ -1457,7 +1474,37 @@ ListLinesScope::~ListLinesScope() { g_listLines = was_; }
 
 void SetNextRowSegments() { g_nextSegments = true; }
 
+void BeginGreyed(bool greyed, std::string_view why) {
+    ImGui::BeginDisabled(greyed);
+    PushWhyGreyed(greyed ? why : std::string_view());
+}
+void BeginNeeds(bool on, const char* name) { BeginGreyed(!on, on ? std::string() : OffReason(name)); }
+void EndGreyed() {
+    PopWhyGreyed();
+    ImGui::EndDisabled();
+}
+void PushWhyGreyed(std::string_view why) {
+    if (std::exchange(g_greyedFrame, ImGui::GetFrameCount()) != ImGui::GetFrameCount()) g_greyedDepth = 0;
+    if (g_greyedDepth == g_greyed.size()) g_greyed.emplace_back();
+    g_greyed[g_greyedDepth++] = why;
+}
+void PopWhyGreyed() {
+    if (const auto& item = GImGui->LastItemData; item.ItemFlags & ImGuiItemFlags_Disabled)
+        if (const char* why = WhyGreyed()) g_closed = {why, item.ID, item.Rect.Min, ImGui::GetFrameCount()};
+    if (g_greyedDepth) --g_greyedDepth;
+}
+std::string OffReason(const char* name) { return I18n::Trf("{} is off. Turn it on to use this", std::string(I18n::TrLabel(name))); }
+
 void Tooltip(const char* text) {
+    if (const auto& item = GImGui->LastItemData; item.ItemFlags & ImGuiItemFlags_Disabled) {
+        const char* why = WhyGreyed();
+        if (!why && g_closed.frame == ImGui::GetFrameCount() && item.ID == g_closed.id && item.Rect.Min.x == g_closed.at.x && item.Rect.Min.y == g_closed.at.y) why = g_closed.why.c_str();
+        if (why) {
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_ForTooltip)) ShowWhy(why);
+            return;
+        }
+    }
+    if (g_whyFrame == ImGui::GetFrameCount()) return;
     if (!text || !*text || !ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_ForTooltip)) return;
     if (const ImGuiContext& g = *ImGui::GetCurrentContext(); g.ActiveId && g.ActiveId == ImGui::GetItemID() && g.InputTextState.ID == g.ActiveId) return; // (typing in it)
     ShowTooltip(text);
@@ -1870,13 +1917,33 @@ bool InCard() {
 }
 
 namespace {
+// A greyed row says why (BeginGreyed) while the pointer rests anywhere on it, as soon as a control's tooltip would. Its info
+// icon and a cut name show their own instead
+void RowWhyGreyed(ImVec2 a, ImVec2 b) {
+    static ImGuiID s_row = 0;
+    static double s_since = 0.0;
+    static int s_frame = -1;
+    static bool s_rested = false;
+    const ImGuiContext& g = *GImGui;
+    if (!(g.CurrentItemFlags & ImGuiItemFlags_Disabled) || !ImGui::IsWindowHovered() || !ImGui::IsMouseHoveringRect(a, b)) return;
+    const char* why = WhyGreyed();
+    if (!why) return;
+    const ImGuiWindow* w = g.CurrentWindow;
+    const ImGuiID row = ImGui::GetID("##WhyGreyed") + static_cast<ImGuiID>(g_lastRowTop - w->DC.CursorStartPos.y + w->Pos.y);
+    const int frame = std::exchange(s_frame, g.FrameCount);
+    if (std::exchange(s_row, row) != row || g.FrameCount - frame > 1) s_since = g.Time, s_rested = false;
+    s_rested = s_rested || (g.Time - s_since >= g.Style.HoverDelayShort && g.MouseStationaryTimer >= g.Style.HoverStationaryDelay);
+    if (s_rested && g_tipFrame != g.FrameCount) ShowWhy(why);
+}
 // The row under the pointer lifts a little over its whole width: the eye goes from its name to the control at the far end
 void RowHover(float bottom) {
     ImGuiWindow* w = ImGui::GetCurrentWindow();
     const bool held = std::exchange(g_rowHeld, false);
     const float crumb = std::exchange(g_crumbTop, -1.0f), top = crumb >= 0.0f ? crumb : g_lastRowTop; // (a search result lifts with its breadcrumb)
-    if (std::exchange(g_rowStill, false) || !InCard()) return;
     const float u = Unit(), pad = Px(kSpace2), reach = pad - 1.0f; // (up to the hairline between two rows of a list)
+    RowWhyGreyed(ImVec2(w->InnerRect.Min.x + pad, w->Pos.y - w->Scroll.y + g_lastRowTop - (crumb >= 0.0f ? 0.0f : reach)), // (its breadcrumb has a tooltip of its own)
+                 ImVec2(w->InnerRect.Max.x - pad, w->Pos.y - w->Scroll.y + bottom + reach));
+    if (std::exchange(g_rowStill, false) || !InCard()) return;
     const ImVec2 a(w->InnerRect.Min.x + pad, w->Pos.y - w->Scroll.y + top - reach), b(w->InnerRect.Max.x - pad, w->Pos.y - w->Scroll.y + bottom + reach);
     const bool on = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(a, b);
     const float t = Fade(ImGui::GetID("##RowHover") + static_cast<ImGuiID>(g_lastRowTop - w->DC.CursorStartPos.y + w->Pos.y), on, VioletTheme::kMotionFast);
@@ -2150,6 +2217,7 @@ bool ToggleSwitch(const char* id, bool* v) {
     }
     if (clicked) *v = !*v;
 
+    Tooltip(nullptr); // (why it is greyed)
     DrawSwitch(ImGui::GetWindowDrawList(), p, ImGui::GetItemID(), *v, Fade(ImGui::GetItemID() + 1, hovered, VioletTheme::kMotionFast) * (ImGui::IsItemActive() ? 1.6f : 1.0f));
     ImGui::RenderNavCursor(ImGui::GetCurrentContext()->LastItemData.Rect, ImGui::GetItemID());
     return clicked;
@@ -3291,6 +3359,7 @@ bool PopupRow(const char* id, ImVec2 size, bool selected = false) {
     for (const ImGuiCol c : {ImGuiCol_Header, ImGuiCol_HeaderHovered, ImGuiCol_HeaderActive, ImGuiCol_NavCursor}) ImGui::PushStyleColor(c, 0);
     const bool clicked = ImGui::Selectable(id, false, ImGuiSelectableFlags_NoPadWithHalfSpacing, size);
     ImGui::PopStyleColor(4);
+    Tooltip(nullptr);
     const float over = Fade(ImGui::GetItemID(), ImGui::IsItemHovered(), VioletTheme::kMotionFast);
     const float r = VioletTheme::kRadiusControl * Unit();
     if (over > 0.0f || selected || ImGui::IsItemActive())
@@ -3385,7 +3454,9 @@ bool BeginActionMenu(const char* id, const char* title, float minimumWidth) {
     return open;
 }
 
-bool ActionMenuItem(const char* label, IconId icon, bool enabled) {
+bool ActionMenuItem(const char* label, IconId icon, bool enabled, std::string_view why) {
+    if (!enabled) why = {};
+    enabled = enabled && why.empty();
     const auto shown = I18n::TrLabel(label);
     const float u = Unit(), is = VioletTheme::kControlIcon * u, inset = Px(kSpace3), left = inset + is + Px(kSpace2);
     // (a label longer than the menu can grow wraps under itself; the icon stays on its first line's centre)
@@ -3396,7 +3467,7 @@ bool ActionMenuItem(const char* label, IconId icon, bool enabled) {
     const float height = std::max(Px(kMenuRow), std::round(ts.y + 2.0f * kSpace2 * u));
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::PushID(label);
-    ImGui::BeginDisabled(!enabled);
+    BeginGreyed(!enabled, why);
     const bool clicked = PopupRow("##Action", ImVec2(width, height));
     const ImRect row = ImGui::GetCurrentContext()->LastItemData.Rect;
     const float cy = (row.Min.y + row.Max.y) * 0.5f;
@@ -3413,7 +3484,7 @@ bool ActionMenuItem(const char* label, IconId icon, bool enabled) {
         g_probe.icon[k] = {iconAt, ImVec2(iconAt.x + is, iconAt.y + is)};
         g_probe.text[k] = {ImVec2(p.x + left, ty), ImVec2(p.x + left + std::min(ts.x, textMax), ty + lineH)};
     }
-    ImGui::EndDisabled();
+    EndGreyed();
     ImGui::PopID();
     return clicked;
 }
@@ -3674,6 +3745,7 @@ ChoiceTileResult ChoiceTile(const char* id, const ChoiceTileOptions& o, float wi
     const ImVec2 moreAt(q.x - pad - more, p.y + std::round((h - more) * 0.5f)); // (its icon on the line of the cards' trailing icons)
     ImGui::SetNextItemAllowOverlap(); // (the menu button lies on it)
     result.clicked = ImGui::InvisibleButton("##Choice", ImVec2(width, h), ImGuiButtonFlags_EnableNav);
+    Tooltip(nullptr);
     const ImGuiID key = ImGui::GetItemID();
     const bool hovered = ImGui::IsItemHovered(), focused = HoverOrFocus();
     if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -4024,7 +4096,7 @@ bool Segmented(const char* id, int* current, const char* const* labels, int coun
         const bool clicked = ImGui::InvisibleButton("##Segment", size, ImGuiButtonFlags_EnableNav);
         ImGui::PopID();
         const bool hovered = ImGui::IsItemHovered();
-        if (tooltips && tooltips[i]) Tooltip(tooltips[i]);
+        Tooltip(tooltips ? tooltips[i] : nullptr);
         if (clicked && *current != i) {
             *current = i;
             changed = true;
@@ -4203,6 +4275,7 @@ static bool ListField(const char* id, const char* preview, float width, float li
     const float is = VioletTheme::kControlIcon * u, leadW = lead != IconId::None ? is + VioletTheme::kControlIconGap * u : 0.0f;
     const ImVec2 p = ImGui::GetCursorScreenPos(), q(p.x + width, p.y + h);
     const bool pressed = ImGui::InvisibleButton(id, ImVec2(width, h), ImGuiButtonFlags_EnableNav);
+    Tooltip(nullptr);
     const ImGuiID key = ImGui::GetItemID(), popup = ImHashStr("##ComboPopup", 0, key);
     if (pressed || openNow) ImGui::OpenPopupEx(popup);
     const bool open = ImGui::IsPopupOpen(popup, ImGuiPopupFlags_None), hovered = ImGui::IsItemHovered();
@@ -4587,8 +4660,8 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
         ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, first, dl->VtxBuffer.Size, ImVec2(xa, ya), ImVec2(xb, ya), o.trackFrom, o.trackTo);
     } else {
         dl->AddRectFilled(ImVec2(x0, cy - track), ImVec2(x1, cy + track), U32(VioletTheme::kInputBorderHover), track);
-        // the fill is how far the value is from its default: none while it sits there (without a default: from the left)
-        const float td = d.hasDefault && max > min ? std::clamp((o.defaultValue - min) / (max - min), 0.0f, 1.0f) : 0.0f, from = x0 + (x1 - x0) * td;
+        // the fill runs from the left end to the grab, whatever the default is; on a range that crosses zero, from zero
+        const float from = min < 0.0f && max > 0.0f ? x0 + (x1 - x0) * (-min / (max - min)) : x0;
         if (std::fabs(gx - from) > 1.0f)
             dl->AddRectFilled(ImVec2(std::fmin(from, gx), cy - track), ImVec2(std::fmax(from, gx), cy + track), U32(VioletTheme::kAccent), track);
     }
@@ -4609,11 +4682,11 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
             dl->AddCircleFilled(ImVec2(gx, cy), grabR + 1.0f * u, ImGui::ColorConvertFloat4ToU32(Col(VioletTheme::kCardBg, GImGui->DisabledAlphaBackup)));
         dl->AddCircle(ImVec2(gx, cy), grabR + 1.0f * u, WithStyleAlpha(IM_COL32(0, 0, 0, 90)), 0, 1.5f * u); // readable on light colours
         dl->AddCircleFilled(ImVec2(gx, cy), grabR, WithStyleAlpha(IM_COL32_WHITE)); // (on a colour: white in either mode)
-    } else { // a plain knob with a ring of the card around it; a soft halo while it is held
+    } else { // a knob in the accent, as its fill, with a ring of the card around it; a soft halo while it is held
         const float t = Fade(ImGui::GetID("##Grab"), hovered || active, VioletTheme::kMotionFast), held = Fade(ImGui::GetID("##Held"), active, VioletTheme::kMotionFast);
         if (held > 0.0f) dl->AddCircleFilled(ImVec2(gx, cy), grabR + 6.0f * u * held, U32(VioletTheme::kAccent, 0.22f * held));
         dl->AddCircleFilled(ImVec2(gx, cy), grabR + 2.5f * u, U32(VioletTheme::kCardBg, 1.0f - held));
-        dl->AddCircleFilled(ImVec2(gx, cy), grabR + t * u, ImGui::GetColorU32(Mix(Col(d.changed ? VioletTheme::kAccent : VioletTheme::kTextSoft), Col(d.changed ? VioletTheme::kAccentText : VioletTheme::kText), t)));
+        dl->AddCircleFilled(ImVec2(gx, cy), grabR + t * u, ImGui::GetColorU32(Mix(Col(VioletTheme::kAccent), Col(VioletTheme::kAccentText), t)));
     }
     if (inl) drawValue(cy - lineH * 0.5f, right); // beside the track, centred on it
 
@@ -4660,7 +4733,7 @@ bool Slider(const char* label, float* v, float min, float max, const SliderOptio
     // MarkDefaultsScope: a double-click on the row (not on its info icon) puts the default back too
     const bool twice = g_markDefaults && d.hasDefault && d.changed && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) &&
                        ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(rowMin, rowMax, false) &&
-                       (!ImGui::IsAnyItemHovered() || ImGui::GetHoveredID() == sliderId);
+                       (!ImGui::IsAnyItemHovered() || ImGui::GetHoveredID() == sliderId) && !(GImGui->CurrentItemFlags & ImGuiItemFlags_Disabled);
     if (Probed(label)) g_sliderProbe.resetMin = g_sliderProbe.resetMax = ImVec2(0.0f, 0.0f);
     if (RowDecorations(d, li, rowMin, rowMax) || twice) {
         *v = o.defaultValue;
@@ -5460,6 +5533,7 @@ int PickerRow(const char* id, const std::string& name, const std::string& detail
     ImGui::SetCursorScreenPos(ImVec2(p.x + leadW, p.y));
     if (ImGui::Selectable("##Pick", selected, ImGuiSelectableFlags_NoPadWithHalfSpacing, ImVec2(w - moreW - leadW, rowH))) result = 0;
     ImGui::PopStyleColor(4);
+    Tooltip(nullptr);
     ImGui::RenderNavCursor(ImRect(p, q), ImGui::GetItemID(), ImGuiNavRenderCursorFlags_Compact); // (the whole row, as its light)
     const bool pickFocused = ImGui::IsItemFocused() && GImGui->NavCursorVisible;
     if (hasLead) DrawIcon(dl, lead, ImVec2(p.x + pad, cy - icon * 0.5f), icon, U32(leadRgb ? leadRgb : leadHovered ? VioletTheme::kText : VioletTheme::kTextMuted));

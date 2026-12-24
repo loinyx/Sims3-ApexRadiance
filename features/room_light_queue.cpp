@@ -304,7 +304,192 @@ constexpr float kOffLotUrgency = 10.0f;
 std::atomic<long> g_prioOffLotCapped{0};
 // When a room of the played lot on or below the camera's story was last seen waiting for a better class than it shows
 // (Prioritise; LevelLightShare::SettlingAfterLoad keeps the entry budget while it is recent)
-std::atomic<DWORD> g_playedWaitingAt{0};
+std::atomic<DWORD> g_playedWaitingAt{0}, g_playedSolvingAt{0};
+
+bool RoomKeyOf(const BYTE* room, uintptr_t& mgr, int& story, int& id); // below
+int StateOf(const BYTE* room); // below (SEH, -1 when unreadable)
+// ---- The lights a room shows ----
+// What each room's last solve was made with (its lights, sorted), and its last solve at the high quality, which also writes the story's four side maps
+// (furniture takes its light from them). The camera leaving a lot and coming back sends its rooms to their solve while its lamps and windows go out or come
+// in, and a requeued room keeps its class: rooms were solved without their lights, and showed that for the seconds their full solve waited in the queue. So
+//  - a room waits for its lights and goes on showing what it has (LightsAwayHold);
+//  - a room come back to, or just come in, whose light on screen is not of its lights of now makes its quick solve first (QuickLightAgain).
+// Render thread
+struct RoomLights {
+    uintptr_t mgr = 0; // (a story built again puts other rooms at the same addresses: all four must be the room's)
+    uint64_t lot = 0;
+    int story = 0, id = 0;
+    std::vector<RoomAmbientPolicy::LitBy> quick, full, sides; // of its last quick solve, its last full one, its last one at the high quality
+    bool sided = false;    // one at the high quality ended
+    int in = 0, lotIn = 0; // the room's lights that were in at its last solve; the lot's as the camera left it (LevelLightShare::RoomLightsIn)
+    int again = 0;         // times its quick solve was made again
+    bool waits = false;    // set to class 0, not solved yet
+    bool left = false, back = false; // its lot was left / come back to, and no solve has ended since
+    bool held = false;     // (WaitsForItsLights) at the last look
+    DWORD lookedAt = 0;    // that look
+};
+std::unordered_map<uintptr_t, RoomLights> g_roomLights;
+constexpr int kQuickAgainMost = 8; // (objects come in over some frames; a light that comes and goes must not keep a room at its quick light)
+std::atomic<long> g_quickAgain{0};
+int ReadLights(const BYTE* room, RoomAmbientPolicy::LitBy* out, int max) { // POD (SEH): the room's light list, -1 = unreadable
+    __try {
+        const uintptr_t* b = *reinterpret_cast<const uintptr_t* const*>(room + 0xC8);
+        const uintptr_t* e = *reinterpret_cast<const uintptr_t* const*>(room + 0xCC);
+        if (!b || e <= b) return 0;
+        const int n = static_cast<int>(std::min<ptrdiff_t>(e - b, max));
+        for (int i = 0; i < n && out; i++) {
+            out[i] = {};
+            if (!b[i]) continue;
+            const float* c = reinterpret_cast<const float*>(b[i] + 0xE0); // (its lit colour, what the game's gather tests)
+            const int type = *reinterpret_cast<const int*>(b[i] + 0xB0);
+            const float* at = reinterpret_cast<const float*>(b[i] + 0x120);
+            out[i] = {RoomAmbientPolicy::LightPlace(at), c[0] + c[1] + c[2], type == 7 || type == 8, {at[0], at[1], at[2]}}; // (+0x120: what the position function 0x009691E0 of the 9 classes returns)
+        }
+        return n;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+bool ShowsQuickLight(const BYTE* room) { // POD (SEH)
+    __try {
+        return *reinterpret_cast<const int*>(room + 0x100) == 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+bool HighQuality(uintptr_t mgr) { // POD (SEH)
+    __try {
+        return *reinterpret_cast<const BYTE*>(mgr + 0x288) != 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+bool LotOfStory(uintptr_t mgr, uint64_t& lot) { // POD (SEH)
+    __try {
+        lot = static_cast<uint64_t>(*reinterpret_cast<const uint32_t*>(mgr + 0x94)) << 32 | *reinterpret_cast<const uint32_t*>(mgr + 0x90);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+constexpr int kLightsRead = 512;
+int LightsNow(const BYTE* room, RoomAmbientPolicy::LitBy* out) { // sorted
+    const int n = ReadLights(room, out, kLightsRead);
+    if (n > 1) std::sort(out, out + n, [](const auto& a, const auto& b) { return a.light < b.light; });
+    return n;
+}
+bool KeyOfRoom(const BYTE* room, RoomLights& k) { return RoomKeyOf(room, k.mgr, k.story, k.id) && k.id > 0 && LotOfStory(k.mgr, k.lot); }
+RoomLights* LightsOf(const BYTE* room) { // null: no note, or the note of another room that was at that address
+    if (g_roomLights.empty()) return nullptr;
+    const auto it = g_roomLights.find(reinterpret_cast<uintptr_t>(room));
+    if (it == g_roomLights.end()) return nullptr;
+    RoomLights k;
+    RoomLights& q = it->second;
+    if (KeyOfRoom(room, k) && k.mgr == q.mgr && k.lot == q.lot && k.story == q.story && k.id == q.id) return &q;
+    g_roomLights.erase(it);
+    return nullptr;
+}
+RoomLights* NoteOf(const BYTE* room) { // made when there is none (null: room 0, or unreadable)
+    if (RoomLights* q = LightsOf(room)) return q;
+    RoomLights k;
+    if (!KeyOfRoom(room, k)) return nullptr;
+    if (g_roomLights.size() > 4096) g_roomLights.clear();
+    return &(g_roomLights[reinterpret_cast<uintptr_t>(room)] = std::move(k));
+}
+const std::vector<RoomAmbientPolicy::LitBy>& OnScreen(const RoomLights& q, const BYTE* room) { return ShowsQuickLight(room) ? q.quick : q.full; }
+void NoteRoomLights(const BYTE* room) { // a solve ended: the room shows its class
+    static RoomAmbientPolicy::LitBy now[kLightsRead];
+    const int n = LightsNow(room, now);
+    RoomLights* q = n < 0 ? nullptr : NoteOf(room);
+    if (!q) return;
+    auto& made = ShowsQuickLight(room) ? q->quick : q->full;
+    made.assign(now, now + n);
+    if (HighQuality(q->mgr)) q->sides = made, q->sided = true;
+    q->in = LevelLightShare::RoomLightsIn(q->lot, q->story, q->id);
+    if (!ShowsQuickLight(room)) q->again = 0;
+    q->waits = q->left = q->back = q->held = false;
+}
+bool Differs(const std::vector<RoomAmbientPolicy::LitBy>& had, const RoomAmbientPolicy::LitBy* now, int n) {
+    return RoomAmbientPolicy::OtherLights(had.data(), static_cast<int>(had.size()), now, n);
+}
+void QuickLightAgain(BYTE* room) {
+    if (g_roomLights.empty() || !WaitingAboveClass0(room)) return;
+    static RoomAmbientPolicy::LitBy now[kLightsRead];
+    RoomLights* q = LightsOf(room);
+    // (a dragged lamp counts as another light at each step: the room went back to its quick pass up to 8 times before the full solve it waits for. Lights that
+    // come while a lot loads are no lamp edit. A room come back to keeps its one quick pass: without it the full solve goes black over the full maps it shows)
+    if (q && !q->back && (DragLite::Engaged() || LevelLightShare::EditUrgent(room))) return;
+    if (!q || q->again >= kQuickAgainMost || !(q->back || ShowsQuickLight(room)) || !OnPlayedLot(room)) return;
+    const int n = LightsNow(room, now);
+    // (come back to: also a room whose side maps are missing or of other lights, and one that still shows its full maps, for its full solve writes over them
+    // before the GPU has drawn its lamps on them: from the quick light it waits, HoldShown)
+    if (n < 0 || !(Differs(OnScreen(*q, room), now, n) || (q->back && (!q->sided || !ShowsQuickLight(room) || Differs(q->sides, now, n)))) || !SetClass0(room)) return;
+    if (!q->waits) q->again++; // (a round that never got to its solve is no try)
+    q->waits = true;
+    g_quickAgain.fetch_add(1, std::memory_order_relaxed);
+}
+std::atomic<long> g_lightsAway{0};
+constexpr DWORD kAwayLookMs = 50;
+constexpr unsigned long kComesInMs = 15000; // (a large lot's objects come in over some seconds; later a light that comes is a purchase)
+// Lots that came to the high quality or left it, and when: their lights are counted every frame, for they go out and come back within some frames, and while a
+// solve runs the game asks no room for its priority. Render thread
+std::unordered_map<uint64_t, DWORD> g_lotsMoving;
+void CountMovingLots() { // every frame
+    for (auto it = g_lotsMoving.begin(); it != g_lotsMoving.end();) {
+        if (GetTickCount() - it->second > kComesInMs) {
+            it = g_lotsMoving.erase(it);
+            continue;
+        }
+        LevelLightShare::LotLightsIn(it->first);
+        ++it;
+    }
+}
+bool LightsAwayHold(const BYTE* room) {
+    if (g_roomLights.empty() || StateOf(room) != 2) return false;
+    RoomLights* q = LightsOf(room);
+    if (!q || LevelLightShare::RoomNeverSolved(room)) return false;
+    static RoomAmbientPolicy::LitBy has[kLightsRead];
+    const int listed = LightsNow(room, has);
+    const auto& had = OnScreen(*q, room);
+    const auto lacks = listed < 0 ? RoomAmbientPolicy::Lacks::Nothing : RoomAmbientPolicy::LacksLights(had.data(), static_cast<int>(had.size()), has, listed);
+    if (lacks == RoomAmbientPolicy::Lacks::Nothing) return q->held = false;
+    const DWORD now = GetTickCount();
+    if (q->lookedAt && now - q->lookedAt < kAwayLookMs) return q->held;
+    q->lookedAt = std::max<DWORD>(now, 1);
+    const int in = LevelLightShare::RoomLightsIn(q->lot, q->story, q->id);
+    const bool high = HighQuality(q->mgr);
+    unsigned long since = high ? LevelLightShare::SinceStoryHigh(q->mgr) : 0;
+    if (since < kComesInMs) since = high ? std::min(since, LevelLightShare::SinceLightIn(q->lot)) : LevelLightShare::SinceLightIn(q->lot);
+    const bool was = q->held, out = in < q->in || (listed == 0 && in == 0) || LevelLightShare::LotLightsIn(q->lot) < q->lotIn; // (the lot's: some of its lights are of other rooms)
+    q->held = RoomAmbientPolicy::WaitsForItsLights(lacks, out, LevelLightShare::FullDay(), high, since);
+    if (q->held && !was) g_lightsAway.fetch_add(1, std::memory_order_relaxed);
+    return q->held;
+}
+// A roofed room waiting for its first solve: it draws black until that ends. Also one whose quick solve is made again
+bool WaitsForFirstLight(const BYTE* room) {
+    if (!room || ClassOf(room) != 0) return false;
+    uintptr_t mgr = 0;
+    int story = 0, id = 0;
+    if (!RoomKeyOf(room, mgr, story, id) || id <= 0) return false;
+    if (LevelLightShare::RoomNeverSolved(room)) return true;
+    const RoomLights* q = LightsOf(room);
+    return q && q->waits;
+}
+// A room of a lot just left, for the quick solve that takes over from its full maps: its lamps and windows go out about a second later
+bool OfLotJustLeft(const BYTE* room) {
+    if (g_roomLights.empty() || ClassOf(room) != 0) return false;
+    const RoomLights* q = LightsOf(room);
+    return q && q->left;
+}
+std::atomic<long> g_firstLight{0}; // the times one was put first
+// The played lot's rooms with no light, from the first one seen waiting to the last one's solve (the log). Render thread
+std::unordered_set<uintptr_t> g_dark;
+DWORD g_darkFrom = 0, g_darkAt = 0;
+void LogFirstLight() { // every frame
+    if (g_dark.empty() || GetTickCount() - g_darkAt < 500) return;
+    LOG_INFO(std::format("[RoomLightQueue] First light: {} rooms of the played lot had none yet; the last one's solve began {} ms after the first was seen waiting", g_dark.size(), g_darkAt - g_darkFrom));
+    g_dark.clear();
+}
 
 // The priority Apex gives a room the game scored p (PriorityHook)
 float Prioritise(BYTE* room, float p) {
@@ -315,10 +500,23 @@ float Prioritise(BYTE* room, float p) {
     if (urgency > 1.0f) g_prioUrgent.fetch_add(1, std::memory_order_relaxed);
     // an atrium member of the edit (itself or another member a lamp edit's): with the lamp's own room, whatever its story
     // (the atrium's stories change together)
-    if ((urgency > 1.0f || g_editNow) && LevelLightShare::StackedWithEdit(room)) {
+    const bool dark = g_prioLotOk.load(std::memory_order_relaxed) && WaitsForFirstLight(room), played = dark && OnPlayedLot(room);
+    if (!played && (urgency > 1.0f || g_editNow) && LevelLightShare::StackedWithEdit(room)) {
         g_prioStacked.fetch_add(1, std::memory_order_relaxed);
-        return p * 4000.0f * 4.0e6f;
+        return p * RoomAmbientPolicy::kEditPriority;
     }
+    if (dark) {
+        g_firstLight.fetch_add(1, std::memory_order_relaxed);
+        if (played) {
+            const DWORD now = GetTickCount();
+            g_playedWaitingAt.store(now, std::memory_order_relaxed);
+            if (g_dark.empty()) g_darkFrom = now;
+            g_darkAt = now;
+            if (g_dark.size() < 512) g_dark.insert(reinterpret_cast<uintptr_t>(room));
+        }
+        return RoomAmbientPolicy::FirstLightPriority(p, Factor(room), played ? urgency : std::min(urgency, kOffLotUrgency), played);
+    }
+    if (g_prioLotOk.load(std::memory_order_relaxed) && OfLotJustLeft(room)) return RoomAmbientPolicy::LeftLotPriority(p);
     // An edit's room on another lot (a lamp the game disabled or enabled there, a Sim's switch, a neighbour's dusk) comes
     // after the played lot's camera story and the stories below it (4000, 2000), still before everything else: the urgency
     // of a lot the player is not on had every room of the played lot wait behind it (in a logged lot entry, two thirds of
@@ -337,7 +535,6 @@ float Prioritise(BYTE* room, float p) {
 constexpr DWORD kGroundFirstMs = 1000;
 std::atomic<BYTE*> g_ground{nullptr};
 std::atomic<DWORD> g_groundUntil{0};
-int StateOf(const BYTE* room); // below (SEH, -1 when unreadable)
 
 // (fast camera) while the camera moves, a room 0 of a lot other than the one played and the GPU's active lot is not picked,
 // for at most kMoveHoldMs per motion: a room 0 solve runs whole in one step whatever the lot's budget (38-67 ms at class 2
@@ -372,7 +569,7 @@ bool MoveHold(BYTE* room) {
 // exception the room keeps the game's own priority and that part stays off
 
 float __fastcall PriorityHook(BYTE* room) {
-    if (room && g_prioOn) HookGuard::Run("RoomLightQueue quick pass", [room] { QuickPassRoom(room); });
+    if (room && g_prioOn) HookGuard::Run("RoomLightQueue quick pass", [room] { QuickPassRoom(room), QuickLightAgain(room); });
     const float p = reinterpret_cast<Priority_t>(kPriority)(room);
     // (14/10, Classic: relight only after release) while a lamp is dragged no room of the drag's edit or of the lot being
     // played is picked: each keeps its state and invalidations and is solved once after the release (drag_lite.h)
@@ -392,10 +589,11 @@ float __fastcall PriorityHook(BYTE* room) {
         return 0.0f;
     if (room && p > 0.0f && g_prioOn && HookGuard::Run("RoomLightQueue moving room-0 hold", false, [room] { return MoveHold(room); })) return 0.0f;
     if (!room || !g_prioOn) return p;
+    if (p > 0.0f && HookGuard::Run("RoomLightQueue lights away hold", false, [room] { return LightsAwayHold(room) || LevelLightShare::OutdoorsWaits(room); })) return 0.0f;
     if (BYTE* g = g_ground.load(std::memory_order_relaxed)) {
         const DWORD now = GetTickCount(), until = g_groundUntil.load(std::memory_order_relaxed);
         if (static_cast<int32_t>(now - until) >= 0) g_ground.store(nullptr, std::memory_order_relaxed);
-        else if (RoomAmbientPolicy::GroundFirstHolds(room == g, StateOf(g), now, until) && !LevelLightShare::EditUrgent(room))
+        else if (RoomAmbientPolicy::GroundFirstHolds(room == g, WaitsForFirstLight(room) && OnPlayedLot(room), StateOf(g), now, until) && !LevelLightShare::EditUrgent(room))
             return p > 0.0f ? 0.0f : p; // (a lamp edit's rooms keep their place)
     }
     return HookGuard::Run("RoomLightQueue room priority", p, [room, p] { return Prioritise(room, p); });
@@ -701,7 +899,10 @@ void __fastcall PickHook(BYTE* tree) {
     g_editNow = g_prioOn && HookGuard::Run("RoomLightQueue edit check", false, [] { return LevelLightShare::LampEditPending(); }); // for the priority calls of this pick
     if (tree && ThreadId() == g_renderThread.load(std::memory_order_relaxed)) {
         LotLightingMotion::NoteDrainSpent(0.0f); // (a new frame: the drain books what it spends)
+        if (before && StateOf(before) == 3 && OnPlayedLot(before)) g_playedSolvingAt.store(GetTickCount(), std::memory_order_relaxed);
         HookGuard::Run("RoomLightQueue day/night switch log", [] { SwitchLogFrame(); });
+        HookGuard::Run("RoomLightQueue first light log", [] { LogFirstLight(); });
+        HookGuard::Run("RoomLightQueue lights of moving lots", [] { CountMovingLots(); });
     }
     pick(tree);
     if (!g_drainOn || !tree || ThreadId() != g_renderThread.load(std::memory_order_relaxed)) return;
@@ -777,6 +978,7 @@ void RestoreAll() {
 namespace RoomLightQueue {
 
 unsigned long PlayedRoomWaitingAt() { return g_playedWaitingAt.load(std::memory_order_relaxed); }
+unsigned long PlayedRoomSolvingAt() { return g_playedSolvingAt.load(std::memory_order_relaxed); }
 long long DrainMicros() { return g_drainMicros.load(std::memory_order_relaxed); }
 bool EditBurstOn() { return g_drainOn && g_burst.on; } // (after Stop, g_burst.on keeps its last value)
 
@@ -916,6 +1118,31 @@ bool InQuickPass(const void* room) {
     const BYTE* r = static_cast<const BYTE*>(room);
     return !QuickSolved(r) && ClassOf(r) == 0; // shown: this is its refinement
 }
+void NoteStoryQuality(const void* const* rooms, int n, bool high) {
+    if (ThreadId() != g_renderThread.load(std::memory_order_relaxed)) return;
+    for (int i = 0; i < n; i++)
+        if (RoomLights* q = NoteOf(static_cast<const BYTE*>(rooms[i]))) {
+            q->back = high, q->left = !high, q->again = 0, q->held = false, q->lookedAt = 0;
+            if (!high) q->lotIn = LevelLightShare::LotLightsIn(q->lot);
+            g_lotsMoving[q->lot] = GetTickCount();
+        }
+}
+bool HeldForLights(const void* room) {
+    if (!room || ThreadId() != g_renderThread.load(std::memory_order_relaxed)) return false;
+    const RoomLights* q = LightsOf(static_cast<const BYTE*>(room));
+    return q && q->held && StateOf(static_cast<const BYTE*>(room)) == 2;
+}
+bool SidesReady(const void* const* rooms, int n) {
+    if (ThreadId() != g_renderThread.load(std::memory_order_relaxed)) return true;
+    return std::none_of(rooms, rooms + n, [](const void* p) {
+        const BYTE* r = static_cast<const BYTE*>(p);
+        const RoomLights* q = LightsOf(r);
+        return q && q->back && !LevelLightShare::RoomNeverSolved(r) && (!q->sided || Differs(q->sides, OnScreen(*q, r).data(), static_cast<int>(OnScreen(*q, r).size())));
+    });
+}
+void OnWorldChanged() {
+    if (ThreadId() == g_renderThread.load(std::memory_order_relaxed)) g_roomLights.clear(), g_lotsMoving.clear();
+}
 void NoteSolveEnd(const void* room) {
     if (!room || ThreadId() != g_renderThread.load(std::memory_order_relaxed)) return; // the quick pass's maps: that thread only
     g_endsSeen.store(true, std::memory_order_relaxed);
@@ -925,6 +1152,7 @@ void NoteSolveEnd(const void* room) {
     const DWORD now = GetTickCount();
     g_lastEnd[reinterpret_cast<uintptr_t>(room)] = now;
     SwitchLogEnd(static_cast<const BYTE*>(room));
+    NoteRoomLights(static_cast<const BYTE*>(room));
     if (g_lastSolved.size() > 16384) g_lastSolved.clear();
     const auto s = g_solveStart.find(reinterpret_cast<uintptr_t>(room));
     g_lastSolved[reinterpret_cast<uintptr_t>(room)] = s != g_solveStart.end() ? s->second : LampMarkFilter::EditSerial();
@@ -994,10 +1222,10 @@ std::string SolveTimes() {
 std::string StatusText() {
     if (!Running()) return "Off";
     const long frames = g_drainFrames.load(), solves = g_drainSolves.load();
-    return std::format("On | viewed lot first {} ({} of {} priorities raised; a lamp edit's rooms first {}, its atrium stories with the lamp's room {}), no middle step {}, requeues keep the class {}, several rooms per frame {} ({} frames, "
+    return std::format("On | viewed lot first {} ({} of {} priorities raised; a lamp edit's rooms first {}, its atrium stories with the lamp's room {}; rooms with no light yet {}, quick solves made again for other lights {}, solves held while the lights were out {}), no middle step {}, requeues keep the class {}, several rooms per frame {} ({} frames, "
                        "{} extra solves, {} finished, {:.1f} ms in all; {} frames with a lamp edit's rooms waiting, {} edit rooms drained outside the priority lot, {} edit priorities of other lots kept below the played lot's), empty removals skipped {} ({} of {}), "
                        "quick pass for lamp switches {} ({} rooms){}",
-                       g_prioOn ? "on" : "off", g_prioBoosted.load(), g_prioCalls.load(), g_prioUrgent.load(), g_prioStacked.load(), g_stepOn ? "on" : "off", g_keepOn ? "on" : "off",
+                       g_prioOn ? "on" : "off", g_prioBoosted.load(), g_prioCalls.load(), g_prioUrgent.load(), g_prioStacked.load(), g_firstLight.load(), g_quickAgain.load(), g_lightsAway.load(), g_stepOn ? "on" : "off", g_keepOn ? "on" : "off",
                        g_drainOn ? "on" : "off", frames, solves, g_drainFinished.load(), g_drainMicros.load() / 1000.0, g_drainUrgent.load(), g_drainOffLot.load(), g_prioOffLotCapped.load(), g_emptyOn ? "on" : "off", g_emptySkipped.load(),
                        g_emptyCalls.load(), g_quickPass.load() ? "on" : "off", g_quickRooms.load(), SolveTimes()) +
            " | an atrium's stories together: " + AtriumHold::Status();

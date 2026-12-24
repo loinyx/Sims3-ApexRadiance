@@ -329,7 +329,7 @@ bool PatchIndoorBasis(std::vector<DWORD>& t, DWORD lmSampler, IndoorBasisPatch& 
 // Smooth light maps (2.12.4): the room light map read of the room-lit pixel shaders. The pattern (docs/features/night-
 // lighting/room-map-smoothing.md; offline over every precomp pixel shader it matches InteriorFloor, InteriorWall and their
 // siblings that read the same room map, nothing else): a plain "texld rL, <TEXCOORD1>, sM" (t1 in ps_2_0, the v# declared
-// texcoord1 in ps_3_0; sM a 2D sampler read once), whose next use of rL, after at most one "mul rL, rS.c, rL", is
+// texcoord1 in ps_3_0, or texcoord5 when that is its only input: the ground's own pass; sM a 2D sampler read once), whose next use of rL, after at most one "mul rL, rS.c, rL", is
 // "mad rD.xyz, rL.w, cA, rL" with cA not def'd (rgb + alpha x InteriorBuildingAmbientColor). PatchRoomMapSmooth replaces
 // that read with a cubic B-spline read (4 bilinear taps, all four channels), the taps' v kept inside the texel band
 // bandConst describes; a ps_2_0 shader becomes ps_2_x (about 45 more instructions, 11 more temps: check the device's
@@ -342,6 +342,7 @@ struct RoomMapPatch {
     int temps = 0; // temps the copy uses (r0 .. r(temps - 1))
     int slots = 0; // its instructions (no dcl, no def)
     bool ps2x = false;
+    bool ground = false; // the lot's ground (TerrainLight_Indoor*): the uv is TEXCOORD5, a floor map's; no arch block (its TEXCOORD4 is the normal)
     int archConst = -1; // archAmb: kArchRows rows set per draw: kArchCells x 2 (a.x, a.z, e.x, e.z), (D.rgb, 1 / |e|^2), one (TEXCOORD4 to lot metres: scale .xy, offset .zw), then each cell's 1 / reach, four a row, then each cell's 1 when it takes the neighbour's cube, four a row; -1 = none
     int ambConst = -1;  // archAmb: the constant holding the room's ambient colour (cA)
     int cubeSampler = -1;   // archAmb: the sampler of the shader's reflection cube, -1 = no neighbour's cube in this copy

@@ -576,6 +576,7 @@ const I18n::Entry kEntries[] = {
     {"Smooths the shade without letting it bleed across the edges of objects", "Suaviza a sombra sem deixá-la vazar pelas bordas dos objetos", "Suaviza la sombra sin dejar que se filtre por los bordes de los objetos", "Lisse l'ombre sans la laisser déborder sur les contours des objets"},
     {"Refine while the camera is still", "Refinar com a câmera parada", "Refinar con la cámara quieta", "Affiner quand la caméra est immobile"},
     {"Quality Low: builds a smoother shade over a few frames while the camera is still", "Com a Qualidade em Baixa: constrói uma sombra mais suave ao longo de alguns quadros enquanto a câmera está parada e recomeça quando ela se move", "Con la Calidad en Baja: construye una sombra más suave a lo largo de unos fotogramas mientras la cámara está quieta y vuelve a empezar cuando se mueve", "Avec la Qualité sur Basse : construit une ombre plus lisse sur quelques images tant que la caméra est immobile, et recommence quand elle bouge"},
+    {"Needs Quality: Low", "Precisa de Qualidade: Baixa", "Necesita Calidad: Baja", "Nécessite Qualité : Basse"},
     {"Show the shade alone", "Mostrar só a sombra", "Mostrar solo la sombra", "Afficher l'ombre seule"},
     {"Shows only the shade, in grey, to see what it does while you adjust it (not saved)",
      "Mostra só a sombra, em cinza, para ver o que ela faz enquanto você ajusta (não é salvo)",

@@ -8081,9 +8081,18 @@ bool RoomMapCapsOk(IDirect3DDevice9* dev, const ShaderPatches::RoomMapPatch& p) 
     return g_caps.PixelShaderVersion >= D3DPS_VERSION(2, 0) && (g_caps.PS20Caps.Caps & D3DPS20CAPS_ARBITRARYSWIZZLE) && g_caps.PS20Caps.NumTemps >= p.temps &&
            g_caps.PS20Caps.NumInstructionSlots >= p.slots;
 }
+bool RoomMapReadConsts(IDirect3DDevice9* dev, const ShaderPatches::RoomMapPatch& p, float size[4], float band[4], bool wall);
 // The draw's room map constants: size (w, h, 1/w, 1/h) and band (1/S, S, 0.5, S - 1); false when this draw keeps the game's read
 bool RoomMapConsts(IDirect3DDevice9* dev, const ShaderPatches::RoomMapPatch& p, float size[4], float band[4], bool& wall) {
     if (!g_curVs) return false;
+    if (p.ground) { // (the lot's ground: a floor map through a vertex shader TerrainUvVs knows; the draw's hook has asked it already)
+        wall = false;
+        if (!g_curVsInfo || g_curVsInfo->terrainUv != 1) {
+            g_roomUnknownVs.fetch_add(1, std::memory_order_relaxed);
+            return false;
+        }
+        return RoomMapReadConsts(dev, p, size, band, wall);
+    }
     // (2.15.3) the last shader's entry, kept while the map only grows (Shutdown empties it and moves g_patchedGen)
     static IDirect3DVertexShader9* s_lastVs = nullptr;
     static const ShaderPatches::RoomMapUv* s_lastUv = nullptr;
@@ -8120,6 +8129,10 @@ bool RoomMapConsts(IDirect3DDevice9* dev, const ShaderPatches::RoomMapPatch& p, 
         g_roomUnknownVs.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
+    return RoomMapReadConsts(dev, p, size, band, wall);
+}
+// The second half, once the map's kind is known
+bool RoomMapReadConsts(IDirect3DDevice9* dev, const ShaderPatches::RoomMapPatch& p, float size[4], float band[4], bool wall) {
     DWORD mag = 0;
     if (FAILED(dev->GetSamplerState(p.sampler, D3DSAMP_MAGFILTER, &mag)) || mag != D3DTEXF_LINEAR) { // the taps rely on the bilinear filter
         g_roomPointFilter.fetch_add(1, std::memory_order_relaxed);
@@ -8128,7 +8141,7 @@ bool RoomMapConsts(IDirect3DDevice9* dev, const ShaderPatches::RoomMapPatch& p, 
     // (the bound map for this draw: the device holds it, no reference of ours)
     IDirect3DBaseTexture9* const map = D3D9Hooks::BoundTexture(dev, p.sampler);
     bool haveSize = false;
-    if (map) haveSize = MapSizeThisFrame(map, size, floor ? size : nullptr); // (a sharper floor copy: its B-spline steps at its own texels)
+    if (map) haveSize = MapSizeThisFrame(map, size, wall ? nullptr : size); // (a sharper floor copy: its B-spline steps at its own texels)
     if (!haveSize) return false;
     float S = 65536.0f; // floors: one block
     if (wall) {
@@ -11916,6 +11929,14 @@ void ClearChunks() {
 
 namespace LotLightBridge {
 void ForgetSunShadowMap() { ForgetSunShadow(nullptr); }
+bool ReadInstances(IDirect3DVertexBuffer9* vb, unsigned off, unsigned n, bool wait, std::vector<unsigned char>& out) {
+    void* p = nullptr;
+    bool locked = false;
+    if (FAILED(InstanceCopy::Read(vb, off, n, &p, D3DLOCK_READONLY | (wait ? 0 : D3DLOCK_DONOTWAIT), &locked)) || !p) return false;
+    out.assign(static_cast<const unsigned char*>(p), static_cast<const unsigned char*>(p) + n);
+    if (locked) vb->Unlock();
+    return true;
+}
 int LightMatrixLayout() { return g_lightMatrixLayout; }
 
 // A C++ exception inside a hook would unwind into the game: turn the whole bridge off instead (review 25/09). Called from catch

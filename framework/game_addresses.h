@@ -125,6 +125,7 @@ enum class Id : uint16_t {
     LodStepSite,        // "mov edi,1; lea ebx,[edi+1]" in FUN_0069ea70: class 0 -> 1 after a solve
     KeepClassA,         // "jl" in FUN_0069eed0: an invalidated room restarts at class 0 when shown < LodChoice
     KeepClassB,         // the same "jl" in FUN_0069f160
+    StoryQuality,       // FUN_006a5ef0 thiscall(story manager, char high) ret 4: a story's lighting quality (+0x288); a change invalidates its rooms and releases the maps of classes 1 and 2 and the side maps
     InvalidateFlag,     // FUN_0069f160 thiscall(room, char flag) ret 4: invalidates a room when its +0x19 flag changes (from 0x006A5E00)
     RoomPickJump,       // "jmp FUN_006c5c20" at the end of FUN_006c5e20 (the per-frame light tree update)
     RoomPick,           // FUN_006c5c20 fastcall(tree): makes the best pending room current
@@ -264,6 +265,12 @@ enum class Id : uint16_t {
     WorldSaveCall,            // CALL FUN_00c6d460 (0x00AAC320) in FUN_00aac110: the world save; false = Error 12
     WorldSave,
     WindowRepaintJump, // jne short over the window pump's per-frame InvalidateRect (0x004108AE, features/window_repaint.h)
+    // ---- Skip what is out of view (features/unseen_draws.cpp; group "UnseenDraws") ----
+    SunPassCall,   // 0x006F4035 in the frame function FUN_006f3f90: call FUN_006ec0c0, the sun's shadow map (its only caller)
+    SunPass,       // FUN_006ec0c0 thiscall(render manager)
+    WaterPassCall, // 0x006F4043 there: call FUN_006f1390, the water's reflection (its only caller)
+    WaterPass,     // FUN_006f1390 thiscall(render manager); returns at once while the reflections are off in the game's options
+    SeaTileClass,  // the vtable 0x01073A38 of a tile of the sea (its constructor stores it at 0x00C0EDF3)
     ResolutionRequest, // FUN_0077d1a0 cdecl(w, h, hz, fullscreen): queues the game's resolution change (screen_control)
     RendererGlobal,    // dword 0x011CECC8: the game's renderer (+0x2C/+0x30 size, +0x24 windowed, +0x8E reset pending)
     ResolutionHandler, // FUN_007f1b70: the handler of message 0x07983246 (checked only: the request needs it)

@@ -25,7 +25,7 @@
 namespace SceneRecord {
 
 constexpr uint32_t kMagic = 0x53585041u; // "APXS"
-constexpr uint32_t kVersion = 2; // (2: Edge::glazed written; a version 1 file holds whatever its padding held there)
+constexpr uint32_t kVersion = 3; // (2: Edge::glazed written, 3: Edge::kind; an older file holds whatever its padding held there)
 struct FileHead {
     uint32_t magic = kMagic, version = kVersion;
     uint32_t edgeSize = sizeof(RtLampProxy::Edge), lawSize = sizeof(GpuLampLaw::Lamp);
@@ -135,6 +135,8 @@ inline bool Read(std::FILE* f, Scene& s, std::string& why) {
                 in.GetVec(st.edges), in.GetVec(st.floorY), in.GetVec(st.roofed), in.GetVec(st.ceil), in.GetVec(st.placed), in.GetVec(st.removed), in.GetVec(st.room);
                 if (h.version < 2)
                     for (RtLampProxy::Edge& e : st.edges) e.glazed = 0;
+                if (h.version < 3)
+                    for (RtLampProxy::Edge& e : st.edges) e.kind = 0;
                 lot.stories.push_back(std::move(st));
             }
             if (!in.ok) break;

@@ -25,6 +25,8 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <map>
+#include <memory>
 #include <utility>
 #include <vector>
 #include "open_rooms_above.h"
@@ -36,6 +38,8 @@ constexpr int kProfile = 5;          // the head heights across an opening (Wall
 constexpr float kFootExt = 0.10f;    // m: walls reach this far under their foot (no light leaks under a wall onto a floor)
 constexpr float kSlabThick = 0.20f;  // m: a placed floor's thickness
 constexpr float kNoFloor = 1e9f;
+
+constexpr uint8_t kDoorCut = 1, kWindowCut = 2, kArchCut = 3; // Edge::kind (LevelLightShare CutKind; 0: not known, or a gate)
 
 struct Opening {
     float u0 = 0.0f, u1 = 1.0f; // along the edge from its low end
@@ -49,8 +53,11 @@ struct Edge {
     float topL = 3, topM = 3, topR = 3;
     bool open = false;
     uint8_t glazed = 0; // (the padding after open: the layout scenes hold) its opening passes light through glass (PaneCount)
+    uint8_t kind = 0;   // (the same padding) the kind of its opening, or of the door that leaves it closed: one of the k...Cut below (Sun Rays; no lamp asks)
     Opening o;
-    bool operator==(const Edge&) const = default;
+    bool operator==(const Edge& e) const { // (without the kind, which no lamp asks: a solid door built in a wall leaves it as it was, and relights nothing)
+        return x0 == e.x0 && z0 == e.z0 && x1 == e.x1 && z1 == e.z1 && foot == e.foot && base == e.base && topL == e.topL && topM == e.topM && topR == e.topR && open == e.open && glazed == e.glazed && o == e.o;
+    }
 };
 struct Story {
     int story = 0;
@@ -78,9 +85,20 @@ struct Lot {
     float worldToLot[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}; // rows (mgr+0xE0): lot = world x rows
     std::vector<Story> stories;
     std::vector<GlassPane> panes; // (Sun Rays) every sized window light of the lot, all stories (ExportLotProxy)
-    // (the panes stop no lamp: left out, so they never relight a lot; BuildProxy keeps them apart for Sun Rays)
+    std::vector<Story> basements; // (Sun Rays) the stories under the ground, lowest first; no lamp asks for them
+    std::vector<uint8_t> groundRemoved; // (with them) Story::removed of story 0: the holes over the stairs down
+    // (the panes, the basements and the openings' kinds stop no lamp: left out, so they never relight a lot; BuildProxy keeps them apart for Sun Rays)
     bool operator==(const Lot& o) const { return std::equal(&worldToLot[0][0], &worldToLot[0][0] + 16, &o.worldToLot[0][0]) && stories == o.stories; }
 };
+
+// Whether two lots that are the same for the lamps are so for Sun Rays too
+inline bool SameForSun(const Lot& a, const Lot& b) {
+    const auto kinds = [](const Story& s, const Story& t) {
+        return std::equal(s.edges.begin(), s.edges.end(), t.edges.begin(), t.edges.end(), [](const Edge& e, const Edge& f) { return e.kind == f.kind; });
+    };
+    return a.panes == b.panes && a.basements == b.basements && a.groundRemoved == b.groundRemoved && std::equal(a.stories.begin(), a.stories.end(), b.stories.begin(), b.stories.end(), kinds) &&
+           std::equal(a.basements.begin(), a.basements.end(), b.basements.begin(), b.basements.end(), kinds);
+}
 
 inline void ToLot(const Lot& l, const float w[3], float out[3]) {
     for (int k = 0; k < 3; k++) out[k] = w[0] * l.worldToLot[0][k] + w[1] * l.worldToLot[1][k] + w[2] * l.worldToLot[2][k] + l.worldToLot[3][k];
@@ -139,6 +157,16 @@ inline int RoofedRoomAt(const Lot& lot, int story, const float P[3]) {
 // A room-0 ground texel (facing up, N.y > 0.5) under a roofed room of its story: the ground beneath the house. A wall's texel
 // stays out: an outside wall's lies on the wall line, where its quadrant is often the room behind it
 inline bool GroundUnderRoof(const Lot& lot, int story, const float P[3], const float N[3]) { return N[1] > 0.5f && RoofedRoomAt(lot, story, P) > 0; }
+// ... and so is every place one texel of its map (`step` m) around it. The terrain reads the lot's map between its texels: one beneath
+// the house right by an outside wall still shows on the terrain outside it, where a dark one would draw a band along the wall
+inline bool GroundDeepUnderRoof(const Lot& lot, int story, const float P[3], const float N[3], float step) {
+    for (int z = -1; z <= 1; z++)
+        for (int x = -1; x <= 1; x++) {
+            const float at[3] = {P[0] + step * static_cast<float>(x), P[1], P[2] + step * static_cast<float>(z)};
+            if (!GroundUnderRoof(lot, story, at, N)) return false;
+        }
+    return true;
+}
 // A room's texel the game samples just past its own diagonal wall (a half tile's texel, its centre over the wall line; the game's
 // tests light it, the shadow mesh's wall shaded it: a dark band along the room's diagonal walls, 1:8 of a captured scene) is
 // taken for the shadow test kInset inside the nearest quadrant of its room in the same tile (lot space, P's height kept). False:
@@ -186,6 +214,17 @@ struct Inside {
     int story = 0, w = 0, h = 0;
     std::vector<int32_t> room;
 };
+// Room `below` of `story` and room `above` of the story over it, one space through a removed floor (JoinedRooms)
+struct RoomJoin {
+    int story = 0, below = 0, above = 0;
+};
+// The spaces taller than a story of a lot, as Build found them: which room a point over an open room belongs to, and the rooms
+// joined through a removed floor
+struct Spaces {
+    float worldToLot[4][4] = {};
+    std::shared_ptr<const std::vector<Inside>> inside;
+    std::vector<RoomJoin> joins;
+};
 struct Tri {
     float v[3][3];
 };
@@ -196,6 +235,7 @@ struct Mesh {
     int openTops = 0; // roofed quadrants left without their ceiling (Build ceilingsOpen: OpenTops)
     std::vector<std::pair<int, int>> openRooms; // (story, room) rooms open to the story above by OpenTops' room rule, sorted
     std::vector<Inside> inside;          // (ceilingsOpen) per story with such a room below: the space they continue into (InsideOf)
+    std::vector<RoomJoin> joins;         // (ceilingsOpen) the rooms joined to one of the story above through a removed floor (JoinedRooms)
     // the uniform grid over x / z (1 m cells) the reference walks
     int gx0 = 0, gz0 = 0, gw = 0, gh = 0;
     std::vector<uint32_t> cellStart, cellTris; // CSR: cell c holds cellTris[cellStart[c] .. cellStart[c + 1])
@@ -612,6 +652,32 @@ inline int OpenUnderRemoved(Story& s, const Story& above) {
             if (((s.roofed[t] & above.removed[t]) >> q) & 1u) s.roofed[t] &= static_cast<uint8_t>(~(1u << q)), opened++;
     return opened;
 }
+// The roofed rooms of s and of the story above that a removed floor joins into one space (a mezzanine's room and the one under it),
+// by the room solve's rule (level_light_share.cpp MergeStackedAmbient): at least 16 shared quadrants and 30% of the smaller room, so
+// a stairwell joins none. Nothing when the ids or the removed floors were not read
+inline void JoinedRooms(const Story& s, const Story& above, std::vector<RoomJoin>& out) {
+    const size_t nt = s.w > 0 && s.h > 0 ? static_cast<size_t>(s.w) * s.h : 0;
+    if (!nt || above.w != s.w || above.h != s.h || s.room.size() != 4 * nt || above.room.size() != 4 * nt || s.roofed.size() != nt || above.roofed.size() != nt ||
+        above.removed.size() != nt)
+        return;
+    std::map<int, int> low, high; // room -> its quadrants
+    std::map<std::pair<int, int>, int> shared;
+    const auto count = [](const Story& o, std::map<int, int>& n) {
+        for (size_t i = 0, run = 0; i < o.room.size(); i += run) { // (runs of one id: few lookups)
+            const auto at = [&](size_t k) { return ((o.roofed[k / 4] >> (k & 3)) & 1u) ? o.room[k] : 0; };
+            const int id = at(i);
+            for (run = 1; i + run < o.room.size() && at(i + run) == id;) run++;
+            if (id > 0) n[id] += static_cast<int>(run);
+        }
+    };
+    count(s, low), count(above, high);
+    for (size_t t = 0; t < nt; t++)
+        for (int q = 0; q < 4; q++)
+            if (((s.roofed[t] & above.roofed[t] & above.removed[t]) >> q) & 1u)
+                if (const int a = s.room[4 * t + q], b = above.room[4 * t + q]; a > 0 && b > 0) shared[{a, b}]++;
+    for (const auto& [ab, n] : shared)
+        if (n >= 16 && n * 10 >= std::min(low[ab.first], high[ab.second]) * 3) out.push_back({s.story, ab.first, ab.second});
+}
 inline int OpenTops(Story& s, const Story& above, std::vector<int>* rooms = nullptr) { // (rooms: the room rule's open rooms)
     const int w = s.w, h = s.h;
     const size_t nt = static_cast<size_t>(w) * h;
@@ -656,6 +722,7 @@ inline void Build(const Lot& lot, Mesh& m, bool ceilingsOpen = false, bool openT
             if (ceilingsOpen) {
                 for (int r : rooms) m.openRooms.emplace_back(s.story, r);
                 if (Inside in; InsideOf(s, *above, rooms, in)) m.inside.push_back(std::move(in)); // (s: its roofed quadrants before OpenTops)
+                JoinedRooms(s, *above, m.joins);
             }
         }
     }

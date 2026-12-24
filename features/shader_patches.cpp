@@ -3716,6 +3716,7 @@ struct RoomMapRead {
     DWORD L = 0, S = 0;          // its destination temp and sampler
     DWORD uvType = 0, uvNum = 0; // TEXCOORD1: t1 (ps_2_0) or the v# declared texcoord1 (ps_3_0)
     int ambConst = -1;           // cA of "mad rD.xyz, rL.w, cA, rL" (the room's ambient colour)
+    bool ground = false;         // the lot's ground in a room with no floor: the uv is TEXCOORD5 (PatchTerrainRoomMapUv's vertex shader)
 };
 bool Replicated(DWORD src) {
     const DWORD sw = Swz(src);
@@ -3724,14 +3725,19 @@ bool Replicated(DWORD src) {
 bool FindRoomMapRead(const std::vector<DWORD>& t, const std::vector<Ins>& ins, RoomMapRead& out) {
     if (t.empty() || (t[0] != 0xFFFF0200 && t[0] != 0xFFFF0300)) return false;
     const bool ps3 = t[0] == 0xFFFF0300;
-    int tc1 = ps3 ? -1 : 1;
+    int tc1 = ps3 ? -1 : 1, inputs = 0, tc5 = -1;
     DWORD samplerType[16] = {};
     for (const Ins& x : ins) {
         if (x.op != kDcl || x.len != 2) continue;
         const DWORD d = t[x.at + 1], r = t[x.at + 2];
+        if (ps3 && Type(r) == kInput) inputs++;
         if (ps3 && Type(r) == kInput && (d & 0x1F) == 5 && ((d >> 16) & 0xF) == 1) tc1 = static_cast<int>(Num(r));
+        if (ps3 && Type(r) == kInput && (d & 0x1F) == 5 && ((d >> 16) & 0xF) == 5) tc5 = static_cast<int>(Num(r));
         if (Type(r) == kSampler && Num(r) < 16) samplerType[Num(r)] = (d >> 27) & 0xF;
     }
+    // (5.0.0) the ground's own room light pass: TEXCOORD5 is all it reads
+    const bool ground = tc1 < 0 && tc5 >= 0 && inputs == 1;
+    if (ground) tc1 = tc5;
     if (tc1 < 0) return false;
     const DWORD uvType = ps3 ? kInput : kTexture;
     int reads[16] = {};
@@ -3778,6 +3784,7 @@ bool FindRoomMapRead(const std::vector<DWORD>& t, const std::vector<Ins>& ins, R
         out.S = Num(sm);
         out.uvType = uvType;
         out.uvNum = static_cast<DWORD>(tc1);
+        out.ground = ground;
     }
     return found == 1;
 }
@@ -4053,7 +4060,7 @@ bool PatchRoomMapSmooth(std::vector<DWORD>& t, RoomMapPatch& out, bool archAmb, 
     std::vector<Edit> lotDcl, cubeEdits; // (arch) TEXCOORD4: the floor VS's position / 64, wherever in the map the uv reads
     DWORD lotIn = 0;
     int extraTemps = 0;
-    if (archAmb && ps3 && r.ambConst >= 0 && u.maxConst + 8 + maskConsts + static_cast<int>(kArchRows) < constLimit && InputFor(t, ins, 4, lotDcl, lotIn)) {
+    if (archAmb && ps3 && !r.ground && r.ambConst >= 0 && u.maxConst + 8 + maskConsts + static_cast<int>(kArchRows) < constLimit && InputFor(t, ins, 4, lotDcl, lotIn)) {
         const DWORD cP = cS + 6 + maskConsts, cQ = cS + 7 + maskConsts, cArch = cS + 8 + maskConsts;
         // The neighbour's reflection. The floor adds its reflection after the map, outside the ambient's share: the two rooms' cubes
         // met in a line on the arch (F7: top face 0.405 in the lit room, 0.016 in the dark one). cube' = lerp(cube, neighbour's, w):
@@ -4095,6 +4102,7 @@ bool PatchRoomMapSmooth(std::vector<DWORD>& t, RoomMapPatch& out, bool archAmb, 
     Apply(t, std::move(edits));
     if (!ps3) t[0] = 0xFFFF0201; // ps_2_x: more temps and instruction slots than ps_2_0, arbitrary swizzles
     out.sampler = r.S;
+    out.ground = r.ground;
     out.sizeConst = cS;
     out.bandConst = cR;
     out.temps = static_cast<int>(T + (wallMask ? 16 : 14)) + extraTemps;

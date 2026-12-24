@@ -11,6 +11,7 @@
 #include "night_level.h"
 #include "night_lighting.h"
 #include "low_sun.h"
+#include "shadow_square.h"
 #include "soft_disc.h"
 #include "lot_light_bridge.h"
 #include "sun_rays.h"
@@ -68,6 +69,9 @@ constexpr size_t kNightDirBack = 0x3B;
 constexpr BYTE kNightDirGame[5] = {0x0F, 0x28, 0x44, 0x24, 0x20}; // movaps xmm0, [esp+20h]
 constexpr const char* kSidePattern = "D9 44 24 08 51 8B CE D9 1C 24 E8 ?? ?? ?? ?? D9 E8 51 D9 1C 24 8B CE";
 constexpr size_t kSideCall = 10;
+// 0x00723BCF, the end of the fit: camera->LookAt(eye, up, centre) (thiscall 0x009634F0, three 16-aligned vectors), a little after SetWidth
+constexpr const char* kLookPattern = "52 8D 44 24 38 50 8B CE 0F 29 44 24 2C E8 ?? ?? ?? ?? 5B 8B E5 5D C3";
+constexpr size_t kLookCall = 13, kLookWindow = 0x90; // the window counts from SetWidth's pattern
 // Soft edges: every hardware-filtered shadow fetch (texldp from s5) of a ps_3_0 shader becomes the mean of m fetches on a
 // Vogel disc turned per pixel (interleaved gradient noise of vPos), then shared with the pixel's 2x2 quad neighbours
 // (dsx / dsy): no fixed copies of the shadow, no blotches. A shader's fetches split the 12 points between them (point
@@ -104,7 +108,7 @@ std::atomic<int> g_maxTexture{0}; // MaxMapSize
 // Tree shadows in map view changed: 1 until the map view is seen closed, 2 until it opens again (the mask is read then)
 std::atomic<int> g_mapPending{0};
 void (*g_moonLink)() = nullptr;
-uintptr_t g_sunFitSite = 0, g_sideSite = 0; // call sites retargeted to the thunks below (0 = not patched)
+uintptr_t g_sunFitSite = 0, g_sideSite = 0, g_lookSite = 0; // call sites retargeted to the thunks below (0 = not patched)
 
 // Follow the moon: at night the shadow (and the moonlit side of everything, the same vector) points away from the moon
 // drawn in the sky instead of the game's mirrored sun. Off: the thunk takes the game's code back
@@ -781,6 +785,21 @@ __declspec(naked) void SetWidthThunk() {
     }
 }
 
+float MapSize();
+// The sun's square follows the camera in whole texels (shadow_square.h), so the shadows' edges do not change with every
+// step it takes. The rain map's fit goes through the same call on another thread and passes untouched
+using LookAtFn = void(__fastcall*)(void* camera, void* unused, const float* eye, const float* up, const float* centre);
+uintptr_t g_lookTarget = 0;
+ShadowSquare::State g_square; // written inside the sun's fit only
+void __fastcall LookAtInTexels(void* camera, void*, const float* eye, const float* up, const float* centre) {
+    const LookAtFn game = reinterpret_cast<LookAtFn>(g_lookTarget);
+    if (g_inSunFit != GetCurrentThreadId()) return game(camera, nullptr, eye, up, centre);
+    alignas(16) float e[4], c[4];
+    std::memcpy(e, eye, sizeof e), std::memcpy(c, centre, sizeof c);
+    ShadowSquare::Place(e, up, c, g_sideSeen / MapSize(), g_square);
+    game(camera, nullptr, e, up, c);
+}
+
 // eax is free here (the law writes it before it reads it) and the flags are not live
 __declspec(naked) void ReachFarThunk() {
     __asm {
@@ -816,6 +835,7 @@ __declspec(naked) void ReachNearThunk() {
 
 std::atomic<int> g_wantSize{0}; // render thread: applied before a Present when it differs from g_appliedSize
 int g_appliedSize = 0;
+std::atomic<uint32_t> g_gameSize{0}; // the size the game's own option gives, while ours is in force
 std::atomic<bool> g_presentHooked{false};
 std::string g_status = "Off";
 
@@ -844,22 +864,49 @@ std::atomic<uint32_t> g_bodyHairMasks{0}, g_eyeFloors{0};
 std::atomic<int> g_naturalSession{-1};
 std::atomic<uint32_t> g_naturalDesat{0}, g_naturalSpec{0};
 
-std::mutex g_codeMutex;                 // the game's own bytecode of each rewritten shader, for GetFunction
-std::unordered_map<IDirect3DPixelShader9*, std::vector<DWORD>> g_original;
+struct Rewrite {
+    std::vector<DWORD> game; // the game's own bytecode, for GetFunction
+    std::vector<DWORD> held; // what the device holds for the shader: another shader at a reused address holds other code
+};
+std::mutex g_codeMutex;
+std::unordered_map<IDirect3DPixelShader9*, Rewrite> g_original;
 using GetFunctionFn = HRESULT(STDMETHODCALLTYPE*)(IDirect3DPixelShader9*, void*, UINT*);
 void** g_vtable = nullptr;
 GetFunctionFn g_getFunction = nullptr;
 
-// Other features read a shader's code to recognise and copy it: they get the game's code; their copies are rewritten in turn
+// The code the device holds for a shader, past the hook below
+std::vector<DWORD> HeldCode(IDirect3DPixelShader9* ps) {
+    const GetFunctionFn get = *reinterpret_cast<void***>(ps) == g_vtable ? g_getFunction : reinterpret_cast<GetFunctionFn>((*reinterpret_cast<void***>(ps))[4]);
+    UINT size = 0;
+    if (FAILED(get(ps, nullptr, &size)) || !size || size % sizeof(DWORD)) return {};
+    std::vector<DWORD> code(size / sizeof(DWORD));
+    if (FAILED(get(ps, code.data(), &size))) return {};
+    return code;
+}
+
+// The entry of a rewritten shader, with g_codeMutex held; null when it has none. An entry outlives its shader (nothing tells
+// when one is freed), and the device gives the address to a new one
+const Rewrite* RewriteOf(IDirect3DPixelShader9* ps) {
+    const auto it = g_original.find(ps);
+    if (it == g_original.end()) return nullptr;
+    if (HeldCode(ps) == it->second.held) return &it->second;
+    g_original.erase(it);
+    return nullptr;
+}
+
+// Other features read a shader's code to recognise and copy it: they get the game's code; their copies are rewritten in turn.
+// Not while the device makes the shader: the RTX Remix bridge asks it for its size there and sends the server that many
+// bytes. At a freed shader's address it was told that one's size, even for the same code made again (Lighting turned off
+// and on): fewer bytes cut the shader (refused, or the renderer crashed on it), more read past its end
 HRESULT STDMETHODCALLTYPE GetFunctionHook(IDirect3DPixelShader9* self, void* data, UINT* size) {
-    {
+    if (!D3D9Hooks::CreatingPixelShader()) {
         std::lock_guard<std::mutex> lock(g_codeMutex);
-        if (const auto it = g_original.find(self); it != g_original.end()) {
-            const UINT bytes = static_cast<UINT>(it->second.size() * sizeof(DWORD));
+        if (const Rewrite* r = RewriteOf(self)) {
+            const UINT bytes = static_cast<UINT>(r->game.size() * sizeof(DWORD));
             if (!size) return D3DERR_INVALIDCALL;
             if (data) {
                 if (*size < bytes) return D3DERR_INVALIDCALL;
-                std::memcpy(data, it->second.data(), bytes);
+                std::memcpy(data, r->game.data(), bytes);
             }
             *size = bytes;
             return D3D_OK;
@@ -891,7 +938,7 @@ void HookGetFunction(IDirect3DPixelShader9* ps) { // the shader objects' vtable 
 
 // D3D9 SM3 tokens
 constexpr DWORD kTemp = 0, kInput = 1, kConst = 2, kSampler = 10, kOpMov = 0x01, kOpAdd = 0x02, kOpMad = 0x04, kOpTexld = 0x42;
-constexpr DWORD kOpDp3 = 0x08, kOpDef = 0x51, kOpDcl = 0x1F, kOpMul = 0x05, kOpFrc = 0x13, kOpSincos = 0x25, kOpDsx = 0x5B, kOpDsy = 0x5C,
+constexpr DWORD kOpDp3 = 0x08, kOpDef = 0x51, kOpDcl = 0x1F, kOpMul = 0x05, kOpFrc = 0x13, kOpSincos = 0x25, kOpDsx = 0x5B, kOpDsy = 0x5C, kOpCrs = 0x21, kOpDp2Add = 0x5A,
                kOpCmp = 0x58, kOpRcp = 0x06, kOpMin = 0x0A, kOpMax = 0x0B, kMisc = 17, kSaturate = 0x00100000u, kNegate = 0x01000000u;
 constexpr DWORD kSwzX = 0x00, kSwzY = 0x55, kSwzZ = 0xAA, kSwzW = 0xFF, kSwzXYZW = 0xE4, kSwzZWZW = 0xEE;
 DWORD RegType(DWORD r) { return ((r >> 28) & 7) | (((r >> 11) & 3) << 3); }
@@ -1283,8 +1330,11 @@ bool FirstFromGame(const DWORD* fn) {
 }
 
 // texldp rD, rC, s5 -> lerp(1, quad mean of the mean of m texldp on the turned disc, darkness); offsets times rC.w (texldp
-// divides by w). Temps T, S, B after the shader's own: B.xy = (cos, sin) of the pixel's angle, B.z the sum. A plain texld
+// divides by w). Temps T, S, B, G after the shader's own: B.xy = (cos, sin) of the pixel's angle, B.z the sum. A plain texld
 // with the shader's own depth test (FindDepthTest) takes m taps of that test, offsets not times w
+// A tap compares the depth the receiver's own plane has there (G.xy = its slope in the map, from the coordinate's
+// derivatives), never deeper than the pixel's: at the pixel's depth, a roof, deck or wall that is in the map itself shaded
+// its own sunlit side once the disc was wider than the game's bias, more at a low sun. Shadows only lose that
 bool RewriteSoft(const DWORD* fn, std::vector<DWORD>& out) {
     int session = g_softSession.load();
     if (session < 0) {
@@ -1359,17 +1409,17 @@ bool RewriteSoft(const DWORD* fn, std::vector<DWORD>& out) {
     const std::vector<size_t> baked = BakedMins(fn, n, fetches);
     bool clash = false;
     for (UINT c = kDiscConst; c <= kLastConst; c++) clash |= constUsed[c];
-    int defReg = -1, wallReg = -1; // the shader's own constants (0.5, 1/3, 2 pi, -pi) and the wall's (1, 0.1, 0, 0): registers it does not read
+    int defReg = -1, wallReg = -1; // the shader's own constants (0.5, 1/3, 2 pi, -pi) and (1, 0.1, 0, 0): registers it does not read
     for (int c = 199; c > 32 && wallReg < 0; c--)
         if (!constUsed[c]) (defReg < 0 ? defReg : wallReg) = c;
     std::erase_if(dots, [&](const auto& d) { return RegNum(d.second) >= 224 || constDef[RegNum(d.second)]; });
     // a wall (ExteriorWalls 1114..1131: v2.c1): one fetch and one dp3 of its input normal with the sun's direction
     const bool wall = fetches.size() == 1 && dots.size() == 1 && wallReg >= 0;
-    if (clash || unsupported || !firstInstr || defReg < 0 || maxTemp + 3 >= 32) {
+    if (clash || unsupported || !firstInstr || defReg < 0 || maxTemp + 4 >= 32 || wallReg < 0) {
         if (tally) g_skipped++;
         return false;
     }
-    const DWORD T = maxTemp + 1, S = maxTemp + 2, B = maxTemp + 3, K = static_cast<DWORD>(defReg);
+    const DWORD T = maxTemp + 1, S = maxTemp + 2, B = maxTemp + 3, G = maxTemp + 4, K = static_cast<DWORD>(defReg);
     const size_t F = fetches.size(), m = F == 1 ? 12 : F <= 5 ? 3 : F <= 7 ? 2 : 1;
     const DWORD weightSwz = m == 12 ? 0x00 : m == 3 ? 0x55 : m == 2 ? 0xAA : 0xFF;
     const DWORD vPos = Src(kMisc, 0, kSwzXYZW), vPosXYXY = Src(kMisc, 0, 0x44);
@@ -1390,19 +1440,29 @@ bool RewriteSoft(const DWORD* fn, std::vector<DWORD>& out) {
         out.insert(out.begin() + at, v.begin(), v.end());
         g_bakedDarkened++;
     }
+    const DWORD J = static_cast<DWORD>(wallReg);
+    const size_t slope = static_cast<size_t>(std::find_if(all.begin(), all.end(), [](const Fetch& f) { return !f.add; }) - all.begin());
     for (size_t j = F; j-- > 0;) {
         const size_t at = all[j].at, tex = all[j].tex, add = all[j].add;
         const DWORD opTok = fn[tex], d = fn[at + 1], c = fn[tex + 2], smp = fn[tex + 3];
         const DWORD w = (((c >> 16) & 0xFF) >> 6) & 3;
         const DWORD cW = (c & ~0x00FF0000u) | ((w * 0x55u) << 16); // rC.wwww through its own swizzle
-        std::vector<DWORD> v = {Op(kOpMov, 2), Dst(kTemp, T, add ? 0x7 : 0xF), c}; // a texld's coordinate may have no .w
+        std::vector<DWORD> v;
+        if (j == slope) // the plane's normal n in (u, v, depth): the slope is -n.xy / n.z, the same for every fetch
+            v = {Op(kOpDsx, 2), Dst(kTemp, T, 0x7), c, Op(kOpDsy, 2), Dst(kTemp, S, 0x7), c,
+                 Op(kOpCrs, 3), Dst(kTemp, G, 0x7), Src(kTemp, T, kSwzXYZW), Src(kTemp, S, kSwzXYZW),
+                 Op(kOpRcp, 2), Dst(kTemp, G, 0x4), Src(kTemp, G, kSwzZ) | kNegate,
+                 Op(kOpMul, 3), Dst(kTemp, G, 0x3), Src(kTemp, G, kSwzXYZW), Src(kTemp, G, kSwzZ)};
+        v.insert(v.end(), {Op(kOpMov, 2), Dst(kTemp, T, add ? 0x7 : 0xF), c}); // a texld's coordinate may have no .w
         if (add) v.insert(v.end(), {Op(kOpMov, 2), Dst(kTemp, T, 0x8), fn[at + 3]}); // T.w = the cmp's def'd 1: no uninitialised read
         for (size_t k = 0; k < m; k++) {
             const DWORD row = kDiscConst + static_cast<DWORD>((j + k * F) % kPoints);
-            v.insert(v.end(), {Op(kOpMul, 3), Dst(kTemp, T, 0x3), Src(kConst, row, kSwzXYZW), Src(kTemp, B, kSwzX)});
-            v.insert(v.end(), {Op(kOpMad, 4), Dst(kTemp, T, 0x3), Src(kConst, row, kSwzZWZW), Src(kTemp, B, kSwzY), Src(kTemp, T, kSwzXYZW)});
+            const DWORD turn = add ? 0 : kNegate; // a texldp's point is taken backwards: the last mad subtracts it and its depth
+            v.insert(v.end(), {Op(kOpMul, 3), Dst(kTemp, T, 0x3), Src(kConst, row, kSwzXYZW), Src(kTemp, B, kSwzX) | turn});
+            v.insert(v.end(), {Op(kOpMad, 4), Dst(kTemp, T, 0x3), Src(kConst, row, kSwzZWZW), Src(kTemp, B, kSwzY) | turn, Src(kTemp, T, kSwzXYZW)});
             if (!add) {
-                v.insert(v.end(), {Op(kOpMad, 4), Dst(kTemp, T, 0x3), Src(kTemp, T, kSwzXYZW), cW, c});
+                v.insert(v.end(), {Op(kOpDp2Add, 4), Dst(kTemp, T, 0x4) | kSaturate, Src(kTemp, T, kSwzXYZW), Src(kTemp, G, kSwzXYZW), Src(kConst, J, kSwzZ)});
+                v.insert(v.end(), {Op(kOpMad, 4), Dst(kTemp, T, 0x7), Src(kTemp, T, kSwzXYZW) | kNegate, cW, c});
                 v.insert(v.end(), {opTok, Dst(kTemp, S, 0xF), Src(kTemp, T, kSwzXYZW), smp});
             } else { // the game's test on each tap: add S.x, S.l, Z; cmp S.x, S.x, one, zero
                 const bool first = RegType(fn[add + 2]) == kTemp && RegNum(fn[add + 2]) == RegNum(fn[tex + 1]);
@@ -1451,7 +1511,6 @@ bool RewriteSoft(const DWORD* fn, std::vector<DWORD>& out) {
     out.insert(out.begin() + firstInstr, pre.begin(), pre.end());
     // a wall's disc is widened by f = min(max(sat(N.L) / max(L.y, 0.1), 1) * c222.y, c222.x): the ground's stretch at a low
     // sun (N.L / L.y) and the game's kernel the ground has (c222.y); c222.x caps it (soft_disc.h WallWiden; 1: off)
-    const DWORD J = static_cast<DWORD>(wallReg);
     if (wall) {
         const DWORD cL = dots[0].second, tx = Src(kTemp, T, kSwzX), ty = Src(kTemp, T, kSwzY);
         const std::vector<DWORD> widen = {
@@ -1473,7 +1532,7 @@ bool RewriteSoft(const DWORD* fn, std::vector<DWORD>& out) {
         for (float f : v) { DWORD bits; std::memcpy(&bits, &f, 4); head.push_back(bits); }
     };
     def(K, {0.5f, 1.0f / 3.0f, 6.28318531f, -3.14159265f});
-    if (wall) def(J, {1.0f, 0.1f, 0.0f, 0.0f});
+    if (wall || slope < F) def(J, {1.0f, 0.1f, 0.0f, 0.0f});
     if (!hasVPos) head.insert(head.end(), {Op(kOpDcl, 2), 0x80000000u, Dst(kMisc, 0, 0x3)});
     out.insert(out.begin() + 1, head.begin(), head.end());
     g_lampLifted += static_cast<uint32_t>(LiftUnderLamps(out, T));
@@ -1658,9 +1717,8 @@ void ShaderMade(IDirect3DPixelShader9* ps, const DWORD* original, bool rewritten
         if (!g_original.empty()) g_original.erase(ps); // an address the game reused
         return;
     }
-    const size_t n = CodeLength(original);
-    g_original[ps].assign(original, original + n);
     HookGetFunction(ps);
+    g_original[ps] = {{original, original + CodeLength(original)}, HeldCode(ps)};
 }
 
 // A shader made before Apex's hooks (the game makes the lot's walls before the first frame), or made before Softness
@@ -1786,6 +1844,7 @@ void ApplySize(IDirect3DDevice9* dev) {
     }
     if (want == g_appliedSize || !g_mapObj || !g_manager || !*g_manager) return;
     const uint32_t before = *reinterpret_cast<const uint32_t*>(g_mapObj + kMapCurrentSize);
+    if (!g_appliedSize) g_gameSize = before;
     *reinterpret_cast<uint32_t*>(g_mapObj + kMapForcedSize) = static_cast<uint32_t>(want);
     g_appliedSize = want;
     SunRays::ForgetGameShadow(); // (its reference would keep the old map beside the new one)
@@ -1931,6 +1990,11 @@ bool Start(std::string* error) {
         if (g_sideSite && g_fitTarget &&
             (fitNow == reinterpret_cast<uintptr_t>(&SunFitThunk) || Retarget(fit + kSunFitCall, reinterpret_cast<uintptr_t>(&SunFitThunk))))
             g_sunFitSite = fit + kSunFitCall, parts += ", soft edge in metres";
+        if (const uintptr_t look = g_sunFitSite ? ScanOnce(reinterpret_cast<const BYTE*>(side), kLookWindow, kLookPattern) : 0) {
+            const uintptr_t lookNow = CallTarget(look + kLookCall), thunk = reinterpret_cast<uintptr_t>(&LookAtInTexels);
+            if (lookNow != thunk) g_lookTarget = lookNow;
+            if (g_lookTarget && (lookNow == thunk || Retarget(look + kLookCall, thunk))) g_lookSite = look + kLookCall, parts += ", steady square";
+        }
     }
     if (!g_sunFitSite) LOG_WARNING("[SunShadows] The shadow fit's calls were not found once: softness in map texels");
     if (g_sunFitSite && !g_reachSite) {
@@ -2037,6 +2101,7 @@ void Stop() {
     g_farScaled = g_farGame, g_nearScaled = g_nearGame; // the redirected reads stay in place: the game's pair on every thread
     if (g_sunFitSite && Retarget(g_sunFitSite, g_fitTarget)) g_sunFitSite = 0;
     if (g_sideSite && Retarget(g_sideSite, g_setWidthTarget)) g_sideSite = 0;
+    if (g_lookSite && Retarget(g_lookSite, g_lookTarget)) g_lookSite = 0;
     g_followMoon = false;
     g_hairWanted = false; // the variants go back at the next Present (render thread)
     // the game's call back: until the variants are restored the gate is not asked, so their drawables keep the game's test
@@ -2108,6 +2173,7 @@ void Apply(const Settings& s) {
 }
 
 int MaxMapSize() { return g_maxTexture.load(); }
+int GameMapSize() { return static_cast<int>(g_appliedSize || !g_mapObj ? g_gameSize.load() : *reinterpret_cast<const uint32_t*>(g_mapObj + kMapCurrentSize)); }
 
 bool Has(Part part) {
     if (!g_started) return true;
@@ -2129,7 +2195,7 @@ bool NaturalSimsNeedsRestart() { const int s = g_naturalSession.load(); return s
 bool NaturalSims() { return NightLighting::NaturalSims(); }
 bool Rewritten(IDirect3DPixelShader9* ps) {
     std::lock_guard<std::mutex> lock(g_codeMutex);
-    return g_original.contains(ps);
+    return RewriteOf(ps) != nullptr;
 }
 
 std::string StatusText() {
@@ -2212,9 +2278,9 @@ class SunShadowsPatch : public ApexPatch {
         const auto partSwitch = [&](Part part, const char* label, bool* v, const char* desc, const char* info, const char* key, bool def) {
             const bool has = Has(part);
             ApexUi::SetNextRowInfo(info, key);
-            ImGui::BeginDisabled(!has);
+            ApexUi::BeginGreyed(!has, kMissing);
             const bool c = ApexUi::SwitchRow(label, v, has ? desc : kMissing, def);
-            ImGui::EndDisabled();
+            ApexUi::EndGreyed();
             return c;
         };
 
@@ -2225,7 +2291,10 @@ class SunShadowsPatch : public ApexPatch {
             changed = ApexUi::SegmentedRow("Reach", "How far from the camera shadows are drawn", "##Reach", &reach_, kReachLabels, IM_COUNTOF(kReachLabels),
                                            nullptr, nullptr, 1);
             // 16384 is listed only where the card takes it; one that still asks for it (a profile from another PC) gets the fix
-            static const char* const kSizeLabels[] = {"Game setting", "2048", "4096", "8192", "16384"};
+            // the game's own size beside its name, so a choice under it is seen to be one
+            const int gameSize = SunShadows::GameMapSize();
+            const std::string game = gameSize ? std::format("{} ({})", I18n::Tr("Game setting"), gameSize) : std::string(I18n::Tr("Game setting"));
+            const char* const kSizeLabels[] = {game.c_str(), "2048", "4096", "8192", "16384"};
             const int cardMax = SunShadows::MaxMapSize();
             const bool tooBig = cardMax > 0 && cardMax < 16384;
             const bool overLimit = tooBig && size_ == 4;

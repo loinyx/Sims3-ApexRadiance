@@ -119,6 +119,7 @@
     <ClCompile Include="features\bone_index_guard.cpp" />
     <ClCompile Include="features\find_location_guard.cpp" />
     <ClCompile Include="features\floor_draw_guard.cpp" />
+    <ClCompile Include="features\floor_shadow_height.cpp" />
     <ClCompile Include="features\sky_clock_guard.cpp" />
     <ClCompile Include="features\sky_light.cpp" />
     <ClCompile Include="features\sky_light_lamps.cpp" />
@@ -127,6 +128,7 @@
     <ClCompile Include="features\sky_hours.cpp" />
     <ClCompile Include="features\sky_style_import.cpp" />
     <ClCompile Include="features\sun_shadows.cpp" />
+    <ClCompile Include="features\unseen_draws.cpp" />
     <ClCompile Include="features\window_repaint.cpp" />
     <ClCompile Include="features\screen_control.cpp" />
     <ClCompile Include="features\memory_meter.cpp" />
@@ -173,6 +175,7 @@
     <ClCompile Include="features\lot_visibility_override.cpp" />
     <ClCompile Include="features\lot_clouded_skip.cpp" />
     <ClCompile Include="features\room_map_padding.cpp" />
+    <ClCompile Include="features\runner_live.cpp" />
     <ClCompile Include="features\unlit_rooms.cpp" />
     <ClCompile Include="features\probe_neutral.cpp" />
     <ClCompile Include="features\lamp_mark_filter.cpp" />
@@ -340,6 +343,7 @@
     <ClInclude Include="features\bone_index_guard.h" />
     <ClInclude Include="features\find_location_guard.h" />
     <ClInclude Include="features\floor_draw_guard.h" />
+    <ClInclude Include="features\floor_shadow_height.h" />
     <ClInclude Include="features\sky_clock_guard.h" />
     <ClInclude Include="features\sky_light.h" />
     <ClInclude Include="features\sky_light_data.h" />
@@ -347,6 +351,7 @@
     <ClInclude Include="features\file_dialog.h" />
     <ClInclude Include="features\sky_style_files.h" />
     <ClInclude Include="features\sky_hours.h" />
+    <ClInclude Include="features\sea_patches.h" />
     <ClInclude Include="features\sky_style_import.h" />
     <ClInclude Include="features\dbpf_read.h" />
     <ClInclude Include="features\sky_light_look_ethereal_glow.h" />
@@ -356,6 +361,8 @@
     <ClInclude Include="features\sky_light_lamps_directors_cut.h" />
     <ClInclude Include="features\sun_shadows.h" />
     <ClInclude Include="features\night_colour.h" />
+    <ClInclude Include="features\unseen_draws.h" />
+    <ClInclude Include="features\unseen_math.h" />
     <ClInclude Include="features\window_repaint.h" />
     <ClInclude Include="features\screen_control.h" />
     <ClInclude Include="features\memory_meter.h" />
@@ -426,6 +433,8 @@
     <ClInclude Include="features\ground_profile.h" />
     <ClInclude Include="features\ground_profile_math.h" />
     <ClInclude Include="features\low_sun.h" />
+    <ClInclude Include="features\shadow_square.h" />
+    <ClInclude Include="features\window_light.h" />
     <ClInclude Include="features\tree_casters.h" />
     <ClInclude Include="features\soft_disc.h" />
     <ClInclude Include="features\lightmap_smooth.h" />

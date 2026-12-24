@@ -159,14 +159,20 @@ std::vector<int> MatchPoints(const std::vector<Key>& a, const std::vector<Key>& 
 void StorePoints(Edits& e, const HourScope& x, int w, int s, std::vector<Key> pts, bool wrap) {
     CurveEdit c{w, s, std::move(pts), wrap};
     if (!ValidCurve(c)) return;
+    // an edited texture curve gets the INI curves' copies around midnight: its two ends are points of their own now
+    const bool inside = c.keys.front().t >= 0.0f && c.keys.back().t < 24.0f && ValidCurve({w, s, c.keys, true}); // (two keys more: room for them)
     std::erase_if(e.curves, [&](const CurveEdit& o) { return o.weather == w && o.curve == s; });
     if (const CurveEdit* sv = FindCurve(x.saved, w, s)) {
-        e.curves.push_back(c.keys == sv->keys && c.wrap == sv->wrap ? *sv : c);
+        if (c.keys == sv->keys && (c.wrap == sv->wrap || !sv->wrap)) c = *sv;
+        else c.wrap = c.wrap || inside;
+        e.curves.push_back(std::move(c));
         return;
     }
     std::vector<Key> sp;
     bool sw = false;
-    if (!(HourPoints(HourBase(x.saved, x.style, w, s), sp, sw) && sp == c.keys && sw == c.wrap)) e.curves.push_back(std::move(c));
+    if (HourPoints(HourBase(x.saved, x.style, w, s), sp, sw) && sp == c.keys && (sw == c.wrap || !sw)) return;
+    c.wrap = c.wrap || inside;
+    e.curves.push_back(std::move(c));
 }
 bool SetAt(Edits& e, const HourScope& x, int w, int s, float t, const float rgb[3]) {
     std::vector<Key> pts;

@@ -20,6 +20,13 @@ namespace SkyLight {
 
 inline constexpr const char* kName = "SkyLight";
 
+// Night Lights' Night color changed (at Present, in a world): the sky takes it while paused too, and once the slider is let go the
+// light outside, captured from the sky for hours ahead, is captured again
+void NightColorMoved(bool letGo);
+
+// A style's fade is changing the rooms' light, or did a moment ago (LotLightingMotion solves them in the background)
+bool RoomsFading();
+
 // The menu's pages of Sky & Light (render thread): a hub (the Style card and one row per part of the world) and
 // one drill-in page per part (Weather its own with Seasons). Shadows (Sun Shadows' own setting, the same in every style)
 // and Hours (the Hour & weather studio, from the hub or a page's link) are drill-ins of the menu too. The index is never saved.
@@ -73,7 +80,7 @@ void DrawWaterPage();
 // Night Lights' card (moonCard: drawn as it is, never greyed with this page), then Darkness, moon and stars (night
 // brightness, night sky brightness, warmth, shade, haze, stars, moon size, full moon nights; a link to the studio).
 // skyOff: the style's card greyed, offNote (Atmosphere is off) drawn above it
-void DrawNightPage(bool skyOff, void (*moonCard)(), void (*offNote)());
+void DrawNightPage(const std::string& skyOff, void (*moonCard)(), void (*offNote)()); // skyOff: why its own rows are greyed (empty: Atmosphere is on)
 void DrawLampsPage();    // the style's lamps, warmth, brightness, street glow, and a put back for single lamps' old edits
 void DrawOverallPage();  // two cards: All light (brightness, contrast, color, grey tone, tint) and Glow (strength, what glows, by day)
 // The Hour & weather studio (docs/features/sky-and-light.md): one part's colour through the day in one weather or all

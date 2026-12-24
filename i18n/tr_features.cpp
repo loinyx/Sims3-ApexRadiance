@@ -184,6 +184,11 @@ const I18n::Entry kEntries[] = {
      "même avec beaucoup de mémoire libre au total. Ceci garde une réserve d'espace d'adressage libre rendue juste avant chaque "
      "sauvegarde, et quand la mémoire manque, vide le cache des fichiers que le jeu n'utilise pas. Rien de visible ne change. Fait "
      "partie d'" APEX_PRODUCT_NAME ". Crédits : @loinyx"},
+    {"The game drew the shadows of everything around the camera, even of what stands behind it, and drew the world a second time for the "
+     "water's reflection with no water in view. Now it draws only what can show in the picture. Nothing you see changes. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",
+     "O jogo desenhava as sombras de tudo ao redor da câmera, até do que está atrás dela, e desenhava o mundo uma segunda vez para o reflexo da água mesmo sem água à vista. Agora desenha só o que pode aparecer na imagem. Nada do que você vê muda. Parte do " APEX_PRODUCT_NAME ". Créditos: @loinyx",
+     "El juego dibujaba las sombras de todo lo que rodea la cámara, incluso de lo que está detrás, y dibujaba el mundo una segunda vez para el reflejo del agua aunque no hubiera agua a la vista. Ahora dibuja solo lo que puede verse en la imagen. Nada de lo que ves cambia. Parte de " APEX_PRODUCT_NAME ". Créditos: @loinyx",
+     "Le jeu dessinait les ombres de tout ce qui entoure la caméra, même derrière elle, et dessinait le monde une seconde fois pour le reflet de l'eau sans eau à l'écran. Il ne dessine plus que ce qui peut apparaître à l'image. Rien de ce que vous voyez ne change. Fait partie d'" APEX_PRODUCT_NAME ". Crédits : @loinyx"},
     {"Every frame the game asked Windows to repaint its own window, although the picture comes from the graphics card: "
      "a repaint message went through every window handler each frame for nothing. Now Windows repaints it only when it "
      "needs to (when the window is uncovered or resized). Nothing you see changes. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",

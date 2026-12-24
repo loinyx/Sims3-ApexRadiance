@@ -1281,11 +1281,12 @@ class DepthBlurPatch : public ApexPatch {
         changed |= ApexUi::SwitchRow("Blur the sky", &g.p.blurSky, "Also blur the sky behind the scenery", kDefaults.blurSky);
         changed |= ApexUi::SwitchRow("Glowing lights", &g.p.glowLights, "Lamps stay bright in the blur", kDefaults.glowLights);
 
+        constexpr const char* kNoMapView = "Map view can't be detected on this game version";
         ApexUi::CardGroup("Map view");
-        ImGui::BeginDisabled(!MapView::Available()); // (nothing to fade on a game version where map view can't be seen)
+        ApexUi::BeginGreyed(!MapView::Available(), kNoMapView); // (nothing to fade on a game version where map view can't be seen)
         changed |= ApexUi::SwitchRow("Sharp in map view", &g.p.offInMapView, "Fades the blur out in map view so lots stay sharp", kDefaults.offInMapView);
-        ImGui::EndDisabled();
-        if (!MapView::Available()) ApexUi::IconNote(IconId::Info, "Map view can't be detected on this game version");
+        ApexUi::EndGreyed();
+        if (!MapView::Available()) ApexUi::IconNote(IconId::Info, kNoMapView);
 
         // The rare knob: Strength scales what Blur amount already sets (Quality, the sky, the lamps and the focus speed
         // were here too; they change the look or the cost, so they sit in their groups above)
