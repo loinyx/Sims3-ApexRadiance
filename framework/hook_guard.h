@@ -92,18 +92,18 @@ template <class F> bool StartPooled(const char* where, F&& f) noexcept {
         struct Call {
             const char* where;
             std::decay_t<F> fn;
-        };
-        auto call = std::make_unique<Call>(Call{where, std::forward<F>(f)});
-        const auto run = [](PTP_CALLBACK_INSTANCE, void* p) noexcept {
-            const std::unique_ptr<Call> c(static_cast<Call*>(p));
-            CrashReport::ThreadStart();
-            try {
-                c->fn();
-            } catch (...) {
-                Note(c->where);
+            static void CALLBACK Run(PTP_CALLBACK_INSTANCE, void* p) noexcept { // (not a lambda: only MSVC gives one Windows' calling convention)
+                const std::unique_ptr<Call> c(static_cast<Call*>(p));
+                CrashReport::ThreadStart();
+                try {
+                    c->fn();
+                } catch (...) {
+                    Note(c->where);
+                }
             }
         };
-        if (!TrySubmitThreadpoolCallback(run, call.get(), nullptr)) return false;
+        auto call = std::make_unique<Call>(Call{where, std::forward<F>(f)});
+        if (!TrySubmitThreadpoolCallback(&Call::Run, call.get(), nullptr)) return false;
         call.release(); // (its thread frees it)
         return true;
     } catch (...) {
