@@ -249,6 +249,10 @@ namespace ApexTestAgent
             Dispatcher.Register("lights_on", LightsOn);
             Dispatcher.Register("lamp_edit", LampEdit);
             Dispatcher.Register("floor", Floor);
+            Dispatcher.Register("saved_camera", SavedCamera);
+            Dispatcher.Register("set_time", SetTime);
+            Dispatcher.Register("weather", SetWeather);
+            Dispatcher.Register("day_night", DayNight);
             Dispatcher.Register("lamp_drag", LampDrag);
             Dispatcher.Register("save_game", SaveGame);
             Dispatcher.Register("auto_dialog", AutoDialog);
@@ -313,6 +317,7 @@ namespace ApexTestAgent
             r["load_file"] = GameStates.LoadFileName;
             r["save_in_progress"] = Sims3.Gameplay.UI.Responder.Instance.OptionsModel.SaveGameInProgress;
             r["modal"] = UIManager.GetModalWindow() != null;
+            r["loading"] = LoadingScreenController.Instance != null; // live mode starts behind the loading screen
             if (GameStates.IsInWorld())
             {
                 r["speed"] = GF.CurrentGameSpeed.ToString();
@@ -398,6 +403,15 @@ namespace ApexTestAgent
                 throw new AgentException("not in live mode (state " + SubState() + ")");
         }
 
+        // Live, Build or Buy mode: the camera and the floor buttons work in all three
+        static string RequireWorldView()
+        {
+            string st = SubState();
+            if (st == null || !(st.StartsWith("LiveModeState") || st.StartsWith("BuildModeState") || st.StartsWith("BuyModeState")))
+                throw new AgentException("not in live, Build or Buy mode (state " + st + ")");
+            return st;
+        }
+
         static Vector3 Vec(Args a, string key)
         {
             Dictionary<string, object> d = a.Raw(key) as Dictionary<string, object>;
@@ -418,13 +432,62 @@ namespace ApexTestAgent
         // camera {pos?:{x,y,z}, target?:{x,y,z}}: sets and returns the game camera (the game window is never moved or focused).
         static object CameraView(Args a)
         {
-            RequireLive();
+            RequireWorldView();
             if (a.Has("pos") || a.Has("target"))
                 CameraController.SetPositionAndTarget(a.Has("pos") ? Vec(a, "pos") : CameraController.GetPosition(),
                                                       a.Has("target") ? Vec(a, "target") : CameraController.GetTarget());
             Dictionary<string, object> r = Obj();
             r["pos"] = Pos(CameraController.GetPosition());
             r["target"] = Pos(CameraController.GetTarget());
+            return r;
+        }
+
+        // saved_camera: the camera the save was made with. The game puts it back behind the loading screen, then swings to the
+        // selected Sim and follows it (LiveModeState.Startup: Camera.RestorePersistedState, then SetView SimView), so it is
+        // read from the same attached object (Camera.PersistedData), the following is ended and the camera set.
+        static object SavedCamera(Args a)
+        {
+            RequireWorldView();
+            Type t = typeof(Sims3.Gameplay.Core.Camera).GetNestedType("PersistedData", BindingFlags.NonPublic | BindingFlags.Public);
+            IScriptObjectGroup g = LoadSaveManager.GetGlobalObjectGroup();
+            object saved = t == null || g == null ? null : g.FindAttachedObject(t);
+            if (saved == null) throw new AgentException("this save holds no camera");
+            CameraController.DisableObjectFollow();
+            CameraController.SetPositionAndTarget((Vector3)t.GetField("mPosition").GetValue(saved), (Vector3)t.GetField("mTarget").GetValue(saved));
+            return CameraView(a);
+        }
+
+        // set_time {hour: 0..24}: the clock goes forward to the next such hour, the way the game's own SimClock.AddOneHour does
+        static object SetTime(Args a)
+        {
+            RequireLive(); // Build mode shows a fixed clock
+            float hour = (float)a.Double("hour", -1);
+            if (hour < 0 || hour >= 24) throw new AgentException("hour is 0 to 24");
+            SimClock.TicksAdvanced += SimClock.ConvertToTicks(SimClock.HoursUntil(hour), TimeUnit.Hours);
+            Dictionary<string, object> r = Obj();
+            r["clock"] = SimClock.Hours24.ToString("00") + ":" + SimClock.Minutes60.ToString("00");
+            return r;
+        }
+
+        // weather {kind: Sunny | Rain | Snow | Hail | Fog, hours?}: Seasons' own forced weather (nothing without Seasons)
+        static object SetWeather(Args a)
+        {
+            RequireLive();
+            Sims3.SimIFace.Enums.Weather kind = (Sims3.SimIFace.Enums.Weather)Enum.Parse(typeof(Sims3.SimIFace.Enums.Weather), a.Str("kind"), true);
+            Sims3.Gameplay.Seasons.SeasonsManager.ForceRequestWeather(kind, (float)a.Double("hours", 48));
+            Dictionary<string, object> r = Obj();
+            r["weather"] = Sims3.Gameplay.Seasons.SeasonsManager.CurrentWeather.ToString();
+            return r;
+        }
+
+        // day_night {night: true | false}: Build and Buy mode's day/night button (BuildController.OnDayNightToggleClick)
+        static object DayNight(Args a)
+        {
+            if (RequireWorldView().StartsWith("LiveModeState")) throw new AgentException("day_night needs Build or Buy mode");
+            Sims3.UI.Hud.IHudModel hud = Sims3.Gameplay.UI.Responder.Instance.HudModel;
+            hud.BuildBuyDayNightMode = a.Bool("night", true) ? Sims3.UI.Hud.BuildBuyDayNightMode.Flipped : Sims3.UI.Hud.BuildBuyDayNightMode.Normal;
+            Dictionary<string, object> r = Obj();
+            r["mode"] = hud.BuildBuyDayNightMode.ToString();
             return r;
         }
 
@@ -599,9 +662,10 @@ namespace ApexTestAgent
         }
 
         // lights_on {lot}: turns on every light of a lot (a community lot at night with nobody inside has them off), through
-        // the game's own TurnOnAllLightsOnLot found by reflection; else each light object's TurnOn().
-        // lamp_drag {lot?, pick?, meters?, seconds?, passes?} | {status:true}: moves an outdoor light of a lot (default the household's)
-        // the way a drag does, in a game task: from its place toward the lot's centre (meters, default 5) and back, seconds
+        // the game's own TurnOnAllLightsOnLot found by reflection; else each light object's TurnOn(). on: false turns every lamp off
+        // (its SwitchLight): a dark house at night. A Sim who walks in turns them on again, so pause first.
+        // lamp_drag {lot?, pick?, near?:{x,y,z}, meters?, seconds?, passes?} | {status:true}: moves an outdoor light of a lot (default the
+        // household's), or with near its light nearest that place, indoors too, the way a drag does, in a game task: from its place toward the lot's centre (meters, default 5) and back, seconds
         // (default 8) a way, passes (default 6) times, then puts it back where it was. Nothing is saved.
         static volatile int sDragGen;
         static string sDragState = "idle";
@@ -616,18 +680,19 @@ namespace ApexTestAgent
             Vector3 c = lot.GetCenterPosition();
             // the newest outdoor light (the highest object id: the one placed last, e.g. by the tester for this test), or with
             // pick "centre" the one nearest the lot's centre
-            bool newest = a.Str("pick", "newest").ToLowerInvariant() != "centre";
+            bool near = a.Has("near"), newest = !near && a.Str("pick", "newest").ToLowerInvariant() != "centre";
+            Vector3 want = near ? Vec(a, "near") : c;
             Sims3.Gameplay.Abstracts.GameObject best = null;
             float bestD = float.MaxValue;
             ulong bestId = 0;
             foreach (Sims3.Gameplay.Abstracts.GameObject o in lot.GetObjects<Sims3.Gameplay.Abstracts.GameObject>())
             {
-                if (o == null || o.GetType().Name.IndexOf("Light", StringComparison.OrdinalIgnoreCase) < 0 || !o.IsOutside) continue;
-                float d = Flat(o.Position - c).Length();
+                if (o == null || o.GetType().Name.IndexOf("Light", StringComparison.OrdinalIgnoreCase) < 0 || (!near && !o.IsOutside)) continue;
+                float d = near ? (o.Position - want).Length() : Flat(o.Position - c).Length();
                 ulong id = o.ObjectId.Value;
                 if (newest ? id > bestId : d < bestD) { bestD = d; bestId = id; best = o; }
             }
-            if (best == null) throw new AgentException("no outdoor light on " + lot.Name);
+            if (best == null) throw new AgentException((near ? "no light on " : "no outdoor light on ") + lot.Name);
             Sims3.Gameplay.Abstracts.GameObject lamp = best;
             Vector3 from = lamp.Position, fwd = lamp.ForwardVector;
             Vector3 dir = Flat(c - from);
@@ -714,7 +779,7 @@ namespace ApexTestAgent
         // floor {lot?, level}: the floor shown on a lot (default the active lot), as the floor up and down buttons do
         static object Floor(Args a)
         {
-            RequireLive();
+            RequireWorldView();
             string key = a.Str("lot", "");
             Lot lot = key == "home" ? (Sims3.Gameplay.CAS.Household.ActiveHousehold != null ? Sims3.Gameplay.CAS.Household.ActiveHousehold.LotHome : null)
                     : key.Length > 0 ? FindLot(key) : LotManager.ActiveLot;
@@ -722,6 +787,7 @@ namespace ApexTestAgent
             World.LotSetDisplayLevel(lot.LotId, (int)a.Double("level", 0));
             Dictionary<string, object> r = Obj();
             r["lot"] = lot.Name;
+            r["id"] = lot.LotId.ToString("X16");
             r["level"] = World.LotGetDisplayLevelInfo(lot.LotId).mCurrent;
             return r;
         }
@@ -734,6 +800,28 @@ namespace ApexTestAgent
             if (lot == null) throw new AgentException("no lot named or of type '" + key + "'");
             Dictionary<string, object> r = Obj();
             r["name"] = lot.Name;
+            if (!a.Bool("on", true))
+            {
+                int off = 0;
+                foreach (Sims3.Gameplay.Abstracts.GameObject o in lot.GetObjects<Sims3.Gameplay.Abstracts.GameObject>())
+                {
+                    if (o == null) continue;
+                    foreach (MethodInfo m in o.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance))
+                    {
+                        ParameterInfo[] ps = m.GetParameters();
+                        if (m.Name != "SwitchLight" || ps.Length == 0 || ps[0].ParameterType != typeof(bool)) continue;
+                        object[] args = new object[ps.Length];
+                        for (int i = 1; i < ps.Length; i++) args[i] = ps[i].ParameterType.IsValueType ? Activator.CreateInstance(ps[i].ParameterType) : null;
+                        args[0] = false;
+                        m.Invoke(o, args);
+                        off++;
+                        break;
+                    }
+                }
+                r["via"] = "SwitchLight";
+                r["lights"] = off;
+                return r;
+            }
             foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
             {
                 Type[] types;
@@ -833,7 +921,7 @@ namespace ApexTestAgent
             new[] { new[] { "new towns", "another town", "novas cidades", "outra cidade" }, new[] { "nÃ£o", "nao", "no" } },
             new[] { new[] { "save your town before continuing", "salvar sua cidade antes de continuar" }, new[] { "just continue", "apenas continuar", "continuar", "continue" } },
             new[] { new[] { "name your saved game" }, new[] { "cancel" } },
-            new[] { new[] { "come over", "invite", "would like to visit", "wants to visit", "join them" }, new[] { "decline", "not now", "no", "cancel" } },
+            new[] { new[] { "come over", "invite", "would like to visit", "wants to visit", "join them", "wants to chat", "quer conversar" }, new[] { "decline", "not now", "obrigado", "no", "cancel" } },
             new[] { new[] { "mod scripts found" }, new[] { "accept", "ok", "continue" } },
         };
 

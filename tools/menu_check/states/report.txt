@@ -1,7 +1,7 @@
 go report
 window 960 0
 # the switch of Detailed log
-clickat 904 724
+clickat 904 Detailed log
 expect Undo
 check undo
 # a report without a capture: the note that says where it is, and the list of what is saved

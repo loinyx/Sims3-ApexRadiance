@@ -230,9 +230,18 @@ A job is a JSON file in `jobs/`, its `id` equal to the file name:
 
 | Step | Arguments | Does |
 |---|---|---|
-| `speed` | `speed`: `pause`, `normal`, `fast`, `ultra` | Sets the game speed; a wait sets it again when a dialog paused the game |
+| `speed` | `speed`: `pause`, `normal`, `fast`, `ultra` | Sets the game speed; a wait sets it again when a dialog paused the game. While a dialog holds the speed it is answered and the step tries again |
 | `wait` | `minutes`, `measure`, `until` | Lets the game run; answers dialogs every 30 s. `measure` records frame times with `-Profiler` (the first measured wait counts). `until` (`{ "jumps": 75 }`; also `loops`, `outfitChanges`, `spawned` of `camera_jumps`, `rounds`, `started` of `vfx_burst`) ends a measured wait once the running repro reaches that count, checked every 30 s; `minutes` is then the cap |
-| `camera` | `pos`, `target` (`{x, y, z}`) | Places the game camera |
+| `camera` | `pos`, `target` (`{x, y, z}`) | Places the game camera (live, Build and Buy mode, as `floor`) |
+| `camera_saved` | | Places the camera the save was made with. The game itself moves to the selected Sim after a load. Entering Build mode moves the camera too: repeat the step a second later |
+| `camera_turn` | `yaw`, `pitch` (degrees), `zoom` (times the distance) | Turns the camera round the target of the last `camera_saved` (else of the camera at the first turn). Turns do not add up |
+| `settings` | `set` (`{ "<table>": { "<key>": value } }`), `note` | Changes settings in the running game, as applying a preset does. Needs the runner's own build, `build.ps1 -RunnerLive` (`-Asi outputs/runner-live/ApexRadiance.asi`); `[RunnerLive]` lines in the log say how long the frames before each change took |
+| `sleep` | `ms` | A short pause; `wait` looks only once a second |
+| `wait_ready` | `seconds` (30) | Waits until the loading screen is gone, looked at every 50 ms. Live mode starts behind it. Goes on after `seconds` and says so |
+| `weather` | `kind` (`Sunny`, `Rain`, `Snow`, `Hail`, `Fog`) | Live mode with Seasons: asks the game for that weather for two days, so runs can be compared |
+| `time` | `hour` (0 to 24, `19.5` = 19:30) | Live mode: moves the clock forward to the next such hour |
+| `lights_on` | `lot` (`home`, a name or a type), `on` (`true`) | Live mode: turns every lamp of a lot on, or off with `on` `false`. Pause first: a Sim who walks into a dark room turns its lamps on again |
+| `day_night` | `night` (`true`, `false`) | Build and Buy mode's day/night button |
 | `camera_pan` | `lots` (8), `height` (25 m), `seconds` (40), `dwellS` (0), `passes` (4) | Pans the camera over the densest neighbourhood's lots, there and back, in the background; follow it with a `wait` |
 | `save` | | Saves as a new `ApexRunner-<run id>-<load>-<n>` save and waits until it is written (a save of that name that already exists fails the step). The runner deletes these saves after the load unless `-KeepSaves` |
 | `reload` | `save` (`last` or a save name) | Loads a save from inside the world and waits for live mode |
@@ -306,7 +315,7 @@ Run one with frame times and visible freezes, four game starts of about 15 minut
 | Room to Save (`MemoryGuard`) | `repro-room-to-save` | 10 minutes of jumps with Sim builds, then save, save, reload, save | every save completes without Error 12; the save and reload steps in the harness table |
 | Lot Lighting While Moving (`LotLightingMotion`) | `lot-lighting-motion` (night save, camera pan) | a continuous pan: the feature works while the camera moves, which jumps do not do | frame time p99 and frames over 50 ms per minute |
 
-The night jobs use the `ApexTest-Night` save: the agent has no command to set the clock. Faster Texture Compression,
+The night jobs use the `ApexTest-Night` save. Faster Texture Compression,
 Wall Shading While Moving and Lot Streaming have no repro of their own yet; the far camera jumps load terrain and lot
 textures and the pan job moves the camera, so `repro-file-lookups` and `lot-lighting-motion` exercise them as a side
 effect. Travel to another world is not a repro step: a `reload` covers loading a world.
@@ -380,6 +389,8 @@ load then fails on `[Video] Not started`. The default record key Shift+F8 is not
   `TS3W.exe` to close, then puts each entry back on its own (the settings first, 5 tries each; a path that did not
   exist is removed) and marks it in the manifest. What could not be put back is listed on screen and in `results.md`,
   and the run exits 3.
+- **A run can be stopped without its window.** An empty file named `stop` in the run's folder ends the load at its next
+  wait (within a second there); no other load starts and everything is put back, as with Ctrl+C.
 - **An interrupted run blocks the next one.** `outputs/ingame/restore-pending.json` is the run's lock: written before
   anything is installed and removed only when every entry is back. While it exists `run.ps1` refuses to start: during
   a run it says a run is in progress, after a closed window, a killed process or a power loss it names the command to

@@ -146,6 +146,7 @@ my %words_of = (
     FeatureCard => '--NL', FeatureCardWith => '--NL', FeatureSwitchRow => '-NL', TextButton => 'NL', IconTextButton => 'N-L', IconButton => '--L',
     ActionMenuItem => 'N', LinkRow => '-N', SetNextRowBadge => 'NL', SetNextRowInfo => 'L', SetNextRowAction => '-L', IconNote => '-L',
     NoteAction => '-LN', TurnOnNote => 'L-N-L', ConfirmRow => 'LLN', ReportChange => 'L', ReportNotice => 'L', RowValue => 'N', Tooltip => 'L', MutedText => 'P',
+    BeginGreyed => '-L', BeginNeeds => '-N', PushWhyGreyed => 'L', OffReason => 'N',
     FeatureTile => '--NL', ProfileChoiceRow => '--NL', FactRow => '-N', SaveChangesFooter => 'N', StatusHeader => 'N', Chip => 'N', Pill => 'N',
     PickerGroup => 'N', PickerEmpty => 'L', SearchField => '-L', NameField => '-L', BulletLine => 'P', AddText => '--P-P', 'I18n::Tr' => 'P', 'I18n::Trf' => 'P',
 );
@@ -348,7 +349,7 @@ sub audit {
     %row_icon = map { words($_) => $row_icon{$_} } keys %row_icon;
     my %written = map { ($_ => 1, s/##.*//r => 1) } map { code($_) =~ /"((?:[^"\\\n]|\\.)*)"/g } grep { $_ ne 'ui/row_icons.h' } @src;
     add('icons', map { "ui/row_icons.h: no row is called \"$_\" any more: take it out, and its texts out of every i18n/ table" } grep { !$written{$_} } keys %row_icon);
-    my $not_rows = qr/^(?:CardGroup|CardGroupToggle|GroupLabel|IconNote|NoteAction|LinkRow|MutedText|Tooltip|TextButton|IconTextButton|IconButton|ButtonWidth|ReportChange|Tr|Trf|TrLabel|SetNext\w+|PushID|OpenPopup|OpenActionMenu|ActionMenuItem|BeginAdvanced|BeginCard|GalleryHeading|NavRow|Checkbox|if|for|while|switch|return|sizeof)$/;
+    my $not_rows = qr/^(?:CardGroup|CardGroupToggle|GroupLabel|IconNote|NoteAction|LinkRow|MutedText|Tooltip|BeginGreyed|BeginNeeds|PushWhyGreyed|OffReason|\w+Why|TextButton|IconTextButton|IconButton|ButtonWidth|ReportChange|Tr|Trf|TrLabel|SetNext\w+|PushID|OpenPopup|OpenActionMenu|ActionMenuItem|BeginAdvanced|BeginCard|GalleryHeading|NavRow|Checkbox|if|for|while|switch|return|sizeof)$/;
     for my $f (@pages) {
         my $d = code($f);
         my ($card, $head, $row, $row_has, %by) = ('', '', '', '');
@@ -379,8 +380,9 @@ sub audit {
             add('icons', "$f: \"$label\" and \"$by{$icon}\" share $icon" . ($card ? " (\"$card\")" : '')) if defined $by{$icon} && $by{$icon} !~ /^(?:(?:Red|Green|Blue) )?\Q$kind\E$/;
             $by{$icon} //= $label;
         }
-        for my $c (calls(\$d, 'SwitchRow|Slider|SliderPercent|SegmentedRow|SelectRow|BeginControlRow|ColorField|ColorRow')) {
+        for my $c (calls(\$d, 'SwitchRow|Slider|SliderPercent|SegmentedRow|SelectRow|BeginControlRow|ColorField|ColorRow|FeatureSwitchRow')) {
             my ($fn, $at, @a) = @$c;
+            shift @a if $fn eq 'FeatureSwitchRow'; # (first the feature's name)
             my ($label) = map { s/##.*//sr } texts($a[0]);
             next if !defined $label || $label eq '' || $row_icon{$label} || "@a" =~ /IconId::/;
             my $o = ($a[4] // '') =~ /^\s*(\w+)\s*$/ ? $1 : ''; # (a slider's options)

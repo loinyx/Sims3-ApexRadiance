@@ -14,7 +14,7 @@ $gpu=Get-Content -Raw -LiteralPath (Join-Path $repo 'features/rt_outdoor_lamps.c
 $patch=Get-Content -Raw -LiteralPath (Join-Path $repo 'patches/night_terrain_relight_patch.cpp')
 $parts=@((Slice $level 'struct RestartStory {' 'void RefreshCompletedLotRigs()'),(Slice $level 'bool BeginLightingRestart() {' 'void SetFoundationWalls('))
 Set-Content -LiteralPath (Join-Path $OutDir 'restart_extracted.h') -Value ($parts -join "`n") -Encoding UTF8
-Set-Content -LiteralPath (Join-Path $OutDir 'proxy_extracted.h') -Value (Slice $gpu 'bool PanesDue() {' "`n} // namespace") -Encoding UTF8
+Set-Content -LiteralPath (Join-Path $OutDir 'proxy_extracted.h') -Value (Slice $gpu 'constexpr ULONGLONG kPaneSoonMs' "`n} // namespace") -Encoding UTF8
 Set-Content -LiteralPath (Join-Path $OutDir 'coordinator_extracted.h') -Value (Slice $patch 'void PumpLightingRestart() {' '// ---- menu helpers ----') -Encoding UTF8
 $fallback=@((Slice $gpu 'struct Ask {' 'std::vector<std::unique_ptr<Slot>> g_slots;'),(Slice $gpu 'bool RestartSolveTerminal(' 'std::unordered_map<const void*, Ask> g_askedSolve;'),(Slice $gpu 'bool RestartIncomplete() {' '// ---- the light tree thread ----'))
 Set-Content -LiteralPath (Join-Path $OutDir 'fallback_extracted.h') -Value ($fallback -join "`n") -Encoding UTF8

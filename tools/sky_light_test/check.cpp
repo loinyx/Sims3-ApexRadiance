@@ -15,6 +15,7 @@
 #include "sky_style.h"
 #include "sky_style_import.h"
 #include "sky_hours.h"
+#include "sea_patches.h"
 #include "../ui/color_math.h"
 #include <bit>
 #include <cmath>
@@ -498,6 +499,23 @@ void CheckNightBrightness() {
         }
         Check(knot, "Darkest with a Dawn grade: the 4.5 h knot on Darkest's ramp");
     }
+    // a style with a key every 12 minutes fades in and out of its darker or brighter night, as Director's Cut does
+    for (const int step : {-2, 2}) {
+        SetNightStep(e, step);
+        const auto c = Compile("builtin:etherealGlow", e), plain = Compile("builtin:etherealGlow", {});
+        float worst = 0.0f;
+        for (int w = 0; w < 3; w++)
+            for (int s : {17, 18})
+                for (int i = 0; c && plain && i < 1440; i++) {
+                    float at[4], next[4], was[4], then[4];
+                    const float t = static_cast<float>(i) / 60.0f;
+                    if (t > 23.5f) continue; // (the texture's last key is its own)
+                    Eval(c->slots[1 + w * 26 + s], t, at), Eval(c->slots[1 + w * 26 + s], t + 0.2f, next);
+                    Eval(plain->slots[1 + w * 26 + s], t, was), Eval(plain->slots[1 + w * 26 + s], t + 0.2f, then);
+                    worst = std::max(worst, std::fabs(Y(next) - Y(at)) - std::fabs(Y(then) - Y(was)));
+                }
+        Check(c && worst < 0.03f, step < 0 ? "Darkest fades in at dusk on every style" : "Brightest fades in at dusk on every style");
+    }
     SetNightStep(e, -1);
     Check(EditsFromToml(EditsToToml(e)) == e && NightStep(e) == -1, "Night brightness survives TOML");
 }
@@ -535,6 +553,33 @@ void CheckSkyTab() {
     }
     Check(guarded, "the sky write list never holds 0x9B8, 0x9A0, 0x9A8 or 0x9E4");
 
+    // Cloud cover: every step of the slider changes every weather a style writes, from none at 0 % to everywhere at 200 %
+    {
+        bool live = true, ends = true, half = true;
+        for (const char* style : {"builtin:etherealGlow", "builtin:directorsCut"})
+            for (int w = 0; w < 5; w++)
+                for (int L = 0; L < 2; L++) {
+                    const uint16_t off = WeatherOff(w, 0x160 + 4 * L);
+                    const auto at = [&](float v) {
+                        Edits e;
+                        SetSky(e, "sky.cloudCover", v, 1.0f);
+                        const auto c = Compile(style, e);
+                        for (const FieldWrite& f : MergeWrites(c->weather, c->weatherEdits, {}, false))
+                            if (f.off == off) return f.v;
+                        return -1.0f;
+                    };
+                    const float x = at(1.0f);
+                    if (x < 0.0f) continue; // (the game's)
+                    for (int i = 0; i < 40; i++) {
+                        const float a = at(static_cast<float>(i) * 0.05f), b = at(static_cast<float>(i + 1) * 0.05f);
+                        live = live && (b < a || (i < 20 ? x == 1.0f : x == 0.0f));
+                    }
+                    ends = ends && at(0.0f) == 1.0f && at(2.0f) == 0.0f;
+                    half = half && std::fabs(at(0.5f) - (1.0f - 0.5f * (1.0f - x))) < 1e-6f;
+                }
+        Check(live && ends && half, "Cloud cover: no dead stretch, none at 0 %, everywhere at 200 %");
+    }
+
     // Water card: sea and pond edits on Game (nothing else); ponds have no big waves
     {
         Edits w;
@@ -556,6 +601,21 @@ void CheckSkyTab() {
         const auto pondW = MergeWrites({}, d ? d->pondEdits : std::vector<FieldEdit>{}, [](uint16_t, float& v) { return v = 0.5f, true; }, false);
         Check(pondW.size() == 6, "Water rows on the game's pond values where the style has none");
         Check(EditsFromToml(EditsToToml(w)) == w, "Water rows round-trip through TOML");
+    }
+
+    // Night warmth and Light tint reach Night color (NightColour::g_tint) as the bake put them into the lights
+    {
+        Edits e;
+        SetDay(e, kWarmth, kNight, 0, -0.75f);
+        e.values["sky.tint"] = {{1.0f, 0.8f, 0.6f}, false};
+        const auto c = Compile("builtin:etherealGlow", e), plain = Compile("builtin:etherealGlow", {});
+        float got[4], was[4];
+        Eval(c->slots[1 + 16], 1.0f, got), Eval(plain->slots[1 + 16], 1.0f, was);
+        NightColour::Regrade(was, c->nightTint);
+        const float y = Y(got) / Y(was);
+        bool same = true;
+        for (int i = 0; i < 3; i++) same = same && std::fabs(was[i] * y - got[i]) < 1e-5f;
+        Check(same && plain->nightTint[0] == 1.0f && plain->nightTint[2] == 1.0f, "the night's own tint is what the lights hold");
     }
 
     // neutral rows: Game compiles to nothing, a built-in to its own table
@@ -664,9 +724,9 @@ void CheckSkyTab() {
         SetCurveTarget(e, "waterColor", st);
         const auto same = Compile("builtin:directorsCut", e);
         Check(same && same->slots[1 + 19].begin == water.begin, "a target equal to the style's colour writes nothing");
-        const float p[3] = {0.12f, 0.15f, 0.02f}; // (this style's water is dark: luma 0.09 at noon, so 0.36 at most)
+        const float p[3] = {0.12f, 0.15f, 0.05f}; // (this style's water is dark: luma 0.09 at noon, so 0.36 at most)
         float d[3];
-        CurveTargetShift(st, p, d);
+        const float r = CurveTargetShift(st, p, d);
         const float yp = NightColour::Luma(p), ys = NightColour::Luma(st);
         Edits t;
         const float kHalf[3] = {0.5f, 1.0f, 2.0f};
@@ -685,8 +745,8 @@ void CheckSkyTab() {
             float a[4], b[4];
             EvalKeys(c->slots[1 + 19].begin, c->slots[1 + 19].end, h, a);
             EvalKeys(water.begin, water.end, h, b);
-            const float y = NightColour::Luma(b);
-            for (int i = 0; ok && i < 4; i++) ok = std::fabs(a[i] - (i < 3 ? std::max(b[i] + d[i] * y, 0.0f) : b[3])) <= 1e-4f;
+            const float y = r * NightColour::Luma(b);
+            for (int i = 0; ok && i < 4; i++) ok = std::fabs(a[i] - (i < 3 ? std::max(r * b[i] + d[i] * y, 0.0f) : b[3])) <= 1e-4f;
         }
         Check(ok, "every other hour keeps its own variation, alpha kept");
         Check(EditsFromToml(EditsToToml(t)) == t, "a colour row's target survives TOML");
@@ -694,20 +754,70 @@ void CheckSkyTab() {
         const Key blue[2] = {{{0.0f, 0.0f, 1.0f, 1.0f}, 0.0f, {}}, {{0.5f, 0.5f, 0.2f, 1.0f}, 24.0f, {}}};
         const float sb[3] = {0.0f, 0.0f, 1.0f}, red[3] = {1.0f, 0.0f, 0.0f}, one[kPartCount] = {1.0f, 1.0f, 1.0f, 1.0f}, zero[kPartCount] = {};
         BakeMods bm;
-        for (int q = 0; q < kPartCount; q++) CurveTargetShift(sb, red, bm.shift[q]);
+        float up = 1.0f;
+        for (int q = 0; q < kPartCount; q++) {
+            up = CurveTargetShift(sb, red, bm.shift[q]);
+            for (float& x : bm.part[q]) x = up;
+        }
         std::vector<Key> out;
         Check(BakeCurve(blue, blue + 2, one, zero, false, out, bm) && out.size() == 2 && std::fabs(out[0].rgba[0] - 1.0f) <= 1e-5f &&
                   std::fabs(out[0].rgba[1]) <= 1e-6f && std::fabs(out[0].rgba[2]) <= 1e-5f,
               "a target on blue reaches red");
-        Check(out.size() == 2 && out[1].rgba[2] == 0.0f && out[1].rgba[0] > 0.5f && out[1].rgba[1] == 0.5f, "a target never drives a channel below 0");
+        Check(out.size() == 2 && out[1].rgba[2] == 0.0f && out[1].rgba[0] > 0.5f * up && std::fabs(out[1].rgba[1] - 0.5f * up) <= 1e-5f, "a target never drives a channel below 0");
         // the factors' ceiling: x4 of the style's luma at most; a black style colour does nothing
         const float white[3] = {1.0f, 1.0f, 1.0f}, black[3] = {};
-        CurveTargetShift(sb, white, d);
+        const float most = CurveTargetShift(sb, white, d);
         float q[3];
-        for (int i = 0; i < 3; i++) q[i] = sb[i] + d[i] * NightColour::Luma(sb);
+        for (int i = 0; i < 3; i++) q[i] = most * (sb[i] + d[i] * NightColour::Luma(sb));
         Check(std::fabs(NightColour::Luma(q) - kMaxTint * NightColour::Luma(sb)) <= 1e-5f, "a target's luma stops at 4x the style's");
-        CurveTargetShift(black, red, d);
-        Check(d[0] == 0.0f && d[1] == 0.0f && d[2] == 0.0f, "a black style colour is not divided by");
+        Check(CurveTargetShift(black, red, d) == 1.0f && d[0] == 0.0f && d[1] == 0.0f && d[2] == 0.0f, "a black style colour is not divided by");
+        // the row's Brightness alone (the same hue, darker): every hour as much darker in its own hue, black at 0
+        for (const char* style : {"builtin:etherealGlow", "builtin:directorsCut"})
+            for (int row = 2; row < 8; row++) {
+                const CurveRef& base = kLooks[style[8] == 'e' ? 1 : 2].slots[1 + kCurveTints[row].shown];
+                float own[3];
+                CurveTintShown(kCurveTints[row], std::vector<Key>(base.begin, base.end), own);
+                for (const float f : {0.5f, 0.1f, 0.0f}) {
+                    const float darker[3] = {own[0] * f, own[1] * f, own[2] * f};
+                    Edits dark;
+                    SetCurveTarget(dark, kCurveTints[row].key, darker);
+                    const auto dc = Compile(style, dark);
+                    bool hue = dc != nullptr;
+                    for (float h = 0.0f; hue && h < 23.8f; h += 0.1f) {
+                        float a[4], b[4], w[kPartCount];
+                        Eval(dc->slots[1 + kCurveTints[row].shown], h, a), Eval(base, h, b);
+                        PartWeights(h, w);
+                        if (row == 2 && w[kDusk] < 1.0f) continue; // (Sunset sky: dusk only)
+                        for (int i = 0; i < 3; i++) hue = hue && std::fabs(a[i] - b[i] * f) <= 1e-4f;
+                    }
+                    Check(hue, "a darker pick of the same hue darkens every hour in its own hue");
+                }
+            }
+        // a row of some hours only (Sunset sky at dusk, Sunlight color by day): on the way in and out no channel is above both
+        // the style's colour and the picked one's
+        for (const char* style : {"builtin:etherealGlow", "builtin:directorsCut"})
+            for (int row = 0; row < 3; row++) {
+                const CurveTint& tint = kCurveTints[row];
+                const CurveRef& base = kLooks[style[8] == 'e' ? 1 : 2].slots[1 + tint.shown];
+                const float violet[3] = {0.35f, 0.15f, 0.9f}, pure[3] = {0.0f, 0.0f, 1.0f};
+                float own[3], most = 0.0f;
+                CurveTintShown(tint, std::vector<Key>(base.begin, base.end), own);
+                for (const float* hue : {violet, pure})
+                    for (const float f : {1.0f, 0.25f, 0.1f}) {
+                        float pick[3], dp[3];
+                        for (int i = 0; i < 3; i++) pick[i] = hue[i] * f * NightColour::Luma(own) / NightColour::Luma(hue);
+                        const float gain = CurveTargetShift(own, pick, dp);
+                        Edits part;
+                        SetCurveTarget(part, tint.key, pick);
+                        const auto pc = Compile(style, part);
+                        for (float h = 0.0f; pc && h < 23.8f; h += 0.05f) {
+                            float a[4], b[4];
+                            Eval(pc->slots[1 + tint.shown], h, a), Eval(base, h, b);
+                            for (int i = 0; i < 3; i++) most = std::max(most, a[i] - std::max(b[i], gain * (b[i] + dp[i] * NightColour::Luma(b))));
+                        }
+                    }
+                Check(most < 0.05f, "a dark pick at some hours never flares in between");
+            }
         Edits g;
         SetCurveTarget(g, "waterColor", p);
         const auto wait = Compile(kGameStyle, g);
@@ -882,7 +992,47 @@ void ColorFieldChecks() {
     Check(std::fabs(std::max({scaled[0], scaled[1], scaled[2]}) - 2.0f) < 1e-4f, "color field: the cap's edge is exactly x2 after the luma divide");
 }
 
+// The sea made again a patch at a time: as every patch at once would have (the game's test is SeaPatches::Touched), none twice in a row for nothing, the ones by
+// the camera first
+void CheckSeaPatches() {
+    unsigned seed = 7;
+    const auto rnd = [&] { return static_cast<float>((seed = seed * 1103515245u + 12345u) >> 16 & 0x7FFF) / 32768.0f; };
+    bool all = true, few = true, near = true, order = true;
+    for (int round = 0; round < 200; round++) {
+        const int nx = 1 + static_cast<int>(rnd() * 10.0f), nz = 1 + static_cast<int>(rnd() * 10.0f);
+        const float size = round % 4 == 0 ? 0.75f : round % 4 == 1 ? 7.3f : 256.0f, x0 = rnd() * 900.0f - 450.0f, z0 = rnd() * 900.0f - 450.0f; // (round 0: smaller than the game's whole metres)
+        std::vector<SeaPatches::Patch> patches;
+        for (int i = 0; i < nx * nz; i++)
+            if (rnd() < 0.8f || i == 0)
+                patches.push_back({static_cast<uintptr_t>(0x1000 + i * 4), x0 + size * static_cast<float>(i % nx), z0 + size * static_cast<float>(i / nx), x0 + size * static_cast<float>(i % nx + 1),
+                                   z0 + size * static_cast<float>(i / nx + 1)});
+        const float ex = x0 + rnd() * size * static_cast<float>(nx), ez = z0 + rnd() * size * static_cast<float>(nz);
+        std::vector<SeaPatches::Patch> left = patches;
+        SeaPatches::Order(left, ex, ez);
+        const auto away = [&](const SeaPatches::Patch& p) { return std::hypot(std::max({p.minX - ex, ex - p.maxX, 0.0f}), std::max({p.minZ - ez, ez - p.maxZ, 0.0f})); };
+        for (size_t i = 1; i < left.size(); i++) order = order && away(left[i - 1]) >= away(left[i]) - 1e-3f;
+        std::set<uintptr_t> made;
+        int asked = 0, r[4];
+        while (SeaPatches::Next(left, r) && asked <= 1000) {
+            asked++;
+            int touched = 0;
+            for (const SeaPatches::Patch& p : patches)
+                if (SeaPatches::Touched(p, r)) made.insert(p.at), touched++;
+            if (asked == 1 && size == 256.0f) near = near && touched == 1;
+            few = few && touched <= (size == 256.0f ? 1 : size == 7.3f ? 4 : 16);
+        }
+        all = all && made.size() == patches.size() && asked <= static_cast<int>(patches.size()) && left.empty();
+    }
+    Check(all, "every sea patch is made again, in no more turns than there are patches");
+    Check(few && near, "a patch of the game's size is made again alone");
+    Check(order, "the sea by the camera first");
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    Check(!SeaPatches::Patch{1, nan, 0, 1, 1}.ok() && !SeaPatches::Patch{1, 0, 0, 0, 1}.ok() && !SeaPatches::Patch{1, 0, 0, 1e30f, 1}.ok() && SeaPatches::Patch{1, -5, -5, 5, 5}.ok(),
+          "bounds that are no patch's are known");
+}
+
 int main() {
+    CheckSeaPatches();
     // slot math of FUN_00C170A0 ((k + 0xB) << 4) + T and FUN_00C17140 ((L + 2j + 1) << 4) + T, curves at T + 0xB0 + w*0x1A0
     for (int w = 0; w < 5; w++) {
         for (int k = 0; k < 12; k++) Check((0xB0 + w * 0x1A0 + k * 0x10) >> 4 == 11 + w * 26 + k, "curve slot");
@@ -1427,6 +1577,34 @@ void ByHourChecks() {
                     if (keys.size() == 120 && keys[0].t == 0.0f) fewer = fewer && pts.size() < keys.size(), wrapTex = wrapTex && !wrap;
                     if (keys[0].t < 0.0f) wrapIni = wrapIni && wrap;
                 }
+        // midnight recoloured in the studio: the texture curve meets itself there, no pop
+        {
+            const HourScope x = MakeScope("builtin:etherealGlow", {}, 0);
+            Edits e;
+            const float red[3] = {0.6f, 0.1f, 0.1f};
+            const bool set = SetAt(e, x, 0, 17, 0.0f, red);
+            const CurveEdit* c = FindCurve(e, 0, 17);
+            float a[4] = {}, b[4] = {};
+            if (c) {
+                const std::vector<Key> k = CurveKeys(*c);
+                EvalKeys(k.data(), k.data() + k.size(), 23.999f, a), EvalKeys(k.data(), k.data() + k.size(), 0.0f, b);
+            }
+            Check(set && c && std::fabs(a[0] - b[0]) < 0.01f && b[0] == 0.6f, "an edit of midnight does not pop as the day turns");
+            PutBackAt(e, x, 0, 17, 0.0f);
+            Check(e.Empty(), "midnight put back leaves no edit");
+            // the same where a style file holds the curve already, saved without the copies
+            Edits old;
+            CurveEdit was{0, 17, {}, false};
+            bool wrap = true;
+            const bool points = PointsOf({}, "builtin:etherealGlow", 0, 17, was.keys, wrap);
+            old.curves.push_back(was);
+            const HourScope y = MakeScope("builtin:etherealGlow", old, 0);
+            Edits f = old;
+            SetAt(f, y, 0, 17, 0.0f, red);
+            Check(points && !wrap && f.curves.size() == 1 && f.curves[0].wrap, "a style file's own curve wraps at its next edit");
+            PutBackAt(f, y, 0, 17, 0.0f);
+            Check(f == old, "midnight put back is the file's curve again");
+        }
         Check(ok, "By hour points stay within 0.5/255 of every built-in curve");
         Check(fewer && wrapTex, "a texture curve gets fewer points and no wrap");
         Check(wrapIni, "an INI curve keeps its wrap");

@@ -1,0 +1,502 @@
+{
+  "id": "lot-return-night",
+  "description": "At night with every lamp of the home lot on: long and very short trips away from it, 10 returns. Its rooms must be lit from the first picture. Nothing is saved.",
+  "save": "ApexTest-Town",
+  "toml": {
+    "ui": {
+      "developer_mode": true,
+      "screenshot_key": "F8",
+      "diagnostics_key": "F7",
+      "screenshot_folder": "custom",
+      "screenshot_custom_folder": "%APEX_RUNNER_CAPTURES%",
+      "screenshot_hide_game_ui": false
+    },
+    "screen": {
+      "background_fps_limit": 0
+    },
+    "patches.SunRays": {
+      "enabled": true
+    },
+    "capture.screenshot": {
+      "file_type": "jpg",
+      "jpg_quality": 95,
+      "size_percent": 100,
+      "burst_count": 16,
+      "burst_interval_ms": 180
+    }
+  },
+  "fail": [
+    "\\[Captures\\] (The chosen .* folder is not available|The screenshot could not be written|No screenshot|Could not hide|Screenshot cancelled)"
+  ],
+  "steps": [
+    {
+      "do": "wait_ready",
+      "seconds": 30
+    },
+    {
+      "do": "speed",
+      "speed": "normal"
+    },
+    {
+      "do": "time",
+      "hour": 22
+    },
+    {
+      "do": "camera_orbit",
+      "lot": "home",
+      "radius": 17,
+      "height": 13,
+      "seconds": 3600,
+      "turns": 1e-05
+    },
+    {
+      "do": "lights_on",
+      "lot": "home"
+    },
+    {
+      "do": "sleep",
+      "ms": 9000
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "speed",
+      "speed": "pause"
+    },
+    {
+      "do": "sleep",
+      "ms": 5000
+    },
+    {
+      "do": "camera_pan",
+      "stop": true
+    },
+    {
+      "do": "camera",
+      "pos": {
+        "x": 771,
+        "y": 84,
+        "z": 1240
+      },
+      "target": {
+        "x": 762.0,
+        "y": 60,
+        "z": 1240.0
+      }
+    },
+    {
+      "do": "sleep",
+      "ms": 12000
+    },
+    {
+      "do": "camera_orbit",
+      "lot": "home",
+      "radius": 17,
+      "height": 13,
+      "seconds": 3600,
+      "turns": 1e-05
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 9000
+    },
+    {
+      "do": "camera_pan",
+      "stop": true
+    },
+    {
+      "do": "camera",
+      "pos": {
+        "x": 861,
+        "y": 84,
+        "z": 1335
+      },
+      "target": {
+        "x": 861.0,
+        "y": 60,
+        "z": 1344.5
+      }
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_orbit",
+      "lot": "home",
+      "radius": 17,
+      "height": 13,
+      "seconds": 3600,
+      "turns": 1e-05
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 9000
+    },
+    {
+      "do": "camera_pan",
+      "stop": true
+    },
+    {
+      "do": "camera",
+      "pos": {
+        "x": 771,
+        "y": 84,
+        "z": 1240
+      },
+      "target": {
+        "x": 762.0,
+        "y": 60,
+        "z": 1240.0
+      }
+    },
+    {
+      "do": "sleep",
+      "ms": 12000
+    },
+    {
+      "do": "camera_orbit",
+      "lot": "home",
+      "radius": 17,
+      "height": 13,
+      "seconds": 3600,
+      "turns": 1e-05
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 9000
+    },
+    {
+      "do": "camera_pan",
+      "stop": true
+    },
+    {
+      "do": "camera",
+      "pos": {
+        "x": 861,
+        "y": 84,
+        "z": 1335
+      },
+      "target": {
+        "x": 861.0,
+        "y": 60,
+        "z": 1344.5
+      }
+    },
+    {
+      "do": "sleep",
+      "ms": 1400
+    },
+    {
+      "do": "camera_orbit",
+      "lot": "home",
+      "radius": 17,
+      "height": 13,
+      "seconds": 3600,
+      "turns": 1e-05
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 9000
+    },
+    {
+      "do": "camera_pan",
+      "stop": true
+    },
+    {
+      "do": "camera",
+      "pos": {
+        "x": 771,
+        "y": 84,
+        "z": 1240
+      },
+      "target": {
+        "x": 762.0,
+        "y": 60,
+        "z": 1240.0
+      }
+    },
+    {
+      "do": "sleep",
+      "ms": 12000
+    },
+    {
+      "do": "camera_orbit",
+      "lot": "home",
+      "radius": 17,
+      "height": 13,
+      "seconds": 3600,
+      "turns": 1e-05
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 9000
+    },
+    {
+      "do": "camera_pan",
+      "stop": true
+    },
+    {
+      "do": "camera",
+      "pos": {
+        "x": 861,
+        "y": 84,
+        "z": 1335
+      },
+      "target": {
+        "x": 861.0,
+        "y": 60,
+        "z": 1344.5
+      }
+    },
+    {
+      "do": "sleep",
+      "ms": 1600
+    },
+    {
+      "do": "camera_orbit",
+      "lot": "home",
+      "radius": 17,
+      "height": 13,
+      "seconds": 3600,
+      "turns": 1e-05
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 9000
+    },
+    {
+      "do": "camera_pan",
+      "stop": true
+    },
+    {
+      "do": "camera",
+      "pos": {
+        "x": 771,
+        "y": 84,
+        "z": 1240
+      },
+      "target": {
+        "x": 762.0,
+        "y": 60,
+        "z": 1240.0
+      }
+    },
+    {
+      "do": "sleep",
+      "ms": 12000
+    },
+    {
+      "do": "camera_orbit",
+      "lot": "home",
+      "radius": 17,
+      "height": 13,
+      "seconds": 3600,
+      "turns": 1e-05
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 9000
+    },
+    {
+      "do": "camera_pan",
+      "stop": true
+    },
+    {
+      "do": "camera",
+      "pos": {
+        "x": 861,
+        "y": 84,
+        "z": 1335
+      },
+      "target": {
+        "x": 861.0,
+        "y": 60,
+        "z": 1344.5
+      }
+    },
+    {
+      "do": "sleep",
+      "ms": 1300
+    },
+    {
+      "do": "camera_orbit",
+      "lot": "home",
+      "radius": 17,
+      "height": 13,
+      "seconds": 3600,
+      "turns": 1e-05
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 9000
+    },
+    {
+      "do": "camera_pan",
+      "stop": true
+    },
+    {
+      "do": "camera",
+      "pos": {
+        "x": 771,
+        "y": 84,
+        "z": 1240
+      },
+      "target": {
+        "x": 762.0,
+        "y": 60,
+        "z": 1240.0
+      }
+    },
+    {
+      "do": "sleep",
+      "ms": 12000
+    },
+    {
+      "do": "camera_orbit",
+      "lot": "home",
+      "radius": 17,
+      "height": 13,
+      "seconds": 3600,
+      "turns": 1e-05
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 9000
+    },
+    {
+      "do": "camera_pan",
+      "stop": true
+    },
+    {
+      "do": "camera",
+      "pos": {
+        "x": 861,
+        "y": 84,
+        "z": 1335
+      },
+      "target": {
+        "x": 861.0,
+        "y": 60,
+        "z": 1344.5
+      }
+    },
+    {
+      "do": "sleep",
+      "ms": 1700
+    },
+    {
+      "do": "camera_orbit",
+      "lot": "home",
+      "radius": 17,
+      "height": 13,
+      "seconds": 3600,
+      "turns": 1e-05
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 9000
+    },
+    {
+      "do": "camera_pan",
+      "stop": true
+    },
+    {
+      "do": "sleep",
+      "ms": 500
+    }
+  ]
+}

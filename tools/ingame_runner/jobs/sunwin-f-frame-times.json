@@ -1,0 +1,73 @@
+{
+  "id": "sunwin-f-frame-times",
+  "description": "Frame times with Window Sunlight off and on, at the save's camera from 9:00 with the game running and no frame limit. Run with -AB -Profiler Frames (off, on, on, off). Nothing is saved.",
+  "save": "ApexTest-Town",
+  "toml": {
+    "ui": {
+      "developer_mode": false,
+      "screenshot_key": "F8",
+      "diagnostics_key": "F7",
+      "screenshot_folder": "custom",
+      "screenshot_custom_folder": "%APEX_RUNNER_CAPTURES%",
+      "screenshot_hide_game_ui": false
+    },
+    "screen": {
+      "background_fps_limit": 0,
+      "fps_limit": 0
+    },
+    "patches.SunRays": {
+      "enabled": true
+    }
+  },
+  "variants": {
+    "off": {
+      "toml": {
+        "patches.SunRays": {
+          "enabled": false
+        }
+      },
+      "fail": [
+        "\\[SunRays\\] Installed"
+      ]
+    },
+    "on": {
+      "expect": [
+        "\\[SunRays\\] Installed"
+      ]
+    }
+  },
+  "fail": [],
+  "steps": [
+    {
+      "do": "wait_ready",
+      "seconds": 30
+    },
+    {
+      "do": "speed",
+      "speed": "normal"
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "time",
+      "hour": 9
+    },
+    {
+      "do": "camera_saved"
+    },
+    {
+      "do": "wait",
+      "minutes": 0.5
+    },
+    {
+      "do": "camera_saved"
+    },
+    {
+      "do": "wait",
+      "minutes": 4,
+      "measure": true
+    }
+  ]
+}

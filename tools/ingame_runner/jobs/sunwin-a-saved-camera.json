@@ -1,0 +1,169 @@
+{
+  "id": "sunwin-a-saved-camera",
+  "description": "Window Sunlight on the tester's save, paused, live mode: a picture and a lighting snapshot (F7 for the run) at the camera the save was made with, then one picture with each floor 0 to 4 of the household's lot shown, to read which floor holds the window. PNG, full size. Nothing is saved.",
+  "save": "ApexTest-Town",
+  "toml": {
+    "ui": {
+      "developer_mode": true,
+      "screenshot_key": "F8",
+      "diagnostics_key": "F7",
+      "screenshot_folder": "custom",
+      "screenshot_custom_folder": "%APEX_RUNNER_CAPTURES%",
+      "screenshot_hide_game_ui": false
+    },
+    "screen": {
+      "background_fps_limit": 0
+    },
+    "patches.SunRays": {
+      "enabled": true
+    },
+    "capture.screenshot": {
+      "file_type": "png",
+      "burst_count": 1,
+      "size_percent": 100
+    }
+  },
+  "variants": {
+    "on": {
+      "expect": [
+        "\\[SunRays\\] Installed",
+        "\\[SunRays\\] \\d+ glass panes and \\d+ wall openings read",
+        "\\[Captures\\] Capture written"
+      ]
+    }
+  },
+  "fail": [
+    "\\[Captures\\] (The chosen .* folder is not available|The screenshot could not be written|No screenshot|Could not hide|Screenshot cancelled)"
+  ],
+  "steps": [
+    {
+      "do": "wait_ready",
+      "seconds": 30
+    },
+    {
+      "do": "speed",
+      "speed": "pause"
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "camera_saved"
+    },
+    {
+      "do": "sleep",
+      "ms": 2000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "key",
+      "vk": 118
+    },
+    {
+      "do": "sleep",
+      "ms": 5000
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 0
+    },
+    {
+      "do": "sleep",
+      "ms": 4000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "sleep",
+      "ms": 4000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 2
+    },
+    {
+      "do": "sleep",
+      "ms": 4000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 3
+    },
+    {
+      "do": "sleep",
+      "ms": 4000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 4
+    },
+    {
+      "do": "sleep",
+      "ms": 4000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "sleep",
+      "ms": 6000
+    },
+    {
+      "do": "check_files",
+      "pattern": "Screenshot_*.png",
+      "min": 6
+    }
+  ]
+}

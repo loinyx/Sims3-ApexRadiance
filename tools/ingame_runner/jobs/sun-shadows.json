@@ -15,7 +15,7 @@
         }
       },
       "fail": [
-        "\\[SunShadows\\] On"
+        "\\[SunShadows\\] On \\("
       ]
     },
     "on": {

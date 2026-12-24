@@ -111,7 +111,7 @@ bool IsVisible() { return true; }
 HWND Window() { return nullptr; }
 }
 // (the hooks the features register when they start; none runs here)
-namespace D3D9Hooks { void SetPixelShaderRewrite(PixelShaderRewrite, PixelShaderMade, PixelShaderFirstBind) {} }
+namespace D3D9Hooks { bool CreatingPixelShader() { return false; } void SetPixelShaderRewrite(PixelShaderRewrite, PixelShaderMade, PixelShaderFirstBind) {} }
 namespace ShaderCache { Id Add(Desc) { return 0; } }
 // no screen effect counts the scene's draws: WorldSession::InWorld opens on the fake world's state alone
 namespace PostScene {

@@ -196,13 +196,13 @@ struct Gpu {
     // a full-screen quad, TEXCOORD1 = (0, 0) top left .. (1, 1) bottom right (pixel x reads uv (x + 0.5) / 64)
     std::vector<DWORD> Render(IDirect3DPixelShader9* ps) {
         struct Vertex {
-            float x, y, z, rhw, u0, v0, u1, v1, u2, v2, u3, v3, u4, v4;
+            float x, y, z, rhw, u0, v0, u1, v1, u2, v2, u3, v3, u4, v4, u5, v5; // (5: the ground's room light pass, the uv of 1)
         };
         const float Ox = 1.0f / 1024.0f, Oy = 1.0f / 512.0f, L = lotSpan / 64.0f, A = atlasU, B = atlasU >= 0 ? 0.03f : 0.0f;
         const float U0 = A >= 0 ? A : 0, U1 = A >= 0 ? A : 1, V0 = A >= 0 ? B : 0, V1 = A >= 0 ? B : 1;
-        const Vertex q[4] = {{-0.5f, -0.5f, 0, 1, 0, 0, U0, V0, 0, 0, 0, 0, Ox, Oy}, {63.5f, -0.5f, 0, 1, 1, 0, U1, V0, 0, 0, 0, 0, L + Ox, Oy}, {-0.5f, 63.5f, 0, 1, 0, 1, U0, V1, 0, 0, 0, 0, Ox, L + Oy}, {63.5f, 63.5f, 0, 1, 1, 1, U1, V1, 0, 0, 0, 0, L + Ox, L + Oy}};
+        const Vertex q[4] = {{-0.5f, -0.5f, 0, 1, 0, 0, U0, V0, 0, 0, 0, 0, Ox, Oy, U0, V0}, {63.5f, -0.5f, 0, 1, 1, 0, U1, V0, 0, 0, 0, 0, L + Ox, Oy, U1, V0}, {-0.5f, 63.5f, 0, 1, 0, 1, U0, V1, 0, 0, 0, 0, Ox, L + Oy, U0, V1}, {63.5f, 63.5f, 0, 1, 1, 1, U1, V1, 0, 0, 0, 0, L + Ox, L + Oy, U1, V1}};
         dev->SetVertexShader(nullptr);
-        dev->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX5);
+        dev->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX6);
         dev->SetPixelShader(ps);
         dev->BeginScene();
         Check(SUCCEEDED(dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, q, sizeof(Vertex))), "test quad draw");
@@ -227,6 +227,21 @@ std::vector<DWORD> Compile(const char* src, const char* profile) {
     Release(code);
     Release(err);
     return out;
+}
+
+std::vector<DWORD> Assemble(const char* src) {
+    std::vector<DWORD> code;
+    using AssembleFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*, UINT, ID3DBlob**, ID3DBlob**);
+    const auto lib = LoadLibraryW(L"d3dcompiler_47.dll");
+    const auto assemble = lib ? reinterpret_cast<AssembleFn>(GetProcAddress(lib, "D3DAssemble")) : nullptr;
+    ID3DBlob *blob = nullptr, *err = nullptr;
+    if (assemble && SUCCEEDED(assemble(src, std::strlen(src), nullptr, nullptr, nullptr, 0, &blob, &err)) && blob) {
+        code.resize(blob->GetBufferSize() / 4);
+        std::memcpy(code.data(), blob->GetBufferPointer(), blob->GetBufferSize());
+    }
+    Release(blob), Release(err);
+    if (lib) FreeLibrary(lib);
+    return code;
 }
 
 struct PatchStats {
@@ -798,19 +813,7 @@ void RefReadWalls(const std::vector<DWORD>& map, int W, int H, float px, float p
 void ReadWallsPixelCheck(Gpu& gpu) {
     if (!gpu.dev) return;
     const char* asmSrc = "ps_3_0\ndcl_texcoord1 v0.xy\ndcl_2d s0\ntexld r0, v0, s0\nmov oC0, r0\n";
-    std::vector<DWORD> code;
-    {
-        using Assemble = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*, UINT, ID3DBlob**, ID3DBlob**);
-        const auto lib = LoadLibraryW(L"d3dcompiler_47.dll");
-        const auto assemble = lib ? reinterpret_cast<Assemble>(GetProcAddress(lib, "D3DAssemble")) : nullptr;
-        ID3DBlob *blob = nullptr, *err = nullptr;
-        if (assemble && SUCCEEDED(assemble(asmSrc, std::strlen(asmSrc), nullptr, nullptr, nullptr, 0, &blob, &err)) && blob) {
-            code.resize(blob->GetBufferSize() / 4);
-            std::memcpy(code.data(), blob->GetBufferPointer(), blob->GetBufferSize());
-        }
-        Release(blob), Release(err);
-        if (lib) FreeLibrary(lib);
-    }
+    const std::vector<DWORD> code = Assemble(asmSrc);
     std::vector<DWORD> t = code;
     ShaderPatches::RoomReadWallsPatch p;
     if (code.empty() || !ShaderPatches::PatchRoomMapReadWalls(t, p, 0)) {
@@ -896,12 +899,13 @@ void ReadWallsPixelCheck(Gpu& gpu) {
     Release(tex), Release(mtex), Release(ps);
 }
 
-void PixelCheck(Gpu& gpu) {
+// ground: the lot ground's own pass (TerrainLight_Indoor, ps_3_0, the uv in TEXCOORD5), else a ps_2_0 floor or wall
+void PixelCheck(Gpu& gpu, bool ground) {
     if (!gpu.dev) return;
     // the pattern: texld r0, t1, s0; mad r0.xyz, r0.w, c0, r0 (c0 = 0 here, so the output is the map read; alpha kept)
     const char* src = "sampler2D s0 : register(s0); float4 amb : register(c0);\n"
                       "float4 main(float2 uv0 : TEXCOORD0, float2 uv1 : TEXCOORD1) : COLOR0 { float4 m = tex2D(s0, uv1); m.rgb = m.a * amb.rgb + m.rgb; return m; }";
-    std::vector<DWORD> code = Compile(src, "ps_2_0");
+    const std::vector<DWORD> code = ground ? Assemble("ps_3_0\ndcl_texcoord5_pp v0.xy\ndcl_2d s0\ntexld_pp r0, v0, s0\nmad_pp r0.xyz, r0.w, c0, r0\nmov_pp oC0, r0\n") : Compile(src, "ps_2_0");
     Check(!code.empty(), "the synthetic room-lit shader compiles");
     Check(ShaderPatches::IsRoomMapPs(code), "the synthetic shader has the pattern");
     std::vector<DWORD> t = code;
@@ -911,6 +915,7 @@ void PixelCheck(Gpu& gpu) {
         std::printf("%s\n", Disasm(code).c_str());
         return;
     }
+    Check(p.ground == ground, "the ground's pass is told apart from a floor's");
     if (!gpu.CapsAllow(p)) {
         std::printf("  (this device's PS20Caps refuse the copy: pixel check skipped)\n");
         return;
@@ -951,7 +956,7 @@ void PixelCheck(Gpu& gpu) {
     gpu.dev->SetPixelShaderConstantF(0, amb, 1);
     const float size[4] = {static_cast<float>(W), static_cast<float>(H), 1.0f / W, 1.0f / H};
     gpu.dev->SetPixelShaderConstantF(p.sizeConst, size, 1);
-    for (int mode = 0; mode < 2; mode++) { // 0: wall bands of S rows; 1: one block (floors)
+    for (int mode = ground ? 1 : 0; mode < 2; mode++) { // 0: wall bands of S rows; 1: one block (floors, the ground)
         const float band = mode == 0 ? static_cast<float>(S) : 65536.0f;
         const float bc[4] = {1.0f / band, band, 0.5f, band - 1.0f};
         gpu.dev->SetPixelShaderConstantF(p.bandConst, bc, 1);
@@ -968,7 +973,7 @@ void PixelCheck(Gpu& gpu) {
                 const int got[4] = {static_cast<int>((v >> 16) & 0xFF), static_cast<int>((v >> 8) & 0xFF), static_cast<int>(v & 0xFF), static_cast<int>(v >> 24)};
                 for (int c = 0; c < 4; c++) worst = std::max(worst, static_cast<int>(std::lround(std::fabs(got[c] - ref[c]))));
             }
-        std::printf("  pixel check (%s): largest difference from the CPU B-spline %d LSB\n", mode == 0 ? "wall bands" : "one block", worst);
+        std::printf("  pixel check%s (%s): largest difference from the CPU B-spline %d LSB\n", ground ? " of the ground" : "", mode == 0 ? "wall bands" : "one block", worst);
         Check(worst <= 3, mode == 0 ? "GPU B-spline within each wall band = CPU reference (3 LSB)" : "GPU B-spline over one block = CPU reference (3 LSB)");
     }
     // the band clamp matters: right at the band line the unclamped B-spline differs from the clamped one by far more
@@ -1227,8 +1232,8 @@ int main(int argc, char** argv) {
         std::printf("Device: PS %X, PS20Caps temps %d slots %d arbitrary swizzle %s\n", gpu.caps.PixelShaderVersion & 0xFFFF, gpu.caps.PS20Caps.NumTemps,
                     gpu.caps.PS20Caps.NumInstructionSlots, (gpu.caps.PS20Caps.Caps & D3DPS20CAPS_ARBITRARYSWIZZLE) ? "yes" : "no");
     const char* roomLit[] = {"InteriorFloor", "InteriorWall", "InteriorWallWithBlacklight", "InteriorWallWithStrobelight", "InteriorWallWithStrobeAndBlacklight",
-                             "FloorTileCeiling", "FloorWithBlacklight", "FloorWithStrobelight", "FloorWithStrobelightAndBlacklight", "Hideable"};
-    const char* watched[] = {"ExteriorWall", "Ceiling", "TerrainLight_Indoor", "TerrainLight_IndoorWithStrobeLight", "InteriorFloorUnlit"};
+                             "FloorTileCeiling", "FloorWithBlacklight", "FloorWithStrobelight", "FloorWithStrobelightAndBlacklight", "Hideable", "TerrainLight_Indoor", "TerrainLight_IndoorWithStrobeLight"};
+    const char* watched[] = {"ExteriorWall", "Ceiling", "InteriorFloorUnlit"};
     std::map<uint32_t, std::string> names;
     std::set<uint32_t> lit;
     for (const char* n : roomLit) names[Fnv1Lower(n)] = n, lit.insert(Fnv1Lower(n));
@@ -1308,15 +1313,20 @@ int main(int argc, char** argv) {
     Check(outside == 0, "no match outside the room-lit techniques");
     Check(perTech["InteriorWall"].first == perTech["InteriorWall"].second && perTech["InteriorWall"].second > 0, "every InteriorWall shader matches");
     Check(perTech["InteriorFloor"].first >= 48, "the InteriorFloor shaders with a room map match (48 of 58: 10 have none)");
-    for (const char* n : watched) Check(perTech[n].first == 0, "no ExteriorWall, Ceiling, TerrainLight_Indoor* or InteriorFloorUnlit shader matches");
+    for (const char* n : watched) Check(perTech[n].first == 0, "no ExteriorWall, Ceiling or InteriorFloorUnlit shader matches");
+    Check(perTech["TerrainLight_Indoor"].first > 0, "the ground's room light pass matches");
     // 3: the vertex shaders paired with the matches
     std::set<uint32_t> vss;
     for (uint32_t ps : matchedPs)
         for (uint32_t vs : vsOf[ps]) vss.insert(vs);
-    int wall = 0, floor = 0, runtime = 0, other = 0, none = 0, lotVs = 0;
+    int wall = 0, floor = 0, runtime = 0, other = 0, none = 0, lotVs = 0, ground = 0;
     for (uint32_t vs : vss) {
         if (vs == 0 || vs > blobs.size() || !blobs[vs - 1].vs) continue;
         ShaderPatches::RoomMapUv uv;
+        if (std::vector<DWORD> t = blobs[vs - 1].code; ShaderPatches::PatchTerrainRoomMapUv(t)) {
+            ground++;
+            continue;
+        }
         if (!ShaderPatches::RoomMapUvScale(blobs[vs - 1].code, uv)) {
             none++;
             continue;
@@ -1335,16 +1345,18 @@ int main(int argc, char** argv) {
             Check(ok, "a vs_3_0 floor shader writes the lot position to TEXCOORD4.xy");
         } else other++;
     }
-    std::printf("Paired vertex shaders: %zu; uv scale 1/4096 (walls) %d, 1/32767 (floors) %d, set at the draw %d, other %d, not found %d\n", vss.size(), wall, floor,
-                runtime, other, none);
+    std::printf("Paired vertex shaders: %zu; uv scale 1/4096 (walls) %d, 1/32767 (floors) %d, set at the draw %d, the ground's %d, other %d, not found %d\n", vss.size(), wall, floor,
+                runtime, ground, other, none);
     std::printf("  vs_3_0 floor shaders with the lot position in TEXCOORD4: %d\n", lotVs);
     Check(lotVs > 0, "the vs_3_0 floor shaders write the lot position the arch copies read");
+    Check(ground > 0, "the ground's vertex shader is the one the draw's hook knows");
     Check(wall > 0 && floor > 0, "wall and floor vertex shaders are told apart by their uv scale");
     Check(other == 0, "no paired vertex shader has another defined uv scale");
     // 4: pixels
     BoundChecks();
     SideChecks();
-    PixelCheck(gpu);
+    PixelCheck(gpu, false);
+    PixelCheck(gpu, true);
     SidePixelCheck(gpu);
     WallPixelCheck(gpu);
     ReadWallsPixelCheck(gpu);

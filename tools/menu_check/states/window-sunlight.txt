@@ -22,7 +22,7 @@ expect Undo
 check instant
 clickat 760 Light shafts
 clickat 760 Soft glow
-click Advanced
+unfold
 window 960 0
 hover Dust amount
 check on

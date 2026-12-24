@@ -33,7 +33,8 @@ void SetBeforeStretchRect(BeforeStretchRect) {}
 HRESULT RawGetDepthStencilSurface(IDirect3DDevice9* d, IDirect3DSurface9** s) { return d->GetDepthStencilSurface(s); }
 }
 #include "game_addresses.h"
-namespace GameAddr { uintptr_t Get(Id) { return 0; } }
+uint8_t gameCamera[0x130+64]={}, gameManager[0x40]={}; uint8_t* gameRoot=gameManager; bool gameKnown=false; // (the render manager and its camera)
+namespace GameAddr { uintptr_t Get(Id) { return gameKnown ? reinterpret_cast<uintptr_t>(&gameRoot) : 0; } }
 namespace ShaderCache { bool PrecompileComplete() { return true; } }
 #include "apex_paths.h"
 namespace ApexPaths { const std::wstring& ApexDirectory() { static const std::wstring none; return none; } } // (no folder: nothing is written)
@@ -147,6 +148,31 @@ int main() {
     for (UINT base : kNearBlocks) dev->SetVertexShaderConstantF(base,&projection[0][0],4);
     g_plainWanted=0;VoteCamera(dev);Check(!g_plainVpValid,"no plain vote winner unless a recording tool wants it");
     g_plainWanted=1;VoteCamera(dev);Check(g_plainVpValid&&std::memcmp(g_plainVp,projection,sizeof got)==0,"plain vote winner taken directly");
+    // The camera as the game has it: there without any draw that carries one, and before what an earlier frame left in the constants
+    {
+        const auto give=[&](const float rows[4][4]){*reinterpret_cast<uint8_t**>(gameManager+0x24)=gameCamera;auto* m=reinterpret_cast<float*>(gameCamera+0x130);for(int i=0;i<4;++i)for(int j=0;j<4;++j)m[j*4+i]=rows[i][j];const float eye[3]={-rows[0][3],-rows[1][3],-rows[2][3]-0.25f};std::memcpy(gameCamera+0x60,eye,sizeof eye);};
+        const auto constants=[&](const float m[4][4]){for(UINT base:kNearBlocks)dev->SetVertexShaderConstantF(base,&m[0][0],4);};
+        const auto run=[&](int draws){OnFrameBoundary(dev);g_lastPlainVpValid=g_lastVpValid=false;frame(0);for(int i=0;i<draws;++i)draw();};
+        const float none[4][4]={};
+        gameKnown=true;give(movedPlain);constants(none);run(30);
+        Check(g_gameVpValid&&PostScene::CameraViewProj(got)&&std::memcmp(got,movedPlain,sizeof got)==0,"the game's camera where no draw has one");
+        Check(PostScene::RecentCameraViewProj(got)&&std::memcmp(got,movedPlain,sizeof got)==0&&g_plainSeek==0,"the plain camera without a seek");
+        constants(movedMirror);run(30);
+        Check(PostScene::CameraViewProj(got)&&std::memcmp(got,movedPlain,sizeof got)==0,"the reflection's copy in the draws, the plain one given");
+        constants(movedPlain);run(1);
+        Check(g_gameVpValid&&PostScene::RecentCameraViewProj(got)&&std::memcmp(got,movedPlain,sizeof got)==0,"a frame of few draws");
+        for(const auto* left:{&projection,&mirrored}){constants(*left);run(30);
+            Check(PostScene::CameraViewProj(got)&&std::memcmp(got,movedPlain,sizeof got)==0&&PostScene::RecentCameraViewProj(got)&&std::memcmp(got,movedPlain,sizeof got)==0,"an earlier frame's camera left in the constants");}
+        float nearer[4][4];std::memcpy(nearer,projection,sizeof nearer);nearer[2][3]=-0.5f;constants(nearer);run(30);
+        Check(PostScene::CameraNear()==0.25f,"and its near plane");
+        constants(movedPlain);give(movedPlain);reinterpret_cast<float*>(gameCamera+0x60)[0]+=1.0f;run(30);Check(!g_gameVpValid,"a matrix that is not of this eye");
+        Check(PostScene::CameraViewProj(got)&&std::memcmp(got,movedPlain,sizeof got)==0,"the draws' camera then, as before");
+        give(movedMirror);run(30);Check(!g_gameVpValid,"a mirrored matrix is not the camera");
+        give(none);run(30);Check(!g_gameVpValid,"nor is an empty one");
+        *reinterpret_cast<uint8_t**>(gameManager+0x24)=nullptr;run(30);Check(!g_gameVpValid,"no camera");
+        *reinterpret_cast<uint8_t**>(gameManager+0x24)=reinterpret_cast<uint8_t*>(0x10);run(30);Check(!g_gameVpValid,"an address that cannot be read");
+        gameKnown=false;
+    }
     g_cameraWanted=0;g_plainWanted=0;
     // The game's instancing around an effect's quad
     const UINT instanced[2]={D3DSTREAMSOURCE_INDEXEDDATA|3u,D3DSTREAMSOURCE_INSTANCEDATA|1u};

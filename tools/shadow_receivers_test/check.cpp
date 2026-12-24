@@ -7,6 +7,7 @@
 //    the Banding Fix's dither (ShaderPatches::AddDither) on top.
 // Every ExteriorWall ps_3_0 that reads s5 (shaders/wall_lamp_table.h): rewritten with the wall widening, and its outdoor
 // scale copy (ShaderPatches::PatchWallScale) rewritten and widened too.
+// A new shader at the address of a freed rewritten one answers GetFunction with its own code.
 // Fails when a shader is left past the rewrite's limits, no own depth test is found, or any check fails.
 // Linked with /FORCE:UNRESOLVED: the feature's game hooks, menu and settings are never called here.
 #include "../../features/sun_shadows.cpp"
@@ -18,7 +19,8 @@
 #include <regex>
 #include <set>
 
-namespace D3D9Hooks { void SetPixelShaderRewrite(PixelShaderRewrite, PixelShaderMade, PixelShaderFirstBind) {} bool RewritingGameShader() { return true; } void NewPixelShaderGeneration() {} }
+bool g_creating = false; // (the device makes a pixel shader)
+namespace D3D9Hooks { bool CreatingPixelShader() { return g_creating; } void SetPixelShaderRewrite(PixelShaderRewrite, PixelShaderMade, PixelShaderFirstBind) {} bool RewritingGameShader() { return true; } void NewPixelShaderGeneration() {} }
 PatchRegistration::PatchRegistration(PatchFactory, FeatureInfo) {}
 namespace ApexLog { void Write(Level, const std::string&, const std::source_location&) noexcept {} }
 namespace NightLighting { bool NaturalSims() { return false; } bool BodyHairFix() { return false; } bool SimsLoaded() { return true; } }
@@ -98,6 +100,55 @@ bool IsWall(const std::vector<DWORD>& c) {
 }
 } // namespace
 
+// ---- A new shader at the address of a freed rewritten one: its size and code are its own from its first GetFunction, which
+// the RTX Remix bridge calls inside CreatePixelShader. The old answer (the freed shader's) sent the server a cut shader ----
+struct FakePs : IDirect3DPixelShader9 {
+    std::vector<DWORD> code;
+    explicit FakePs(std::vector<DWORD> c) : code(std::move(c)) {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID, void**) override { return E_NOINTERFACE; }
+    ULONG STDMETHODCALLTYPE AddRef() override { return 1; }
+    ULONG STDMETHODCALLTYPE Release() override { return 1; }
+    HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9**) override { return E_FAIL; }
+    HRESULT STDMETHODCALLTYPE GetFunction(void* data, UINT* size) override {
+        if (data) std::memcpy(data, code.data(), code.size() * 4);
+        *size = static_cast<UINT>(code.size() * 4);
+        return D3D_OK;
+    }
+};
+std::vector<DWORD> Asked(IDirect3DPixelShader9* volatile ps) { // (volatile: through the vtable, as the bridge calls it)
+    UINT size = 0;
+    if (FAILED(ps->GetFunction(nullptr, &size))) return {};
+    std::vector<DWORD> code(size / 4);
+    return SUCCEEDED(ps->GetFunction(code.data(), &size)) ? code : std::vector<DWORD>{};
+}
+void CheckReusedAddress(const std::vector<DWORD>& game, const std::vector<DWORD>& rewritten) {
+    alignas(FakePs) static unsigned char place[sizeof(FakePs)];
+    auto make = [&](const std::vector<DWORD>& code) { return new (place) FakePs(code); };
+    FakePs* ps = make(rewritten);
+    SunShadows::ShaderMade(ps, game.data(), true);
+    Check(Asked(ps) == game && SunShadows::Rewritten(ps), "a rewritten shader answers with the game's code");
+    ps->~FakePs();
+    std::vector<DWORD> other = rewritten; // as long as the freed one, another shader
+    other[other.size() / 2] ^= 1;
+    ps = make(other);
+    Check(Asked(ps) == other, "a new shader as long as the freed one answers with its own code");
+    ps->~FakePs();
+    ps = make(rewritten);
+    SunShadows::ShaderMade(ps, game.data(), true);
+    ps->~FakePs();
+    ps = make(rewritten); // the same code made again there, as when Lighting is turned off and on
+    g_creating = true;
+    Check(Asked(ps) == rewritten, "a shader made again at its old address answers with the device's code while it is made");
+    g_creating = false;
+    SunShadows::ShaderMade(ps, game.data(), true);
+    Check(Asked(ps) == game, "and with the game's code once it is made");
+    ps->~FakePs();
+    const std::vector<DWORD> shorter(rewritten.begin(), rewritten.begin() + rewritten.size() / 3);
+    ps = make(shorter);
+    Check(Asked(ps) == shorter && !SunShadows::Rewritten(ps), "a new shader of another size answers with its own code");
+    ps->~FakePs();
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) { std::puts("usage: check <Shaders_Win32.precomp>"); return 2; }
     std::ifstream f(argv[1], std::ios::binary);
@@ -122,6 +173,7 @@ int main(int argc, char** argv) {
         const std::string hash = std::format("{:08X}", ShaderHash(c.data(), c.size() * 4));
         const std::string why = Valid(out);
         Check(why.empty(), "rewritten " + hash + ": " + why);
+        if (rewritten == 1) CheckReusedAddress(c, out);
         std::vector<DWORD> dithered = out;
         if (ShaderPatches::AddDither(dithered) == ShaderPatches::DitherResult::Ok) Check(Valid(dithered).empty(), "rewritten + dither " + hash);
         if (!IsWall(c)) continue;
