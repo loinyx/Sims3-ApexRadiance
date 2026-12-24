@@ -49,6 +49,13 @@ int QuickPassTarget(const void* room);
 // Any thread (LevelLightShare's FinalizeHook): a room's solve ended, it shows the maps it wrote from the next frame; on
 // the render thread this is when a quick pass counts as shown
 void NoteSolveEnd(const void* room);
+// Render thread (LevelLightShare's StoryQualityHook): the lighting quality of a story changed, these are its rooms. high: the camera came to its lot
+void NoteStoryQuality(const void* const* rooms, int n, bool high);
+// Render thread: the room waits for its lamps and windows to come in and shows the light it had (nothing to wait for: it is as good as solved)
+bool HeldForLights(const void* room);
+// Render thread: every one of these rooms (a story's) that shows light also has it in the story's four side maps, which furniture reads
+bool SidesReady(const void* const* rooms, int n);
+void OnWorldChanged();
 // Render thread (a furniture draw): a player's lamp switch is on, the room was marked by it (lamp-edit urgency) and none of
 // its solves ended since the switch began, so it still shows its light from before the switch (06/10: the furniture of
 // such a room keeps its rig lights from before too, lot_light_bridge.cpp)
@@ -73,6 +80,8 @@ bool PlayedLot(uintptr_t mgr, bool* known);
 // GetTickCount when a room of the played lot on or below the camera's story was last seen still waiting for its solve
 // (0: never). Any thread.
 unsigned long PlayedRoomWaitingAt();
+// GetTickCount when a room of the played lot was last seen in the middle of its solve (nothing is picked meanwhile, so nothing is seen waiting). Any thread.
+unsigned long PlayedRoomSolvingAt();
 // Microseconds the drain (point 4) has spent since the game started. Any thread (the Frame Profiler's per-frame timeline).
 long long DrainMicros();
 // Render thread: a lamp edit's rooms were waiting at the last drain (the burst that logs "Lamp edit: its rooms settled");

@@ -156,6 +156,8 @@ Copy MakeCopy(IDirect3DDevice9* dev, std::vector<DWORD> t) {
         return c;
     }
     c.version = t[0];
+    std::vector<DWORD> game = t;
+    const bool rewritten = D3D9Hooks::RewritePixelShaderCode(t); // Sun Shadows' soft edge and darkness, as the game's own shader has them
     const bool ps2 = t[0] == 0xFFFF0200u || t[0] == 0xFFFF0201u;
     const ShaderPatches::DitherResult r = ps2 ? ShaderPatches::AddDither2(t, &c.amountReg, &c.texcoord) : ShaderPatches::AddDither(t, &c.amountReg);
     if (r != ShaderPatches::DitherResult::Ok) {
@@ -164,7 +166,12 @@ Copy MakeCopy(IDirect3DDevice9* dev, std::vector<DWORD> t) {
         return c;
     }
     t_own = true;
-    const HRESULT hr = D3D9Hooks::CallOriginalCreatePixelShader(dev, t.data(), &c.ps);
+    HRESULT hr = D3D9Hooks::CallOriginalCreatePixelShader(dev, t.data(), &c.ps);
+    if ((FAILED(hr) || !c.ps) && rewritten) { // the driver refused the rewritten copy: dither the game's own code, as the hook falls back
+        c.ps = nullptr;
+        if ((ps2 ? ShaderPatches::AddDither2(game, &c.amountReg, &c.texcoord) : ShaderPatches::AddDither(game, &c.amountReg)) == ShaderPatches::DitherResult::Ok)
+            hr = D3D9Hooks::CallOriginalCreatePixelShader(dev, game.data(), &c.ps);
+    }
     t_own = false;
     if (FAILED(hr) || !c.ps) {
         c.ps = nullptr;

@@ -14,10 +14,15 @@ void RenderUI();                          // ImGui section
 void Shutdown();                          // unregister hooks and release references
 bool Capturing();                        // the draws of this frame are being recorded (other modules add detail only then)
 bool Busy();                             // armed or recording: do not finalize the containing session yet
-void Aim();                              // one-shot capture; click a point or use the existing Probe shortcut
-bool Aiming();                           // thread-safe, for the overlay and Esc handling
+// Who the aiming is for: a light capture (Report a problem), or Sky & Light's Pick in the world (a lamp: the click stays
+// aiming until TakeLampClick's reader ends it with CancelAim, so a miss can be clicked again)
+enum class AimFor { Probe, Lamp };
+void Aim(AimFor who = AimFor::Probe);    // one-shot capture; click a point or use the existing Probe shortcut
+bool Aiming();                           // thread-safe, for the overlay and Esc handling (either owner)
+AimFor AimOwner();                       // the owner of the current (or last) aiming
 void CancelAim();                        // cancels only selection, not a capture already running
-bool ConfirmAim(POINT clientPixel);       // window thread: remember the clicked client pixel, finish selection at once
+bool ConfirmAim(POINT clientPixel);       // window thread: remember the clicked client pixel (Probe: finish selection at once)
+bool TakeLampClick(POINT& clientPixel);  // render thread: the client pixel of a lamp aiming's click, once
 // Render thread (capture_burst.h): a capture of that back-buffer pixel into folder\sub, with no Finish of its own; false while
 // another one runs. Done when Busy() is false again
 bool CaptureInto(IDirect3DDevice9* dev, const std::filesystem::path& folder, const char* sub, POINT pixel, const std::string& why);

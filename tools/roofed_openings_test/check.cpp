@@ -9,8 +9,11 @@
 #include <cstdio>
 #include <cstring>
 #include <format>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -37,6 +40,11 @@ void ToLocal(const Xform& x, const float* w, float* l) {
 inline int Quadrant(float fx, float fz) { return LampVis::Quadrant(fx, fz); }
 enum : uint8_t { kCutUnknown = 0, kCutDoor = 1, kCutWindow = 2, kCutArch = 3, kCutGate = 4 };
 #include "extracted_roofed.h"
+std::mutex g_cutMx;
+std::map<std::pair<uint64_t, int>, StoryCuts> g_cuts;
+std::vector<std::tuple<uint64_t, int, DWORD>> g_cutDirty;
+std::vector<std::pair<uint64_t, int>> g_cutRoomZero;
+#include "extracted_cuts.h"
 
 int checks = 0, failures = 0;
 void Check(bool ok, const char* text) {
@@ -449,6 +457,141 @@ void GlassDoorChecks() {
     }
 }
 
+// The room 48 (x 4..8, z 4..8) with cuts of several cells on its -z wall
+struct CutRow {
+    Builder b{12, 12};
+    std::vector<std::pair<uint32_t, CutRec>> cuts;
+    std::unordered_set<uint32_t> glazed;
+    PaneShapes panes;
+    CutRow() {
+        b.Room(4, 4, 8, 8, 48, true);
+        for (int x = 4; x < 8; x++) b.Wall(true, x, 4), b.Wall(true, x, 8);
+        for (int z = 4; z < 8; z++) b.Wall(false, 4, z), b.Wall(false, 8, z);
+        b.g.xf = Identity();
+    }
+    static uint32_t Key(int x) { return EdgeKey(x, 4, x + 1, 4); }
+    void Cut(int x, int cells, uint8_t kind, uint32_t flags) { // one object, a piece a cell
+        for (int k = 0; k < cells; k++) {
+            CutRec r;
+            r.kind = kind, r.flags = flags, r.piece = static_cast<uint8_t>(k), r.count = static_cast<uint8_t>(cells);
+            cuts.emplace_back(Key(x + k), r);
+        }
+    }
+    // as BuildStoryGrid places a story's cuts; returns the closed windows left out
+    std::unordered_set<uint32_t> Place(const std::vector<GlassLight>& lights, bool doorsBlock = true) {
+        std::unordered_set<uint32_t> byGlass, leftOut;
+        WindowsByGlass(b.g, cuts, lights, byGlass);
+        cuts = KeepBuiltWindows(b.g, cuts, lights, leftOut, &b.g.closedWindows);
+        WindowPanes(b.g, cuts, lights, panes);
+        glazed.clear();
+        if (doorsBlock) GlazedCuts(b.g, cuts, lights, glazed, &panes);
+        PlaceGridOpenings(b.g, cuts, doorsBlock, glazed, [](const CutRec&, GridOpening&) {}, &panes);
+        return leftOut;
+    }
+    // EnsureStoryGrid's look at the kept cuts: the same stamps with the same lights
+    bool Same(const std::vector<GlassLight>& lights) const {
+        PaneShapes p;
+        std::unordered_set<uint32_t> gl;
+        WindowPanes(b.g, b.g.windowCuts, lights, p);
+        GlazedCuts(b.g, b.g.doorCuts, lights, gl, &p);
+        return GlazedSig(gl) == b.g.glassSig && PaneSig(p) == b.g.paneSig;
+    }
+    float At(float x, float y = 1.5f) const { return Pass(b.g, x, y, 1.0f, x, y, 6.5f); } // a lamp in front, a point inside, straight through
+};
+// A glazed door of several cells with one pane: the pane's light is centred in one cell, the glass lies over its neighbours too.
+// And a cut of unknown kind with glass: a window (WindowsByGlass)
+void WideGlassChecks() {
+    {
+        // a patio door three cells wide (x 4..7), one pane 2.4 m wide centred in its middle cell
+        const std::vector<GlassLight> pane{{5.5f, 1.1f, 4.05f, 1.2f, 1.0f, 0.0f}, {5.5f, 1.1f, 3.95f, 1.2f, 1.0f, 0.0f}};
+        CutRow d;
+        d.Cut(4, 3, kCutDoor, 2);
+        d.Place(pane);
+        std::printf("wide glass door: its cells pass %.3f %.3f %.3f of the lamp\n", d.At(4.6f), d.At(5.5f), d.At(6.4f));
+        Check(d.glazed.size() == 3 && d.b.g.glassDoors == 3 && d.b.g.cutsClosed == 0, "a wide pane opens every cell of its door it lies over");
+        Check(Glass(d.At(4.6f)) && Glass(d.At(5.5f)) && Glass(d.At(6.4f)), "light through each of them, as through glass");
+        Check(d.At(4.12f) < 0.05f && d.At(6.88f) < 0.05f, "an end cell is solid past its glass");
+        Check(Glass(d.At(5.5f, 0.3f)) && d.b.g.paneSized == 0, "a door's hole from the floor; doors are not counted as sized windows");
+        Check(d.Same(pane) && !d.Same({}), "the same lights: the grid stays; the lights gone: built again");
+        // the same pane, a solid door of another product beside the door's last cell: that door stays shut
+        CutRow s;
+        s.Cut(4, 2, kCutDoor, 2);
+        s.Cut(6, 1, kCutDoor, 0x80000002u);
+        s.Place({{5.0f, 1.1f, 4.05f, 1.2f, 1.0f, 0.0f}});
+        Check(s.glazed.size() == 2 && !s.glazed.count(CutRow::Key(6)) && s.At(6.5f) == 0.0f, "a pane reaching over the next object's cell opens nothing there");
+        // a pane that only touches the next cell (under kPaneOverlap) does not open it
+        CutRow t;
+        t.Cut(5, 2, kCutDoor, 2);
+        t.Place({{5.5f, 1.1f, 4.05f, 0.51f, 1.0f, 0.0f}});
+        Check(t.glazed.size() == 1 && t.At(6.5f) == 0.0f, "a pane 1 cm over the next cell leaves it shut");
+    }
+    {
+        // a window beside a solid door, its pane read wider than its cell; a fan light over the door, as wide as the door
+        CutRow d;
+        d.Cut(4, 1, kCutWindow, 4);
+        d.Cut(5, 2, kCutDoor, 2);
+        d.Place({{4.5f, 1.5f, 4.05f, 0.7f, 0.5f, 0.0f}, {6.0f, 2.55f, 4.05f, 0.9f, 0.2f, 0.0f}});
+        Check(d.glazed.empty() && d.b.g.cutsClosed == 2 && d.At(5.5f) == 0.0f && d.At(6.5f) == 0.0f, "a solid door beside a window and under a fan light stays shut");
+        Check(Glass(d.At(4.5f)), "the window beside it passes the light");
+    }
+    {
+        // a window of unknown kind, two cells, one pane over both: sill 0.9, head 2.1
+        const std::vector<GlassLight> pane{{5.9f, 1.5f, 4.05f, 0.7f, 0.6f, 0.0f}};
+        for (const bool doorsBlock : {true, false}) {
+            CutRow d;
+            d.Cut(5, 2, kCutUnknown, 0);
+            d.Place(pane, doorsBlock);
+            Check(d.b.g.kinds[kCutWindow] == 2 && d.b.g.kinds[kCutUnknown] == 0 && d.b.g.paneSized == 2 && d.b.g.doorCuts.empty(), "an unknown cut with a pane over its cells counts as a window");
+            const GridOpening& o = d.b.g.openings[0];
+            Check(o.kind == kCutWindow && std::fabs(o.sill - 0.9f) < 1e-3f && std::fabs(o.head[0] - 2.1f) < 1e-3f && std::fabs(o.u0 - 0.2f) < 1e-3f, "with its pane's shape");
+            Check(Glass(d.At(5.6f)) && Glass(d.At(6.4f)) && d.At(5.1f) < 0.05f && d.At(6.4f, 0.7f) < 0.05f, "light through its glass only");
+            Check(d.Same(pane) && !d.Same({}), "the grid stays while its lights do");
+        }
+        CutRow late; // its lights come after the grid was built: the look at the kept cuts sees them
+        late.Cut(5, 2, kCutUnknown, 0);
+        late.Place({}, false);
+        Check(late.b.g.kinds[kCutUnknown] == 2 && late.b.g.doorCuts.size() == 2 && late.Same({}) && !late.Same(pane), "a pane found later makes the grid built again, doors open too");
+        CutRow plain; // no glass: as before
+        plain.Cut(5, 2, kCutUnknown, 0);
+        plain.Place({{4.4f, 1.5f, 4.05f, 0.7f, 0.5f, 0.0f}});
+        Check(plain.glazed.empty() && plain.b.g.cutsClosed == 2 && plain.At(5.5f) == 0.0f, "an unknown cut beside another object's pane stays shut");
+        // the camera closes it: marked as a window by the grid (MarkPaneWindows), its close only marks it; deleted, it goes
+        std::unordered_map<uint32_t, CutRec> edges;
+        CutRec u;
+        ApplyCutPost(edges, CutRow::Key(5), true, u);
+        Check(ApplyCutPost(edges, CutRow::Key(5), false, CutRec{}) == 2, "an unknown cut's close keeps the hold");
+        edges[CutRow::Key(5)].pane = 1;
+        Check(ApplyCutPost(edges, CutRow::Key(5), false, CutRec{}) == 0 && edges[CutRow::Key(5)].closed == 1, "one known as a window is only marked closed");
+        CutRow hid, gone;
+        hid.cuts.assign(edges.begin(), edges.end()), gone.cuts = hid.cuts;
+        const auto kept = hid.Place({{5.5f, 1.5f, 4.05f, 0.4f, 0.6f, 0.0f}}), left = gone.Place({});
+        Check(kept.empty() && Glass(hid.At(5.5f)), "camera-closed with its light: still a window");
+        Check(left.size() == 1 && gone.b.g.openings.empty() && gone.At(5.5f) == 0.0f, "its light gone too: left out");
+        Check(ApplyCutPost(edges, CutRow::Key(5), true, u) == 0 && edges[CutRow::Key(5)].pane == 1 && !edges[CutRow::Key(5)].closed, "posted again the same: no new generation, the mark kept");
+    }
+}
+
+// Window lights found late change what the same cuts let through: the story is sent, and the lot's geometry key must follow, or
+// its room 0 counts as up to date (OutdoorDelta::UpToDate) and is never solved again
+void GlassKeyChecks() {
+    const std::pair<uint64_t, int> at{7, 0}, up{7, 1};
+    CutRec door;
+    door.kind = kCutDoor;
+    for (const auto& key : {at, up}) g_cuts[key].gen = 1, g_cuts[key].edges[CutRow::Key(5)] = door;
+    const uint64_t before = StoryCutsContent(7, 0), above = StoryCutsContent(7, 1);
+    g_cuts[at].gen = 2;
+    Check(StoryCutsContent(7, 0) == before, "the same cuts posted again: the same geometry key");
+    SendCutsLocked(at, 100);
+    const uint64_t found = StoryCutsContent(7, 0);
+    Check(found != before && StoryCutsContent(7, 0) == found, "window lights found: another geometry key, once");
+    Check(StoryCutsContent(7, 1) == above, "the story above keeps its own part");
+    Check(g_cutDirty.size() == 1 && g_cutRoomZero.size() == 1 && g_cutRoomZero[0] == at, "the story is sent, its room 0 too");
+    SendCutsLocked(at, 200);
+    Check(StoryCutsContent(7, 0) != found && g_cutDirty.size() == 1 && std::get<2>(g_cutDirty[0]) == 200 && g_cutRoomZero.size() == 1, "found again before it went: one send, the key follows");
+    SendCutsLocked({9, 0}, 200);
+    Check(!g_cuts.count({9, 0}) && StoryCutsContent(9, 0) == 0, "a story with no cuts noted gets none");
+}
+
 // A colonnade on a foundation (13/10 in game): story 1 stands on the foundation's top (0.74), a garden post on the terrain
 // (story 0) in front of an arch, its head at 1.29. Story 0's grid holds the foundation's side under the colonnade's wall,
 // capped at the floor of story 1 beside it (CapLowerWalls does it in the build); uncapped it was 3 m tall and hid every
@@ -517,7 +660,19 @@ void InnerChecks() {
     Check(Pass(b.g, 6.0f, 2.2f, 6.0f, 2.0f, 0.0f, 6.0f) == 0.0f, "not the ground beside the room (its side wall)");
     Check(Pass(b.g, 6.0f, 2.2f, 6.0f, 6.0f, 0.0f, 10.0f) == 0.0f, "nor behind it (its back wall)");
     Check(Pass(b.g, 6.0f, 2.2f, 6.0f, 2.25f, 0.5f, 1.0f) == 0.0f, "nor through the solid cell beside the arch");
-    Check(InnerSig(out) != 0 && InnerSig(none) == 0, "openings give a signature, none gives 0");
+    Check(InnerSig(b.g, out) != 0 && InnerSig(b.g, none) == 0, "openings give a signature, none gives 0");
+    {
+        // the same openings with other holes (a window sized by its panes after the first gather): another signature
+        const uint64_t before = InnerSig(b.g, out);
+        GridOpening& hole = b.g.openings[0];
+        const float head = hole.head[2];
+        hole.head[2] = head + 0.004f;
+        const uint64_t noise = InnerSig(b.g, out);
+        hole.head[2] = head - 0.3f;
+        const uint64_t moved = InnerSig(b.g, out);
+        hole.head[2] = head;
+        Check(noise == before && moved != before && InnerSig(b.g, out) == before, "the signature follows an opening's hole, in 1 cm steps");
+    }
     // a closed door instead of the arch (doors block light): nothing to see, nothing taken
     {
         DoorRule d(kCutDoor, kCutDoor, true);
@@ -648,6 +803,39 @@ void OpeningLawChecks() {
         Check(RigCut::KeptLuma(0.5f, cut) == 0.5f && RigCut::KeptLuma(0.001f, cut) == 0.001f && RigCut::KeptLuma(std::nanf(""), cut) != cut &&
                   RigCut::KeptLuma(0.05f, 0.0f) == 0.05f && RigCut::KeptLuma(0.005f, 0.01f) == 0.01f,
               "rig cut: a record over the cut, one with no visible light, NaN and an unreadable cut stay as they are; the 0.01 cut too");
+        // Smooth lamp light on Sims: a Sim walking up to a lamp; its light (rec[4..6]) rises with no step and never above the
+        // game's, and it is the game's from the cut on
+        float prev = 0.0f, worstStep = 0.0f;
+        bool noBrighter = true, gameOver = true, keptUnder = true;
+        for (float l = 0.0f; l <= 0.3f; l += 0.0005f) {
+            float rec[11] = {};
+            rec[4] = rec[5] = rec[6] = l, rec[10] = l; // (grey: luminance = the channel)
+            const bool smoothed = RigCut::SmoothUnderCut(rec, cut);
+            const float shown = RigCut::GameKeeps(rec[10], cut) ? rec[4] : 0.0f;
+            noBrighter = noBrighter && shown <= l + 1e-6f;
+            gameOver = gameOver && (l < cut || (!smoothed && shown == l));
+            keptUnder = keptUnder && (l < RigCut::kMinLuma || shown > 0.0f);
+            worstStep = std::max(worstStep, shown - prev);
+            prev = shown;
+        }
+        std::printf("smooth Sim light: largest step %.4f as the lamp nears (the game's: %.2f)\n", worstStep, cut);
+        Check(worstStep < 0.002f, "smooth Sim light: a lamp comes on with no step at the cut");
+        Check(noBrighter && gameOver && keptUnder, "smooth Sim light: never over the lamp's own record, the game's own over the cut, kept under it");
+        float nan[11] = {};
+        nan[10] = std::nanf("");
+        float zero[11] = {};
+        Check(!RigCut::SmoothUnderCut(nan, cut) && !RigCut::SmoothUnderCut(zero, cut) && zero[4] == 0.0f, "smooth Sim light: NaN and a zeroed record stay as they are");
+        // The slot sort reads rec[10]: kept lamps under the cut still rank by their own luminance, all under a lamp over the cut
+        bool ranked = true;
+        float prevRank = 0.0f;
+        for (float l = RigCut::kMinLuma; l < cut; l += 0.0005f) {
+            float rec[11] = {};
+            rec[10] = l;
+            RigCut::SmoothUnderCut(rec, cut);
+            ranked = ranked && rec[10] > prevRank && RigCut::GameKeeps(rec[10], cut) && rec[10] < cut * 1.0001f + 1e-6f;
+            prevRank = rec[10];
+        }
+        Check(ranked, "smooth Sim light: kept lamps under the cut keep their luminance order for the slots");
     }
 }
 
@@ -1774,6 +1962,8 @@ int main() {
     GroundSoftChecks();
     DoorRuleChecks();
     GlassDoorChecks();
+    WideGlassChecks();
+    GlassKeyChecks();
     FoundationChecks();
     InnerChecks();
     InnerRetryChecks();
@@ -1790,6 +1980,10 @@ int main() {
     Check(o.x0 == 4.0f && o.x1 == 8.0f && o.z0 == 4.0f && o.z1 == 8.0f, "the outline's box");
     const uint64_t sig = DoorSig(g, doors);
     Check(sig != 0, "doors give a signature");
+    b.g.openings[0].sill += 0.2f; // (its hole sized after the first gather)
+    Check(DoorSig(g, doors) != sig, "a door's hole changed: another signature");
+    b.g.openings[0].sill -= 0.2f;
+    Check(DoorSig(g, doors) == sig, "the same hole: the same signature");
 
     // a garden post in front of the arch sees its hole; one behind the room or beside it does not
     const float front[3] = {6.0f, 1.8f, 1.5f}, behind[3] = {6.0f, 1.8f, 10.5f}, side[3] = {1.5f, 1.8f, 6.0f};

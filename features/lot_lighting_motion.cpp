@@ -76,6 +76,7 @@
 #include "d3d9_hooks.h"
 #include "game_addresses.h"
 #include "memory_patch.h"
+#include "sky_light.h"
 #include "slot_chain.h"
 #include "imgui.h"
 #include "drag_lite.h"
@@ -108,6 +109,7 @@ constexpr float kLeaveAloneMs = 100.0f;    // budgets from here up (the tool mod
 constexpr float kMinMs = 0.25f;            // never below
 constexpr float kLoadingShare = 3.0f / kPriorityMs; // a loading lot never below this share of the game's budget (6 / 2 ms)
 constexpr float kLampEditMs = 25.0f;       // the lot being played while a lamp edit's rooms wait, camera still (LevelLightShare)
+constexpr float kFadeMs = 4.0f;            // the rooms that follow a style's fade (SkyLight::RoomsFading)
 constexpr float kRefineMs = 6.0f;          // many lamps' rooms refined after their quick pass (RoomLightQueue::Refining)
 constexpr float kEditMovingMs = 6.0f;      // (12/10) a lamp edit's room is current while the camera moves: at most this
 constexpr uint64_t kHoldMs = 300;          // "moving" lasts this long after the last camera change
@@ -485,6 +487,10 @@ float __fastcall Hook_LotLightBudget(void* mgr, void* edx) {
     // Many lamps switched at once whose rooms already show their quick pass (06/10, RoomLightQueue::Refining): the refinement
     // runs in the background with kRefineMs, so the frame rate holds (it took 35-44 ms of solving a frame for 2-3 s)
     if (RoomLightQueue::Refining() && game > 0.0f && game < kLeaveAloneMs) out = std::min(out, std::max(kMinMs, std::min(game, kRefineMs)));
+    // A style's fade marks every room again a few times in its 5 s: nobody waits for one of them, so they are solved in the background too (at the game's budget the
+    // whole fade ran at half the frame rate)
+    if (!boosted && !settling && !switching && game > 0.0f && game < kLeaveAloneMs && game != kPriorityLoadingMs && game != kOtherLoadingMs && SkyLight::RoomsFading() && !LevelLightShare::LampEditPending() && !RoomLightQueue::CurrentRoomUrgent())
+        out = std::min(out, std::max(kMinMs, std::min(game, kFadeMs)));
     g_lastGame.store(std::bit_cast<uint32_t>(game), std::memory_order_relaxed);
     g_lastOut.store(std::bit_cast<uint32_t>(out), std::memory_order_relaxed);
     t_step.out = out;

@@ -1,0 +1,7 @@
+# What the page needs, its button beside the words and under them
+features off
+go water
+window 960 0
+check needs
+window 420 0
+check needs-narrow

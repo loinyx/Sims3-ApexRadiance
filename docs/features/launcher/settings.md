@@ -45,7 +45,7 @@ on its own, and the release notes of five projects live on five GitHub pages.
 | Hide while playing | `settings.json` `HideWhilePlaying` | switch | On | | The launcher goes to the notification area while the game runs |
 | Apply safe fixes without asking | `settings.json` `FixWithoutAsking` | switch | Off | | Play fixes the fixable compatibility findings without asking; off, it asks first ([Health](health.md)) |
 | Install updates when I press Play | `settings.json` `InstallUpdatesOnPlay` | switch | On | | The ready updates go in before the game starts; off, Play starts the game as it is |
-| Beta versions of Apex Radiance | `settings.json` `ApexBeta` | switch, the *Stable* / *Beta* switch in Components and a one-time invitation | Off | | Apex Radiance, its files and the launcher come from the newest `vX.Y.Z-beta.N` prerelease when it is newer than the latest release, and update like any release. Turned off, the beta stays until a release is newer (no downgrade) and is listed as a test build meanwhile. The launcher's own update from the other channel comes at its next start. Each installed beta shows its release notes once, in a dialog closed with *Got it* or *Report a problem* (`BetaNewsSeen`) |
+| Beta versions of Apex Radiance | `settings.json` `ApexBeta` | switch, the *Stable* / *Beta* switch in Components and a one-time invitation | Off | | Apex Radiance, its files and the launcher come from the newest `vX.Y.Z-beta.N` prerelease when it is newer than the latest release, and update like any release. Turned off, the installed beta stays until the player goes back to the release with *Apply* in Components, or a newer release comes. A channel chosen by hand is also offered over a test build (`-dev`, `-test`), which is kept otherwise; a test kit holds the mod whatever the channel. While the channel's version is not the installed one, a row under the switch says both and opens Components. Both channels are read from GitHub at most every ten minutes, so switching back and forth costs no more reads (`ApexChannels`); when the betas cannot be read, Components says so and offers *Try again*. The launcher's own update follows the channel: one found on the other channel is no longer offered. Each installed beta shows its release notes once, in a dialog closed with *Got it* or *Report a problem* (`BetaNewsSeen`) |
 | Open mod files with Apex Launcher | `settings.json` `OpenModFiles` | switch (installed copy only) | On | | Offers the launcher in *Open with* for `.package` and `.sims3pack`. Windows uses that offer, with the launcher's icon, when no other program opens the type. Off, the offer is removed. |
 | Theme | `settings.json` `Theme` | choice | Amethyst | Amethyst, Orchid, Aurora, Lagoon, Emerald, Honey, Sunset, Cherry, Sakura, Graphite, Moonlight, or Windows' accent colour (`windows`) | The colour of the main button, switches, links and the selected place |
 | Light or dark | `settings.json` `Mode` | choice | Same as Windows (`system`) | Same as Windows, Dark, Light | The launcher's light or dark look |
@@ -53,7 +53,7 @@ on its own, and the release notes of five projects live on five GitHub pages.
 | Gallery picture | `gallery.json` `HomePicture` | buttons | The newest picture | *Choose in the gallery*, *Use the newest* | The gallery picture on Home: the one marked *Use on Home*, else the newest |
 | Picture strength | `settings.json` `HomePictureStrength` | slider | 100% | 30 to 100%, step 5 | How strongly the picture shows |
 | Window background | `settings.json` `Backdrop` | choice | Mica (Windows default) (`mica`) | Mica (Windows default), Mica, stronger (`micaalt`), Acrylic (`acrylic`), Solid colour (`solid`) | Mica and Acrylic take a tint from the desktop wallpaper; Solid colour takes none |
-| Start with Windows | Windows' `HKCU\...\Run` value *Apex Launcher* | switch | Off | | Opens in the notification area at sign-in (`--tray`); only for an installed copy |
+| Start with Windows | Windows' `HKCU\...\Run` value *Apex Launcher* | switch | Off | | Opens in the notification area at sign-in (`--tray`); only for an installed copy. Turned off in Task Manager's Startup apps, it reads as off, and turning it on here turns it on there too |
 | Desktop shortcut (install card) | `settings.json` `DesktopShortcut` | switch | On | | A desktop shortcut for the installed copy |
 
 The automatic backup settings are on [Saves and backups](saves-and-backups.md#settings).
@@ -61,7 +61,7 @@ The automatic backup settings are on [Saves and backups](saves-and-backups.md#se
 ## Compatibility and interactions
 
 - A Windows contrast theme keeps the brushes' written values ([design system](../../launcher-design.md)).
-- Without the GitHub API (60 calls an hour per address) the launcher reads the release pages instead.
+- Without the GitHub API (60 calls an hour per address) the launcher reads the release pages instead, betas included.
 
 ## Limitations
 

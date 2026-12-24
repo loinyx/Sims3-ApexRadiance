@@ -16,6 +16,7 @@
 #include "apex_paths.h"
 #include "level_light_share.h"
 #include "lot_light_bridge.h"
+#include "sun_rays.h"
 #include "daylight_probe.h"
 #include "night_level.h"
 #include "dev_switches.h"
@@ -308,6 +309,7 @@ void WriteDiag(const std::filesystem::path& into = {}) {
     out << LevelLightShare::DiagText();
     out << PixelLampDiag(index);
     out << LotLightBridge::IndoorWhyText();
+    out << SunRays::DiagText();
     out << DaylightProbe::SnapshotText(lightMgr, g_lights); // development builds with daylight_log only
     out << memory;                                             // development builds with memory_owners only (taken above)
     ApexMemory::RequestNow();                                  // (every owner measured again at its next chance, for the next one)

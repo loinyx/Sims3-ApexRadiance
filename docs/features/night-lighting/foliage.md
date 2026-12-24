@@ -3,7 +3,7 @@
 At night, bushes, hedges, trees and small plants near lamps are lit on every side the lamp can reach. Each leaf takes
 the light of its own distance, height and side towards each lamp, so a small lamp at the foot of a tree lights the trunk
 and the lower leaves while the top of the crown stays dim, and tree crowns shade the lamp light on the lot's ground. The side of a
-planter in moon shadow keeps its lamp light, and the back of a bush facing away from a lamp is dim rather than black. The
+planter in moon shadow keeps its lamp light while the moon's own light there stays shadowed, and the back of a bush facing away from a lamp is dim rather than black. The
 same fixes apply to the snowy winter variants and to the fences that share the bush shader. Part of
 [Night Lighting](README.md).
 
@@ -13,7 +13,7 @@ same fixes apply to the snowy winter variants and to the fences that share the b
 |---|---|
 | Availability | Released in 1.0.0. The daytime curve on foliage lamp colours and garden lamps blocked by buildings: Released in 2.13.0. Per-vertex lamps and crown shade on lot ground: Released in 2.14.0. Trees kept on the normal light rig instead of the underground one: Released in 2.15.3. Lamp brightness and saturation aligned with dusk and dawn: Released in 2.15.6. Released in 2.18.4: copies of one crown merged, no crown shade for a lamp inside it. |
 | Default | On |
-| Menu | Lighting > Outside > Objects > *Objects* card; the reach law also needs *Realistic lamp reach* (Lighting > Overview) and *Outdoor light between floors* (Lighting > Inside & floors > Stories) |
+| Menu | Lighting > Outside > Objects > *Objects* card; the reach law also needs *Realistic lamp reach* (Lighting > Lamps & balance) and *Outdoor light between floors* (Lighting > Inside & floors > Floors) |
 | Configuration | `[patches.NightTerrainRelight]` in `ApexRadiance.toml` |
 | Source | [`features/lot_light_bridge.cpp`](../../../features/lot_light_bridge.cpp) (`DrawObjectRig`, `FoliageVsFor`, `FoliageVertexVsFor`, `DrawLeafShadow`, `NoteCrown`, `CrownsIn`), [`features/shader_patches.cpp`](../../../features/shader_patches.cpp) (`PatchFoliageVs`, `PatchLeafShadow`), [`features/foliage_vertex_lamps.h`](../../../features/foliage_vertex_lamps.h), [`features/foliage_canopy.h`](../../../features/foliage_canopy.h) |
 
@@ -41,7 +41,9 @@ Three shader fixes, plus the CPU rig boost described in [objects-and-rigs.md](ob
 3. **Moon shadow in other foliage pixel shaders** (winter bushes and other variants): the shadow fade is lifted towards
    1 by the night level with a two-instruction bytecode patch.
 
-Fixes 1 and 3 act only at night (night level above 0.01). Fix 2 is applied whenever the option is on; its wrap
+Fixes 1 and 3 act only at night (night level above 0.01). Where the vertex shader copy of fix 2 also gives the sun's
+weight (below), both put the moon shadow on the moon's share of the light only, instead of lifting it: lamp light is
+never darkened by it, and bushes and trees keep their moon shadows. Fix 2 is applied whenever the option is on; its wrap
 constants also carry the shared daytime curve (`LampDay(night)`: 3% by day, exactly the earlier constants at night), so the
 per-instance lamp colours no longer light foliage at night strength by day.
 
@@ -160,30 +162,19 @@ vertex shader the patch refuses is named in the log with the reason, and its cod
 
 ### The sun's shadow on trees
 
-Study: F7 `2026-10-20 16-42-39` draw #678 and every pixel shader of `Shaders_Win32.precomp`. The game has 16 tree pixel
-shaders (`ps_2_0`, sun = `sat(t1.z) x c0`, three lamps, ambient cube). Eight read the sun shadow map (four `texldp s5`
-taps at `t5`, faded by `t6.x`); the other eight never do, although the foliage vertex shader writes the shadow position in
-`oT5` (the shadow matrix `c105..c108`, the same as the draws that sample `s5` in that frame) and the edge fade in `oT6.x`.
-Trees drawn with those took sunlight with no shadow: no tree shaded another, no house shaded a tree, and no crown shaded
-itself. Both kinds are drawn in the same session (the log patches the moon shadow of some foliage shaders and not others).
-
-`FoliageVertexLamps::PatchTreeSunShadow` patches the eight without a shadow (pattern: `mov_sat rW.xy, t1.wzyx`, then
-`mad rS.xyz, rW.y, c0, rX`): before the sun term it reads the shadow map at four taps half a texel around `t5` (as the
-game's shadowed variants do; each tap its own constant, since `ps_2_0` has no free swizzle), fades it to 1 by `t6.x` and
-keeps a floor of 0.25 for the light that passes a crown, then multiplies only the sun's weight: sun x (0.25 + 0.75 x
-shadow). Lamps and the ambient are untouched. `DrawTreeSunShadow` binds the frame's shadow map to `s5` (the depth
-texture on `s5` of the bushes, roofs, lot pass and water draws, used only in the frame it was seen in or the next, and
-forgotten before a Reset), sets the five constants and restores everything. A draw whose vertex shader writes no `oT5` /
-`oT6.x` (the per-vertex lamp family `VS_9A10A3A8`) keeps the game's pixel shader. Development switch `foliage_sun_shadow`
-(developer only: off in released builds until trees cast into the shadow map). Offline: `tools/foliage_vertex_test` with `-Precomp`: the eight patched shaders load in D3D9; the eight
-shadowed ones are left alone. Not confirmed in game: the depth bias (1/2048 of the map's depth) against leaves shading
-themselves, and the cost. The first public build drew no tree with it (log `tree draws with the sun shadow: 0`, at
-night); the log now gives every 30 s the draws with it and, for the others, why (no shadow map seen, none this frame, a
-vertex shader without `oT5` / `oT6.x`, a pixel shader not patched), and names once each vertex shader that draws into the
-shadow map (sampled one frame in 120), with whether it is an instanced caster, to see whether trees cast at all. A
-daytime F8 (`2026-10-20 21-18-03`) shows a house's shadow on the lawn and none under the tree beside it: trees likely do
-not draw into the shadow map, so no tree can shade another through it; receiving it gives trees the shadows of houses
-and other casters only. UNVERIFIED until the shadow pass log above.
+Now the Sun Shadows switch *Shadows on trees* ([sun-shadows.md](../sun-shadows.md)); the development switch
+`foliage_sun_shadow` is gone. The earlier study read the wrong shaders: its pattern (`mov_sat rW.xy, t1.wzyx`) matched the
+shrub and cover trunks of the no-shadow-map variant, and it required a vertex shader writing `oT5` / `oT6.x`, which no
+large-tree vertex shader does, so it never drew (log: 0 draws). `c105..c108` in the trunk vertex shader is the position
+matrix, not a shadow matrix. Decoding the `tree` set of `Shaders_Win32.precomp` (6 blocks by shadow-map type, 288 option
+groups of 10 techniques) shows that no large-tree pixel shader reads `s5` except the snow layer; shrub and cover trunks
+read it in every variant. `FoliageVertexLamps::PatchTreeShadowVs` adds the shadow position to the bound vertex shader
+(the light matrix the game binds, the eye folded in) and `PatchTreeShadowPs` reads it: on bark the sun term, on leaves the
+vertex light `t2` (its sun share with Apex's copy). Offline (`tools/foliage_vertex_test` with `-Precomp`): the 12 lit
+large-tree pixel shaders of the shadowed block, and 30 more tree-set variants without a shadow, are patched and load;
+none that reads `s5` is touched; the vertex copies of the leaf and trunk fixtures (wrap and per-vertex) leave every other
+output bit-identical and match a CPU reference for `oT5`. Not confirmed in game: the matrix layout, the leaf bias and
+the cost.
 
 **Crown shade on lot ground.** Tree and bush crowns seen in those draws are recorded as ellipsoids (kept while near the
 camera, starting above a tree's clear trunk). A crown within 0.5 m across, 2.5 m up or down and 15% of the size of one
@@ -200,7 +191,7 @@ mask is built on the GPU, or off the render thread on the CPU ([lot-light-pass.m
 | Menu label | TOML key | Type | Default | Range | Effect |
 |---|---|---|---|---|---|
 | Lamps light objects | `postesNosObjetos` | bool | on | | Turns on the rig boost, the moon-shadow replacement, the wrap-light vertex shaders and the winter leaf-shadow patch. Live |
-| Brightness (Objects card) | `forcaNosObjetos` | float | 100% | 25 to 300% | Scales the rig boost that fills the per-instance lamp colours. On the reach law (below) the rig's outdoor lamps take no boost: their colours follow the walls' brightness x *Seamless light brightness* |
+| Brightness (Objects card) | `forcaNosObjetos` | float | 100% | 25 to 300% | Scales the rig boost that fills the per-instance lamp colours. On the reach law (below) the rig's outdoor lamps take no boost: their colours follow the walls' brightness x *Lamp light on objects* |
 | No setting | | | | | Per-vertex lamps: at night, on rigs on the reach law (`LotLightBridge::ObjectReachLawScale` >= 0), which needs *Lamps light objects*, *Doors and windows stay lit*, *Seamless light on pieces*, *Realistic lamp reach* and *Outdoor light between floors* (the reach law runs in `LevelLightShare`). Crown shade: the crowns are noted only in those draws, so it needs the same reach law, and also *Walls shade lamp light near the ground* |
 
 There is no foliage-specific strength. The Lighting balance styles set `forcaNosObjetos` to 67.5% (Subtle), 75% (Soft)
@@ -261,6 +252,32 @@ The 600-byte PS (`PsClass::ObjectRig`, exact identity `kObjectRigPs`) computes `
 It is replaced by `kObjectRigHlsl` (in `lot_light_bridge.cpp`, `ps_2_0`, compiled at start-up by `framework/shader_cache`
 and created at the first draw), identical except `shadow = lerp(shadow, 1, c3.x)`. `DrawObjectRig` sets PS
 `c3 = (night, 0, 0, 0)` for the draw and restores it. It is checked first in `OnDrawInner`, before any vertex shader class.
+
+### Moon shadow on the moon only (`PatchFoliageVs` sun output, `PatchLeafSunSplit`, `kObjectRigHlsl` SPLIT)
+
+The foliage vertex shader sums the sun (or moon) and the three rig lamps into `oT2.xyz` (VS `15467`: `mad r3.xyz,
+r2.w, c137, r3` is the sun, `c137` its colour, not indexed; the lamps are `c54..c56[a0]`; `mul oT2.xyz, r0, c143.x`), so
+the pixel shader cannot tell them apart. The drawn copies of fix 2 (`PatchFoliageVs(t, true, &sun, &scale)`) add one
+instruction after that single sun `mad`: `mov oT2.w, rW.w`, the sun's weight (`oT2.w` is free in every one of them).
+Only `vs_2_0` copies with exactly one such `mad` (non-indexed colour) after the clamp and one `mul oT2.xyz, rX, cK.x`
+write to `oT2` get it; `FoliageVs::sunConst` / `lightScale` keep `cSun` and `cK` (-1 when not done).
+
+At night, when the bound copy has them, the draw sets `cS = cSun.rgb x cK.x x SunShadows::ShadowDarkness()` (the game's
+VS constants; Darkness and Night shadows blended by the night while Sun Shadows is on, else 1) and the pixel side becomes
+`light = t2 + ambient + t2.w x (shadow - 1) x cS`: lamps x k + sun x k x shadow + ambient, exact per channel:
+
+- the 600-byte PS: `kObjectRigHlsl` compiled with `SPLIT` (`t2` a `float4`, `cS` in `c4`, no night lift);
+- the other shadowed foliage PS: `PatchLeafSunSplit` widens `dcl t2.xyz` to `t2` and replaces the first
+  `mad rX.xyz, t2, rD.w, rY` after the shadow fade with `mad rT.w, t2.w, rD.w, -t2.w; add rX.xyz, t2, rY;
+  mad rX.xyz, rT.w, cS, rX` (`cS = maxConst + 1 < 32`, `rT = maxTemp + 1 < 12`; no saturate on the original).
+
+A draw without the sun output, or whose pixel shader does not match, keeps the lift below. By day nothing changes (the
+fixes act only at night). Through dusk, while the sun colour is still above 0, shadowed hedges, bushes and outdoor rig
+objects are darker than in 4.3: the old lift faded the whole shadow by the night level, the split keeps the full shadow
+on the sun's share (with Sun Shadows off its darkness is 1), so they match the game's ground beside them. Lamp light is
+not darkened; at full night the game's moon colour is 0 while Moonlight stays at 0, so nothing changes there. Offline: all 120 global-sun foliage `vs_2_0` shaders of `Shaders_Win32.precomp` take the sun
+output and all 48 shadowed foliage `ps_2_0` shaders take the split; the D3D9 runtime accepts every copy (the 120 rig-sun
+vertex shaders, not copied by fix 2, are left alone). Status: *foliage moon shadow on the moon only: N*. Not seen in game.
 
 ### Fix 2: wrap lighting (`ShaderPatches::PatchFoliageVs`, VS class 6)
 
@@ -338,7 +355,8 @@ mod draw: foliage | per-vertex lamps: drawn | wrap weights A B (reach law) | ins
 | | `ClassifyVs` (class 6), `FoliageVsFor`, `OnDrawTracked` | Fix 2 dispatch |
 | | `DrawLeafShadow`, `g_leafPs` | Fix 3 |
 | | `ObjectStatus` | Status line |
-| `features/shader_patches.cpp/.h` | `PatchFoliageVs(t)`, `PatchLeafShadow(t, nightConst)` | Bytecode patches |
+| `features/shader_patches.cpp/.h` | `PatchFoliageVs(t, runtimeWrap, sunConst, lightScale)`, `PatchLeafShadow(t, nightConst)`, `PatchLeafSunSplit(t, sunConst)` | Bytecode patches |
+| `features/lot_light_bridge.cpp` | `FoliageSunShare`, `g_leafSplitPs`, `g_objectSplitPs` | Moon shadow on the moon only |
 | `shaders/shader_ids.h` | `kObjectRigPs` {600, `0x0A2D0BE4`} | Exact identity of the summer PS |
 | `features/tree_light_rig.cpp/.h` | `Hook_SetLevel`, `Hook_SetCustomRig`, `Restore` | Trees off the underground rig |
 

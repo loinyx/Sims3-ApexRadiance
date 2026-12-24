@@ -11,7 +11,7 @@ frame, once the new light is ready. The final lighting is the game's own.
 |---|---|
 | Availability | Released in 2.1.0 or earlier (on by default since its introduction). Lamp switches all at once and Quick update for lamp switches (Experimental until 2.15.0), an atrium's stories changing together and the quick return of empty light object removals: Released in 2.7.0. Lamp edits all at once (was *Lamp switches all at once*; every lamp edit, the lamp's own story shown first) and shorter waits for an edit's rooms: Released in 2.12.3. Classic: show all floors together (Lamp lighting Classic): Released in 2.13.0. Automatic lamps first and the step budget of the extra solves: Released in 2.14.0. A lamp edit resends only its own lot's rooms near openings: Released in 2.17.0 |
 | Default | On |
-| Menu | System > Performance > Camera and lighting > *Faster room lighting* |
+| Menu | Game > Performance > Camera and lighting > *Faster room lighting* |
 | Configuration | `[patches.RoomLightQueue]` in `ApexRadiance.toml` |
 | Source | [`features/room_light_queue.{h,cpp}`](../../../features/room_light_queue.cpp), [`features/atrium_hold.{h,cpp}`](../../../features/atrium_hold.cpp), [`features/room_ambient_policy.h`](../../../features/room_ambient_policy.h), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) |
 
@@ -28,6 +28,7 @@ Six changes to the queue, each checked against the Steam bytes and left off when
 
 1. **Viewed lot first.** Rooms of the priority lot on the camera's story get the game's priority x4000, rooms below it
    x2000. While Night Lighting's full-detail-all-floors policy is on, every floor of the priority lot gets x4000.
+   A roofed room no solve has ended in yet draws black, so its first solve, a few milliseconds, goes before all others.
 2. **No middle step.** A finished class-0 solve steps straight to the room's target detail class.
 3. **Requeues keep the class.** A room solved before goes straight to its target class when it is invalidated.
 4. **Several rooms per frame.** After the game's scheduler makes a room of the priority lot current, Apex solves it at
@@ -165,7 +166,7 @@ before it is solved.
   camera story's room 0, which needed a full solve of 3328 ms; the ground then solved in 1 ms from its kept parts, and
   the circle showed 3.5 s after the switch, 3.3 s of it spent waiting.
 - **How:** while the ground room is in state 1 or 2, every other room of every lot gets priority 0, so the scheduler
-  picks nothing else. The hold lasts while the ground waits for a gather or a pick (states 1-2, including its next class
+  picks nothing else; only a room of the played lot that has no light yet still goes first. The hold lasts while the ground waits for a gather or a pick (states 1-2, including its next class
   after a quick class-0 solve, `0x0069EA70`), at most 1 s from the switch; it ends earlier when the ground is picked,
   solved or unreadable. A pick made before the deadline keeps the scheduler on the ground past 1 s until that solve ends.
   The ground room itself keeps the game's priority. With *Faster room lighting* off there is no hold.
@@ -182,6 +183,14 @@ lamps*' active lot is not picked, for at most 2 s per camera motion (`MoveHold`,
 - **How:** priority 0 in the priority hook, so the scheduler leaves the room in its state with its marks and picks it
   once the camera stops or the wait has run out. A lamp edit's rooms (urgency above 1) are never held.
 - **Effect on light:** none on the final result: those lots' outdoor light is solved up to 2 s later, after the motion.
+
+### A lot the camera leaves and comes back to
+
+Its rooms keep the light they show until a new one is solved. The queue sees that the new one is right: a room whose lights are not in
+yet waits, one whose lights changed is solved at the quick class first, and on a lot just left the quick solves go first, so its full
+maps can be released soon. The rules are in
+[gpu-room-lamps.md](../night-lighting/gpu-room-lamps.md), "A lot the camera leaves and comes back to". The status line counts both
+("quick solves made again for other lights", "solves held while the lights were out").
 
 ### Quick update for lamp switches
 
@@ -303,7 +312,9 @@ Every write goes through `MemPatch::WriteCodeSuspended`, and Stop puts the bytes
    `RoomAmbientPolicy::FloorPriorityFactor`: 4000 on the camera's story, 2000 below it, 1 above it; 4000 on every floor
    while `LevelLightShare::AllFloorsDetailed()`; 1 for other lots. Zero priorities are unchanged. The priority lot is the
    one the game gives 15 ms (0x006FDE10 SceneObjectManager, 0x006FDC80 against its +0x10D0 / +0x10E0), with the story
-   manager's lot id `mgr+0x90` / `+0x94`; the camera story is `mgr+0x284`, the room's level `mgr+0x88`.
+   manager's lot id `mgr+0x90` / `+0x94`; the camera story is `mgr+0x284`, the room's level `mgr+0x88`. A room above 0 that
+   no solve has ended in, at class 0, takes `RoomAmbientPolicy::FirstLightPriority`: above a lamp edit's rooms on the played
+   lot, above the class-2 solves of its other stories on another lot.
 2. **No middle step:** 0x0069EAA2 `BF 01 00 00 00 8D 5F 01` -> `8B F8 BB 02 00 00 00 90` (mov edi,eax; mov ebx,2).
 3. **Requeues keep the class:** the two `jl` (`7C 0B`, `7C 02`) -> `90 90`.
 4. **Several rooms per frame:** the `jmp` at 0x006C5E39 -> `PickHook`. It runs the scheduler, then, only on the render

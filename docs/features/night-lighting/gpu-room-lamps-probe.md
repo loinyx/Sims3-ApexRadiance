@@ -12,7 +12,7 @@ or written.
 | Availability | Developer mode only |
 | Default | Off |
 | Menu | Developer > Compare lighting paths > Compare indoor lamps with GPU (with Lamp lighting: Instant) |
-| Configuration | `roomLampProbe` under `[patches.NightTerrainRelight]` in `ApexRadiance.toml` |
+| Configuration | None: the menu switch is not saved and is off at each game start |
 | Source | [`features/outdoor_delta.cpp`](../../../features/outdoor_delta.cpp) (`ProbeStart`, `ProbeEnd`), [`features/outdoor_delta_model.h`](../../../features/outdoor_delta_model.h) (`ProbeClassify`), [`features/rt_outdoor_lamps.cpp`](../../../features/rt_outdoor_lamps.cpp) (`WorldLaw`) |
 
 ## The problem
@@ -50,7 +50,7 @@ give.
 
 | Menu label | TOML key | Type | Default | Range | Effect |
 |---|---|---|---|---|---|
-| Compare indoor lamps with GPU | `roomLampProbe` | bool | off | | Developer only, with Lamp lighting: Instant. Compares each room solve of the active lot with the GPU's lamp law and logs the result |
+| Compare indoor lamps with GPU | (not saved) | bool | off | | Developer only, with Lamp lighting: Instant. Compares each room solve of the active lot with the GPU's lamp law and logs the result. Off at each game start |
 
 ## Limitations
 
@@ -58,7 +58,9 @@ give.
   texels at a shadow's rim can differ. The occluders are read again only when the lot's geometry key changes.
 - Only solves on the light tree thread with Lamp lighting: Instant (the hooks of Quick outdoor lamp edits run only then);
   quick passes and rooms with a light whose evaluation is not wrapped are not probed (logged).
-- Each probe costs one model evaluation per texel and lamp, and the rays, on the light tree thread (the log gives its time).
+- Each probe costs one model evaluation per texel and lamp, and the rays, inside the room's solve (the log gives its time):
+  25 to 280 ms a roofed room in a 2026-12-14 session, and with Keep indoor lamps for GPU each relit map is read back from
+  the GPU for its self-check (233 read-backs, 1.26 s, in 2 minutes). Hence the switch is not saved.
 - At most 2000 log lines a session.
 - Room 0: CrossFloorShadow has no per-evaluation record (its lines are counted apart, not replayed); the floor mask replay
   tests walls with room 0's whole list where the copy used Apex's culled list (UNVERIFIED that the cull never changes the

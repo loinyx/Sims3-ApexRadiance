@@ -12,7 +12,7 @@ and [Smooth light maps](room-map-smoothing.md).
 |---|---|
 | Availability | Released in 2.14.0. The story memo of 16 room maps and the kept segments of the matched rooms: Released in 2.15.3. Direct map-slot validation and room shader state batching: Released in 2.15.6. Released in 3.0.0: the story map scan reads the three map classes a story manager has; the arch's place on denser maps, furniture shadows through arches, the soft tone, glass and bounce; the blend's reach by opening width and contrast. |
 | Default | On |
-| Menu | None. Follows Lighting > Inside & floors > Rooms at Night > *Indoor light through openings* and *Smooth light maps* |
+| Menu | None. Follows Lighting > Inside & floors > Rooms at night > *Indoor light through openings* and *Smooth light maps* |
 | Configuration | `[patches.NightTerrainRelight]` in `ApexRadiance.toml`, read through `luzInternaPelasAberturas` and `mapasDosComodosSuaves` |
 | Source | [`features/arch_ambient.h`](../../../features/arch_ambient.h), [`features/shader_patches.cpp`](../../../features/shader_patches.cpp) (`PatchRoomMapSmooth`, arch variant), [`features/level_light_share.cpp`](../../../features/level_light_share.cpp) (`InnerPass`, `GridPassImpl`, `GridEdgeSpot`, `kFloorSill`, `InnerNormScaleAt`, `ArchTwin`) |
 

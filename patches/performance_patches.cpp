@@ -23,6 +23,7 @@
 #include "fast_crc.h"
 #include "fast_memory.h"
 #include "memory_guard.h"
+#include "unseen_draws.h"
 #include "window_repaint.h"
 #include "script_math.h"
 #include "scene_budget.h"
@@ -544,6 +545,11 @@ class WindowRepaintPatch : public SimpleSwitchPatch {
     WindowRepaintPatch() : SimpleSwitchPatch(Performance::kWindowRepaintName, &WindowRepaint::Start, &WindowRepaint::Stop) {}
 };
 
+class UnseenDrawsPatch : public SimpleSwitchPatch {
+  public:
+    UnseenDrawsPatch() : SimpleSwitchPatch(Performance::kUnseenDrawsName, &UnseenDraws::Start, &UnseenDraws::Stop) {}
+};
+
 class ScriptMathPatch : public SimpleSwitchPatch {
   public:
     ScriptMathPatch() : SimpleSwitchPatch(Performance::kScriptMathName, &ScriptMath::Start, &ScriptMath::Stop) {}
@@ -759,6 +765,7 @@ std::string Performance::FastCacheStatus() { return FastRefPack::StatusText() + 
 std::string Performance::FastMemoryStatus() { return FastMemory::StatusText(); }
 std::string Performance::MemoryGuardStatus() { return MemoryGuard::StatusText(); }
 std::string Performance::WindowRepaintStatus() { return WindowRepaint::StatusText(); }
+std::string Performance::UnseenDrawsStatus() { return UnseenDraws::StatusText(); }
 std::string Performance::ScriptMathStatus() { return ScriptMath::StatusText(); }
 std::string Performance::SceneBudgetStatus() { return SceneBudget::StatusText(); }
 std::string Performance::ObjectIndexStatus() { return ObjectIndex::StatusText() + "; " + ObjectIdMap::StatusText() + "; " + RenderObjectMap::StatusText(); }
@@ -1007,6 +1014,23 @@ APEX_REGISTER_FEATURE(WindowRepaintPatch,
                                             "call (0x004108AE) is made unconditional. The game's paint handler and its unused paint event 0x1EE100A run only "
                                             "for the paints Windows sends by itself."},
                        .gameCodeGroup = "WindowRepaint"});
+
+APEX_REGISTER_FEATURE(UnseenDrawsPatch,
+                      {.displayName = "Skip What's Out of View",
+                       .description = "The game drew the shadows of everything around the camera, even of what stands behind it, and drew the world a second time for the "
+                                      "water's reflection with no water in view. Now it draws only what can show in the picture. Nothing you see changes. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",
+                       .category = "Performance",
+                       .experimental = false,
+                       .enabledByDefault = true,
+                       .supportedVersions = VERSION_STEAM,
+                       .technicalDetails = {"The frame function (0x006F3F90) calls the sun's shadow pass (0x006EC0C0) and the water's reflection pass (0x006F1390); both calls are "
+                                            "retargeted (framework/call_chain.h).",
+                                            "For the length of the shadow pass the sun's two lists (objects, trees) are copies without the things whose ball, carried along the "
+                                            "light, stays outside the camera's view; kept too is what the reflection's own camera needs and what stands between a window and the "
+                                            "sun (Window Sunlight).",
+                                            "The reflection pass is left out while the frame's list holds no pool and no wet cell of the sea in view. Frames with a mirror and "
+                                            "thumbnails are drawn whole."},
+                       .gameCodeGroup = "UnseenDraws"});
 
 APEX_REGISTER_FEATURE(ScriptMathPatch,
                       {.displayName = "Faster Scripts",

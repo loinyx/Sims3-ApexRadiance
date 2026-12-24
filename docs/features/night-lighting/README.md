@@ -12,7 +12,7 @@ in Build mode and at dusk. By day, lamps that the game keeps lit add a subdued g
 |---|---|
 | Availability | Released (standalone since 0.1.0). Daylight composition, day/night phase updates, lot UV alignment and squared terrain lamp scales: Released in 2.6.0. Light detail, walls blocking lamp light outdoors, lamp switches in one frame, weather variants of the lot and terrain passes, and idavidveiga's daytime bloom fixes: Released in 2.7.0. Lamp lighting (Instant (GPU) with real-time outdoor lamps and quick outdoor lamp edits; Classic with lamp drags and floors shown together), outdoor and indoor light through openings, doors block light, walls shade lamp light near the ground, buildings block lamp light on trees and objects, shadow softness and smooth light maps: Released in 2.13.0. Light through stairwells, stairs on the directional maps, light through arches and doorways, foliage lit per vertex with crown shade on lot ground, and moonlight scaled at its reader: Released in 2.14.0. Moon at least 20 degrees high, Build mode keeping the season's sun times and smooth dusk: Released in 2.15.1. No moonlight by default, *Indoor light adds to the ground*, closed gates and fence gaps in the lot shade, trees kept on the normal light rig, windows at the size of their panes: Released in 2.15.3. Gable sampling, elevated trim gain, measured pillar blockers, per-lamp floor shadows on instanced structures, snowy lot edge blending and Restart lighting: Released in 2.15.4. Winter terrain layout recognition, foliage dusk synchronisation and reduced repeated work: Released in 2.15.6. Released in 2.18.0: the Lighting page in four tabs (Overview, Outside, Inside & floors, Game fixes), grouped cards and one Ground light slider. Released in 3.1.2: a fix's pixel shader constants set as one register run, and only the wall mask's sampler states that differ. |
 | Default | On (`enabledByDefault = true`; the feature metadata keeps `experimental = true`) |
-| Menu | Lighting page (tabs Overview, Ground, Objects, Buildings, Stories); World > Water & Snow page (Lamp Glow, Water Reflections, Snow); developer options under Developer > Lighting |
+| Menu | Lighting page (parts Lamps & balance, Outside, Inside & floors, Game fixes); World > Water & Snow page (Lamp glow, Water reflections, Snow); developer options under Developer > Lighting |
 | Configuration | `[patches.NightTerrainRelight]` in `ApexRadiance.toml` |
 | Game build | Steam 1.67.2 (`supportedVersions = VERSION_STEAM`); every patch site is byte-checked. Other builds resolve addresses by signature, see [engine/game-versions.md](../../engine/game-versions.md) |
 | Source | [`patches/night_terrain_relight_patch.cpp`](../../../patches/night_terrain_relight_patch.cpp), [`features/lot_light_bridge.cpp`](../../../features/lot_light_bridge.cpp) and the modules listed under *Module map* |
@@ -103,43 +103,47 @@ Lighting > "Individual options (for tests)" (developer mode) or the TOML file.
 | Ground > Game fixes > Delay after dusk | `atrasoSegundos` | float | 2.0 s | 0.5 to 10 s | Wait before the endpoint rebuild (none while Build mode editing) |
 | Outside > Brightness > Ground light | `luzNoChao` | float | 90% | 25 to 300% | Lamp light on every ground: terrain, roads, sidewalks, lot grass, floors and snow, all from the same terrain light (every lamp enters the terrain bake and the lot's own map at its full colour). 100% is the Soft balance of the four controls it replaced (`brilhoNoChao` x `forcaDasLampadasDoLote`, read from old configs); needs *Street lamps light lots* |
 | Objects > Lamps light objects | `postesNosObjetos` | bool | on | | Rig lamp boost and moon-shadow fix ([objects-and-rigs](objects-and-rigs.md), [foliage](foliage.md)) |
-| Objects > Brightness | `forcaNosObjetos` | float | 100% | 25 to 300% | Strength of the ground light floor on outdoor objects (*Doors and windows stay lit*) and of the rig lamp boost. With *Realistic lamp reach* (and *Doors and windows stay lit* and *Seamless light on pieces* on) the lamps on objects follow the walls' brightness x *Seamless light brightness* instead (`LotLightBridge::ObjectReachLawScale`, `ObjectLightBridge` `ReachLawRec`) |
+| Objects > Brightness | `forcaNosObjetos` | float | 100% | 25 to 300% | Strength of the ground light floor on outdoor objects (*Doors and windows stay lit*) and of the rig lamp boost. With *Realistic lamp reach* (and *Doors and windows stay lit* and *Seamless light on pieces* on) the lamps on objects follow the walls' brightness x *Lamp light on objects* instead (`LotLightBridge::ObjectReachLawScale`, `ObjectLightBridge` `ReachLawRec`) |
 | Objects > Game fixes > Light stairs, railings, columns | `lampadasEmTodosObjetos` | bool | on | | Objects the game leaves without lamp light; applies when a world loads ("Reload save" badge) |
 | Objects > Buildings block lamp light on trees and objects | `paredesBloqueiamLuzNosObjetos` | bool | on | | Outdoor objects, windows and fences drop per-pixel lamps with an outside wall or, for a lamp below them, a placed floor of an upper story in between (a lamp seen past a slab's edge is dimmed), their ground light is scaled by the unblocked share, and trees, bushes and rig objects behind a building take no garden lamp ([level-light-share](level-light-share.md)); was *Stories > Buildings block light on objects*. Developer > Tester: *Buildings block light on trees and objects* is its rig sub-part |
 | Objects > Game fixes > Doors and windows stay lit | `objetosDeForaComLuzDoChao` | bool | on | | Outdoor rig objects get at least the ground light (`RigTracker`); needs the ground light |
 | Objects > Game fixes > Windows take outdoor light | `janelasLuzDeFora` | bool | on | | The outer side of room-lit windows takes the outdoor light; see [objects-and-rigs.md](objects-and-rigs.md) |
 | Objects > Game fixes > Seamless light on pieces | `luzPorPixelNosObjetos` | bool | on | | Per-pixel world lamps on outdoor rig objects; needs the ground light |
-| Objects > Game fixes > Seamless light brightness | `forcaLuzPorPixelNosObjetos` | float | 100% | 25 to 300% | Strength of those per-pixel lamps; with *Realistic lamp reach* a trim over the walls' brightness (75% = x1) |
+| Objects > Game fixes > Lamp light on objects | `forcaLuzPorPixelNosObjetos` | float | 100% | 25 to 300% | Strength of those per-pixel lamps; with *Realistic lamp reach* a trim over the walls' brightness (75% = x1) |
 | Objects > Game fixes > Fences and stairs catch light | `cercasComLuzDoChao` | bool | on | | Fences, railings, stairs and their snow read the atlas ([fences](fences.md), [snow](snow.md)); needs the ground light |
 | Objects > Game fixes > Fence brightness | `forcaNasCercas` | float | 100% | 25 to 200% | Strength on fences, railings, stairs and their snow |
 | Objects > Game fixes > Smooth indoor light | `bordasDosMapasDeLuz` | bool | on | | Indoor objects and stairs read the room's directional light maps smoothly (see *Smooth indoor light*) |
 | Buildings > Lamps light walls | `paredesComLuz` | bool | on | | Exterior wall lamp gain by day and night; off keeps the native draw ([walls](walls.md)) |
 | Buildings > Brightness (walls) | `forcaNasParedes` | float | 56% | 25 to 400% | Wall lamp RGB multiplier (`SetWallGain` clamps 0.25 to 8) |
-| Overview > Lighting balance > Realistic lamp reach | `alcanceRealistaDasLampadas` | bool | on | | Lamp light on outside walls fades with distance like the ground ([walls](walls.md); relights rooms); outdoor objects, fences and windows then take the same law and the walls' scale, the two per-pixel sliders becoming trims over their 75% default ([objects](objects-and-rigs.md#realistic-reach-on-objects-fences-and-windows)) |
+| Lamps & balance > Lighting balance > Realistic lamp reach | `alcanceRealistaDasLampadas` | bool | on | | Lamp light on outside walls fades with distance like the ground ([walls](walls.md); relights rooms); outdoor objects, fences and windows then take the same law and the walls' scale, the two per-pixel sliders becoming trims over their 75% default ([objects](objects-and-rigs.md#realistic-reach-on-objects-fences-and-windows)) |
 | Buildings > Lamps light roofs | `telhadosComLuz` | bool | on | | Roof lamp pass ([roofs](roofs.md)) |
 | Buildings > Brightness (roofs) | `forcaNosTelhados` | float | 60% | 5 to 200% | Roof lamp strength |
 | Buildings > Light detail > Detail | `detalheDaLuz` | enum | Game | Game, High | High doubles the game's lighting texels per metre on walls and floors (`features/light_detail.cpp`: texels per tile `0x00FF36AC` {1, 2, 4} -> {2, 4, 8}, wall atlases `0x00FF36DC` / `0x00FF36E8` doubled per LOD class). Written once at startup before any lot is lit, Steam 1.67.2 only, left alone when another mod changed those tables; a change takes effect after a restart. Rooms take about four times longer to solve and their maps use four times the memory |
-| Rooms at Night > Adjust the background light | `comodosEscurosSemLuz` | bool | on | | Rooms with lamps off keep the light set below ([unlit-rooms](unlit-rooms.md)) |
-| Rooms at Night > Brightness | `luzQueSobraNosComodos` | float | 20% | 10 to 80% | How much of the game's unlit-room light stays |
-| Rooms at Night > Blue tint | `azulNosComodos` | float | 0% | 0 to 100% | 0% neutral grey, 100% the game's blue |
-| Rooms at Night > Outdoor light through openings | `luzDeForaPelasAberturas` | bool | on | | Roofed rooms (arcades, porches, rooms with doors or windows) take the outdoor lamps of their story that see one of their doors, windows or arches, lit only through those openings and under their roof; their objects too; a roofed room on a foundation also takes the garden lamps of the story below (Tester sub-part *Roofed rooms take lamps from the story below*) ([level-light-share](level-light-share.md)); needs *Outdoor light between floors* |
-| Rooms at Night > Indoor light through openings | `luzInternaPelasAberturas` | bool | on | | Lit rooms shine through their arches and windows onto the garden, the terraces, the outside walls and the objects outside, and into a roofed room next door, only through those openings; one opening only ([level-light-share](level-light-share.md)) |
-| Rooms at Night > Indoor light adds to the ground | `luzInternaSomaNoChao` | bool | on | | The light lit rooms send through their openings onto the lot ground (lot pass and snowy lots; not the outdoor floors) adds to the outdoor lamps' light there instead of the brighter of the two, and the outside walls' shade of the outdoor lamps leaves it whole (story 0's room-0 floor texels keep its luminance in their alpha, [level-light-share](level-light-share.md#indoor-light-on-the-ground)); needs *Indoor light through openings* and *Walls block light on floors*; a change relights every room |
-| Rooms at Night > Doors block light | `portasBloqueiamLuz` | bool | on | | Doors and gates count as closed for lamp light (the game keeps them closed except while they open); arches, windows and doors with glass let it through. Applies to *Light through doors and windows* and both *light through openings* options; a change lights again only the stories with doors ([level-light-share](level-light-share.md)) |
-| Rooms at Night > Light bounces between rooms | `luzRefletidaEntreComodos` | bool | on | | The light a lit room sends through its arches into the rooms joined to it (physical rooms; [arches.md](arches.md)) |
-| Rooms at Night > Shadow softness | `suavidadeDasSombras` | float | 0.15 (15 cm) | 0.02 .. 0.5 | A lamp's size in metres: light through an opening, past a wall's end or top and a balcony's edge keeps a sharp edge next to it and a softer one farther behind; at least 1.5 texels on the lighting maps ([level-light-share](level-light-share.md)); Tester sub-part *Soft edges from the lamp's size* |
-| Rooms at Night > Game fixes > Smooth light maps | `mapasDosComodosSuaves` | bool | on | | Room light maps read as a B-spline, their texels dithered and lamps faded at the light cut; relights every room when changed ([room-map-smoothing](room-map-smoothing.md)); the three parts are Tester sub-parts only |
-| Stories > Outdoor light between floors | `luzExternaEntreAndares` | bool | on | | Outdoor lamps light every story ([level-light-share](level-light-share.md)) |
-| Stories > Indoor light between floors | `luzInternaEntreAndares` | bool | on | | Indoor lamps through stairwells and open floors; needs the switch above |
-| Stories > Walls block light on floors | `paredesBloqueiamLuzNosPisos` | bool | on | | Outdoor floors (decks, yards without a roof) lose the ground light blocked by walls; relights every room when changed |
-| Stories > Light through doors and windows | `luzRealistaPorAberturas` | bool | on (`kRealisticOpeningsDefault`) | | Walled yards, light wells and decks without a roof take their story's outdoor lamps only through doors, windows and arches or over lower walls ([level-light-share](level-light-share.md)); needs *Walls block light on floors* |
-| Stories > Game fixes > Wall lamps at the right height | `paredesExternasNaAlturaDesenhada` | bool | on | | Two vanilla bugs fixed (`features/level_light_share.cpp`). 1: the game's wall setup FUN_006ab280 takes an indoor face's light base from the floor tile (+0x78) but an outdoor face's from story x 3.0 (0x006AB32C): on a house on a foundation outside walls were lit 2 m off; base = foundation + 3 (story - 1) (`OutdoorWallBase` / `IndoorWallBase`). 2: every wall is lit over 3 m (0x006ABE08) but its light block is drawn from the drawn foot to the drawn top (light-UV writer 0x00C38530 can only shorten it): walls running up to the roof showed the light stretched, higher the higher the lamp; the UV writer's calls (0x00C387B5 / 0x00C387CC) note each drawn cell's height and the samples spread over it (`WallUvHook`, `StretchTallWall`); walls drawn after their solve relight their room once. Walls are set up when a lot is built: reload the lot after switching it |
-| Stories > Game fixes > Seamless walls between floors | `paredesSemEmendaEntreAndares` | bool | on | | Walls lit at the heights the game draws their light; needs outdoor light between floors |
-| Stories > Game fixes > Every floor in full detail | `todosOsAndaresEmDetalhe` | bool | on | | Every floor of the active lot solved in full detail |
+| Rooms at night > Adjust the background light | `comodosEscurosSemLuz` | bool | on | | Rooms with lamps off keep the light set below ([unlit-rooms](unlit-rooms.md)) |
+| Rooms at night > Brightness | `luzQueSobraNosComodos` | float | 20% | 10 to 80% | How much of the game's unlit-room light stays |
+| Rooms at night > Blue tint | `azulNosComodos` | float | 0% | 0 to 100% | 0% neutral grey, 100% the game's blue; hidden while *Follow Night color* is on |
+| Rooms at night > Follow Night color | `comodosSeguemCorDaNoite` | bool | off | | The rooms' tone comes from *Night color* instead of *Blue tint*; their Brightness stays their own ([unlit-rooms](unlit-rooms.md#rooms-follow-night-color)); off in the Performance, Balanced and Quality presets |
+| Rooms at night > Outdoor light through openings | `luzDeForaPelasAberturas` | bool | on | | Roofed rooms (arcades, porches, rooms with doors or windows) take the outdoor lamps of their story that see one of their doors, windows or arches, lit only through those openings and under their roof; their objects too; a roofed room on a foundation also takes the garden lamps of the story below (Tester sub-part *Roofed rooms take lamps from the story below*) ([level-light-share](level-light-share.md)); needs *Outdoor light between floors* |
+| Rooms at night > Indoor light through openings | `luzInternaPelasAberturas` | bool | on | | Lit rooms shine through their arches and windows onto the garden, the terraces, the outside walls and the objects outside, and into a roofed room next door, only through those openings; one opening only ([level-light-share](level-light-share.md)) |
+| Rooms at night > Indoor light adds to the ground | `luzInternaSomaNoChao` | bool | on | | The light lit rooms send through their openings onto the lot ground (lot pass and snowy lots; not the outdoor floors) adds to the outdoor lamps' light there instead of the brighter of the two, and the outside walls' shade of the outdoor lamps leaves it whole (story 0's room-0 floor texels keep its luminance in their alpha, [level-light-share](level-light-share.md#indoor-light-on-the-ground)); needs *Indoor light through openings* and *Walls block light outdoors*; a change relights every room |
+| Rooms at night > Doors block light | `portasBloqueiamLuz` | bool | on | | Doors and gates count as closed for lamp light (the game keeps them closed except while they open); arches, windows and doors with glass let it through. Applies to *Light through doors and windows* and both *light through openings* options; a change lights again only the stories with doors ([level-light-share](level-light-share.md)) |
+| Rooms at night > Light bounces between rooms | `luzRefletidaEntreComodos` | bool | on | | The light a lit room sends through its arches into the rooms joined to it (physical rooms; [arches.md](arches.md)) |
+| Rooms at night > Shadow softness | `suavidadeDasSombras` | float | 0.15 (15 cm) | 0.02 .. 0.5 | A lamp's size in metres: light through an opening, past a wall's end or top and a balcony's edge keeps a sharp edge next to it and a softer one farther behind; at least 1.5 texels on the lighting maps ([level-light-share](level-light-share.md)); Tester sub-part *Soft edges from the lamp's size* |
+| Rooms at night > Game fixes > Smooth light maps | `mapasDosComodosSuaves` | bool | on | | Room light maps read as a B-spline, their texels dithered and lamps faded at the light cut; relights every room when changed ([room-map-smoothing](room-map-smoothing.md)); the three parts are Tester sub-parts only |
+| Floors > Outdoor light between floors | `luzExternaEntreAndares` | bool | on | | Outdoor lamps light every story ([level-light-share](level-light-share.md)) |
+| Floors > Indoor light between floors | `luzInternaEntreAndares` | bool | on | | Indoor lamps through stairwells and open floors; needs the switch above |
+| Floors > Walls block light outdoors | `paredesBloqueiamLuzNosPisos` | bool | on | | Outdoor floors (decks, yards without a roof) lose the ground light blocked by walls; relights every room when changed |
+| Floors > Light through doors and windows | `luzRealistaPorAberturas` | bool | on (`kRealisticOpeningsDefault`) | | Walled yards, light wells and decks without a roof take their story's outdoor lamps only through doors, windows and arches or over lower walls ([level-light-share](level-light-share.md)); needs *Walls block light outdoors* |
+| Floors > Game fixes > Wall lamps at the right height | `paredesExternasNaAlturaDesenhada` | bool | on | | Two vanilla bugs fixed (`features/level_light_share.cpp`). 1: the game's wall setup FUN_006ab280 takes an indoor face's light base from the floor tile (+0x78) but an outdoor face's from story x 3.0 (0x006AB32C): on a house on a foundation outside walls were lit 2 m off; base = foundation + 3 (story - 1) (`OutdoorWallBase` / `IndoorWallBase`). 2: every wall is lit over 3 m (0x006ABE08) but its light block is drawn from the drawn foot to the drawn top (light-UV writer 0x00C38530 can only shorten it): walls running up to the roof showed the light stretched, higher the higher the lamp; the UV writer's calls (0x00C387B5 / 0x00C387CC) note each drawn cell's height and the samples spread over it (`WallUvHook`, `StretchTallWall`); walls drawn after their solve relight their room once. Walls are set up when a lot is built: reload the lot after switching it |
+| Floors > Game fixes > Seamless walls between floors | `paredesSemEmendaEntreAndares` | bool | on | | Walls lit at the heights the game draws their light; needs outdoor light between floors |
+| Floors > Game fixes > Every floor in full detail | `todosOsAndaresEmDetalhe` | bool | on | | Every floor of the active lot solved in full detail |
 | Performance > Lamp lighting > Lamp updates | `lampLightingMode` | string | `"instant"` | `"classic"`, `"instant"` | Instant: [Real-time outdoor lamps](rt-outdoor-lamps.md) on the parts of [Quick outdoor lamp edits](outdoor-lamp-delta.md); Classic: every room solved by the game, a dragged lamp's rooms once after the release ([lamp-drags](lamp-drags.md)) and an edit's stories shown together. 3.0.0 moves a saved Classic to Instant once (`[meta] lighting_defaults` 2); a later choice is kept and a file without the key starts on Instant. Instant on a device that cannot run it shows a warning and works as Classic |
 | Developer > Compare lighting paths > Check quick lamp edits | `outdoorLampDeltaCheck` | bool | off | | Developer only, with Instant: each room 0 a delta brought up to date is solved in full again and compared ([outdoor-lamp-delta](outdoor-lamp-delta.md)) |
-| Developer > Compare lighting paths > Compare indoor lamps with GPU | `roomLampProbe` | bool | off | | Developer only, with Instant: each solve of the active lot's rooms other than room 0 is compared with the GPU's lamp law and logged ([gpu-room-lamps-probe](gpu-room-lamps-probe.md)) |
+| Developer > Compare lighting paths > Compare indoor lamps with GPU | (not saved) | bool | off | | Developer only, with Instant, off at each start: each solve of the active lot's rooms other than room 0 is compared with the GPU's lamp law and logged ([gpu-room-lamps-probe](gpu-room-lamps-probe.md)) |
 | Developer > Compare lighting paths > Keep indoor lamps for GPU | `gpuRoomLamps` | bool | on | | The switch is developer only; players always have it with Instant: each solve of the active lot's rooms other than room 0 is kept for the GPU (base and each lot lamp's share per texel, 192 MB budget); with the probe on, recomposed and compared ([gpu-room-lamps](gpu-room-lamps.md)) |
+| Game fixes > Sims > Body hair fix | `bodyHair` | bool | on | | Sim skin shows faint body hair and skin details; eyes keep their catch light ([sun-shadows](../sun-shadows.md#how-it-works)). Decided at the first pixel shader made after the settings load: a change needs a restart (the card says so). Works while Night Lights and Sun Shadows are off, so the card is never greyed. A `[patches.SunShadows]` key until 5.0.0, moved here once on load |
+| Game fixes > Sims > Smooth lamp light on Sims | `simSmoothLight` | bool | on | | A lamp's light on a Sim grows from nothing as the Sim walks up to it, instead of popping on at the game's luminance cut (0.1; 0.01 on rigs with +8 set). On a Sim's rig (tagged from any Sim skin pixel shader draw, kept 10 s) a lamp record under the cut and over 1/255 is kept, its colour x luminance / cut, so it meets the game's value at the cut, and its rank luminance is cut + 1e-4 x luminance so full slots still keep the brighter lamp (`RigCut::SmoothUnderCut`, checked in `tools/roofed_openings_test`). Not the lamps through openings (their own law) nor the floor test's zeroed lamps. Not on room-mode rigs with +8 clear (indoor Sims): their dark-room test (FUN_006bb3e0) sums the kept records' luminance and would weaken the [NoLight] fill, so they keep the game's cut. Needs Night Lights, *Lamps light objects* (the lamp hooks) and *Doors and windows stay lit* (the rig tags); the card shows a note while one is off. Not covered: the weakest of 4..7 lamps dropped and the room switch at doorways |
+| Lamps & balance > Sims > Natural Sim lighting | `naturalSims` | bool | off | | Sims take more of the colour around them ([sun-shadows](../sun-shadows.md#how-it-works)). The skin shader parts need a restart and work without Night Lights; the indoor room hue needs Night Lights (the card notes it while it is off). Never greyed. A `[patches.SunShadows]` key until 5.0.0, moved here once on load |
 | Water & Snow > Lamp Glow (card switch) | `lagosRefletemLampadas` | bool | on | | Pond lamp pass ([water](water.md)) |
 | Water & Snow > Lamp Glow > Glow brightness | `brilhoNaAgua` | float | 40% | 10 to 40% | Lamp glow and sparkles on ponds |
 | Water & Snow > Water Reflections > Reflection brightness | `reflexoNoLago` | float | 100% | 0 to 300% (slider from 5%) | Shore reflection; needs Depth Blur ([../reflections.md](../reflections.md)) |
@@ -147,7 +151,8 @@ Lighting > "Individual options (for tests)" (developer mode) or the TOML file.
 | Individual options | `luzDasLampadasNatural` | float | 0.25 | 0 to 1 | Stock lamp colour: 0 pink (game), 1 warm white; applied on release ([lamp-colour](lamp-colour.md)) |
 | Individual options | `corPropriaNoLote` | bool | on | | Lot lamps get their own colour |
 | Individual options | `corDasLampadasDoLote` | float | 0 | 0 to 1 | That lot lamp colour |
-| Individual options | `luar` | float | 0 (1.0 until 2.15.1, 0.277 in 2.15.1 and 2.15.2) | 0 to 2 | Moonlight at night (see *Brightness controls*); 0 in the Performance, Balanced and Quality presets too (1.817 until 2.15.1, 0.277 in 2.15.1 and 2.15.2); saved profiles keep the value they hold |
+| Atmosphere > Night > Moonlight and night color > Moonlight (a developer-mode Individual option until 4.3.x) | `luar` | float | 0 (1.0 until 2.15.1, 0.277 in 2.15.1 and 2.15.2) | 0 to 2 (0 to 200%) | Moonlight at night (see *Brightness controls*); a row of the Night page since 5.0.0, global for every sky style (not part of a balance choice; no lighting refresh). At 0 the Shadows page notes that night shadows show only at dusk and dawn, with *Set moonlight* opening Atmosphere > Night at the Moonlight row; 0 in the Performance, Balanced and Quality presets too (1.817 until 2.15.1, 0.277 in 2.15.1 and 2.15.2); saved profiles keep the value they hold |
+| Atmosphere > Night > Moonlight and night color > Night color (Lighting > Overview until 5.0.0) | `corDaNoite` | float | 1 | 0 to 1 (0 to 100%) | How blue the night is outdoors: 1 is the game's colours bit for bit, 0 grey at the same brightness (see *Night color* below); right under Moonlight, no lighting refresh; also the rooms' tone while Rooms at Night's *Follow Night color* is on; 1 in the Performance, Balanced and Quality presets, like Moonlight's 0 |
 | Individual options | `postesAcesosNoCalculo` | bool | on | | Street lamps count as lit in lot light solves (0x6BE18C); reinstall |
 | Individual options | `qualidadeAltaEmTodosOsLotes` | bool | off | | Experimental: every lot at the active lot's quality; reinstall; lots loaded afterwards |
 | Individual options | `gramaDoLoteUsaLuzDoLote` | bool | on | | Lot pass keeps "no terrain lightmap" (0xC7F87D), so lot grass keeps the lot's own light after a terrain rebuild; reinstall |
@@ -162,10 +167,10 @@ Lighting > "Individual options (for tests)" (developer mode) or the TOML file.
 
 Notes:
 
-- **Lighting balance** (Lighting > Overview): *Subtle*, *Soft*, *Natural* and *Custom* set six brightness values at
+- **Lighting balance** (Lighting > Lamps & balance): *Subtle*, *Soft*, *Natural* and *Custom* set six brightness values at
   once. Water, moonlight, lamp
   colours and room background light are not part of a style. *Custom* is shown selected when the values match no
-  style. *Undo choice* restores the previous values. The same card holds *Realistic lamp reach* (`kStyles` and
+  style. The toast's *Undo* restores the previous values. The same card holds *Realistic lamp reach* (`kStyles` and
   `DrawLightingBalance` in `night_terrain_relight_patch.cpp`).
 
   | Style | Ground | Objects | Pieces | Fences | Walls | Roofs |
@@ -174,7 +179,7 @@ Notes:
   | Soft | 1.0 | 0.75 | 0.75 | 0.75 | 0.30 | 0.45 |
   | Natural (defaults) | 0.8966 | 1.0 | 1.0 | 1.0 | 0.56 | 0.6 |
 
-- **Dependencies** (`BeginDisabled`): `groundLight = g_bridge && g_smoothMaps` gates the Objects > Game fixes options
+- **Dependencies** (`BeginNeeds`): `groundLight = g_bridge && g_smoothMaps` gates the Objects > Game fixes options
   from *Doors and windows stay lit* to *Fence brightness* (they read the world atlas, which exists only with both on; a button turns both on). Ground and road
   brightness and *Sidewalk visibility* need *Street lamps light lots*. Street and lot lamp brightness need the bake stub
   (`g_bakeGainInstalled`). Strength sliders are hidden while their switch is off.
@@ -189,17 +194,16 @@ Notes:
   is on but its code could not be installed. `ReinstallNow` runs on the render thread through `DeferredReinstall`
   (`RenderCallbacks::endSceneBeforeOverlay`) and keeps the world state and ground light maps
   (`LotLightBridge::Shutdown(true)`). Profiles, looks and undo apply through `ApplyTableLive` the same way.
-- `ResetDefaults` in `night_terrain_relight_patch.cpp` still lists the defaults above but has no caller: there is no
-  reset button for Night Lighting, its pages or its cards (including water).
+- There is no reset button for Night Lighting, its pages or its cards (including water).
 
 ### Refresh controls
 
 | Where | Control | Action |
 |---|---|---|
-| Lighting > Overview, Refresh lighting card (also Developer > Lighting) | Refresh terrain / Refresh lots / Refresh lights | Arm a terrain rebuild (`g_kickRequested`); queue room 0 of every loaded lot story; `NightLighting::RefreshAll`: terrain, lots, every room and the object rigs |
-| Buildings > Rooms at Night | Refresh the lighting (with its shortcut chip) | `RefreshAll("button")` |
-| Hotkey | Refresh the lighting | Same as above |
-| Lighting > Overview, Refresh lighting card | Restart lighting | Discard temporary terrain/lot maps, rebuild loaded stories in batches and refresh object rigs, keeping settings |
+| Lighting > Lamps & balance, Refresh lighting card (also Developer > Lighting) | Refresh terrain / Refresh lots / Refresh lights | Arm a terrain rebuild (`g_kickRequested`); queue room 0 of every loaded lot story; `NightLighting::RefreshAll`: terrain, lots, every room and the object rigs |
+| Buildings > Rooms at night | Refresh lights (with its shortcut chip) | `RefreshAll("button")` |
+| Hotkey | Refresh lights | Same as above |
+| Lighting > Lamps & balance, Refresh lighting card | Restart lighting | Discard temporary terrain/lot maps, rebuild loaded stories in batches and refresh object rigs, keeping settings |
 
 Restart lighting waits for queued room, terrain and GPU work and for object refresh requests to be dispatched.
 Repeated clicks are coalesced; leaving the world interrupts the operation. A completed native solve whose GPU data
@@ -217,7 +221,7 @@ has been corrected.
 
 ## Compatibility and interactions
 
-- **Every-Story Ground Light** (`SplitLevelGroundLight`, Lighting > Inside & floors > Stories > "Upper floors light the ground") zeroes
+- **Every-Story Ground Light** (`SplitLevelGroundLight`, Lighting > Inside & floors > Floors > "Upper floors light the ground") zeroes
   `GetLotID` (0x006BC020) for the terrain bake so lot lamps on any story enter it. When the official Sims3SettingsSetter
   already applies its Split-Level Lighting Fix, the row shows on and locked. Inferred from the decompile of
   `FUN_00C292B0` (`re/out/fn_00c292b0.c` line 114: `GetLotID() == 0 || light+0xD0 == 0`): with lot id 0 every lamp the
@@ -400,7 +404,9 @@ re-gathers every rig when its scale moves: about 70 times a dusk on the smooth l
 lighting snapshot (F8) starts with a day and night line: clock, sun height, smooth night and the sun times it was
 measured against, the weather set, the light manager's levels, Apex's level and the Build mode gate, with a warning
 when the sky counts day with the sun 20 degrees under the horizon (or night 10 degrees over it) or the light manager's
-level is far from the sky's ([room light maps](../../engine/room-light-maps.md#night-level-lightmgr0xf0)).
+level is far from the sky's ([room light maps](../../engine/room-light-maps.md#night-level-lightmgr0xf0)). The clock
+these read is held by the [sky clock guard](../sky-clock-guard.md) when the game's read gives 00:00 at midday (Build
+mode wall and floor edits).
 
 | Function | Formula | Used by |
 |---|---|---|
@@ -436,6 +442,34 @@ Native solar and sky constants are never raised.
   (ExteriorLightData, read by 88 techniques including Sims). Its only reader, `FUN_00c11ad0`, loads it with
   `mov ecx,011D0918h; call <mov eax,ecx; ret>; movss xmm0,[eax]` at 0x00C11B01. Apex points that call (0x00C11B06) at
   its own getter, which returns the game's value x `lerp(1, luar, night level)`; the variable itself is never written.
+  That colour (`sky+0x800`, weather colour curve 6) is a dim blue at full night in vanilla clear weather
+  ((35,35,100..120)/255, Sky_ClearLight.ini) and 0 only with some lighting mods; `luar` 0 scales it to nothing. The same
+  getter (5.0.0), while `luar` is above 0, raises it to at least a moon colour (0.15, 0.18, 0.26) x the smooth night
+  level, with Atmosphere's Night warmth and Light tint on it, and puts the game's colour back when `luar` returns to 0 or on uninstall. With no redirect there is no moon colour.
+- **Night color** (5.0.0, `corDaNoite`): every weather colour curve is read through one call, 0x00C175F1 in the curve
+  getter `FUN_00C175E0` (pattern `D9 01 8B 44 24 08 56 8B 74 24 08 51 D9 1C 24 50 56 E8 ?? ?? ?? ?? 8B C6 5E C2 08 00`,
+  one hit; old target `FUN_00C170A0`, checked by its first 12 bytes, ret 0Ch). Its 19 callers are the sky update
+  (0x00C14860: sky+0x6D0..0x800), the window lights (curve 3) and the water's moon glint (curves 10 and 9). Once the
+  slider leaves 100 %, that call goes to `NightCurve`, which calls the game's evaluator and then, for curves 1..8 and 10
+  only (moon halo, sky, horizon, sun / moon, ambient top and bottom, sea moon glint; not the sun, water colour or fog
+  distance), pulls bluish colours toward their own luma (`features/night_colour.h`: blue's lead over red and green, a
+  smooth ramp to 10 %, so warm and grey colours are never touched, nothing steps and the sea glint (132,132,155) goes
+  fully grey at 0 %; negative or NaN colours are left alone). On the lights (curves 6, 7, 8, 10) Atmosphere's Night
+  warmth and Light tint are lifted off for the pull and put back after it (`NeutralUnderTint`), so they keep their colour at 0 %. The clouds read their `ColorWRT*` curves through
+  `FUN_00C17140` instead (thiscall(out, colour 0..4, layer), ret 0Ch), from five calls in the cloud update loop
+  (0x00A51207, 0x00A5121D, 0x00A51232, 0x00A51248, 0x00A5125E); with the curve call, all five go to `NightCloud`, which
+  applies the same pull. Each site must be a call to `FUN_00C17140` and its first 15 bytes must match, else none is
+  touched (logged once either way). The pull is
+  `(1 - corDaNoite) x w`, where w is the night share of the twilight handover or the smooth night level (sky+0x780), kept
+  while the light manager captures a probe (sky+0x884 > 0 is that capture's hour, so reflections and probe ambient
+  lose the blue too) and 0 unless Night Lighting's sunlight scale getter refreshed
+  it within the last second. The Apex moon colour goes through the same pull. Turning Night Lights off, Turn off Apex
+  and Stop give the game's bytes back (only where the call is still ours); with the pattern missing it logs once and
+  stays off. The light keeps its luminance, but lit surfaces do not all keep theirs: at 0 % lawns look a little brighter
+  (about +30 % under the ambient dome) and blue objects darker (about -40 %). Still blue: cool lamps (LITE colours never
+  pass through the sky curves) and the water's own colour (curve 9, left as the game's on purpose); the light probes and
+  terrain map follow when the game next bakes them. `tools/night_colour_test`
+  checks the math offline.
 - **Moon height** (2.15.1): the game's light direction (`0x00C14F2E..0x00C150F5`, every frame) is the sun's
   with its height scaled by `[obj+0x9B4]` and held at a minimum `[obj+0x9B8]` (`y = max(y k, min)`, then normalised); at
   night the sun is below the horizon, so the moon (the same direction, x mirrored) stands at `atan(min / horizontal part)`:

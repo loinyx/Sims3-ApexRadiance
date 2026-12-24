@@ -33,7 +33,8 @@ folder and mods switched off in a folder the game does not read. One that delete
    name when another save has theirs; one that can't move is listed and the launcher stays), mods turned off by the
    launcher are turned on again through the guard against a second loaded copy ([Mods](mods.md#the-list)) and the
    switched-off folder removed, `Options.ini` gets its launcher values back (`GameSettings.RestoreDocs`), and, unless
-   kept, Apex Radiance's settings folder is cleared except its screenshots, videos and captures. A mod another program
+   kept, Apex Radiance's settings folder is cleared except its screenshots, videos and captures. A folder that is a link
+   is left alone; one OneDrive marks like a link is not one (`Saves.LinkTarget`). A mod another program
    holds does not stop the others: every other one comes back and the error is reported after.
 4. **The PC** (`Uninstall.MachineData`): `%ProgramData%\Apex Radiance Setup` (the frame generation records) is deleted
    only when turning frame generation off did not fail, so a later uninstall can try again.

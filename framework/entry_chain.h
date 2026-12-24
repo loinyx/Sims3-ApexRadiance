@@ -18,7 +18,8 @@
 // package database's direct record write, and by the Frame Profiler and the object lookup index (features/object_index.h)
 // on the object-by-ID lookup, and by the scene node budget (features/scene_budget.h) on the scene node destructor, AddNode
 // and the holder teardown, and by the room light queue and the lamp mark filter (features/lamp_mark_filter.h) on the light object
-// removal. Thread-safe (Install / Remove serialise on one mutex; Next is lock-free).
+// removal, and by Sky & Light's lamps (features/sky_light_lamps.cpp: the recorder on the light object attach, move and removal, the
+// style's lamp table on the attach). Thread-safe (Install / Remove serialise on one mutex; Next is lock-free).
 #include <atomic>
 #include <cstdint>
 #include <string>
@@ -36,6 +37,7 @@ enum class Site : int {
     SceneHolderTeardown, // 0x006E4DE0 thiscall(), ret: the pending holder's teardown; prologue 53 55 56 57 8B F9
     RoomInvalidate,      // 0x0069EED0 thiscall(room, char full, char keep), ret 8; prologue 56 8B F1 8B 0E (push esi; mov esi,ecx; mov ecx,[esi])
     RoomInvalidateFlag,  // 0x0069F160 thiscall(room, char flag), ret 4; prologue 8A 44 24 04 56 (mov al,[esp+4]; push esi)
+    StoryQuality,        // 0x006A5EF0 thiscall(story manager, char high), ret 4; prologue 8A 44 24 04 56 (as RoomInvalidateFlag)
     CasTriSort,          // 0x005D1960 cdecl(6 args), ret: the CAS model builder's triangle sort; prologue 55 8B EC 83 E4 F0 (as the DXT encoders)
     RecordCrc,           // 0x004FA4C0 cdecl(bytes, length, crc, bool invert), ret: the cache records' CRC-32; prologue 8B 4C 24 04 8B 44 24 08 (two movs)
     MonoTypeGetObject,   // 0x00EA8A00 cdecl(domain, type), ret: mono_type_get_object; prologue 53 8B 5C 24 0C 55 56 57 (push ebx; mov ebx,[esp+0Ch]; push ebp; push esi; push edi)
@@ -57,7 +59,7 @@ enum class Site : int {
 };
 // lower = outer. FastDxt: the DXT sites only; ResourceCache: the DpfWriteDirect site only; ObjectIndex: the ObjectById
 // site only; SceneBudget: the three scene node sites only (features/scene_budget.h).
-enum class Layer : int { FrameProfiler, FastDxt, ResourceCache, ObjectIndex, SceneBudget, LevelLightShare, FastCas, FastCrc, ScriptMath, ObjectIdMap, RoomLightQueue, ProbeNeutral, RenderObjectMap, TreeLightRig, LampMarkFilter, Count };
+enum class Layer : int { FrameProfiler, FastDxt, ResourceCache, ObjectIndex, SceneBudget, LevelLightShare, FastCas, FastCrc, ScriptMath, ObjectIdMap, RoomLightQueue, ProbeNeutral, RenderObjectMap, TreeLightRig, LampMarkFilter, SkyLightRecorder, SkyLightLamps, Count };
 
 // Installs `hook` as `layer` of `site` (true when installed, or already installed). error: why not.
 bool Install(Site site, Layer layer, void* hook, std::string* error);

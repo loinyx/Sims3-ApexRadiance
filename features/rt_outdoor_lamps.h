@@ -31,6 +31,7 @@ struct DeviceCalls;
 }
 namespace RtLampProxy {
 struct Lot;
+struct Spaces;
 }
 namespace GpuLampLaw {
 struct Lamp;
@@ -85,6 +86,13 @@ bool RoomOpenAbove(int story, int room); // (render thread) the physical occlude
 // Any thread (physical indoor lamps, stage 5): the lot whose open-top build (RtLampProxy::Build(lot, mesh, true)) is the kept
 // shadow tiles' occluders now, and its generation; null while none is uploaded
 std::shared_ptr<const RtLampProxy::Lot> KeptLot(uint32_t& gen);
+// Any thread: the spaces taller than a story of the lot `tracker` (its double-height rooms, its rooms joined through a removed floor),
+// as those occluders were last uploaded; null for another lot or before any upload
+std::shared_ptr<const RtLampProxy::Spaces> KeptSpaces(uintptr_t tracker);
+// Any thread (Sun Rays): the lot's occluders as the lamp shadows read them now (every story's walls with their openings, in lot space,
+// with the lot's matrix), and their generation (it changes when a lot is read again with other walls); null while none is built
+// or Instant is off. walls: the generation its walls are of (gen also counts new panes); shown: the story it shows now (left as it is when that cannot be read)
+std::shared_ptr<const RtLampProxy::Lot> ProxyLot(uint32_t& gen, uint32_t* walls = nullptr, int* shown = nullptr);
 // Any thread (GPU room lamps): a lamp of lot `lot` WorldLaw gives no law (a tube without a segment) whose evaluation is its colour (+0xE0) times a share its
 // colour does not change: a TubeLight (type 6, 0x006BFA70). colour: that colour now; geo: a signature of what the share reads
 // (intensity, the tube's ends and length, range): an edit that changes it is not a colour edit. False for any other light
@@ -98,8 +106,17 @@ bool CoversRoom(const void* room);
 // Any thread (physical indoor lamps, stage 4): CoversRoom, and every map of that room 0 was relit physically (its lot lamps with a law
 // drawn from their laws by reach, OutdoorDelta::TakesLampEditPhys)
 bool PhysCoversRoom0(const void* room0);
+// Any thread: a room 0 of the active lot whose maps will be: its solve is to come, or they are being prepared, uploaded or relit
+bool PhysComesToRoom0(const void* room0);
 // Any thread: the active lot's tracker (the one whose occluders are wanted), 0 none
 uintptr_t ActiveTracker();
+// Render thread: a relit copy (the active lot's, or one kept of a lot left) is drawn in place of each of those maps of the room (OutdoorDelta::PhysicalMaps)
+bool CopiesStand(const void* room, int cls, unsigned maps);
+// Render thread: how many maps were relit so far, and whether one of the room's maps of that class does not show yet what the game wrote into it before that
+// count: a relit copy of an earlier relight is drawn in its place, or a lamp edit keeps the write back (AtriumHold; the count moves on meanwhile).
+// A room solved for the first time in that class is black on it
+uint64_t RelitCount();
+bool CopyBehind(const void* room, int cls, uint64_t& relitCount);
 // An edit of such a lamp (kind 0 a value or a switch, 1 a move; settle: a switch or an intensity change): timed until every
 // story shows it; the rooms that take room 0's lamps are sent after the room update (with the physical model, only after a
 // switch or an intensity change when every story draws the lamp from its law)
@@ -109,7 +126,8 @@ void AfterRoomUpdate(const void* treeLevel);
 void NoteSwitchOn(uintptr_t treeLevel, uintptr_t light);
 // Any thread: a room's solve ended (its story's maps of its class were written back); on the light tree thread (gather) room
 // 0's end also reads the lot's occluders again when its walls, floors or openings changed
-void NoteRoomSolved(const void* room, bool gather);
+// firstLight: the room shows a class of light it did not show, and no quick light stands in for it: its story's copies are relit sooner
+void NoteRoomSolved(const void* room, bool gather, bool firstLight = false);
 // Quick outdoor lamp edits rewrote room 0's maps outside a solve
 void NoteMapsWritten(const void* room);
 // Any thread (AtriumHold's texture unlock): a texture was written

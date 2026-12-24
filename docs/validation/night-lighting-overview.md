@@ -18,7 +18,7 @@ sub-part has its own validation page (for example [lot light pass](night-lightin
 | [`tools/terrain_lighting_test`](../../tools/terrain_lighting_test/README.md) | Daylight policy, terrain lamp scales, native solar alpha, lot pass HLSL, edit and queue logic, world reset | `run.ps1` and the `run_*_checks.ps1` scripts | Native D3D9 GPU; F7 capture folders for some fixtures |
 | [`tools/world_lamp_test/check.cpp`](../../tools/world_lamp_test/check.cpp) | World lamp eligibility and edit guard | See [world lamp response validation](night-lighting-world-lamp-response.md) | None |
 | `tools/basis_test` | Room basis map patches (smooth indoor light) | See the harness | Captured shaders |
-| [`tools/lighting_restart_test`](../../tools/lighting_restart_test/run.ps1) | Extracted restart dispatcher, proxy generation, native-map fallback, mixed retry states and completion coordinator | `run.ps1` | MSVC x86 |
+| [`tools/lighting_restart_test`](../../tools/lighting_restart_test/run.ps1) | Extracted restart dispatcher, proxy generation, native-map fallback, mixed retry states and completion coordinator | `run.ps1`; the `Lighting` suite | MSVC x86 |
 | `perl tools/menu_audit.pl .` | Menu texts, translations, documented keys, ResetDefaults coverage | From the repository root | Perl |
 
 The harnesses only read captures and the repository; they never write into the game folder.
@@ -27,6 +27,8 @@ The harnesses only read captures and the repository; they never write into the g
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2026-12-24 | 5.0.0 working tree | `tools/lighting_restart_test` | 90 checks passed, with when a basement is read again | None |
+| 2026-12-23 | 5.0.0 working tree | `tools/lighting_restart_test` | 74 checks passed, with the panes other lots' lamps cross; it compiles again and runs in the `Lighting` suite | Wine |
 | 2026-10-24 | `7425406` | Public x86 startup without external shader cache; resource inspection and menu footer | 78 embedded shaders, 0 to compile; embedded resource equals the validated 78-entry cache. Footer shows 2.15.4; previously unread changelog is acknowledged once in the saved menu state. General visual regression coverage remains incomplete | In game, Steam / DXVK |
 | | `a92b656` | `tools/lighting_restart_test`; `tools/i18n_check`; CPU Smoke | 63 restart checks passed; all 2,280 keys covered in every menu language; Smoke passed. Public/developer fixture results: [scene budget](performance-scene-node-budget.md) | Extracted CPU / menu tables |
 | 2026-10-23 | `40f351e` | `tools/development/check.ps1 -Suite Smoke` and `-Suite Lighting`; developer, public and standard Release x86 builds | Passed, 0 failures; the three builds compiled. Sub-part harnesses: [lot light pass](night-lighting-lot-light-pass.md#latest-results), [light between stories](night-lighting-level-light-share.md#latest-results), [floors](night-lighting-floors.md#latest-results), [foliage](night-lighting-foliage.md#latest-results) | CPU harness |
@@ -43,7 +45,7 @@ Sub-part results are on their own validation pages.
 ## In-game test plan
 
 1. Night, lot border next to a street lamp. **Expected:** no straight cut between lot and world grass.
-2. Choose *Subtle*, *Soft*, *Natural* in Lighting > Overview, then *Undo choice*. **Expected:** the nine brightness
+2. Choose *Subtle*, *Soft*, *Natural* in Lighting > Lamps & balance, then the toast's *Undo*. **Expected:** the brightness
    values change together; water, colours and room light stay; undo restores the previous mix.
 3. Toggle *Street lamps light lots* off. **Expected:** roads, floors, fences, snow and per-pixel objects return to the
    game's look; walls, roofs, water and the object rig fix keep working.

@@ -99,6 +99,7 @@ struct Entry {
     // (its lamp list as last built: rebuilt when the round's lot lamps or the occluders' generation changed; never cached while a
     // lamp it lists is out of the lot's snapshot, which LotRoundSig does not read)
     bool physCached = false;
+    size_t cutOf = 0; // (the log) the lamps that reached it when its list was last cut to kMaxLamps
     uint64_t physLot = 0;
     uint32_t physGen = 0;
     std::vector<uintptr_t> editHits;
@@ -124,8 +125,8 @@ std::map<std::tuple<uintptr_t, int, int>, CopyState> g_copies; // (mgr, cls, m)
 // (physical indoor lamps) the kept shadow atlas: a tile per lamp, kept while the lamp stays put and the occluders are the same.
 // Its tiles grow with the lamps the maps draw (phys_tiles.h: every lot lamp drawn while it exists, 4 at a time, up to
 // PhysTiles::kTiles = 120 in columns: 6 x 256 x 256 x (G16R16F + D24X8) = 3.1 MB a tile); a map with more than 16 lamps is drawn in
-// passes of 16 over the same sum. Past the tiles, the first filled stay and only the excess lamps are rendered again in turn
-constexpr int kMaxLamps = 64; // a map's lamps drawn at most (4 passes of 16 tiles: the frame's cost bounded)
+// passes of 16 over the same sum (kMaxLamps at most). Past the tiles, the first filled stay and only the excess lamps are rendered
+// again in turn
 PhysTiles::Atlas g_tiles;
 std::vector<uintptr_t> g_tileSeen; // (the lot lamps drawn since they exist: PhysTiles::Want; BeginFrame drops those gone)
 uint32_t g_tileGrowths[2] = {};    // (TileCost) the atlas grown with its tiles kept, made again with none
@@ -267,10 +268,13 @@ uint64_t LotRoundSig(uint64_t lot) {
         const bool hasReach = c.state == 1 && RtOutdoorLamps::WorldLaw(L.light, lot, true, reach, type, reg);
         Mix(h, &L.light, sizeof L.light), Mix(h, &L.story, sizeof L.story), Mix(h, &L.home, sizeof L.home), Mix(h, &L.homeNorm, sizeof L.homeNorm);
         Mix(h, &L.homeOutdoor, 1), Mix(h, &c.state, 1), Mix(h, &hasReach, 1);
+        Mix(h, &L.spaceStory, sizeof L.spaceStory), Mix(h, &L.space, sizeof L.space);
         if (c.state == 1) Mix(h, &c.w, sizeof c.w);
         if (hasReach) Mix(h, &reach, sizeof reach);
     }
     for (uintptr_t g : g_lotGone) Mix(h, &g, sizeof g);
+    const float night = OutdoorDelta::OutdoorKeepNight(); // (the lit rooms' share of the outdoor lamps)
+    Mix(h, &night, sizeof night);
     const size_t n = g_lot.size();
     Mix(h, &n, sizeof n);
     g_lotSig = h, g_lotSigLot = lot, g_lotSigRead = true;
@@ -816,12 +820,17 @@ uint64_t Sig(IDirect3DDevice9* dev, uintptr_t mgr, int cls, int m) {
                 e.world.push_back({w.pos[0], w.pos[1], w.pos[2]});
                 Mix(es, &light, sizeof light), Mix(es, &lotLaw, sizeof lotLaw), Mix(es, &reach, 1);
             };
+            // (night) the share of the outdoor lamps' light the room keeps: none once its own lamps light it. In each lamp's row, so in
+            // `es`: a switch of the room's lamp draws both in one frame
+            const float keep = e.outdoorRoom ? 1.0f : OutdoorDelta::OutdoorKeep(RtOutdoorLamps::TrackerOf(r.room), e.story, e.id);
+            const auto kept = [&](size_t at, float& mult) { return g_lot[at].space || !(keep < 1.0f) || (mult *= keep) > 0.0f; }; // (false: none of its light)
             for (size_t l = 0; l < e.listed.size(); l++) {
                 if (std::find(g_lotGone.begin(), g_lotGone.end(), e.listed[l]) != g_lotGone.end()) continue; // (deleted: its light may be freed)
                 float mult = l < e.listedMult.size() ? e.listedMult[l] : 1.0f;
                 char reach = l < e.listedReach.size() ? e.listedReach[l] : 0;
                 const auto at = g_lotAt.find(e.listed[l]);
                 if (at != g_lotAt.end() && l < e.listedHome.size() && g_lot[at->second].home != e.listedHome[l]) fresh(g_lot[at->second], mult, reach);
+                if (at != g_lotAt.end() && !kept(at->second, mult)) continue;
                 draw(e.listed[l], at != g_lotAt.end() ? at->second : SIZE_MAX, mult, reach);
             }
             for (size_t i = 0; i < g_lot.size(); i++) {
@@ -830,7 +839,26 @@ uint64_t Sig(IDirect3DDevice9* dev, uintptr_t mgr, int cls, int m) {
                 float mult = 1.0f;
                 char reach = 0;
                 fresh(L, mult, reach);
+                if (!kept(i, mult)) continue;
                 draw(L.light, i, mult, reach);
+            }
+            if (e.m == 1 && e.id > 0) { // (its floors: one line a room, a change of a quarter or to either end; a flickering lamp at most 40)
+                static std::map<const void*, std::pair<float, int>> s_kept;
+                if (s_kept.size() > 1024) s_kept.clear();
+                auto& [was, lines] = s_kept.try_emplace(r.room, 1.0f, 0).first->second;
+                if (keep != was && (std::fabs(keep - was) >= 0.25f || keep <= 0.0f || keep >= 1.0f)) {
+                    if (lines++ < 40 && LogAllowed())
+                        LOG_INFO(std::format("[GpuRoomLamps] Story {} room {}: with its own lamps as they are now it takes {:.0f}% of the outdoor lamps' light (was {:.0f}%)", e.story,
+                                             e.id, 100.0f * keep, 100.0f * was));
+                    was = keep;
+                }
+            }
+            const size_t reached = e.lamps.size();
+            if (PhysLampPick::KeepStrongest(kMaxLamps, {e.box}, prev, e.lamps, e.lotLaws, e.world, e.physMult, e.physReach, e.lawOk)) {
+                Mix(es, e.lamps.data(), e.lamps.size() * sizeof e.lamps[0]);
+                if (e.cutOf != reached && LogAllowed())
+                    LOG_INFO(std::format("[GpuRoomLamps] Story {} room {}, {}: {} lamps reach it, the {} strongest are drawn", e.story, e.id, kMapName[e.m & 3], reached, e.lamps.size()));
+                e.cutOf = reached;
             }
             const size_t n = e.lamps.size();
             Mix(es, &n, sizeof n);

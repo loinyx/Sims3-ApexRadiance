@@ -1,0 +1,12 @@
+features on
+go capture-shots
+window 960 0
+unfold
+click JPG
+click Own file
+click Other
+window 960 0
+expect JPG quality
+check rows
+hover File name
+check name

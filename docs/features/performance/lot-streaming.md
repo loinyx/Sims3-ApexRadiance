@@ -12,7 +12,7 @@ by **idavidveiga**; detailed-lot hysteresis and shared build time by @loinyx.
 |---|---|
 | Availability | Experimental: Released in 2.7.0. Detailed-lot hysteresis and shared lot build time: Released in 2.16.2; hysteresis factor 0.5 instead of 0.81 in 3.1.2. Smooth lot streaming, Spread lot objects while loading, the threshold-12 switch and Maximum detailed lots: Removed in 3.1.2 ([removed features](../../removed-features.md#lot-streaming-parts)) |
 | Default | Off (every switch); the shared lot build time is part of Lot Lighting While Moving, on by default |
-| Menu | System > Lot Streaming (card *Lot streaming*, group *Lot detail*) |
+| Menu | Game > Lot Streaming (card *Lot streaming*, group *Lot detail*) |
 | Configuration | `[patches.LotDetailRange]`, `[patches.LotVisibilityOverride]`, `[patches.MapViewStreamingBlocker]` in `ApexRadiance.toml` |
 | Source | [`features/lot_detail_range.{h,cpp}`](../../../features/lot_detail_range.cpp), [`features/lot_lod_streaming.{h,cpp}`](../../../features/lot_lod_streaming.cpp) (the map-view pause), [`features/lot_visibility_override.{h,cpp}`](../../../features/lot_visibility_override.cpp), [`features/lot_clouded_skip.{h,cpp}`](../../../features/lot_clouded_skip.cpp), [`features/lot_build_share.{h,cpp}`](../../../features/lot_build_share.cpp) with [`lot_build_share_policy.h`](../../../features/lot_build_share_policy.h), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) |
 

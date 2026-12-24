@@ -48,11 +48,11 @@ The six direction and smoothing options sit under *Advanced* in the card (Distan
 | Ambient Occlusion (card switch) | `enabled` | bool | on | | Turns the effect on |
 | Strength | `forca` | float | 158% | 0 to 200% | How dark the shade gets; 0 skips every pass |
 | Distance | `distance` | float | 752 m | 25 to 1000 m | View distance where the shade fades out (fade starts at 37.5% of it). Not used in map view |
-| Quality | `qualidade` | enum | High | Very Low, Low, Medium, High, Ultra | Directions per pixel: 2, 4, 6, 8, 12. Stored as 4, 0, 1, 2, 3 for compatibility with 2.1.0 |
+| Quality | `qualidade` | enum | High | Very low, Low, Medium, High, Ultra | Directions per pixel: 2, 4, 6, 8, 12. Stored as 4, 0, 1, 2, 3 for compatibility with 2.1.0 |
 | Also in map view | `noMapa` | bool | on | | Shades the map view with radii sized for houses and trees (contact 4 m, large 15 m, no distance fade). Needs the map view detection ([camera-and-map-view.md](../engine/camera-and-map-view.md)), which also works when a mod such as Sims3SettingsSetter wraps it |
-| Fewer directions when far | `zoomSlices` | bool | on | | One direction count per frame, from the depth at the screen centre: the Quality's count closer than 60 m, 3/4 of it from 60 m, 1/2 from 120 m (at least 2) |
-| Steady direction count | `zoomHysteresis` | bool | on | | With Fewer directions when far: the count changes 10% past a threshold and changes back 10% before it (60 m: 66 and 54 m; 120 m: 132 and 108 m) |
-| Fewer directions in the open | `blockSlices` | bool | on | | One direction count per 4x4 block of pixels: half the Quality's count where the depth does not bend within reach, the full count elsewhere and one block around |
+| Faster when far away | `zoomSlices` | bool | on | | One direction count per frame, from the depth at the screen centre: the Quality's count closer than 60 m, 3/4 of it from 60 m, 1/2 from 120 m (at least 2) |
+| No flicker while zooming | `zoomHysteresis` | bool | on | | With Faster when far away: the count changes 10% past a threshold and changes back 10% before it (60 m: 66 and 54 m; 120 m: 132 and 108 m) |
+| Faster in open areas | `blockSlices` | bool | on | | One direction count per 4x4 block of pixels: half the Quality's count where the depth does not bend within reach, the full count elsewhere and one block around |
 | Smooth flat surfaces | `blendNormals` | bool | on | | Blended normal reconstruction (XeGTAO's edge weights): no per-pixel pick of the neighbour, so a depth crease along a mesh seam cannot flip the normal pixel by pixel |
 | Edge-aware smoothing | `edgeBlur` | bool | on | | The 4x4 box weighs each tap by the AO pass's edge weights instead of the 1/z ratio, and the tent passes are dropped. The AO targets get 4 channels (A16B16G16R16F); without that format the usual blur runs |
 | Refine while the camera is still | `temporalStill` | bool | on | | Quality Low only: while the camera is still, each frame uses other directions and joins a history (a plain average of the first 16 frames, then 1/16 per frame). Any camera movement starts again from the fixed pattern |
@@ -114,14 +114,14 @@ step reads the pyramid bilinearly at the nearest level to its spacing minus 2 (p
 (far) at strength 0.5 to 0.8, blending between 20 and 40 m. XeGTAO falloff (full to 38.5% of the radius). Exact `acos`.
 Isolated pixels (leaf edges, thin rails) fade out. Off-screen samples count as sky.
 
-**Fewer directions when far** (`zoomSlices`). A 1x1 pass picks the frame's tier (0, 1 or 2) from the 1/z at the screen
+**Faster when far away** (`zoomSlices`). A 1x1 pass picks the frame's tier (0, 1 or 2) from the 1/z at the screen
 centre (pyramid level 7, bilinear). Every pixel reads that tier and picks the same count, so every 4x4 block keeps one
 direction set and the box still cancels the interleave (a per-pixel count broke it and looked blotchy; see
 [the profile notes](../history/ambient-occlusion.md)). Each count spreads its own angles, `(s + b1) pi / count`.
 Thresholds are 60 m and 120 m along the view axis; a count change moves the image by about 0.1 of a level on average
 (offline check). Thresholds are not yet tuned in game.
 
-**Steady direction count** (`zoomHysteresis`). The tier pass also reads the last frame's tier (two 1x1 targets, swapped
+**No flicker while zooming** (`zoomHysteresis`). The tier pass also reads the last frame's tier (two 1x1 targets, swapped
 each frame, no read-back): the view leaves a tier 10% past its threshold and returns 10% before it. Without it, a camera
 resting at a threshold can change the count from one frame to the next.
 
@@ -129,7 +129,7 @@ resting at a threshold can change the count from one frame to the next.
 right-down, down-left), each weighted by the product of its two edge weights, `saturate(1.25 - e / (0.011 z))` with the
 slope-adjusted depth step `e` (XeGTAO, Intel, MIT). On a plane all four are parallel, so the result is the plane.
 
-**Fewer directions in the open** (`blockSlices`). A pass at a quarter of the width and height gives each 4x4
+**Faster in open areas** (`blockSlices`). A pass at a quarter of the width and height gives each 4x4
 block of pixels (the blocks of the Bayer interleave) a tier, so a count never changes inside a block and each block
 keeps one direction set. A block keeps the full count where the depth bends within reach: 1/z is linear across the
 screen on a plane, so its second difference over one texel either side is 0 on an open surface. The pass takes it at
@@ -191,14 +191,14 @@ scene draws). Fallback: near 0.25, A 1.00008, `tanY = 1/4.293`. See
 
 **Resources.** R32F pyramid (3840x2304 with 9 levels at 4K) plus 8 one-level targets, two G16R16F targets at full screen size and a colour copy. The colour copy is made and read inside the AO pass only, so
 it is the full-resolution copy shared with Edge Smoothing, Depth Blur and Picture (`SceneCopy`,
-[architecture.md](../architecture.md#43-post-scene-chain-and-the-intz-depth-share)). No temporal history targets are allocated. Everything is released on
+[architecture.md](../architecture.md#43-post-scene-chain-and-the-intz-depth-share)). The two history targets (full screen size, the shade's format) exist only at Quality Low with *Refine while the camera is still* on. Everything is released on
 device reset and rebuilt on the next frame.
 
 **Cost** at 3840x2160, native D3D9, RTX 4070 Ti SUPER:
 
 | Quality | Slices | Total |
 |---|---|---|
-| Very Low | 2 | 1.3 ms |
+| Very low | 2 | 1.3 ms |
 | Low | 4 | 1.8 to 2.0 ms |
 | Medium | 6 | 2.5 to 2.65 ms |
 | High | 8 | 3.0 to 3.2 ms |

@@ -13,7 +13,7 @@ to 0.25 s late.
 |---|---|
 | Availability | Released in 4.0.7 |
 | Default | On |
-| Menu | System > Performance > Camera and lighting > *Fewer mouse picks when still* |
+| Menu | Game > Performance > Camera and lighting > *Fewer mouse checks when still* |
 | Configuration | `[patches.PickSkipWhenStill]` in `ApexRadiance.toml` |
 | Source | [`features/pick_readback.{h,cpp}`](../../../features/pick_readback.cpp), [`framework/overlay.cpp`](../../../framework/overlay.cpp) (`InputEvents`), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) |
 
@@ -77,14 +77,14 @@ is turned off. Held presses are counted (`pick_click_holds`, the developer log l
 
 | Menu label | TOML key | Type | Default | Range | Effect |
 |---|---|---|---|---|---|
-| Fewer mouse picks when still | `[patches.PickSkipWhenStill] enabled` | bool | on | | Turns the skip and the motion cap on. Off: the game's own cadence (with the read-back deferral) |
+| Fewer mouse checks when still | `[patches.PickSkipWhenStill] enabled` | bool | on | | Turns the skip and the motion cap on. Off: the game's own cadence (with the read-back deferral) |
 
 ## Compatibility and interactions
 
 - Uses the hook of the always-on pick read-back deferral; turning the switch off leaves only the deferral.
 - Needs Apex's window procedure to tell a click from a mouse move and to hold clicks. Before it is installed, every
   request picks.
-- Not part of the Overview > Performance group switch.
+- Part of Home's Performance switch.
 
 ## Limitations
 

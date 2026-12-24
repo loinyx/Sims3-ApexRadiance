@@ -28,7 +28,8 @@ RoomAmbientCorrection CorrectRoomAmbientOverride() { ++g_testCorrectionCalls; re
 namespace Fixture {
 int checks = 0, failures = 0, attempts = 0, rigs = 0, warnings = 0;
 int writes = 0, failWrite = 0, applyGroups = 0;
-bool queueOk = true, stageUnlit = false, stageBase = false, holdsBase = false, switching = false;
+bool queueOk = true, stageUnlit = false, stageBase = false, holdsBase = false, switching = false, settling = false;
+unsigned long waitingAt = 0; // the played lot's last room seen waiting for its solve
 std::vector<BYTE*> rooms;
 std::function<void(BYTE*)> beforeAck;
 std::array<DWORD, kSites> sites{};
@@ -147,6 +148,7 @@ bool RestoreAll(std::vector<PatchLocation>& undo) {
 namespace ObjectLightBridge {
 void RequestRigRefresh() { ++Fixture::rigs; }
 }
+namespace RoomLightQueue { unsigned long PlayedRoomWaitingAt() { return Fixture::waitingAt; } }
 namespace LevelLightShare {
 int ForEachRoom(bool (*visit)(unsigned char*, void*), void* ctx, int* queued, void (*ack)(unsigned char*, bool, void*)) {
     int sent = 0;
@@ -165,6 +167,7 @@ bool HoldsAmbientBase(unsigned char*, const float*, const float*) { return Fixtu
 bool StageUnlitAmbientChange(unsigned char*, const float*, bool& changed) { changed = Fixture::stageUnlit; return Fixture::stageUnlit; }
 void ApplyAmbientBaseChanges() { ++Fixture::applyGroups; }
 bool DayNightSwitching() { return Fixture::switching; }
+bool SettlingAfterLoad() { return Fixture::settling; }
 }
 
 static void BrightnessReferenceTests() {
@@ -362,6 +365,16 @@ static void SliderAndLifecycleTests() {
     Check(Equal(solving.Ambient(), none) && Equal(openNew.Ambient(), none), "seed skips solving and roofless rooms");
     // a cleared room with lamps waits at the unlit colour (its solve never ends under it), not black
     Check(Equal(litNew.Ambient(), g_target[1].v) && Equal(litNew.Ambient(1), g_target[1].v), "cleared lit room is seeded");
+
+    // a room the game clears while the played lot waits for its light is seeded within 100 ms, not a second later
+    for (int why = 0; why < 3; ++why) {
+        Reset(); Room cleared(20); cleared.Field<int>(0xF0) = 2; rooms = {cleared.Ptr()};
+        settling = why == 1, waitingAt = why == 2 ? 2090 : 0;
+        Frame(2100); cleared.SetAmbient(none, none); Frame(2210);
+        Check(Equal(cleared.Ambient(), g_target[1].v) == (why != 0), "a cleared room is seeded at once while the lot settles or its rooms wait");
+        Frame(3110); Check(Equal(cleared.Ambient(), g_target[1].v), "and within a second otherwise");
+        settling = false, waitingAt = 0;
+    }
 
     Reset(); Room exterior(0), roofless(15); roofless.Field<BYTE>(0x18) = 1;
     rooms = {exterior.Ptr(), roofless.Ptr()}; Retint(true);

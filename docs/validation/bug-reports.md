@@ -18,11 +18,10 @@ validate its GPU, lighting, loading transitions or the point selection callback.
 | Harness | Covers | Run | Needs |
 |---|---|---|---|
 | `report_check.cpp` | Capture storage, atomic descriptions, collections, removal and Undo, real WIC image failure and retry, the player screenshot target in an isolated game Documents `Screenshots` folder | README | None |
-| `menu_253_check.cpp` | The current Report page drawn with the real Violet widgets, fonts, icons and translation tables: EN/PT/ES/FR, normal and narrow layouts, idle, recording, pending save, failure, the post-save notes form; clicks the real buttons; 24 notice cases (four languages, three widths, two font sizes: first-frame centering, full one-line text) | README (`extract_menu.py` first) | ImGui |
+| [`tools/menu_check`](../../tools/menu_check/README.md), `states/report.txt` | The real Report page and its notices: a recording, a save that failed, the saved list and its questions; dark, light, narrow, German | `python3 tools/menu_check/run.py --page report` | Linux |
 | `recorder_check.cpp` | Production request, cancel and deadline bodies | README | None |
 | `overlay_check.cpp` | Overlay clock and the extracted loading gate against simulated state | README | None |
 | `control_layout_check.cpp` | Profile picker and shared control geometry: popup stack, adjacent heights, text ink centres, EN/PT/ES/FR at two scales | README | ImGui |
-| `menu_check.cpp` | Superseded staged redesign; historical only | - | - |
 
 Native PNG previews use CPU rasterization and real WIC output; they do not prove DX9 driver behaviour or performance.
 
@@ -30,6 +29,9 @@ Native PNG previews use CPU rasterization and real WIC output; they do not prove
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2026-12-23 | 5.0.0 working tree | `tools/menu_check`, `states/report.txt` | A recording and a save that failed, dark and light, wide and narrow, English and German: no findings | Wine |
+| 2026-12-23 | 5.0.0 working tree | `recorder_check`, `overlay_check`, `capture_ring_check` | 16 scenarios and 15 checks passed; the rings passed | Wine |
+| 2026-12-23 | 5.0.0 working tree | `report_check` | 72 checks passed, built with GCC's library: its `copy_file` cannot overwrite and was replaced by `CopyFileW`, and `.Removed` was made beforehand | Wine |
 | 2026-12-04 | `0c4ae39d` | In-game runner `crash-script-frames` (Steam 1.67.2, a script calls an internal call no ASI registered: crash at EIP 0) | Passed: the report lists `ApexTestAgent.CrashProbe.Missing`, its caller and the game's task frames; nested classes print without their outer class | Steam TS3W |
 | 2026-12-04 | `95dfeae9` | Public x86 build with the crash report's script frames | Passed | MSBuild |
 | 2026-12-04 | `95dfeae9` | `ApexSetup.Tests` (Send logs: mods inventory, duplicate script assemblies, byte-identical copies, one name in two folders, packages too deep, the launcher's move logs) | All passed, 1410 checks in the whole suite | .NET |

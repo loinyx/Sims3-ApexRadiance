@@ -127,15 +127,20 @@ warm = (k, 0.80 k, 0.62 k)                         ; same luminance as the origi
 colour = pink + (warm - pink) x t                  ; skipped when t <= 0
 ```
 
-`TintStockColour` records each stock-pink light (`g_tintedLights`: original pink, written colour, street flag) and forgets
-a light whose colour is anything else. `g_tinted` counts corrected writes.
+`TintStockColour` records each light whose colour it changed (`g_tintedLights`: the game's colour, written colour, street
+flag) and forgets one it left as it is. `g_tinted` counts corrected stock-pink writes. Since 5.0.0 the thunks are shared
+with Atmosphere (`InstallLampColour(holder)` / `UninstallLampColour(holder)`, a holder mask): the pink tint applies only while
+Night Lights holds them, and Atmosphere's Lamp light rows (warmth, brightness, window and street glow) apply after it on
+every lamp ([Atmosphere](../sky-and-light.md#lamp-light-card)).
 
 ### Live re-colouring (`RetintLamps`)
 
 When the street or effective lot colour changes and no menu slider is held, `NightTerrainRelightPatch` calls
 `SetLampTint`, enumerates all lights (`LotLightBridge::EnumerateAllLights`) and calls `RetintLamps`. For each tracked
-light still present whose `+0xF0` still equals the written colour, the new colour is written through the script setter
-(`+0xF0`, and `+0xE0` when lit). Lights no longer enumerated, or with another colour, are dropped. When at least one light
+light still present whose `+0xF0` still equals the written colour, the new colour is made from its game colour; any other
+enumerated light (never coloured by Apex, or coloured since by the game) is taken with the colour it has now. A changed
+colour is written through the script setter (`+0xF0`, and `+0xE0` when lit). Lights no longer enumerated, or left with
+the game's colour, are dropped. When at least one light
 changed, the rigs regather, a lamp refresh is requested, one terrain rebuild is queued ("lamp colour changed") and the
 lots are re-solved. Every 30 s the same call with unchanged colours prunes freed lights.
 

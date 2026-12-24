@@ -268,17 +268,96 @@ bool Patch(std::vector<uint32_t>& t, int& base) {
     return true;
 }
 
-bool PatchTreeSunShadow(std::vector<uint32_t>& t, int& base) {
+// Whether no instruction from `from` on reads the temp before all four of its components are written (any read counts as
+// reading all four); straight-line code only
+bool DeadFrom(const std::vector<DWORD>& t, const std::vector<Ins>& ins, size_t from, DWORD reg) {
+    DWORD written = 0;
+    for (size_t n = from; n < ins.size() && written != 0xF; n++) {
+        if (ins[n].op == kDcl || ins[n].op == kDef) continue;
+        const auto o = Operands(t, ins[n]);
+        for (size_t k = 1; k < o.size(); k++)
+            if (Type(t[o[k]]) == kTemp && Num(t[o[k]]) == reg) return false;
+        if (!o.empty() && Type(t[o[0]]) == kTemp && Num(t[o[0]]) == reg) written |= WMask(t[o[0]]);
+    }
+    return true;
+}
+
+bool PatchTreeShadowVs(std::vector<uint32_t>& t, int& base) {
     g_refusal = "";
     base = -1;
-    constexpr DWORD kTexture = 3, kSampler = 10, kLrp = 0x12, kTexld = 0x42, kSat = 1u << 20;
+    constexpr DWORD kTexOut = 6, kAbs = 0x23, B = kTreeShadowVsBase;
+    if (t.size() < 2 || t[0] != 0xFFFE0200u) return Refuse("not vs_2_0");
+    const auto ins = Parse(t);
+    if (ins.empty()) return Refuse("unreadable");
+    int maxTemp = -1;
+    long lastPos = -1;
+    DWORD world = ~0u;
+    size_t slots = 0;
+    const auto ours = [&](DWORD r) { return Type(r) == kConst && Num(r) >= B && Num(r) < B + 5; };
+    for (size_t n = 0; n < ins.size(); n++) {
+        const Ins& x = ins[n];
+        if (x.op == kDcl) continue;
+        if (x.op == kDef) {
+            if (ours(t[x.at + 1])) return Refuse("c250..c254 in use");
+            continue;
+        }
+        slots++;
+        if ((x.op >= 0x19 && x.op <= 0x1E) || (x.op >= 0x26 && x.op <= 0x2D)) return Refuse("flow control");
+        const auto o = Operands(t, x);
+        for (size_t i : o) {
+            if (Type(t[i]) == kTemp) maxTemp = std::max<int>(maxTemp, static_cast<int>(Num(t[i])));
+            if (ours(t[i])) return Refuse("c250..c254 in use");
+        }
+        if (!o.empty() && Type(t[o[0]]) == kTexOut && Num(t[o[0]]) == 5) return Refuse("oT5 already written");
+        // dp4 oPos.c, rP, cK: the camera-relative position
+        if (x.op == kDp4 && o.size() == 3 && Type(t[o[0]]) == kOutput && Num(t[o[0]]) == 0 && Type(t[o[1]]) == kTemp && !(t[o[1]] & 0x0F000000u) &&
+            ((t[o[1]] >> 16) & 0xFF) == XYZW) {
+            if (world != ~0u && world != Num(t[o[1]])) return Refuse("position in two registers");
+            world = Num(t[o[1]]), lastPos = static_cast<long>(n);
+        }
+    }
+    if (lastPos < 0) return Refuse("no dp4 oPos");
+    if (slots + 12 > 256) return Refuse("over 256 slots");
+    // two temps free after the position: unused, or dead from there on (the per-vertex lamp copy uses all twelve); never
+    // the position itself, which the inserted dp4s read after T's first components are written
+    DWORD freeTemps[2], found = 0;
+    for (DWORD r = 0; r < 12 && found < 2; r++)
+        if (r != world && (static_cast<int>(r) > maxTemp || DeadFrom(t, ins, static_cast<size_t>(lastPos) + 1, r))) freeTemps[found++] = r;
+    if (found < 2) return Refuse("no free temps");
+    const DWORD T = freeTemps[0], U = freeTemps[1];
+    std::vector<DWORD> c;
+    const auto I = [&](DWORD op, std::initializer_list<DWORD> ops) {
+        c.push_back(Op(op, static_cast<DWORD>(ops.size())));
+        for (DWORD v : ops) c.push_back(v);
+    };
+    for (DWORD k = 0; k < 4; k++) I(kDp4, {Dst(kTemp, T, 1u << k), Src(kTemp, world), Src(kConst, B + k)});
+    I(kAdd, {Dst(kTemp, U, 0x3), Src(kTemp, T), Src(kConst, B + 4, X)}); // xy - 0.5
+    I(kAbs, {Dst(kTemp, U, 0x3), Src(kTemp, U)});
+    I(kMax, {Dst(kTemp, U, 0x1), Src(kTemp, U, X), Src(kTemp, U, Y)});
+    I(kMad, {Dst(kTemp, U, 0x1), Src(kTemp, U, X), Src(kConst, B + 4, Y), Src(kConst, B + 4, Z)}); // 4 - 8 m: 1 inside, 0 at the edge
+    I(kAdd, {Dst(kTemp, T, 0x4), Src(kTemp, T, Z), Neg(Src(kConst, B + 4, W))});                   // z - bias
+    I(kMul, {Dst(kTemp, U, 0x1), Src(kTemp, U, X), Src(kTemp, T, Z)});
+    I(kMin, {Dst(kTemp, T, 0x4), Src(kTemp, U, X), Src(kTemp, T, Z)}); // (z - bias) x min(4 - 8 m, 1) for z - bias >= 0; to 0 at the edge
+    I(kMov, {Dst(kTexOut, 5), Src(kTemp, T)});
+    const Ins& p = ins[lastPos];
+    t.insert(t.begin() + static_cast<long>(p.at + p.len + 1), c.begin(), c.end());
+    base = static_cast<int>(B);
+    return true;
+}
+
+bool PatchTreeShadowPs(std::vector<uint32_t>& t, int& base, bool split, bool& leaf) {
+    g_refusal = "";
+    base = -1;
+    leaf = false;
+    constexpr DWORD kTexture = 3, kSampler = 10, kTexld = 0x42, kSat = 1u << 20, kMods = 0x0F000000u;
     if (t.size() < 2 || t[0] != 0xFFFF0200u) return Refuse("not ps_2_0");
     const auto ins = Parse(t);
     if (ins.empty()) return Refuse("unreadable");
     int maxTemp = -1, maxConst = -1;
-    long weightAt = -1, sunAt = -1, lastDcl = -1;
-    DWORD weightReg = ~0u;
-    size_t texDcl = 0, samplerDcl = 0;
+    long sunAt = -1, lightAt = -1, lastDcl = -1;
+    size_t texDcl = 0, samplerDcl = 0, t2Dcl = 0;
+    // per temp and component: written by "mov_sat rA, t1" with t1.z in that component (the sun's N.l)
+    uint8_t sunWeight[12] = {};
     for (size_t n = 0; n < ins.size(); n++) {
         const Ins& x = ins[n];
         if (x.op == kDef) {
@@ -288,8 +367,9 @@ bool PatchTreeSunShadow(std::vector<uint32_t>& t, int& base) {
         if (x.op == kDcl) {
             lastDcl = static_cast<long>(n);
             const DWORD r = t[x.at + 2];
-            if ((Type(r) == kTexture && (Num(r) == 5 || Num(r) == 6)) || (Type(r) == kSampler && Num(r) == 5)) return Refuse("t5, t6 or s5 already declared");
-            if (Type(r) == kTexture && Num(r) == 1 && WMask(r) == 0xF) texDcl = x.at;
+            if ((Type(r) == kTexture || Type(r) == kSampler) && Num(r) == 5) return Refuse("t5 or s5 already declared");
+            if (Type(r) == kTexture && !texDcl) texDcl = x.at; // (copied as t5 with all four components)
+            if (Type(r) == kTexture && Num(r) == 2) t2Dcl = x.at + 2;
             if (Type(r) == kSampler && !samplerDcl && ((t[x.at + 1] >> 27) & 0xF) == 2) samplerDcl = x.at; // a 2D sampler's
             continue;
         }
@@ -298,32 +378,39 @@ bool PatchTreeSunShadow(std::vector<uint32_t>& t, int& base) {
             if (Type(t[i]) == kTemp) maxTemp = std::max<int>(maxTemp, static_cast<int>(Num(t[i])));
             if (Type(t[i]) == kConst) maxConst = std::max<int>(maxConst, static_cast<int>(Num(t[i])));
         }
-        // mov_sat rW.xy, t1.wzyx: the lamp 0 weight in rW.x and the sun's N.l in rW.y
-        if (x.op == kMov && o.size() == 2 && Type(t[o[0]]) == kTemp && WMask(t[o[0]]) == 0x3 && (t[o[0]] & kSat) && Type(t[o[1]]) == kTexture && Num(t[o[1]]) == 1 &&
-            ((t[o[1]] >> 16) & 0xFF) == 0x1B) {
-            if (weightAt >= 0) return Refuse("two sun weights");
-            weightAt = static_cast<long>(n), weightReg = Num(t[o[0]]);
+        if (o.size() == 4 && x.op == kMad && Type(t[o[2]]) == kConst && Num(t[o[2]]) == 0 && !(t[o[2]] & 0x2000u)) {
+            const DWORD a = t[o[1]], sw = (a >> 16) & 0xFF, comp = sw & 3, c0 = (t[o[2]] >> 16) & 0xFF;
+            // mad rX.xyz, rA.c, c0, rY: the sun's colour x its weight (trunk, frond)
+            if (c0 == XYZW && Type(a) == kTemp && Num(a) < 12 && !(a & kMods) && sw == comp * 0x55 && (sunWeight[Num(a)] >> comp & 1)) {
+                if (sunAt >= 0) return Refuse("two sun terms");
+                sunAt = static_cast<long>(n);
+            }
+            // mad rX.xyz, rC, c0.w, t2: the ambient cube plus the vertex light (leaves)
+            if (c0 == W && Type(t[o[3]]) == kTexture && Num(t[o[3]]) == 2 && ((t[o[3]] >> 16) & 0xFF) == XYZW && !(t[o[3]] & kMods)) {
+                if (lightAt >= 0) return Refuse("two leaf lights");
+                lightAt = static_cast<long>(n);
+            }
         }
-        // mad rS.xyz, rW.y, c0, rX: the sun's colour x its weight
-        if (x.op == kMad && weightAt >= 0 && o.size() == 4 && Type(t[o[1]]) == kTemp && Num(t[o[1]]) == weightReg && ((t[o[1]] >> 16) & 0xFF) == Y &&
-            !(t[o[1]] & 0x0F000000u) && Type(t[o[2]]) == kConst && Num(t[o[2]]) == 0 && !(t[o[2]] & 0x2000u)) {
-            if (sunAt >= 0) return Refuse("two sun terms");
-            sunAt = static_cast<long>(n);
+        if (!o.empty() && Type(t[o[0]]) == kTemp && Num(t[o[0]]) < 12) {
+            const DWORD d = t[o[0]], m = WMask(d);
+            uint8_t& w = sunWeight[Num(d)];
+            w = static_cast<uint8_t>(w & ~m);
+            if (x.op == kMov && (d & kSat) && o.size() == 2 && Type(t[o[1]]) == kTexture && Num(t[o[1]]) == 1 && !(t[o[1]] & kMods))
+                for (DWORD k = 0; k < 4; k++)
+                    if ((m >> k & 1) && ((t[o[1]] >> (16 + 2 * k)) & 3) == 2) w = static_cast<uint8_t>(w | (1u << k));
         }
     }
-    if (sunAt < 0) return Refuse("no sun term (mov_sat t1.wzyx, mad .y c0)");
-    if (!texDcl || !samplerDcl || lastDcl < 0) return Refuse("no t1 or sampler declaration to copy");
+    if (sunAt < 0 && lightAt < 0) return Refuse("no sun term (mov_sat t1, mad c0) or leaf light (mad c0.w, t2)");
+    if (sunAt >= 0 && lightAt >= 0) return Refuse("both a sun term and a leaf light");
+    leaf = lightAt >= 0;
+    if (!texDcl || !samplerDcl || lastDcl < 0 || (leaf && !t2Dcl)) return Refuse("no texture, t2 or sampler declaration");
     const DWORD B = static_cast<DWORD>(maxConst + 1);
-    if (B + 4 > 31) return Refuse("no free constants");
+    if (B + (leaf && split ? 6 : 5) > 32) return Refuse("no free constants");
     if (maxTemp + 5 > 11) return Refuse("no free temps");
     const DWORD N0 = maxTemp + 1, N1 = N0 + 1, N2 = N0 + 2, N3 = N0 + 3, N4 = N0 + 4;
-    const auto dclCopy = [&](size_t at, DWORD num) {
-        std::vector<DWORD> d = {t[at], t[at + 1], (t[at + 2] & ~0x7FFu) | num};
-        return d;
-    };
-    std::vector<DWORD> dcl;
-    for (DWORD v : dclCopy(texDcl, 5)) dcl.push_back(v);
-    for (DWORD v : dclCopy(texDcl, 6)) dcl.push_back(v);
+    const auto dclCopy = [&](size_t at, DWORD num) { return std::vector<DWORD>{t[at], t[at + 1], (t[at + 2] & ~0x7FFu) | num}; };
+    std::vector<DWORD> dcl = dclCopy(texDcl, 5);
+    dcl[2] = (dcl[2] | 0x000F0000u) & ~0x00700000u; // xyzw, full precision (no _pp / centroid from the copied dcl)
     for (DWORD v : dclCopy(samplerDcl, 5)) dcl.push_back(v);
     std::vector<DWORD> c;
     const auto I = [&](DWORD op, std::initializer_list<DWORD> ops, DWORD ctrl = 0) {
@@ -331,31 +418,36 @@ bool PatchTreeSunShadow(std::vector<uint32_t>& t, int& base) {
         for (DWORD v : ops) c.push_back(v);
     };
     const DWORD t5 = Src(kTexture, 5), s5 = Src(kSampler, 5);
-    // four taps half a texel around the shadow position (c[B] = (o, -o, -bias, 0)), hardware compare (texldp on the depth map)
-    // (as the game's own shadowed tree shader: a texldp never writes the register it reads its position from; ps_2_0
-    // allows no arbitrary swizzle, so each tap has its own constant)
-    I(kAdd, {Dst(kTemp, N0), t5, Src(kConst, B)});      // (-o, -o)
-    I(kAdd, {Dst(kTemp, N1), t5, Src(kConst, B + 1)});  // (+o, -o)
+    // four taps half a texel around the shadow position, hardware compare (texldp on the depth map, as the game's bushes);
+    // ps_2_0 allows no arbitrary swizzle, so each tap has its own constant
+    I(kAdd, {Dst(kTemp, N0), t5, Src(kConst, B)});
+    I(kAdd, {Dst(kTemp, N1), t5, Src(kConst, B + 1)});
     I(kTexld, {Dst(kTemp, N2), Src(kTemp, N0), s5}, 1); // texldp
     I(kTexld, {Dst(kTemp, N3), Src(kTemp, N1), s5}, 1);
-    I(kAdd, {Dst(kTemp, N0), t5, Src(kConst, B + 2)});  // (-o, +o)
-    I(kAdd, {Dst(kTemp, N1), t5, Src(kConst, B + 3)});  // (+o, +o)
+    I(kAdd, {Dst(kTemp, N0), t5, Src(kConst, B + 2)});
+    I(kAdd, {Dst(kTemp, N1), t5, Src(kConst, B + 3)});
     I(kTexld, {Dst(kTemp, N4), Src(kTemp, N0), s5}, 1);
     I(kTexld, {Dst(kTemp, N0), Src(kTemp, N1), s5}, 1);
     I(kAdd, {Dst(kTemp, N2, 0x1), Src(kTemp, N2, X), Src(kTemp, N3, X)});
     I(kAdd, {Dst(kTemp, N2, 0x1), Src(kTemp, N2, X), Src(kTemp, N4, X)});
     I(kAdd, {Dst(kTemp, N2, 0x1), Src(kTemp, N2, X), Src(kTemp, N0, X)});
-    // c[B + 4] = (1/4, 1, 1 - floor, floor): the average, faded to 1 at the shadow map's edge (t6.x), above the crown's floor
-    I(kMul, {Dst(kTemp, N2, 0x1), Src(kTemp, N2, X), Src(kConst, B + 4, X)});
-    I(kLrp, {Dst(kTemp, N1, 0x1), Src(kTexture, 6, X), Src(kConst, B + 4, Y), Src(kTemp, N2, X)}); // (lrp: dst not a source)
-    I(kMad, {Dst(kTemp, N0, 0x1), Src(kTemp, N1, X), Src(kConst, B + 4, Z), Src(kConst, B + 4, W)});
-    I(kMul, {Dst(kTemp, N4, 0x1), Src(kTemp, weightReg, Y), Src(kTemp, N0, X)});
-    // the sun term reads the shadowed weight
-    const Ins& sun = ins[sunAt];
-    const size_t src0 = sun.at + 2;
-    t[src0] = Src(kTemp, N4, X) | (t[src0] & 0x0F000000u);
-    // insert (from the back so the indices stay valid): the code before the sun term, the declarations after the last one
-    t.insert(t.begin() + static_cast<long>(sun.at), c.begin(), c.end());
+    I(kMad, {Dst(kTemp, N1, 0x1), Src(kTemp, N2, X), Src(kConst, B + 4, X), Src(kConst, B + 4, Y)}); // f = D (sh - 1)
+    const Ins& at = ins[leaf ? lightAt : sunAt];
+    if (!leaf) { // the sun weight x (1 + f)
+        const DWORD a = t[at.at + 2];
+        I(kMad, {Dst(kTemp, N4, 0x1), a, Src(kTemp, N1, X), a});
+        t[at.at + 2] = Src(kTemp, N4, X);
+    } else if (!split) { // t2 x (1 + f)
+        I(kMad, {Dst(kTemp, N4, 0x7), Src(kTexture, 2), Src(kTemp, N1, X), Src(kTexture, 2)});
+        t[at.at + 4] = Src(kTemp, N4);
+    } else { // t2 + t2.w x f x sun share
+        I(kMul, {Dst(kTemp, N1, 0x1), Src(kTemp, N1, X), Src(kTexture, 2, W)});
+        I(kMad, {Dst(kTemp, N4, 0x7), Src(kTemp, N1, X), Src(kConst, B + 5), Src(kTexture, 2)});
+        t[at.at + 4] = Src(kTemp, N4);
+        t[t2Dcl] |= 0x000F0000u; // dcl t2.xyz -> t2 (the VS copy writes the sun weight in oT2.w)
+    }
+    // insert (from the back so the indices stay valid): the code before the light, the declarations after the last one
+    t.insert(t.begin() + static_cast<long>(at.at), c.begin(), c.end());
     const Ins& d = ins[lastDcl];
     t.insert(t.begin() + static_cast<long>(d.at + d.len + 1), dcl.begin(), dcl.end());
     base = static_cast<int>(B);

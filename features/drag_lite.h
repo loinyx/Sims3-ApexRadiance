@@ -82,7 +82,8 @@ bool LastMoveGpu();
 // fastOwnRelight: the lamps' own rooms of the current edit still wait (render thread writes, any thread reads)
 bool OwnRoomsWaiting();
 // The priority call while ClassicHolding: true = this room waits for the release (an edit's room of any tier, or any room
-// of the lot being played: onPlayedLot); the rooms held are counted for the drag's log line
+// of the lot being played: onPlayedLot); the rooms held are counted for the drag's log line. Not a room the GPU cannot draw
+// before its solve (OutdoorDelta::DragNeedsSolve), which goes on under the re-pick throttle
 bool HoldUntilRelease(const void* room, bool onPlayedLot);
 // The latest step of this drag stream is within ms (any thread; LevelLightShare::LampDragging reads it)
 bool StepWithin(unsigned long ms);
@@ -109,14 +110,15 @@ bool Settling();
 float SolveCapMs();
 
 // The re-pick throttle (RoomLightQueue's priority hook; LevelLightShare's solve start hook notes the starts): while a lamp
-// is dragged a room that takes its light from elsewhere (urgency tier 1 or 2) waits for the stop, a room whose solve began
+// is dragged a room that takes its light from elsewhere (urgency tier 1 or 2) waits for the stop unless the GPU cannot draw it
+// before its solve, every room for the dragged lamp's own one while that is so of it (2 s at most), a room whose solve began
 // less than kRepickMs ago, or any room within kSolveGapMs of the last solve start, is not picked now (priority 0: it keeps
 // its state, its invalidations and its gathers, and is picked once the gap or the drag ends)
 void NoteSolveStarted(const void* room);
 bool HoldRepick(const void* room);
 // (physical) while the GPU takes a lamp's drag (a taken move within kStillMs) no room it draws is picked: from whatever mark (the
 // lamp object's occluder, the walk's own rooms, a geometry resend) a solve gathered the lamp 100-500 ms behind and its maps
-// showed between the GPU's: furniture and stairs flickered, the table's shadow trailed (03/11 17:43 capture: 200 kept solves in
+// showed between the GPU's: furniture and stairs flickered, the table's shadow trailed (one capture: 200 kept solves in
 // a 40 s drag, 2695 maps the game wrote over the GPU's). Each keeps its state and marks and is solved once the lamp is still
 bool HoldGpuDrawn(const void* room);
 // (any thread, a room solve's start) counts a solve begun in a room the GPU draws during its drag: the hold's log

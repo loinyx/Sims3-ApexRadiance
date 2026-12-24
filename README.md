@@ -223,6 +223,41 @@ Adjust the brightness of the ground, roads, objects, buildings and other surface
 
 ---
 
+<a id="sky-light"></a>
+## 🌤️ Sky, Sun & Shadows
+
+Released in 5.0.0. Atmosphere is in beta.
+
+### Atmosphere
+
+World > Atmosphere replaces lighting mods: change the sun, sky, water and nights live, with no restart.
+
+- **Sky styles:** **Game** (the game's own sky, changes nothing), **Ethereal Glow** and **Director's Cut**, built into Apex Radiance. Director's Cut also brings its own lamps.
+- **Your own touch:** pages for the overall look, the sun, sky and clouds, fog, water, night and lamps, and the **Hour & weather studio** for the colors of the sky, light and water at every hour. Save the result as your own style, export it, or import a lighting mod you already have.
+- **Nights:** Moonlight and **Night color** (how blue the night is outdoors) sit on the Night page.
+- **Live:** changes show in the running world, with no reload.
+
+### Sun Shadows
+
+World > Shadows gives the sun longer, softer shadows: **Reach**, **Shadow length**, **Softness** and **Darkness**, with night shadows from the moon and hair shadows.
+
+### Window Sunlight
+
+World > Window Sunlight (off by default) lets the sun in through windows and glass doors: bright patches with the panes' shape on floors, walls, furniture and Sims, stopped by walls, roofs, furniture and Sims. It also has **Light shafts**, **Soft glow** (starts at 0%), **Moonlight through windows** and **Lamp light outside**. It needs Lighting with *Lamp updates* on Instant (GPU).
+
+### Sims
+
+- **Natural Sim lighting** (Lighting > Lamps & balance > Sims): Sims take more of the color around them, indoors and out.
+- **Body hair fix** (Lighting > Game fixes > Sims, on by default): faint body hair and skin details show again, and eyes keep their catch light.
+
+<div align="right">
+  <a href="docs/features/sky-and-light.md"><strong>Atmosphere documentation →</strong></a> ·
+  <a href="docs/features/sun-shadows.md"><strong>Sun Shadows documentation →</strong></a> ·
+  <a href="docs/features/sun-rays.md"><strong>Window Sunlight documentation →</strong></a>
+</div>
+
+---
+
 <a id="water"></a>
 ## 💧 Water, Reflections & Snow
 
@@ -309,7 +344,7 @@ Only shaders that can run with The Sims 3's Direct3D 9 capabilities are listed a
 
 ### Shader packs
 
-The Packs tab provides access to shader packs from their authors' GitHub repositories. Apex downloads a pack only when you choose to do so.
+Image > Shaders > Installed shaders provides access to shader packs from their authors' GitHub repositories. Apex downloads a pack only when you choose to do so.
 
 - Browse and search available packs.
 - See which packs are installed and which shaders they provide.
@@ -389,7 +424,7 @@ Performance settings are grouped by the type of operation they affect.
 | **Files & Objects** | Faster game-file lookups, remembered missing files, faster file lists and object lookups |
 | **Textures & Sims** | Faster texture compression, multithreaded texture compression, faster cache compression and faster Sim building |
 | **Memory Handling** | Improved memory handling and Room to Save |
-| **Game & Scripts** | Lighter window updates and faster selected script operations |
+| **Game & Scripts** | Lighter window updates, faster selected script operations, and shadows and water reflections drawn only when they can show in the picture |
 
 Each setting can be enabled or disabled independently. Keep the options that help your system and disable any that do not.
 
@@ -541,7 +576,7 @@ Apex includes a profile system for saving and sharing configurations.
 - Import ZIP packages containing a preset and its associated assets.
 - Assign optional keyboard shortcuts to presets.
 
-Built-in presets include **Performance**, **Balanced** and **Quality**. Personal presets appear above the built-in Apex presets in the sidebar.
+Built-in presets include **Performance**, **Balanced** and **Quality**. Personal presets appear below the built-in ones on the Presets page.
 
 Existing TOML presets remain supported.
 
@@ -574,7 +609,7 @@ Once a world has loaded, press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F11</kb
 The interface includes:
 
 - Searchable settings and organized feature pages.
-- Overview controls for the main effects.
+- Home switches for the main effects.
 - Saved profiles and presets.
 - Selective profile application.
 - Undo for changes and restore-to-default controls.
@@ -682,7 +717,7 @@ Some combinations of graphics injectors or shader replacements may conflict. Avo
 
 Apex includes integrated diagnostics to make bug reports more useful.
 
-Open **System → Report a problem** in the Apex menu to:
+Open **Help → Report a problem** in the Apex menu to:
 
 - Save a report containing logs and settings.
 - Record a short reproduction session.
@@ -739,8 +774,11 @@ Apex Radiance builds on the work, research and tools of many people and projects
 - **Apex Radiance** — created and maintained by [@loinyx](https://github.com/loinyx).
 - **Sims3SettingsSetter** — by sims3fiend; project origin and framework reference.
 - **Every-Story Ground Light** — uses a technique from [Arro](https://arro-now.tumblr.com/)'s Split-Level Lighting Fix, adapted for Apex Radiance.
+- **Sun Shadows** — inspired by LazyDuchess's Shadow Extender.
+- **Body hair fix** — inspired by LazyDuchess's ShaderTweaks.
 - **Lot Streaming and daytime bloom fixes** — research and code by [@idavidveiga](https://github.com/idavidveiga).
 - **Looks and Capture** — contributed by [@ModestPixels](https://github.com/ModestPixels).
+- **Window Sunlight** — contributed by [@LoneCorp](https://github.com/LoneCorp).
 - **Restart Host (`ts3wrap.exe`)** — adapted from Dalexlol's wrapper in [sims3-modernization](https://github.com/rodneypantonial/sims3-modernization).
 - **Contributions by [@rodneypantonial](https://github.com/rodneypantonial)** (Sims 3 Modernization) — scene update safety ([#38](https://github.com/loinyx/Sims3-ApexRadiance/pull/38)); *Fewer mouse picks when still*, *Frame deadline while moving* and the shared room solve time in Performance; *Fewer directions when far*, *Steady direction count*, *Fewer directions in the open*, *Smooth flat surfaces*, *Edge-aware smoothing* and *Refine while the camera is still* in Ambient Occlusion; RTX Remix bridge fixes and its rewind mode; Setup's experimental Sims 3 Modernization channel; the mod conflict scan; start-up and routing fixes, developer benchmarks and CI builds.
 
@@ -770,7 +808,8 @@ The optional RTX Remix Bridge download is [NVIDIA's RTX Remix bridge](https://gi
 - [SMAA](https://github.com/iryoku/smaa) — by Jorge Jimenez et al.; see `third_party/smaa/LICENSE.txt`.
 - [miniz](https://github.com/richgel999/miniz) — MIT; see `third_party/miniz/LICENSE`.
 - [AMD FidelityFX CAS](https://github.com/GPUOpen-Effects/FidelityFX-CAS) — MIT; used for texture sharpening.
-- [Lucide](https://lucide.dev) — ISC; see `third_party/lucide/LICENSE`.
+- [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) by Microsoft — MIT; the icons of the in-game menu; see `third_party/fluent/LICENSE`.
+- [Lucide](https://lucide.dev) — ISC; the icons of Apex Launcher; see `third_party/lucide/LICENSE`.
 
 The in-game test runner (`tools/ingame_runner/`) is adapted from [sims3-modernization](https://github.com/rodneypantonial/sims3-modernization) (MIT); its test agent is forked from [Sims3-MCP](https://github.com/Critical-Reynolds/Sims3-MCP) (MIT).
 

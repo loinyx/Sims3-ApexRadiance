@@ -61,7 +61,11 @@
 #include "room_map_padding.h"
 #include "build_flavor.h"
 #include "night_lighting.h"
+#include "sun_shadows.h"
+#include "night_colour.h"
+#include "sky_light.h"
 #include "lighting_restart_policy.h"
+#include "overview_restore.h"
 #include "lot_lighting_motion.h"
 #include "outdoor_delta.h"
 #include "rt_outdoor_lamps.h"
@@ -229,6 +233,7 @@ int g_lightDetail = 0;          // lighting texels per metre on walls and floors
 bool g_unlitOn = true;           // rooms with every lamp off: Apex's light instead of the game's blue glow (UnlitRooms)
 float g_unlitLight = 0.20f;      // how much of the game's unlit-room light stays
 float g_unlitBlue = 0.0f;        // how much of its blue tint (0 = grey)
+bool g_roomsFollowNight = false; // the rooms take Night color's tone instead of Blue tint (NightColour::RoomBlue)
 bool g_objPixel = true;
 bool g_objPixelLights = true;          // outdoor rig objects: world lamps per pixel (seamless modular pieces)
 float g_objPixelLightStrength = 1.0f;
@@ -256,6 +261,22 @@ float g_groundLight = 0.8966f;
 constexpr float kGroundSoft = 0.6f;
 float GroundGain() { return kGroundSoft * g_groundLight; }
 float g_moonlight = 0.0f;     // the moon's light at night
+float g_nightKeep = 1.0f;     // "Night color": how much of the game's blue night stays (1 = the game)
+// Sims (Game fixes and Overview cards): the settings; the Sim shader rewrites (SunShadows' shader hook, device thread) and
+// the indoor hue of Natural Sim lighting read the atomic copies PublishSims makes once the settings are loaded
+bool g_bodyHair = true;        // body hair and skin details, eye catch light
+bool g_naturalSims = false;    // Natural Sim lighting
+bool g_simSmoothLight = true;  // Smooth lamp light on Sims (ObjectLightBridge, the rig gather)
+std::atomic<bool> g_bodyHairOn{false}, g_naturalSimsOn{false}, g_simSmoothLightOn{false}; // false until loaded: a shader made earlier stays the game's
+std::atomic<bool> g_simsPublished{false};
+// Turn off Apex, or All effects with Night Lights left off, turns them off too (Apex off means the game's Sims)
+void PublishSims(bool nightLightsOn) {
+    const bool paused = OverviewRestore::Has(OverviewRestore::Scope::Apex) || (OverviewRestore::Has(OverviewRestore::Scope::Effects) && !nightLightsOn);
+    g_bodyHairOn.store(g_bodyHair && !paused);
+    g_naturalSimsOn.store(g_naturalSims && !paused);
+    g_simSmoothLightOn.store(g_simSmoothLight && !paused && g_objLamps && g_objPixel); // (its hooks and rig tags need both)
+    g_simsPublished.store(true);
+}
 bool g_edgePad = true;          // pad the room light maps' edges (RoomMapPadding): no dark side on things along walls
 bool g_lotTintOwn = true;      // lot lamps have their own colour
 float g_lotLampTint = 0.0f;     // their colour (0 = pink, 1 = warm white)
@@ -769,7 +790,9 @@ float g_moonHeightNow = 0.0f;    // the light's height now, degrees (status line
 void LiftMoon(BYTE* obj) {
     __try {
         float& minRef = *reinterpret_cast<float*>(obj + 0x9B8);
-        const float* n = reinterpret_cast<const float*>(obj + 0x7F0);
+        // the game's own vector: Sun Shadows' floor or Shadow length may have moved 0x7F0 this frame (its height is not the minimum's)
+        const float* n = SunShadows::GameSunDir(obj);
+        if (!n) n = reinterpret_cast<const float*>(obj + 0x7F0);
         if (g_liftObj != reinterpret_cast<uintptr_t>(obj)) { // a new world's sky: its own minimum
             g_liftObj = reinterpret_cast<uintptr_t>(obj);
             g_liftGameMin = minRef;
@@ -781,7 +804,8 @@ void LiftMoon(BYTE* obj) {
         if (!(base > 0.0f && base < 1.0f) || !std::isfinite(n[0]) || !std::isfinite(n[1]) || !std::isfinite(n[2])) return;
         g_moonHeightNow = std::asin(std::clamp(n[1], -1.0f, 1.0f)) * 57.2957795f;
         float want = base;
-        const float w = g_moonLift ? g_liftWeight : 0.0f;
+        const float share = SunShadows::NightShare(); // the handover's moon share, else the night level's weight
+        const float w = g_moonLift ? (share >= 0.0f ? share : g_liftWeight) : 0.0f;
         const float hor = std::sqrt(n[0] * n[0] + n[2] * n[2]);
         if (w > 0.0f && n[1] > 0.0f && hor > 1e-4f) {
             // n was normalised from (x, used, z): its horizontal part r = used x hor / n.y; the height H needs min = r tan H
@@ -810,8 +834,198 @@ void RestoreMoonHeight() {
     }
     g_liftWritten = -1.0f;
 }
+// (5.0.0) Moon colour. The game's sun / moon colour (sky+0x800, weather colour curve 6, rewritten every frame at
+// 0x00C14B28) is a dim blue at full night in vanilla clear weather ((35,35,100..120)/255) and 0 with some lighting
+// mods, and the Moonlight default scales it to 0, so night shadows had no light to take away. While Moonlight is above 0, the night part of that colour is raised to at least
+// a cool moon colour (smooth night level, 0 by day); the game then scales it by the factor as before. Lamps are added
+// separately in the shaders, so they are unchanged.
+constexpr float kMoonColour[3] = {0.15f, 0.18f, 0.26f}; // lum ~0.18 at 100 %; night ambient top is ~0.16
+float g_moonGame[4] = {};  // the game's own colour, last seen
+float g_nightColourW = 0.0f; // Night color's night weight (render thread): 0 by day and in photos
+float g_moonPut[4] = {};   // what was written over it
+bool g_moonPutValid = false;
+void PutMoonColour(BYTE* obj) {
+    __try {
+        float* col = reinterpret_cast<float*>(obj + 0x800);
+        // anything but our last write is the game's (or another mod's) fresh colour
+        if (!g_moonPutValid || std::memcmp(col, g_moonPut, sizeof(g_moonPut)) != 0) std::memcpy(g_moonGame, col, sizeof(g_moonGame));
+        const float share = SunShadows::NightShare(); // the handover's moon share, else the smooth night level
+        const float w = share >= 0.0f ? share : NightLevel::SmoothLevel(*reinterpret_cast<const float*>(obj + 0x780));
+        float out[4] = {g_moonGame[0], g_moonGame[1], g_moonGame[2], g_moonGame[3]};
+        float moon[3] = {kMoonColour[0], kMoonColour[1], kMoonColour[2]};
+        NightColour::NeutralUnderTint(moon, g_nightKeep, g_nightColourW, false); // as grey and as warm as the game's own colour
+        for (int i = 0; i < 3; i++) out[i] = std::max(g_moonGame[i], moon[i] * w);
+        std::memcpy(col, out, sizeof(out));
+        std::memcpy(g_moonPut, out, sizeof(out));
+        g_moonPutValid = true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_moonPutValid = false;
+    }
+}
+void RestoreMoonColour(uintptr_t sky = 0) {
+    if (!g_moonPutValid) return;
+    g_moonPutValid = false;
+    if (!sky) {
+        if (!g_liftObj || !LiftObjLive()) return; // the sky is freed with its world
+        sky = g_liftObj;
+    }
+    __try {
+        float* col = reinterpret_cast<float*>(sky + 0x800);
+        if (std::memcmp(col, g_moonPut, sizeof(g_moonPut)) == 0) std::memcpy(col, g_moonGame, sizeof(g_moonGame));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
+// (5.0.0) Night color. Every weather colour curve is read through one call, 0x00C175F1 in the curve getter FUN_00C175E0
+// (sky update 0x00C14860 for sky+0x6D0..0x800, the window lights, the water's moon glint); it is pointed at NightCurve,
+// which takes the blue out of the night curves (Neutral, luma kept), the moon halo's too (warm halos are never touched).
+// Left alone: 0 sun, 9 water colour, 11 fog distance, and the sun dominance code (it calls FUN_00C170A0 directly).
+// The weight comes from ScaledSun below, so it is 0 unless Night Lighting runs and refreshed it within a second.
+// It stays on while the light manager captures a probe (sky+0x884 > 0 is that capture's hour, near the live one),
+// so reflections and the ambient the probes give lose the blue too.
+// Installed only once the slider leaves 100 %; the light probes the game baked keep their colour until rebaked.
+// The clouds read their ColorWRT* curves through FUN_00C17140 instead (below), redirected with this call.
+using CurveFn = void(__thiscall*)(void*, float*, int, float);
+CurveFn g_curveEval = nullptr;     // FUN_00C170A0
+uintptr_t g_curveCall = 0;         // the redirected call (0 = not redirected)
+BYTE g_curveCallOrig[5] = {};
+bool g_curveCallTried = false;
+DWORD g_nightColourStamp = 0;      // when ScaledSun last set g_nightColourW (0 = never)
+void __fastcall NightCurve(void* timeline, void*, float* out, int idx, float time) {
+    g_curveEval(timeline, out, idx, time);
+    if (!(g_nightKeep < 1.0f) || idx < 1 || idx > 10 || idx == 9 || !g_nightColourStamp || static_cast<int32_t>(GetTickCount() - g_nightColourStamp) > 1000) return;
+    if (idx >= 6) NightColour::NeutralUnderTint(out, g_nightKeep, g_nightColourW, true); // the lights hold Atmosphere's own tint
+    else NightColour::Neutral(out, g_nightKeep, g_nightColourW);
+}
+// Clouds: the ColorWRT* curves are read only by FUN_00C17140, thiscall(out, colour 0..4, layer), ret 0Ch, called from 5
+// sites in the cloud update loop. Each is pointed at NightCloud, which neutralises like NightCurve (ColorWRTShadow can be
+// negative by day: Neutral leaves negative colours alone). All 5 or none.
+// The original returns out in EAX and every site reads it ("movaps xmm0,[eax]" right after the call): NightCloud must too.
+using CloudFn = float*(__thiscall*)(void*, float*, int, int);
+constexpr uintptr_t kCloudColour = 0x00C17140;
+constexpr uintptr_t kCloudCalls[5] = {0x00A51207, 0x00A5121D, 0x00A51232, 0x00A51248, 0x00A5125E};
+bool g_cloudCalls = false; // the 5 sites hold our call
+void RestoreCloudCalls();
+float* __fastcall NightCloud(void* timeline, void*, float* out, int colour, int layer) {
+    float* r = reinterpret_cast<CloudFn>(kCloudColour)(timeline, out, colour, layer);
+    if (!(g_nightKeep < 1.0f) || !g_nightColourStamp || static_cast<int32_t>(GetTickCount() - g_nightColourStamp) > 1000) return r;
+    NightColour::Neutral(out, g_nightKeep, g_nightColourW);
+    return r;
+}
+void CloudCallBytes(uintptr_t site, BYTE* to, uintptr_t target) {
+    to[0] = 0xE8;
+    const int32_t rel = MemPatch::CalculateRelativeOffset(site, target);
+    std::memcpy(to + 1, &rel, 4);
+}
+void RedirectCloudCalls() {
+    static const BYTE kStart[] = {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x83, 0xEC, 0x14, 0x0F, 0x57, 0xC0, 0x8B, 0x45, 0x10};
+    BYTE ours[5][5] = {};
+    bool ok = MemPatch::ValidateBytes(reinterpret_cast<LPCVOID>(kCloudColour), kStart, sizeof(kStart));
+    MemPatch::CodeWrite writes[5] = {};
+    for (int i = 0; ok && i < 5; i++) {
+        BYTE game[5];
+        CloudCallBytes(kCloudCalls[i], game, kCloudColour);
+        ok = MemPatch::ValidateBytes(reinterpret_cast<LPCVOID>(kCloudCalls[i]), game, 5);
+        CloudCallBytes(kCloudCalls[i], ours[i], reinterpret_cast<uintptr_t>(&NightCloud));
+        writes[i] = {kCloudCalls[i], ours[i], 5, 5};
+    }
+    const bool matched = ok;
+    if (ok && MemPatch::WriteCodeBatchSuspended(writes, 5)) g_cloudCalls = true;
+    else if (ok) {
+        g_cloudCalls = true; // a part was written: put back whatever holds our call
+        RestoreCloudCalls();
+        ok = false;
+    }
+    static bool logged = false;
+    if (!logged) {
+        logged = true;
+        if (ok) LOG_INFO("[NightTerrainRelight] Night color: cloud colours redirected");
+        else if (matched) LOG_WARNING("[NightTerrainRelight] Night color: the cloud colour calls could not be written; clouds keep their colour");
+        else LOG_WARNING("[NightTerrainRelight] Night color: the cloud colour calls are not the expected code; clouds keep their colour");
+    }
+}
+// only the sites that still hold our call go back (another mod may have patched one since: it is left alone)
+void RestoreCloudCalls() {
+    if (!g_cloudCalls) return;
+    g_cloudCalls = false;
+    for (uintptr_t site : kCloudCalls) {
+        BYTE ours[5], game[5];
+        CloudCallBytes(site, ours, reinterpret_cast<uintptr_t>(&NightCloud));
+        CloudCallBytes(site, game, kCloudColour);
+        if (!MemPatch::ValidateBytes(reinterpret_cast<LPCVOID>(site), ours, 5)) continue;
+        if (!MemPatch::WriteCodeSuspended(site, game, 5)) g_cloudCalls = true; // still ours: tried again on the next restore
+    }
+}
+void PublishNightColourWeight(BYTE* obj) {
+    __try {
+        const float share = SunShadows::NightShare();
+        float w = share >= 0.0f ? share : NightLevel::SmoothLevel(*reinterpret_cast<const float*>(obj + 0x780));
+        g_nightColourW = w;
+        g_nightColourStamp = GetTickCount() | 1;
+        NightColour::SetPull(g_nightKeep, w);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_nightColourW = 0.0f;
+        g_nightColourStamp = 0;
+        NightColour::SetPull(1.0f, 0.0f);
+    }
+}
+// "fld [ecx]; mov eax,[esp+8]; push esi; mov esi,[esp+8]; push ecx; fstp [esp]; push eax; push esi; call FUN_00C170A0;
+// mov eax,esi; pop esi; ret 8": NightCurve is __fastcall with 3 stack arguments, like the target's ret 0Ch. Tried once per install.
+void RedirectCurveCall() {
+    if (g_curveCallTried) return;
+    g_curveCallTried = true;
+    BYTE* base = nullptr;
+    size_t size = 0;
+    static const BYTE kEval[] = {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x83, 0xEC, 0x14, 0x0F, 0x57, 0xC0};
+    const uintptr_t hit = MemPatch::GetModuleInfo(GetModuleHandleW(nullptr), &base, &size)
+                              ? MemPatch::ScanPattern(base, size, "D9 01 8B 44 24 08 56 8B 74 24 08 51 D9 1C 24 50 56 E8 ?? ?? ?? ?? 8B C6 5E C2 08 00")
+                              : 0;
+    BYTE orig[5] = {};
+    int32_t rel = 0;
+    if (!hit || !MemPatch::ReadBytes(hit + 0x11, orig, 5) ||
+        (std::memcpy(&rel, orig + 1, 4), !MemPatch::ValidateBytes(reinterpret_cast<LPCVOID>(hit + 0x16 + rel), kEval, sizeof(kEval)))) {
+        LOG_WARNING("[NightTerrainRelight] Night color: the colour curve reader is not the expected code; night color off");
+        return;
+    }
+    g_curveEval = reinterpret_cast<CurveFn>(hit + 0x16 + rel);
+    BYTE patch[5] = {0xE8};
+    const int32_t to = MemPatch::CalculateRelativeOffset(hit + 0x11, reinterpret_cast<uintptr_t>(&NightCurve));
+    std::memcpy(patch + 1, &to, 4);
+    if (!MemPatch::WriteCodeSuspended(hit + 0x11, patch, 5)) {
+        LOG_WARNING("[NightTerrainRelight] Night color: the colour curve reader could not be redirected; night color off");
+        return;
+    }
+    std::memcpy(g_curveCallOrig, orig, 5);
+    g_curveCall = hit + 0x11;
+    if (!kPublicBuild) LOG_INFO(std::format("[NightTerrainRelight] Night color: colour curve reader at {:#x} redirected", g_curveCall));
+    RedirectCloudCalls();
+}
+// The clouds go back with the curve call: if the curve stays redirected (write failed), they stay too, so the look matches.
+void RestoreCurveCall() {
+    g_nightColourStamp = 0;
+    NightColour::SetPull(1.0f, 0.0f);
+    if (!g_curveCall) {
+        RestoreCloudCalls();
+        return;
+    }
+    // only while the site still holds our call (another mod may have patched it since: then it is left alone)
+    BYTE ours[5] = {0xE8};
+    const int32_t to = MemPatch::CalculateRelativeOffset(g_curveCall, reinterpret_cast<uintptr_t>(&NightCurve));
+    std::memcpy(ours + 1, &to, 4);
+    if (!MemPatch::ValidateBytes(reinterpret_cast<LPCVOID>(g_curveCall), ours, 5)) {
+        LOG_WARNING("[NightTerrainRelight] Night color: the colour curve reader was changed by someone else; left as it is");
+        g_curveCall = 0;
+        RestoreCloudCalls();
+    } else if (MemPatch::WriteCodeSuspended(g_curveCall, g_curveCallOrig, 5)) {
+        g_curveCall = 0;
+        g_curveCallTried = false;
+        RestoreCloudCalls();
+    }
+}
 float* __cdecl ScaledSun(const float* scale, BYTE* obj) {
+    if (obj) PublishNightColourWeight(obj);
     if (obj) LiftMoon(obj);
+    if (obj && g_moonlight > 0.0f) PutMoonColour(obj);
+    else if (obj) RestoreMoonColour(reinterpret_cast<uintptr_t>(obj)); // slider back to 0: the game's colour at once
     g_sunScaled = *scale * g_sunFactor;
     return &g_sunScaled;
 }
@@ -892,14 +1106,14 @@ void RedirectSunCall() {
     static const BYTE kGetter[] = {0x8B, 0xC1, 0xC3}; // mov eax,ecx; ret
     if (!site || !MemPatch::ReadBytes(site + 5, orig, 5) || orig[0] != 0xE8 ||
         (std::memcpy(&rel, orig + 1, 4), !MemPatch::ValidateBytes(reinterpret_cast<LPCVOID>(site + 10 + rel), kGetter, sizeof(kGetter)))) {
-        LOG_WARNING("[NightTerrainRelight] Moonlight: the sunlight scale reader is not the expected code; the value is written instead");
+        LOG_WARNING("[NightTerrainRelight] Moonlight: the sunlight scale reader is not the expected code; the value is written instead (no moon colour at full night)");
         return;
     }
     BYTE patch[5] = {0xE8};
     const int32_t to = MemPatch::CalculateRelativeOffset(site + 5, reinterpret_cast<uintptr_t>(&SunScaleGetter));
     std::memcpy(patch + 1, &to, 4);
     if (!MemPatch::WriteCodeSuspended(site + 5, patch, 5)) {
-        LOG_WARNING("[NightTerrainRelight] Moonlight: the sunlight scale reader could not be redirected; the value is written instead");
+        LOG_WARNING("[NightTerrainRelight] Moonlight: the sunlight scale reader could not be redirected; the value is written instead (no moon colour at full night)");
         return;
     }
     std::memcpy(g_sunCallOrig, orig, 5);
@@ -950,6 +1164,8 @@ bool ApplyMoonlight(float level) {
 }
 
 void RestoreMoonlight() {
+    RestoreCurveCall();
+    RestoreMoonColour();
     RestoreMoonHeight();
     if (g_sunCall) {
         g_sunFactor = 1.0f;
@@ -2158,9 +2374,17 @@ void OnPresent() {
     }
     // Moonlight: every frame for the current night level; the object rigs gather it again once the slider is let go
     ApplyMoonlight(s.level);
-    if (!dragging && g_moonlight != g_moonSeen) {
-        g_moonSeen = g_moonlight;
-        ObjectLightBridge::RequestRigRefresh();
+    if (g_nightKeep < 1.0f && g_sunCall) RedirectCurveCall(); // (needs ScaledSun for its weight)
+    static float nightKeepSeen = 1.0f, nightKeepShown = 1.0f, tintSeen[3] = {1.0f, 1.0f, 1.0f};
+    if (g_nightKeep != nightKeepShown) nightKeepShown = g_nightKeep, SkyLight::NightColorMoved(false);
+    if (!dragging) {
+        if (g_nightKeep != nightKeepSeen) SkyLight::NightColorMoved(true);
+        const bool tint = NightColour::TintMoved(tintSeen); // (Atmosphere's Night warmth or Light tint: the moon's colour has it too)
+        if (tint || g_moonlight != g_moonSeen || g_nightKeep != nightKeepSeen) {
+            g_moonSeen = g_moonlight;
+            nightKeepSeen = g_nightKeep;
+            ObjectLightBridge::RequestRigRefresh();
+        }
     }
 
     // Stuck countdown (v0.1.0 fallback): a light change armed only +0x38, which never rebuilds in play (only +0x3C does),
@@ -2380,7 +2604,7 @@ std::string Missing(std::initializer_list<GameAddr::Id> ids) {
 std::atomic<bool> g_reinstallDue{false};
 void (*g_reinstallFn)() = nullptr;
 // Any lighting setting changed (menu, profile, undo, reset, the upper floors switch): the F9
-// refresh, "Refresh the lighting", runs automatically once, kAutoRefreshDelay after the last change
+// refresh, "Refresh lights", runs automatically once, kAutoRefreshDelay after the last change
 // (a slider being dragged keeps pushing it back), on the render thread (Present)
 constexpr DWORD kAutoRefreshDelay = 1000;
 std::atomic<DWORD> g_autoRefreshAt{0};
@@ -2451,14 +2675,12 @@ class NightTerrainRelightPatch : public ApexPatch {
             RegisterBoolSetting(&g_outdoorDeltaCheck, "outdoorLampDeltaCheck", false,
                 "Developer: each room 0 brought up to date by an outdoor lamp edit is solved in full once more a moment later, and the log "
                 "gives the largest texel difference between the two.");
-        if (!kPublicBuild) // developer only
-            RegisterBoolSetting(&g_roomLampProbe, "roomLampProbe", false,
-                "Developer: each solve of the active lot's rooms other than room 0 is compared with the law the GPU would draw its lamps with "
-                "(no shadow), and the log gives per room and lamp how they differ. Nothing is drawn.");
+        // roomLampProbe is not saved (menu switch only, off at each start): left on, it added up to 280 ms to each room solve
+        // on the render thread plus a GPU read-back per relit map, the stutters of a whole play session
         if (!kPublicBuild) // developer only
             RegisterBoolSetting(&g_gpuRoomLampsCapture, "gpuRoomLamps", true,
                 "Developer: off compares with the game's solves. Each solve of the active lot's rooms other than room 0 is kept for the GPU (the light without the lot's lamps, and each "
-                "lamp's share per texel), within a memory budget. With roomLampProbe on too, each kept solve is recomposed and compared. The kept solves' maps are drawn on the GPU.");
+                "lamp's share per texel), within a memory budget. With Compare indoor lamps with GPU on too, each kept solve is recomposed and compared. The kept solves' maps are drawn on the GPU.");
         if (!kPublicBuild) // developer only
             RegisterNamedEnumSetting(&g_roomLampModel, "roomLampModel", 1,
                 "Developer, with gpuRoomLamps and Lamp lighting instant: replica keeps each lamp's share per texel as the room's solve gave it; "
@@ -2575,6 +2797,8 @@ class NightTerrainRelightPatch : public ApexPatch {
             "How much of the game's light stays in a room with every lamp off, on walls, floors and furniture.");
         RegisterFloatSetting(&g_unlitBlue, "azulNosComodos", SettingWidget::Slider, 0.0f, 0.0f, 1.0f,
             "How blue the light left in rooms is, on walls, floors and furniture (1 = the game's blue, 0 = grey).");
+        RegisterBoolSetting(&g_roomsFollowNight, "comodosSeguemCorDaNoite", false,
+            "Rooms take their tone from Night color instead of their own blue tint; their brightness stays their own.");
         RegisterBoolSetting(&g_waterFilter, "waterSpecularFilter", true, "Stabilize lamp sparkles on water");
         RegisterBoolSetting(&g_waterColorCompression, "waterPreserveLampColors", true, "Keep lamp colors on water");
         RegisterBoolSetting(&g_water, "lagosRefletemLampadas", true,
@@ -2588,6 +2812,12 @@ class NightTerrainRelightPatch : public ApexPatch {
             "How bright lamp light is on every ground: grass, roads, sidewalks, lots, outdoor floors and snow (1 = the default).");
         RegisterFloatSetting(&g_moonlight, "luar", SettingWidget::Slider, 0.0f, 0.0f, 2.0f,
             "How strong the moonlight is at night (1 = the game; 0 = no moonlight, only lamps and the sky's glow).");
+        RegisterFloatSetting(&g_nightKeep, "corDaNoite", SettingWidget::Slider, 1.0f, 0.0f, 1.0f,
+            "How blue the night is outdoors (1 = the game; 0 = grey at the same brightness).");
+        // (were [patches.SunShadows] keys until 5.0.0; ApexConfig moves them here once)
+        RegisterBoolSetting(&g_bodyHair, "bodyHair", true, "Faint body hair and skin details show; eyes keep their catch light");
+        RegisterBoolSetting(&g_naturalSims, "naturalSims", false, "Sims take more of the color around them, indoors and out");
+        RegisterBoolSetting(&g_simSmoothLight, "simSmoothLight", true, "Lamps fade in on Sims as they walk closer, with no sudden jump");
         RegisterBoolSetting(&g_edgePad, "bordasDosMapasDeLuz", true,
             "Stairs, curtains and furniture indoors get smooth light from the game's room light maps: no dark side along outer walls, no steps between neighbouring objects.");
         RegisterBoolSetting(&g_lotTintOwn, "corPropriaNoLote", true,
@@ -2883,7 +3113,7 @@ class NightTerrainRelightPatch : public ApexPatch {
             }
             LotLightBridge::SetSmoothRoomMaps(g_smoothRoomMaps && TesterToggles::smoothBSpline.load(std::memory_order_relaxed));
             LevelLightShare::SetFoundationWalls(g_foundationWalls);
-            UnlitRooms::Set(g_unlitOn, g_unlitLight, g_unlitBlue);
+            UnlitRooms::Set(g_unlitOn, g_unlitLight, NightColour::RoomBlue(g_roomsFollowNight, g_unlitBlue, g_nightKeep));
             UnlitRooms::SetNightLevel(std::fmax(g_menuLevel.load(), 0.0f));
             HookGuard::Run("UnlitRooms frame update", [] { UnlitRooms::OnPresent(); });
             HookGuard::Run("LampMarkFilter frame update", [] { LampMarkFilter::OnPresent(g_menuLevel.load()); });
@@ -3005,7 +3235,7 @@ class NightTerrainRelightPatch : public ApexPatch {
             g_tintSeen[1] = g_lotTintOwn ? g_lotLampTint : g_lampTint;
         }
         ObjectLightBridge::SetLampTint(g_tintSeen[0], g_tintSeen[1]);
-        ObjectLightBridge::InstallLampColour();
+        ObjectLightBridge::InstallLampColour(ObjectLightBridge::kColourNightLights);
         LightmapSmooth::SetEnabled(g_smoothMaps);
         RenderCallbacks::Add(RenderCallbacks::preReset, LightmapSmooth::OnPreReset);
         LotLightBridge::SetEnabled(g_bridge);
@@ -3063,7 +3293,7 @@ class NightTerrainRelightPatch : public ApexPatch {
         OutdoorDelta::SetEnabled(false);
         if (!reinstalling) OutdoorDelta::SetRoomLampCapture(false); // (nothing kept follows the game while off: switched on again, every room is solved and kept anew)
         RtOutdoorLamps::SetEnabled(false); // (its EndScene pass drops the relit maps at the next frame)
-        ObjectLightBridge::UninstallLampColour();
+        ObjectLightBridge::UninstallLampColour(ObjectLightBridge::kColourNightLights);
         ObjectLightBridge::Uninstall();
         if (!reinstalling) UnlitRooms::Uninstall(); // first: its last retint still queues rooms with the solve deferral (review M5)
         if (!reinstalling) LampMarkFilter::Uninstall();
@@ -3116,6 +3346,7 @@ class NightTerrainRelightPatch : public ApexPatch {
     // not be installed). Runs on the message-loop thread: it only schedules the reinstall, which DeferredReinstall runs on
     // the render thread. The reinstall keeps the world state and the ground light maps (see Uninstall).
     void Update() override {
+        PublishSims(isEnabled.load()); // (the pump: menu changes, Turn off Apex, a first start with no saved settings)
         if (!pendingReinstall) return;
         const bool lotCodeMissing = g_lotLamps && !installedLotLampCode;
         if (!isEnabled.load() || (!lotCodeMissing && g_streetLampsLit == installedStreetLamps && g_allLotsHQ == installedAllLotsHQ &&
@@ -3198,6 +3429,7 @@ class NightTerrainRelightPatch : public ApexPatch {
         MigrateGround(table); // before the base: it may install, which applies the ground light
         const bool loaded = ApexPatch::LoadFromToml(table);
         MigrateRoomLamps(table); // after the base: it reads the saved model and floors
+        PublishSims(isEnabled.load());
         return loaded;
     }
 
@@ -3210,79 +3442,9 @@ class NightTerrainRelightPatch : public ApexPatch {
         if (g_groundLight != groundBefore) NotifySettingChanged();
         ApexPatch::ApplyTableLive(table);
         MigrateRoomLamps(table);
+        PublishSims(isEnabled.load());
         if (wasEnabled && isEnabled.load()) ApplyLive(bridgeBefore, objBefore, shareBefore, objPixelBefore);
         if (wasEnabled && isEnabled.load() && lastSettingChange.load() != changedBefore) RequestAutoRefresh(); // a profile, look or undo
-    }
-
-    static void ResetDefaults() {
-        g_bridge = true;
-        g_lotLamps = true;
-        g_autoDusk = true;
-        g_levelShare = true;
-        g_indoorShare = true;
-        g_wallAlign = true;
-        g_allFloors = true;
-        g_floorWalls = true;
-        g_realisticOpenings = kRealisticOpeningsDefault;
-        g_outdoorOpenings = true;
-        g_doorsBlock = true;
-        g_roomBounce = true;
-        g_indoorOpenings = true;
-        g_indoorGround = true;
-        g_shadowSoftness = 0.15f;
-        g_objectWalls = true;
-        g_groundShade = true;
-        g_smoothRoomMaps = true;
-        g_foundationWalls = true;
-        g_neutralProbe = true;
-        g_neutralProbeStrength = 1.0f;
-        g_lightDetail = 0;
-        g_unlitOn = true;
-        g_unlitLight = 0.20f;
-        g_unlitBlue = 0.0f;
-        g_smoothMaps = true;
-        g_smoothMapsGpu = true;
-        g_softLotEdges = true;
-        g_lampMode = kLampInstant;
-        g_outdoorDeltaCheck = false;
-        g_roomLampProbe = false;
-        g_gpuRoomLampsCapture = true;
-        g_roomLampModel = 1;
-        g_roomLampSharpFloors = true;
-        g_roomLampTrueShadows = true;
-        g_lampTint = 0.2496f;
-        g_lotTintOwn = true;
-        g_lotLampTint = 0.0f;
-        g_edgePad = true;
-        g_groundLight = 0.8966f;
-        g_moonlight = 0.0f;
-        g_objLamps = true;
-        g_objStrength = 1.0f;
-        g_objAll = true;
-        g_objPixel = true;
-        g_objPixelLights = true;
-        g_objPixelLightStrength = 1.0f;
-        g_windowOutdoor = true;
-        g_fenceGround = true;
-        g_fenceGroundStrength = 1.0f;
-        g_walls = true;
-        g_wallStrength = 0.56f;
-        g_realisticReach = true;
-        g_roofs = true;
-        g_roofStrengthSetting = 0.6f;
-        g_water = true;
-        g_waterFilter = g_waterColorCompression = true;
-        g_waterStrengthSetting = 0.4f;
-        g_waterReflSetting = 1.0f;
-        g_sidewalkClear = 0.5f;
-        g_delaySec = 2.0f;
-        g_streetLampsLit = true;
-        g_allLotsHQ = false;
-        g_lotPassNoTerrainMap = true;
-        g_relightLots = true;
-        g_localRelight = false;
-        g_pacedSweep = true;
-        g_fastLotPictures = true;
     }
 
     // ---- menu (see night_lighting.h): the Night Lights page draws these pieces card by card ----
@@ -3317,65 +3479,116 @@ class NightTerrainRelightPatch : public ApexPatch {
         {{1.0f, 0.75f, 0.75f, 0.75f, 0.30f, 0.45f}},      // Soft reference (walls 30%)
         {{0.8966f, 1.0f, 1.0f, 1.0f, 0.56f, 0.6f}},       // Natural (the defaults; walls 56%)
     };
+    static constexpr const LightStyle& kNatural = kStyles[2]; // what the rows go back to
     static float* StyleValue(int i) {
         float* const v[] = {&g_groundLight, &g_objStrength, &g_objPixelLightStrength, &g_fenceGroundStrength, &g_wallStrength, &g_roofStrengthSetting};
         return v[i];
     }
-    static int CurrentStyle() {
+    static int StyleOf(const float* values) {
         for (int s = 0; s < static_cast<int>(std::size(kStyles)); s++) {
             const float* want = kStyles[s].v;
             bool same = true;
-            for (int i = 0; i < kStyleValues && same; i++) same = std::fabs(*StyleValue(i) - want[i]) < 0.005f;
+            for (int i = 0; i < kStyleValues && same; i++) same = std::fabs(values[i] - want[i]) < 0.005f;
             if (same) return s;
         }
         return -1; // custom
     }
+    static int CurrentStyle() {
+        float now[kStyleValues];
+        for (int i = 0; i < kStyleValues; i++) now[i] = *StyleValue(i);
+        return StyleOf(now);
+    }
+    static constexpr const char* kStyleNames[] = {"Subtle", "Soft", "Natural"};
+    static const char* BalanceName(const float* values) {
+        static_assert(kStyleValues == NightLighting::kBalanceValues); // (its keys in StyleValue's order)
+        const int style = StyleOf(values);
+        return style < 0 ? "Custom balance" : kStyleNames[style];
+    }
 
     void DrawLightingBalance() {
         // Its header: what the choice changes is the header's tooltip (no disclosure in the middle of the card)
-        ApexUi::CardHeader(ApexUi::IconId::Sunset, "Lighting balance", "How bright lamps are at night",
+        ApexUi::CardHeader(ApexUi::IconId::Scale, "Lighting balance", "How bright lamps are at night",
                            "Changes lamp intensity on the Lighting page. Water settings, lamp colors and room background light stay as they are.",
                            nullptr);
         ApexUi::CardDivider();
         Edit([] {
-            static const char* const kStyleNames[] = {"Subtle", "Soft", "Natural"};
-            static const char* const kStyleTips[] = {"Less light, more contrast at night", "Gentle, balanced lighting", "The original Apex lighting balance"};
-            static LightStyle previous{};
-            static bool canUndo = false;
+            static const char* const kStyleTips[] = {"Less light, more contrast at night", "Gentle light, medium contrast", "Brighter walls, trees and objects; the default"};
             int style = CurrentStyle();
             bool changed = false;
-            const float u = ApexUi::Unit();
-            const ApexUi::IconId icons[] = {ApexUi::IconId::Moon, ApexUi::IconId::MoonStar, ApexUi::IconId::Lightbulb, ApexUi::IconId::SlidersHorizontal};
+            const ApexUi::IconId icons[] = {ApexUi::IconId::Moon, ApexUi::IconId::CloudMoon, ApexUi::IconId::SunMedium, ApexUi::IconId::SlidersHorizontal};
             for (int i = 0; i < 4; ++i) {
                 const bool selected = i == 3 ? style < 0 : style == i;
                 const char* name = i == 3 ? "Custom balance" : kStyleNames[i]; // (its own key: "Personalizada" agrees with the balance in Portuguese)
-                const char* tip = i == 3 ? "Your individual lighting settings are active" : kStyleTips[i];
+                const char* tip = i == 3 ? (style < 0 ? "Your own brightness sliders are in use" : "Used when you move a brightness slider yourself") : kStyleTips[i];
                 ImGui::PushID(i);
                 const bool clicked = ApexUi::ProfileChoiceRow("LightingStyle", icons[i], name, tip, selected);
                 if (clicked && i < 3 && !selected) {
-                    for (int j = 0; j < kStyleValues; ++j) { previous.v[j] = *StyleValue(j); *StyleValue(j) = kStyles[i].v[j]; }
-                    canUndo = true;
+                    for (int j = 0; j < kStyleValues; ++j) *StyleValue(j) = kStyles[i].v[j];
                     style = i;
                     changed = true;
-                    ApexUi::ReportChange("Lighting balance changed");
+                    ApexUi::ReportChange("Lighting balance changed"); // (the toast has the Undo)
                 }
-                if (i == 3 && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", I18n::Tr("Custom lighting balance"));
+                if (i == 3) ApexUi::Tooltip("Custom lighting balance");
                 ImGui::PopID();
-            }
-            // (the last choice can be undone from a note right under the choices)
-            if (canUndo) {
-                if (ApexUi::NoteAction(ApexUi::IconId::Info, "Lighting balance changed", "Undo choice", ApexUi::IconId::Undo2)) {
-                    for (int j = 0; j < kStyleValues; ++j) *StyleValue(j) = previous.v[j];
-                    canUndo = false;
-                    changed = true;
-                    ApexUi::ReportChange("Lighting balance restored");
-                }
             }
             // (2.13.1) it shapes walls, trees and bushes, not only buildings: here, beside the balance
             ApexUi::CardDivider();
             changed |= ApexUi::SwitchRow("Realistic lamp reach", &g_realisticReach, "Lamp light on outside walls, trees and bushes fades with distance, from each lamp's side", true);
             return changed;
         });
+    }
+
+    // Atmosphere > Style, the Nights card: Night Lights' own settings, the same for every sky style. The moon colour is
+    // read live by the sunlight scale getter: no lighting refresh
+    void DrawMoonRows(void (*openRooms)()) {
+        ApexUi::SetNextRowInfo("Strength of moonlight, 0 to 200%, the same in every style; 0% is none", "luar");
+        if (ApexUi::SliderPercent("Moonlight", &g_moonlight, 0.0f, 2.0f, "Raise for moonlit nights", 0.0f)) NotifySettingChanged();
+        ApexUi::SetNextRowInfo("How blue the night is, 0 to 100%, the same in every style; 100% is the game's", "corDaNoite");
+        if (ApexUi::SliderPercent("Night color", &g_nightKeep, 0.0f, 1.0f,
+                                  g_roomsFollowNight && g_unlitOn ? "How blue the night is, outdoors and in rooms" : "How blue the night is outdoors", 1.0f))
+            NotifySettingChanged();
+        // Rooms at Night's Follow Night color: the rooms take this tone (not its brightness), or keep their own tint; both open it
+        if (g_unlitOn && !ApexUi::FilterActive() &&
+            ApexUi::NoteAction(ApexUi::IconId::House, g_roomsFollowNight ? "Rooms take this tone at night, not its brightness" : "Rooms keep their own night tint",
+                               "Lighting##Rooms", ApexUi::IconId::ArrowRight, openRooms != nullptr) &&
+            openRooms)
+            openRooms();
+    }
+
+    // Sims cards, drawn whether Night Lights is on or not (the shader parts do not need it). Restart: the Sim shaders are
+    // made once, at the first pixel shader.
+    void DrawSimFixesCard() {
+        using ApexUi::IconId;
+        ImGui::PushID("NightSimFixes");
+        if (ApexUi::BeginCard("##Card")) {
+            ApexUi::CardHeader(IconId::Users, "Sims", "Fixes for how Sims are drawn and lit", nullptr, nullptr);
+            ApexUi::CardDivider();
+            if (ApexUi::SwitchRow("Body hair fix", &g_bodyHair, "Faint body hair and skin details show; eyes keep their catch light", true)) NotifySettingChanged();
+            if (SunShadows::BodyHairNeedsRestart()) ApexUi::IconNote(IconId::RotateCcw, "Restart the game to apply");
+            if (ApexUi::SwitchRow("Smooth lamp light on Sims", &g_simSmoothLight, "Lamps fade in on Sims as they walk closer, with no sudden jump", true)) {
+                PublishSims(isEnabled.load()); // (now, before the rigs gather again)
+                ObjectLightBridge::RequestRigRefresh();
+                NotifySettingChanged();
+            }
+            if (g_simSmoothLight && !isEnabled.load()) ApexUi::IconNote(IconId::Info, "Needs Lighting");
+            else if (g_simSmoothLight && (!g_objLamps || !g_objPixel)) // (ObjectLightBridge's lamp hooks and RigTracker's rig tags)
+                ApexUi::IconNote(IconId::Info, I18n::Trf("Needs {}", I18n::Tr(!g_objLamps ? "Lamps light objects" : "Doors and windows stay lit")).c_str());
+        }
+        ApexUi::EndCard();
+        ImGui::PopID();
+    }
+    void DrawSimLightingCard() {
+        using ApexUi::IconId;
+        ImGui::PushID("NightSimLighting");
+        if (ApexUi::BeginCard("##Card")) {
+            ApexUi::CardHeader(IconId::Users, "Sims", "How light and color fall on Sims", nullptr, nullptr);
+            ApexUi::CardDivider();
+            if (ApexUi::SwitchRow("Natural Sim lighting", &g_naturalSims, "Sims take more of the color around them, indoors and out", false)) NotifySettingChanged();
+            if (SunShadows::NaturalSimsNeedsRestart()) ApexUi::IconNote(IconId::RotateCcw, "Restart the game to apply");
+            if (g_naturalSims && !isEnabled.load()) ApexUi::IconNote(IconId::Info, "Indoors, the room's color on Sims needs Lighting");
+        }
+        ApexUi::EndCard();
+        ImGui::PopID();
     }
 
     // Lighting > Ground
@@ -3385,24 +3598,24 @@ class NightTerrainRelightPatch : public ApexPatch {
         using ApexUi::IconId;
         ImGui::PushID("NightStories");
         if (ApexUi::BeginCard("##Card")) {
-            ApexUi::CardHeader(IconId::Layers, "Stories", "Lamp light between the floors of a house", nullptr, nullptr);
+            ApexUi::CardHeader(IconId::Layers, "Floors", "How lamp light moves between floors", nullptr, nullptr);
             ApexUi::CardDivider();
             if (drawUpperFloorRow) drawUpperFloorRow();
             Edit([] {
                 bool changed = ApexUi::SwitchRow("Outdoor light between floors", &g_levelShare, "Outdoor lamps light the floors above and below, with no hard edge", true);
                 if (!g_levelShare) ApexUi::IconNote(ApexUi::IconId::Info, "Needs \"Outdoor light between floors\"");
-                ImGui::BeginDisabled(!g_levelShare);
+                ApexUi::BeginNeeds(g_levelShare, "Outdoor light between floors");
 
                 changed |= ApexUi::SwitchRow("Indoor light between floors", &g_indoorShare, "Lamps inside shine through stairwells and open floors; light bounces up the stairs", true);
                 // The game solves rooms one after the other (after a load, a change or a lamp switched), so
                 // a room can show its old light for a moment; switching floors solves the rooms shown again
-                changed |= ApexUi::SwitchRow("Walls block light on floors", &g_floorWalls, "Decks and yards without a roof stay dark behind a wall", true);
-                ImGui::BeginDisabled(!g_floorWalls); // its floors rely on the walls' mask
+                changed |= ApexUi::SwitchRow("Walls block light outdoors", &g_floorWalls, "Decks and yards without a roof stay dark behind a wall", true);
+                ApexUi::BeginNeeds(g_floorWalls, "Walls block light outdoors"); // its floors rely on the walls' mask
                 changed |= ApexUi::SwitchRow("Light through doors and windows", &g_realisticOpenings, "Lamps light walled yards only through openings or over the walls",
                                              kRealisticOpeningsDefault);
-                ImGui::EndDisabled();
+                ApexUi::EndGreyed();
                 // (the light through openings, doors and shadow softness: Rooms at Night, right below; the fixes: Game fixes tab)
-                ImGui::EndDisabled();
+                ApexUi::EndGreyed();
                 return changed;
             });
         }
@@ -3415,10 +3628,9 @@ class NightTerrainRelightPatch : public ApexPatch {
     void DrawGameFixes() {
         using ApexUi::IconId;
         ApexUi::IconNote(IconId::Info, "Fixes for game bugs. They are on by default; turn one off only to compare with the game.");
-        ApexUi::Gap(ApexUi::kSpace1);
         ImGui::PushID("NightGroundFixes");
         if (ApexUi::BeginCard("##Card")) {
-            ApexUi::CardHeader(IconId::LandPlot, "Ground & Lots", "Fixes for lamp light on grass, streets and lots", nullptr, nullptr);
+            ApexUi::CardHeader(IconId::LandPlot, "Ground and lots", "Fixes for lamp light on grass, streets and lots", nullptr, nullptr);
             ApexUi::CardDivider();
             Edit([] {
                 bool changed = ApexUi::SwitchRow("Street lamps light lots", &g_bridge, "Street lamp light flows onto lots with no hard edge", true);
@@ -3434,13 +3646,14 @@ class NightTerrainRelightPatch : public ApexPatch {
             // When the ground light is rebuilt (lamp changes are always followed; this is the rebuild at dusk)
             Edit([] {
                 bool changed = ApexUi::SwitchRow("Update at dusk", &g_autoDusk, "When night falls, the ground light is rebuilt with every lamp on", true);
-                ImGui::BeginDisabled(!g_autoDusk);
+                ApexUi::BeginNeeds(g_autoDusk, "Update at dusk");
                 ApexUi::SliderOptions o;
-                o.format = "%.1f s";
+                o.format = "%.1f";
+                o.unit = "{} s";
                 o.tooltip = "Waits after dusk so every lamp has switched on first";
                 o.defaultValue = 2.0f;
                 changed |= ApexUi::Slider("Delay after dusk", &g_delaySec, 0.5f, 10.0f, o);
-                ImGui::EndDisabled();
+                ApexUi::EndGreyed();
                 return changed;
             });
         }
@@ -3453,16 +3666,15 @@ class NightTerrainRelightPatch : public ApexPatch {
             ApexUi::CardHeader(IconId::Armchair, "Objects", "Fixes for lamp light on objects, doors and windows", nullptr, nullptr);
             ApexUi::CardDivider();
             Edit([] {
-                ImGui::BeginDisabled(!g_objLamps);
+                ApexUi::BeginNeeds(g_objLamps, "Lamps light objects");
                 ApexUi::SetNextRowBadge(kReloadBadge, kReloadTip); // the game builds these pieces' light when a world loads
                 bool changed = ApexUi::SwitchRow("Light stairs, railings, columns", &g_objAll, "Pieces the game leaves unlit", true);
-                ImGui::EndDisabled();
+                ApexUi::EndGreyed();
                 // These read the ground light of two ground fixes (lot light bridge + smoothed maps), in the card above
-                const bool groundLight = g_bridge && g_smoothMaps;
+                const bool groundLight = g_bridge && g_smoothMaps, both = !g_bridge && !g_smoothMaps;
+                const char* const needs = both ? "Needs \"Street lamps light lots\" and \"Smooth ground light\"" : !g_bridge ? "Needs \"Street lamps light lots\"" : "Needs \"Smooth ground light\"";
                 if (!groundLight) {
-                    const bool both = !g_bridge && !g_smoothMaps;
-                    if (ApexUi::NoteAction(ApexUi::IconId::Info, both ? "Needs \"Street lamps light lots\" and \"Smooth ground light\""
-                                                                    : !g_bridge ? "Needs \"Street lamps light lots\"" : "Needs \"Smooth ground light\"",
+                    if (ApexUi::NoteAction(ApexUi::IconId::Info, needs,
                                            both ? "Turn both on##GroundLight" : "Turn it on##GroundLight", ApexUi::IconId::LandPlot)) {
                         ApexUi::ReportChange(both ? "Ground light turned on" : !g_bridge ? "Street lamps light lots turned on" : "Smooth ground light turned on");
                         g_bridge = true;
@@ -3470,18 +3682,18 @@ class NightTerrainRelightPatch : public ApexPatch {
                         changed = true;
                     }
                 }
-                ImGui::BeginDisabled(!groundLight);
+                ApexUi::BeginGreyed(!groundLight, needs);
                 changed |= ApexUi::SwitchRow("Doors and windows stay lit", &g_objPixel, "A front door is never darker than the wall around it", true);
-                ImGui::BeginDisabled(!g_objPixel);
+                ApexUi::BeginNeeds(g_objPixel, "Doors and windows stay lit");
                 changed |= ApexUi::SwitchRow("Windows take outdoor light", &g_windowOutdoor, "The outer side of windows lit by the room takes the outdoor light", true);
-                ImGui::EndDisabled();
+                ApexUi::EndGreyed();
                 changed |= ApexUi::SwitchRow("Seamless light on pieces", &g_objPixelLights, "Counters and modular pieces outside show no color steps", true);
                 if (g_objPixelLights)
-                    changed |= ApexUi::SliderPercent("Seamless light brightness", &g_objPixelLightStrength, 0.25f, 3.0f, "Lamp light on outdoor objects and trees, over the walls' brightness", 0.75f);
+                    changed |= ApexUi::SliderPercent("Lamp light on objects", &g_objPixelLightStrength, 0.25f, 3.0f, "How bright lamps make outdoor objects and trees, on top of the Walls brightness", kNatural.v[2]);
                 changed |= ApexUi::SwitchRow("Fences and stairs catch light", &g_fenceGround, "Fences, posts, stairs and their snow match the lit ground", true);
                 if (g_fenceGround)
-                    changed |= ApexUi::SliderPercent("Fence brightness", &g_fenceGroundStrength, 0.25f, 2.0f, "Balance fences against the surrounding ground", 0.75f);
-                ImGui::EndDisabled();
+                    changed |= ApexUi::SliderPercent("Fence brightness", &g_fenceGroundStrength, 0.25f, 2.0f, "Higher makes fences and stairs brighter than the ground around them", kNatural.v[3]);
+                ApexUi::EndGreyed();
                 changed |= ApexUi::SwitchRow("Smooth indoor light", &g_edgePad, "Stairs, curtains and furniture take their room's light and color smoothly; no dark sides", true);
                 return changed;
             });
@@ -3492,10 +3704,10 @@ class NightTerrainRelightPatch : public ApexPatch {
         // Walls and light maps between floors: off with "Outdoor light between floors" (Inside & floors tab), as before
         ImGui::PushID("NightStoryFixes");
         if (ApexUi::BeginCard("##Card")) {
-            ApexUi::CardHeader(IconId::Layers, "Stories", "Fixes for lamp light between floors", nullptr, nullptr);
+            ApexUi::CardHeader(IconId::Layers, "Floors", "Fixes for lamp light between floors", nullptr, nullptr);
             ApexUi::CardDivider();
             if (!g_levelShare) ApexUi::IconNote(ApexUi::IconId::Info, "Needs \"Outdoor light between floors\"");
-            ImGui::BeginDisabled(!g_levelShare);
+            ApexUi::BeginNeeds(g_levelShare, "Outdoor light between floors");
             Edit([] {
                 bool changed = ApexUi::SwitchRow("Wall lamps at the right height", &g_foundationWalls, "Fixes a game bug: wall light too high on tall walls and foundations", true);
                 changed |= ApexUi::SwitchRow("Seamless walls between floors", &g_wallAlign, "Walls above and below the floor line meet with no step in the light", true);
@@ -3503,7 +3715,7 @@ class NightTerrainRelightPatch : public ApexPatch {
                 changed |= ApexUi::SwitchRow("Smooth light maps", &g_smoothRoomMaps, "Lamp light in rooms without blocks, bands or rings; floors blend across arches", true);
                 return changed;
             });
-            ImGui::EndDisabled();
+            ApexUi::EndGreyed();
         }
         ApexUi::EndCard();
         ImGui::PopID();
@@ -3513,7 +3725,7 @@ class NightTerrainRelightPatch : public ApexPatch {
         using ApexUi::IconId;
         ImGui::PushID("NightGround");
         if (ApexUi::BeginCard("##Card")) {
-            ApexUi::CardHeader(IconId::LandPlot, "Ground & Lots", "Lamp light on grass, streets and lots", nullptr, nullptr);
+            ApexUi::CardHeader(IconId::LandPlot, "Ground and lots", "Lamp light on grass, streets and lots", nullptr, nullptr);
             ApexUi::CardDivider();
             Edit([] {
                 ApexUi::CardGroup("Where the light goes");
@@ -3526,9 +3738,9 @@ class NightTerrainRelightPatch : public ApexPatch {
                 ApexUi::CardGroup("Brightness");
                 // The ground and road gains are applied in the draws of "Street lamps light lots"
                 if (!g_bridge) ApexUi::IconNote(ApexUi::IconId::Info, "Needs \"Street lamps light lots\" (Game fixes tab)");
-                ImGui::BeginDisabled(!g_bridge);
-                const bool changed = ApexUi::SliderPercent("Ground light", &g_groundLight, 0.25f, 3.0f, "Lamp light on grass, roads, sidewalks, lots, patios and snow", 1.0f);
-                ImGui::EndDisabled();
+                ApexUi::BeginNeeds(g_bridge, "Street lamps light lots");
+                const bool changed = ApexUi::SliderPercent("Ground light", &g_groundLight, 0.25f, 3.0f, "Lamp light on grass, roads, sidewalks, lots, patios and snow", kNatural.v[0]);
+                ApexUi::EndGreyed();
                 return changed;
             });
 
@@ -3547,7 +3759,7 @@ class NightTerrainRelightPatch : public ApexPatch {
             Edit([] {
                 bool changed = ApexUi::SwitchRow("Lamps light objects", &g_objLamps, "Trees, bushes and outdoor objects take lamp light, even in moon shadow", true);
                 if (g_objLamps)
-                    changed |= ApexUi::SliderPercent("Brightness##Objects", &g_objStrength, 0.25f, 3.0f, "Ground light on outdoor objects; lamps follow the walls' brightness", 0.75f);
+                    changed |= ApexUi::SliderPercent("Brightness##Objects", &g_objStrength, 0.25f, 3.0f, "How much light outdoor objects take from the lit ground", kNatural.v[1]);
                 changed |= ApexUi::SwitchRow("Buildings block lamp light on trees and objects", &g_objectWalls, "Trees, objects and fences behind a wall or balcony get no lamp light", true);
                 return changed;
             });
@@ -3561,17 +3773,17 @@ class NightTerrainRelightPatch : public ApexPatch {
     void DrawBuildingsCard() {
         ImGui::PushID("NightBuildings");
         if (ApexUi::BeginCard("##Card")) {
-            ApexUi::CardHeader(ApexUi::IconId::House, "Buildings", "Outside walls and roofs", nullptr, nullptr);
+            ApexUi::CardHeader(ApexUi::IconId::Building2, "Buildings", "Outside walls and roofs", nullptr, nullptr);
             ApexUi::CardDivider();
             Edit([] {
                 ApexUi::CardGroup("Walls");
                 bool changed = ApexUi::SwitchRow("Lamps light walls", &g_walls, "Outside walls near lamps get brighter; off keeps the game's dim walls", true);
                 if (g_walls)
-                    changed |= ApexUi::SliderPercent("Brightness##Walls", &g_wallStrength, 0.25f, 4.0f, "Lamp light on outside walls; trees and objects too with Realistic lamp reach", 0.30f);
+                    changed |= ApexUi::SliderPercent("Brightness##Walls", &g_wallStrength, 0.25f, 4.0f, "Lamp light on outside walls; trees and objects too with Realistic lamp reach", kNatural.v[4]);
                 ApexUi::CardGroup("Roofs");
                 changed |= ApexUi::SwitchRow("Lamps light roofs", &g_roofs, "Roofs no longer stay black at night; softer roof shadows too", true);
                 if (g_roofs)
-                    changed |= ApexUi::SliderPercent("Brightness##Roofs", &g_roofStrengthSetting, 0.05f, 2.0f, "Intensity of lamp light on roofs", 0.45f);
+                    changed |= ApexUi::SliderPercent("Brightness##Roofs", &g_roofStrengthSetting, 0.05f, 2.0f, "How bright lamp light is on roofs", kNatural.v[5]);
                 return changed;
             });
         }
@@ -3601,10 +3813,23 @@ class NightTerrainRelightPatch : public ApexPatch {
 
     // Lighting > Buildings: rooms with every lamp off (the game leaves them very blue, S3SS's switch
     // makes them far too dark; a control in between)
-    void DrawRoomsCard() {
+    // The rooms' tone: their own Blue tint, or Night color's (one value, set on Atmosphere; the rooms keep their
+    // Brightness). Retinted in place like Blue tint: no lighting refresh. openNightColor (may be null) shows that row.
+    void DrawRoomToneRows(void (*openNightColor)()) {
+        bool changed = ApexUi::SwitchRow("Follow Night color", &g_roomsFollowNight,
+                                         "Rooms take the night's tone from Night color; their brightness stays their own", false);
+        if (!g_roomsFollowNight)
+            changed |= ApexUi::SliderPercent("Blue tint##Unlit", &g_unlitBlue, 0.0f, 1.0f, "0% is neutral grey, 100% is the game's blue, on walls and furniture", 0.0f);
+        else if (ApexUi::NoteAction(ApexUi::IconId::CloudSun, "Blue tint follows Night color, on the Atmosphere page", "Open##NightColor",
+                                    ApexUi::IconId::ArrowRight, openNightColor != nullptr) && openNightColor)
+            openNightColor();
+        if (changed) NotifySettingChanged();
+    }
+
+    void DrawRoomsCard(void (*openNightColor)()) {
         ImGui::PushID("NightRooms");
         if (ApexUi::BeginCard("##Card")) {
-            ApexUi::CardHeader(ApexUi::IconId::Moon, "Rooms at Night", "Background and lamp light inside rooms", nullptr, nullptr);
+            ApexUi::CardHeader(ApexUi::IconId::Moon, "Rooms at night", "Background and lamp light inside rooms", nullptr, nullptr);
             ApexUi::CardDivider();
             Edit([] {
                 ApexUi::CardGroup("Background light");
@@ -3612,64 +3837,56 @@ class NightTerrainRelightPatch : public ApexPatch {
             });
             // the sliders: UnlitRooms retints the rooms in place and solves only those it cannot move, once the slider rests; the
             // whole-world relight they started before (77 rooms of 46 lots a move, 2026-11-10) restarted those solves
-            if (g_unlitOn && (ApexUi::SliderPercent("Brightness##Unlit", &g_unlitLight, 0.1f, 0.8f, "How bright that background light is, on walls and furniture", 0.20f) |
-                              ApexUi::SliderPercent("Blue tint##Unlit", &g_unlitBlue, 0.0f, 1.0f, "0% is neutral grey, 100% is the game's blue, on walls and furniture", 0.0f)))
+            if (g_unlitOn && ApexUi::SliderPercent("Brightness##Unlit", &g_unlitLight, 0.1f, 0.8f, "How bright that background light is, on walls and furniture", 0.20f))
                 NotifySettingChanged();
-            // S3SS's saved room colour: Rooms at Night already uses the game's blue in its place; removing it is on the Attention page
+            if (g_unlitOn) DrawRoomToneRows(openNightColor);
+            // S3SS's saved room colour: Rooms at Night already uses the game's blue in its place
             if (g_unlitOn && S3SSDetect::SavedRoomAmbientOverride())
-                ApexUi::IconNote(ApexUi::IconId::Puzzle, "Sims3SettingsSetter saves its own room color; this replaces it (Attention page)");
+                ApexUi::IconNote(ApexUi::IconId::Puzzle, "Sims3SettingsSetter saves its own room color; this replaces it");
             // 14/10, the approved player structure: lamp light through openings and its look. Each switch is one setting; the
             // parts inside them (roofed rooms taking the story below's lamps; the fade at the light cut, the dither and the
             // smooth reads) stay switchable only on Developer > Tester, on by default.
             // (they shape the light shared between stories: off with "Outdoor light between floors", in the Stories card above)
             ApexUi::CardGroup("Lamp light");
             if (!g_levelShare) ApexUi::IconNote(ApexUi::IconId::Info, "Needs \"Outdoor light between floors\"");
-            ImGui::BeginDisabled(!g_levelShare);
+            ApexUi::BeginNeeds(g_levelShare, "Outdoor light between floors");
             Edit([] {
                 bool changed = ApexUi::SwitchRow("Outdoor light through openings", &g_outdoorOpenings, "Garden lamps light rooms through doors, windows and arches", true);
                 changed |= ApexUi::SwitchRow("Indoor light through openings", &g_indoorOpenings, "Lit rooms shine through arches and windows onto the garden and the next room", true);
-                ImGui::BeginDisabled(!g_indoorOpenings || !g_floorWalls); // (2.15.3) a part of the light above, kept in the floor maps' alpha
+                ApexUi::BeginNeeds(g_indoorOpenings && g_floorWalls, !g_indoorOpenings ? "Indoor light through openings" : "Walls block light outdoors"); // (2.15.3) a part of the light above, kept in the floor maps' alpha
                 changed |= ApexUi::SwitchRow("Indoor light adds to the ground", &g_indoorGround, "Window and door light on the lot ground adds to the garden lamps", true);
-                ImGui::EndDisabled();
-                ImGui::BeginDisabled(!g_outdoorOpenings && !g_indoorOpenings && !(g_realisticOpenings && g_floorWalls)); // it shapes the options above
+                ApexUi::EndGreyed();
+                ApexUi::BeginNeeds(g_outdoorOpenings || g_indoorOpenings || (g_realisticOpenings && g_floorWalls), "Outdoor light through openings"); // it shapes the options above
                 changed |= ApexUi::SwitchRow("Doors block light", &g_doorsBlock, "Closed doors stop lamp light; windows, arches and glass doors let it through", true);
-                ImGui::EndDisabled();
+                ApexUi::EndGreyed();
                 changed |= ApexUi::SwitchRow("Light bounces between rooms", &g_roomBounce, "A lit room softly lights the next room through an arch", true);
                 return changed;
             });
-            ImGui::EndDisabled();
+            ApexUi::EndGreyed();
             // The GPU's indoor lamps draw the furniture's blockers at their real size (OutdoorDelta::SetTrueFurnitureEdges);
             // Classic keeps the game's solves, which this does not change
             {
                 const bool instant = g_lampMode == kLampInstant;
                 if (!instant) ApexUi::IconNote(ApexUi::IconId::Info, I18n::Trf("Needs {}", I18n::Tr("Instant (GPU)")).c_str());
-                ImGui::BeginDisabled(!instant);
+                ApexUi::BeginGreyed(!instant, "Needs Lamp updates: Instant (GPU)");
                 if (ApexUi::SwitchRow("True-size furniture shadows", &g_roomLampTrueShadows,
                                       "Each piece casts a shadow its own size, softer farther away; off: the game's larger blobs", true))
                     NotifySettingChanged();
-                ImGui::EndDisabled();
+                ApexUi::EndGreyed();
             }
             // Shadow softness sends only the rooms an edge shapes (LevelLightShare::SetShadowSoftness, once the slider is let
             // go): no full lighting refresh. Not disabled with the light between floors: it also shapes the object rigs and
             // the ground shade
             {
                 ApexUi::SliderOptions o;
-                o.format = "%.0f cm";
+                o.format = "%.0f";
+                o.unit = "{} cm";
                 o.displayScale = 100.0f;
                 o.tooltip = "Lamp size: shadows stay sharp next to a wall and soften farther from it";
                 o.defaultValue = 0.15f;
                 if (ApexUi::Slider("Shadow softness", &g_shadowSoftness, 0.02f, 0.5f, o)) NotifySettingChanged();
             }
             // (Smooth light maps: Game fixes tab, Stories card)
-            // A button to recalculate the lights when they go wrong: the "Refresh the lighting" shortcut as a button
-            const std::string key = ApexConfig::KeyChordText(Hotkeys::Key(Hotkeys::Action::Refresh));
-            // (its shortcut is in the button's tooltip: a key chip beside a button is a second, smaller control height)
-            const std::string tip = std::string(I18n::Tr("The same as its shortcut")) + " (" + key + ")";
-            if (ApexUi::BeginControlRow("Refresh lights", "If a room or its furniture looks wrong: rooms, lots and objects light again",
-                                        ApexUi::ButtonWidth("Refresh##RefreshLighting", true))) {
-                if (ApexUi::IconTextButton("Refresh##RefreshLighting", ApexUi::IconId::RefreshCw, tip.c_str())) NightLighting::RefreshAll("button");
-                ApexUi::EndControlRow();
-            }
         }
         ApexUi::EndCard();
         ImGui::PopID();
@@ -3681,7 +3898,7 @@ class NightTerrainRelightPatch : public ApexPatch {
         if (ApexUi::BeginCard("##Card")) {
             // The on / off sits in the header, like Water Reflections (the former "Lamps glow on ponds" row)
             Edit([] {
-                bool changed = ApexUi::CardHeader(ApexUi::IconId::WavesHorizontal, "Lamp Glow", "Ponds glow and sparkle near lamps at night", nullptr, &g_water);
+                bool changed = ApexUi::CardHeader(ApexUi::IconId::Lightbulb, "Lamp glow", "Ponds glow and sparkle near lamps at night", nullptr, &g_water);
                 if (g_water) {
                     ApexUi::CardDivider();
                     // (shown as a share of the strongest glow, 25-100%: the stored 0.1-0.4 read "40%" at the far right)
@@ -3707,10 +3924,10 @@ class NightTerrainRelightPatch : public ApexPatch {
             ApexUi::CardHeader(IconId::Snowflake, "Snow", "Footsteps reveal the sidewalk beneath the snow", nullptr, nullptr);
             ApexUi::CardDivider();
             Edit([] {
-                ImGui::BeginDisabled(!g_bridge);
+                ApexUi::BeginNeeds(g_bridge, "Street lamps light lots");
                 bool changed = ApexUi::SliderPercent("Sidewalk visibility", &g_sidewalkClear, 0.0f, 1.0f,
                     "How much sidewalk shows where Sims have walked; 0% keeps the game's original look", 0.5f);
-                ImGui::EndDisabled();
+                ApexUi::EndGreyed();
                 if (!g_bridge && ApexUi::NoteAction(IconId::Info, "Needs \"Street lamps light lots\", a lighting fix", "Turn it on##StreetLamps", IconId::LandPlot)) {
                     ApexUi::ReportChange("Street lamps light lots turned on");
                     g_bridge = true;
@@ -3739,7 +3956,7 @@ class NightTerrainRelightPatch : public ApexPatch {
             ApexUi::CardDivider();
         // (a button's status beside it, on the button's centre line)
         const auto besideButton = [] {
-            ImGui::SameLine();
+            ImGui::SameLine(0.0f, ApexUi::Px(ApexUi::kSpace2));
             ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y - ImGui::GetTextLineHeight()) * 0.5f));
         };
         if (ApexUi::TextButton("Save light diagnostics")) LightDiag::RequestDump();
@@ -3800,7 +4017,7 @@ class NightTerrainRelightPatch : public ApexPatch {
                 ObjectLightBridge::RequestRigRefresh();
         }
         // Lamp lighting is chosen on Lighting > Overview (Lamp lighting card); read-only here
-        ApexUi::IconNote(ApexUi::IconId::Lamp, g_lampMode == kLampInstant ? "Lamp lighting: Instant (Lighting > Overview)" : "Lamp lighting: Classic (Lighting > Overview)");
+        ApexUi::IconNote(ApexUi::IconId::Lamp, g_lampMode == kLampInstant ? "Lamp lighting: Instant (Lighting > Lamps & balance)" : "Lamp lighting: Classic (Lighting > Lamps & balance)");
         if (g_lampMode == kLampInstant && ApexUi::SwitchRow("Check quick lamp edits", &g_outdoorDeltaCheck,
                                                             "Solves those floors in full again later and logs the largest texel difference", false))
             NotifySettingChanged();
@@ -3820,7 +4037,7 @@ class NightTerrainRelightPatch : public ApexPatch {
                 NotifySettingChanged();
         }
         if (ApexUi::Checkbox("Smooth the ground light maps on the GPU (A/B: off = CPU worker)", &g_smoothMapsGpu)) NotifySettingChanged();
-        ImGui::SameLine();
+        ImGui::SameLine(0.0f, ApexUi::Px(ApexUi::kSpace2));
         if (ApexUi::TextButton("Compare GPU vs CPU (one chunk)")) LightmapSmooth::RequestCompare();
         if (ApexUi::BeginAdvanced("WaterHighlights", "Water highlights")) {
         if (ApexUi::SwitchRow("Stabilize lamp sparkles on water", &g_waterFilter, "Filters tiny highlights without temporal smoothing. Turn off to compare the original", true)) NotifySettingChanged();
@@ -3961,6 +4178,16 @@ APEX_REGISTER_FEATURE(NightTerrainRelightPatch, {.displayName = "Night Lights",
                                              .technicalDetails = NightRemakeDetails(),
                                              .gameCodeGroup = "NightLights"})
 
+bool NightLighting::NoMoonlight() {
+    const auto* p = NightTerrainRelightPatch::g_self;
+    return p && p->IsEnabled() && !(g_moonlight > 0.0f);
+}
+
+bool NightLighting::BodyHairFix() { return g_bodyHairOn.load(); }
+bool NightLighting::NaturalSims() { return g_naturalSimsOn.load(); }
+bool NightLighting::SimsLoaded() { return g_simsPublished.load(); }
+bool NightLighting::SimSmoothLight() { return g_simSmoothLightOn.load(std::memory_order_relaxed); }
+
 bool NightLighting::MenuNightLevel(float& level) {
     const float v = g_menuLevel.load();
     if (v < 0.0f) return false;
@@ -3973,8 +4200,12 @@ namespace {
 NightTerrainRelightPatch* MenuPatch() { return ImGui::GetCurrentContext() ? NightTerrainRelightPatch::g_self : nullptr; }
 } // namespace
 
+const char* NightLighting::BalanceName(const float (&values)[kBalanceValues]) { return NightTerrainRelightPatch::BalanceName(values); }
 void NightLighting::DrawLightingBalance() {
     if (auto* p = MenuPatch()) p->DrawLightingBalance();
+}
+void NightLighting::DrawMoonRows(void (*openRooms)()) {
+    if (auto* p = MenuPatch()) p->DrawMoonRows(openRooms);
 }
 void NightLighting::DrawRefreshCard() {
     if (!MenuPatch()) return;
@@ -3982,39 +4213,41 @@ void NightLighting::DrawRefreshCard() {
     if (ApexUi::BeginCard("##Card")) {
         ApexUi::CardHeader(ApexUi::IconId::RefreshCw, "Refresh lighting", "Recalculate lighting if something looks wrong", nullptr, nullptr);
         ApexUi::CardDivider();
-        // Two rows: what each refresh is for on the left, its buttons on the right (under the text when narrow)
+        // From the lightest to the strongest: what each refresh is for on the left, its buttons on the right (under the text when narrow)
         ApexUi::ControlSizeScope controls(ApexUi::ControlSize::Compact);
-        const float gap = ImGui::GetStyle().ItemSpacing.x;
+        const float gap = ApexUi::Px(ApexUi::kSpace2);
         const float terrainW = ApexUi::ButtonWidth("Refresh terrain", true), lotW = ApexUi::ButtonWidth("Refresh lots", true), lightsW = ApexUi::ButtonWidth("Refresh lights", true);
-        if (ApexUi::BeginControlRow("Terrain and lots", "Use when light on the ground or a lot looks incorrect or has not updated", terrainW + lotW + lightsW + 2.0f * gap)) {
-            const bool waiting = g_menuLevel.load() < 0.0f || !g_live || g_restart.active || g_restartRequested;
-            // (greyed, a button says why on hover)
-            const auto why = [&] { if (waiting && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_ForTooltip)) ApexUi::ShowFullText(I18n::Tr("Available once a lot has loaded and its lighting is ready")); };
-            ImGui::BeginDisabled(waiting);
-            if (ApexUi::IconTextButton("Refresh terrain", ApexUi::IconId::LandPlot)) g_kickRequested = true;
-            why();
-            ImGui::SameLine();
-            if (ApexUi::IconTextButton("Refresh lots", ApexUi::IconId::House)) g_relightLotsRequested = true;
-            why();
-            ImGui::SameLine();
-            if (ApexUi::IconTextButton("Refresh lights", ApexUi::IconId::Lightbulb)) NightLighting::RefreshAll("button");
-            why();
-            ImGui::EndDisabled();
+        const bool notReady = g_menuLevel.load() < 0.0f || !g_live || g_restart.active || g_restartRequested;
+        constexpr const char* kWhy = "Available once a lot has loaded and its lighting is ready";
+        if (ApexUi::BeginControlRow("All lights", "Relights the ground, lots and rooms; try this first", lightsW)) {
+            ApexUi::BeginGreyed(notReady, kWhy);
+            if (ApexUi::IconTextButton("Refresh lights", ApexUi::IconId::RefreshCw)) NightLighting::RefreshAll("button");
+            ApexUi::EndGreyed();
             ApexUi::EndControlRow();
         }
-        if (ApexUi::BeginControlRow("All lighting", "Discard cached lighting and rebuild it without changing settings", ApexUi::ButtonWidth("Restart lighting", true))) {
+        const float room = ImGui::GetContentRegionAvail().x;
+        const bool oneLine = terrainW + gap + lotW <= room; // (else one under the other, below the words)
+        if (ApexUi::BeginControlRow("Only one part", "Relights just the ground or just the lots", oneLine ? terrainW + gap + lotW : room,
+                                    ApexUi::IconId::None, oneLine ? 0.0f : 2.0f * ImGui::GetFrameHeight() + gap)) {
+            ApexUi::BeginGreyed(notReady, kWhy);
+            if (ApexUi::IconTextButton("Refresh terrain", ApexUi::IconId::RefreshCw)) g_kickRequested = true;
+            if (oneLine) ImGui::SameLine(0.0f, gap);
+            else ApexUi::Gap(ApexUi::kSpace2);
+            if (ApexUi::IconTextButton("Refresh lots", ApexUi::IconId::RefreshCw)) g_relightLotsRequested = true;
+            ApexUi::EndGreyed();
+            ApexUi::EndControlRow();
+        }
+        if (ApexUi::BeginControlRow("Start over", "Clears the saved lighting and builds it again; your settings stay", ApexUi::ButtonWidth("Restart lighting", true))) {
             const bool waiting = g_menuLevel.load() < 0.0f || !g_live || !WorldSession::InWorld() || g_restart.active || g_restartRequested;
-            ImGui::BeginDisabled(waiting);
-            if (ApexUi::IconTextButton("Restart lighting", ApexUi::IconId::RefreshCw)) NightLighting::Restart();
-            if (waiting && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_ForTooltip))
-                ApexUi::ShowFullText(I18n::Tr("Available once a lot has loaded and its lighting is ready"));
-            ImGui::EndDisabled();
+            ApexUi::BeginGreyed(waiting, kWhy);
+            if (ApexUi::IconTextButton("Restart lighting", ApexUi::IconId::RotateCcw)) NightLighting::Restart();
+            ApexUi::EndGreyed();
             ApexUi::EndControlRow();
         }
         if (g_restart.active) {
             const auto progress = LevelLightShare::LightingRestartProgress();
             if (progress.scheduled < progress.total)
-                ApexUi::IconNote(ApexUi::IconId::CircleDashed, I18n::Trf("Rebuilding lighting: {} / {} stories queued", progress.scheduled, progress.total).c_str());
+                ApexUi::IconNote(ApexUi::IconId::CircleDashed, I18n::Trf("Rebuilding lighting: {} / {} floors queued", progress.scheduled, progress.total).c_str());
             else ApexUi::IconNote(ApexUi::IconId::CircleDashed, "Waiting for lighting calculations");
         } else if (g_restart.done && g_restartPartial) ApexUi::IconNote(ApexUi::IconId::Info, "Lighting restarted; some areas use the game's maps");
         else if (g_restart.done) ApexUi::IconNote(ApexUi::IconId::CircleCheck, "Lighting restarted", VioletTheme::kSuccess);
@@ -4035,11 +4268,17 @@ void NightLighting::DrawObjectsCard() {
 void NightLighting::DrawBuildingsCard() {
     if (auto* p = MenuPatch()) p->DrawBuildingsCard();
 }
-void NightLighting::DrawRoomsCard() {
-    if (auto* p = MenuPatch()) p->DrawRoomsCard();
+void NightLighting::DrawRoomsCard(void (*openNightColor)()) {
+    if (auto* p = MenuPatch()) p->DrawRoomsCard(openNightColor);
 }
 void NightLighting::DrawGameFixes() {
     if (auto* p = MenuPatch()) p->DrawGameFixes();
+}
+void NightLighting::DrawSimFixesCard() {
+    if (auto* p = MenuPatch()) p->DrawSimFixesCard();
+}
+void NightLighting::DrawSimLightingCard() {
+    if (auto* p = MenuPatch()) p->DrawSimLightingCard();
 }
 void NightLighting::DrawLightDetailCard() {
     if (auto* p = MenuPatch()) p->DrawLightDetailCard();
@@ -4085,7 +4324,7 @@ float NightLighting::InstantGpuMs() {
     return RtOutdoorLamps::GpuMs();
 }
 
-// The "Refresh the lighting" shortcut (Hotkeys): what the Developer buttons "Rebuild terrain light now" and "Relight lots
+// The "Refresh lights" shortcut (Hotkeys): what the Developer buttons "Rebuild terrain light now" and "Relight lots
 // now" do, plus every room and the object rigs (turning Night Lighting off and on did it before). Only while it runs
 // (g_menuLevel is -1 while it is off or no world is loaded).
 void NightLighting::RefreshAll(const char* why, bool terrain, bool rooms) {

@@ -750,7 +750,7 @@ public sealed partial class MainWindow
         if (d.OnlyName)
         {
             var was = r.File.Rel;
-            RenameMod(r, d.Name!);
+            await RenameModAsync(r, d.Name!);
             if (r.File.Rel == was) return false; // (it said why)
             _detailsFor = r.File.Rel;
             Discard();

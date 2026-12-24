@@ -389,3 +389,312 @@ trees and objects* (`paredesBloqueiamLuzNosObjetos`, was on Stories). Every defa
 option are the option itself or a sub-part of it ([tester.md](../features/dev-tools/tester.md#player-options-and-tester-switches)).
 Two approved labels exceed the 32-character guideline (*Walls shade lamp light near the ground*, *Buildings block lamp
 light on trees and objects*); kept as approved.
+
+### 2026-12-08: Sky & Light page, Moonlight and Night color moved
+
+**Context:** Sky & Light had one card (*Look*) and no switch of its own; Moonlight and Night color sat at the end of the
+Lighting balance card on Lighting > Overview, far from the sky they change.
+
+**Finding:** the page needs a switch, a hold eye and four tabs, the presets named "Sky style" ("Look" stays the
+Shaders feature's), and the night rows beside the sky without making them style values.
+
+**Outcome:** the page has the header switch (on by default with the style Game, which writes nothing), the hold eye and
+the tabs Style, Sky, Lamps and By hour. Style holds the Sky style card (the Shaders Look row's dropdown, Built in
+group) and a Nights card with Moonlight and Night color: still Night Lights' settings and keys, in the Lighting preset
+part, never greyed by this page's switch. Lighting > Overview keeps a note with *Open* in their place; Shadows' *Set
+moonlight* and the 5.0.0 What's new highlight open Sky & Light > Style. Presets gained part 11, Sky & Light, derived from
+the `SkyLight` table, and now carry its switch. The Sky, Lamps and By hour tabs stay empty until their cards land.
+
+### 2026-12-08: Sky & Light > Sky tab
+
+**Context:** the Sky tab was planned as five cards of sliders on top of the chosen style.
+
+**Finding:** most rows are plain engine fields the game reads every frame, so they can be live overrides on the style's
+(or the game's) values; some named controls have no engine field to match (Dusk speed, a colour Grey tone, Light
+contrast and tint through GammaCurve, which works only in fullscreen).
+
+**Outcome:** the tab holds Sun and moon, Clouds and fog, Weather chances (with Seasons) and Color and glow, all live
+next frame (the chances and the interval at the next weather pick). Changes to the planned rows: Cloud cover is a
+percentage of the style's; Wind moves the clouds only; Glow is *Light glow* (Color has a Glow card); Grey tone is a
+slider; Light contrast, Light tint, Fog and Dusk speed are baked into the curve keys; Sun glow and Glow in daytime show
+only where the style has them. The Water card is not there yet.
+
+### 2026-12-08: Sky & Light > Lamps, lamp colour returns
+
+**Context:** the Lamp color row (Lighting > Lamps, Pink ... Warm white, a gradient track with a swatch and a Reload save
+chip) was removed from the menu in 2.5.5 ("menu simplification"); its TOML keys and live re-colouring stayed. The
+Lamps tab brings lamp colour back on purpose, as *Lamp warmth* on the Lamp light card.
+
+**Finding:** a style's lamps applied only to lights the game built after the change, so the Style row carried the Reload
+save chip; the game's own delete-and-place path (detach, attach, move, then the script's values) can rebuild a lamp in
+place, and the lamp colour thunks can carry a warmth and a brightness for every lamp, not only the stock pink.
+
+**Outcome:** the Lamps tab has its first card, **Lamp light** (lamp): *Use the style's lamps* (only for a style with
+lamps), *Lamp warmth* (Cool ... Warm gradient track with a swatch, the reversal of the 2.5.5 removal, now a style edit on
+every lamp, not Night Lights' pink-only tint), *Lamp brightness* and *Street light glow* (0-200 %). All are live:
+the recorded lamps are placed again when the style's lamps change, and the colours change once a slider is let go, with
+Night Lights on or off. The Reload save chip shows only when lamps cannot be placed again live (not during the few frames
+the re-placing takes), and its tooltip stays "This change shows after you load a save again": a planned "or place the
+object again" was dropped, as the re-placing does that. The planned *Window and street glow* became *Street light glow*:
+window lights (types 7 / 8) carry daylight into rooms, so the rows leave them alone and change nothing by day. *Each
+lamp* is not made yet.
+
+### 2026-12-08: Sky & Light page completed
+
+**Context:** the entries above left the Water card, Each lamp and the By hour tab for later; the page also needed
+style files, an import of a lighting mod, Pick in the world and a set of page states (Off, Unsupported, empty lists,
+narrow and 200 % text).
+
+**Finding:** every planned card could be built on live writes, so nothing on the page needs a restart; the few
+limits are the game's (lakes take WaterDepthFactor at their next load, scripts keep the game's sun times, the weather
+already picked stays). An unsupported game showed "Off · your settings are kept" under every feature page's title,
+although nothing had been turned off.
+
+**Outcome:** the Sky tab has its Water card; the Style tab has the Day and night card, style files (My styles, From
+mods, rename, export, delete with undo, the New style and save-question dialogs) and Import; the Lamps tab has Each lamp
+with Pick in the world; By hour has the Exact colors card. Director's Cut is in every build, the players'
+included. `PageHeader` shows the off subtitle only while its switch can be switched, so an unsupported game keeps the
+page's subtitle with the reason under it. The list of what is instant and its limits is in
+[sky-and-light.md](../features/sky-and-light.md#what-is-instant).
+
+### 2026-12-08: Shadows > Softness restart note removed
+
+**Context:** the Shadows card showed a note under Softness, "Restart the game for softer and lighter shadows", when the
+feature was turned on after the game had made its shaders.
+
+**Finding:** the shadow shaders can be made again at their next draw (a new shader generation), so a restart is no longer
+needed.
+
+**Outcome:** the note is gone; Softness, Darkness and Night shadows act live once the switch is turned on.
+
+### 2026-12-08: Sky & Light hub and drill-in pages
+
+**Context:** the four tabs (Style, Sky, Lamps, By hour) held every control of the sky on long cards; rows that graded
+several parts of the day showed one changed line per part, and the put back sat on the hub.
+
+**Finding:** a player looks for a part of the world (the sun, the clouds, the water, the lamps), not for a kind of
+control, and the search could not say which tab held a row.
+
+**Outcome:** Sky & Light is a hub (the Style card and one row per part with its changed state; a "Beta" chip on the
+sidebar item and the title) with drill-in pages: Sun, Sky & clouds, Weather, Fog, Water, Night, Lamps, a page per lamp
+and Overall look. Every control moved to its page; search lists each page with its breadcrumb and pulses the found row;
+Esc, Backspace and mouse back go up a level. Each page's Advanced ends in Weather and hours (a weather, a part of the day,
+"<row> here" rows, the exact colors with a Keys table and Copy to other weathers). Every row has an info icon naming what
+it scales and the game key. The drill-in title line has a menu that puts the page back as saved. Rows that grade several
+parts show one changed dot and one Reset for all of them. The 5.0.0 What's new highlight opens Sky & Light > Night at
+Night color; Shadows' *Set moonlight* opens the Night page.
+
+### 2026-12-08: What's new by series
+
+**Context:** What's new listed every version in one long column.
+
+**Finding:** a player wants the newest series first, with its highlights able to open their setting.
+
+**Outcome:** What's new shows one series at a time ("What's new in 5.0", a version picker with the last five series and
+every version on GitHub), a featured Sky & Light card with Beta and Open, "Also in 5.0" rows that open their setting (a
+row with nothing to open has no chevron) and All changes folded under New, Improved and Fixed. Older series open as
+drill-in pages. The New chips and sidebar dots follow the newest series' x.y.0, so a patch with no highlights keeps them.
+
+### 2026-12-22: Menu redesign and one theme with the launcher
+
+**Context:** the menu was a dark window with one long sidebar of pages, colours of its own beside the launcher's accent,
+and controls spread over tabs, dialogs and rows that only led to another page. Apex Launcher had its own design system in
+dark and light.
+
+**Finding:** two programs of one mod read as two products, and a list of about twenty pages gave no place to start from.
+Tried and dropped during the redesign:
+
+- Strips of colour and pictures on the style tiles: noise at that size, and a picture promises a look the game's own
+  scene changes. A dial of the style's own day says the same in one shape.
+- Two sliders on one row: too short to aim with, and the labels were cut in long languages.
+- Headings floating over the cards with no icon: they read as stray text. A heading outside a card has an icon and a
+  hairline.
+- Sliders in boxes of their own: a box inside a card's box.
+- Presets as tiles with rings, each opening a page: the ring did not say what a preset would change, and choosing
+  between two meant going in and out of pages.
+- Rows that only pointed to another page (Moonlight and Night color on Lighting, water on Water & Snow): the rail and the
+  places column say where things are.
+
+**Outcome:** the menu's colours are design tokens the launcher writes, dark or light, and follow it while the game runs.
+A rail of workspaces (Home, World, Image, Game, Capture, Presets, Help, Settings) and a column with the open one's
+sections replace the sidebar; a narrow window has them as a bar. Shadows is a section of World. Home leads with the style
+and the preset in use; Atmosphere's hub is a gallery of styles with day dials, its unsaved changes in a bar at the
+bottom; Color has Adjust, Filters and LUTs; Performance says when it is off the recommended settings; Report a problem
+starts from the symptom; Presets is a list with the chosen preset beside it, value by value. Rows carry
+icons in one column under the card's own. The feature called "Night Lights" reads "Lighting" in the menu, and names are
+in sentence case. The current state is in [ui.md](../ui.md).
+
+### 2026-12-22: Refinement of the redesigned menu
+
+**Context:** the redesign was complete but had grown page by page: the same gap, control height, icon size or radius had
+several near values, dialogs and bars were built by hand, and a few states had no answer.
+
+**Finding:** a review of every screen by eight disciplines (tokens, navigation, spacing, components, window sizes,
+interaction, functions, visual hierarchy) at 1280 to 420 units, dark and light, gave 111 findings. Most had one cause in a
+shared part. Decisions that settled opposing suggestions:
+
+- One spacing scale and one set of icon sizes, heights and radii, on whole pixels; the off-scale values went to the
+  nearest step instead of being added to the scale.
+- Every card keeps its icon column at every width. Closing it in narrow windows moved the words of each card to another
+  edge.
+- One breakpoint (820) for every second column, and one low-window rule (460), so nothing changes shape in between.
+- Hover over content is a faint fill of the text's colour in one box; the stronger fill and the accent are for places
+  and for what is selected.
+- A question is asked in the row's own place or in the bar at the bottom, and only for what Undo cannot bring back. The
+  second click on the same button ("Click again to delete") is gone everywhere.
+- A slider's fill shows the distance from its default. A fill from the left end said "a lot" for values that were
+  simply the default. (Changed on 2026-12-23, below.)
+
+**Outcome:** the shared parts carry the rules and the screens were moved onto them; the numbers are in
+[ui.md](../ui.md). Dialogs share one header and footer, the two bottom bars one layout, menus open from the button that
+was clicked, and French punctuation no longer starts a line.
+
+### 2026-12-22: Independent reviews of the refinement
+
+**Context:** the people who made the refinement could no longer see it fresh, so reviewers who had not worked on it
+judged the running menu, in rounds, until a round found nothing that mattered.
+
+**Finding:** the rounds gave 71, 62, 29, 24, 13, 12, 6 and 3 findings. The later ones were less about looks and more about what
+happens between two clicks:
+
+- Undo brought back the features but not what a click had changed outside them (the key set, the frame-rate limit, the
+  screenshot folder). It now keeps those values from before and after the click and puts back only the ones that differ.
+- The arrows jumped from the end bar to a place far from it, and focus was lost when a focused row went away.
+- A gallery broke into two columns at a width, whatever its words needed. It now measures the words.
+- Three rows of Ambient Occlusion said how the code works (*Fewer directions when far*, *Steady direction count*, *Fewer
+  directions in the open*). They now say what the player gets: *Faster when far away*, *No flicker while zooming*,
+  *Faster in open areas*.
+- The same drawing stood twice at once: a page's icon over its first card, a row's icon in its own button.
+- The X of the search fields did nothing with the mouse, because the text field under it took the click.
+- Steps with the arrow keys on a slider had no Undo of their own, so the toast of an older change took them back with it.
+- Compare said "The game without Apex" with Atmosphere still on. It now pauses it with the others.
+- With a look in use, every search showed an empty box per shader of it: the frame round a shader's values was drawn in
+  the results too. A search result that is such a value now also opens its shader.
+- With Apex turned off, Presets took the switched-off effects for the player's own changes, and applying a preset lost what
+  *Turn off Apex* keeps. A preset applied during Compare was undone by its end. Both now end first.
+- A page opened for the first time from a search result could stay at its top, and a name that several rows share lit all
+  of them. The result now keeps its card and its group, and the page follows until its cards have their size.
+- Preset names took only the letters A to Z, so the field stayed empty in Russian, Greek or Japanese.
+- In a long list of looks the search and the buttons scrolled away with the rows.
+- Undo dropped what *Effects* and the other group switches remember, so the next click turned on every effect. Undo now
+  puts that back too. The strength of Water reflections was not saved, so a restart brought it back at 100%.
+- Under Wine a rename that only changes the case of a preset's name did nothing and lost its shortcut. The file now goes
+  through another name.
+- Messages put a name beside a word that has to agree with it ("Equilibrada aplicado"), in ten languages. They now put
+  the state after a colon or name the kind of thing; the rule is in [TRANSLATING.md](../../i18n/TRANSLATING.md).
+- With Apex turned off, a strength of Water reflections that Undo had taken back returned with *Turn Apex on*.
+
+**Outcome:** the rules went into [ui.md](../ui.md) and, where a script can tell, into `tools/menu_audit.pl`.
+
+### 2026-12-22: Solid Fluent icons
+
+**Context:** the menu's icons were Lucide drawings of thin lines, drawn as strokes. At 16 to 20 pixels a line icon is mostly
+background, so rows and tiles looked empty beside the text.
+
+**Finding:** solid drawings read at those sizes. Phosphor's fill weight was tried first; its signs (check, plus, cross)
+are plates with a cut-out, a box inside a button. Microsoft's Fluent UI System Icons in the filled style keep signs as
+heavy lines, are drawn for 16 and 20 pixels, and are the family of Microsoft's own apps. As glyphs of a font the
+drawings are rasterized as the text is, once per size, so they stay sharp at every scale. What the set does not have
+changed:
+
+- There is no moon with stars and no lamp: Lighting and lamps use light bulbs, and the crescent moon stays for the night.
+- There is no brick wall: walls use a block of fitted pieces. An app of falling blocks and a kanban board, tried first,
+  read as what they are.
+- The planet with continents looked like a ball at 20 pixels: World uses the globe with its lines.
+
+**Outcome:** 221 drawings in a 48 KB font built from the SVG files by `tools/fluent_icons.py`. The names presets save are
+unchanged.
+
+### 2026-12-22: Shadows in presets
+
+**Context:** Sun Shadows became a page of its own in 5.0.0, and no preset part held it. The save page said so in a line.
+
+**Finding:** a preset of a whole look came back with other shadows than it was saved with, and a line that explains a gap
+does not fill it.
+
+**Outcome:** a part of its own, bit 12, saved unless switched off. Files need no migration: a preset without the table
+leaves Shadows as they are, and the list calls a preset that lacks one part "All but Shadows". The three built-in presets
+do not hold it, as with Atmosphere. A change of Shadows also showed that a preset of the other parts still matched and
+took over "In use"; now only a preset that holds every part of the last one applied can. For the same reason *Save my setup
+first* asks whether each part about to change is in some preset, not whether the setup matches one: every preset made
+before this part matched, and none of them held the Shadows an apply would replace.
+
+### 2026-12-22: The design checked by drawing the menu
+
+**Context:** the redesign was measured page by page with a program outside the repository, which draws the menu without the
+game. A feature added later had only the written rules, and the skill still described the menu before the redesign.
+
+**Finding:** rules that only a reader applies drift. What the measurements had shown (words at 64 units, icons centred at
+34, controls ending 16 from the side, rows 16 apart, the theme's colors) can be checked by a script on what the menu draws.
+Comparing pictures with stored ones was not chosen: every deliberate change would need new pictures, and captures do not
+belong in the repository.
+
+**Outcome:** `tools/menu_check`, with 19 rules, a list of deliberate exceptions and a page to copy from. Each rule has its
+mistake on a second page, so a rule that stops working fails too. `tools/menu_audit.pl` counts what is still drawn by hand,
+and both run on pull requests.
+
+**Trial:** a page and three settings were built with nothing but the guide, and about 125 mistakes were made on purpose.
+The new page passed every rule and still had a raw color picker, a hole on Home and no word about the expansion it needs;
+more than half of the mistakes passed both tools. A popup was never measured, a rule accepted any distance of a long list,
+and the audit printed a missing translation without failing. The rules became 28 and know what a row, a header and a button
+are; what opens after a click has a script per page in `states/`; the audit fails on anything new and compares the lists a
+feature has to be in; the guide says how to choose words, icons and places, where the trial page had failed.
+
+**What opens after a click:** the scripts of 30 pages showed what no still page had: What's new unreadable in the light
+theme, a shader's color picker that left the window, a question that vanished from the search results, units in English in
+every language. They were corrected in the shared parts. On Home, the last tile of an odd group now takes its whole line, so
+a new feature leaves no hole.
+
+**Second trial:** another page made with nothing but the guide had no wrong measure. What it got wrong was meaning: a
+subtitle its own default denied, no word about an effect that only shows at night, one word for three things, an action
+among settings about something else. The guide now asks about each. Of about 200 more mistakes made on purpose, 127 passed.
+Most dialogs were measured as tooltips, Atmosphere > Weather was never drawn because the tool had no Seasons, and the audit
+read the settings that register themselves but not the ones saved by hand, Undo, the built-in presets or What's new. All
+but 16 are found now; most of the rest needs an eye: whether a note is one too many, or an icon says the wrong thing.
+
+### 2026-12-23: Keys that stayed down for the game
+
+**Context:** a review of the menu's input before 5.0, with the real overlay and a window that logs what it is sent.
+
+**Finding:** the window procedure decided message by message. The game got Ctrl and Shift of the toggle chord pressed, then
+the open menu took their releases; the same happened to a camera key or the middle button held while the menu opened. The
+other way round, Esc closed the menu on its press and its release went to the game. Questions such as "Restore the whole
+mod?" end when ImGui's frame count jumps, but the count stands still while nothing is drawn, so they outlived a closed
+menu.
+
+**Rejected:** drawing one more frame after the menu closes. The Atmosphere pages compare the same count to know that
+another page used the scroll, so closing the menu to look at a change and opening it again went back to the page's top.
+
+**Outcome:** the overlay remembers which presses the game got and gives it their releases, and keeps the rest of a key the
+menu took. The client ends the open questions itself while the menu is closed, and the Atmosphere pages count the menu's
+own frames, because with the FPS counter on ImGui keeps counting behind a closed menu. What the game did with a missing
+release was not seen: it may read the keys directly, and then nothing showed.
+
+### 2026-12-23: Sliders filled up to the grab
+
+**Context:** a slider's fill showed the distance from its default, so a card with every setting at its default had only
+grey tracks.
+
+**Finding:** in play the grey tracks read as sliders that were off, and how much of each was in use could not be seen at a
+glance. That a value was changed is said three times without the fill: the dot by the name, the accent grab and the tick at
+the default.
+
+**Outcome:** the fill goes from the left end to the grab, whatever the default is. On a range that crosses zero (Fog
+distance, Ripples, What glows) it goes from zero, so the neutral value has none.
+
+### 2026-12-23: Greyed controls say why, and the report tiles have buttons
+
+**Context:** what depends on another feature is greyed. Its tooltip still described the control, and the tiles of Report a
+problem started a capture from anywhere on them, with the action as colored words.
+
+**Finding:** in play a greyed control was a dead end: nothing said which switch, or which task, it waited for. The tiles
+did not read as something to click, and the capture being collected had no way to its folder on the page.
+
+**Rejected:** a note above each greyed group: with everything off a page would open on several of them. A tile that is
+clickable and has a button too: two targets for one action, and two stops for the keyboard.
+
+**Outcome:** `BeginGreyed` takes the reason with the greying (`BeginNeeds` writes it from the name of what is off), and the
+reason replaces the control's tooltip anywhere on its row; of nested scopes the outermost speaks, as it is the first to turn
+on. Limits (the largest text size, nothing changed yet) have none, as the control itself shows them. Each report tile is a
+still card with one button and its key beside it, or in the tooltip where the three keys do not all fit; Current report has
+*Open folder*, also while a capture runs. The keyboard skips greyed controls, so there the reason is not reachable yet.

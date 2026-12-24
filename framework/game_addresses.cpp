@@ -8,6 +8,7 @@
 #include <format>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 // See game_addresses.h and docs/engine/game-versions.md. The signature table below is also read by the offline checker
@@ -170,6 +171,7 @@ constexpr Info kInfo[] = {
     {"LodStepSite", 0x0069EAA2},
     {"KeepClassA", 0x0069EF58},
     {"KeepClassB", 0x0069F1C5},
+    {"StoryQuality", 0x006A5EF0},
     {"InvalidateFlag", 0x0069F160},
     {"RoomPickJump", 0x006C5E39},
     {"RoomPick", 0x006C5C20},
@@ -279,6 +281,11 @@ constexpr Info kInfo[] = {
     {"WorldSaveCall", 0x00AAC320},
     {"WorldSave", 0x00C6D460},
     {"WindowRepaintJump", 0x004108AE},
+    {"SunPassCall", 0x006F4035},
+    {"SunPass", 0x006EC0C0},
+    {"WaterPassCall", 0x006F4043},
+    {"WaterPass", 0x006F1390},
+    {"SeaTileClass", 0x01073A38},
     {"ResolutionRequest", 0x0077D1A0},
     {"RendererGlobal", 0x011CECC8},
     {"ResolutionHandler", 0x007F1B70},
@@ -397,6 +404,64 @@ constexpr Info kInfo[] = {
     {"StblAdd", 0x0059B190},
     {"StblRebuild", 0x0059BDE0},
     {"MonoInterpTls", 0x011F4160},
+    {"SkyCurveCall", 0x00C170F0},
+    {"SkyCloudCall", 0x00C1719F},
+    {"CurveEval", 0x00C16DD0},
+    {"CurveBlendEbx", 0x00C170AC},
+    {"CurveCloudsEbx", 0x00C1714F},
+    {"WeatherReloadCall", 0x00C6D7EB},
+    {"WeatherLoadCall", 0x00D6D876},
+    {"WeatherLoad", 0x00C18880},
+    {"SkyCommonCall", 0x00C1609D},
+    {"SkyCommonReloadCall", 0x00C6D828},
+    {"SkyCommon", 0x00C128C0},
+    {"LightingParseCall", 0x006C34D1},
+    {"LightingParse", 0x006C3080},
+    {"SunTimesCall", 0x00C6248B},
+    {"SunTimes", 0x00C10CD0},
+    {"LightSwitchCall", 0x00786BE3},
+    {"LightSwitch", 0x006C4770},
+    {"LightBlocks", 0x011D08D0},
+    {"SunScaleK", 0x00FF4634},
+    {"AmbientScaleK", 0x00FF4638},
+    {"QueueCapture", 0x006AE990},
+    {"SkyPassAnyway", 0x01183F70},
+    {"SkyDtor", 0x00C12790},
+    {"SkyDtorCall", 0x00C14843},
+    {"SeaParseCall", 0x00C0DC75},
+    {"SeaReloadCall", 0x00C6D80D},
+    {"SeaParse", 0x00C0C1E0},
+    {"SeaTickCall", 0x00C6D73A},
+    {"SeaTick", 0x00C0DD60},
+    {"BodyParseCall", 0x00B632A2},
+    {"BodyParse", 0x00B5F530},
+    {"PondParse", 0x00AFACD0},
+    {"PondParseCall0", 0x00AFB581},
+    {"PondParseCall1", 0x00AFB598},
+    {"PondReloadCall", 0x00C6D819},
+    {"PondInitFlag", 0x011EB7E4},
+    {"PondBlock", 0x011EB810},
+    {"PondScales", 0x011EB820},
+    {"PondTimeRate", 0x011EB870},
+    {"LiteBuildCall", 0x006B1539},
+    {"LiteBuild", 0x006B0EF0},
+    {"OccluderAddCall", 0x006B14FA},
+    {"OccluderAdd", 0x006B1190},
+    {"LightRecord", 0x006B0860},
+    {"LampColourCall", 0x006B1A10},
+    {"LampFlagCall", 0x006B1A49},
+    {"LampOnCall", 0x006B1A69},
+    {"LampIntensityCall", 0x006B1A88},
+    {"LampSetColour", 0x006B0B50},
+    {"LampSetFlag", 0x006B0940},
+    {"LampSetOn", 0x006B0C20},
+    {"LampSetIntensity", 0x006B0AB0},
+    {"LightDetach", 0x006B1610},
+    {"ReachSetTransform3", 0x006BC6F0},
+    {"ReachSetTransform4", 0x006BD940},
+    {"ReachSetTransform5", 0x006BC850},
+    {"ReachSetTransform6", 0x006BCFC0},
+    {"ReachBounds", 0x006BDDF0},
 };
 static_assert(std::size(kInfo) == static_cast<size_t>(Id::Count), "kInfo must list every Id in order");
 
@@ -574,6 +639,7 @@ const Entry kTable[] = {
     {Id::LodStepSite, K::Sig, W::Text, None, 0, {{"85 FF 75 0A BF 01 00 00 00 8D 5F 01 EB 0C", 4, M::At}, NOSIG}},
     {Id::KeepClassA, K::Sig, W::Text, None, 0, {{"83 F9 04 74 0F 3B C8 7C 0B 5F 89 86 F4 00 00 00", 7, M::At}, NOSIG}},
     {Id::KeepClassB, K::Sig, W::Text, None, 0, {{"83 F9 04 74 06 3B C8 7C 02 8B F8 89 BE F4 00 00 00", 7, M::At}, NOSIG}},
+    {Id::StoryQuality, K::Sig, W::Text, None, 0, {{"8A 44 24 04 56 8B F1 38 86 88 02 00 00 74 ?? 6A 01 88 86 88 02 00 00 E8", 0, M::At}, NOSIG}},
     {Id::InvalidateFlag, K::Sig, W::Text, None, 0, {{"8A 44 24 04 56 8B F1 3A 46 19 74 ?? 8B 0E 85 C9 88 46 19", 0, M::At}, NOSIG}},
     {Id::RoomPickJump, K::Sig, W::Text, None, 0, {{"8B CE 5E E9 ?? ?? ?? ?? CC CC 8B 4C 24 04", 3, M::At}, NOSIG}},
     {Id::RoomPick, K::Sig, W::Text, None, 0, {{"81 EC 14 04 00 00 55 8B E9 83 7D 74 00 0F 85", 0, M::At}, NOSIG}},
@@ -732,6 +798,13 @@ const Entry kTable[] = {
     {Id::ResolutionUi, K::Sig, W::Image, None, 0, {{"8A 5F 24 8B 0D ?? ?? ?? ?? 85 C9 74 05 E8 ?? ?? ?? ?? 84 DB 0F 94 C1 51 8B CF E8", 5, M::Dword}, NOSIG}},
     {Id::WorldActiveLotGetter, K::Sig, W::Text, None, 0, {{"8B 81 70 01 00 00 8B 91 74 01 00 00 C3", 0, M::At}, NOSIG}},
     {Id::WindowRepaintJump, K::Sig, W::Text, None, 0, {{"F6 46 08 08 57 74 ?? 39 5E 20 C6 46 1C 01 75 ?? 8B 46 70 53 53 50 FF 15", 14, M::At}, NOSIG}},
+    // ---- Skip what is out of view: the frame function's calls in a row (sun, cover, water: mov ecx, esi; call), and the class
+    //      of a sea tile from its constructor ("lea ecx,[esi+2A0h]; mov [esi], class; mov [esi+210h], bl") ----
+    {Id::SunPassCall, K::Sig, W::Text, None, 0, {{"6A 00 FF D2 8B CE E8 ?? ?? ?? ?? 8B CE E8 ?? ?? ?? ?? 8B CE E8", 6, M::At}, NOSIG}},
+    {Id::SunPass, K::Target, W::Text, Id::SunPassCall, 0, {NOSIG, NOSIG}},
+    {Id::WaterPassCall, K::Sig, W::Text, None, 0, {{"6A 00 FF D2 8B CE E8 ?? ?? ?? ?? 8B CE E8 ?? ?? ?? ?? 8B CE E8", 20, M::At}, NOSIG}},
+    {Id::WaterPass, K::Target, W::Text, Id::WaterPassCall, 0, {NOSIG, NOSIG}},
+    {Id::SeaTileClass, K::Sig, W::Image, None, 0, {{"8D 8E A0 02 00 00 C7 06 ?? ?? ?? ?? 88 9E 10 02 00 00 F3 0F 11 86 1C 02 00 00", 8, M::Dword}, NOSIG}},
     // ---- Room to save: the update thunk (mov eax,[ecx+14h]; push eax; add ecx,18h; call; ret 8), the shrink of both caches,
     //      the world save call before "mov eax,0Ch" (Error 12); every signature unique on Steam (checked on TS3W.exe 05/10) ----
     {Id::ResUpdateCall, K::Sig, W::Text, None, 0, {{"8B 41 14 50 83 C1 18 E8 ?? ?? ?? ?? C2 08 00", 7, M::At}, {"83 C1 18 E8 ?? ?? ?? ?? C2 08 00", 3, M::At}}},
@@ -828,6 +901,65 @@ const Entry kTable[] = {
     {Id::StblRebuild, K::Sig, W::Text, None, 0, {{"83 EC 34 55 57 8B E9 E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 33 FF 3B C7 75 08 5F 32 C0 5D 83 C4 34 C3", 0, M::At}, NOSIG}},
     // call [TlsAlloc]; push 0; push eax; mov [index], eax; call [TlsSetValue]; push ...
     {Id::MonoInterpTls, K::Sig, W::Image, None, 0, {{"FF 15 ?? ?? ?? ?? 6A 00 50 A3 ?? ?? ?? ?? FF 15 ?? ?? ?? ?? 68", 10, M::Dword}, NOSIG}},
+    // ---- Sky & Light (features/sky_light.cpp, sky_light_lamps.cpp): each signature unique on Steam 1.67.2 and resolving to
+    // the fixed address (unverified on retail and EA). Functions come from their CALL site, their prologue as fallback.
+    {Id::SkyCurveCall, K::Sig, W::Text, None, 0, {{"D9 1C 24 50 E8 ?? ?? ?? ?? F3 0F 10 06 0F 28 08", 4, M::At}, {"D9 45 10 51 8D 44 24 14 D9 1C 24 50 E8 ?? ?? ?? ??", 12, M::At}}},
+    {Id::SkyCloudCall, K::Sig, W::Text, None, 0, {{"D9 1C 24 52 E8 ?? ?? ?? ?? F3 0F 10 06 0F 28 08", 4, M::At}, {"D9 44 24 0C 51 8D 54 24 14 D9 1C 24 52 E8 ?? ?? ?? ??", 13, M::At}}},
+    {Id::CurveEval, K::Target, W::Text, Id::SkyCurveCall, 0, {{"55 8B EC 83 E4 F0 83 EC 14 53 8B 19 56", 0, M::At}, NOSIG}},
+    {Id::CurveBlendEbx, K::Sig, W::Text, None, 0, {{"55 8B EC 83 E4 F0 83 EC 14 0F 57 C0 53 8B D9", 12, M::At}, NOSIG}},
+    {Id::CurveCloudsEbx, K::Sig, W::Text, None, 0, {{"55 8B EC 83 E4 F0 83 EC 14 0F 57 C0 8B 45 10 53 8B D9", 15, M::At}, NOSIG}},
+    {Id::WeatherReloadCall, K::Sig, W::Text, None, 0, {{"74 07 8B C8 E8 ?? ?? ?? ?? 8B 17 83 FA 05 75 08", 4, M::At}, {"8B 4E 74 85 C9 74 10 E8 ?? ?? ?? ?? 85 C0 74 07 8B C8 E8 ?? ?? ?? ??", 18, M::At}}},
+    {Id::WeatherLoadCall, K::Sig, W::Text, None, 0, {{"8B F1 8D 4E 10 E8 ?? ?? ?? ?? B9 ?? ?? ?? ?? E8 ?? ?? ?? ??", 5, M::At}, NOSIG}},
+    {Id::WeatherLoad, K::Target, W::Text, Id::WeatherLoadCall, 0, {{"83 EC 28 53 55 8B E9 56 C6 85 94 08 00 00 01 8B 35 ?? ?? ?? ??", 0, M::At}, NOSIG}},
+    {Id::SkyCommonCall, K::Sig, W::Text, None, 0, {{"89 50 0C 8B CE E8 ?? ?? ?? ?? 8B CE E8 ?? ?? ?? ??", 5, M::At}, {"66 89 48 04 89 50 0C 8B CE E8 ?? ?? ?? ??", 9, M::At}}},
+    {Id::SkyCommonReloadCall, K::Sig, W::Text, None, 0, {{"75 08 8B 4E 64 E8 ?? ?? ?? ?? 8B 07 83 F8 06", 5, M::At}, {"83 FA 04 75 08 8B 4E 64 E8 ?? ?? ?? ??", 8, M::At}}},
+    {Id::SkyCommon, K::Target, W::Text, Id::SkyCommonCall, 0, {{"55 8B EC 83 E4 F0 81 EC 04 0B 00 00 53", 0, M::At}, NOSIG}},
+    {Id::LightingParseCall, K::Sig, W::Text, None, 0, {{"52 8B CE E8 ?? ?? ?? ?? 0F 28 06 0F 29 46 50 0F 28 46 10", 3, M::At}, {"8D 86 A0 00 00 00 50 51 52 8B CE E8 ?? ?? ?? ??", 11, M::At}}},
+    {Id::LightingParse, K::Target, W::Text, Id::LightingParseCall, 0, {{"55 8B EC 83 E4 F0 81 EC D4 04 00 00 53 56 89 4C 24 40 57", 0, M::At}, NOSIG}},
+    {Id::SunTimesCall, K::Sig, W::Text, None, 0, {{"52 8A D8 E8 ?? ?? ?? ?? 84 DB 0F 84 ?? ?? ?? ?? 6A 00", 3, M::At}, {"8D 96 2C 01 00 00 52 8A D8 E8 ?? ?? ?? ??", 9, M::At}}},
+    {Id::SunTimes, K::Target, W::Text, Id::SunTimesCall, 0, {{"D9 81 C4 09 00 00 8B 44 24 04 D9 18 D9 81 C0 09 00 00", 0, M::At}, NOSIG}},
+    {Id::LightSwitchCall, K::Sig, W::Text, None, 0, {{"E9 ?? ?? ?? ?? 50 E8 ?? ?? ?? ?? C3 CC", 6, M::At}, {"75 05 E9 ?? ?? ?? ?? 50 E8 ?? ?? ?? ??", 8, M::At}}},
+    {Id::LightSwitch, K::Target, W::Text, Id::LightSwitchCall, 0, {{"55 8B EC 83 E4 F0 8B 45 08 83 EC 0C 83 F8 FF 56", 0, M::At}, NOSIG}},
+    {Id::LightBlocks, K::Sig, W::Image, None, 0, {{"8B 44 24 04 85 C0 B9 ?? ?? ?? ?? 75 05 E9 ?? ?? ?? ??", 7, M::Dword}, NOSIG}},
+    // the parser's factor, its callback slot and its ExteriorLightData store (+0x220 sun, +0x228 ambient)
+    {Id::SunScaleK, K::Sig, W::Image, None, 0, {{"F3 0F 10 46 48 F3 0F 59 05 ?? ?? ?? ?? 8B 86 24 02 00 00 68 ?? ?? ?? ?? F3 0F 11 44 24 ?? F3 0F 11 86 20 02 00 00", 9, M::Dword}, NOSIG}},
+    {Id::AmbientScaleK, K::Sig, W::Image, None, 0, {{"F3 0F 10 46 40 F3 0F 59 05 ?? ?? ?? ?? 8B 8E 2C 02 00 00 68 ?? ?? ?? ?? F3 0F 11 44 24 ?? F3 0F 11 86 28 02 00 00", 9, M::Dword}, NOSIG}},
+    {Id::QueueCapture, K::Sig, W::Text, None, 0, {{"83 EC 08 56 57 8B 7C 24 14 85 FF 8B F1 0F 84 ?? ?? ?? ?? 0F 57 C0", 0, M::At}, NOSIG}},
+    {Id::SkyPassAnyway, K::Sig, W::Image, None, 0, {{"8B 4A 74 E8 ?? ?? ?? ?? 80 3D ?? ?? ?? ?? 00 75 0F", 10, M::Dword}, NOSIG}},
+    {Id::SkyDtor, K::Sig, W::Text, None, 0, {{"53 56 8B F1 57 C7 06 ?? ?? ?? ?? C7 86 10 02 00 00 ?? ?? ?? ?? C7 86 14 02 00 00 ?? ?? ?? ??", 0, M::At}, NOSIG}},
+    {Id::SkyDtorCall, K::CallersOf, W::Text, Id::SkyDtor, 1, {NOSIG, NOSIG}},
+    {Id::SeaParseCall, K::Sig, W::Text, None, 0, {{"C6 47 08 01 E8 ?? ?? ?? ?? 8B CF E8 ?? ?? ?? ??", 11, M::At}, {"E8 ?? ?? ?? ?? 8B CF E8 ?? ?? ?? ?? 8B CF E8 ?? ?? ?? ?? 8B B7 C8 02 00 00 8B BF CC 02 00 00", 7, M::At}}},
+    {Id::SeaReloadCall, K::Sig, W::Text, None, 0, {{"85 C9 74 05 E8 ?? ?? ?? ?? 8B 0F 83 F9 03 75 05", 4, M::At}, {"8B 4E 60 85 C9 74 05 E8 ?? ?? ?? ??", 7, M::At}}},
+    {Id::SeaParse, K::Target, W::Text, Id::SeaParseCall, 0, {NOSIG, NOSIG}},
+    {Id::SeaTickCall, K::Sig, W::Text, None, 0, {{"8B 4E 60 D9 1C 24 E8 ?? ?? ?? ?? 8B 9E 04 01 00 00 2B 9E 00 01 00 00", 6, M::At}, {"51 8B 4E 60 D9 1C 24 E8 ?? ?? ?? ??", 7, M::At}}},
+    {Id::SeaTick, K::Target, W::Text, Id::SeaTickCall, 0, {{"55 8B EC 83 E4 F0 83 EC 14 53 56 57 8B F9 83 7F 10 00 74 25", 0, M::At}, NOSIG}},
+    {Id::BodyParseCall, K::Sig, W::Text, None, 0, {{"E8 ?? ?? ?? ?? 8B CE E8 ?? ?? ?? ?? 83 BE 80 04 00 00 00 75 30 D9 44 24 10", 7, M::At}, {"F3 0F 11 86 18 02 00 00 E8 ?? ?? ?? ?? 8B CE E8 ?? ?? ?? ??", 15, M::At}}},
+    {Id::BodyParse, K::Target, W::Text, Id::BodyParseCall, 0, {NOSIG, NOSIG}},
+    {Id::PondParse, K::Sig, W::Text, None, 0, {{"55 8B EC 83 E4 F0 81 EC CC 04 00 00 56", 0, M::At}, NOSIG}},
+    {Id::PondParseCall0, K::CallersOf, W::Text, Id::PondParse, 3, {NOSIG, NOSIG}},
+    {Id::PondInitFlag, K::Sig, W::Image, None, 0, {{"E8 ?? ?? ?? ?? C6 05 ?? ?? ?? ?? 01 C3 C7 05 ?? ?? ?? ?? 00 00 00 00 E8 ?? ?? ?? ??", 7, M::Dword}, {"E8 ?? ?? ?? ?? A3 ?? ?? ?? ?? E8 ?? ?? ?? ?? C6 05 ?? ?? ?? ?? 01", 17, M::Dword}}},
+    {Id::PondBlock, K::Sig, W::Image, None, 0, {{"0F 28 05 ?? ?? ?? ?? 83 C4 08 0F 29 44 24 14", 3, M::Dword}, {"0F 29 44 24 2C 0F 28 05 ?? ?? ?? ?? 83 C4 08 0F 29 44 24 14 F3 0F 10 44 24 24 8D 4C 24 3C F3 0F 11 44 24 14", 8, M::Dword}}},
+    {Id::PondScales, K::Sig, W::Image, None, 0, {{"51 68 ?? ?? ?? ?? E8 ?? ?? ?? ?? 83 C4 14 8B 35 ?? ?? ?? ?? 8B 15 ?? ?? ?? ??", 2, M::Dword}, {"D9 1D ?? ?? ?? ?? 8D 4C 24 44 51 68 ?? ?? ?? ??", 12, M::Dword}}},
+    {Id::PondTimeRate, K::Sig, W::Image, None, 0, {{"E8 ?? ?? ?? ?? D9 1D ?? ?? ?? ?? D9 05 ?? ?? ?? ?? 83 C4 08 D9 1C 24", 7, M::Dword}, {"0F 29 05 ?? ?? ?? ?? E8 ?? ?? ?? ?? D9 1D ?? ?? ?? ??", 14, M::Dword}}},
+    {Id::LiteBuildCall, K::Sig, W::Text, None, 0, {{"57 8B CB E8 ?? ?? ?? ?? 84 C0 74 1A 8B 4C 24 0C", 3, M::At}, {"8B 55 08 51 52 56 57 8B CB E8 ?? ?? ?? ??", 9, M::At}}},
+    {Id::LiteBuild, K::Target, W::Text, Id::LiteBuildCall, 0, {{"55 8B EC 83 E4 F0 83 EC 34 8B 45 08 83 78 2C 00 53", 0, M::At}, NOSIG}},
+    {Id::OccluderAddCall, K::Sig, W::Text, None, 0, {{"8B 47 34 85 C0 74 ?? 50 8D 4E 40 E8 ?? ?? ?? ?? 56 57 8B CB E8 ?? ?? ?? ??", 20, M::At}, NOSIG}},
+    {Id::OccluderAdd, K::Target, W::Text, Id::OccluderAddCall, 0, {{"83 EC 08 53 56 57 8B 7C 24 18 8B 77 3C 8B D9", 0, M::At}, NOSIG}},
+    {Id::LightRecord, K::Sig, W::Text, None, 0, {{"83 EC 08 56 8D 71 04 8D 44 24 10 50 8D 4C 24 08 51 8B CE E8 ?? ?? ?? ?? 8B 56 08 8B 4E 04 8B 44 24 04 3B 04 91 5E 74 09 83 C0 10 83 C4 08", 0, M::At}, {"52 8B C8 E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? 8B 50 14 2B 50 10", 3, M::Call}}},
+    {Id::LampColourCall, K::Sig, W::Text, None, 0, {{"52 50 E8 ?? ?? ?? ?? B0 01 8B E5 5D C2 08 00 3D 42 CC 61 B3 74 52", 2, M::At}, {"8B 40 08 D9 1C 24 52 50 E8 ?? ?? ?? ??", 8, M::At}}},
+    {Id::LampFlagCall, K::Sig, W::Text, None, 0, {{"52 50 E8 ?? ?? ?? ?? B0 01 8B E5 5D C2 08 00 8B 45 0C 83 78 10 00 0F 95 C2", 2, M::At}, {"8B 45 0C 8B 50 10 52 8B 50 0C 8B 40 08 52 50 E8 ?? ?? ?? ??", 15, M::At}}},
+    {Id::LampOnCall, K::Sig, W::Text, None, 0, {{"52 50 E8 ?? ?? ?? ?? B0 01 8B E5 5D C2 08 00 8B 45 0C D9 40 10 8B 50 0C", 2, M::At}, {"0F 95 C2 52 8B 50 0C 8B 40 08 52 50 E8 ?? ?? ?? ??", 12, M::At}}},
+    {Id::LampIntensityCall, K::Sig, W::Text, None, 0, {{"52 50 E8 ?? ?? ?? ?? B0 01 8B E5 5D C2 08 00 CC CC", 2, M::At}, {"8B 40 08 51 D9 1C 24 52 50 E8 ?? ?? ?? ??", 9, M::At}}},
+    {Id::LampSetColour, K::Target, W::Text, Id::LampColourCall, 0, {{"55 8B EC 83 E4 F0 83 EC 24 8B 45 0C 53 8B 5D 08 56 8D 71 04 57", 0, M::At}, NOSIG}},
+    {Id::LampSetFlag, K::Target, W::Text, Id::LampFlagCall, 0, {{"83 EC 08 53 56 8D 71 04 8D 44 24 14 50", 0, M::At}, NOSIG}},
+    {Id::LampSetOn, K::Target, W::Text, Id::LampOnCall, 0, {NOSIG, NOSIG}},
+    {Id::LampSetIntensity, K::Target, W::Text, Id::LampIntensityCall, 0, {{"83 EC 10 8B 44 24 18 55 8B 6C 24 18 56", 0, M::At}, NOSIG}},
+    {Id::LightDetach, K::Sig, W::Text, None, 0, {{"83 EC 08 53 55 56 57 8B F1 E8 ?? ?? ?? ?? 85 C0 74 15", 0, M::At}, NOSIG}},
+    {Id::ReachSetTransform3, K::Deref, W::Text, Id::LightVtable3, 0x14, {NOSIG, NOSIG}},
+    {Id::ReachSetTransform4, K::Deref, W::Text, Id::LightVtable4, 0x14, {NOSIG, NOSIG}},
+    {Id::ReachSetTransform5, K::Deref, W::Text, Id::LightVtable5, 0x14, {NOSIG, NOSIG}},
+    {Id::ReachSetTransform6, K::Deref, W::Text, Id::LightVtable6, 0x14, {NOSIG, NOSIG}},
+    {Id::ReachBounds, K::Deref, W::Text, Id::LightVtable3, 0x50, {NOSIG, NOSIG}},
 };
 // clang-format on
 #undef NOSIG
@@ -873,9 +1005,21 @@ const Group kGroups[] = {
     {"CompositorReadback", {Id::CompQueueCall, Id::CompDispatch, Id::CompState2Call, Id::CompTileRender, Id::CompState3Call, Id::CompTileRead, Id::CompReadbackCall,
                             Id::CompReadback, Id::CompTileFetch}},
     {"WindowRepaint", {Id::WindowRepaintJump}},
+    {"FloorShadowHeight", {Id::SunPassCall, Id::SunPass}},
+    {"UnseenDraws", {Id::SunPassCall, Id::SunPass, Id::WaterPassCall, Id::WaterPass, Id::SeaTileClass}},
     {"GameResolution", {Id::ResolutionRequest, Id::RendererGlobal, Id::ResolutionHandler, Id::ResolutionUi}},
     {"MemoryGuard", {Id::ResUpdateCall, Id::ResUpdate, Id::ResShrinkBoth, Id::WorldSaveCall, Id::WorldSave}},
     {"StringTableIndex", {Id::StblGetString, Id::StblWalk, Id::StblClear, Id::StblAdd, Id::StblRebuild}},
+    // Sky & Light: the feature needs all of "SkyLight" (never a partial engine); pictures, water and lamps each their group
+    {"SkyLight", {Id::SkyCurveCall, Id::SkyCloudCall, Id::CurveEval, Id::CurveBlendEbx, Id::CurveCloudsEbx, Id::WeatherReloadCall, Id::WeatherLoadCall, Id::WeatherLoad,
+                  Id::SkyCommonCall, Id::SkyCommonReloadCall, Id::SkyCommon, Id::LightingParseCall, Id::LightingParse, Id::SunTimesCall, Id::SunTimes, Id::LightSwitchCall,
+                  Id::LightSwitch, Id::LightBlocks, Id::SunScaleK, Id::AmbientScaleK, Id::QueueCapture, Id::SkyPassAnyway, Id::WorldManagerPtr, Id::RootPtr, Id::EntryFlag}},
+    {"SkyTextures", {Id::SkyDtor, Id::SkyDtorCall}},
+    {"SkyWater", {Id::SeaParseCall, Id::SeaReloadCall, Id::SeaParse, Id::SeaTickCall, Id::SeaTick, Id::BodyParseCall, Id::BodyParse, Id::PondParse, Id::PondParseCall0,
+                  Id::PondParseCall1, Id::PondReloadCall, Id::PondInitFlag, Id::PondBlock, Id::PondScales, Id::PondTimeRate}},
+    {"SkyLamps", {Id::LiteBuildCall, Id::LiteBuild, Id::OccluderAddCall, Id::OccluderAdd, Id::LightRecord, Id::LampColourCall, Id::LampFlagCall, Id::LampOnCall,
+                  Id::LampIntensityCall, Id::LampSetColour, Id::LampSetFlag, Id::LampSetOn, Id::LampSetIntensity, Id::LightDetach, Id::ReachSetTransform3,
+                  Id::ReachSetTransform4, Id::ReachSetTransform5, Id::ReachSetTransform6, Id::ReachBounds, Id::LightObjectAttach, Id::LightObjectMove, Id::LightObjectRemove}},
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1316,6 +1460,18 @@ void CrossChecks() {
     // The cascade's three calls lie after its test, in order
     const uintptr_t c = g_found[Index(Id::CascadeTest)], r = g_found[Index(Id::RoomByIdCall)], v = g_found[Index(Id::InvalidateCall)], s = g_found[Index(Id::SetInsertCall)];
     if (c && r && v && s && !(c < r && r < v && v < s)) clear({Id::RoomByIdCall, Id::InvalidateCall, Id::SetInsertCall}, "The story refresh calls are out of order");
+    // Sky & Light: the LightingCommon blocks end at the sunlight scale; each "push ebx; mov ebx,ecx" opens the function of
+    // its curve CALL; the pond globals lie together; the light and blocker builds are in the attach
+    const auto at = [](Id id) { return g_found[Index(id)]; };
+    if (at(Id::LightBlocks) && at(Id::SunlightScale) && at(Id::LightBlocks) + 0x48 != at(Id::SunlightScale))
+        clear({Id::LightBlocks}, "The LightingCommon blocks are not 0x48 before the sunlight scale");
+    for (auto [ebx, call] : {std::pair{Id::CurveBlendEbx, Id::SkyCurveCall}, std::pair{Id::CurveCloudsEbx, Id::SkyCloudCall}})
+        if (at(ebx) && at(call) && !(at(ebx) < at(call) && at(call) - at(ebx) < 0x80)) clear({ebx}, "A curve function's \"push ebx; mov ebx,ecx\" is not before its CALL");
+    if (at(Id::PondBlock) && (at(Id::PondScales) != at(Id::PondBlock) + 0x10 || at(Id::PondTimeRate) != at(Id::PondBlock) + 0x60))
+        clear({Id::PondBlock, Id::PondScales, Id::PondTimeRate}, "The lot pond globals are not where Pond.ini's parser keeps them");
+    for (Id call : {Id::LiteBuildCall, Id::OccluderAddCall})
+        if (at(call) && at(Id::LightObjectAttach) && !(at(call) > at(Id::LightObjectAttach) && at(call) - at(Id::LightObjectAttach) < 0x200))
+            clear({call}, "A lamp build CALL is not in the light attach");
 }
 
 void FindSections() {

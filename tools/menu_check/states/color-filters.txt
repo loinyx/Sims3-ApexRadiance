@@ -1,0 +1,15 @@
+# A filter added, with its settings, and one that has a list
+features on
+go color-filters
+window 960 0
+clickat 903 84
+window 960 0
+click Tint
+window 960 0
+expect Reset this filter
+check tint
+click Color-blind mode
+window 960 0
+click Green (deuteranopia)
+expect Red (protanopia)
+check list

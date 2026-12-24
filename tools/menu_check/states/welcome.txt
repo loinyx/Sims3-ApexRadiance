@@ -1,0 +1,6 @@
+go welcome
+window 960 0
+click Performance
+check chosen
+window 420 0
+check chosen-narrow

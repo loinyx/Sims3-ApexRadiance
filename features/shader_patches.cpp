@@ -1589,11 +1589,8 @@ bool PatchBakedAtlasPs(std::vector<DWORD>& t, int texcoord, FloorPatch& out, boo
     return PatchBakedAtlasPsImpl(t, texcoord, out, groundShade, false);
 }
 
-bool PatchLeafShadow(std::vector<DWORD>& t, DWORD& nightConst) {
-    if (t.empty() || (t[0] & 0xFFFF0000u) != 0xFFFF0000u) return false;
-    const auto ins = Parse(t);
-    if (ins.empty()) return false;
-    const Usage u = Scan(t, ins);
+// The foliage shadow fade "lrp rD.w, tN.x, cK.s, rS.w" (PatchLeafShadow, PatchLeafSunSplit), or null
+const Ins* LeafShadowLrp(const std::vector<DWORD>& t, const std::vector<Ins>& ins) {
     for (const Ins& x : ins) {
         // lrp rD.w, tN.x, cK.y, rS.w: the shadow fade is t5.x in the bushes of 24/09, t6.x in the winter bush of
         // LightProbe-m63 (VS_32779B38 / PS_3277A240, one more texcoord)
@@ -1602,7 +1599,7 @@ bool PatchLeafShadow(std::vector<DWORD>& t, DWORD& nightConst) {
         if (x.op != kLrp || Type(t[x.at + 1]) != kTemp || WMask(t[x.at + 1]) != 0x8 || Type(t[x.at + 2]) != kTexture || Swz(t[x.at + 2]) != kSwzX ||
             Type(t[x.at + 3]) != kConst || Type(t[x.at + 4]) != kTemp)
             continue;
-        const DWORD D = Num(t[x.at + 1]), K = Num(t[x.at + 3]), ks = Swz(t[x.at + 3]);
+        const DWORD K = Num(t[x.at + 3]), ks = Swz(t[x.at + 3]);
         if (ks != 0x00 && ks != 0x55 && ks != 0xAA && ks != 0xFF) continue;
         bool isDef = false, one = false; // the "no shadow" end of the lerp must be 1
         for (const Ins& d : ins)
@@ -1613,19 +1610,72 @@ bool PatchLeafShadow(std::vector<DWORD>& t, DWORD& nightConst) {
                 one = v == 1.0f;
             }
         if (isDef ? !one : ks != kSwzY) continue;
-        const DWORD T = static_cast<DWORD>(u.maxTemp + 1);
-        const DWORD cN = static_cast<DWORD>(u.maxConst + 1);
-        if (T >= 12 || cN >= 32) return false; // ps_2_0 limits
-        nightConst = cN;
-        // rD.w += cN.x * (cK.y - rD.w), as two instructions: ps_2_0 allows only one constant register per instruction
-        Apply(t, {{End(x), {Op(kAdd, 3), Dst(kTemp, T, 0x8), Src(kConst, K, ks), Src(kTemp, D, kSwzW) | 0x01000000u /* negate */,
-                            Op(kMad, 4), Dst(kTemp, D, 0x8), Src(kTemp, T, kSwzW), Src(kConst, cN, kSwzX), Src(kTemp, D, kSwzW)}}});
-        return true;
+        return &x;
     }
-    return false;
+    return nullptr;
 }
 
-bool PatchFoliageVs(std::vector<DWORD>& t, bool runtimeWrap) {
+bool PatchLeafShadow(std::vector<DWORD>& t, DWORD& nightConst) {
+    if (t.empty() || (t[0] & 0xFFFF0000u) != 0xFFFF0000u) return false;
+    const auto ins = Parse(t);
+    if (ins.empty()) return false;
+    const Usage u = Scan(t, ins);
+    const Ins* found = LeafShadowLrp(t, ins);
+    if (!found) return false;
+    const Ins& x = *found;
+    const DWORD D = Num(t[x.at + 1]), K = Num(t[x.at + 3]), ks = Swz(t[x.at + 3]);
+    const DWORD T = static_cast<DWORD>(u.maxTemp + 1);
+    const DWORD cN = static_cast<DWORD>(u.maxConst + 1);
+    if (T >= 12 || cN >= 32) return false; // ps_2_0 limits
+    nightConst = cN;
+    // rD.w += cN.x * (cK.y - rD.w), as two instructions: ps_2_0 allows only one constant register per instruction
+    Apply(t, {{End(x), {Op(kAdd, 3), Dst(kTemp, T, 0x8), Src(kConst, K, ks), Src(kTemp, D, kSwzW) | 0x01000000u /* negate */,
+                        Op(kMad, 4), Dst(kTemp, D, 0x8), Src(kTemp, T, kSwzW), Src(kConst, cN, kSwzX), Src(kTemp, D, kSwzW)}}});
+    return true;
+}
+
+bool PatchLeafSunSplit(std::vector<DWORD>& t, DWORD& sunConst) {
+    if (t.empty() || (t[0] & 0xFFFF0000u) != 0xFFFF0000u || t[0] >= 0xFFFF0300u) return false; // ps_2_x: t registers
+    const auto ins = Parse(t);
+    if (ins.empty()) return false;
+    const Usage u = Scan(t, ins);
+    const Ins* lrp = LeafShadowLrp(t, ins);
+    if (!lrp) return false;
+    const DWORD D = Num(t[lrp->at + 1]);
+    // the light: mad rX.xyz, t2, rD.w, rY (the first after the fade; no saturate, no source modifiers)
+    const Ins* light = nullptr;
+    for (const Ins& x : ins) {
+        if (x.at <= lrp->at || x.op != kMad) continue;
+        const DWORD d = t[x.at + 1];
+        if (Type(d) == kTemp && WMask(d) == 0x7 && !(d & 0x00100000u) && IsReg(t[x.at + 2], kTexture, 2) && Swz(t[x.at + 2]) == kSwzXYZW &&
+            !(t[x.at + 2] & 0x0F000000u) && IsReg(t[x.at + 3], kTemp, D) && Swz(t[x.at + 3]) == kSwzW && !(t[x.at + 3] & 0x0F000000u) &&
+            Type(t[x.at + 4]) == kTemp && !(t[x.at + 4] & 0x0F000000u)) {
+            light = &x;
+            break;
+        }
+    }
+    if (!light) return false;
+    size_t dclT2 = 0;
+    for (const Ins& x : ins)
+        if (x.op == kDcl && IsReg(t[x.at + 2], kTexture, 2)) dclT2 = x.at + 2;
+    const DWORD T = static_cast<DWORD>(u.maxTemp + 1), cS = static_cast<DWORD>(u.maxConst + 1);
+    if (!dclT2 || T >= 12 || cS >= 32) return false; // ps_2_0 limits
+    sunConst = cS;
+    // light = t2 + rY + t2.w (sh - 1) cS: only the sun/moon share of t2 (t2.w x cS, PatchFoliageVs) takes the shadow
+    const size_t at = light->at;
+    const DWORD dst = t[at + 1], y = t[at + 4], mod = dst & 0x00F00000u;
+    const std::vector<DWORD> code = {Op(kMad, 4), Dst(kTemp, T, 0x8) | mod, Src(kTexture, 2, kSwzW), Src(kTemp, D, kSwzW), Src(kTexture, 2, kSwzW) | 0x01000000u /* negate */,
+                                     Op(kAdd, 3), dst, Src(kTexture, 2), y,
+                                     Op(kMad, 4), dst, Src(kTemp, T, kSwzW), Src(kConst, cS), Src(kTemp, Num(dst))};
+    t[dclT2] |= 0x000F0000u; // dcl t2.xyz -> t2 (the VS copy writes the sun weight in oT2.w)
+    t.erase(t.begin() + static_cast<long>(at), t.begin() + static_cast<long>(at + light->len + 1));
+    t.insert(t.begin() + static_cast<long>(at), code.begin(), code.end());
+    return true;
+}
+
+bool PatchFoliageVs(std::vector<DWORD>& t, bool runtimeWrap, int* sunConst, int* lightScale) {
+    if (sunConst) *sunConst = -1;
+    if (lightScale) *lightScale = -1;
     if (t.empty() || (t[0] & 0xFFFF0000u) != 0xFFFE0000u) return false;
     const auto ins = Parse(t);
     if (ins.empty()) return false;
@@ -1657,8 +1707,31 @@ bool PatchFoliageVs(std::vector<DWORD>& t, bool runtimeWrap) {
         t[x.at + 1] = Dst(kTemp, 0, 0x1); // the sun keeps the plain clamp
         const std::vector<DWORD> wrap = {Op(kMad, 4), Dst(kTemp, 0, 0xE), Src(kTemp, 0), Src(kConst, cW, kSwzX), Src(kConst, cW, kSwzY),
                                          Op(kMax, 3), Dst(kTemp, 0, 0xE), Src(kTemp, 0), Src(kConst, K, swz)};
-        if (runtimeWrap) Apply(t, {{End(x), wrap}}); // c255 set by the draw: (s / 1.5, s 0.5 / 1.5) with s the daytime curve
-        else Apply(t, {{1, {Op(kDef, 5), Dst(kConst, cW), F(1.0f / 1.5f), F(0.5f / 1.5f), F(0.0f), F(0.0f)}}, {End(x), wrap}});
+        std::vector<Edit> edits = {{End(x), wrap}};
+        if (!runtimeWrap) edits.push_back({1, {Op(kDef, 5), Dst(kConst, cW), F(1.0f / 1.5f), F(0.5f / 1.5f), F(0.0f), F(0.0f)}});
+        // (sunConst) the sun's weight also in oT2.w, for the pixel side's sun-only shadow (PatchLeafSunSplit): vs_2_0 only,
+        // one "mad rA.xyz, rW.w, cSun, rB" after the clamp (the lamps' colours are c54..c56[a0], the sun's is not indexed)
+        // and one "mul oT2.xyz, rX, cK.x" (the light scale); else no split
+        const Ins* sun = nullptr;
+        const Ins* out = nullptr;
+        int suns = 0, outs = 0;
+        for (const Ins& y : ins) {
+            if (y.at > x.at && y.op == kMad && Type(t[y.at + 1]) == kTemp && WMask(t[y.at + 1]) == 0x7 && Type(t[y.at + 2]) == kTemp && Swz(t[y.at + 2]) == kSwzW &&
+                Type(t[y.at + 3]) == kConst && !(t[y.at + 3] & 0x2000) && Type(t[y.at + 4]) == kTemp && !(t[y.at + 4] & 0x2000))
+                sun = &y, suns++;
+            if (y.op != kDcl && y.op != kDef && y.len >= 1 && IsReg(t[y.at + 1], kOutput, 2)) {
+                outs++;
+                if (y.op == kMul && WMask(t[y.at + 1]) == 0x7 && Type(t[y.at + 2]) == kTemp && Type(t[y.at + 3]) == kConst && !(t[y.at + 3] & 0x2000) &&
+                    Swz(t[y.at + 3]) == kSwzX)
+                    out = &y;
+            }
+        }
+        if (sunConst && lightScale && t[0] < 0xFFFE0300u && suns == 1 && outs == 1 && out && sun->at < out->at) {
+            edits.push_back({End(*sun), {Op(kMov, 2), Dst(kOutput, 2, 0x8), Src(kTemp, Num(t[sun->at + 2]), kSwzW)}});
+            *sunConst = static_cast<int>(Num(t[sun->at + 3]));
+            *lightScale = static_cast<int>(Num(t[out->at + 3]));
+        }
+        Apply(t, std::move(edits)); // c255 set by the draw (runtimeWrap): (s / 1.5, s 0.5 / 1.5) with s the daytime curve
         return true;
     }
     return false;
@@ -2914,7 +2987,7 @@ std::vector<DWORD> FloorWallMin(DWORD S, DWORD D, DWORD Wm, DWORD H, DWORD R) {
             Op(kMad, 4), Dst(kTemp, D, Wm), Src(kTemp, H, Sw(2, 2, 2, 2)), Src(kTemp, R), Src(kTemp, D)};
 }
 
-int CubeWeightRead(const std::vector<DWORD>& t, const std::vector<Ins>& ins, int& weightConst); // below
+int CubeWeightRead(const std::vector<DWORD>& t, const std::vector<Ins>& ins, int& weightConst, int* lane = nullptr); // below
 bool PatchBasisSmooth(std::vector<DWORD>& t, BasisSmoothPatch& out, const BasisSmoothOptions& options) {
     const bool preserveShadows = options.preserveShadows, wallMask = options.wallMask, floorWall = options.floorWall;
     const bool stairRoomFill = options.stairRoomFill, floorTone = options.floorTone, storyBlend = options.storyBlend;
@@ -3127,8 +3200,9 @@ bool PatchBasisSmooth(std::vector<DWORD>& t, BasisSmoothPatch& out, const BasisS
 }
 
 // The ambient cube read: the first cube texld whose rgb is then multiplied by a constant's .w (the weight; -1 = none).
-// Returns the index of that texld in `ins`, -1 when there is none.
-int CubeWeightRead(const std::vector<DWORD>& t, const std::vector<Ins>& ins, int& weightConst) {
+// Returns the index of that texld in `ins`, -1 when there is none. With `lane`, any replicated lane of the constant is taken
+// (interior Sim skin: "mad r4.xyz, r0.x, c10.y, r1") and written there.
+int CubeWeightRead(const std::vector<DWORD>& t, const std::vector<Ins>& ins, int& weightConst, int* lane) {
     weightConst = -1;
     std::vector<DWORD> cubes;
     for (const Ins& x : ins)
@@ -3139,8 +3213,11 @@ int CubeWeightRead(const std::vector<DWORD>& t, const std::vector<Ins>& ins, int
         const DWORD C = Num(t[x.at + 1]);
         for (size_t j = i + 1; j < ins.size(); j++) {
             const Ins& y = ins[j];
-            if (((y.op == kMad && y.len == 4) || (y.op == kMul && y.len == 3)) && IsReg(t[y.at + 2], kTemp, C) && Type(t[y.at + 3]) == kConst && Swz(t[y.at + 3]) == kSwzW) {
+            const DWORD ws = Swz(t[y.at + 3]);
+            if (((y.op == kMad && y.len == 4) || (y.op == kMul && y.len == 3)) && IsReg(t[y.at + 2], kTemp, C) && Type(t[y.at + 3]) == kConst &&
+                (ws == kSwzW || (lane && (ws == 0x00 || ws == 0x55 || ws == 0xAA)))) {
                 weightConst = static_cast<int>(Num(t[y.at + 3]));
+                if (lane) *lane = static_cast<int>(ws & 3);
                 return static_cast<int>(i);
             }
             if (y.len >= 1 && y.op != kDcl && IsReg(t[y.at + 1], kTemp, C) && (WMask(t[y.at + 1]) & 0x7)) break;
@@ -3156,8 +3233,9 @@ bool PatchCubeTint(std::vector<DWORD>& t, int& tintConst) {
     if (ins.empty()) return false;
     const Usage u = Scan(t, ins);
     if (u.maxTemp + 1 >= 32 || u.maxConst + 2 >= 224) return false;
-    int weight = -1;
-    const int cube = CubeWeightRead(t, ins, weight);
+    int weight = -1, lane = 3;
+    int cube = CubeWeightRead(t, ins, weight);
+    if (cube < 0) cube = CubeWeightRead(t, ins, weight, &lane); // (interior Sim skin; furniture is tinted only when AnalyzeRigPs found the .w weight)
     if (cube < 0) return false;
     const Ins& x = ins[static_cast<size_t>(cube)];
     if (Type(t[x.at + 1]) != kTemp) return false;
@@ -3169,6 +3247,114 @@ bool PatchCubeTint(std::vector<DWORD>& t, int& tintConst) {
                               Op(kMul, 3), Dst(kTemp, C, 0x7), Src(kTemp, C), Src(kConst, cT, Sw(1, 2, 3, 3))}});
     Apply(t, std::move(edits));
     tintConst = static_cast<int>(cT);
+    return true;
+}
+
+// A def only Sim skin pixel shaders have (skin tint, subsurface wrap, interior fill wrap): v = its four values
+bool SimSkinDef(const DWORD* v) {
+    const auto approx = [](DWORD bits, float f) { float g; memcpy(&g, &bits, 4); return std::fabs(g - f) < 1e-5f; };
+    const auto has = [&](float a, float b, float c) { return approx(v[0], a) && approx(v[1], b) && approx(v[2], c); };
+    return (has(0.08f, -0.04f, 0.92f) && approx(v[3], 1.04f)) || has(5.0f / 6.0f, 40.0f / 47.0f, 20.0f / 23.0f) || (has(0.0f, 0.15f, 0.6f) && approx(v[3], 0.4f));
+}
+
+bool NaturalSimSkin(std::vector<DWORD>& t, int* desat, int* spec) {
+    if (desat) *desat = 0;
+    if (spec) *spec = 0;
+    if (t.empty() || t[0] != 0xFFFF0300) return false;
+    const auto ins = Parse(t);
+    if (ins.empty()) return false;
+    const Usage u = Scan(t, ins);
+    const auto approx = [](DWORD bits, float v) { float f; memcpy(&f, &bits, 4); return std::fabs(f - v) < 1e-5f; };
+    const auto defHas = [&](const Ins& x, float a, float b, float c) { return approx(t[x.at + 2], a) && approx(t[x.at + 3], b) && approx(t[x.at + 4], c); };
+    const auto plain = [](DWORD s) { return (s & 0x0F002000u) == 0; };
+    const auto lane1 = [](DWORD s) { const DWORD w = Swz(s), c = w & 3; return w == c * 0x55u ? static_cast<int>(c) : -1; };
+    std::vector<const Ins*> defOf(256, nullptr);
+    std::vector<DWORD> cubes;
+    bool sim = false;
+    for (const Ins& x : ins) {
+        if (IsFlow(x.op)) return false;
+        if (x.op == kDef && x.len == 5 && Num(t[x.at + 1]) < 256) {
+            defOf[Num(t[x.at + 1])] = &x;
+            sim |= SimSkinDef(&t[x.at + 2]);
+        }
+        if (x.op == kDcl && x.len == 2 && (t[x.at + 1] & 0x78000000u) == 0x18000000u && Type(t[x.at + 2]) == kSampler) cubes.push_back(Num(t[x.at + 2]));
+    }
+    if (!sim || u.maxConst + 2 >= 224) return false;
+    const DWORD cA = static_cast<DWORD>(u.maxConst + 1), cB = cA + 1; // (0.25, 2, 0, 0), (luma weights, 0.01)
+    // the next instruction after ins[from] that reads or writes temp r on a lane of `lanes` (any swizzle lane counts as read)
+    const auto next = [&](size_t from, DWORD r, DWORD lanes) -> const Ins* {
+        for (size_t j = from + 1; j < ins.size(); j++) {
+            const Ins& y = ins[j];
+            if (y.op == kDcl || y.op == kDef || y.len < 1) continue;
+            for (size_t k = 2; k <= y.len; k++)
+                if (const DWORD s = t[y.at + k]; IsReg(s, kTemp, r)) {
+                    const DWORD w = Swz(s);
+                    for (int l = 0; l < 4; l++)
+                        if (lanes & (1u << ((w >> (2 * l)) & 3))) return &y;
+                }
+            if (IsReg(t[y.at + 1], kTemp, r) && (WMask(t[y.at + 1]) & lanes)) return &y;
+        }
+        return nullptr;
+    };
+    const auto constVal = [&](DWORD s, float v) {
+        const int l = lane1(s);
+        return Type(s) == kConst && plain(s) && l >= 0 && Num(s) < 256 && defOf[Num(s)] && approx(t[defOf[Num(s)]->at + 2 + l], v);
+    };
+    std::vector<Edit> edits;
+    int nDesat = 0, nSpec = 0, nextTemp = u.maxTemp + 1;
+    for (size_t i = 0; i < ins.size(); i++) {
+        const Ins& x = ins[i];
+        // outdoor ambient desaturation: dp3 rA.l, rB, cL (cL = 0.21, 0.69, 0.12), the luma
+        if (x.op == kDp3 && x.len == 3 && Type(t[x.at + 1]) == kTemp) {
+            const DWORD m = WMask(t[x.at + 1]);
+            const int la = m == 1 ? 0 : m == 2 ? 1 : m == 4 ? 2 : m == 8 ? 3 : -1;
+            const DWORD a = t[x.at + 2], b = t[x.at + 3];
+            const DWORD c = Type(a) == kConst ? a : b, o = Type(a) == kConst ? b : a;
+            if (la < 0 || Type(c) != kConst || Type(o) != kTemp || Num(c) >= 256 || !defOf[Num(c)] || !defHas(*defOf[Num(c)], 0.21f, 0.69f, 0.12f)) continue;
+            const DWORD A = Num(t[x.at + 1]);
+            const Ins* q1 = next(i, A, m);
+            if (!q1 || q1->op != kMad || q1->len != 4 || Type(t[q1->at + 1]) != kTemp || (WMask(t[q1->at + 1]) & 0x7) != 0x7 ||
+                !IsReg(t[q1->at + 4], kTemp, A) || lane1(t[q1->at + 4]) != la)
+                continue;
+            const DWORD C = Num(t[q1->at + 1]);
+            const Ins* q2 = next(static_cast<size_t>(q1 - ins.data()), C, 0x7);
+            if (!q2 || q2->op != kMad || q2->len != 4 || !IsReg(t[q2->at + 2], kTemp, C) || !plain(t[q2->at + 2]) || !constVal(t[q2->at + 3], 0.5f)) continue;
+            t[q2->at + 3] = Src(kConst, cA, kSwzX); // (same length: the positions below stay)
+            nDesat++;
+            continue;
+        }
+        // reflection: mad rD.xyz, rS.w, rM.w, rD with rS.w last written by a full texld from a cube
+        if (x.op != kMad || x.len != 4 || Type(t[x.at + 1]) != kTemp || (WMask(t[x.at + 1]) & 0xF) != 0x7) continue;
+        const DWORD s1 = t[x.at + 2], s2 = t[x.at + 3], s3 = t[x.at + 4];
+        if (Type(s1) != kTemp || Swz(s1) != kSwzW || !plain(s1) || Type(s2) != kTemp || Swz(s2) != kSwzW || !IsReg(s3, kTemp, Num(t[x.at + 1])) ||
+            Swz(s3) != kSwzXYZW || !plain(s3) || nextTemp >= 32)
+            continue;
+        const DWORD S = Num(s1);
+        const Ins* p = nullptr;
+        for (size_t k = i; k-- > 0;)
+            if (ins[k].op != kDcl && ins[k].op != kDef && ins[k].len >= 1 && IsReg(t[ins[k].at + 1], kTemp, S) && (WMask(t[ins[k].at + 1]) & 0x8)) {
+                p = &ins[k];
+                break;
+            }
+        if (!p || p->op != kTexld || p->len != 3 || WMask(t[p->at + 1]) != 0xF || Type(t[p->at + 3]) != kSampler ||
+            std::find(cubes.begin(), cubes.end(), Num(t[p->at + 3])) == cubes.end())
+            continue;
+        const DWORD T = static_cast<DWORD>(nextTemp++);
+        constexpr DWORD kRcpOp = 0x06, kMinOp = 0x0A;
+        edits.push_back({End(*p), {Op(kDp3, 3), Dst(kTemp, T, 0x8), Src(kTemp, S), Src(kConst, cB),
+                                   Op(kMax, 3), Dst(kTemp, T, 0x8), Src(kTemp, T, kSwzW), Src(kConst, cB, kSwzW),
+                                   Op(kRcpOp, 2), Dst(kTemp, T, 0x8), Src(kTemp, T, kSwzW),
+                                   Op(kMul, 3), Dst(kTemp, T, 0x7), Src(kTemp, S), Src(kTemp, T, kSwzW),
+                                   Op(kMinOp, 3), Dst(kTemp, T, 0x7), Src(kTemp, T), Src(kConst, cA, kSwzY),
+                                   Op(kMul, 3), Dst(kTemp, T, 0x7), Src(kTemp, T), Src(kTemp, S, kSwzW)}});
+        t[x.at + 2] = Src(kTemp, T);
+        nSpec++;
+    }
+    if (!nDesat && !nSpec) return false;
+    edits.push_back({1, {Op(kDef, 5), Dst(kConst, cA), F(0.25f), F(2.0f), F(0.0f), F(0.0f), Op(kDef, 5), Dst(kConst, cB), F(0.2126f), F(0.7152f), F(0.0722f), F(0.01f)}});
+    Apply(t, std::move(edits));
+    if (desat) *desat = nDesat;
+    if (spec) *spec = nSpec;
     return true;
 }
 
@@ -3246,8 +3432,33 @@ bool AnalyzeRigPs(const std::vector<DWORD>& t, RigPsInfo& out) {
         }
         out.rigLights = seen == 0xF;
     }
-    // the ambient cube's weight: the first cube read whose rgb is multiplied by a constant's .w
+    // (5.0.0) Interior Sim skin (PS 6830: "mul_sat_pp r1.xyz, r0.x, c4 / mul_sat r3.xyz, r0.y, c5 / add / mul_sat r0.xyz, r0.z, c6 /
+    // mul_sat r1.xyz, r0.w, c7"): each slot saturated alone, the four lanes of one N.L register. Census of the precomp: 152 of the
+    // 152 interior simskin pixel shaders, which no other test above takes
+    bool sim = false;
+    if (!out.rigLights) {
+        int seen = 0, lanes = 0;
+        DWORD src = ~0u;
+        for (const Ins& x : ins) {
+            if (x.op != kMul || x.len != 3 || !(t[x.at + 1] & 0x00100000u) || Type(t[x.at + 1]) != kTemp || (WMask(t[x.at + 1]) & 0x7) != 0x7 ||
+                !replicated(t[x.at + 2]) || !rigColour(t[x.at + 3]))
+                continue;
+            const int c = static_cast<int>(Num(t[x.at + 3])) - 4, l = static_cast<int>(Swz(t[x.at + 2]) & 3);
+            if (src == ~0u) src = Num(t[x.at + 2]);
+            if (Num(t[x.at + 2]) != src || (seen & (1 << c)) || (lanes & (1 << l))) {
+                seen = 0;
+                break;
+            }
+            seen |= 1 << c;
+            lanes |= 1 << l;
+        }
+        sim = out.rigLights = out.simSkin = seen == 0xF;
+    }
+    out.simRig = sim;
+    for (size_t i = 0; i < ins.size() && !out.simRig; i++) out.simRig = ins[i].op == kDef && ins[i].len == 5 && SimSkinDef(&t[ins[i].at + 2]);
+    // the ambient cube's weight: the first cube read whose rgb is multiplied by a constant's .w (any lane on Sim skin)
     CubeWeightRead(t, ins, out.cubeWeightConst);
+    if (sim && out.cubeWeightConst < 0) CubeWeightRead(t, ins, out.cubeWeightConst, &out.cubeWeightLane);
     return out.rigLights || out.cubeWeightConst >= 0;
 }
 
@@ -3505,6 +3716,7 @@ struct RoomMapRead {
     DWORD L = 0, S = 0;          // its destination temp and sampler
     DWORD uvType = 0, uvNum = 0; // TEXCOORD1: t1 (ps_2_0) or the v# declared texcoord1 (ps_3_0)
     int ambConst = -1;           // cA of "mad rD.xyz, rL.w, cA, rL" (the room's ambient colour)
+    bool ground = false;         // the lot's ground in a room with no floor: the uv is TEXCOORD5 (PatchTerrainRoomMapUv's vertex shader)
 };
 bool Replicated(DWORD src) {
     const DWORD sw = Swz(src);
@@ -3513,14 +3725,19 @@ bool Replicated(DWORD src) {
 bool FindRoomMapRead(const std::vector<DWORD>& t, const std::vector<Ins>& ins, RoomMapRead& out) {
     if (t.empty() || (t[0] != 0xFFFF0200 && t[0] != 0xFFFF0300)) return false;
     const bool ps3 = t[0] == 0xFFFF0300;
-    int tc1 = ps3 ? -1 : 1;
+    int tc1 = ps3 ? -1 : 1, inputs = 0, tc5 = -1;
     DWORD samplerType[16] = {};
     for (const Ins& x : ins) {
         if (x.op != kDcl || x.len != 2) continue;
         const DWORD d = t[x.at + 1], r = t[x.at + 2];
+        if (ps3 && Type(r) == kInput) inputs++;
         if (ps3 && Type(r) == kInput && (d & 0x1F) == 5 && ((d >> 16) & 0xF) == 1) tc1 = static_cast<int>(Num(r));
+        if (ps3 && Type(r) == kInput && (d & 0x1F) == 5 && ((d >> 16) & 0xF) == 5) tc5 = static_cast<int>(Num(r));
         if (Type(r) == kSampler && Num(r) < 16) samplerType[Num(r)] = (d >> 27) & 0xF;
     }
+    // (5.0.0) the ground's own room light pass: TEXCOORD5 is all it reads
+    const bool ground = tc1 < 0 && tc5 >= 0 && inputs == 1;
+    if (ground) tc1 = tc5;
     if (tc1 < 0) return false;
     const DWORD uvType = ps3 ? kInput : kTexture;
     int reads[16] = {};
@@ -3567,6 +3784,7 @@ bool FindRoomMapRead(const std::vector<DWORD>& t, const std::vector<Ins>& ins, R
         out.S = Num(sm);
         out.uvType = uvType;
         out.uvNum = static_cast<DWORD>(tc1);
+        out.ground = ground;
     }
     return found == 1;
 }
@@ -3842,7 +4060,7 @@ bool PatchRoomMapSmooth(std::vector<DWORD>& t, RoomMapPatch& out, bool archAmb, 
     std::vector<Edit> lotDcl, cubeEdits; // (arch) TEXCOORD4: the floor VS's position / 64, wherever in the map the uv reads
     DWORD lotIn = 0;
     int extraTemps = 0;
-    if (archAmb && ps3 && r.ambConst >= 0 && u.maxConst + 8 + maskConsts + static_cast<int>(kArchRows) < constLimit && InputFor(t, ins, 4, lotDcl, lotIn)) {
+    if (archAmb && ps3 && !r.ground && r.ambConst >= 0 && u.maxConst + 8 + maskConsts + static_cast<int>(kArchRows) < constLimit && InputFor(t, ins, 4, lotDcl, lotIn)) {
         const DWORD cP = cS + 6 + maskConsts, cQ = cS + 7 + maskConsts, cArch = cS + 8 + maskConsts;
         // The neighbour's reflection. The floor adds its reflection after the map, outside the ambient's share: the two rooms' cubes
         // met in a line on the arch (F7: top face 0.405 in the lit room, 0.016 in the dark one). cube' = lerp(cube, neighbour's, w):
@@ -3884,6 +4102,7 @@ bool PatchRoomMapSmooth(std::vector<DWORD>& t, RoomMapPatch& out, bool archAmb, 
     Apply(t, std::move(edits));
     if (!ps3) t[0] = 0xFFFF0201; // ps_2_x: more temps and instruction slots than ps_2_0, arbitrary swizzles
     out.sampler = r.S;
+    out.ground = r.ground;
     out.sizeConst = cS;
     out.bandConst = cR;
     out.temps = static_cast<int>(T + (wallMask ? 16 : 14)) + extraTemps;
@@ -4348,8 +4567,21 @@ DitherResult AddDither(std::vector<DWORD>& t, int* amountConst) {
     }
     if (writes.empty() || !(mask & 0x7)) return DitherResult::NoColorWrite;
     const Usage u = Scan(t, ins);
-    if (u.maxTemp + 3 >= 32 || u.maxConst + 3 >= 224) return DitherResult::NoFreeRegister;
-    const DWORD O = static_cast<DWORD>(u.maxTemp + 1), N = O + 1, M = O + 2, cK = static_cast<DWORD>(u.maxConst + 1), cL = cK + 1, cA = cK + 2;
+    if (u.maxTemp + 3 >= 32) return DitherResult::NoFreeRegister;
+    int k0 = u.maxConst + 1;
+    if (k0 + 3 > 224) { // the top is taken (Sun Shadows' rewrite reads c208..c222): the highest free run of three below it
+        std::vector<bool> used(224, false);
+        for (const Ins& x : ins)
+            for (size_t k = 1; k <= x.len; k++) {
+                const DWORD r = t[x.at + k];
+                if ((r & 0x80000000u) && Type(r) == kConst && Num(r) < 224) used[Num(r)] = true;
+            }
+        k0 = -1;
+        for (int c = 221; c >= 0 && k0 < 0; c--)
+            if (!used[c] && !used[c + 1] && !used[c + 2]) k0 = c;
+        if (k0 < 0) return DitherResult::NoFreeRegister;
+    }
+    const DWORD O = static_cast<DWORD>(u.maxTemp + 1), N = O + 1, M = O + 2, cK = static_cast<DWORD>(k0), cL = cK + 1, cA = cK + 2;
     for (size_t at : writes) t[at] = (t[at] & ~kRegBits) | (Reg(kTemp, O) & kRegBits); // oC0 -> rO, same mask and modifiers
     std::vector<Edit> edits;
     std::vector<DWORD> head = GrainDefs(cK, cL);

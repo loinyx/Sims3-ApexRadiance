@@ -11,7 +11,7 @@ are the same; scripts simply do less work. Nothing on screen changes.
 |---|---|
 | Availability | Released in 2.7.0 (Experimental until 2.15.0) |
 | Default | On |
-| Menu | System > Performance > Game and scripts > *Faster scripts* |
+| Menu | Game > Performance > Game and scripts > *Faster scripts* |
 | Configuration | `[patches.ScriptMath]` in `ApexRadiance.toml` |
 | Source | [`features/script_math.{h,cpp}`](../../../features/script_math.cpp), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) (`ScriptMathPatch`) |
 
@@ -40,8 +40,7 @@ The two parts start independently; the switch is on when at least one of them co
 |---|---|---|---|---|---|
 | Faster scripts | `[patches.ScriptMath] enabled` | bool | on | | Turns both parts on. A missing key reads as on |
 
-The row is part of the Overview's Performance group switch. It is not in the Performance part of profiles: applying a
-profile leaves it as it is.
+The row is part of Home's Performance switch and of the Performance part of presets.
 
 ## Compatibility and interactions
 

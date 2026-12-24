@@ -11,7 +11,7 @@ moment and get their shading within a few frames of stopping.
 |---|---|
 | Availability | Released in 2.1.0 or earlier (on by default since its introduction). Bounded first-pass wait and refinements behind a first pass: Released in 2.15.1 |
 | Default | On |
-| Menu | System > Performance > Camera and lighting > *Wall shading waits while moving* |
+| Menu | Game > Performance > Camera and lighting > *Wall shading waits while moving* |
 | Configuration | `[patches.WallShadingWhileMoving]` in `ApexRadiance.toml` |
 | Source | [`features/lot_lighting_motion.{h,cpp}`](../../../features/lot_lighting_motion.cpp) (`StartWallAo`, `Hook_WallAoStep`), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) |
 

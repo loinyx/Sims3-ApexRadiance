@@ -126,5 +126,6 @@ to gather that evidence first; no scheduling change is made.
 [texture compression](performance-fast-texture-compression.md), [cache compression](performance-fast-cache-compression.md),
 [Sim building](performance-fast-cas-sort.md), [memory](performance-fast-memory.md),
 [room to save](performance-room-to-save.md), [window updates](performance-lighter-window-updates.md),
+[out of view](performance-skip-out-of-view.md),
 [scripts](performance-faster-scripts.md), [Lot Streaming](performance-lot-streaming.md),
 [Vulkan driver guard](performance-vulkan-driver-guard.md).

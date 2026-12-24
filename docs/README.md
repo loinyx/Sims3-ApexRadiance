@@ -31,7 +31,7 @@ Per-lot loading events (Released in 2.14.0, developer mode only) are described i
 |---|---|
 | [architecture.md](architecture.md) | Loading, D3D9 hooks, hook registry, post-scene chain, INTZ depth share, patch system, configuration, logger, threads |
 | [workflow.md](workflow.md) | Build (the ASI and [Apex Launcher](workflow.md#apex-launcher)), install, testing harnesses, diagnosis with captures, release process, repository skills |
-| [ui.md](ui.md) | The Violet menu: pages, cards, widgets, shortcuts, profiles, notices, languages |
+| [ui.md](ui.md) | The Violet menu: pages, cards, widgets, shortcuts, presets, notices, languages |
 | [features/launcher/](features/launcher/README.md), [launcher-design.md](launcher-design.md) | Apex Launcher, the separate Windows program: its screens, data files, elevation and updates; its design system |
 | [DOCUMENTATION-STANDARD.md](DOCUMENTATION-STANDARD.md) | How to write and update these documents ([templates](templates/)) |
 
@@ -60,6 +60,9 @@ Per-lot loading events (Released in 2.14.0, developer mode only) are described i
 | [Objects and rigs](features/night-lighting/objects-and-rigs.md), [Fences](features/night-lighting/fences.md), [Foliage](features/night-lighting/foliage.md) | Released; Objects and Fences corrections: Released in 2.12.1; the walls' lamp law and the height gate on objects, fences and windows: Released in 2.12.3; Released in 2.13.0: buildings block lamp light on trees and objects, disabled lamps, foliage by day, colonnades on foundations, arcade columns and upper-story railing tops fixed; Released in 2.13.1: realistic lamp reach on trees and bushes; Released in 2.14.0: foliage lit per vertex and crown shade on lot ground; Released in 2.15.3: trees off the underground light rig, lamp hue kept, fences and gates at the ground's lamp scale, area lights lit on the side they face; Released in 2.18.2: stair tops take the ground shade at every height; Released in 3.1.2: each stair and fence piece lit from its own place, no flicker as the camera moves |
 | [Daytime bloom and wall bloom fixes](features/night-lighting/day-bloom-fixes.md): the game's daylight look and bloom kept (idavidveiga) | Released in 2.7.0 |
 | Light detail (Lighting option, in [Night Lighting](features/night-lighting/README.md#settings)): sharper lamp light on walls and floors | Experimental (released in 2.7.0) |
+| [Atmosphere](features/sky-and-light.md) (World > Atmosphere): the sky, sun and daylight of the Ethereal Glow or Director's Cut style (Director's Cut with its own lamps), with no package installed | Released in 5.0.0; Game (nothing written) by default |
+| [Sun Shadows](features/sun-shadows.md) (World > Shadows): farther, sharper and softer sun and moon shadows, night shadows that follow the moon, hair shadows, tree shadows on plants and in map view; the Sim fixes (Body hair fix, eye catch light, Natural Sim lighting) | Released in 5.0.0; Sun Shadows off by default, Body hair fix and the eye catch light on |
+| [Window Sunlight](features/sun-rays.md) (World > Window Sunlight): sunlight through windows and glass doors on floors, walls, furniture and Sims, with light shafts, moonlight and lamp light outside | In development for 5.0.0, Experimental; off by default |
 
 ### Image
 
@@ -72,24 +75,28 @@ Per-lot loading events (Released in 2.14.0, developer mode only) are described i
 | [Edge Smoothing](features/edge-smoothing.md): SMAA and FXAA | Released; Released in 3.0.0: sharpening skips flat areas |
 | [Depth Blur](features/depth-blur.md): depth of field | Released |
 | [Banding Fix](features/banding-fix.md): dither against colour banding | Experimental (released in 2.2.0); Released in 2.16.0: High-precision scene on by default, redesigned card; Released in 3.2.3: frames without a 3D scene drawn straight into the back buffer |
-| [Looks](features/looks.md): runs a ReShade or GShade preset (.ini) inside Apex, 17 shaders built in plus the player's own .fx files and the packs of ReShade's official list, downloaded on a click; its own page, Image > Shaders (tabs Look and Library) | Released in 4.0.0, Experimental |
-| [Screenshots and video](features/screenshots-and-video.md): screenshots and MP4 or MKV videos with Apex's effects up to 4K, its own page, Image > Capture (tabs Screenshots and Video) | Released in 4.0.0; 4K: Released in 4.0.13 |
+| [Looks](features/looks.md): runs a ReShade or GShade preset (.ini) inside Apex, 17 shaders built in plus the player's own .fx files and the packs of ReShade's official list, downloaded on a click; its own page, Image > Shaders (tabs Look and Installed shaders) | Released in 4.0.0, Experimental |
+| [Screenshots and video](features/screenshots-and-video.md): screenshots and MP4 or MKV videos with Apex's effects up to 4K, its own workspace, Capture (pages Screenshots and Video) | Released in 4.0.0; 4K: Released in 4.0.13 |
 
 ### Performance
 
 | Feature | Status |
 |---|---|
-| [Performance](features/performance/README.md): fifteen switches against stutters (file lookups, lot lighting, texture and cache compression, object lookups, scene scheduling, memory, scripts) | Released; Released in 2.13.0: the Lamp lighting card (Instant (GPU) or Classic) and cheaper D3D9 dispatch; Released in 2.15.3: paced room solving, faster object lookups and file lists, an earlier start, cheaper Night Lighting draws; Released in 3.1.2: loading lots keep 3/15 of the game's lighting time while the camera moves |
+| [Performance](features/performance/README.md): nineteen switches against stutters (file lookups, lot lighting, texture and cache compression, object lookups, scene scheduling, memory, scripts, unseen shadows and reflections) | Released; Released in 2.13.0: the Lamp lighting card (Instant (GPU) or Classic) and cheaper D3D9 dispatch; Released in 2.15.3: paced room solving, faster object lookups and file lists, an earlier start, cheaper Night Lighting draws; Released in 3.1.2: loading lots keep 3/15 of the game's lighting time while the camera moves |
 | [Faster room lighting](features/performance/room-light-queue.md) with *Lamp edits all at once* (was *Lamp switches all at once*): the lamp's own story at once, the other stories together in a single frame | Released (lamp switches all at once: Experimental, 2.7.0); Released in 2.12.3: every lamp edit, own story first; Released in 2.13.0: Classic shows all floors together; Released in 2.14.0: automatic lamps first, step budget after loads; Released in 2.17.0: a lamp edit relights only its own lot |
+| [Skip what's out of view](features/performance/skip-out-of-view.md): shadows and water reflections that cannot show in the picture are not drawn | In development (5.0.0) |
 | [Room to save](features/performance/room-to-save.md), [Lighter window updates](features/performance/lighter-window-updates.md), [Faster scripts](features/performance/faster-scripts.md) | Experimental (released in 2.7.0); Room to save: Released in 2.14.0: earlier buffer release and compatibility with sims3-modernization; Released in 2.17.0: one-time question card |
 | [Faster memory handling](features/performance/fast-memory.md): allocator spin and background release | Released in 2.4.0; Released in 2.14.0: allocator trim and top-down large blocks |
 | [Lot Streaming](features/performance/lot-streaming.md): lot detail farther away, stable detailed lots, a pause in map view (idavidveiga), off by default | Experimental (released in 2.7.0); Released in 2.16.2: shared lot build time, detailed-lot hysteresis; Released in 3.1.2: detailed lots ranked at half their distance; Removed in 3.1.2: Smooth lot streaming, Spread lot objects while loading, Maximum detailed lots ([removed features](removed-features.md#lot-streaming-parts)) |
-| [Display](features/display.md): window mode, resolution, frame-rate limiter (System > Display) | Released in 3.1.0; Released in 3.1.1: resolution through the game's own change on every build, the game's fullscreen as Borderless under the bridge; Released in 3.1.2: Turn off G-SYNC; removed in 3.2.3 |
+| [Display](features/display.md): window mode, resolution, frame-rate limiter (Game > Display) | Released in 3.1.0; Released in 3.1.1: resolution through the game's own change on every build, the game's fullscreen as Borderless under the bridge; Released in 3.1.2: Turn off G-SYNC; removed in 3.2.3 |
 | [RTX Remix bridge](features/rtx-remix-bridge.md): the renderer (DXVK) in its own 64-bit process, about 600 to 800 MB more free memory in the game | Released in 3.0.0 (separate download); its `dxvk.conf` fix for exclusive fullscreen published again after 3.0.0; Released in 3.1.0: install guide, uncompressed-textures card, Fullscreen as Borderless under the bridge; Released in 3.1.1: bridge patches 0011 to 0013, bridge logs in captures, its own Nexus file; Released in 3.1.2: no forced 16x anisotropic filtering; Released in 3.2.2: Turbo Simulation Engine no longer freezes the game at start under the bridge; Released in 4.0.8: no crash at start with Turbo |
 | [Delegate signature fix](features/delegate-signature-fix.md): no simulator-thread crash when a script callback without arguments runs (always on) | Released in 3.1.1 |
 | [Save name fix](features/save-name-fix.md): a save opened from the launcher or the restart host keeps its name, so Save As shows (always on) | Released in 4.1.1 |
 | [Bone index guard](features/bone-index-guard.md): no crash when a Sim part names a bone it does not have (always on) | Released in 3.1.3 |
 | [Floor draw guard](features/floor-draw-guard.md): no crash when the game draws a lot floor it has just rebuilt (always on) | Released in 4.3.9 |
+| [Floor shadow height](features/floor-shadow-height.md): no floor loses its sunlight for a frame (always on) | Unreleased (5.0.0) |
+| [Find location guard](features/find-location-guard.md): no crash when the game looks for a spot for an object it cannot find (always on) | Released in 5.0.0 |
+| [Sky clock guard](features/sky-clock-guard.md): no night at midday after wall or floor edits in Build mode (always on) | Released in 5.0.0 |
 
 ### Reports and diagnostics
 

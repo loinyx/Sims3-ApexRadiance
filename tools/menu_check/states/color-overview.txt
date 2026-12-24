@@ -1,0 +1,15 @@
+# Color on (it starts off), one color of the mixer changed, the pointer on its row, and the picture split in two
+features on
+go color-overview
+window 960 0
+clickat 903 84
+window 960 0
+expect Color turned on
+check on
+clickat 841 1200
+hover Reds
+expect Reds changed
+check mixer
+clickat 857 84
+hover Basic
+check split

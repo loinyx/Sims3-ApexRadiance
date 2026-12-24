@@ -12,7 +12,7 @@ player's side in [reflections.md](../reflections.md).
 |---|---|
 | Availability | Released in 1.0.0. Second lake shader (cloudy and rainy weather): 2.5.2. Highlight filter and colour preservation: 2.5.5. The water shader without the game's reflection (Twinbrook, Bridgeport, Moonlight Falls): 2.7.0. Lamps hidden behind objects no longer reflect: Released in 2.15.1 |
 | Default | On |
-| Menu | World > Water & Snow > *Lamp Glow* and *Water Reflections* cards; Developer > Lighting > *Compare lighting paths* > Water highlights |
+| Menu | World > Water & Snow > *Lamp glow* and *Water reflections* cards; Developer > Lighting > *Compare lighting paths* > Water highlights |
 | Configuration | `[patches.NightTerrainRelight]` in `ApexRadiance.toml` |
 | Source | [`features/lot_light_bridge.cpp`](../../../features/lot_light_bridge.cpp) (`DrawLake`), [`shaders/water_lamps_ps.hlsl`](../../../shaders/water_lamps_ps.hlsl) |
 
@@ -68,7 +68,7 @@ settings. The two Developer switches are for A/B comparison; with both off the l
 - **Post-scene chain:** the pass turns `ZENABLE` off; `DepthShare::SetInternalPass(true)` around the draw stops Depth Blur
   and the post-scene trigger from taking it for the first interface draw.
 - **Roofs and objects** share the lamp list and the radius rule ([roofs.md](roofs.md)).
-- The *Water Reflections* card is drawn in [`apex_gui.cpp`](../../../apex_gui.cpp); the card shows what it needs (Night
+- The *Water reflections* card is drawn in [`apex_gui.cpp`](../../../apex_gui.cpp); the card shows what it needs (Night
   Lighting, Depth Blur, the game's Edge Smoothing off) with buttons to turn them on.
 - Sims3SettingsSetter's Mirror Reflection settings tune mirror objects, not water.
 - No game code is patched.

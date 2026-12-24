@@ -1,13 +1,13 @@
 # Screenshots and video
 
 Code: `features/apex_capture.cpp/.h` (settings, the Capture page's cards, video control), `features/video_mp4.cpp/.h`
-(MP4 writer), `features/captures.cpp` (`RequestPlayerScreenshot`, the screenshot jobs). Menu: Image > Capture, tabs
-**Screenshots** and **Video**; the keys are on Settings > Shortcuts (Take a filtered screenshot, Record a video, The other
+(MP4 writer), `features/captures.cpp` (`RequestPlayerScreenshot`, the screenshot jobs). Menu: Capture, pages
+**Screenshots** and **Video**; the keys are on Settings > Shortcuts (Take a screenshot, Record a video, The other
 app's key). Validation: [validation/screenshots-and-video.md](../validation/screenshots-and-video.md).
 
 ## Menu
 
-Page "Capture" (Lucide `camera`, after Display), subtitle "Screenshots and videos with your effects". Each tab is one
+The Capture workspace (icon `camera`) has two pages, "Screenshots" and "Video". Each is one
 card. Its header (`ApexUi::CardStatusHeader`) has one status line and one action; the action moves under the text when
 the card is narrow.
 
@@ -31,11 +31,11 @@ Reset and Undo work.
 | Part | Screenshots | Video |
 |---|---|---|
 | Visible | Save to (Game / Apex / Other; the folder in use as its description; an Open the folder icon button beside the choices); with Other, Folder (Change: Windows' folder dialog; the typed path, with tokens, under a *Type a folder* arrow); Hide game UI; Look (With / Without / Both, only while a ReShade look is on); Format (PNG / JPG) | Save to and Folder as for screenshots; Hide game UI; Game sound; Quality (Smaller / Balanced / Best / Custom; description "<size>p · <fps> fps · about N MB a minute") |
-| Advanced: File / Picture | File: JPG quality (JPG only), Size (%), File name (token help on hover) | Picture: Look (With / Without, only while a look is on), Size (720p / 1080p / 1440p / 4K), Frames per second (24 / 30 / 60), Custom bitrate (Custom only); File: Format (MP4 / Crash-safe MP4 / MKV), Keep the MP4 too (MKV only), Compression (H.264 / HEVC), File name |
+| Advanced: File / Picture | File: JPG quality (JPG only), Size (%), File name (an example of the next name under it, the tokens on hover of the box) | Picture: Look (With / Without, only while a look is on), Size (720p / 1080p / 1440p / 4K), Frames per second (24 / 30 / 60), Custom bitrate (Custom only); File: Format (MP4 / Crash-safe MP4 / MKV), Keep the MP4 too (MKV only), Compression (H.264 / HEVC), File name |
 | Advanced: Also in the picture / video | Include the Apex menu, Include the mouse pointer, Save the look's preset too | the same |
 | Advanced: Series / Length | Pictures per press, Time between pictures (more than one picture) | New clip every, Stop after, Stop at file size, Warn before the limit |
 | Advanced: Timer on screen | | Show a recording timer (then Timer position, Timer size, Timer opacity, Pulse the red dot, Show the file size, Show the stop key, Always show hours), Red frame while recording, Timer in the video too |
-| Advanced: Recorder | | Recorder (Apex / Another app; with Another app a note says its key is on the Shortcuts tab) |
+| Advanced: Recorder | | Recorder (Apex / Another app; with Another app a note says its key is set in Settings › Shortcuts) |
 | Advanced: When saved | Sound (Off / Camera / Own file, with Sound file), Note when saved | the same (`[capture]`, shared) |
 
 ## Settings

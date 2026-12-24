@@ -474,7 +474,8 @@ public sealed partial class MainWindow
         var read = _order!.Read;
         var moved = OrderMoved();
         _orderBarTitle.Text = moved.Count == 1 ? T("1 mod in a new order") : T("{0} mods in a new order", moved.Count);
-        var crossed = _orderWant.LastOrDefault(w => read.First(x => x.Mod == w.Mod).Section != w.Section);
+        var was = read.ToDictionary(x => x.Mod, x => x.Section);
+        var crossed = _orderWant.LastOrDefault(w => was[w.Mod] != w.Section);
         _orderBarLine.Text = crossed.Mod is { } c
             ? T("{0} goes to {1} (priority {2})", Path.GetFileNameWithoutExtension(c.Name), OrderWords(_order.Secs[crossed.Section]), _order.Secs[crossed.Section].Priority)
             : T("Nothing changes in your files until you apply");
@@ -519,11 +520,11 @@ public sealed partial class MainWindow
 
     // a change to Resource.cfg's lines (a priority, a new folder, a file made read), off the window's thread; the order being
     // made is let go, as its lines change
-    async Task OrderLinesAsync(Func<string, ModLoadOrder.Undo> work, string done)
+    async Task OrderLinesAsync(Func<string, ModLoadOrder.Undo?> work, string done)
     {
         if (ModsBusy()) return;
         var docs = Docs;
-        try { OrderDone(done, await ModWork(() => work(docs))); }
+        try { if (await ModWork(() => work(docs)) is { } u) OrderDone(done, u); }
         catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Error, T("Nothing was changed"), ErrorText(e)); }
         await ModsAgain();
     }

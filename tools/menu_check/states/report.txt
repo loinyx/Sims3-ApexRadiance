@@ -1,0 +1,43 @@
+go report
+window 960 0
+# the switch of Detailed log
+clickat 904 Detailed log
+expect Undo
+check undo
+# a report without a capture: the note that says where it is, and the list of what is saved
+click Save report
+expect Report saved
+expect Today at
+check saved
+window 420 0
+check saved-narrow
+window 960 0
+click Delete all
+expect Delete all saved reports?
+check delete-all
+click Cancel
+# a recording: its tile counts, the other captures and Save report wait, the note says how to stop it
+recording on
+expect Recording 0:0
+expect Stop
+absent Start recording
+click Save report
+expect 1 saved
+check recording
+language de
+window 420 0
+check recording-narrow-de
+recording off
+language en
+window 960 0
+expect Start recording
+# a file that cannot be copied: the page says so and offers to try again
+log held
+click Save report
+expect Some files were not saved. Check free disk space
+expect Retry saving
+absent Report saved
+check not-saved
+language de
+window 420 0
+check not-saved-narrow-de

@@ -1,0 +1,6 @@
+features on
+go sky-night
+window 960 0
+click Normal
+expect Darkest
+check list

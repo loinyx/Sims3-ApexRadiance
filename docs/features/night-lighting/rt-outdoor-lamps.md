@@ -14,7 +14,7 @@ that cannot run it, none of it runs.
 |---|---|
 | Availability | Released in 2.13.0 (Performance > Lamp lighting > Instant (GPU)). Repeated game writes relit at most every 0.5 s and lamps on the ground drawn from 40 cm: Released in 2.15.1. Baked lamp records without padding (the frame rate of 2.15.1 while moving the camera): Released in 2.15.2. Shaders from the shader cache: Released in 2.15.3. Light past 1 on the lot ground, outdoor floors and outside walls (the outdoor scale): Released in 2.16.0. Kept solves that account for every light: Released in 2.16.1. Released in 2.18.0: a lamp drawn on every story at once, floor maps smaller than their solve relit, walls relit first, each lamp counted once on floors. Released in 2.18.2: the active lot's lamp posts drawn on the four lots next to it. Released in 2.18.3: no lots next to it while the active lot has no lamp post. Released in 3.0.0: the shadow search walks the rim of the ball's cone, the penumbra at door jambs is whole, a street-class lamp's cap carries its street factor, and lamps follow the sun at dawn and dusk. Released in 3.1.2: a big lot's floor mask lamp sums computed on a worker thread, the lots next to it gathered urgently only when they leave the set or after a lamp edit, the lot just left solved urgently only after a GPU lamp edit there, an active-lot switch no longer opening a lamp edit. Released in 3.1.3: an active lot still preparing its maps holds through a pan. |
 | Default | On (Lamp lighting: Instant (GPU); a saved `lampLightingMode` keeps its choice) |
-| Menu | System > Performance > Lamp lighting > Lamp updates: Instant (GPU) |
+| Menu | Lighting > Lamps & balance > Lamp lighting > Lamp updates: Instant (GPU) |
 | Configuration | `lampLightingMode = "instant"` under `[patches.NightTerrainRelight]` in `ApexRadiance.toml` |
 | Source | [`features/rt_outdoor_lamps.cpp`](../../../features/rt_outdoor_lamps.cpp) (the maps, the swap, the edits), [`features/rt_lamp_gpu.cpp`](../../../features/rt_lamp_gpu.cpp) and [`shaders/rt_lamps_hlsl.h`](../../../shaders/rt_lamps_hlsl.h) (shadow maps, relight), [`features/rt_lamp_proxy.h`](../../../features/rt_lamp_proxy.h) (occluders), [`features/rt_lamp_model.h`](../../../features/rt_lamp_model.h) (law and bake split), [`features/outdoor_delta.cpp`](../../../features/outdoor_delta.cpp) (`ExportRoom0`) |
 
@@ -80,7 +80,9 @@ The bake is kept, and the lamps the graphics card draws are taken out of it exac
    2 ms CPU budget (within the GPU's), so a story with room 0 alone (a roof's half walls) follows a drag in the same frame.
 6. **Drags.** While a lamp keeps changing (within 300 ms of its last change) its maps are relit at every move with a
    cheaper shadow estimate (`AccFastPS`), as the ground past the lot follows it
-   ([terrain relight](terrain-relight.md#dragged-lamps-on-the-gpu)); no map is uploaded, and the floor mask's under-floor
+   ([terrain relight](terrain-relight.md#dragged-lamps-on-the-gpu)); no map is uploaded (unless one of a story of the lot being
+   played has no relit copy to show, as after its room 0 took another class: the game's own map would show for the whole drag),
+   and the floor mask's under-floor
    share is computed on a worker thread (the map keeps its last copy until it arrives). Once the lamp stays put every map
    is relit with the full estimate. Each frame starts maps only while its relight work stays under about 2 ms of CPU, and
    each round takes the maps without floor-mask texels (wall atlases, ceilings) first: every story's walls are relit in
@@ -225,11 +227,15 @@ handled, the shadow tiles rendered and the last relight times, or why the featur
 
 ## Limitations
 
+- When a story's room 0 changes class, its relit copies go at once and the game's own maps show until the new ones are relit.
+- The ground under a roofed ground-floor room, a closed foundation included, takes the wall test like any other place. The last map
+  texel along an outside wall (0.25 to 1 m by detail) keeps the light without it, because the ground outside is filtered from it and
+  would show a dark band. Lots next to the active one keep that light everywhere.
 - The cause of the courtyard's stale light (2.16.0) is not confirmed, and the accounting check has not been seen to refuse
   a solve in game ([validation](../../validation/night-lighting-level-light-share.md)). If old light stays, *Restart
   lighting* clears it.
 - On the lots next to the active one, only the active lot's lamp posts are drawn, and their own walls cast no shadow yet
-  (the occluders are the active lot's).
+  (the occluders are the active lot's, read again once after the lot's glass changes, because the glass shapes the openings).
 - Only the active lot's lamps. Other lots, the world grass and roads (terrain bake) and the world's street lamps stay baked;
   while one of the active lot's lamps is dragged, its light on the ground past the lot is drawn on the GPU too
   ([terrain relight](terrain-relight.md#dragged-lamps-on-the-gpu)).

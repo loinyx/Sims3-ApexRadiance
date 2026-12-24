@@ -1,0 +1,13 @@
+features on
+go sky-sun
+window 960 0
+clickat 898 268
+expect Strength
+check color
+click Exact
+expect Hex
+check exact
+key esc
+clickat 906 84
+expect Put back Sun
+check menu

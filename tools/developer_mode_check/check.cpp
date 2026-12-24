@@ -4,6 +4,7 @@
 #include "apex_config.h"
 #include "build_flavor.h"
 #include "performance.h"
+#include "looks.h"
 #include "profile_under_test.h"
 int main() {
  using namespace ApexConfig;
@@ -32,6 +33,16 @@ int main() {
  assert(!migrated.contains("display"));assert(ProfilePartsOf(migrated)==parts);
  toml::table displayOnly{{"display",toml::table{{"mode","window"}}}};
  assert(ProfilePartsOf(displayOnly)==0);
+ toml::table sky{{"patches",toml::table{{"SkyLight",toml::table{{"enabled",true},{"style","builtin:etherealGlow"},{"deleting",toml::array{"mine"}}}},{"NightTerrainRelight",toml::table{{"luar",0.5}}}}}};
+ static_assert(kPartSkyLight == 2048 && (kProfilePartsAll & kPartSkyLight));
+ assert(ProfilePartsOf(sky)==(kPartSkyLight|kPartNightLights));
+ {auto t=sky;KeepProfileParts(t,kPartNightLights);assert(!t["patches"]["SkyLight"].as_table() && t["patches"]["NightTerrainRelight"].as_table());}
+ {auto t=sky;KeepProfileParts(t,kPartSkyLight);assert(t["patches"]["SkyLight"]["enabled"].value_or(false) && !t["patches"]["SkyLight"]["deleting"] && !t["patches"]["NightTerrainRelight"].as_table());}
+ static_assert(kPartShadows == 4096 && (kProfilePartsAll & kPartShadows) && !(kPartsOptIn & kPartShadows));
+ toml::table shadows{{"patches",toml::table{{"SunShadows",toml::table{{"enabled",true},{"reach","veryFar"}}},{"SkyLight",toml::table{{"enabled",true}}}}}};
+ assert(ProfilePartsOf(shadows)==(kPartShadows|kPartSkyLight));
+ {auto t=shadows;KeepProfileParts(t,kPartShadows);assert(t["patches"]["SunShadows"]["reach"].value_or(std::string())=="veryFar" && !t["patches"]["SkyLight"].as_table());}
+ {auto t=shadows;KeepProfileParts(t,kPartSkyLight);assert(!t["patches"]["SunShadows"].as_table() && t["patches"]["SkyLight"].as_table());}
  kPublicBuild.store(false);assert(!kPublicBuild);kPublicBuild.store(true);assert(kPublicBuild);
- puts("PASS: default-off mode, legacy profile bits, developer-only/normal/empty profile filtering and atomic gate");
+ puts("PASS: default-off mode, legacy profile bits, developer-only/normal/empty profile filtering and atomic gate, Sky & Light and Shadows parts");
 }

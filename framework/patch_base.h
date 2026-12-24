@@ -114,8 +114,10 @@ class ApexPatch {
                             const std::vector<std::pair<std::string, int>>& presets = {}, SettingWidget ui = SettingWidget::Slider);
     void RegisterBoolSetting(bool* value, const std::string& key, bool def, const std::string& description = "");
     void RegisterEnumSetting(int* value, const std::string& key, int def, const std::string& description, const std::vector<std::string>& choices);
-    // The same, saved as the choice's name (a TOML string); an unknown name or another type keeps the current value
-    void RegisterNamedEnumSetting(int* value, const std::string& key, int def, const std::string& description, const std::vector<std::string>& names);
+    // The same, saved as the choice's name (a TOML string); renames (old, new) let a renamed choice's old name load; an
+    // unknown name or another type keeps the current value
+    void RegisterNamedEnumSetting(int* value, const std::string& key, int def, const std::string& description, const std::vector<std::string>& names,
+                                  const std::vector<std::pair<std::string, std::string>>& renames = {});
 
     std::string patchName;
     std::atomic<bool> isEnabled{false};
@@ -142,7 +144,7 @@ class PatchManager {
     void SaveToToml(toml::table& root) const;
     void LoadFromToml(const toml::table& root);
     // Features marked enabledByDefault that the config did not mention
-    void EnableDefaults();
+    void EnableDefaults(std::vector<std::string>* held = nullptr); // held: listed there instead of installed
     void UpdateAll();    // pump thread
     void UninstallAll(); // FreeLibrary only
 

@@ -97,6 +97,7 @@
 #include "wall_update_policy.h"
 #include "unlit_rooms.h"
 #include "room_light_queue.h"
+#include "room_map_padding.h"
 #include "lamp_mark_filter.h"
 #include "object_light_bridge.h"
 #include "recorder.h"
@@ -121,9 +122,11 @@
 #include "cut_close_hold.h"
 #include "opening_lamp_balance.h"
 #include "gpu_lamp_law.h"
+#include "window_light.h"
 #include "tester_toggles.h"
 #include "setup_lot_policy.h"
 #include "drag_lite.h"
+#include "room_show_hold.h"
 #include "room_solve_causes.h"
 #include "restart_settle.h"
 #include "lot_lighting_motion.h"
@@ -517,6 +520,10 @@ struct RoomInfo {
 std::unordered_map<uintptr_t, RoomInfo> g_rooms;
 uint32_t g_roomsGen = 1; // light tree thread: bumped whenever entries of g_rooms may be erased (SolveInfo's cache)
 uintptr_t g_evalOrig[std::size(kClasses)] = {};
+std::atomic<float> g_windowGlow{1.0f}; // (Sun Rays) the share of the game's window light (types 7 and 8) the room solves keep
+std::atomic<float> g_windowBeam{1.0f};  // (Sun Rays) the share of those lights' own sunbeam they keep (WindowBeamHook)
+bool WindowLightCut() { return g_windowBeam.load(std::memory_order_relaxed) < 0.9999f || g_windowGlow.load(std::memory_order_relaxed) < 0.9999f; } // the rooms are solved with less than the game's
+std::atomic<bool> g_panesWanted{false}; // (Sun Rays) ExportLotProxy reads the glass panes
 
 uintptr_t TreeLevel(uintptr_t tracker, int level) { return tracker + 0x6A0 + static_cast<intptr_t>(level) * 0x1A4; }
 uintptr_t StoryManager(uintptr_t tracker, int level) { return *reinterpret_cast<const uintptr_t*>(TreeLevel(tracker, level)); }
@@ -3556,6 +3563,8 @@ struct CutRec {
     // while it stays (in game: 'windows 6 -> 3' at each camera turn, every window light kept), so a window counts for lamp
     // light by the window built, not by the cuts posted now (KeepBuiltWindows).
     uint8_t closed = 0;
+    uint8_t pane = 0; // 1 = a cut of unknown kind with a window light in its cell: a window (WindowsByGlass), its closes too
+    bool Window() const { return kind == kCutWindow || pane; }
 };
 // A cut post on a story's cuts (pure: tools/roofed_openings_test). cut = an add of rec, else a close of edge k. Returns 0 =
 // nothing changed, 1 = changed (a new generation), 2 = a close for CutCloseHold (doors, arches, gates and unknown kinds). A
@@ -3564,7 +3573,7 @@ int ApplyCutPost(std::unordered_map<uint32_t, CutRec>& edges, uint32_t k, bool c
     const auto e = edges.find(k);
     if (!cut) {
         if (e == edges.end()) return 0;
-        if (e->second.kind != kCutWindow) return 2;
+        if (!e->second.Window()) return 2;
         if (!e->second.closed) e->second.closed = 1;
         return 0;
     }
@@ -3577,6 +3586,7 @@ int ApplyCutPost(std::unordered_map<uint32_t, CutRec>& edges, uint32_t k, bool c
 }
 struct StoryCuts {
     uint32_t gen = 0;
+    uint32_t glass = 0; // times its openings changed by its window lights alone (SendCutsLocked): part of the lot's geometry key (StoryCutsContent)
     std::unordered_map<uint32_t, CutRec> edges; // EdgeKey -> its cut
 };
 std::mutex g_cutMx;
@@ -3735,9 +3745,9 @@ void NoteCutoutPostImpl(int add, const uintptr_t* siteEsp, uintptr_t frame, uint
             // new generation, no story sent to its solve)
             bool changed = !known;
             if (cut && CutCloseHold::Cancel(g_cutHeld, r.postLot, story, k)) g_cutReopened.fetch_add(1, std::memory_order_relaxed);
-            if (!cut && s.edges.count(k) && s.edges[k].kind == kCutWindow && !s.edges[k].closed) g_cutWindowCloses.fetch_add(1, std::memory_order_relaxed);
+            if (!cut && s.edges.count(k) && s.edges[k].Window() && !s.edges[k].closed) g_cutWindowCloses.fetch_add(1, std::memory_order_relaxed);
             const auto was = s.edges.find(k);
-            const int wasClosed = was != s.edges.end() && was->second.kind == kCutWindow ? was->second.closed : -1; // (-1: not a window)
+            const int wasClosed = was != s.edges.end() && was->second.Window() ? was->second.closed : -1; // (-1: not a window)
             // (each cell of an opening is posted twice, one post a side: pieces 2j and 2j + 1 on the same edge key. Kept by its cell,
             // j: kept as posted, the edge's record took the last side's piece, so a repost starting with the other side (a floor
             // shown, an object moved) differed, made a new generation and sent the story to its solves, its walls relit 0.3 s)
@@ -3871,11 +3881,12 @@ void UninstallCutoutCapture() {
     g_cutRoomZero.clear();
 }
 // A copy of one story's cut cells (light tree thread, at its grid build); gen = 0 when none were noted
-uint32_t CopyStoryCuts(uint64_t lot, int story, std::vector<std::pair<uint32_t, CutRec>>* out) {
+uint32_t CopyStoryCuts(uint64_t lot, int story, std::vector<std::pair<uint32_t, CutRec>>* out, uint32_t* glass = nullptr) {
     std::lock_guard<std::mutex> lk(g_cutMx);
     const auto it = g_cuts.find({lot, story});
     if (it == g_cuts.end()) return 0;
     if (out) out->assign(it->second.edges.begin(), it->second.edges.end());
+    if (glass) *glass = it->second.glass;
     return it->second.gen;
 }
 // The closed windows a grid left out (2: no window light in their cell) or kept (1), noted with the story's cuts: an add of a
@@ -3883,11 +3894,30 @@ uint32_t CopyStoryCuts(uint64_t lot, int story, std::vector<std::pair<uint32_t, 
 // opened again meanwhile (0) is left as it is. Caller holds g_cutMx.
 void MarkLeftOutLocked(StoryCuts& s, const std::unordered_set<uint32_t>& leftOut) {
     for (auto& [k, rec] : s.edges)
-        if (rec.kind == kCutWindow && rec.closed) rec.closed = leftOut.count(k) ? 2 : 1;
+        if (rec.Window() && rec.closed) rec.closed = leftOut.count(k) ? 2 : 1;
+}
+// The cuts of unknown kind the grid took as windows (WindowsByGlass), noted with the story's cuts: the camera's closes then
+// only mark them, as a window's
+void MarkPaneWindows(uint64_t lot, int story, const std::unordered_set<uint32_t>& byGlass) {
+    std::lock_guard<std::mutex> lk(g_cutMx);
+    const auto it = g_cuts.find({lot, story});
+    if (it == g_cuts.end()) return;
+    for (auto& [k, rec] : it->second.edges)
+        if (rec.kind == kCutUnknown) rec.pane = byGlass.count(k) ? 1 : 0;
 }
 void MarkLeftOutWindows(uint64_t lot, int story, const std::unordered_set<uint32_t>& leftOut) {
     std::lock_guard<std::mutex> lk(g_cutMx);
     if (const auto it = g_cuts.find({lot, story}); it != g_cuts.end()) MarkLeftOutLocked(it->second, leftOut);
+}
+// A story whose openings changed with no cut post (its window lights) is sent as one whose cuts changed, its room 0 too
+// (RequeueCutStories, once quiet from `at` on). The lot's geometry key follows first: with the old one its room 0 counted as up
+// to date (OutdoorDelta::UpToDate) and kept the light of the old holes. Caller holds g_cutMx.
+void SendCutsLocked(const std::pair<uint64_t, int>& key, DWORD at) {
+    if (const auto s = g_cuts.find(key); s != g_cuts.end()) s->second.glass++;
+    const auto d = std::find_if(g_cutDirty.begin(), g_cutDirty.end(), [&](const auto& e) { return std::get<0>(e) == key.first && std::get<1>(e) == key.second; });
+    if (d != g_cutDirty.end()) std::get<2>(*d) = at;
+    else if (g_cutDirty.size() < 512) g_cutDirty.emplace_back(key.first, key.second, at);
+    if (g_cutRoomZero.size() < 512 && std::find(g_cutRoomZero.begin(), g_cutRoomZero.end(), key) == g_cutRoomZero.end()) g_cutRoomZero.push_back(key);
 }
 bool CutsNotedFor(uint64_t lot) {
     if (!lot) return false;
@@ -3988,6 +4018,7 @@ struct GridEdge {
     uint8_t faces = 0;
     bool half = false;
     bool shortTop = false; // every full face has a measured top below the native three-metre top
+    uint8_t closed = 0;    // the kind of a cut that leaves the wall whole (a door while doors block light); only Sun Rays asks
 };
 struct GridOpening {
     float sill = 0;              // m over the edge's base
@@ -4329,9 +4360,26 @@ uint64_t PaneSig(const PaneShapes& panes) {
     }
     return s;
 }
+// Whether a pane centred in another cell of the cut's line (c: its place from the cut) is of the cut's own object: the cut in
+// that cell has the same product and size and is that many cells along it (CutRec::piece). A window's pane reaching past its
+// own cell opens no solid door beside it
+bool PaneOfObject(const StoryGrid& g, const std::vector<std::pair<uint32_t, CutRec>>& cuts, uint32_t key, const CutRec& rec, const CutPlace& c) {
+    const int n = static_cast<int>(std::floor(c.along / c.len));
+    if (n == 0 || std::abs(n) >= rec.count) return n == 0;
+    const int x0 = static_cast<int8_t>(key & 0xFF), z0 = static_cast<int8_t>(key >> 8 & 0xFF), x1 = static_cast<int8_t>(key >> 16 & 0xFF),
+              z1 = static_cast<int8_t>(key >> 24 & 0xFF);
+    const uint32_t at = EdgeKey(x0 + n * (x1 - x0), z0 + n * (z1 - z0), x1 + n * (x1 - x0), z1 + n * (z1 - z0));
+    return CutEdge(g, at) >= 0 && std::any_of(cuts.begin(), cuts.end(), [&](const auto& o) {
+               return o.first == at && o.second.flags == rec.flags && o.second.count == rec.count && std::abs(o.second.piece - rec.piece) == std::abs(n);
+           });
+}
 // The keys of the cuts (doors, gates, unknown kinds) whose cell on the grid holds a window light between the floor and the
-// head of the opening their kind gets (OpeningDefaults)
-void GlazedCuts(const StoryGrid& g, const std::vector<std::pair<uint32_t, CutRec>>& cuts, const std::vector<GlassLight>& lights, std::unordered_set<uint32_t>& out) {
+// head of the opening their kind gets (OpeningDefaults), or lies under a pane of their own object centred in its next cells
+// (kPaneOverlap, as WindowLightIn: a patio door's one wide pane is centred in its middle cell and left its end cells shut).
+// part: the shape of such an end cell, its kind's hole only as wide as the glass over it. A sized pane of an unknown kind may
+// stand at any height a window's may (WindowPanes)
+void GlazedCuts(const StoryGrid& g, const std::vector<std::pair<uint32_t, CutRec>>& cuts, const std::vector<GlassLight>& lights, std::unordered_set<uint32_t>& out,
+                PaneShapes* part = nullptr) {
     out.clear();
     if (lights.empty()) return;
     for (const auto& [key, rec] : cuts) {
@@ -4341,14 +4389,43 @@ void GlazedCuts(const StoryGrid& g, const std::vector<std::pair<uint32_t, CutRec
         GridOpening o;
         OpeningDefaults(rec.kind, o);
         const float base = g.edges[static_cast<size_t>(idx)].base, lo = base + o.sill - 0.05f, hi = base + o.head[WallOpenings::kProfile / 2] + 0.05f;
+        bool centred = false;
+        WallOpenings::MaskShape over;
+        over.u0 = 1.0f, over.u1 = 0.0f, over.sill = o.sill;
+        for (int k = 0; k < WallOpenings::kProfile; k++) over.head[k] = o.head[k];
         for (const GlassLight& l : lights) {
-            const CutPlace c = CutPlaceOf(key, l.x, l.z);
-            if (c.across <= kGlassWallNear && c.along >= -kGlassAlong && c.along <= c.len + kGlassAlong && l.y >= lo && l.y <= hi) {
-                out.insert(key);
-                break;
-            }
+            const CutPlace c = CutPlaceOf(key, l.x, l.z, l.ex, l.ez);
+            const bool sized = c.e > 0.0f && l.ey > 0.0f;
+            const bool window = rec.kind == kCutUnknown && sized && l.y >= base && l.y <= base + kStoryWallH && l.y - l.ey <= base + kPaneSillMax;
+            if (c.across > kGlassWallNear || !((l.y >= lo && l.y <= hi) || window)) continue;
+            centred = c.along >= -kGlassAlong && c.along <= c.len + kGlassAlong;
+            if (centred) break;
+            const float p0 = std::max(c.along - c.e, 0.0f), p1 = std::min(c.along + c.e, c.len);
+            if (!sized || !(p1 - p0 > kPaneOverlap) || !PaneOfObject(g, cuts, key, rec, c)) continue;
+            over.u0 = std::min(over.u0, p0 / c.len), over.u1 = std::max(over.u1, p1 / c.len);
         }
+        if (!centred && !(over.u1 > over.u0)) continue;
+        out.insert(key);
+        if (part && !centred) part->insert_or_assign(key, over);
     }
+}
+// A cut of unknown kind with a window light of its own in its cell (GlazedCuts) is a window: from here on it is placed, sized
+// by its panes and kept while the camera closes it as one. The story's cuts keep its kind and take a mark (MarkPaneWindows),
+// so one closed again is still a window when its lights are gone, and KeepBuiltWindows leaves it out. byGlass: their keys
+void WindowsByGlass(const StoryGrid& g, std::vector<std::pair<uint32_t, CutRec>>& cuts, const std::vector<GlassLight>& lights, std::unordered_set<uint32_t>& byGlass) {
+    std::unordered_set<uint32_t> lit;
+    GlazedCuts(g, cuts, lights, lit);
+    byGlass.clear();
+    for (auto& [key, rec] : cuts)
+        if (rec.kind == kCutUnknown && (lit.count(key) || (rec.pane && rec.closed))) rec.kind = kCutWindow, byGlass.insert(key);
+}
+// An opening's kind, hole and glass as a stamp (1 cm steps)
+uint64_t OpeningSig(const GridOpening& o) {
+    uint64_t e = 1469598103934665603ull ^ o.kind;
+    const auto mix = [&](float f) { e = (e ^ static_cast<uint64_t>(std::lround(f * 100.0f))) * 1099511628211ull; };
+    mix(o.sill), mix(o.u0), mix(o.u1), mix(o.glass);
+    for (const float h : o.head) mix(h);
+    return e;
 }
 // A stamp of a set of glazed keys (order free)
 uint64_t GlazedSig(const std::unordered_set<uint32_t>& keys) {
@@ -4361,7 +4438,8 @@ uint64_t GlazedSig(const std::unordered_set<uint32_t>& keys) {
 // shape when the table holds it), a closed one leaves the wall whole. A side whose next cell along the same line holds an open
 // cut has no jamb (a wide window, a double arch), unless its mask keeps real wall there (two windows side by side); a closed
 // door beside a window keeps the window's jamb. A glazed cut
-// (GlazedCuts: a door with glass) is open while doors block light, with its own kind's defaults (sill 0 for a door).
+// (GlazedCuts: a door with glass) is open while doors block light, with its own kind's defaults (sill 0 for a door), an end
+// cell under its next cell's pane only as wide as the glass over it.
 // (2.15.3) A window not shaped by its mask takes the shape of its panes when it has one (panes: WindowPanes; shaped 2), and a
 // window, or a door open only for its glass, passes WallOpenings::kWindowPass of the light.
 constexpr float kMaskJamb = 0.05f; // of the cell: less wall than this beside a mask's hole is its rounding, not a jamb
@@ -4394,9 +4472,11 @@ void PlaceGridOpenings(StoryGrid& g, const std::vector<std::pair<uint32_t, CutRe
         if (!CutOpensForLamps(rec.kind, doorsBlock)) {
             if (g.doorCuts.size() < 4096) g.doorCuts.emplace_back(key, rec);
             if (openKeys.count(key)) g.glassDoors++;
-        }
+        } else if (rec.kind == kCutUnknown && g.doorCuts.size() < 4096)
+            g.doorCuts.emplace_back(key, rec); // (open as the doors are: a window light found later makes it a window, WindowsByGlass)
         if (!openKeys.count(key)) {
             g.cutsClosed++;
+            g.edges[static_cast<size_t>(idx)].closed = rec.kind;
             continue;
         }
         GridOpening o;
@@ -4408,11 +4488,12 @@ void PlaceGridOpenings(StoryGrid& g, const std::vector<std::pair<uint32_t, CutRe
                 o.sill = m.sill, o.u0 = m.u0, o.u1 = m.u1;
                 for (int k = 0; k < WallOpenings::kProfile; k++) o.head[k] = m.head[k];
                 o.shaped = 2;
-                g.paneSized++;
+                g.paneSized += rec.kind == kCutWindow ? 1 : 0;
             }
         o.glass = rec.kind == kCutWindow || !CutOpensForLamps(rec.kind, doorsBlock) ? WallOpenings::kWindowPass : 1.0f; // (open here: a window, or a glazed door)
         const int sz = diag ? z1 - z0 : 0; // (a diagonal's neighbours along its line)
-        const bool maskJamb0 = o.shaped == 1 && o.u0 >= kMaskJamb, maskJamb1 = o.shaped == 1 && o.u1 <= 1.0f - kMaskJamb;
+        const bool real = o.shaped == 1 || (o.shaped == 2 && rec.kind != kCutWindow); // (a door's end cell is solid past its glass)
+        const bool maskJamb0 = real && o.u0 >= kMaskJamb, maskJamb1 = real && o.u1 <= 1.0f - kMaskJamb;
         if (!maskJamb0 && (alongZ ? openKeys.count(EdgeKey(x0, z0 - 1, x0, z0)) : openKeys.count(EdgeKey(x0 - 1, z0 - sz, x0, z0)))) o.u0 = 0.0f;
         if (!maskJamb1 && (alongZ ? openKeys.count(EdgeKey(x0, z1, x0, z1 + 1)) : openKeys.count(EdgeKey(x1, z1, x1 + 1, z1 + sz)))) o.u1 = 1.0f;
         g.edges[static_cast<size_t>(idx)].open = static_cast<uint16_t>(g.openings.size() + 1);
@@ -4557,6 +4638,45 @@ int ReadStoryWindowLights(uintptr_t tracker, int story, const Xform& xf, GlassLi
     }
     return n;
 }
+// (Sun Rays) Every sized window light (type 7) of a lot, all its stories, as an oriented pane in lot space (light tree thread): the position
+// +0x120, the axes +0x190 / +0x1B0 (unit, in the lot's rotation) and the half extents +0x210 / +0x214, kept under the same limits as
+// ReadStoryWindowLights. Each light once. POD only (SEH); a fault keeps what was read before it.
+int ReadLotPanes(uintptr_t tracker, const Xform& xf, RtLampProxy::GlassPane* out, uintptr_t* seen, int max) {
+    int n = 0;
+    __try {
+        for (int level = -4; level <= 7 && n < max; level++) {
+            const uintptr_t tl = TreeLevel(tracker, level);
+            if (!*reinterpret_cast<const uintptr_t*>(tl)) continue;
+            WalkRegistry(tl, [&](uintptr_t entry) {
+                if (n >= max) return;
+                const uintptr_t light = *reinterpret_cast<const uintptr_t*>(entry + 0x24);
+                if (!light) return;
+                if (*reinterpret_cast<const int*>(light + 0xB0) != 7) return;
+                for (int i = 0; i < n; i++)
+                    if (seen[i] == light) return;
+                const float* pos = reinterpret_cast<const float*>(light + 0x120);
+                const float* a1 = reinterpret_cast<const float*>(light + 0x190);
+                const float* a2 = reinterpret_cast<const float*>(light + 0x1B0);
+                const float* he = reinterpret_cast<const float*>(light + 0x210);
+                RtLampProxy::GlassPane p;
+                ToLocal(xf, pos, p.c);
+                for (int k = 0; k < 3; k++) {
+                    p.a1[k] = a1[0] * xf.r[0][k] + a1[1] * xf.r[1][k] + a1[2] * xf.r[2][k];
+                    p.a2[k] = a2[0] * xf.r[0][k] + a2[1] * xf.r[1][k] + a2[2] * xf.r[2][k];
+                }
+                p.h1 = he[0], p.h2 = he[1];
+                const float n1 = p.a1[0] * p.a1[0] + p.a1[1] * p.a1[1] + p.a1[2] * p.a1[2], n2 = p.a2[0] * p.a2[0] + p.a2[1] * p.a2[1] + p.a2[2] * p.a2[2];
+                if (!ApexMath::IsFinite(p.c[0]) || !ApexMath::IsFinite(p.c[1]) || !ApexMath::IsFinite(p.c[2])) return;
+                if (!(p.h1 >= 0.02f && p.h1 <= 2.0f && p.h2 >= 0.02f && p.h2 <= 2.0f && n1 > 0.8f && n1 < 1.2f && n2 > 0.8f && n2 < 1.2f)) return;
+                seen[n] = light;
+                out[n++] = p;
+            });
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_faults.fetch_add(1, std::memory_order_relaxed);
+    }
+    return n;
+}
 constexpr int kGlassLightsMax = 1024;
 // The window lights near a story (lot space; none when its lot's tracker is not known yet)
 void StoryWindowLights(uintptr_t mgr, int story, const Xform& xf, std::vector<GlassLight>& out) {
@@ -4579,8 +4699,21 @@ std::atomic<int> g_gridLogged{0};
 std::mutex g_warmMx;
 std::vector<std::pair<uintptr_t, int>> g_warmStories; // (lot tracker, story)
 std::atomic<long> g_openingSetChanges{0}, g_openingSetLogged{0};
-std::map<std::pair<uint64_t, int>, std::tuple<int, int, int, int, int, int>> g_gridOpenKeys; // (lot, story) -> openings on walls, doors, windows, arches, gates, walls of its last grid with walls
+// (lot, story) -> openings on walls, doors, windows, arches, gates, walls, the stamp of its openings' holes, the cut generation and the story manager of its last grid with walls
+std::map<std::pair<uint64_t, int>, std::tuple<int, int, int, int, int, int, uint64_t, uint32_t, uintptr_t>> g_gridOpenKeys;
 std::map<std::pair<uint64_t, int>, std::tuple<int, int, int, int>> g_gridLogKeys; // light tree thread: (lot, story) -> walls, openings, cuts with no wall, closed cuts when last logged
+// A grid built again for another reason (its lot known, a wall's top read) found window lights the last one did not have:
+// EnsureStoryGrid's check of them sees no change any more, so the story is sent here as that check sends it (its rooms kept
+// the light of the default holes)
+void SendGlassFound(StoryGrid& g) {
+    g_glassRebuilds.fetch_add(1, std::memory_order_relaxed);
+    g_zeroGen.fetch_add(1, std::memory_order_relaxed);
+    std::lock_guard<std::mutex> lk(g_cutMx);
+    const auto it = g_cuts.find({g.lot, g.story});
+    if (it == g_cuts.end()) return;
+    if (it->second.gen == g.cutGen) g.cutGen = it->second.gen = g_cutGen.fetch_add(1, std::memory_order_relaxed) + 1; // (a copy with the old glass is built again)
+    SendCutsLocked(it->first, GetTickCount());
+}
 std::shared_ptr<const StoryGrid> BuildStoryGrid(uintptr_t mgr, int story, int w, int h, uintptr_t tiles, uint64_t sig, const CutLot& cl, long topGen, bool doorsBlock) {
     LARGE_INTEGER q0{}, q1{}, qf{};
     QueryPerformanceCounter(&q0);
@@ -4754,8 +4887,15 @@ std::shared_ptr<const StoryGrid> BuildStoryGrid(uintptr_t mgr, int story, int w,
     std::vector<GlassLight> glassLights;
     PaneShapes panes; // (2.15.3) the windows' shapes from their panes
     const bool doorGlass = doorsBlock && std::any_of(cuts.begin(), cuts.end(), [&](const auto& c) { return !CutOpensForLamps(c.second.kind, true); });
-    const bool windows = std::any_of(cuts.begin(), cuts.end(), [&](const auto& c) { return c.second.kind == kCutWindow; });
-    if (doorGlass || windows) StoryWindowLights(mgr, story, g->xf, glassLights);
+    const auto anyCut = [&](uint8_t kind) { return std::any_of(cuts.begin(), cuts.end(), [&](const auto& c) { return c.second.kind == kind; }); };
+    const bool unknown = anyCut(kCutUnknown);
+    if (doorGlass || unknown || anyCut(kCutWindow)) StoryWindowLights(mgr, story, g->xf, glassLights);
+    if (unknown) { // the cuts of unknown kind that are windows by their glass
+        std::unordered_set<uint32_t> byGlass;
+        WindowsByGlass(*g, cuts, glassLights, byGlass);
+        if (lot) MarkPaneWindows(lot, story, byGlass);
+    }
+    const bool windows = anyCut(kCutWindow);
     if (windows) { // the windows the game closed again: kept while built (KeepBuiltWindows)
         std::unordered_set<uint32_t> leftOut;
         std::string notes;
@@ -4765,8 +4905,8 @@ std::shared_ptr<const StoryGrid> BuildStoryGrid(uintptr_t mgr, int story, int w,
             LOG_INFO(std::format("[Openings] lot {:016X} story {}: {} closed window cuts, {} left out ({} window lights near the story): {}", lot, story,
                                  g->closedWindows.size(), leftOut.size(), glassLights.size(), notes));
     }
-    if (doorGlass) GlazedCuts(*g, cuts, glassLights, glazed);
     if (windows) WindowPanes(*g, cuts, glassLights, panes);
+    if (doorGlass) GlazedCuts(*g, cuts, glassLights, glazed, &panes); // (adds its end cells' shapes)
     PlaceGridOpenings(*g, cuts, doorsBlock, glazed, [](const CutRec& rec, GridOpening& o) { MaskShapeFor(rec, o); }, &panes);
     g->leftOutSig = windows ? GlazedSig(UnlitWindows(*g, glassLights)) : 0;
     g_paneSized.fetch_add(g->paneSized, std::memory_order_relaxed);
@@ -4831,8 +4971,18 @@ std::shared_ptr<const StoryGrid> BuildStoryGrid(uintptr_t mgr, int story, int w,
     // last gather's
     if (g->walls > 0) {
         const auto key = std::make_pair(lot ? lot : cl.mgrId, story);
-        const auto now = std::make_tuple(g->cutsOnWall, g->kinds[kCutDoor], g->kinds[kCutWindow], g->kinds[kCutArch], g->kinds[kCutGate], g->walls);
+        uint64_t holes = 0; // (order free)
+        for (const auto& [k, rec] : cuts)
+            if (const int32_t idx = CutEdge(*g, k); idx >= 0 && g->edges[static_cast<size_t>(idx)].open)
+                holes += (OpeningSig(g->openings[g->edges[static_cast<size_t>(idx)].open - 1u]) ^ k) * 0x9E3779B97F4A7C15ull;
+        auto now = std::make_tuple(g->cutsOnWall, g->kinds[kCutDoor], g->kinds[kCutWindow], g->kinds[kCutArch], g->kinds[kCutGate], g->walls, holes, g->cutGen, mgr);
         const auto it = g_gridOpenKeys.find(key);
+        // (the same walls and cuts with other openings or holes: window lights found by this build)
+        if (it != g_gridOpenKeys.end() && std::get<8>(it->second) == mgr && std::get<5>(it->second) == g->walls && std::get<7>(it->second) == g->cutGen &&
+            (std::get<0>(it->second) != g->cutsOnWall || std::get<6>(it->second) != holes)) {
+            SendGlassFound(*g);
+            std::get<7>(now) = g->cutGen;
+        }
         if (it == g_gridOpenKeys.end()) {
             if (g_gridOpenKeys.size() < 4096) g_gridOpenKeys[key] = now;
         } else if (std::get<0>(it->second) != std::get<0>(now) || std::get<3>(it->second) != std::get<3>(now) || std::get<1>(it->second) != std::get<1>(now) ||
@@ -5083,7 +5233,7 @@ std::shared_ptr<const StoryGrid> EnsureStoryGridImpl(uintptr_t mgr, bool warm) {
     // glass doors: a grid with door cuts closed for lamps is built again when the window lights near them changed (a door's
     // lights can register after its cut was posted, or the door was swapped for another with the same cut)
     const auto glassSame = [&](const StoryGrid& o) {
-        const bool doorGlass = o.doorsBlock && !o.doorCuts.empty();
+        const bool doorGlass = !o.doorCuts.empty(); // (with the doors open: its cuts of unknown kind, WindowsByGlass)
         if (!doorGlass && o.windowCuts.empty() && o.closedWindows.empty()) return true; // (2.15.3) and the windows' panes, and the closed windows
         const DWORD now = GetTickCount();
         if (g_glassCheckAt.size() > 4096) g_glassCheckAt.clear();
@@ -5093,26 +5243,22 @@ std::shared_ptr<const StoryGrid> EnsureStoryGridImpl(uintptr_t mgr, bool warm) {
         g_glassChecks.fetch_add(1, std::memory_order_relaxed);
         std::vector<GlassLight> lights;
         StoryWindowLights(mgr, story, o.xf, lights);
-        std::unordered_set<uint32_t> glazed;
-        if (doorGlass) GlazedCuts(o, o.doorCuts, lights, glazed);
         PaneShapes panes;
         if (!o.windowCuts.empty()) WindowPanes(o, o.windowCuts, lights, panes);
+        std::unordered_set<uint32_t> glazed;
+        if (doorGlass) GlazedCuts(o, o.doorCuts, lights, glazed, &panes);
         // a window deleted (its window lights gone) or put back: the set with no light changes
         const std::unordered_set<uint32_t> leftOut = UnlitWindows(o, lights);
         if (GlazedSig(glazed) == o.glassSig && PaneSig(panes) == o.paneSig && GlazedSig(leftOut) == o.leftOutSig) return true;
         g_glassRebuilds.fetch_add(1, std::memory_order_relaxed);
+        g_zeroGen.fetch_add(1, std::memory_order_relaxed); // (a lamp that lit nothing through the old glass is tested again)
         // the story's openings changed for lamps: sent as a story whose cuts changed (its roofless and roofed rooms, its
         // room 0, its walls' copy), as a door switched by "Doors block light" is
         std::lock_guard<std::mutex> lk(g_cutMx);
         if (const auto it = g_cuts.find({o.lot, o.story}); it != g_cuts.end()) {
             MarkLeftOutLocked(it->second, leftOut); // (the geometry key follows before the sends; only windows closed again)
             it->second.gen = g_cutGen.fetch_add(1, std::memory_order_relaxed) + 1;
-            const DWORD due = GetTickCount() - kGlassSendQuietMs;
-            const auto key = it->first;
-            const auto d = std::find_if(g_cutDirty.begin(), g_cutDirty.end(), [&](const auto& e) { return std::get<0>(e) == key.first && std::get<1>(e) == key.second; });
-            if (d != g_cutDirty.end()) std::get<2>(*d) = due;
-            else if (g_cutDirty.size() < 512) g_cutDirty.emplace_back(key.first, key.second, due);
-            if (g_cutRoomZero.size() < 512 && std::find(g_cutRoomZero.begin(), g_cutRoomZero.end(), key) == g_cutRoomZero.end()) g_cutRoomZero.push_back(key);
+            SendCutsLocked(it->first, GetTickCount() - kGlassSendQuietMs);
         }
         return false;
     };
@@ -5847,11 +5993,16 @@ void RoofedDoors(const StoryGrid& g, int id, const int* roofless, int nr, YardOu
             else if ((q[0] == id) != (q[1] == id) || (q[2] == id) != (q[3] == id)) o.boundary.push_back(g.dg[2 * ti + 1]);
         }
 }
-// The doors' identity (cell edges and kinds), to see whether they changed since the room's last gather; 0 = none
+// A door's place, kind and hole: a window sized by its panes after a room gathered through its kind's default hole is another
+// door for that room (OpeningSig)
+uint64_t DoorKey(const StoryGrid& g, const RoofedDoor& d) {
+    return static_cast<uint64_t>(d.key) * 0x9E3779B97F4A7C15ull ^ OpeningSig(g.openings[g.edges[static_cast<size_t>(d.idx)].open - 1u]);
+}
+// The doors' identity (cell edges, kinds and holes), to see whether they changed since the room's last gather; 0 = none
 uint64_t DoorSig(const StoryGrid& g, const std::vector<RoofedDoor>& doors) {
     std::vector<uint64_t> k;
     k.reserve(doors.size());
-    for (const RoofedDoor& d : doors) k.push_back(static_cast<uint64_t>(d.key) << 8 | g.openings[g.edges[static_cast<size_t>(d.idx)].open - 1u].kind);
+    for (const RoofedDoor& d : doors) k.push_back(DoorKey(g, d));
     std::sort(k.begin(), k.end());
     uint64_t s = 1469598103934665603ull;
     for (uint64_t v : k) s = (s ^ v) * 1099511628211ull;
@@ -5912,11 +6063,11 @@ void InnerDoors(const StoryGrid& g, int id, const int* roofless, int nr, std::ve
             if (q[3] == q[0] && q[1] == q[2] && (q[0] == id) != (q[1] == id)) edge(g.dg[2 * ti + 1], q[0] == id ? q[1] : q[0], ix, iz + 1, ix + 1, iz);
         }
 }
-// Their identity (cell edges and the rooms behind them), to see whether they changed since the last gather; 0 = none
-uint64_t InnerSig(const std::vector<InnerDoor>& doors) {
+// Their identity (as DoorSig, and the rooms behind them), to see whether they changed since the last gather; 0 = none
+uint64_t InnerSig(const StoryGrid& g, const std::vector<InnerDoor>& doors) {
     std::vector<uint64_t> k;
     k.reserve(doors.size());
-    for (const InnerDoor& d : doors) k.push_back(static_cast<uint64_t>(d.d.key) << 24 ^ static_cast<uint32_t>(d.from));
+    for (const InnerDoor& d : doors) k.push_back((DoorKey(g, d.d) ^ static_cast<uint32_t>(d.from)) * 1099511628211ull);
     std::sort(k.begin(), k.end());
     uint64_t s = 1469598103934665603ull;
     for (uint64_t v : k) s = (s ^ v) * 1099511628211ull;
@@ -6805,7 +6956,7 @@ void ShareInnerLamps(BYTE* treeLevel, BYTE* room) {
         InnerDoors(*g0, id, roofless, nr, doors, kInnerMaxDoors);
         for (const InnerDoor& d : doors)
             if (std::find(note.sources.begin(), note.sources.end(), d.from) == note.sources.end()) note.sources.push_back(d.from);
-        note.sig = InnerSig(doors);
+        note.sig = InnerSig(*g0, doors);
         if (!doors.empty())
             WalkInnerLamps(TreeLevel(tracker, S), room, rec, *g0, g1.get(), doors, false, take, seen, note.took, considered, beyond, hidden);
     }
@@ -6823,7 +6974,7 @@ void ShareInnerLamps(BYTE* treeLevel, BYTE* room) {
             InnerDoors(*gU0, 0, rooflessUp, nru, upDoors, kInnerMaxDoors);
             for (const InnerDoor& d : upDoors)
                 if (std::find(note.upSources.begin(), note.upSources.end(), d.from) == note.upSources.end()) note.upSources.push_back(d.from);
-            note.upSig = InnerSig(upDoors);
+            note.upSig = InnerSig(*gU0, upDoors);
             if (!upDoors.empty())
                 WalkInnerLamps(TreeLevel(tracker, S + 1), room, rec, *gU0, gU1.get(), upDoors, true, take, seen, note.upTook, considered, beyond, hidden);
         }
@@ -6978,12 +7129,12 @@ int RequeueInnerDoors(uintptr_t tracker, int S) {
         InnerDoors(g, id, roofless, nr, doors, kInnerMaxDoors);
         InnerRec was;
         const uint64_t before = FindInnerRec(mgr, id, was) ? was.sig : 0;
-        if (InnerSig(doors) != before) send(S, mgr, id);
+        if (InnerSig(g, doors) != before) send(S, mgr, id);
         if (id == 0 && S >= 1)
             if (const uintptr_t mb = SafeStoryManager(tracker, S - 1)) {
                 InnerRec wb;
                 const uint64_t beforeUp = FindInnerRec(mb, 0, wb) ? wb.upSig : 0;
-                if (InnerSig(doors) != beforeUp) send(S - 1, mb, 0);
+                if (InnerSig(g, doors) != beforeUp) send(S - 1, mb, 0);
             }
     }
     g_innerDoorSends.fetch_add(queued, std::memory_order_relaxed);
@@ -7718,7 +7869,104 @@ void __fastcall InvalidateFlagNoteHook(BYTE* room, void*, char flag) {
 // shown only once its room's solve ended (RoomLightQueue::NoteSolveEnd). GameAddr Finalize / FinalizeCall (the call checked at install).
 uintptr_t kFinalizeCall = 0, kFinalize = 0; // 0x006A3E65, 0x006A0E00 on Steam 1.67.2
 using Finalize_t = void(__thiscall*)(void* room);
+// The rooms that go on showing their quick light until the GPU has drawn the lamps of their full one (room_show_hold.h). The game's own order at a solve's end:
+// the walls and floors of the room are told to take their places on the map again, then the room shows the class (+0x100).
+struct ShowHold {
+    BYTE* room = nullptr;
+    uintptr_t tracker = 0;
+    int story = 0, id = 0, cls = 0;
+    DWORD since = 0;
+    mutable uint64_t relit = 0; // (RtOutdoorLamps::RelitCount) as its solve ended, or as a lamp edit let go of its maps
+};
+std::vector<ShowHold> g_showHolds; // light tree thread
+DWORD g_showThread = 0;            // that thread
+struct ShowState {
+    int id = 0, state = 0, cls = 0, shown = 0;
+};
+bool ReadShowState(const BYTE* room, ShowState& s) { // POD (SEH)
+    __try {
+        s.id = *reinterpret_cast<const int*>(room + 0xC), s.state = *reinterpret_cast<const int*>(room + 0xF0);
+        s.cls = *reinterpret_cast<const int*>(room + 0xF4), s.shown = *reinterpret_cast<const int*>(room + 0x100);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+bool GetsFirstLight(const BYTE* room, int before) { // (before: the class it showed. From the quick one it goes on showing that: HoldShown)
+    ShowState st;
+    return before > 0 && ReadShowState(room, st) && st.id > 0 && st.shown != before;
+}
+void PutShownClass(BYTE* room, int cls, bool tell); // below (after the finalize's own steps)
+void HoldShown(BYTE* room, int from, DWORD since);  // below
+void ShowHeldRooms(bool all);                       // below
+void ServiceKeptMaps();                             // below
+void ForgetKeptMaps();                              // below
+struct KeptMaps { // a story whose lighting quality changed (StoryQualityHook)
+    uintptr_t tracker = 0, mgr = 0;
+    int story = 0;
+    DWORD since = 0;
+    bool high = false, full = false; // full: left, and its full maps are still here
+    bool roomsFull = false;          // a room of it other than room 0 shows them
+};
+constexpr DWORD kKeepFullMs = 5000;                 // ms the full maps of a story left are kept at most
+std::vector<KeptMaps> g_keptMaps;                   // light tree thread
+std::unordered_map<uintptr_t, DWORD> g_storyHighAt; // story manager -> GetTickCount as it last came to the high quality. The same thread
+using StoryRequeue_t = void(__thiscall*)(void* mgr, char blank);
+using SetRelease_t = void(__thiscall*)(uintptr_t* slots);                    // FUN_006a9070: the four maps of a set
+using ParamPut_t = void(__thiscall*)(void* params, uint32_t index, void* v); // FUN_00799cb0
+struct QualitySteps { // the parts of FUN_006a5ef0, read from it
+    StoryRequeue_t requeue = nullptr;
+    SetRelease_t release = nullptr;
+    ParamPut_t put = nullptr;
+    void* const* params = nullptr;
+    const uint32_t *map = nullptr, *map2 = nullptr; // the parameters of a room's map, which let go of one released
+} g_quality;
+bool ReadQualitySteps(const BYTE* fn, QualitySteps& q) { // POD (SEH). The hook's jump covers the first 5 bytes only
+    __try {
+        const auto is = [fn](int at, const char* bytes, int n) { return std::memcmp(fn + at, bytes, n) == 0; };
+        const auto call = [fn](int at) { return reinterpret_cast<uintptr_t>(fn) + at + 5 + *reinterpret_cast<const int32_t*>(fn + at + 1); };
+        if (!is(0x0F, "\x6A\x01\x88\x86\x88\x02\x00\x00\xE8", 9) || !is(0x1C, "\x8D\x8E\xAC\x01\x00\x00\xE8", 7) || !is(0x27, "\x8D\x8E\xEC\x01\x00\x00\xE8", 7) ||
+            !is(0x32, "\x8D\x8E\x20\x02\x00\x00\xE8", 7) || call(0x22) != call(0x2D) || call(0x22) != call(0x38) || !is(0x3D, "\x8B\x35", 2) || !is(0x47, "\xA1", 1) ||
+            !is(0x4C, "\x6A\x00\x50\x8B\xCE\xE8", 6) || !is(0x56, "\x8B\x0D", 2) || !is(0x5C, "\x6A\x00\x51\x8B\xCE\xE8", 6) || call(0x51) != call(0x61) || !is(0x66, "\x5E\xC2\x04\x00", 4))
+            return false;
+        q.requeue = reinterpret_cast<StoryRequeue_t>(call(0x17)), q.release = reinterpret_cast<SetRelease_t>(call(0x22)), q.put = reinterpret_cast<ParamPut_t>(call(0x51));
+        q.params = *reinterpret_cast<void* const* const*>(fn + 0x3F);
+        q.map = *reinterpret_cast<const uint32_t* const*>(fn + 0x48), q.map2 = *reinterpret_cast<const uint32_t* const*>(fn + 0x58);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+void __fastcall StoryQualityHook(BYTE* mgr, void*, char high); // below
+// A lock step that failed sends the solve straight to its finalize (0x006A3D2D je 0x006A3E50), which copies the tile edges through the lock pointers all the
+// same: nothing is locked, and the game closes. Such a room goes back to the waiting ones instead (the game's own invalidate, which ends its solve and keeps
+// the class it shows) and is solved again
+bool MapsLockedTry(const BYTE* room) { // POD (SEH)
+    __try {
+        return room[0xE8] && *reinterpret_cast<const uintptr_t*>(room + 0x1C4) && *reinterpret_cast<const uintptr_t*>(room + 0x2B4);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+bool SendBackTry(BYTE* room) { // POD (SEH)
+    __try {
+        reinterpret_cast<InvalidateRoom_t>(kInvalidateRoom)(room, 0, 0);
+        *reinterpret_cast<int*>(room + 0xEC) = 9; // (its step loop ends here; the next solve starts from step 0)
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_faults.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+}
 void __fastcall FinalizeHook(BYTE* room) {
+    if (room && kInvalidateRoom && !MapsLockedTry(room) && SendBackTry(room)) return;
+    // (a full solve the GPU still has to finish: from the class the room shows now)
+    int shownBefore = -1;
+    DWORD heldSince = 0;
+    if (ShowState st; room && (OutdoorDelta::RoomLampCapture() || RtOutdoorLamps::Watching()) && ThreadId() == g_gatherThread.load(std::memory_order_relaxed) && ReadShowState(room, st)) {
+        shownBefore = st.shown;
+        std::erase_if(g_showHolds, [&](const ShowHold& h) { return h.room == room ? (heldSince = h.since, true) : false; });
+    }
     // Quick outdoor lamp edits (Instant only): the last texel the solve packed is read while the maps are still locked
     if (room && OutdoorDelta::Enabled() && ThreadId() == g_gatherThread.load(std::memory_order_relaxed))
         HookGuard::Run("OutdoorDelta before finalize", [room] { OutdoorDelta::BeforeFinalize(room); });
@@ -7747,7 +7995,7 @@ void __fastcall FinalizeHook(BYTE* room) {
     // occluders again when its walls, floors or openings changed (light tree thread)
     if (RtOutdoorLamps::Watching()) {
         const bool gather = ThreadId() == g_gatherThread.load(std::memory_order_relaxed);
-        HookGuard::Run("RtOutdoorLamps solve end", [room, gather] { RtOutdoorLamps::NoteRoomSolved(room, gather); });
+        HookGuard::Run("RtOutdoorLamps solve end", [room, gather, first = GetsFirstLight(room, shownBefore)] { RtOutdoorLamps::NoteRoomSolved(room, gather, first); });
     }
     // 07/10, players' Runtime Error: each step caught on its own (HookGuard), then off; the game's finalize has run
     LoadTiming::NoteRoomSolveEnd(); // atomics only
@@ -7757,6 +8005,7 @@ void __fastcall FinalizeHook(BYTE* room) {
     // (room_fill) every floor and wall texel of the solve is measured now: a room whose mean moved is sent again
     if (DevSwitches::RoomFill() && ThreadId() == g_gatherThread.load(std::memory_order_relaxed))
         HookGuard::Run("LevelLightShare room fill solve end", [room] { RoomFillSolveEnd(room); });
+    if (shownBefore == 0) HookGuard::Run("LevelLightShare light shown", [&] { HoldShown(room, shownBefore, heldSince); }); // (last: what runs above reads the class just solved)
 }
 std::atomic<bool> g_finalizeReady{false}, g_lockStepReady{false};
 bool FinalizeHookReady() { return g_finalizeReady.load(std::memory_order_relaxed); }
@@ -7772,6 +8021,37 @@ thread_local int t_lockStep = 0;
 bool LockStepDelta(BYTE* room, bool gather) { // (C++: kept out of the SEH frame below)
     return HookGuard::Run("OutdoorDelta lock step", false, [room, gather] { return OutdoorDelta::AtLockStep(room, gather); });
 }
+// Why the game could not lock a room's maps, for the log: its own maps of the class (entry + 0xC, four wrappers; the texture at +0x30) tried one by one
+void TryMapsTry(const BYTE* room, HRESULT (&hr)[4], UINT (&w)[4], UINT (&h)[4]) { // POD (SEH)
+    __try {
+        const uintptr_t entry = *reinterpret_cast<const uintptr_t*>(room + 4) + static_cast<uintptr_t>(*reinterpret_cast<const int*>(room + 0xF4)) * 64;
+        for (int i = 0; i < 4; i++) {
+            hr[i] = S_FALSE; // (none)
+            const uintptr_t map = *reinterpret_cast<const uintptr_t*>(entry + 0xC + static_cast<uintptr_t>(i) * 4);
+            IDirect3DTexture9* tex = map ? *reinterpret_cast<IDirect3DTexture9* const*>(map + 0x30) : nullptr;
+            if (!tex) continue;
+            D3DSURFACE_DESC d{};
+            D3DLOCKED_RECT lr{};
+            tex->GetLevelDesc(0, &d);
+            w[i] = d.Width, h[i] = d.Height;
+            hr[i] = tex->LockRect(0, &lr, nullptr, D3DLOCK_READONLY);
+            if (SUCCEEDED(hr[i])) tex->UnlockRect(0);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        hr[3] = E_POINTER;
+    }
+}
+void LogLockFailed(const BYTE* room) {
+    static std::atomic<int> s_said{0};
+    ShowState st;
+    if (!ReadShowState(room, st) || s_said.fetch_add(1, std::memory_order_relaxed) >= 20) return;
+    HRESULT hr[4] = {S_FALSE, S_FALSE, S_FALSE, S_FALSE};
+    UINT w[4] = {}, h[4] = {};
+    TryMapsTry(room, hr, w, h);
+    std::string maps;
+    for (int i = 0; i < 4; i++) maps += hr[i] == S_FALSE ? std::string(" none") : std::format(" {}x{} {:08X}", w[i], h[i], static_cast<uint32_t>(hr[i]));
+    LOG_WARNING(std::format("[LevelLightShare] The game could not lock the maps of room {} (class {}, shows {}): it waits and is solved again. Its maps now:{}", st.id, st.cls, st.shown, maps));
+}
 char __fastcall LockStepHook(BYTE* room) {
     char ok = 0;
     t_lockStep++;
@@ -7780,6 +8060,7 @@ char __fastcall LockStepHook(BYTE* room) {
     } __finally {
         t_lockStep--;
     }
+    if (!ok && room) HookGuard::Run("LevelLightShare lock failed", [room] { LogLockFailed(room); });
     // Quick outdoor lamp edits (Instant only, outdoor_delta.h): with the maps locked, a room 0 whose parts are kept and of which
     // only a few lights changed is brought up to date here; "not locked" then sends the solve to its finalize (0x006A3D2D je
     // 0x006A3E50: +0xEC = 8), which unlocks the maps and ends the solve as after its passes
@@ -8331,6 +8612,9 @@ bool PlayedLotMgr(uintptr_t mgr) {
     const bool played = RoomLightQueue::PlayedLot(mgr, &known);
     return known ? played : ActiveLot(mgr);
 }
+struct WindowLack { // (SendRoomsWithoutTheirWindows)
+    uint64_t sig = 0, sent = 0; // the lights missing at the last look; those the room was sent for
+};
 struct LotState {
     long gen = 0;
     long editGen = 0; // g_editGen when its rooms near openings were last sent for a lamp edit (the high-quality lot only)
@@ -8339,6 +8623,8 @@ struct LotState {
     DWORD settleAt = 0; // once more, after the lot's first solves settled: at the latest then (0 = not due)
     DWORD armedAt = 0, quietSince = 0; // when it was armed; since when none of `watch` waits for a solve (0 = busy)
     DWORD windowsArmed = 0;
+    DWORD lackAt = 0; // the last look for rooms without a window of theirs (SendRoomsWithoutTheirWindows)
+    std::map<std::pair<int, int>, WindowLack> lack; // (story, room)
     unsigned windowPass = 3;
     int windowStory = -99;
     DWORD auditAt = 0; // the next AuditTakers of this lot
@@ -8463,6 +8749,85 @@ int RecheckWindowEntry(uintptr_t entry, uintptr_t tl, const WindowFlip* last, Wi
     }
 }
 uint32_t LotIdPart(uintptr_t tracker, int offset);
+// A room at rest that lacks the light of a window of its own (light tree thread). A lot just entered solves its rooms before all of its windows are in; the
+// game marks a window's room when it comes, but a room was seen solved without its only window and left so, dark, until the lot was left. Looked at 20
+// times a second as a lot comes in, 4 while it settles, then every 2 s; a room is sent when the same light is missing at two looks in a row, once for
+// each such set.
+DWORD LackEvery(DWORD since) { return since < 3000 ? 50 : since < 10000 ? 250 : 2000; } // since: the lot's windows were last armed
+
+struct WindowOf {
+    int room;
+    uintptr_t light;
+};
+int StoryWindows(uintptr_t tl, WindowOf* out, int max) { // POD (SEH): the window lights the game's gather takes, with their rooms
+    int n = 0;
+    __try {
+        WalkRegistry(tl, [&](uintptr_t entry) {
+            const uintptr_t light = *reinterpret_cast<const uintptr_t*>(entry + 0x24);
+            const int room = *reinterpret_cast<const int*>(entry + 0x1C);
+            if (n >= max || !light || room <= 0) return;
+            const int type = *reinterpret_cast<const int*>(light + 0xB0);
+            if ((type == 7 || type == 8) && GameTakesLight(entry, light)) out[n++] = WindowOf{room, light};
+        });
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_faults.fetch_add(1, std::memory_order_relaxed);
+    }
+    return n;
+}
+// The lights of `w` (one room's) its list lacks, as one number (0: none). rest: false = it waits for a solve or is in one
+uint64_t LacksWindows(const BYTE* room, const WindowOf* w, int n, bool& rest) { // POD (SEH)
+    rest = false;
+    __try {
+        const int state = *reinterpret_cast<const int*>(room + 0xF0);
+        if (state != 2 && state != 4 && state != 5) return 0; // (2: its list is made already, its solve still to come)
+        const uintptr_t* b = *reinterpret_cast<const uintptr_t* const*>(room + 0xC8);
+        const uintptr_t* e = *reinterpret_cast<const uintptr_t* const*>(room + 0xCC);
+        if (e < b || e - b > 4096) return 0;
+        uint64_t sig = 0;
+        for (int i = 0; i < n; i++) {
+            const uintptr_t* p = b;
+            while (p < e && *p != w[i].light) p++;
+            if (p < e) continue;
+            const uint64_t h = static_cast<uint64_t>(w[i].light) * 0x9E3779B97F4A7C15ull;
+            sig += (h ^ (h >> 29)) | 1;
+        }
+        rest = true;
+        return sig;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+void SendRoomsWithoutTheirWindows(uintptr_t tracker, std::map<std::pair<int, int>, WindowLack>& lack) {
+    static WindowOf w[1024]; // light tree thread only
+    const DWORD now = GetTickCount();
+    int sent = 0;
+    std::string which;
+    for (int story = -4; story <= 7; story++) {
+        const uintptr_t tl = TreeLevel(tracker, story);
+        if (!*reinterpret_cast<const uintptr_t*>(tl)) continue;
+        const int n = StoryWindows(tl, w, static_cast<int>(std::size(w)));
+        std::sort(w, w + n, [](const WindowOf& a, const WindowOf& b) { return a.room < b.room; });
+        for (int i = 0, j; i < n; i = j) {
+            for (j = i; j < n && w[j].room == w[i].room;) j++;
+            const std::pair<int, int> key{story, w[i].room};
+            const BYTE* room = SafeRoomById(tracker, story, w[i].room);
+            bool rest = false;
+            const uint64_t sig = room ? LacksWindows(room, w + i, j - i, rest) : 0;
+            if (!sig) {
+                if (rest) lack.erase(key);
+                else if (const auto it = lack.find(key); it != lack.end()) it->second.sig = 0; // (being solved again: what it was sent for stays known)
+                continue;
+            }
+            WindowLack& l = lack[key];
+            const bool twice = l.sig == sig;
+            l.sig = sig;
+            if (!twice || l.sent == sig) continue;
+            l.sent = sig;
+            if (QueueRoom(tracker, story, w[i].room, true)) sent++, which += std::format(" {}/{}", story, w[i].room);
+        }
+    }
+    if (sent) LOG_INFO(std::format("[LevelLightShare] Lot {:08X}: {} rooms were solved before a window of theirs came, and light again (story/room{})", LotIdPart(tracker, 0x90), sent, which));
+}
 void RecheckLotWindows(uintptr_t tracker, unsigned pass) {
     if (!kLightEntryUpdate) return;
     std::vector<std::pair<uintptr_t, uintptr_t>> entries;
@@ -8777,6 +9142,10 @@ void BeforeRoomUpdate(BYTE* tl) {
         if (RoomAmbientPolicy::WindowRecheckDue(now, lot.windowsArmed, lot.windowPass)) {
             RecheckLotWindows(tracker, lot.windowPass);
             ++lot.windowPass;
+        }
+        if (now - lot.lackAt >= LackEvery(now - lot.windowsArmed)) {
+            lot.lackAt = now;
+            SendRoomsWithoutTheirWindows(tracker, lot.lack);
         }
         // the rooms a lamp's move left waiting (never lit by it): once the lamps are quiet, at the scheduler's own pace
         if (!g_editWaits.empty()) {
@@ -10062,14 +10431,13 @@ void RecordRequestedSeam(BYTE* room, const float* out, const float* sample) {
 // covers at least 1.5 texels and a map shows it without stairs. Texels per 1 m tile edge from the game's table by the
 // room's LOD class (room+0xF4; 0x00FF36AC int[3] = {1, 2, 4}, Light detail doubles it, light_detail.cpp); 0 when unknown.
 constexpr float kMapAATexels = 0.75f;
-float MapHalfTexel(const BYTE* room) {
+float MapTexel(int cls) {
     const uintptr_t kTexelsPerTileTable = GameAddr::Get(GameAddr::Id::TexelsPerTile); // 0x00FF36AC on Steam 1.67.2
-    if (!kTexelsPerTileTable) return 0.0f;
-    const int cls = *reinterpret_cast<const int*>(room + 0xF4);
-    if (cls < 0 || cls > 2) return 0.0f;
+    if (!kTexelsPerTileTable || cls < 0 || cls > 2) return 0.0f;
     const int n = *reinterpret_cast<const int*>(kTexelsPerTileTable + 4u * static_cast<uintptr_t>(cls));
-    return n >= 1 && n <= 64 ? kMapAATexels / static_cast<float>(n) : 0.0f;
+    return n >= 1 && n <= 64 ? 1.0f / static_cast<float>(n) : 0.0f;
 }
+float MapHalfTexel(const BYTE* room) { return kMapAATexels * MapTexel(*reinterpret_cast<const int*>(room + 0xF4)); }
 float MapHalfTexelSafe(const BYTE* room) { // POD (SEH)
     __try {
         return room ? MapHalfTexel(room) : 0.0f;
@@ -10274,13 +10642,17 @@ bool BounceBelowImpl(const BYTE* room, const float* at, const float* n, float yL
             if (!(pos[1] >= yLo - 0.1f && pos[1] <= yHi + 0.1f)) continue; // a lamp of another story (taken through an opening)
             const uintptr_t vt = *reinterpret_cast<const uintptr_t*>(L);
             uintptr_t eval = 0;
+            float share = 1.0f;
             for (size_t i = 0; i < std::size(kClasses); i++)
-                if (kClasses[i].vtable == vt && g_evalOrig[i]) eval = g_evalOrig[i];
+                if (kClasses[i].vtable == vt && g_evalOrig[i]) {
+                    eval = g_evalOrig[i];
+                    if (kClassTypes[i] == 7 || kClassTypes[i] == 8) share = g_windowGlow.load(std::memory_order_relaxed); // (as LightEvalHook)
+                }
             if (!eval) continue;
             alignas(16) float c[4] = {};
             reinterpret_cast<LightEval_t>(eval)(L, s, s + 4, c);
             for (int k = 0; k < 3; k++)
-                if (ApexMath::IsFinite(c[k]) && c[k] > 0.0f) rgb[k] += c[k];
+                if (ApexMath::IsFinite(c[k]) && c[k] > 0.0f) rgb[k] += share * c[k];
         }
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -13715,6 +14087,38 @@ bool OwnFloorBlocks(const unsigned char* room, void* light, const float* sample)
     return OwnFloorBlocksAt(room, lp, sample);
 }
 
+// A window light (types 7 and 8) adds two lights: the sky's, soft and strongest near the window, and a sunbeam of its own
+// (vfunc +0x54, 0x006BEBF0 and 0x006BF540 on Steam), the glass carried along the sun with an edge 1.5 m wide that reaches half a metre
+// past the frame. Under the sunlight Sun Rays draws through the same window that beam is a second, blurred sun patch round
+// the first one, so Sun Rays takes it out.
+using WindowBeamFn = float*(__fastcall*)(void* light, void* edx, float* colour, const float* local, float* toSun, float* amount); // = thiscall ret 0x10
+uintptr_t g_windowBeamOrig[2] = {}; // the rectangle's and the circle's; never cleared (a thread may still be inside the hook)
+template <int I> float* __fastcall WindowBeamHook(void* light, void* edx, float* colour, const float* local, float* toSun, float* amount) {
+    float* const r = reinterpret_cast<WindowBeamFn>(g_windowBeamOrig[I])(light, edx, colour, local, toSun, amount);
+    if (const float keep = g_windowBeam.load(std::memory_order_relaxed); keep < 0.9999f) {
+        for (int k = 0; k < 3; k++) colour[k] *= keep;
+        *amount *= keep; // (the furniture and the Sims take the sky's light x (1 - amount) + the beam's x amount: with the colour alone gone, a thing standing in the beam lost the window's light)
+    }
+    return r;
+}
+// The light the beam brought is not lost with it: from the floor and the furniture it falls on it comes back softly. So where the
+// sun is on the glass the window's sky light (0x006BE440 on Steam, asked for by the rooms' solve and for the furniture and the
+// Sims, with either kind of window) grows by a part of the beam, in the sun's colour
+using WindowSkyFn = float*(__fastcall*)(void* light, void* edx, float* colour, const float* local); // = thiscall ret 8
+uintptr_t g_windowSkyOrig = 0; // never cleared, as above
+float* __fastcall WindowSkyHook(void* light, void* edx, float* colour, const float* local) {
+    float* const r = reinterpret_cast<WindowSkyFn>(g_windowSkyOrig)(light, edx, colour, local);
+    const float gone = 1.0f - g_windowBeam.load(std::memory_order_relaxed);
+    const BYTE* const L = static_cast<const BYTE*>(light);
+    if (!(gone > 0.0001f) || !L[0x200]) return r; // (+0x200: the sun stands on the window's outer side)
+    const float *to = reinterpret_cast<const float*>(L + 0x1D0), *n = reinterpret_cast<const float*>(L + 0x1A0);
+    const float *sun = reinterpret_cast<const float*>(L + 0x1F0), *sky = reinterpret_cast<const float*>(L + 0x1E0);
+    const float in = ApexMath::Fabs(to[0] * n[0] + to[1] * n[1] + to[2] * n[2]);
+    const float back = WindowLight::Back(gone, in);
+    for (int k = 0; k < 3; k++) colour[k] *= WindowLight::Grow(back, sun[k], sky[k]);
+    return r;
+}
+
 std::atomic<long> g_mountRaised{0}; // wall texels a lamp on that wall lit at the raised N.l
 template <int I> void __fastcall LightEvalHook(void* light, void*, const float* sample, const float* normal, float* colour) {
     // Quick outdoor lamp edits (Instant only): each light's part of the sums a kept sample adds to (the running sum is read
@@ -13792,6 +14196,11 @@ template <int I> void __fastcall LightEvalHook(void* light, void*, const float* 
             zeroNote.seen = &at->second, zeroNote.c = colour;
         }
     reinterpret_cast<LightEval_t>(g_evalOrig[I])(light, sample, normal, colour);
+    if constexpr (kClassTypes[I] == 7 || kClassTypes[I] == 8) { // the window lights: Sun Rays' window glow setting scales what they add
+        const float glow = g_windowGlow.load(std::memory_order_relaxed);
+        if (glow < 0.9999f)
+            for (int i = 0; i < 3; i++) colour[i] *= glow;
+    }
     if (probeOnExit.c) { // (the room lamp probe) the game's evaluation, and the lamp's set in the room's record
         const uintptr_t l = reinterpret_cast<uintptr_t>(light);
         const RoomInfo* pi = g_ctx.info;
@@ -14647,7 +15056,10 @@ int WatchedRoomState(const RigRoomWatch& watch) {
 bool RigWorkPending(uintptr_t tracker) {
     {
         std::lock_guard<std::mutex> lock(g_ambMx);
-        if (std::any_of(g_ambToQueue.begin(), g_ambToQueue.end(), [tracker](const auto& item) { return item.first.tracker == tracker; })) return true;
+        if (std::any_of(g_ambToQueue.begin(), g_ambToQueue.end(), [tracker](const auto& item) { // (one of a room that waits for its lamps stays queued as long)
+                return item.first.tracker == tracker && !RoomLightQueue::HeldForLights(SafeRoomById(item.first.tracker, item.first.level, item.first.room));
+            }))
+            return true;
     }
     {
         std::lock_guard<std::mutex> lock(g_deferredMx);
@@ -14675,7 +15087,9 @@ void PumpLightingRestart() {
         g_restartCursor %= static_cast<unsigned>(g_restartRooms.size());
         const auto& room = g_restartRooms[g_restartCursor];
         const int state = WatchedRoomState(room);
-        if (state < 0 || ((state == 4 || state == 5) && !RigWorkPending(room.key.tracker))) {
+        // (a room of a lot left waits for its lamps to be in again, which may be never)
+        const bool held = state == 2 && RoomLightQueue::HeldForLights(SafeRoomById(room.key.tracker, room.key.level, room.key.room));
+        if (state < 0 || held || ((state == 4 || state == 5) && !RigWorkPending(room.key.tracker))) {
             g_restartRooms[g_restartCursor] = g_restartRooms.back();
             g_restartRooms.pop_back();
         } else ++g_restartCursor;
@@ -14813,7 +15227,12 @@ void RequeueCutStories() {
         if (!g_cutHeld.empty())
             g_cutHeldApplied.fetch_add(CutCloseHold::Due(g_cutHeld, now, [&](uint64_t lot, int story, uint32_t edge) {
                 const auto s = g_cuts.find({lot, story});
-                if (s == g_cuts.end() || !s->second.edges.erase(edge)) return;
+                if (s == g_cuts.end()) return;
+                if (const auto e = s->second.edges.find(edge); e != s->second.edges.end() && e->second.Window()) { // (known as a window since: MarkPaneWindows)
+                    if (!e->second.closed) e->second.closed = 1;
+                    return;
+                }
+                if (!s->second.edges.erase(edge)) return;
                 s->second.gen = g_cutGen.fetch_add(1, std::memory_order_relaxed) + 1;
                 const auto d = std::find_if(g_cutDirty.begin(), g_cutDirty.end(), [&](const auto& e) { return std::get<0>(e) == lot && std::get<1>(e) == story; });
                 if (d != g_cutDirty.end()) std::get<2>(*d) = now;
@@ -15548,7 +15967,7 @@ std::string OpeningsDiagText() {
         std::lock_guard<std::mutex> lk(g_cutMx);
         for (const auto& [k, s] : g_cuts) {
             Row r{k.first, k.second, s.edges.size(), {}, s.gen, 0};
-            for (const auto& [e, c] : s.edges) r.kinds[c.kind < 5 ? c.kind : 0]++;
+            for (const auto& [e, c] : s.edges) r.kinds[c.Window() ? kCutWindow : c.kind < 5 ? c.kind : 0]++;
             if (const auto p = g_cutLotPtr.find(k.first); p != g_cutLotPtr.end()) r.lotObj = p->second;
             rows.push_back(r);
         }
@@ -15651,6 +16070,16 @@ std::string OpeningsDiagText() {
 } // namespace
 
 namespace LevelLightShare {
+uint64_t WorldActiveLot() {
+    int ok = 0;
+    return WorldActiveLotId(&ok);
+}
+void SetWindowGlow(float scale) { g_windowGlow.store(scale < 0.0f ? 0.0f : scale > 1.0f ? 1.0f : scale, std::memory_order_relaxed); }
+void SetWindowBeam(float share) { g_windowBeam.store(share < 0.0f ? 0.0f : share > 1.0f ? 1.0f : share, std::memory_order_relaxed); }
+float WindowGlow() { return g_windowGlow.load(std::memory_order_relaxed); }
+void WantPanes(bool on) { g_panesWanted.store(on, std::memory_order_relaxed); }
+bool PanesWanted() { return g_panesWanted.load(std::memory_order_relaxed); }
+long GlassChanges() { return g_glassRebuilds.load(std::memory_order_relaxed); }
 bool PlayedLotOfTl(uintptr_t tl) {
     uintptr_t mgr = 0;
     __try {
@@ -15746,6 +16175,55 @@ uintptr_t TrackerOfLot(uint64_t lot) {
     for (int t = 0; t < n; t++)
         if ((static_cast<uint64_t>(LotIdPart(trackers[t], 0x94)) << 32 | LotIdPart(trackers[t], 0x90)) == lot) return trackers[t];
     return 0;
+}
+static int RoomLightsInTry(uintptr_t tl, int id) { // POD (SEH). id: -1 = every room
+    int in = 0;
+    __try {
+        if (!*reinterpret_cast<const uintptr_t*>(tl)) return 0;
+        WalkRegistry(tl, [&](uintptr_t entry) {
+            if ((id >= 0 && *reinterpret_cast<const int*>(entry + 0x1C) != id) || !*reinterpret_cast<const uintptr_t*>(entry + 0x24)) return;
+            const uintptr_t info = *reinterpret_cast<const uintptr_t*>(entry + 0x20);
+            if (info && (*reinterpret_cast<const BYTE*>(info + 0x90) & 2) != 0) in++; // (GameTakesLight's test of the object: a light switched off, or a window at night, is in)
+        });
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+    return in;
+}
+int RoomLightsIn(uint64_t lot, int story, int id) {
+    const uintptr_t tracker = TrackerOfLot(lot);
+    return tracker ? RoomLightsInTry(TreeLevel(tracker, story), id) : 0;
+}
+struct LotLook {
+    DWORD at = 0, rose = 0;
+    int in = 0;
+};
+static LotLook& LookAtLot(uint64_t lot) {
+    static std::unordered_map<uint64_t, LotLook> s_looks;
+    if (s_looks.size() > 64) s_looks.clear();
+    LotLook& l = s_looks[lot];
+    const DWORD now = std::max<DWORD>(GetTickCount(), 1);
+    if (l.at == now) return l;
+    int in = 0;
+    if (const uintptr_t tracker = TrackerOfLot(lot))
+        for (int S = -4; S <= 7; S++) in += RoomLightsInTry(TreeLevel(tracker, S), -1);
+    if (in > l.in) l.rose = now;
+    l.at = now, l.in = in;
+    return l;
+}
+int LotLightsIn(uint64_t lot) { return LookAtLot(lot).in; }
+unsigned long SinceLightIn(uint64_t lot) {
+    const LotLook& l = LookAtLot(lot);
+    return l.rose ? l.at - l.rose : ~0ul;
+}
+bool OutdoorsWaits(const void* room) {
+    ShowState st;
+    if (g_keptMaps.empty() || !room || !ReadShowState(static_cast<const BYTE*>(room), st) || st.id != 0 || st.shown == 4) return false;
+    return std::any_of(g_keptMaps.begin(), g_keptMaps.end(), [&](const KeptMaps& k) { return k.roomsFull && RoomOf(k.tracker, k.story, 0) == room; });
+}
+unsigned long SinceStoryHigh(uintptr_t mgr) {
+    const auto it = g_storyHighAt.find(mgr);
+    return it == g_storyHighAt.end() ? ~0ul : GetTickCount() - it->second;
 }
 // (render thread, as QueueRoomSafe: a lot torn down meanwhile faults here, not in the game)
 static bool QueueOutdoorRegatherSafe(uintptr_t tracker, bool edit) {
@@ -16005,7 +16483,7 @@ bool Install(std::string& error) {
         return false;
     }
     // Walls of the lamp's floor: optional part, each class only if its slot is the expected function.
-    int classes = 0;
+    int classes = 0, skyCalls = 0;
     std::string wallsMissing;
     bool solveOk = GameAddr::Have({Id::WallCullCall, Id::WallCull, Id::BatchSolveCall, Id::BatchSamples, Id::LightPos}, &wallsMissing) && CallsTarget(kWallCullCall, kWallCull);
     if (fixed)
@@ -16025,6 +16503,24 @@ bool Install(std::string& error) {
             g_evalOrig[i] = kClasses[i].eval;
             DWORD orig = static_cast<DWORD>(kClasses[i].eval);
             if (MemPatch::WriteDWORD(slot, static_cast<DWORD>(reinterpret_cast<uintptr_t>(kEvalHooks[i])), &g_patches, &orig)) classes++;
+            if (kClassTypes[i] == 7 || kClassTypes[i] == 8) { // the window lights' own sunbeam (WindowBeamHook)
+                const int round = kClassTypes[i] == 8;
+                const uintptr_t beamSlot = kClasses[i].vtable + 0x54;
+                const DWORD hook = static_cast<DWORD>(reinterpret_cast<uintptr_t>(round ? &WindowBeamHook<1> : &WindowBeamHook<0>));
+                DWORD beam = *reinterpret_cast<const uint32_t*>(beamSlot);
+                if (beam && beam != hook && std::memcmp(reinterpret_cast<const void*>(beam), round ? "\x55\x8B\xEC\x83\xE4\xF0\x83\xEC\x44\x53\x56\x57" : "\x55\x8B\xEC\x83\xE4\xF0\x83\xEC\x44\x0F\x57\xC0", 12) == 0) {
+                    g_windowBeamOrig[round] = beam;
+                    MemPatch::WriteDWORD(beamSlot, hook, &g_patches, &beam);
+                }
+                if (!round) { // their sky light: the four calls of the function the rectangle's evaluation asks at +0x267 (WindowSkyHook)
+                    const uintptr_t eval = kClasses[i].eval, site = eval + 0x267, sky = *reinterpret_cast<const BYTE*>(site) == 0xE8 ? site + 5 + *reinterpret_cast<const int32_t*>(site + 1) : 0;
+                    if (sky > eval - 0x2000 && sky < eval && std::memcmp(reinterpret_cast<const void*>(sky), "\x55\x8B\xEC\x83\xE4\xF0\x81\xEC\x84\x00\x00\x00", 12) == 0) {
+                        g_windowSkyOrig = sky;
+                        for (uintptr_t at = eval; at < eval + 0x2800; at++)
+                            if (*reinterpret_cast<const BYTE*>(at) == 0xE8 && at + 5 + *reinterpret_cast<const int32_t*>(at + 1) == sky && Redirect(at, sky, reinterpret_cast<const void*>(&WindowSkyHook))) skyCalls++;
+                    }
+                }
+            }
             // the window light's channel test, kept per batch (WindowChannelHook); only when its slot holds the shared function
             // the other classes use too (0x006C1DD0 on Steam)
             if (kClassTypes[i] == 7) {
@@ -16043,6 +16539,7 @@ bool Install(std::string& error) {
         LOG_WARNING(wallsMissing.empty() ? std::string("[LevelLightShare] Per-point evaluation differs; no shadow from the walls of other stories")
                                          : "[LevelLightShare] Walls of other stories: " + GameAddr::NotAvailable(wallsMissing));
     g_evalClasses = classes;
+    if (classes) LOG_INFO(std::format("[LevelLightShare] The window lights' own sunbeam: {} of 2 kinds, their sky light: {} of 4 calls", (g_windowBeamOrig[0] != 0) + (g_windowBeamOrig[1] != 0), skyCalls));
     // Indoor lamps through stair openings: optional part, only with the evaluation wrapped (it tests the floor per point)
     std::string indoorWhy = classes ? "" : "the light evaluation is not wrapped";
     g_indoorReady = classes && InstallIndoor(indoorWhy);
@@ -16067,12 +16564,16 @@ bool Install(std::string& error) {
     g_alignReady = align;
     if (!align) LOG_WARNING("[LevelLightShare] Seamless walls between floors: the game code differs, left as the game has it");
     else if (g_alignOn) g_alignRequeue = true; // walls lit before this lined up too
+    if (WindowLightCut()) g_alignRequeue = true; // (Sun Rays stayed on: the rooms lit meanwhile hold the game's own sunbeam)
     if (!kPublicBuild) {
         std::string why;
         if (!EntryChain::Install(EntryChain::Site::RoomInvalidate, EntryChain::Layer::LevelLightShare, reinterpret_cast<void*>(&InvalidateNoteHook), &why) ||
             !EntryChain::Install(EntryChain::Site::RoomInvalidateFlag, EntryChain::Layer::LevelLightShare, reinterpret_cast<void*>(&InvalidateFlagNoteHook), &why))
             LOG_WARNING("[LevelLightShare] Invalidate notes for the F8 journal not installed: " + why);
     }
+    if (!GameAddr::Have({Id::StoryQuality}) || !ReadQualitySteps(reinterpret_cast<const BYTE*>(GameAddr::Get(Id::StoryQuality)), g_quality)) g_quality = {};
+    if (std::string why; !EntryChain::Install(EntryChain::Site::StoryQuality, EntryChain::Layer::LevelLightShare, reinterpret_cast<void*>(&StoryQualityHook), &why))
+        LOG_WARNING("[LevelLightShare] A lot the camera leaves or comes to: its rooms may be dark for a moment (" + why + ")");
     // Walls block light on outdoor floors (see SolvePointBatch): needs the batch call redirected, right before the site (its
     // signature: "call; cmp byte [ebx+18h],0; xorps xmm1,xmm1; jne"). UNVERIFIED on builds other than Steam 1.67.2: the thunk's
     // [esp+30h] (out[3] in FUN_006a31d0's frame)
@@ -16183,6 +16684,12 @@ void ClearLampEdits(bool requeue) {
 
 void Uninstall() {
     if (!g_installed) return;
+    ShowHeldRooms(true); // (nothing would show them)
+    if (ThreadId() == g_renderThread.load()) {
+        for (KeptMaps& k : g_keptMaps) k.since -= kKeepFullMs; // (their time is over: the full maps of a lot just left go now)
+        ServiceKeptMaps();
+    }
+    ForgetKeptMaps();
     WallHeights::Uninstall();
     g_rigWait.clear();
     ClearLampEdits(ThreadId() == g_renderThread.load());
@@ -16221,11 +16728,12 @@ void Uninstall() {
         EntryChain::Remove(EntryChain::Site::RoomInvalidate, EntryChain::Layer::LevelLightShare);
         EntryChain::Remove(EntryChain::Site::RoomInvalidateFlag, EntryChain::Layer::LevelLightShare);
     }
+    EntryChain::Remove(EntryChain::Site::StoryQuality, EntryChain::Layer::LevelLightShare);
     FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
     g_clearRooms = true;
     RefreshSoon(); // the lists drop the other floors' lamps at their next gather
     // OnPresent (which runs queued relights) stops with Night Lighting: relight now when on the render thread
-    if (alignWasOn && ThreadId() == g_renderThread.load()) RelightAllRooms("Seamless walls between floors off");
+    if ((alignWasOn || WindowLightCut()) && ThreadId() == g_renderThread.load()) RelightAllRooms(alignWasOn ? "Seamless walls between floors off" : "the game's own window light back");
     LOG_INFO("[LevelLightShare] Uninstalled");
 }
 
@@ -16262,10 +16770,12 @@ bool ReadNightLevel(float& level) {
 RoomAmbientPolicy::DayNightWindow g_dayNight; // render thread (SweepDayRooms)
 std::atomic<DWORD> g_dayNightUntil{0};        // GetTickCount the window stays open to (0: closed); any thread reads
 std::atomic<unsigned> g_dayNightSerial{0};
+std::atomic<bool> g_fullDay{false};
 void SweepDayRooms() {
     float level = 0.0f;
     if (!ReadNightLevel(level)) return;
     level = std::clamp(level, 0.0f, 1.0f);
+    g_fullDay.store(level < 0.02f, std::memory_order_relaxed);
     OutdoorDelta::NoteNightLevel(level); // (the instant day/night switch's clock)
     {
         const DWORD now = GetTickCount();
@@ -16395,6 +16905,8 @@ void ProbeLotCapture(const uintptr_t* trackers, int n) { // render thread, every
 }
 } // namespace
 void OnPresent() {
+    if (!g_showHolds.empty() && ThreadId() == g_showThread) HookGuard::Run("LevelLightShare light shown", [] { ShowHeldRooms(false); });
+    if (!g_keptMaps.empty()) HookGuard::Run("LevelLightShare maps of the lots left", [] { ServiceKeptMaps(); });
     if (DevSwitches::kCompiled) MeasureRenderMemory(); // development builds (memory_owners): this file's containers, every 10 s
     if (DevSwitches::RoomSolveCauses()) {
         std::string line;
@@ -16577,6 +17089,8 @@ void OnPresent() {
 
 void OnWorldChanged() {
     CancelLightingRestart();
+    ForgetKeptMaps();
+    RoomLightQueue::OnWorldChanged();
     { // (release review) a wall freed with the world may come back at the same address: its cells' feet start afresh
         std::lock_guard<std::mutex> lk(g_wallHMx);
         g_wallH.clear(), g_wallSolvedH.clear(), g_wallTop.clear();
@@ -16639,9 +17153,9 @@ void OnWorldChanged() {
 // load screen: a lot may find its floors, openings and lamps then in any order, and its settle could fire before the
 // lot was complete (some lights failed only at the first load after starting the game; Night Lighting off and on fixed it).
 // One more round of the rooms near openings once the world is drawn (only those rooms, not the whole lots).
-// Development tools: the story each loaded lot shows (story 0 manager +0x284, the "cam" of the solve journal: it follows
-// the floor switches of the lot being played; +0x288 is set on more than one lot, so no single lot is picked here)
-bool DisplayLevelRaw(uintptr_t tracker, int& story) {
+// The story a lot shows (story 0 manager +0x284, the "cam" of the solve journal: it follows the floor switches of the lot
+// being played; +0x288 is set on more than one lot, so no single lot is picked here)
+bool ShownStory(uintptr_t tracker, int& story) {
     __try {
         const uintptr_t mgr = StoryManager(tracker, 0);
         if (!mgr) return false;
@@ -16673,7 +17187,7 @@ int DisplayLevels(uint32_t* lots, int* stories, int max) {
     int n = 0;
     for (int t = 0; t < count && n < max; t++) {
         int story = 0;
-        if (!DisplayLevelRaw(trackers[t], story)) continue;
+        if (!ShownStory(trackers[t], story)) continue;
         lots[n] = LotIdPart(trackers[t], 0x90);
         stories[n++] = story;
     }
@@ -16689,7 +17203,9 @@ bool LoadedRoomsBusy() {
     for (const auto& ref : g_roomRefs) {
         const uintptr_t mgr = SafeStoryManager(ref.tracker, ref.level);
         if (!mgr) continue;
-        if (const int state = WatchedRoomState({{ref.tracker, ref.level, ref.id}, mgr}); state >= 1 && state <= 3) return true;
+        if (const int state = WatchedRoomState({{ref.tracker, ref.level, ref.id}, mgr});
+            state >= 1 && state <= 3 && !(state == 2 && RoomLightQueue::HeldForLights(SafeRoomById(ref.tracker, ref.level, ref.id))))
+            return true;
     }
     return false;
 }
@@ -17835,6 +18351,7 @@ std::string SoftLightCutStatus() {
                        g_softCutSolves.load(), g_softCutFaded.load(), g_softCutRefused.load());
 }
 float MapHalfTexelOf(const void* room) { return MapHalfTexelSafe(static_cast<const BYTE*>(room)); }
+float MapTexelOf(int cls) { return MapTexel(cls); }
 bool WallBandsAligned() { return g_wallBandOff.load(std::memory_order_relaxed) == 0; }
 std::string WallBandStatus() { return std::format("wall blocks on the 3n + 1 grid {}, off it {}", g_wallBandOk.load(), g_wallBandOff.load()); }
 
@@ -18224,6 +18741,7 @@ bool DayNightSwitching() {
     const DWORD until = g_dayNightUntil.load(std::memory_order_relaxed);
     return until && static_cast<int32_t>(until - GetTickCount()) > 0;
 }
+bool FullDay() { return g_fullDay.load(std::memory_order_relaxed); }
 unsigned DayNightSwitchSerial() { return g_dayNightSerial.load(std::memory_order_relaxed); }
 bool SettlingAfterLoad() {
     const DWORD live = g_worldLiveAt.load(std::memory_order_relaxed), entered = g_lotEnteredAt.load(std::memory_order_relaxed);
@@ -19407,11 +19925,13 @@ bool Room0Geo(uintptr_t mgr, uint64_t& h, uint64_t* parts = nullptr) {
     }
 }
 // A story's cut cells as content (not their generation): the game posts a lot's cuts again whenever an object on it moves (a
-// lamp dragged), which gives the same cells a new generation (14/10 in game); the same cells give the same value here
+// lamp dragged), which gives the same cells a new generation (seen in game); the same cells give the same value here, until
+// their window lights change what they let through (StoryCuts::glass)
 uint64_t StoryCutsContent(uint64_t lot, int story) {
     std::vector<std::pair<uint32_t, CutRec>> cuts;
-    if (!CopyStoryCuts(lot, story, &cuts)) return 0;
-    uint64_t sum = 0;
+    uint32_t glass = 0;
+    if (!CopyStoryCuts(lot, story, &cuts, &glass)) return 0;
+    uint64_t sum = glass * 0x9E3779B97F4A7C15ull;
     for (const auto& [k, c] : cuts) {
         if (c.closed == 2) continue; // (a window deleted; one the camera closed is still built and counts)
         uint64_t e = 1469598103934665603ull;
@@ -19596,12 +20116,211 @@ bool FinishRoomMapsTry(void* room) {
         return false;
     }
 }
+bool PutShownClassTry(BYTE* room, int cls, bool tell) { // POD (SEH)
+    __try {
+        *reinterpret_cast<int*>(room + 0x100) = cls;
+        if (tell) { // (the note gives the ceilings the class of the solve, +0xF4)
+            int* const solve = reinterpret_cast<int*>(room + 0xF4);
+            const int was = *solve;
+            *solve = cls;
+            reinterpret_cast<RoomLitNote_t>(kRoomLitNote)(room);
+            *solve = was;
+        }
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_faults.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+}
 void* RoomOfTry(uintptr_t tracker, int story, int id = 0) { // POD (SEH)
     __try {
         void* mgr = *reinterpret_cast<void* const*>(TreeLevel(tracker, story));
         return mgr ? reinterpret_cast<RoomById_t>(kRoomById)(mgr, id) : nullptr;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return nullptr;
+    }
+}
+long g_showHeld = 0, g_showLate = 0; // light tree thread, since the last report
+DWORD g_showLongest = 0, g_showSaidAt = 0;
+void PutShownClass(BYTE* room, int cls, bool tell) { PutShownClassTry(room, cls, tell); }
+// ---- A lot the camera leaves, or comes to ----
+// FUN_006a5ef0 (story manager, char high): when the lighting quality of a story changes the game sends its rooms to their solve and releases the maps of its
+// classes 1 and 2 (+0x1AC, +0x1EC) and its side maps (+0x220); those of class 0 (+0x16C) stay. Its rooms went on asking for the maps they showed: until their
+// next solve ended they drew the game's stand-in map, almost dark, and black from the moment another room of the story had the map made again; furniture took
+// its light from side maps that held the first rooms solved only. Here the maps stay. A story left lets its full ones go once every room shows its quick light;
+// the side maps, 64 x 64, are kept for as long as the lot is.
+using StoryQuality_t = void(__thiscall*)(void* mgr, char high);
+struct StoryRooms {
+    BYTE* all[512];
+    int n = 0, full = 0; // full: that show their full maps, or have them written now
+};
+void ReadStoryRooms(uintptr_t mgr, StoryRooms& s) { // POD (SEH)
+    s.n = s.full = 0;
+    __try {
+        const uintptr_t* buckets = *reinterpret_cast<const uintptr_t* const*>(mgr + 0x234); // (as FUN_006a5c90 walks them: node +0x10 the room, +0x80 the next)
+        const uint32_t count = *reinterpret_cast<const uint32_t*>(mgr + 0x238);
+        if (!buckets || count > (1u << 16)) return;
+        for (uint32_t b = 0; b < count; b++)
+            for (uintptr_t node = buckets[b]; node && s.n < static_cast<int>(std::size(s.all)); node = *reinterpret_cast<const uintptr_t*>(node + 0x80)) {
+                BYTE* room = *reinterpret_cast<BYTE* const*>(node + 0x10);
+                if (!room) continue;
+                const int shown = *reinterpret_cast<const int*>(room + 0x100), cls = *reinterpret_cast<const int*>(room + 0xF4);
+                s.full += shown == 1 || shown == 2 || (*reinterpret_cast<const int*>(room + 0xF0) == 3 && cls >= 1) ? 1 : 0;
+                s.all[s.n++] = room;
+            }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_faults.fetch_add(1, std::memory_order_relaxed);
+        s.n = s.full = 0;
+    }
+}
+int QualityOf(uintptr_t mgr) { // POD (SEH): -1 = unreadable, or the story has no quick maps
+    __try {
+        return *reinterpret_cast<const uintptr_t*>(mgr + 0x16C) ? *reinterpret_cast<const BYTE*>(mgr + 0x288) : -1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+// The relit copies of a story's full maps hold those maps: they go with them
+void DropCopiesOf(uintptr_t mgr) { // POD (SEH)
+    __try {
+        for (int i = 0; i < 8; i++) // (the four maps of class 1, then of class 2)
+            if (const uintptr_t w = *reinterpret_cast<const uintptr_t*>(mgr + (i < 4 ? 0x1AC : 0x1DC) + 4 * i); w && *reinterpret_cast<const uint32_t*>(w + 0x2C) == 0)
+                RtOutdoorLamps::NoteUnlock(*reinterpret_cast<const void* const*>(w + 0x30));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_faults.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+bool ReleaseFullMaps(uintptr_t mgr) { // POD (SEH)
+    DropCopiesOf(mgr);
+    __try {
+        g_quality.release(reinterpret_cast<uintptr_t*>(mgr + 0x1AC));
+        g_quality.release(reinterpret_cast<uintptr_t*>(mgr + 0x1EC));
+        if (void* params = *g_quality.params) g_quality.put(params, *g_quality.map, nullptr), g_quality.put(params, *g_quality.map2, nullptr);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_faults.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+}
+constexpr DWORD kSidesMs = 10000;
+// The full maps of a story take 14 MB, for some seconds beside those of the lot come to: not in an address space about to run out
+bool RoomForMaps() {
+    MEMORYSTATUSEX m{sizeof m};
+    return GlobalMemoryStatusEx(&m) && m.ullAvailVirtual >= (512ull << 20);
+}
+void __fastcall StoryQualityHook(BYTE* mgr, void*, char high) {
+    const auto next = reinterpret_cast<StoryQuality_t>(EntryChain::Next(EntryChain::Site::StoryQuality, EntryChain::Layer::LevelLightShare));
+    const uintptr_t m = reinterpret_cast<uintptr_t>(mgr);
+    const int was = mgr && g_installed.load(std::memory_order_relaxed) ? QualityOf(m) : -1;
+    if (was < 0 || (was != 0) == (high != 0)) return next(mgr, high);
+    StoryRooms rooms;
+    ReadStoryRooms(m, rooms);
+    KeptMaps k;
+    k.mgr = m, k.since = GetTickCount(), k.high = high != 0;
+    uint64_t lot = 0;
+    if (!ReadMgrLotStory(m, lot, k.story)) return next(mgr, high);
+    k.tracker = LevelLightShare::TrackerOfLot(lot);
+    if (high) {
+        if (g_storyHighAt.size() > 1024) g_storyHighAt.clear();
+        g_storyHighAt[m] = std::max<DWORD>(k.since, 1);
+    }
+    std::erase_if(g_keptMaps, [m](const KeptMaps& o) { return o.mgr == m; });
+    const bool keep = g_quality.release && (high || RoomForMaps()) && k.tracker && SafeStoryManager(k.tracker, k.story) == m && CheckMapSteps();
+    if (keep) {
+        mgr[0x288] = static_cast<BYTE>(high); // (the game's own steps, without its releases)
+        g_quality.requeue(mgr, 1);
+        k.full = k.roomsFull = !high;
+        g_keptMaps.push_back(k);
+    } else {
+        if (!high) DropCopiesOf(m);
+        next(mgr, high);
+        if (CheckMapSteps())
+            for (int i = 0; i < rooms.n; i++)
+                if (ShowState st; ReadShowState(rooms.all[i], st) && (st.shown == 1 || st.shown == 2)) PutShownClass(rooms.all[i], 0, true); // (their maps are gone)
+    }
+    RoomLightQueue::NoteStoryQuality(reinterpret_cast<const void* const*>(rooms.all), rooms.n, high != 0);
+}
+// Each frame
+void ServiceKeptMaps() {
+    if (g_keptMaps.empty()) return;
+    const DWORD now = GetTickCount();
+    uintptr_t trackers[256];
+    const int nt = AllTrackers(trackers, 256);
+    static std::vector<const void*> rigOnly;
+    rigOnly.clear();
+    std::erase_if(g_keptMaps, [&](KeptMaps& k) {
+        if (std::find(trackers, trackers + nt, k.tracker) == trackers + nt || SafeStoryManager(k.tracker, k.story) != k.mgr) return true; // (unloaded, its maps with it)
+        StoryRooms rooms;
+        if (k.high || k.full) ReadStoryRooms(k.mgr, rooms);
+        if (k.high && (now - k.since >= kSidesMs || RoomLightQueue::SidesReady(reinterpret_cast<const void* const*>(rooms.all), rooms.n))) return true;
+        if (k.full) {
+            k.roomsFull = false;
+            for (int i = 0; i < rooms.n && rooms.full; i++) {
+                ShowState st;
+                if (!ReadShowState(rooms.all[i], st) || (st.shown != 1 && st.shown != 2)) continue;
+                // (a full map whose lamps are the GPU's lacks them from the moment its copy is gone)
+                const unsigned maps = OutdoorDelta::PhysicalMaps(rooms.all[i], st.shown);
+                if (now - k.since < kKeepFullMs && (!maps || RtOutdoorLamps::CopiesStand(rooms.all[i], st.shown, maps))) {
+                    k.roomsFull |= st.id > 0;
+                    continue;
+                }
+                PutShownClass(rooms.all[i], 0, true);
+                rooms.full--;
+            }
+            if (rooms.full > 0 || !ReleaseFullMaps(k.mgr)) return false;
+            k.full = k.roomsFull = false;
+        }
+        if (const uintptr_t side = BasisTexOf(k.mgr, 0)) rigOnly.push_back(reinterpret_cast<const void*>(side)); // (furniture on its rig, as the game has it: the maps are of other lights, or not complete)
+        return false;
+    });
+    RoomMapPadding::SetRigOnly(rigOnly);
+}
+void ForgetKeptMaps() { // a new world
+    g_keptMaps.clear(), g_storyHighAt.clear();
+    RoomMapPadding::SetRigOnly({});
+}
+// Its lamps are the GPU's and not drawn yet, or the draws read a copy of its map made before its solve ended (a lot next to the active one: its lamps are in the
+// game's map, but the copy with the active lot's lamp posts stands in for that map, the whole story's)
+bool FullLightMissing(const void* room, int cls, uint64_t& relit) {
+    const bool behind = RtOutdoorLamps::CopyBehind(room, cls, relit); // (always asked: it moves the count on)
+    return behind || OutdoorDelta::AwaitsGpu(room, cls);
+}
+void HoldShown(BYTE* room, int from, DWORD since) {
+    ShowState st;
+    uint64_t relit = RtOutdoorLamps::RelitCount();
+    if (!ReadShowState(room, st) || !RoomShowHold::Holds(st.id, from, st.shown, FullLightMissing(room, st.shown, relit)) || !CheckMapSteps()) return;
+    ShowHold h;
+    uintptr_t mgr = 0;
+    uint64_t lot = 0;
+    if (!RoomKey(room, mgr, h.id) || !ReadMgrLotStory(mgr, lot, h.story)) return;
+    h.room = room, h.tracker = LevelLightShare::TrackerOfLot(lot), h.cls = st.shown, h.since = since ? since : GetTickCount(), h.relit = relit;
+    if (!h.tracker || !LevelLightShare::TrackerLive(h.tracker) || g_showHolds.size() >= 256 || LevelLightShare::RoomOf(h.tracker, h.story, h.id) != room) return;
+    g_showThread = ThreadId();
+    g_showHolds.push_back(h);
+    PutShownClass(room, from, true); // (the finalize gave its ceilings the full map)
+}
+void ShowHeldRooms(bool all) {
+    if (g_showHolds.empty()) return;
+    const DWORD now = GetTickCount();
+    const bool own = ThreadId() == g_showThread;
+    std::erase_if(g_showHolds, [&](const ShowHold& h) {
+        ShowState st;
+        const bool there = LevelLightShare::TrackerLive(h.tracker) && LevelLightShare::RoomOf(h.tracker, h.story, h.id) == h.room && ReadShowState(h.room, st) && st.shown == 0;
+        const bool idle = st.state == 4 || st.state == 5, awaits = there && FullLightMissing(h.room, h.cls, h.relit);
+        const RoomShowHold::Act act = RoomShowHold::Next(there, idle ? -1 : st.cls, awaits && !all, all ? RoomShowHold::kMostMs : now - h.since);
+        if (act == RoomShowHold::Act::Wait) return false;
+        if (act == RoomShowHold::Act::Show) {
+            PutShownClass(h.room, h.cls, own);
+            g_showHeld++, g_showLate += awaits && !all ? 1 : 0, g_showLongest = std::max(g_showLongest, now - h.since);
+            if (awaits && !all) LOG_INFO(std::format("[LevelLightShare] Story {} room {} class {}: the GPU has not drawn its full light after {} ms", h.story, h.id, h.cls, now - h.since));
+        }
+        return true;
+    });
+    if (g_showHeld && now - g_showSaidAt >= 10000) {
+        g_showSaidAt = now;
+        LOG_INFO(std::format("[LevelLightShare] {} rooms kept their quick light until the GPU had drawn their full one, {} ms at most{}", g_showHeld, g_showLongest,
+                             g_showLate ? std::format("; {} not drawn in time", g_showLate) : std::string()));
+        g_showHeld = g_showLate = 0, g_showLongest = 0;
     }
 }
 // The placed and the removed-floor quadrants of a story (stories 1 and up) as FloorSnap reads them, into tile nibbles; false
@@ -19624,10 +20343,13 @@ void GridEdgeTo(const StoryGrid& g, int32_t idx, float x0, float z0, float x1, f
     RtLampProxy::Edge o;
     o.x0 = x0, o.z0 = z0, o.x1 = x1, o.z1 = z1;
     o.foot = e.foot, o.base = e.base, o.topL = e.topL, o.topM = e.topM, o.topR = e.topR;
+    o.kind = e.closed;
     if (e.open && e.open - 1u < g.openings.size()) {
         const GridOpening& op = g.openings[e.open - 1u];
         o.open = true;
         o.glazed = op.glass < 1.0f;
+        static_assert(kCutDoor == RtLampProxy::kDoorCut && kCutWindow == RtLampProxy::kWindowCut && kCutArch == RtLampProxy::kArchCut);
+        o.kind = op.kind;
         o.o.u0 = op.u0, o.o.u1 = op.u1, o.o.sill = op.sill;
         for (int k = 0; k < RtLampProxy::kProfile && k < WallOpenings::kProfile; k++) o.o.head[k] = op.head[k];
     }
@@ -19879,6 +20601,34 @@ struct GeoParts {
 std::mutex g_geoPartsMx;
 std::unordered_map<uintptr_t, GeoParts> g_geoParts;
 std::atomic<int> g_geoPartLines{0};
+int WalkLightsPod(uintptr_t tl, uintptr_t* lights, int* homes, int max); // below
+bool WindowLight(uintptr_t light) {
+    __try {
+        const int type = *reinterpret_cast<const int*>(light + 0xB0);
+        return type == 7 || type == 8;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+uint64_t BasementKey(uintptr_t tracker) {
+    uint64_t h = 0;
+    for (int S = -4; S < 0; S++) {
+        const uintptr_t m = SafeStoryManager(tracker, S);
+        int w = 0, d = 0, story = -99;
+        uintptr_t tiles = 0;
+        uint64_t sig = 0, lot = 0;
+        if (!m || !ReadGridSize(m, w, d) || w <= 0 || d <= 0 || w > 256 || d > 256 || !ReadGridStamp(m, w, d, tiles, sig, lot, story)) continue;
+        // (the window lights too: a window taken out leaves its cut, marked closed, until a room down there is lit again)
+        uintptr_t lights[256];
+        int homes[256];
+        uint64_t glass = 0;
+        for (int i = WalkLightsPod(TreeLevel(tracker, S), lights, homes, 256) - 1; i >= 0; i--)
+            if (WindowLight(lights[i])) glass += static_cast<uint64_t>(lights[i]) * 1099511628211ull;
+        MixGeo(h, sig), MixGeo(h, static_cast<uint64_t>(GeoGenOf(m))), MixGeo(h, StoryCutsContent(lot, story)), MixGeo(h, glass);
+    }
+    if (const uintptr_t ground = h ? SafeStoryManager(tracker, 0) : 0) MixGeo(h, static_cast<uint64_t>(GeoGenOf(ground))); // (the holes over the stairs down)
+    return h;
+}
 uint64_t LotGeometryKey(const void* room) {
     uintptr_t mgr = 0;
     int id = -1;
@@ -19965,6 +20715,7 @@ bool QueueRoomAgain(const void* room, bool quiet) {
 }
 void* Room0Of(uintptr_t tracker, int story) { return tracker && story >= -4 && story <= 7 && kRoomById ? RoomOfTry(tracker, story) : nullptr; }
 void* RoomOf(uintptr_t tracker, int story, int id) { return tracker && story >= 0 && story <= 7 && id >= 0 && kRoomById ? RoomOfTry(tracker, story, id) : nullptr; }
+void* BasementRoomOf(uintptr_t tracker, int story, int id) { return tracker && story >= -4 && story < 0 && id >= 0 && kRoomById ? RoomOfTry(tracker, story, id) : nullptr; }
 int MovePath(const void* room, uintptr_t light, const float* lp, const char*& why) {
     BYTE* r = static_cast<BYTE*>(const_cast<void*>(room));
     if (OutdoorLamp(reinterpret_cast<const void*>(light))) return why = "an outdoor lamp (the daytime curve, the reach)", -1;
@@ -20053,13 +20804,13 @@ int WalkLightsPod(uintptr_t tl, uintptr_t* lights, int* homes, int max) {
         return -1;
     }
 }
-bool RegisteredLights(uintptr_t tracker, std::vector<RegisteredLight>& out) {
+bool RegisteredLights(uintptr_t tracker, std::vector<RegisteredLight>& out, int first, int last) {
     out.clear();
     if (!tracker) return false;
     bool ok = true;
     uintptr_t lights[1024];
     int homes[1024];
-    for (int S = 0; S <= 7; S++) {
+    for (int S = first; S <= last; S++) {
         if (!SafeStoryManager(tracker, S)) continue;
         const int n = WalkLightsPod(TreeLevel(tracker, S), lights, homes, 1024);
         ok = ok && n >= 0;
@@ -20098,9 +20849,9 @@ bool ExportLotProxy(uintptr_t tracker, RtLampProxy::Lot& out, std::string& why) 
         return false;
     }
     bool haveXf = false;
-    for (int S = 0; S <= 7; S++) {
+    const auto read = [&](int S, std::vector<RtLampProxy::Story>& to) { // (false: a story there is, whose grid could not be built)
         const uintptr_t mgr = SafeStoryManager(tracker, S);
-        if (!mgr) continue;
+        if (!mgr) return true;
         std::shared_ptr<const StoryGrid> gp;
         if (!HookGuard::Run("RtOutdoorLamps story grid", false, [&] {
                 gp = EnsureStoryGrid(mgr);
@@ -20139,16 +20890,33 @@ bool ExportLotProxy(uintptr_t tracker, RtLampProxy::Lot& out, std::string& why) 
         float plane = 0.0f;
         st.plane = ReadStoryPlane(mgr, plane) ? plane : RtLampProxy::kNoFloor;
         if (S >= 1) PlacedNibbles(mgr, g.w, g.h, st.placed, st.removed); // (not read: empty, the story's slabs are left out and no room below opens to it)
+        else if (std::vector<uint8_t> placed; S < 0) PlacedNibbles(mgr, g.w, g.h, placed, st.removed);
         if (g.quad.size() == 4 * nt) st.room = g.quad; // (the open tops of a ceilingsOpen build: RtLampProxy::OpenTops)
         if (!haveXf) {
             std::memcpy(out.worldToLot, g.xf.r, sizeof out.worldToLot);
             haveXf = true;
         }
-        out.stories.push_back(std::move(st));
-    }
+        to.push_back(std::move(st));
+        return true;
+    };
+    for (int S = 0; S <= 7; S++)
+        if (!read(S, out.stories)) return false;
     if (!haveXf) {
         why = "no story grid";
         return false;
+    }
+    if (PanesWanted()) { // the lot's glass panes; none when they cannot be read, the wall openings stay
+        Xform xf{};
+        std::memcpy(xf.r, out.worldToLot, sizeof out.worldToLot);
+        std::vector<RtLampProxy::GlassPane> panes(kGlassLightsMax);
+        std::vector<uintptr_t> seen(kGlassLightsMax);
+        panes.resize(static_cast<size_t>(ReadLotPanes(tracker, xf, panes.data(), seen.data(), kGlassLightsMax)));
+        out.panes = std::move(panes);
+        g_glassCheckAt.clear(), g_gridMemo.clear();          // (the basement's windows are looked at now: nothing asks again until the next change)
+        for (int S = -4; S < 0; S++) read(S, out.basements); // (one that cannot be read is left out)
+        std::erase_if(out.basements, [](const RtLampProxy::Story& s) { return s.edges.empty(); });
+        if (std::vector<uint8_t> placed; out.stories.front().story != 0) out.basements.clear();
+        else if (!out.basements.empty()) PlacedNibbles(SafeStoryManager(tracker, 0), out.stories.front().w, out.stories.front().h, placed, out.groundRemoved);
     }
     return true;
 }

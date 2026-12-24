@@ -68,6 +68,32 @@ static class ModAddBreakTests
 
             // ---------- adding ----------
 
+            // accented names in a zip: marked as UTF-8, UTF-8 without the mark, and in the PC's own code page (Windows' own zips)
+            var oem = CodePagesEncodingProvider.Instance.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage);
+            if (oem is not null && oem.GetString(oem.GetBytes("é ü")) == "é ü")
+                foreach (var (how, enc) in new (string, Encoding?)[] { ("marked", null), ("UTF-8", new UTF8Encoding(false)), ("code page", oem) })
+                {
+                    Directory.CreateDirectory(drop);
+                    var p = Path.Combine(drop, how + ".zip");
+                    using (var z = ZipFile.Open(p, ZipArchiveMode.Create, enc)) foreach (var n in new[] { "café.package", "cafü.package" }) using (var s = z.CreateEntry(n).Open()) s.Write(Pkg(900UL + n[3], n[..3]));
+                    using var add = Open(p);
+                    check(add.Items.Select(i => i.Name).SequenceEqual(["café.package", "cafü.package"]), $"add: accented names in a zip are kept ({how}: {string.Join(", ", add.Items.Select(i => i.Name))})");
+                }
+
+            // a zip whose list of files is damaged is said so and let go: it can be deleted while the window shows it
+            var torn = Path.Combine(drop, "torn.zip");
+            Directory.CreateDirectory(drop);
+            using (var z = ZipFile.Open(torn, ZipArchiveMode.Create)) { using var s = z.CreateEntry("one.package").Open(); s.Write(Pkg(910, "one")); }
+            var cut = File.ReadAllBytes(torn);
+            cut[cut.AsSpan().IndexOf("PK\x01\x02"u8) + 2] = 9;
+            File.WriteAllBytes(torn, cut);
+            using (var add = Open(torn))
+            {
+                var stuck = Throws<IOException>(() => { using var f = new FileStream(torn, FileMode.Open, FileAccess.ReadWrite, FileShare.None); });
+                check(add.Items.Single().Problem is not null && !stuck, $"add: a damaged zip is said so and not kept open ({add.Items[0].Problem}; {(stuck ? "held" : "free")})");
+            }
+            File.Delete(torn);
+
             // installed three times (two the same bytes, one an older build under a name in other case) and once turned off:
             // Replace leaves one copy on, the new one; the others go to the Recycle Bin, the one turned off stays off
             Put(Path.Combine("Packages", "T1", "hair.package"), Pkg(1, "hair old"));
@@ -82,6 +108,19 @@ static class ModAddBreakTests
                       && Named("hair").Single(m => !m.Enabled) is { } offHair && Text(offHair.Path).Contains("hair off") && InBin("hair old") && InBin("hair older") && NoParts() && OneRel(),
                     "add break: Replace of a mod installed three times leaves one copy on, the others in the Recycle Bin, the one turned off off | " + Twice(docs));
             }
+
+            // a folder is taken at every depth, and a link in it is not followed (told by its target: OneDrive's own files
+            // and folders have the attribute of a link and none)
+            Drop(Path.Combine("deep", "one.package"), Pkg(300, "one"));
+            Drop(Path.Combine("deep", "In", "In", "two.package"), Pkg(301, "two"));
+            Drop(Path.Combine("far", "three.package"), Pkg(302, "three"));
+            var link = Path.Combine(drop, "deep", "Link");
+            using (var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{Path.Combine(drop, "far")}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!) mk.WaitForExit();
+            var linked = File.Exists(Path.Combine(link, "three.package"));
+            using (var add = Open(Path.Combine(drop, "deep")))
+                check(add.Items.Select(i => i.Name).Order().SequenceEqual(["one.package", "two.package"]) && Saves.Under(Path.Combine(drop, "deep"), folders: true).Count() == 2,
+                    $"add: a folder is taken at every depth, a link in it is not followed ({(linked ? "with a link" : "no link could be made here")}: {string.Join(", ", add.Items.Select(i => i.Name))})");
+            if (linked) Directory.Delete(link); // (the link only)
 
             // the old version can't go to the Recycle Bin after its copies did: the old one stays on, once, and nothing is half added
             var capeOld = Put(Path.Combine("Packages", "C1", "cape.package"), Pkg(2, "cape old"));

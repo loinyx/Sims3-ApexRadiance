@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 #include "features/lighting_restart_policy.h"
+#include "features/rt_lamp_proxy.h"
 #define LOG_INFO(...) ((void)0)
 unsigned checks = 0;
 void Check(bool ok, const char* message) {
@@ -45,6 +46,9 @@ namespace OutdoorDelta {void InvalidateAll(const char*) { ++invalidations; }}
 namespace MeshOcclusion {void Reset() {}}
 namespace DragLite {enum class Why {RelightAll};struct WhyScope {explicit WhyScope(Why) {}};}
 bool RigWorkPending(uintptr_t) { return deferred; }
+uintptr_t heldRoom = 0; // the story whose room waits for its lamps
+BYTE* SafeRoomById(uintptr_t tracker,int story,int) { return reinterpret_cast<BYTE*>(SafeStoryManager(tracker,story)); } // (basements too)
+namespace RoomLightQueue {bool HeldForLights(const void* room) { return heldRoom && reinterpret_cast<uintptr_t>(room)==heldRoom; }}
 int WatchedRoomState(const RigRoomWatch& room) {
     ++polls;
     const auto it=states.find(room.mgr);return it==states.end()?-1:it->second;
@@ -73,6 +77,10 @@ void Test() {
     Check(!g_restartActive && g_restartRooms.empty(),"unloaded rooms do not leave dangling waits");
     Check(g_restartRooms.capacity()==0 && g_restartStories.capacity()==0,"completed restart releases its queue storage");
     Check(LightingRestartProgress().total==3,"completion retains progress counters");
+    managers.erase({200,1});BeginLightingRestart();for(int i=0;i<4;++i)PumpLightingRestart();
+    states[12]=4;deferred=true;heldRoom=11;PumpLightingRestart(); // (a basement room of a lot left, its lamps out)
+    Check(g_restartRooms.size()==1 && g_restartRooms[0].mgr==12,"a room that waits for its lamps does not keep the restart active, also with other work of its lot pending");
+    heldRoom=0;deferred=false;PumpLightingRestart();Check(!g_restartActive,"the restart ends without the held room");
     BeginLightingRestart();g_restartRooms.assign(8192,{{100,0,0},12});states[12]=2;
     const auto before=sent.size();polls=0;PumpLightingRestart();
     Check(sent.size()==before && polls==64,"backpressure limits storage and room polling per frame");
@@ -80,18 +88,35 @@ void Test() {
 }
 }
 namespace ProxyCheck {
-struct Story {std::vector<int> edges;};
-struct Lot {std::vector<Story> stories;};
-struct Proxy {uintptr_t tracker=0;uint64_t geo=0;uint32_t gen=0;Lot lot;};
+using RtLampProxy::Lot;
+struct Proxy {uintptr_t tracker=0;uint32_t gen=0;Lot lot;};
 std::mutex g_proxyMx;
-std::shared_ptr<Proxy> g_proxy;
+std::shared_ptr<const Proxy> g_proxy,g_proxyPanes;
 std::string g_proxyWhy;
+uint64_t g_proxyGeo=0;
+long g_proxyGlass=0;
+bool g_proxyPanesRead=false;
+ULONGLONG g_proxyPaneAt=0,now=100000;
+int g_proxyPaneTries=0;
+ULONGLONG GetTickCount64() {return now;}
 std::atomic<uint32_t> g_proxyEpoch{1},g_proxyGen{1};
 std::atomic<unsigned> c_proxyBuilds{0};
 bool resetDuringBuild=false, buildOk=true;
+bool panesWanted=false;
+bool made=true;       // the game has made the lot's walls
+int walls=0,panes=0,reads=0; // the lot: its walls (and geometry key), its window lights, how often it was read
+uint8_t door=0;       // a solid door in its wall: another key, the same wall for the lamps
+long glassChanges=0;
+int cellar=0;         // the walls of a basement (0: none dug)
+bool cellarWindow=false,cellarStairs=false; // (stairs: a hole in the ground floor over them)
 namespace LevelLightShare {
-uint64_t LotGeometryKey(const void*) {return 7;}
-bool ExportLotProxy(uintptr_t,Lot&,std::string&) {
+uint64_t BasementKey(uintptr_t) {return cellar?1+2*cellar+cellarWindow+100*cellarStairs:0;}
+uint64_t LotGeometryKey(const void*) {return 7+walls+1000*door;}
+bool PanesWanted() {return panesWanted;}
+long GlassChanges() {return glassChanges;}
+bool ExportLotProxy(uintptr_t,Lot& lot,std::string&) {
+    ++reads;lot.stories.resize(1);lot.stories[0].w=walls;if(made)lot.stories[0].edges.resize(1),lot.stories[0].edges[0].kind=door;if(panesWanted)lot.panes.resize(panes);
+    if(panesWanted&&cellarWindow)lot.basements.resize(1),lot.basements[0].w=cellar,lot.groundRemoved.resize(cellarStairs);
     if(resetDuringBuild)g_proxyEpoch.fetch_add(1);return buildOk;
 }
 }
@@ -105,6 +130,46 @@ void Test() {
     BuildProxy(1,reinterpret_cast<void*>(1));Check(c_proxyBuilds==1,"ordinary unchanged geometry still reuses its proxy");
     g_proxy.reset();buildOk=false;BuildProxy(1,reinterpret_cast<void*>(1));
     Check(!g_proxy && c_proxyBuilds==1,"failed rebuild never publishes a proxy");
+}
+// The window panes (Window Sunlight): the game makes a window's light after its wall
+size_t Panes() {return (g_proxyPanes?g_proxyPanes:g_proxy)->lot.panes.size();}
+void Seconds(int n) { // (as the light tree thread: a build when panes are due, and one for the lot of the frame)
+    for(int i=0;i<n;++i) {now+=1000;BuildProxy(1,reinterpret_cast<void*>(1));}
+}
+void TestPanes() {
+    buildOk=true;g_proxy.reset();g_proxyPanes.reset();panesWanted=true;panes=4;Seconds(1);
+    Check(Panes()==4,"the panes come with the first read");
+    int before=reads;Seconds(600);Check(reads==before,"an unchanged lot is not read again");
+    walls=1;Seconds(1);const uint32_t lamps=g_proxy->gen;
+    panes=6;++glassChanges;before=reads;Seconds(600);
+    Check(Panes()==6 && reads==before+1,"a window light made after its wall is found with one read");
+    Check(g_proxy->gen==lamps,"new panes leave the lamp maps alone");
+    ++glassChanges;before=reads;Seconds(600);
+    Check(reads==before+1 && g_proxy->gen==lamps,"another lot's window costs one read");
+    ++glassChanges;before=reads;now+=100;BuildProxy(1,reinterpret_cast<void*>(1));now+=100;BuildProxy(1,reinterpret_cast<void*>(1));
+    Check(reads==before+1,"windows made one after another do not cost a read each");
+    const auto kindOf=[] {return (g_proxyPanes?g_proxyPanes:g_proxy)->lot.stories[0].edges[0].kind;};
+    door=RtLampProxy::kDoorCut;Seconds(1);Check(g_proxy->gen==lamps && kindOf()==door,"a solid door built in a wall relights no lamp, and Sun Rays learns of it");
+    door=0;Seconds(1);Check(g_proxy->gen==lamps && kindOf()==0,"nor does one taken out");
+    g_proxy.reset();g_proxyPanes.reset();g_proxyPaneTries=0;made=false;panes=4;Seconds(1);before=reads;
+    now+=300;BuildProxy(1,reinterpret_cast<void*>(1));Check(reads==before+1,"a lot read before its walls is read again a quarter of a second later");
+    made=true;now+=300;BuildProxy(1,reinterpret_cast<void*>(1));before=reads;Seconds(600);Check(reads==before,"and no more once its walls are there");
+    // a basement: what changes down there is read within a second, once, and relights no lamp
+    const uint32_t up=g_proxy->gen;const auto basement=[] {const Lot& l=(g_proxyPanes?g_proxyPanes:g_proxy)->lot;return l.basements.empty()?0:l.basements[0].w;};
+    cellar=1;before=reads;Seconds(600);Check(reads==before+1&&!basement(),"a basement dug without a window is read once");
+    cellarWindow=true;before=reads;Seconds(600);Check(reads==before+1&&basement()==1,"the first window in a basement is found");
+    cellar=2;before=reads;Seconds(600);Check(reads==before+1&&basement()==2,"and a wall built down there");
+    now+=100;BuildProxy(1,reinterpret_cast<void*>(1));now+=100;BuildProxy(1,reinterpret_cast<void*>(1));Check(reads==before+1,"which is looked at once a second");
+    const auto holes=[] {return (g_proxyPanes?g_proxyPanes:g_proxy)->lot.groundRemoved.size();};
+    cellarStairs=true;before=reads;Seconds(600);Check(reads==before+1&&holes()==1,"and the hole over its stairs");cellarStairs=false;Seconds(2);
+    cellarWindow=false;before=reads;Seconds(600);Check(reads==before+1&&!basement(),"and a window taken out of it");
+    Check(g_proxy->gen==up,"none of it relights a lamp");cellar=0;Seconds(2);
+    panesWanted=false;++glassChanges;before=reads;Seconds(600);
+    Check(reads==before+1,"without Sun Rays a change of the windows costs one read (their glass shapes the openings the lamps' shadows read), and no more");
+    walls=2;panes=7;++glassChanges;Seconds(1);panesWanted=true;Seconds(5);
+    Check(Panes()==7,"panes changed while unwanted are read once they are wanted");
+    walls=3;panes=0;Seconds(1);before=reads;Seconds(600);
+    Check(reads-before>=39 && reads-before<=40,"a lot without panes is tried 40 times, then left alone");
 }
 }
 namespace Coordinator {
@@ -210,7 +275,7 @@ void Test() {
 }
 }
 int main() {
-    Rooms::Test();ProxyCheck::Test();Coordinator::Test();Fallback::Test();
+    Rooms::Test();ProxyCheck::Test();ProxyCheck::TestPanes();Coordinator::Test();Fallback::Test();
     LightingRestartPolicy::Run run;
     Check(run.Start(100),"idle restart starts");
     Check(!run.Start(200),"active restart coalesces clicks");

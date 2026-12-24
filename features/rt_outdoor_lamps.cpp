@@ -59,6 +59,7 @@
 #include <cstring>
 #include <format>
 #include <map>
+#include <optional>
 #include <set>
 #include <tuple>
 #include <memory>
@@ -94,6 +95,7 @@ constexpr DWORD kHoldQuietMs = 1500;     // the rooms that take room 0's lamps a
 constexpr DWORD kCheckEveryMs = 2000;    // the consistency check of the GPU lamps' stories
 constexpr DWORD kRepairWaitMs = 4000;    // a story sent to gather a lamp is checked again after this
 constexpr uint64_t kGameWriteGapMs = 500; // a relight made only for a game write: at most this often per map
+constexpr uint64_t kFirstLightGapMs = 100; // the same, when a room that never had light got its first: it is black until then
 // shortcut: a bake that keeps changing past this falls back to the share on the render thread, as before; tune from a recording
 constexpr uint64_t kUnderWaitMs = 500; // a shown map waits this long at most for the worker's under-floor share
 // shortcut: lamps that keep changing past this fall back to "all" on the render thread, as before; tune from a recording
@@ -425,6 +427,8 @@ std::atomic<void*> g_watchTex[kMaxWatch];
 std::atomic<uint64_t> g_watchDirty[kMaxWatch / 64] = {};
 std::mutex g_noteMx;
 std::vector<std::pair<uintptr_t, int>> g_solvedNotes; // (story manager, class) of rooms whose solve ended (under g_noteMx)
+std::vector<uintptr_t> g_firstLit;                     // the story managers of those with their first light (under g_noteMx)
+uint64_t g_relitCount = 0;                             // maps relit so far (render thread)
 
 // ---- the occluders (built on the light tree thread, read on the render thread) ----
 struct Proxy {
@@ -437,6 +441,11 @@ std::shared_ptr<const Proxy> g_proxy;         // (under g_proxyMx)
 std::atomic<uintptr_t> g_proxyWanted{0};      // the lot whose occluders the render thread waits for
 std::atomic<uint32_t> g_proxyGen{1};
 std::string g_proxyWhy;                       // (under g_proxyMx) why the last build failed
+ULONGLONG g_proxyPaneAt = 0;                  // (under g_proxyMx) when the lot was last read again for its glass panes, and how often it was (PanesDue)
+int g_proxyPaneTries = 0;
+long g_proxyGlass = 0;                        // (under g_proxyMx) LevelLightShare::GlassChanges when the lot was last read
+bool g_proxyPanesRead = false;                // (under g_proxyMx) its glass panes were read then (PanesWanted)
+std::shared_ptr<const Proxy> g_proxyPanes;    // (under g_proxyMx; Sun Rays) g_proxy's lot read again with other panes; its walls are g_proxy's, so no lamp map follows it
 uint64_t g_proxyGeo = 0;                      // (under g_proxyMx) the geometry key g_proxy's lot was last read at (BuildProxy)
 
 // ---- coverage and lamp edits (render thread publishes, the light tree thread reads) ----
@@ -448,6 +457,9 @@ struct Cover {
     std::unordered_set<uintptr_t> lamps;
     std::set<std::pair<int, uintptr_t>> kept0; // (GPU room lamps) (story, lamp): a lamp room 0's kept parts draw there
     std::set<const void*> phys0; // (physical indoor lamps) the room 0s whose maps were all relit physically (PhysCoversRoom0)
+    uint8_t coming = 0;          // the stories whose room 0 is on its way there (PhysComesToRoom0), and when that was looked at
+    const void* room0[8] = {};
+    DWORD comingAt = 0;
 };
 std::mutex g_coverMx;
 Cover g_cover;
@@ -536,7 +548,7 @@ struct Slot {
     bool inAmbOk = false; // (IndoorRoomsOf)
     IDirect3DTexture9* inUv = nullptr;
     uint32_t inUvSize[4] = {};
-    std::vector<InUv> inUvBuilt; // the texels inUv holds (kept bound through a prepare of the same layout, built anew only when they change)
+    bool inUvHolds = false;      // inUv was filled from inUvSrc (kept bound through a prepare of the same layout, built anew only when they change)
     int inShown = -1;            // (the 10 s summary) its relit copy shown last frame (1) or the game's map (0)
     // (InBaseNow) its marked texels' light without the GPU lamps as their rooms' kept solves of the class matched give it now (one per
     // inUvSrc entry), the versions it was read at, and the map the compose reads it from (A16B16G16R16F, this map's size)
@@ -575,6 +587,8 @@ struct Slot {
     int watch = -1;
     bool fast = false;              // relit with the dragged lamp's cheaper shadows (relit exactly once the drag ends)
     bool pendingWrite = false;      // the game wrote its map (a solve, an unlock) since it was relit
+    bool firstLight = false;        // and one of those was the first solve of a room
+    uint64_t relitNo = 0;           // its last relight, counted over all maps (RelitCount)
     double gpuMs = 0.0;             // its relight's GPU time as last timed (ReadGpuTime; 0: not yet), the frame budget's estimate
     uint64_t relitTick = 0;         // GetTickCount64 of its last relight
     uint64_t lampsSig = 0, paramsSig = 0; // what its last relight took (the reasons logged)
@@ -624,7 +638,9 @@ struct Slot {
     // its base with their rows and the ones its solve did not list with fresh rows; the world box of its points
     std::vector<uintptr_t> qLights;
     std::vector<std::array<float, 3>> qRow;
+    size_t qOf = 0; // the lamps that reached it, of which the strongest GpuRoomLamps::kMaxLamps are in qLights
     float pBox[6] = {1e30f, 1e30f, 1e30f, -1e30f, -1e30f, -1e30f};
+    std::vector<PhysLampPick::Box> pBlocks; // ... and theirs by blocks (PhysLampPick::Strength)
     bool physLater = false; // prepared with its lamps in the base only because the physical draw was not ready yet
 };
 struct Ask {
@@ -658,6 +674,19 @@ struct LampNow {
     GpuLampLaw::Lamp w;
 };
 std::unordered_map<uintptr_t, LampNow> g_lampNow;
+// (render thread, this frame) a lamp's law in the space of a story's lot, with its reach (none: no law)
+std::map<std::pair<uintptr_t, int>, std::optional<GpuLampLaw::Lamp>> g_lampLot;
+const LampNow& NowOf(uintptr_t light) {
+    auto [now, first] = g_lampNow.try_emplace(light);
+    if (first) {
+        LampRead r;
+        int type = 0, reg = -1;
+        now->second.read = ReadLamp(light, r);
+        now->second.drawn = now->second.read && RtLampModel::Drawn(r.f, g_lotId);
+        now->second.law = now->second.read && WorldLaw(light, g_lotId, false, now->second.w, type, reg);
+    }
+    return now->second;
+}
 // A completed native solve with no remaining send is an explicit fallback, not queued GPU work.
 bool RestartSolveTerminal(const Ask& ask, int state, bool budgetOut) {
     return (state == 4 || state == 5) && (budgetOut || (ask.count >= kSolveAsks && ask.logged));
@@ -768,6 +797,8 @@ std::atomic<uint32_t> g_openGen{0};      // its generation (0: none uploaded)
 std::atomic<uint32_t> g_stairUploads{0}; // uploads made for a grown stair set (KeptMeshGen)
 std::vector<std::pair<int, int>> g_openRooms; // (render thread) the uploaded open-top build's openRooms (RoomOpenAbove)
 std::shared_ptr<const std::vector<RtLampProxy::Inside>> g_inside; // (render thread) its spaces the open rooms continue into (InsideOf)
+std::shared_ptr<const RtLampProxy::Spaces> g_spaces; // (under g_proxyMx) the same with its joined rooms, for any thread (KeptSpaces)
+uintptr_t g_spacesOf = 0;                            // (under g_proxyMx) its lot
 bool ReadRoomAmbient(const void* room, float* c); // (below)
 void InRoomsNow(IDirect3DDevice9* dev, Slot& s, uintptr_t tracker); // (below)
 DWORD g_openFailAt = 0;                  // (its last upload failed then)
@@ -828,7 +859,7 @@ void ReleaseSlot(Slot& s) {
     ReleaseHiPoints(s);
     if (s.game) s.game->Release(), s.game = nullptr;
     if (s.inUv) s.inUv->Release(), s.inUv = nullptr;
-    s.inUvBuilt.clear();
+    s.inUvHolds = false;
     if (s.inBase) s.inBase->Release(), s.inBase = nullptr;
     for (IDirect3DTexture9*& g : s.inGame)
         if (g) g->Release(), g = nullptr;
@@ -842,7 +873,7 @@ void TrimRetired(Slot& s) {
     if (s.preblur) s.preblur->Release(), s.preblur = nullptr;
     ReleaseHiPoints(s);
     if (s.inUv) s.inUv->Release(), s.inUv = nullptr;
-    s.inUvBuilt.clear();
+    s.inUvHolds = false;
     if (s.inBase) s.inBase->Release(), s.inBase = nullptr;
     for (IDirect3DTexture9*& g : s.inGame)
         if (g) g->Release(), g = nullptr;
@@ -925,7 +956,8 @@ void ReleaseRetired(IDirect3DDevice9* dev, const char* why) {
 void RetireSlots(IDirect3DDevice9* dev, uintptr_t lot) {
     const DWORD now = std::max<DWORD>(GetTickCount(), 1);
     for (auto& s : g_slots) {
-        const bool written = s->watch >= 0 && (g_watchDirty[s->watch / 64].load(std::memory_order_relaxed) >> (s->watch % 64) & 1); // (its copy predates that)
+        // (its copy predates that. A lot next to the active one: also a write whose relight was still to come, its own maps have its lamps)
+        const bool written = (s->watch >= 0 && (g_watchDirty[s->watch / 64].load(std::memory_order_relaxed) >> (s->watch % 64) & 1)) || (s->mgr && s->pendingWrite);
         if (!(s->copy && s->relit && s->game) || written) {
             ReleaseSlot(*s);
             continue;
@@ -1335,6 +1367,7 @@ struct Prepared {
     // points, phys points and places (CopyAtPS) in the 2w x 2h map (rooms > 0: OutdoorDelta::BuildKeptMap's physHi)
     std::vector<RtLampGpu::TexelVertex> vHi, pvHi, placesHi;
     float pBox[6] = {1e30f, 1e30f, 1e30f, -1e30f, -1e30f, -1e30f}; // (physical, stage 4) their world box (min xyz, max xyz)
+    std::vector<PhysLampPick::Box> pBlocks;                        // ... and pv's by blocks (PhysLampPick::GrowBlocks)
     std::vector<RtLampGpu::TexelVertex> kv; // (GPU room lamps) room 0's kept lamps' parts, by lamp
     std::vector<std::pair<UINT, UINT>> kRanges;
     std::vector<KeptInfo> kLamps;
@@ -1374,7 +1407,8 @@ struct Job {
     // in their slot order (mask.z; at most 4: Params::inFit)
     std::shared_ptr<const std::vector<RtLampProxy::Inside>> inside;
     std::vector<int> inRooms;
-    std::shared_ptr<const Proxy> walls; // (physical, the active lot) its occluders: sharper floors' sub-texels by a wall's line move off it (OffWallLine)
+    // (the active lot) its occluders: the ground under its roofed rooms, and (physical) sharper floors' sub-texels by a wall's line move off it (OffWallLine)
+    std::shared_ptr<const Proxy> walls;
     uint32_t inVer[4] = {}; // the kept solve of each whose top row its texels were matched to (OutdoorDelta::IndoorTopOf)
     int inCls[4] = {-1, -1, -1, -1}; // its class then (-1: none matched)
 };
@@ -1430,6 +1464,7 @@ void PrepareJob(Job& j) {
     }
     j.version = ex.version, j.thr = ex.thr, j.dither = ex.dither;
     j.kept = std::move(ex.kept), j.drawn = std::move(ex.drawn);
+    const float size = LevelLightShare::MapTexelOf(ex.cls), texel = size > 0.0f ? size : 1.0f; // (not read: the largest)
     // shortcut: kept (Replica) parts name the solve's texels, so such a map keeps the steps along diagonal walls; give the copies parts if it matters
     if (ex.cls == 2 && ex.mapUsed[1] && ex.kept0.empty())
         PhysLampPick::AddFloorGridTwins(ex.texels, 1, LightDetail::Active() ? 8 : 4, static_cast<int>(ex.mapW[1]), static_cast<int>(ex.mapH[1]),
@@ -1452,6 +1487,7 @@ void PrepareJob(Job& j) {
             float lot[8], world[8];
         };
         std::vector<HiSrc> hiSrc;
+        PhysLampPick::Blocks blocks;
         const bool hi = m == 1 && j.phys && !p.blur && OutdoorDelta::HiFloors() && 2 * p.w <= 4096 && 2 * p.h <= 4096;
         for (const OutdoorDelta::Room0Export::Texel& t : ex.texels) {
             if (t.map != m) continue;
@@ -1470,7 +1506,11 @@ void PrepareJob(Job& j) {
             if (j.lot > 0) ToLot(j.rn.xf, t.pos, own);
             int inRoom = 0;
             float inSlot = -1.0f;
-            if (groundShade && j.story == 0 && !(t.bits & 1) && tv.n[1] > 0.9f && std::fabs(own[1]) < 1.0f) tv.p[3] += 4.0f;
+            // Beneath the house or in its closed foundation the lot passes shade nothing (their mask is clear inside rooms), so a garden
+            // lamp lit it through the walls: tested like any other texel, but for the last one by an outside wall (GroundDeepUnderRoof)
+            if (groundShade && j.story == 0 && !(t.bits & 1) && tv.n[1] > 0.9f && std::fabs(own[1]) < 1.0f) {
+                if (!(j.walls && RtLampProxy::GroundDeepUnderRoof(j.walls->lot, j.story, tv.p, tv.n, texel))) tv.p[3] += 4.0f;
+            }
             // (physical) a wall of a double-height room's upper half is that room's, not outdoors: no outdoor lamp (AccPS bit 8)
             else if (j.inside && (inRoom = RtLampProxy::InsideAt(*j.inside, j.story, tv.p, tv.n)) > 0) {
                 auto at = std::find(j.inRooms.begin(), j.inRooms.end(), inRoom);
@@ -1534,7 +1574,7 @@ void PrepareJob(Job& j) {
                 // a room-0 ground texel under a roofed room of its story (the ground beneath the house) takes no lamp of the GPU: its place keeps
                 // the base. The lamps of that room lit it with no wall between, and the terrain beside the room's walls reads those texels,
                 // a band of the room's light on the ground outside (an indoor lamp shining through the room's window is in room 0's list)
-                if (!(j.walls && RtLampProxy::GroundUnderRoof(j.walls->lot, j.story, q.p, q.n))) p.pv.push_back(q);
+                if (!(j.walls && RtLampProxy::GroundUnderRoof(j.walls->lot, j.story, q.p, q.n))) p.pv.push_back(q), PhysLampPick::GrowBlocks(blocks, t.pos);
                 for (int k = 0; k < 3; k++) p.pBox[k] = std::min(p.pBox[k], t.pos[k]), p.pBox[3 + k] = std::max(p.pBox[3 + k], t.pos[k]);
                 if (hi && !(t.bits & 1) && tv.n[1] > 0.9f) {
                     HiSrc h{tv, q, {tv.p[0], tv.p[1], tv.p[2], 0, tv.n[0], tv.n[1], tv.n[2], 0}, {}};
@@ -1544,6 +1584,7 @@ void PrepareJob(Job& j) {
                 }
             }
         }
+        for (const auto& [at, box] : blocks) p.pBlocks.push_back(box);
         // (bit 16) a matched wall texel's column: the lowest matched texel at its place in plan facing its way (IndoorRatio's floor line)
         {
             std::map<std::array<long, 4>, std::pair<float, std::array<float, 2>>> low;
@@ -1717,7 +1758,7 @@ bool UploadSlot(IDirect3DDevice9* dev, Slot& s, const Job& j, Prepared& p) {
     s.version = j.version;
     // (a prepare for a new kept solve of a room below keeps the same texels matched: its UV map and rooms stay bound, never a frame
     // without them; another layout drops them, built again for it by InRoomsNow)
-    const bool sameIn = s.inRooms == j.inRooms && !std::memcmp(s.inCls, j.inCls, sizeof s.inCls) && s.inUvBuilt == p.inUv;
+    const bool sameIn = s.inRooms == j.inRooms && !std::memcmp(s.inCls, j.inCls, sizeof s.inCls) && (s.inUvHolds ? s.inUvSrc == p.inUv : p.inUv.empty());
     s.inRooms = j.inRooms;
     std::memcpy(s.inVer, j.inVer, sizeof s.inVer);
     std::memcpy(s.inCls, j.inCls, sizeof s.inCls);
@@ -1727,7 +1768,7 @@ bool UploadSlot(IDirect3DDevice9* dev, Slot& s, const Job& j, Prepared& p) {
     s.inBaseDirty = true;
     if (!sameIn) {
         if (s.inUv) s.inUv->Release(), s.inUv = nullptr;
-        s.inUvBuilt.clear();
+        s.inUvHolds = false;
         s.inAmbOk = false;
     }
     s.thr = j.thr;
@@ -1784,7 +1825,7 @@ bool UploadSlot(IDirect3DDevice9* dev, Slot& s, const Job& j, Prepared& p) {
         if (!RtLampGpu::Engine::MakeVb(dev, p.pv.data(), static_cast<UINT>(p.pv.size()), &s.pvb, true)) return retryLater("its physical points could not be made");
         s.nPhys = static_cast<UINT>(p.pv.size());
         s.pLights = j.physLights, s.pRow = j.physRow, s.pBlk = j.blk, s.pHeader = j.blkHeader;
-        std::memcpy(s.pBox, p.pBox, sizeof s.pBox);
+        std::memcpy(s.pBox, p.pBox, sizeof s.pBox), s.pBlocks = std::move(p.pBlocks);
         // (sharper floors) room 0's floor sub-texels; not made: the copy's upsample stands for them, as with the option off
         const UINT nHi = static_cast<UINT>(p.vHi.size());
         if (nHi && (!RtLampGpu::Engine::MakeVb(dev, p.vHi.data(), nHi, &s.vbHi, true) || !RtLampGpu::Engine::MakeVb(dev, p.pvHi.data(), nHi, &s.pvbHi, true) ||
@@ -1906,6 +1947,25 @@ std::shared_ptr<const RtLampProxy::Lot> KeptLot(uint32_t& gen) {
     return std::shared_ptr<const RtLampProxy::Lot>(g_proxy, &g_proxy->lot);
 }
 
+std::shared_ptr<const RtLampProxy::Spaces> KeptSpaces(uintptr_t tracker) {
+    std::lock_guard<std::mutex> lk(g_proxyMx);
+    return tracker && tracker == g_spacesOf ? g_spaces : nullptr;
+}
+
+std::shared_ptr<const RtLampProxy::Lot> ProxyLot(uint32_t& gen, uint32_t* walls, int* shown) {
+    std::lock_guard<std::mutex> lk(g_proxyMx);
+    // (nothing reads the lot again while Instant is off or without the room solve hooks: the kept walls may be old)
+    if (!g_proxy || !g_option.load(std::memory_order_relaxed) || !LevelLightShare::IsInstalled()) {
+        gen = 0;
+        return nullptr;
+    }
+    const std::shared_ptr<const Proxy>& p = g_proxyPanes ? g_proxyPanes : g_proxy;
+    gen = p->gen;
+    if (walls) *walls = p->lot.basements.empty() && g_proxy->lot.basements.empty() ? g_proxy->gen : p->gen; // (walls under the ground change no lamp's generation)
+    if (int story = 0; shown && LevelLightShare::ShownStory(p->tracker, story)) *shown = story;
+    return std::shared_ptr<const RtLampProxy::Lot>(p, &p->lot);
+}
+
 bool LowLampLift() { return TerrainBakeRule::LowLampLift(); }
 void SetLowLampLift(bool on) { TerrainBakeRule::g_lowLampLift.store(on, std::memory_order_relaxed); }
 long LowLampLifted() { return g_lowLampLifted.load(std::memory_order_relaxed); }
@@ -1966,7 +2026,7 @@ void OnPreReset(IDirect3DDevice9* dev) {
         ReleaseHiPoints(*s);
         // (DEFAULT: filled again from inBaseVal / inUvSrc)
         if (s->inBase) s->inBase->Release(), s->inBase = nullptr, s->inBaseDirty = true;
-        if (s->inUv) s->inUv->Release(), s->inUv = nullptr, s->inUvBuilt.clear();
+        if (s->inUv) s->inUv->Release(), s->inUv = nullptr, s->inUvHolds = false;
     }
     if (g_eng) g_eng->ReleaseDefault();
     GpuRoomLamps::ReleaseAll(); // (their buffers are DEFAULT: made again on use)
@@ -2117,10 +2177,10 @@ void Frame(IDirect3DDevice9* dev) {
         return;
     }
     ServiceRetired(dev);
-    const auto off = [&](const std::string& why) {
+    const auto off = [&](const std::string& why, bool retire = false) {
         PublishNeighbours(0, {});
         OutdoorDelta::SolveTouched(nullptr);
-        if (!g_slots.empty()) DropAll(dev, why.c_str());
+        if (!g_slots.empty()) DropAll(dev, why.c_str(), true, retire);
         g_on.store(false);
         g_watch.store(false);
         g_holdAt = 0, g_holdFor = 0, g_switchAt = 0;
@@ -2184,7 +2244,7 @@ void Frame(IDirect3DDevice9* dev) {
     const int lit = LevelLightShare::ActiveLotTrackers(trackers, 4);
     // (a lot lit only for its picture is not the active lot: no relit map is made for it, LevelLightShare::LotCapture)
     const int nt = static_cast<int>(std::remove_if(trackers, trackers + std::max(lit, 0), LevelLightShare::LotCapture) - trackers);
-    if (nt <= 0) return off(lit > 0 ? "a lot capture (the lot is lit only for its picture)" : "no active lot (no lot lit at the high quality)");
+    if (nt <= 0) return off(lit > 0 ? "a lot capture (the lot is lit only for its picture)" : "no active lot (no lot lit at the high quality)", true); // (its copies stay bound as at a switch)
     // (the active lot stays the one already active while it is still lit at the high quality: the list's order changes as
     // the camera moves, and each switch dropped and rebuilt every relit map)
     uintptr_t tracker = trackers[0];
@@ -2317,8 +2377,15 @@ void Frame(IDirect3DDevice9* dev) {
         std::string err;
         const bool up = g_eng->SetProxy(dev, open, err, true);
         g_openUsed = up ? proxy : nullptr, g_openFailAt = up ? 0 : std::max<DWORD>(GetTickCount(), 1);
-        g_openGen.store(up ? proxy->gen : 0);
-        if (up) g_openRooms = std::move(open.openRooms), g_inside = std::make_shared<const std::vector<RtLampProxy::Inside>>(std::move(open.inside));
+        if (up) {
+            g_openRooms = std::move(open.openRooms), g_inside = std::make_shared<const std::vector<RtLampProxy::Inside>>(std::move(open.inside));
+            auto spaces = std::make_shared<RtLampProxy::Spaces>();
+            std::memcpy(spaces->worldToLot, proxy->lot.worldToLot, sizeof spaces->worldToLot);
+            spaces->inside = g_inside, spaces->joins = std::move(open.joins);
+            std::lock_guard<std::mutex> lk(g_proxyMx);
+            g_spaces = std::move(spaces), g_spacesOf = proxy->tracker;
+        }
+        g_openGen.store(up ? proxy->gen : 0); // (after its spaces: the light tree thread takes them when it sees the generation change)
         if (up && stairsDue) StairSet::g_set.Uploaded(stairNow), g_stairUploads.fetch_add(1, std::memory_order_relaxed);
         LOG_INFO(up ? std::format("[RtOutdoorLamps] Physical indoor lamps' occluders: {} triangles with open tops ({} quadrants opened, {} stair triangles), generation {}", open.tris.size(),
                                  open.openTops, StairSet::g_set.Tris(), proxy->gen)
@@ -2368,9 +2435,11 @@ void Frame(IDirect3DDevice9* dev) {
     std::vector<std::string> waiting;
     bool allReady = true;
     uint32_t notReady = 0; // the active lot's stories not covered yet (their maps waiting, being prepared or uploaded)
+    uint32_t coming = 0; // the active lot's stories whose room-0 maps will be relit physically: their solve, prepare, upload or relight to come
     int uploads = 0;
     // (14/10, drag solves) while a lamp is dragged no slot is uploaded (a slot upload makes its buffers and textures on this
-    // thread: 12-14 ms in a recording); the old copies stay bound and the uploads go once the lamp is still
+    // thread: 12-14 ms in a recording); the old copies stay bound and the uploads go once the lamp is still. A story with a map
+    // that has no relit copy to show (its room 0 took another class) is uploaded all the same, or the game's map shows for the whole drag
     const bool dragNow = g_lampChangedAt && GetTickCount() - g_lampChangedAt < kDragQuietMs;
     int stories = 0;
     const void* rooms[8] = {};
@@ -2379,7 +2448,7 @@ void Frame(IDirect3DDevice9* dev) {
     // manager of a lot next to it, its texels placed in the active lot's space (`space`). False: (a lot next to it) the GPU
     // cannot relight that story (no kept solve after its sends, a map refused); its gather takes the lamp posts again
     const auto serve = [&](const BYTE* room, const RoomNow& rn, int S, uintptr_t mgr, const Xform& space) -> bool {
-        const bool act = !mgr;
+        const bool act = !mgr, wantPhys = act && OutdoorDelta::RoomLampCapture() && OutdoorDelta::RoomLampPhysical();
         const auto who = [&] { return act ? std::format("Story {}", S) : std::format("Lot {:08X} story {}", static_cast<uint32_t>(rn.lot), S); };
         const int cls = rn.shown;
         bool baseOnly = false;
@@ -2454,7 +2523,10 @@ void Frame(IDirect3DDevice9* dev) {
             if (!act) return (had && rn.state != 4 && rn.state != 5) || !(a.count >= kSolveAsks || g_budgetOut);
             if (!(had && all)) {
                 if (RestartSolveTerminal(a, rn.state, g_budgetOut)) g_restartGpuFallback = true;
-                else g_restartGpuPending = true;
+                else {
+                    g_restartGpuPending = true;
+                    if (wantPhys && !g_budgetOut && !tooLarge && !a.logged) coming |= 1u << S;
+                }
             }
             return true;
         }
@@ -2463,10 +2535,11 @@ void Frame(IDirect3DDevice9* dev) {
         bool needs[4] = {}, need = false, covered = true;
         // (physical indoor lamps) room 0's lot lamps with a law drawn from their laws (its kept solve without them), unless that
         // solve's physical draw failed
-        const bool wantPhys = act && OutdoorDelta::RoomLampCapture() && OutdoorDelta::RoomLampPhysical();
         const bool physReady = wantPhys && g_eng && g_eng->PhysReady() && KeptMeshGen() != 0;
         const auto refused = g_physRefused.find(room);
         const bool physRefused = refused != g_physRefused.end() && refused->second == ver;
+        const auto late = g_exportBackoff.find(room); // (a kept solve read in vain again and again is not on its way)
+        bool comes = physReady && !physRefused && (late == g_exportBackoff.end() || late->second.fails < 3);
         for (int m = 0; m < 4; m++) {
             Slot* slot = nullptr;
             for (auto& sl : g_slots)
@@ -2478,7 +2551,7 @@ void Frame(IDirect3DDevice9* dev) {
             }
             uintptr_t setAt = 0;
             if (slot && !slot->built && slot->retryAt && static_cast<int32_t>(GetTickCount() - slot->retryAt) < 0) { // (an upload's backoff)
-                covered = false;
+                covered = comes = false;
                 if (act) g_restartGpuPending = true;
                 continue;
             }
@@ -2487,7 +2560,9 @@ void Frame(IDirect3DDevice9* dev) {
             need = need || needs[m];
             if (needs[m] && !(slot && (!slot->used || (slot->relit && slot->ok)))) covered = false; // (the old copy stays bound meanwhile)
             if (!act && slot && slot->built && slot->used && !slot->ok) return false; // (refused: UploadSlot's backoff leaves it unbuilt)
+            comes = comes && (!slot || (!slot->retries && (needs[m] || !slot->used || (slot->ok && slot->pvb))));
         }
+        if (comes) coming |= 1u << S;
         auto jit = std::find_if(g_jobs.begin(), g_jobs.end(), [room](const std::shared_ptr<Job>& j) { return j->room == room; });
         if (!need) {
             if (jit != g_jobs.end() && (*jit)->state.load() != 1) g_jobs.erase(jit);
@@ -2510,7 +2585,7 @@ void Frame(IDirect3DDevice9* dev) {
                 j->base = rn.lotBase;
                 j->phys = physReady && !physRefused, j->physLater = wantPhys && !physReady;
                 if (act && S >= 1 && OutdoorDelta::RoomLampPhysical() && g_openUsed) j->open = g_openUsed, j->openRooms = g_openRooms, j->inside = g_inside;
-                if (act && j->phys) j->walls = g_openUsed;
+                if (act) j->walls = j->phys ? g_openUsed : g_proxyUsed;
                 if (wantPhys && !j->phys) { // (its lamps back in its base: a lamp edit taken since its solve sends it to one)
                     PhysNote(room, S, physRefused ? "its physical draw failed" : !g_eng || !g_eng->PhysReady() ? "the physical shaders are missing" : "no occluders with open tops yet");
                     OutdoorDelta::SolveTouched(room);
@@ -2553,7 +2628,7 @@ void Frame(IDirect3DDevice9* dev) {
             uintptr_t inAt = 0;
             const bool inOnly = slot && slot->ok && slot->relit && !slot->inRooms.empty() && slot->version == job.version && slot->game &&
                                 OwnMap(room, cls, kSetIdx[m], inAt) == slot->game;
-            if ((uploads >= 1 && !inOnly) || dragNow) {
+            if ((uploads >= 1 && !inOnly) || (dragNow && (covered || !act))) {
                 done = false;
                 break;
             }
@@ -2625,6 +2700,11 @@ void Frame(IDirect3DDevice9* dev) {
         g_lotId = rn.lot;
         serve(room, rn, S, 0, rn.xf);
     }
+    {
+        std::lock_guard<std::mutex> lk(g_coverMx);
+        g_cover.coming = static_cast<uint8_t>(coming), g_cover.comingAt = GetTickCount();
+        std::copy_n(rooms, 8, g_cover.room0);
+    }
     // slots of stories gone (the active lot's; the lots next to it below)
     for (auto it = g_slots.begin(); it != g_slots.end();)
         if (!(*it)->mgr && (!rooms[(*it)->story] || (*it)->room != rooms[(*it)->story])) {
@@ -2639,9 +2719,17 @@ void Frame(IDirect3DDevice9* dev) {
     uint64_t dirtyBits[kMaxWatch / 64];
     for (int i = 0; i < kMaxWatch / 64; i++) dirtyBits[i] = g_watchDirty[i].exchange(0);
     std::vector<std::pair<uintptr_t, int>> solved;
+    std::vector<uintptr_t> firstLit;
     {
         std::lock_guard<std::mutex> lk(g_noteMx);
         solved.swap(g_solvedNotes);
+        firstLit.swap(g_firstLit);
+    }
+    // (on every slot now: a round that ends early must not lose them)
+    for (const auto& s : g_slots) {
+        const uintptr_t mgr = s->mgr ? s->mgr : rns[s->story].mgr;
+        s->pendingWrite = s->pendingWrite || (s->watch >= 0 && (dirtyBits[s->watch / 64] >> (s->watch % 64) & 1)) || std::find(solved.begin(), solved.end(), std::pair{mgr, s->cls}) != solved.end();
+        s->firstLight = s->firstLight || std::find(firstLit.begin(), firstLit.end(), mgr) != firstLit.end();
     }
     // ---- the lamps of the lot now: per story's list, the ones the GPU draws ----
     std::vector<GpuLamp> lamps;
@@ -3100,7 +3188,7 @@ void Frame(IDirect3DDevice9* dev) {
     // edit the GPU took) or whose room-0 kept lamps hold a lamp of an edit not yet shown go first, and past the frame budget up
     // to kEditFrameCpuMs, so an edit shows in all its maps in the round of its frame
     GpuRoomLamps::BeginFrame();
-    g_lampNow.clear();
+    g_lampNow.clear(), g_lampLot.clear();
     std::unordered_map<const Slot*, uint64_t> roomsSigs;
     LARGE_INTEGER tr0{}, tr1{};
     QueryPerformanceCounter(&tr0);
@@ -3248,12 +3336,10 @@ void Frame(IDirect3DDevice9* dev) {
         s.kOk.assign(s.kLamps.size(), 0);
         for (size_t l = 0; l < s.kLamps.size(); l++) {
             const KeptInfo& k = s.kLamps[l];
-            int type = 0, reg = -1;
             if (!k.colourOnly) {
-                GpuLampLaw::Lamp now;
-                if (WorldLaw(k.light, g_lotId, false, now, type, reg)) {
-                    const bool moved = GpuLampLaw::Moved(now, k.law, 1e-4f); // (a tube: its end too)
-                    s.kLaws[l] = moved ? k.law : now, s.kOk[l] = 1;
+                if (const LampNow& now = NowOf(k.light); now.law) {
+                    const bool moved = GpuLampLaw::Moved(now.w, k.law, 1e-4f); // (a tube: its end too)
+                    s.kLaws[l] = moved ? k.law : now.w, s.kOk[l] = 1;
                 }
             } else {
                 float colour[3] = {};
@@ -3277,6 +3363,7 @@ void Frame(IDirect3DDevice9* dev) {
             if (!physLotRead) OutdoorDelta::LotLamps(physLot, &physGone), physLotRead = true;
             const std::vector<OutdoorDelta::LotLamp>& lot = physLot;
             const std::vector<uintptr_t>& gone = physGone;
+            const std::vector<uintptr_t> was = std::move(s.qLights);
             s.qLights.clear(), s.qRow.clear();
             std::vector<uintptr_t> cand;
             std::vector<std::array<float, 3>> candRow;
@@ -3291,15 +3378,7 @@ void Frame(IDirect3DDevice9* dev) {
             for (const OutdoorDelta::LotLamp& L : lot) {
                 // (a lamp this map's batches drew, out of room 0 since: out of the base too, drawn fresh here now)
                 if ((s.kept.count(L.light) && !s.drawn.count(L.light)) || std::find(s.pLights.begin(), s.pLights.end(), L.light) != s.pLights.end()) continue;
-                auto [now, first] = g_lampNow.try_emplace(L.light);
-                if (first) {
-                    LampRead r;
-                    int type = 0, reg = -1;
-                    now->second.read = ReadLamp(L.light, r);
-                    now->second.drawn = now->second.read && RtLampModel::Drawn(r.f, g_lotId);
-                    now->second.law = now->second.read && WorldLaw(L.light, g_lotId, false, now->second.w, type, reg);
-                }
-                if (!now->second.read || now->second.drawn) continue;
+                if (const LampNow& now = NowOf(L.light); !now.read || now.drawn) continue;
                 cand.push_back(L.light);
                 candRow.push_back({PhysLampPick::NormKFresh(L.story, L.home, L.homeNorm, s.story, 0, 1.0f, true, L.homeOutdoor), PhysLampPick::ReachFresh(L.homeOutdoor, true, L.story + 1 == s.story && RoomOpenAbove(L.story, L.home)) ? 1.0f : 0.0f,
                                    PhysLampPick::ExitFresh(s.story, L.story, L.home, L.homeOutdoor) ? 1.0f : 0.0f});
@@ -3308,19 +3387,23 @@ void Frame(IDirect3DDevice9* dev) {
             std::memcpy(box.lo, s.pBox, sizeof box.lo), std::memcpy(box.hi, s.pBox + 3, sizeof box.hi);
             s.pLaws.clear(), s.pWorld.clear(), s.pOk.clear();
             for (size_t l = 0; l < cand.size(); l++) {
-                GpuLampLaw::Lamp w;
                 RtLampModel::Lamp lotLaw;
-                int type = 0, reg = -1;
                 // (the law with its reach radii: the row's reach column and Params::reachOn decide where they apply)
-                const auto now = g_lampNow.find(cand[l]);
-                const bool law = now != g_lampNow.end() ? (w = now->second.w, now->second.law) : WorldLaw(cand[l], g_lotId, false, w, type, reg);
-                if (!law || !PhysLampPick::Meets(box, w.pos, PhysLampPick::Reach2(w, candRow[l][0], s.thr)) ||
-                    !WorldLaw(cand[l], g_lotId, true, lotLaw.law, type, reg, &rns[s.story].xf.r[0][0]))
-                    continue;
+                const LampNow& now = NowOf(cand[l]);
+                const GpuLampLaw::Lamp& w = now.w;
+                if (!now.law || !PhysLampPick::Meets(box, w.pos, PhysLampPick::Reach2(w, candRow[l][0], s.thr))) continue;
+                auto [at, first] = g_lampLot.try_emplace({cand[l], s.story});
+                int type = 0, reg = -1;
+                if (GpuLampLaw::Lamp in; first && WorldLaw(cand[l], g_lotId, true, in, type, reg, &rns[s.story].xf.r[0][0])) at->second = in;
+                if (!at->second) continue;
+                lotLaw.law = *at->second;
                 lotLaw.mult = candRow[l][0];
                 s.qLights.push_back(cand[l]), s.qRow.push_back(candRow[l]), s.pLaws.push_back(lotLaw), s.pWorld.push_back({w.pos[0], w.pos[1], w.pos[2]}), s.pOk.push_back(1);
                 Mix(sig, &cand[l], sizeof cand[l]), Mix(sig, &lotLaw, sizeof lotLaw), Mix(sig, candRow[l].data(), sizeof candRow[l]);
             }
+            s.qOf = s.qLights.size();
+            if (PhysLampPick::KeepStrongest(GpuRoomLamps::kMaxLamps, s.pBlocks, was, s.qLights, s.pLaws, s.pWorld, s.qRow, s.pOk))
+                Mix(sig, s.qLights.data(), s.qLights.size() * sizeof s.qLights[0]);
             const size_t nq = s.qLights.size();
             Mix(sig, &nq, sizeof nq);
         }
@@ -3362,12 +3445,6 @@ void Frame(IDirect3DDevice9* dev) {
             maskJobsMs += Ms(jt0, jt1);
         }
         if (!s.masked.empty() && !s.underExact && !dragging && !s.uJob) startUnderJob();
-        const bool wrote = s.watch >= 0 && (dirtyBits[s.watch / 64] >> (s.watch % 64) & 1);
-        bool solvedHere = false;
-        for (const auto& [mgr, cls] : solved)
-            if ((s.mgr ? s.mgr : rns[s.story].mgr) == mgr && cls == s.cls) solvedHere = true;
-        if (solvedHere) s.pendingWrite = true;
-        if (wrote) s.pendingWrite = true;
         const bool exactUnder = s.underDirty;
         // (the floor mask's "all" values that arrived on a drag frame were not written: relit once the drag ends)
         const bool allStale = !dragging && mine.size() > static_cast<size_t>(RtLampGpu::kAtlasLamps) && s.dyn && !s.masked.empty() && !s.allCurrent;
@@ -3380,7 +3457,7 @@ void Frame(IDirect3DDevice9* dev) {
         // 45 ms of floor mask with 28 lamps): a relight made only for a game write waits kGameWriteGapMs after the last one; a
         // single write after a rest is relit at once, as before
         const bool onlyWrite = s.relit && s.copy && sig == s.sig && !paramsChanged && !(s.fast && !fast) && !s.underDirty && !allStale;
-        if (onlyWrite && GetTickCount64() - s.relitTick < kGameWriteGapMs) {
+        if (onlyWrite && GetTickCount64() - s.relitTick < (s.firstLight ? kFirstLightGapMs : kGameWriteGapMs)) {
             // (it keeps its last copy and stays dirty until its turn; not counted in `left`: a lot whose game keeps writing
             // would keep the round open, and with it the drag throttle off)
             g_why.writeGap++;
@@ -3653,7 +3730,7 @@ void Frame(IDirect3DDevice9* dev) {
                 s.relit = false, s.version = 0; // (the game's map until it is prepared again)
                 continue;
             }
-            GpuRoomLamps::NoteRoom0(s.story, std::format("physical ({} lamps)", pl.size()));
+            GpuRoomLamps::NoteRoom0(s.story, std::format("physical ({} lamps{})", pl.size(), s.qOf > s.qLights.size() ? std::format(", the strongest of {}", s.qOf) : ""));
         }
         if (!roomsOnly && ok) ok = outdoorSums(s.map, err);
         Mark(dev, kGpOutdoor, sp);
@@ -3772,8 +3849,9 @@ void Frame(IDirect3DDevice9* dev) {
         s.relit = true;
         s.sig = sig;
         s.fast = fast;
-        s.pendingWrite = false;
+        s.pendingWrite = s.firstLight = false;
         s.relitTick = GetTickCount64();
+        s.relitNo = ++g_relitCount;
         relit++;
         LARGE_INTEGER td{};
         QueryPerformanceCounter(&td);
@@ -3932,7 +4010,7 @@ void OnPresent(IDirect3DDevice9* dev) {
         {
             std::lock_guard<std::mutex> lock(g_proxyMx);
             g_proxyEpoch.fetch_add(1, std::memory_order_relaxed);
-            g_proxy.reset();
+            g_proxy.reset(), g_proxyPanes.reset();
             g_proxyWhy.clear();
         }
         g_proxyWanted.store(g_tracker);
@@ -3967,7 +4045,7 @@ void OnPresent(IDirect3DDevice9* dev) {
 }
 
 bool SwapTexture(IDirect3DDevice9* dev, DWORD stage, IDirect3DBaseTexture9* t) {
-    if (!g_on.load(std::memory_order_relaxed) || g_slots.empty()) return false;
+    if ((!g_on.load(std::memory_order_relaxed) || g_slots.empty()) && g_swapRetired.empty()) return false; // (the copies of a lot left stay bound while the next one has none yet)
     bool swapped = false;
     SwapCopy(dev, stage, t, swapped);
     return swapped;
@@ -3986,7 +4064,7 @@ void OnWorldChanged() {
     {
         std::lock_guard<std::mutex> lk(g_proxyMx);
         g_proxyEpoch.fetch_add(1, std::memory_order_relaxed);
-        g_proxy.reset();
+        g_proxy.reset(), g_proxyPanes.reset();
         g_proxyWhy.clear();
     }
     {
@@ -4056,20 +4134,54 @@ uintptr_t TrackerOfRoom(const void* room, int& story, int& id, int& cls, uintptr
     }
     return 0;
 }
+// (under g_proxyMx; Sun Rays) the game makes the lot's window lights a while after its walls: a lot read without any glass pane
+// is read again, soon at first and then every few seconds, and one whose window lights changed (a window added: its light comes after its wall) once more.
+// So is one read before the game had made its walls (the first read of a lot just loaded; the next one came 3 s later)
+// (changed window lights are read again without Sun Rays too: they open a glazed door and size a window's hole, which the lamps'
+// occluders have)
+constexpr ULONGLONG kPaneSoonMs = 250, kPaneSlowMs = 3000;
+bool PanesDue() {
+    if (!g_proxy) return false;
+    const bool wanted = LevelLightShare::PanesWanted();
+    const ULONGLONG since = GetTickCount64() - g_proxyPaneAt;
+    if (g_proxyGlass != LevelLightShare::GlassChanges() || (wanted && !g_proxyPanesRead)) return since >= kPaneSoonMs;
+    if (!wanted || g_proxyPaneTries >= 40 || since < (g_proxyPaneTries < 12 ? kPaneSoonMs : kPaneSlowMs)) return false;
+    const auto& stories = g_proxy->lot.stories;
+    return (g_proxyPanes ? g_proxyPanes : g_proxy)->lot.panes.empty() || std::all_of(stories.begin(), stories.end(), [](const auto& s) { return s.edges.empty(); });
+}
+// The walls and windows under the ground are in no lamp's geometry key: they are looked at once a second while Sun Rays wants the panes (light tree thread)
+uintptr_t g_basementOf = 0; // the lot last read for it
+uint64_t g_basementKey = 0;
+ULONGLONG g_basementAt = 0;
+bool g_basementDue = false;
+bool BasementDue(uintptr_t tracker) {
+    if (!tracker || g_basementOf != tracker || !LevelLightShare::PanesWanted()) return false;
+    if (const ULONGLONG now = GetTickCount64(); !g_basementDue && now - g_basementAt >= 1000) g_basementAt = now, g_basementDue = LevelLightShare::BasementKey(tracker) != g_basementKey;
+    return g_basementDue;
+}
 // The lot's occluders (light tree thread): built when wanted or when its walls, floors or openings changed
 void BuildProxy(uintptr_t tracker, const void* room0) {
     const uint32_t epoch = g_proxyEpoch.load(std::memory_order_relaxed);
     const uint64_t geo = room0 ? LevelLightShare::LotGeometryKey(room0) : 0;
+    const long glass = LevelLightShare::GlassChanges(); // (before the read: a change during it is read again)
+    const bool below = BasementDue(tracker);
     {
         std::lock_guard<std::mutex> lk(g_proxyMx);
-        if (g_proxy && g_proxy->tracker == tracker && geo && g_proxyGeo == geo) return;
+        const bool same = g_proxy && g_proxy->tracker == tracker;
+        const bool due = same && PanesDue();
+        if (due || (same && below)) g_proxyPaneAt = GetTickCount64(), g_proxyPaneTries += due;
+        else if (same && geo && g_proxyGeo == geo) return;
     }
     auto p = std::make_shared<Proxy>();
     p->tracker = tracker;
     std::string why;
     LARGE_INTEGER a{}, b{};
     QueryPerformanceCounter(&a);
+    const bool wanted = LevelLightShare::PanesWanted();
+    const uint64_t belowKey = wanted ? LevelLightShare::BasementKey(tracker) : 0; // (before the read as well)
+    g_basementDue = false, g_basementAt = GetTickCount64();
     const bool ok = LevelLightShare::ExportLotProxy(tracker, p->lot, why);
+    if (ok) g_basementKey = belowKey, g_basementOf = wanted ? tracker : 0;
     QueryPerformanceCounter(&b);
     std::lock_guard<std::mutex> lk(g_proxyMx);
     if (epoch != g_proxyEpoch.load(std::memory_order_relaxed)) return;
@@ -4077,9 +4189,11 @@ void BuildProxy(uintptr_t tracker, const void* room0) {
         g_proxyWhy = why;
         return;
     }
+    g_proxyGlass = glass, g_proxyPanesRead = LevelLightShare::PanesWanted(); // (the panes not read: due once they are wanted)
     // (read again the same: the proxy kept, its generation too, so no map is relit nor tile rendered again for occluders that did
     // not change; its geometry key the new one)
     if (g_proxy && g_proxy->tracker == tracker && g_proxy->lot == p->lot) {
+        if (LevelLightShare::PanesWanted() && !RtLampProxy::SameForSun((g_proxyPanes ? g_proxyPanes : g_proxy)->lot, p->lot)) p->gen = g_proxyGen.fetch_add(1) + 1, g_proxyPanes = p;
         g_proxyGeo = geo;
         g_proxyWhy.clear();
         LOG_INFO(std::format("[RtOutdoorLamps] Occluders read again for tracker {:08X} in {:.2f} ms: the same as generation {}, kept (light tree thread)", tracker, Ms(a, b),
@@ -4087,9 +4201,11 @@ void BuildProxy(uintptr_t tracker, const void* room0) {
         return;
     }
     p->gen = g_proxyGen.fetch_add(1) + 1;
+    g_proxyPaneTries = 0;
     size_t edges = 0;
     for (const auto& s : p->lot.stories) edges += s.edges.size();
     g_proxy = p;
+    g_proxyPanes.reset();
     g_proxyGeo = geo;
     g_proxyWhy.clear();
     c_proxyBuilds.fetch_add(1, std::memory_order_relaxed);
@@ -4114,10 +4230,38 @@ bool CoversRoom(const void* room) {
     return g_cover.tracker == tracker && StoryCovered(story) && GetTickCount() - g_cover.at < kCoverFreshMs;
 }
 uintptr_t ActiveTracker() { return g_proxyWanted.load(); }
+bool CopiesStand(const void* room, int cls, unsigned maps) {
+    for (int m = 0; m < 4; m++) {
+        if (!(maps >> m & 1)) continue;
+        uintptr_t setAt = 0;
+        IDirect3DTexture9* const game = OwnMap(static_cast<const BYTE*>(room), cls, kSetIdx[m], setAt);
+        if (!game || (!g_swap.count(game) && !g_swapRetired.count(game))) return false;
+    }
+    return true;
+}
+uint64_t RelitCount() { return g_relitCount; }
+bool CopyBehind(const void* room, int cls, uint64_t& relitCount) {
+    bool behind = false;
+    for (const int idx : kSetIdx) {
+        uintptr_t setAt = 0;
+        IDirect3DTexture9* const game = OwnMap(static_cast<const BYTE*>(room), cls, idx, setAt);
+        if (!game) continue;
+        if (AtriumHold::KeepsBack(game)) relitCount = g_relitCount, behind = true; // (a copy made meanwhile lacks it too)
+        else if (const auto it = g_swap.find(game); it != g_swap.end()) behind = behind || it->second->relitNo <= relitCount;
+    }
+    return behind;
+}
 bool PhysCoversRoom0(const void* room0) {
     if (!CoversRoom(room0)) return false;
     std::lock_guard<std::mutex> lk(g_coverMx);
     return g_cover.phys0.count(room0) != 0;
+}
+bool PhysComesToRoom0(const void* room0) {
+    std::lock_guard<std::mutex> lk(g_coverMx);
+    if (!room0 || GetTickCount() - g_cover.comingAt >= kCoverFreshMs) return false;
+    for (int S = 0; S < 8; S++)
+        if (g_cover.room0[S] == room0) return g_cover.coming >> S & 1;
+    return false;
 }
 bool CoversLamp(const void* room0, uintptr_t light) {
     if (!g_on.load(std::memory_order_relaxed) || !room0 || !light) return false;
@@ -4184,11 +4328,14 @@ void AfterRoomUpdate(const void* tl) {
         int story = -99;
         if (TrackerOfTl(reinterpret_cast<uintptr_t>(tl), story) == want) {
             std::shared_ptr<const Proxy> have;
+            bool panes = false;
             {
                 std::lock_guard<std::mutex> lk(g_proxyMx);
                 have = g_proxy;
+                panes = PanesDue();
             }
-            if (!have || have->tracker != want) HookGuard::Run("RtOutdoorLamps occluders", [want] { BuildProxy(want, LevelLightShare::Room0Of(want, 0)); });
+            panes = panes || BasementDue(want);
+            if (!have || have->tracker != want || panes) HookGuard::Run("RtOutdoorLamps occluders", [want] { BuildProxy(want, LevelLightShare::Room0Of(want, 0)); });
         }
     }
     // the rooms that take room 0's lamps, after an edit the GPU took: once, kHoldQuietMs after the story's last edit (a drag
@@ -4233,14 +4380,23 @@ void AfterRoomUpdate(const void* tl) {
         c_sends.fetch_add(LevelLightShare::SendRoom0DependentsTail(tracker, d.mask, &d.lamps), std::memory_order_relaxed);
     }
 }
-void NoteRoomSolved(const void* room, bool gather) {
+int SolvedClass(const void* room) { // (POD, SEH) at the end of a solve: +0x100, for the finalize has moved a quick solve's room on to its next class (+0xF4)
+    __try {
+        return *reinterpret_cast<const int*>(static_cast<const BYTE*>(room) + 0x100);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+void NoteRoomSolved(const void* room, bool gather, bool firstLight) {
     if (!g_watch.load(std::memory_order_relaxed) || !room) return;
     int story = -99, id = -1, cls = -1;
     uintptr_t mgr = 0;
     const uintptr_t tracker = TrackerOfRoom(room, story, id, cls, mgr);
+    cls = SolvedClass(room);
     if (mgr) {
         std::lock_guard<std::mutex> lk(g_noteMx);
         if (g_solvedNotes.size() < 512) g_solvedNotes.emplace_back(mgr, cls);
+        if (firstLight && g_firstLit.size() < 512) g_firstLit.push_back(mgr);
     }
     if (gather && tracker && id == 0) HookGuard::Run("RtOutdoorLamps occluders", [tracker, room] { BuildProxy(tracker, room); });
 }
@@ -4381,7 +4537,7 @@ void InRoomsNow(IDirect3DDevice9* dev, Slot& s, uintptr_t tracker) {
     }
     if (otherClass) g_inSum.otherClass++;
     InBaseNow(dev, s);
-    if (!fail && (!s.inUv || std::memcmp(size, s.inUvSize, sizeof size) || s.inUvBuilt != s.inUvSrc)) {
+    if (!fail && (!s.inUv || std::memcmp(size, s.inUvSize, sizeof size) || !s.inUvHolds)) {
         IDirect3DTexture9* uv = nullptr;
         D3DSURFACE_DESC ad{};
         if (FAILED(s.game->GetLevelDesc(0, &ad)) || !(uv = MakeFilledTexture(dev, ad.Width, ad.Height, D3DFMT_A16B16G16R16, nullptr, [&](BYTE* bits, size_t pitch) {
@@ -4390,12 +4546,12 @@ void InRoomsNow(IDirect3DDevice9* dev, Slot& s, uintptr_t tracker) {
             fail = 3;
         else {
             if (s.inUv) s.inUv->Release();
-            s.inUv = uv, s.inUvBuilt = s.inUvSrc;
+            s.inUv = uv, s.inUvHolds = true;
             std::memcpy(s.inUvSize, size, sizeof size);
         }
     }
     // the kept binding is of this layout: the UV map of these texels for rooms' maps of these sizes (a size not read: kept as it was)
-    const bool sameLayout = s.inUv && s.inUvBuilt == s.inUvSrc && (fail != 0 || !std::memcmp(size, s.inUvSize, sizeof size));
+    const bool sameLayout = s.inUv && s.inUvHolds && (fail != 0 || !std::memcmp(size, s.inUvSize, sizeof size));
     switch (RtLampProxy::PickIndoor(!fail, s.inAmbOk && s.inUv, sameLayout)) {
     case RtLampProxy::InPick::Now:
         g_inSum.now++;
@@ -4467,7 +4623,7 @@ const void* GameMapOf(const void* texture) {
 
 std::string InactiveNote() {
     if (!g_option.load(std::memory_order_relaxed)) return {};
-    if (g_inactive.rfind("the room solve hooks are not in", 0) == 0) return "Instant needs \"Outdoor light between floors\" (Lighting > Stories)";
+    if (g_inactive.rfind("the room solve hooks are not in", 0) == 0) return "Instant needs \"Outdoor light between floors\" (Lighting > Inside & floors)";
     if (g_inactive.rfind("Quick outdoor lamp edits keep no", 0) == 0) return "Instant could not start its outdoor lamp edits; see ApexRadiance_LOG.txt";
     return {}; // (active, or a passing state: no active lot yet, shaders compiling)
 }

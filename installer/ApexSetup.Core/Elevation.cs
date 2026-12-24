@@ -74,6 +74,9 @@ public static class Elevation
     // choices: a file with what the player chose in the launcher, applied there at once (Choices)
     public static Process? StartMaintenance(string exe, string bin, string screen, string? choices = null)
     {
+        // (Windows gives the administrator copy none of a test run's variables: it would work on the player's own games and
+        // folders, so a test run opens none)
+        if (Environment.GetEnvironmentVariable("APEX_LAUNCHER_NO_DETECT") == "1") return null;
         try
         {
             var more = choices is null ? "" : $" {ChoicesArg} {SelfUpdate.Quote(choices)}";

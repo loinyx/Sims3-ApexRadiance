@@ -58,7 +58,13 @@ public sealed partial class MainWindow
         var host = ScreenGallery;
         host.Children.Clear();
         if (_game is null) { host.Children.Add(Heading(T("Gallery"))); host.Children.Add(Muted(T("Choose the game first."))); return; }
-        _gal ??= LoadGallery();
+        if (_gal is null or { Unread: true })
+        {
+            _gal = LoadGallery();
+            _lastKept = null; // (what an unread gallery held is never a step to undo to: it would empty the real one)
+            _undoSteps.Clear();
+            _redoSteps.Clear();
+        }
         if (!_galRestored)
         {
             // (Home may have read the gallery already; the view and album come back once, on the first visit)
@@ -2841,7 +2847,7 @@ public sealed partial class MainWindow
         to.Push(_lastKept ?? System.Text.Json.JsonSerializer.Serialize(_gal, SetupJson.Default.GalleryData));
         var state = from.Pop();
         if (System.Text.Json.JsonSerializer.Deserialize(state, SetupJson.Default.GalleryData) is not { } back) return;
-        back.Book = _galBook; back.LastAlbum = _galAlbum; // (undo takes back board changes, not the view or the album you are in)
+        back.Book = _galBook; back.LastAlbum = _galAlbum; back.Unread = _gal.Unread; // (undo takes back board changes, not the view or the album you are in)
         _gal = back;
         _lastKept = state;
         _lastKeptAt = 0;
@@ -3533,8 +3539,10 @@ public sealed partial class MainWindow
             {
                 if (!await Confirm(T("Move this picture to the Recycle Bin?"), T("You can restore it from the Recycle Bin."), T("Move to the Recycle Bin"), danger: true)) return;
                 flushCaption = null; // (its caption goes with it)
+                StopVideo();
+                if (p.Video) await Task.Delay(300); // (the player lets its file go a moment later)
                 try { Gallery.Remove(_gal!, p.Path); removed = true; pics.RemoveAt(at); if (pics.Count == 0) { Close(); return; } at = Math.Min(at, pics.Count - 1); Fill(); }
-                catch (Exception e) { App.Log(e); await Message(T("The picture was not moved"), ErrorText(e)); }
+                catch (Exception e) { App.Log(e); if (p.Video) Fill(); await Message(T("The picture was not moved"), ErrorText(e)); }
             };
             Design.Parts.FillFoot(foot, folder, bin);
         }

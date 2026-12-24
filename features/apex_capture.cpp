@@ -33,6 +33,7 @@
 
 
 namespace ApexCapture {
+std::wstring NameFrom(const std::string& pattern, bool video, int width, int height, bool example); // (below)
 using ApexUi::IconId;
 namespace {
 
@@ -94,12 +95,13 @@ std::mutex g_lock;
 Settings g_s;
 std::atomic<unsigned> g_sVersion{1}; // changes with g_s (under g_lock): VideoNow copies the settings again
 
-// %Counter%: the next number, then one more (saved with the settings)
-int NextCounter() {
+// %Counter%: the next number, then one more (saved with the settings); look: only read
+int NextCounter(bool look) {
     int n = 1;
     {
         std::lock_guard<std::mutex> lk(g_lock);
         n = g_s.counter;
+        if (look) return n;
         g_s.counter = n >= 99999999 ? 1 : n + 1;
     }
     ApexConfig::RequestSave();
@@ -577,34 +579,54 @@ void TokenTooltip() {
         {"%TimeMS%", "Milliseconds"},             {"%PresetName%", "The look's preset name"}, {"%Look%", "Look on or off"},
         {"%Type%", "Screenshot or Video"},        {"%Part%", "Clip number of a long video"}, {"%Width%", "Picture width"},
         {"%Height%", "Picture height"}, {"%Counter%", "A number that goes up by one with each file"}};
-    if (!ImGui::BeginTooltip()) return;
+    ApexUi::PlaceTooltip(); // (inside the menu window, with a tooltip's own padding)
+    const ImVec2 pad(ApexUi::Px(VioletTheme::kControlPadding), ApexUi::Px(ApexUi::kSpace2));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, pad);
+    const bool shown = ImGui::BeginTooltip();
+    ImGui::PopStyleVar();
+    if (!shown) return;
     ImGui::TextUnformatted(I18n::Tr("Tokens for the folder and the file name"));
-    ImGui::Spacing();
+    ApexUi::Gap(ApexUi::kSpace3);
     float tokenW = 0.0f;
     for (const auto& t : kTokens) tokenW = std::fmax(tokenW, ImGui::CalcTextSize(t[0]).x);
-    const float gap = ImGui::GetFontSize();
     for (const auto& t : kTokens) {
-        ImGui::TextColored(VioletTheme::Col(VioletTheme::kAccent), "%s", t[0]);
-        ImGui::SameLine(tokenW + gap + ImGui::GetStyle().WindowPadding.x);
+        ImGui::TextColored(VioletTheme::Col(VioletTheme::kAccentText), "%s", t[0]);
+        ImGui::SameLine(std::round(pad.x + tokenW) + ApexUi::Px(ApexUi::kSpace4));
         ImGui::TextColored(VioletTheme::Col(VioletTheme::kTextMuted), "%s", I18n::Tr(t[1]));
     }
     ImGui::EndTooltip();
 }
 
-bool TextRow(const char* label, const char* desc, std::string& value, float width = 300.0f, bool tokens = false) {
+// A text field's width: a dropdown's and a slider's, so the edges of a card's controls line up; the words' width when narrow
+float FieldWidth() {
+    const float room = ImGui::GetContentRegionAvail().x, column = ApexUi::ControlColumnWidth();
+    return column > 0.0f ? column : room;
+}
+
+// name: the file name's row, whose description is the name it gives ("For example: ...png"); the field goes under that
+// name where it leaves it too little room beside itself
+struct NameOf { const char* ext; bool video; };
+bool TextRow(const char* label, const char* desc, std::string& value, const NameOf* name = nullptr) {
     static std::map<ImGuiID, std::string> editing; // by the row's ImGui id: the cards' settings are copies on the stack
     bool changed = false;
-    const float w = std::fmin(width * ApexUi::Unit(), ImGui::GetContentRegionAvail().x); // never past the card when narrow
+    float w = FieldWidth();
+    char buf[512];
+    const ImGuiID key = ImGui::GetID(label);
+    auto it = editing.find(key);
+    snprintf(buf, sizeof(buf), "%s", it != editing.end() ? it->second.c_str() : value.c_str());
+    std::string example;
+    if (name) {
+        const auto file = [&](const std::string& codes) { return ApexUtil::ToUtf8(NameFrom(codes, name->video, 0, 0, true)) + "." + name->ext; };
+        example = I18n::Trf("For example: {}", file(buf)), desc = example.c_str();
+        const float room = ImGui::GetContentRegionAvail().x; // (by the saved name: the field stays in its place while it is typed in)
+        if (ImGui::CalcTextSize(file(value).c_str()).x * ApexUi::kSmallScale + ApexUi::Px(ApexUi::kSpace3) > room - w) w = room;
+        ApexUi::SetNextRowInfo("Hover the box for all its codes: date, time, look name and more", nullptr);
+    }
     if (ApexUi::BeginControlRow(label, desc, w)) {
         const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
-        char buf[512];
-        const ImGuiID key = ImGui::GetID(label);
-        auto it = editing.find(key);
-        snprintf(buf, sizeof(buf), "%s", it != editing.end() ? it->second.c_str() : value.c_str());
-        ImGui::SetNextItemWidth(w);
-        ImGui::PushID(&value);
-        ImGui::InputText("##t", buf, sizeof(buf));
-        if (tokens) TokenTooltip();
+        ImGui::PushID(label);
+        ApexUi::NameField("##t", nullptr, buf, sizeof(buf), w);
+        if (name) TokenTooltip();
         if (ImGui::IsItemActive()) editing[key] = buf;
         if (ImGui::IsItemDeactivated()) {
             if (value != buf) { value = buf; changed = true; }
@@ -616,10 +638,11 @@ bool TextRow(const char* label, const char* desc, std::string& value, float widt
     return changed;
 }
 
-bool IntSlider(const char* label, const char* desc, int& v, int lo, int hi, int def, const char* fmt = "%.0f") {
+bool IntSlider(const char* label, const char* desc, int& v, int lo, int hi, int def, const char* fmt = "%.0f", const char* unit = nullptr) {
     float f = static_cast<float>(v);
     ApexUi::SliderOptions o;
     o.format = fmt;
+    o.unit = unit;
     o.tooltip = desc;
     o.defaultValue = static_cast<float>(def);
     if (!ApexUi::Slider(label, &f, static_cast<float>(lo), static_cast<float>(hi), o)) return false;
@@ -725,29 +748,27 @@ bool FolderRow(const char* label, const char* id, std::string& value, int slot, 
     std::string picked;
     if (TakePicked(slot, picked) && !picked.empty() && picked != value) { value = picked; changed = true; }
     ImGui::PushID(id);
-    const float u = ApexUi::Unit();
     const char* change = "Change##FolderPick";
     const float w = ApexUi::ButtonWidth(change, true);
     // the row's description is the folder itself (as set: tokens such as %Day% stay visible)
     if (ApexUi::BeginControlRow(label, value.empty() ? "No folder set" : value.c_str(), w)) {
-        ImGui::BeginDisabled(g_pickBusy.load());
+        ApexUi::BeginGreyed(g_pickBusy.load(), "Choose the folder in the window that opened");
         if (ApexUi::IconTextButton(change, IconId::FolderOpen, pickTip))
             PickFolder(slot, ApexUtil::ToUtf8(ExpandFolder(value).wstring()), slot == 0 ? "Choose a folder for the screenshots" : "Choose a folder for the videos");
-        ImGui::EndDisabled();
+        ApexUi::EndGreyed();
         ApexUi::EndControlRow();
     }
     // the plain text box, for typing a path or tokens, behind its own arrow
     if (ApexUi::BeginAdvanced("##TypeFolder", "Type a folder")) {
         static std::map<ImGuiID, std::string> editing;
-        const float bw = std::fmin(300.0f * u, ImGui::GetContentRegionAvail().x);
+        const float bw = FieldWidth();
         if (ApexUi::BeginControlRow("Folder path", "Hover the box for the tokens; applies when you leave the box", bw)) {
             const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact);
             const ImGuiID key = ImGui::GetID("##Path");
             char buf[512];
             auto it = editing.find(key);
             snprintf(buf, sizeof(buf), "%s", it != editing.end() ? it->second.c_str() : value.c_str());
-            ImGui::SetNextItemWidth(bw);
-            ImGui::InputText("##Path", buf, sizeof(buf));
+            ApexUi::NameField("##Path", nullptr, buf, sizeof(buf), bw);
             TokenTooltip();
             if (ImGui::IsItemActive()) editing[key] = buf;
             if (ImGui::IsItemDeactivated()) {
@@ -945,9 +966,11 @@ std::filesystem::path CaptureFolder(bool video, FolderResult& r) {
     return {};
 }
 
-std::filesystem::path NewFile(const std::filesystem::path& folder, const std::string& pattern, const char* ext, bool video, int width, int height) {
+// A file's name from its pattern. example: the one the menu shows (at this minute, so that it stands still; no number is used up)
+std::wstring NameFrom(const std::string& pattern, bool video, int width, int height, bool example) {
     SYSTEMTIME t{};
     GetLocalTime(&t);
+    if (example) t.wSecond = t.wMilliseconds = 0;
     std::wstring n = ApexUtil::ToWide(pattern.empty() ? std::string(kDefaultShotName) : pattern);
     n = TimeTokens(n, t);
     if (n.find(L'%') != std::wstring::npos) {
@@ -956,7 +979,7 @@ std::filesystem::path NewFile(const std::filesystem::path& folder, const std::st
         std::wstring presetName = std::filesystem::path(preset).stem().wstring();
         if (presetName.empty()) presetName = L"Apex";
         int w = width ? width : g_bbW, h = height ? height : g_bbH; // screenshots pass the back buffer's size
-        if (n.find(L"%Counter%") != std::wstring::npos) n = Replace(n, L"%Counter%", std::format(L"{:04}", NextCounter()));
+        if (n.find(L"%Counter%") != std::wstring::npos) n = Replace(n, L"%Counter%", std::format(L"{:04}", NextCounter(example)));
         if (!video) { const int sc = Get().shot.sizePercent; w = w * sc / 100; h = h * sc / 100; }
         n = Replace(n, L"%Type%", video ? L"Video" : L"Screenshot");
         n = Replace(n, L"%Part%", std::format(L"{:02}", video ? std::max(1, g_clipPart) : 1));
@@ -966,7 +989,11 @@ std::filesystem::path NewFile(const std::filesystem::path& folder, const std::st
         n = Replace(n, L"%Look%", look ? L"on" : L"off");
     }
     n = SafeName(n);
-    if (n.empty()) n = L"Apex";
+    return n.empty() ? std::wstring(L"Apex") : n;
+}
+
+std::filesystem::path NewFile(const std::filesystem::path& folder, const std::string& pattern, const char* ext, bool video, int width, int height) {
+    const std::wstring n = NameFrom(pattern, video, width, height, false);
     const std::wstring e = L"." + ApexUtil::ToWide(ext);
     // names already handed out count as taken: a picture's file is written later, on another thread, so a burst or two
     // quick presses in one second would otherwise get the same name
@@ -1230,7 +1257,7 @@ bool DrawTimer() {
             shownKey = key;
             text = Clock(sec, s.timerHours);
             extra.clear();
-            if (s.timerFileSize && builtin) extra += std::format("  \xC2\xB7  {} MB", bytes >> 20);
+            if (s.timerFileSize && builtin) extra += "  \xC2\xB7  " + I18n::Trf("{} MB", bytes >> 20);
             if (warn) extra += std::string("  \xC2\xB7  ") + I18n::Trf("{} left", Clock(left, false));
             else if (s.timerStopKey) extra += std::string("  \xC2\xB7  ") + I18n::Trf("{} stops", ApexConfig::KeyChordText(s.recordKey));
         }
@@ -1238,10 +1265,10 @@ bool DrawTimer() {
         const float fs = ImGui::GetFontSize() * scale;
         const ImVec2 t1 = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, text.c_str());
         const ImVec2 t2 = extra.empty() ? ImVec2(0, 0) : font->CalcTextSizeA(fs, FLT_MAX, 0.0f, extra.c_str());
-        const float pad = 14.0f * u * scale, dotR = 5.0f * u * scale, gap = 10.0f * u * scale;
-        const float h = std::max(40.0f * u * scale, fs + 16.0f * u * scale);
-        const float w = pad + 2.0f * dotR + gap + t1.x + t2.x + pad;
-        const float margin = (ApexUi::kSpace4 + ApexUi::kSpace1) * u;
+        const float pad = ApexUi::Px(ApexUi::kSpace4 * scale), dotR = 5.0f * u * scale, gap = ApexUi::Px(ApexUi::kSpace2 * scale);
+        const float h = std::round(fs) + 2.0f * ApexUi::Px(ApexUi::kSpace3 * scale);
+        const float w = std::round(pad + 2.0f * dotR + gap + t1.x + t2.x + pad);
+        const float margin = ApexUi::Px(ApexUi::kSpace4 + ApexUi::kSpace1);
         const bool bottom = s.timerPosition >= kBottomLeft;
         const bool atLeft = s.timerPosition == kTopLeft || s.timerPosition == kBottomLeft;
         const bool atRight = s.timerPosition == kTopRight || s.timerPosition == kBottomRight;
@@ -1249,14 +1276,15 @@ bool DrawTimer() {
         if (atLeft) x = vp->Pos.x + margin;
         if (atRight) x = vp->Pos.x + vp->Size.x - margin - w;
         float y = bottom ? vp->Pos.y + vp->Size.y - margin - h : vp->Pos.y + margin;
-        if (!bottom && !atLeft && !atRight && Captures::CurrentNote().visible) y += 44.0f * u + ApexUi::kSpace2 * u; // under an Apex note
+        if (!bottom && !atLeft && !atRight && Captures::CurrentNote().visible) y += ApexUi::Px(44.0f + ApexUi::kSpace2); // under an Apex note (44 tall)
+        x = std::round(x), y = std::round(y);
         const ImVec2 p0(x, y), p1(x + w, y + h);
         dl->AddRectFilled(p0, p1, ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kWindowBg, 0.92f * alpha)), h * 0.5f);
         dl->AddRect(p0, p1, ImGui::GetColorU32(VioletTheme::Col(tint, 0.35f * alpha)), h * 0.5f, 0, 1.0f * u);
         const float pulse = s.timerBlink ? 0.45f + 0.55f * std::abs(std::cos(static_cast<float>(GetTickCount64() % 2000) * 3.14159265f / 2000.0f)) : 1.0f;
         const float cy = y + h * 0.5f;
         dl->AddCircleFilled(ImVec2(x + pad + dotR, cy), dotR, ImGui::GetColorU32(VioletTheme::Col(tint, pulse * alpha)), 16);
-        const float tx = x + pad + 2.0f * dotR + gap, ty = cy - t1.y * 0.5f;
+        const float tx = std::round(x + pad + 2.0f * dotR + gap), ty = std::round(cy - t1.y * 0.5f);
         dl->AddText(font, fs, ImVec2(tx, ty), ImGui::GetColorU32(VioletTheme::Col(VioletTheme::kText, alpha)), text.c_str());
         if (!extra.empty())
             dl->AddText(font, fs, ImVec2(tx + t1.x, ty),
@@ -1306,7 +1334,7 @@ bool WhereRows(bool video, int& mode, std::string& custom) {
     if (const size_t last = where.find_last_of("\\/"); last != std::string::npos && last > 0)
         if (const size_t before = where.find_last_of("\\/", last - 1); before != std::string::npos)
             shown = "\xE2\x80\xA6" + where.substr(before);
-    ApexUi::SetNextRowAction(IconId::FolderOpen, "Open the folder");
+    ApexUi::SetNextRowAction(IconId::ExternalLink, "Open the folder");
     if (ApexUi::SegmentedRow("Save to", shown.c_str(), video ? "##VideoWhere" : "##ShotWhere", &m, kWhere, 3, video ? nullptr : kShotTips, nullptr, kFolderGame)) {
         // Other starts from the folder in use; type over it or press Change
         if (m == kFolderCustom && Trim(custom).empty()) custom = ApexUtil::ToUtf8(DefaultFolder(mode == kFolderApex ? kFolderApex : kFolderGame, video).wstring());
@@ -1341,7 +1369,6 @@ bool WhenSavedRows(Settings& s, bool& play) {
     return ch;
 }
 
-constexpr const char* kFileNameDesc = "Date, time and look name; hover the box for the tokens";
 } // namespace
 
 std::filesystem::path LastSaved(bool video) {
@@ -1386,8 +1413,8 @@ bool ScreenshotCard(bool lookOn) {
         ApexConfig::UiSettings ui = ApexConfig::GetUi(); // [ui] screenshot_folder, _custom_folder, _hide_game_ui
         bool ch = false, uiCh = false, play = false;
         const std::filesystem::path last = LastSaved(false);
-        const std::string status = WithLast(ApexConfig::KeyChordText(ui.screenshotKey), last);
-        const int hit = ApexUi::CardStatusHeader(IconId::Camera, "Screenshots", status.c_str(), VioletTheme::kTextMuted, false,
+        const std::string status = WithLast(I18n::Trf("Press {} while you play", ApexConfig::KeyChordText(ui.screenshotKey)), last);
+        const int hit = ApexUi::CardStatusHeader(IconId::Image, "Take a screenshot", status.c_str(), VioletTheme::kTextMuted, false,
                                                  last.empty() ? nullptr : "Show", "Take one", IconId::Camera, ApexUi::ButtonKind::Primary, true);
         if (hit == 1) take = true;
         if (hit == 2) ShowInExplorer(last);
@@ -1396,8 +1423,8 @@ bool ScreenshotCard(bool lookOn) {
         uiCh |= WhereRows(false, ui.screenshotFolder, ui.screenshotCustomFolder);
         uiCh |= ApexUi::SwitchRow("Hide game UI", &ui.screenshotHideGameUi, "Hides the game interface for the photo, then restores it", true);
         if (lookOn) {
-            static const char* const kLook[] = {"With", "Without", "Both"};
-            ch |= Pick("Look", "Both also saves the picture without it", "##ShotLook", s.shot.look, kLook, 3, def.shot.look);
+            static const char* const kLook[] = {"On", "Off", "Both"};
+            ch |= Pick("Shaders in the picture", "Both saves two pictures, with and without shaders", "##ShotLook", s.shot.look, kLook, 3, def.shot.look);
         }
         static const char* const kFormat[] = {"PNG", "JPG"};
         int fmt = s.shot.jpg ? 1 : 0;
@@ -1409,14 +1436,15 @@ bool ScreenshotCard(bool lookOn) {
             ApexUi::CardGroup("File");
             if (s.shot.jpg) ch |= IntSlider("JPG quality", "Higher keeps more detail and makes larger files", s.shot.jpgQuality, 1, 100, def.shot.jpgQuality, "%.0f%%");
             ch |= IntSlider("Size", "Of the game's screen size", s.shot.sizePercent, 10, 100, def.shot.sizePercent, "%.0f%%");
-            ch |= TextRow("File name", kFileNameDesc, s.shot.fileName, 300.0f, true);
+            const NameOf file{s.shot.jpg ? "jpg" : "png", false};
+            ch |= TextRow("File name", nullptr, s.shot.fileName, &file);
             ApexUi::CardGroup("Also in the picture");
             ch |= ApexUi::SwitchRow("Include the Apex menu", &s.shot.includeMenu, "When the menu is open, it is in the picture", def.shot.includeMenu);
             ch |= ApexUi::SwitchRow("Include the mouse pointer", &s.shot.includePointer, "Where it was on screen, at the picture's size", def.shot.includePointer);
             ch |= ApexUi::SwitchRow("Save the look's preset too", &s.shot.savePreset, "A copy of the look's .ini next to the picture", def.shot.savePreset);
             ApexUi::CardGroup("Series");
             ch |= IntSlider("Pictures per press", "More than one takes a quick series", s.shot.burstCount, 1, kMaxBurst, def.shot.burstCount);
-            if (s.shot.burstCount > 1) ch |= IntSlider("Time between pictures", "In milliseconds", s.shot.burstIntervalMs, 50, 5000, def.shot.burstIntervalMs, "%.0f ms");
+            if (s.shot.burstCount > 1) ch |= IntSlider("Time between pictures", "In milliseconds", s.shot.burstIntervalMs, 50, 5000, def.shot.burstIntervalMs, "%.0f", "{} ms");
             ch |= WhenSavedRows(s, play);
             ApexUi::EndAdvanced();
         }
@@ -1447,15 +1475,17 @@ void VideoCard(bool lookOn, bool gameAa) {
         } else if (finishing) {
             status = I18n::Tr("Saving the video\xE2\x80\xA6");
         } else {
-            status = ApexConfig::KeyChordText(v.recordKey);
+            status = I18n::Trf("Press {} while you play", ApexConfig::KeyChordText(v.recordKey));
             // (the size a minute is in the Quality row's description, not repeated here)
             status = WithLast(status, last);
         }
         if (why) status = I18n::Tr(why); // in the header, in amber, with Record off
         const bool showLink = !rec && !finishing && !last.empty() && !why;
-        const int hit = ApexUi::CardStatusHeader(IconId::Video, "Video", status.c_str(), rec ? VioletTheme::kError : why ? VioletTheme::kWarning : VioletTheme::kTextMuted, rec,
-                                                 showLink ? "Show" : nullptr, rec ? "Stop" : "Record", rec ? IconId::X : IconId::Video,
+        ApexUi::PushWhyGreyed(why ? why : finishing ? "Saving the video\xE2\x80\xA6" : "");
+        const int hit = ApexUi::CardStatusHeader(IconId::Film, rec ? "Recording" : "Record a video", status.c_str(), rec ? VioletTheme::kError : why ? VioletTheme::kWarning : VioletTheme::kTextMuted, rec,
+                                                 showLink ? "Show" : nullptr, rec ? "Stop" : "Record", rec ? IconId::Square : IconId::Video,
                                                  rec ? ApexUi::ButtonKind::Secondary : ApexUi::ButtonKind::Primary, rec || (!finishing && !why));
+        ApexUi::PopWhyGreyed();
         if (hit == 1) ToggleRecording();
         if (hit == 2) ShowInExplorer(last);
         ApexUi::CardDivider();
@@ -1466,9 +1496,9 @@ void VideoCard(bool lookOn, bool gameAa) {
         ch |= ApexUi::SwitchRow("Hide game UI", &v.hideGameUi, "Hides the game interface until the video stops", dv.hideGameUi);
         if (own) ch |= ApexUi::SwitchRow("Game sound", &v.gameSound, "Only The Sims 3, not music or chat apps", dv.gameSound);
         if (own && lookOn) {
-            static const char* const kLook[] = {"With", "Without"};
+            static const char* const kLook[] = {"On", "Off"};
             int look = v.look == kLookWithout ? 1 : 0;
-            if (Pick("Look", "Without records the game without your look", "##VideoLook", look, kLook, 2, 0)) {
+            if (Pick("Shaders in the video", "Off records the game without your shaders", "##VideoLook", look, kLook, 2, 0)) {
                 v.look = look ? kLookWithout : kLookWith;
                 ch = true;
             }
@@ -1481,7 +1511,7 @@ void VideoCard(bool lookOn, bool gameAa) {
 
         static const char* const kContName[] = {"MP4", "Crash-safe MP4", "MKV"};
         std::string summary = own ? std::string(I18n::Tr(kContName[std::clamp(v.container, 0, 2)])) + ", " + (v.hevc ? "HEVC" : "H.264") : std::string();
-        if (v.timer) summary += std::string(summary.empty() ? "" : ", ") + I18n::Tr("timer on screen");
+        if (v.timer) summary += summary.empty() ? std::string(I18n::Tr("Timer on screen")) : std::string(", ") + I18n::Tr("timer on screen");
         if (ApexUi::BeginAdvanced("##VideoAdvanced", "Advanced", summary.c_str())) {
           if (own) { // what only Apex's own recorder uses
             ApexUi::CardGroup("Picture");
@@ -1497,12 +1527,13 @@ void VideoCard(bool lookOn, bool gameAa) {
                 ch |= IntSlider("Custom bitrate", "Megabits per second; higher keeps more detail and makes larger files", v.customMbps, 1, 100, dv.customMbps);
             ApexUi::CardGroup("File");
             static const char* const kCont[] = {"MP4", "Crash-safe MP4", "MKV"};
-            ch |= Pick("Format", "Crash-safe keeps the video if the game crashes; MKV is made from it when the video stops", "##CapCont", v.container, kCont, 3, dv.container);
+            ch |= Pick("Format##Video", "Crash-safe keeps the video if the game crashes; MKV is made from it when the video stops", "##CapCont", v.container, kCont, 3, dv.container);
             if (v.container == kContainerMkv) ch |= ApexUi::SwitchRow("Keep the MP4 too", &v.keepMp4, "Saves the same video as MP4 next to the MKV", dv.keepMp4);
             static const char* const kCodec[] = {"H.264", "HEVC"};
             int codec = v.hevc ? 1 : 0;
             if (Pick("Compression", "HEVC files are smaller; it needs a newer graphics card", "##CapCodec", codec, kCodec, 2, 0)) { v.hevc = codec == 1; ch = true; }
-            ch |= TextRow("File name", kFileNameDesc, v.fileName, 300.0f, true);
+            const NameOf file{v.container == kContainerMkv ? "mkv" : "mp4", true};
+            ch |= TextRow("File name", nullptr, v.fileName, &file);
             ApexUi::CardGroup("Also in the video");
             ch |= ApexUi::SwitchRow("Include the Apex menu", &v.includeMenu, "When the menu is open, it is in the video", dv.includeMenu);
             ch |= ApexUi::SwitchRow("Include the mouse pointer", &v.includePointer, "The pointer moves in the video as on screen", dv.includePointer);
@@ -1520,9 +1551,9 @@ void VideoCard(bool lookOn, bool gameAa) {
                 }
                 if (clip < 0) ApexUi::IconNote(IconId::Info, I18n::Trf("Set in the settings file: {} MB", v.newClipMb).c_str());
             }
-            ch |= IntSlider("Stop after", "0 records until you stop it", v.stopAfterS, 0, 3600, dv.stopAfterS, "%.0f s");
-            ch |= IntSlider("Stop at file size", "0 has no limit", v.stopAtMb, 0, 16000, dv.stopAtMb, "%.0f MB");
-            ch |= IntSlider("Warn before the limit", "The timer turns amber and shows the time left; 0 is off", v.warnBeforeS, 0, 600, dv.warnBeforeS, "%.0f s");
+            ch |= IntSlider("Stop after", "0 records until you stop it", v.stopAfterS, 0, 3600, dv.stopAfterS, "%.0f", "{} s");
+            ch |= IntSlider("Stop at file size", "0 has no limit", v.stopAtMb, 0, 16000, dv.stopAtMb, "%.0f", "{} MB");
+            ch |= IntSlider("Warn before the limit", "The timer turns amber and shows the time left; 0 is off", v.warnBeforeS, 0, 600, dv.warnBeforeS, "%.0f", "{} s");
           }
             ApexUi::CardGroup("Timer on screen");
             ch |= ApexUi::SwitchRow("Show a recording timer", &v.timer, "Time and file size on screen while recording", dv.timer);
@@ -1543,7 +1574,7 @@ void VideoCard(bool lookOn, bool gameAa) {
             static const char* const kEngine[] = {"Apex", "Another app"};
             int eng = v.external ? 1 : 0;
             if (Pick("Recorder", "Another app: Apex presses its key (Xbox Game Bar, OBS)", "##CapEngine", eng, kEngine, 2, 0)) { v.external = eng == 1; ch = true; }
-            if (v.external) ApexUi::IconNote(IconId::Info, "The other app's key is set on the Shortcuts tab"); // spaced from the row above, as notes are
+            if (v.external) ApexUi::IconNote(IconId::Info, "The other app's key is set in Settings \xE2\x80\xBA Shortcuts"); // spaced from the row above, as notes are
             ch |= WhenSavedRows(s, play);
             ApexUi::EndAdvanced();
         }

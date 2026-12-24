@@ -42,9 +42,16 @@ The launcher finds the game, compares what is installed with the player's choice
    [installer/README.md](../../installer/README.md#what-it-does).
 3. **Install.** Every file is downloaded at install time from its author's GitHub release (never re-hosted) and checked
    against the release's SHA-256 digest when it has one. A file is copied only when it is missing or older than the
-   latest release. Switching an installed component off removes it.
+   latest release. Switching an installed component off removes it, and only once everything new is downloaded: a failed
+   download leaves the renderer that was there. An optional mod by another author (Sims 3 Modernization, MonoPatcher, the
+   Performance Patch, Sims3SettingsSetter) whose download fails is left out and the rest is installed; the Done screen
+   lists it with the reason and *Try again*. Before *All installed* the launcher looks for every file it placed, since an
+   antivirus can remove one a moment after the copy.
 4. **Backups.** Every file the launcher replaces is moved to `Game\Bin\Apex Radiance backup` with `.bak` appended, so no
-   loader reads it. `setup.json` in that folder records what the launcher installed.
+   loader reads it. `setup.json` in that folder records what the launcher installed, saved before each new file is copied,
+   so a launcher ended half way still knows which file was the player's. A `d3d9.dll` the player put over the launcher's
+   since is theirs: a removal leaves it, and another renderer moves it to the backup folder. Going from the bridge to DXVK
+   or back leaves `Options.ini` as it is; the copy made before the first of them comes back with the game's own Direct3D 9.
    **Packages in Mods** (MonoPatcher's `ld_MonoPatcher.package`, Sims 3 Modernization's `ts3fixes.package`) are never
    placed where the game would load them twice (`Engine.ModsCopy`): install, repair and update first look for the
    package wherever `Resource.cfg` loads it (copies the game does not load, in the switched-off folder or kept by a
@@ -72,10 +79,14 @@ The launcher finds the game, compares what is installed with the player's choice
    too. When a change fails, its error offers *Undo these changes*.
 8. **Check installation.** On a game that has Apex Radiance, Components shows what is installed and whether it is up
    to date, with *Update now* for the components that have a newer release. *Check installation* scans the game again
-   and verifies the installed files and the compatibility checks. The launcher's own update is described in
+   and verifies the installed files and the compatibility checks. A component the launcher installed whose file is gone
+   is named ("{0} is missing, so {1} is off"), except a restart host the player turned off in the menu. The launcher's own
+   update is described in
    [self-update](launcher/self-update.md).
-9. **Repair or remove.** *Repair* downloads and copies again everything installed. Each component can be removed on its
-   own, putting back the files it replaced. *Uninstall everything* removes Apex Radiance and what the launcher installed and
+9. **Repair or remove.** *Repair* downloads and copies again everything installed, with what went missing
+   (`Verify.ToRepair`). Each component can be removed on its own, putting back the files it replaced. What another game on
+   the same Documents folder still uses there (the packages of MonoPatcher and Sims 3 Modernization, the restart host's
+   key) stays, and does not count as installed in the game it was removed from. *Uninstall everything* removes Apex Radiance and what the launcher installed and
    restores every replaced file; mods installed by hand and the settings in Documents stay.
 
 **NVIDIA Smooth Motion** (Setup 1.2.0) is the last row of the Components step: frame generation in the NVIDIA driver, about
@@ -183,8 +194,12 @@ one card in the middle of the window, without the sidebar: Game, Components (wit
 when something is added; [Game settings](launcher/game-settings.md)), Install, Done. The wizard counts the expansions and
 stuff packs it finds. Play with updates first lists them (*Update and play*, *Play without updating*); they run in the
 same card (*Updating*) and the game starts from Home. A failed first install or update is taken back out at once and
-one card says why (*Try again*, *Play anyway* for an update, *Copy details*). A game that is running, no internet or a
-protected game folder are said in the card.
+one card says why (*Try again*, *Play anyway* for an update, *Copy details*). What would stop the install (the game
+running, too little free space, a folder Windows protects) shows on the Game step already, and no internet in the card.
+*Cancel* is read before each file; what went in until then is put back.
+
+**Not installed yet.** Home of a game without Apex Radiance shows *Apex Radiance is not installed in this game* with
+*Install*, which opens Components.
 
 ## Settings
 
@@ -216,7 +231,7 @@ Choices on the Components screen. They are pending changes until *Apply*. The la
   missing keys), and the file as it was as `ts3native.ini.bak`. A channel
   change copies it to `ts3native.ini.<left channel>.bak` (`stable` or `experimental`, the last one kept) next to itself
   and writes the channel's own, since the switches differ between channels. When the release listing fails, the
-  experimental channel shows no update and no channel change. Same-day builds (`-exp.YYYYMMDD.N`) count as newer by
+  experimental channel shows no update and no channel change, and Components says so and offers *Try again*. Same-day builds (`-exp.YYYYMMDD.N`) count as newer by
   `N`. The status row shows the installed tag, with *Experimental* when it is one.
 - It runs as the player and asks for administrator rights once per change when `Game\Bin` is in a protected folder
   such as Program Files ([elevation](launcher/elevation.md)); it needs an internet connection to download.
@@ -227,7 +242,9 @@ Choices on the Components screen. They are pending changes until *Apply*. The la
 
 Before any download the launcher checks what would stop the change (the game, its launcher or the restart host running, a
 `Game\Bin` it cannot write to, too little free space) and tells what it will do to the player's own files (a foreign
-`d3d9.dll` such as ReShade, named and set aside in the backup; a second ASI loader). A failed install puts back what it
+`d3d9.dll` such as ReShade, named and set aside in the backup; a second ASI loader). A connection that breaks during
+a download takes the file up where it stopped, up to three times; a file whose SHA-256 does not match is fetched once more,
+then refused; nothing is placed before every file is here. A failed install puts back what it
 changed unless the player keeps it. Errors read in plain words with the raw text below, *Copy details* and *Open log
 folder*; the log is `%LOCALAPPDATA%\Apex Launcher\ApexLauncher.log`. The full list is in
 [installer/README.md](../../installer/README.md#reliability-setup-124).
@@ -242,7 +259,8 @@ folder*; the log is `%LOCALAPPDATA%\Apex Launcher\ApexLauncher.log`. The full li
 - Ultimate ASI Loader 10 (the latest release, which the launcher installs) can open a *Select Override (Update) Folder* dialog at
   start: one player on the EA app saw it, with an empty button, before the launcher opened; 9.7.4 has no such dialog. What
   triggers it is unverified, so the launcher does not change anything for it yet.
-- Without the GitHub API (60 calls an hour per address) the launcher reads the release pages instead.
+- Without the GitHub API (60 calls an hour per address) the launcher reads the public release pages instead: the latest
+  release, and for the beta and experimental channels the newest three prereleases with their files.
 - Restore points cover the files the launcher changes; files changed by hand are not tracked. Restoring is final, needs the
   game closed, and only the newest 5 points are kept.
 - The Edge Smoothing suggestion reads `Options.ini` `edgesmoothing`, where Apex reads the back buffer: 0 was seen with

@@ -24,7 +24,7 @@ public static class SmoothMotion
 
     // the record that Setup turned it on (a path, so tests point it elsewhere)
     // (machine-wide, as the driver setting is: any administrator who runs Setup next finds it)
-    public static string Marker = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Apex Radiance Setup", "smooth-motion-on.txt");
+    public static string Marker = Path.Combine(Paths.Machine, "smooth-motion-on.txt");
     public static bool SetupTurnedOn => File.Exists(Marker);
 
     // RTX 40 and 50 series (GeForce RTX 4060, RTX 5090 Laptop GPU), on a driver that has the setting

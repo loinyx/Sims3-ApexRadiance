@@ -9,15 +9,21 @@
 #include "d3d9_extra_hooks.h"
 #include "render_callbacks.h"
 #include "apex_log.h"
+#include "apex_paths.h"
 #include "world_session.h"
+#include "lot_lighting_motion.h"
 #include "hook_guard.h"
+#include "game_addresses.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <fstream>
+#include <format>
 #include <map>
 #include <mutex>
+#include <string>
 #include <utility>
 #include <vector>
 #include "f10_study.h"
@@ -101,6 +107,7 @@ void RunEffects(IDirect3DDevice9* dev, bool depthOk) {
         if (g_failedEffects.Has(fn)) return;
         switch (e.first) { // (the last steps of a session that does not close, gpu_trace.h)
         case PostScene::kAmbientOcclusion: GpuTrace::MarkIfOn("Post-scene: Ambient Occlusion"); break;
+        case PostScene::kSunRays: GpuTrace::MarkIfOn("Post-scene: Sun Rays"); break;
         case PostScene::kEdgeSmoothing: GpuTrace::MarkIfOn("Post-scene: Edge Smoothing"); break;
         case PostScene::kDepthBlur: GpuTrace::MarkIfOn("Post-scene: Depth Blur"); break;
         case PostScene::kPicture: GpuTrace::MarkIfOn("Post-scene: Picture"); break;
@@ -212,8 +219,9 @@ bool g_vpValid = false;
 float g_lastVp[4][4] = {}; // the last frame's (read at its Present, after the boundary cleared g_vp)
 bool g_lastVpValid = false;
 // The camera's own (not mirrored) view-projection for recording tools: with water in view the first scene draws are the
-// reflection pass, so g_vp is its mirrored copy (vp[1][1] < 0). Effects keep reading g_vp.
+// reflection pass, so g_vp is its mirrored copy (vp[1][1] < 0). Effects read the game's camera where it is known, else g_vp.
 std::atomic<int> g_plainWanted{0};
+std::atomic<bool> g_rebuildWanted{false}; // (Sun Rays) look further for the plain camera and rebuild it from the mirrored one (WantRebuiltCamera)
 float g_plainVp[4][4] = {};
 bool g_plainVpValid = false;
 float g_lastPlainVp[4][4] = {};
@@ -239,7 +247,44 @@ bool NearFromBlock(const float m[4][4], float& nearZ) {
     return true;
 }
 
+// ---- the camera as the game has it ----
+// The render manager holds the camera its frame is drawn with at +0x24, and that camera its eye at +0x60 and its world -> clip matrix at +0x130 (the
+// game multiplies a row, so its columns are the rows c40..c43 of a plain draw). It is there in every view. The draws are no measure of it: few of the
+// scene's shaders use c40..c43, so most draws carry what was left there, by the water's reflection of this frame (the mirrored copy) or, where that is
+// not drawn (UnseenDraws, reflections off), by some earlier frame
+float g_gameVp[4][4] = {};
+bool g_gameVpValid = false;
+float g_gameNear = 0.0f;
+
+bool CopyGameCamera(uintptr_t rootPtr, float m[16], float eye[3]) {
+    __try {
+        const uintptr_t manager = *reinterpret_cast<const uintptr_t*>(rootPtr);
+        const uintptr_t camera = manager ? *reinterpret_cast<const uintptr_t*>(manager + 0x24) : 0;
+        if (!camera) return false;
+        std::memcpy(m, reinterpret_cast<const void*>(camera + 0x130), 16 * sizeof(float));
+        std::memcpy(eye, reinterpret_cast<const void*>(camera + 0x60), 3 * sizeof(float));
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+void ReadGameCamera() { // at the frame's first scene draw
+    g_gameVpValid = false;
+    const uintptr_t rootPtr = GameAddr::Get(GameAddr::Id::RootPtr);
+    float m[16], eye[3];
+    if (!rootPtr || !CopyGameCamera(rootPtr, m, eye)) return;
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) g_gameVp[i][j] = m[j * 4 + i];
+    if (!NearFromBlock(g_gameVp, g_gameNear) || g_gameVp[1][1] < 0.0f) return;
+    for (const int i : {0, 1, 3}) // the eye itself is at the middle of the picture, at no distance: the matrix is this camera's
+        if (const float* v = g_gameVp[i]; !(std::fabs(v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2] + v[3]) < 0.05f)) return;
+    g_gameVpValid = true;
+    static bool told = false;
+    if (!std::exchange(told, true)) LOG_INFO(std::format("[PostScene] The camera is read from the game (near {:.3f} m, at {:.1f} {:.1f} {:.1f})", g_gameNear, eye[0], eye[1], eye[2]));
+}
+
 void VoteCamera(IDirect3DDevice9* dev) {
+    if (g_nearDraws == 0) ReadGameCamera();
     float cameraBlock[4][4];
     const bool haveCameraBlock = SUCCEEDED(dev->GetVertexShaderConstantF(40, &cameraBlock[0][0], 4));
     {
@@ -289,16 +334,22 @@ void VoteCamera(IDirect3DDevice9* dev) {
         }
     }
     g_vpValid = bestVp > 0;
-    if (g_plainWanted.load(std::memory_order_relaxed) > 0) {
-        int bestPlain = 0;
-        for (const auto& v : g_vpVotes) {
-            float n;
-            if (v.count > bestPlain && v.m[1][1] >= 0 && NearFromBlock(v.m, n) && std::fabs(n - g_near) < 1e-3f * g_near) {
-                bestPlain = v.count;
-                std::memcpy(g_plainVp, v.m, sizeof g_plainVp);
-            }
+    const float(*plain)[4] = nullptr;
+    int bestPlain = 0;
+    for (const auto& v : g_vpVotes) {
+        float n;
+        if (v.count > bestPlain && v.m[1][1] >= 0 && NearFromBlock(v.m, n) && std::fabs(n - g_near) < 1e-3f * g_near) {
+            bestPlain = v.count;
+            plain = v.m;
         }
-        if (bestPlain > 0) g_plainVpValid = true;
+    }
+    if (g_gameVpValid) {
+        plain = g_gameVp;
+        if (!(std::fabs(g_near - g_gameNear) < 1e-2f * g_gameNear)) g_near = g_gameNear; // (the blocks' own near is the cleaner number, the matrix here has the world's coordinates in it)
+    }
+    if (g_plainWanted.load(std::memory_order_relaxed) > 0) {
+        g_plainVpValid = plain != nullptr;
+        if (plain) std::memcpy(g_plainVp, plain, sizeof g_plainVp);
     }
 }
 
@@ -310,6 +361,131 @@ void SeekPlainCamera(IDirect3DDevice9* dev) {
         return;
     std::memcpy(g_plainVp, m, sizeof g_plainVp);
     g_plainVpValid = true;
+}
+
+// ---- the mirrored camera: the water reflection's view-projection is the real one with the world flipped about the water's height ----
+// Some views never reach a draw that has the real camera (a lot's 900 frames: 7 found), while the mirrored one is always there. When both are
+// seen in the same frame, the flip is learned: B = Q * A (rows) or B = A * Q (columns), Q the reflection (diag 1 -1 1 1 and one entry for the
+// height). It is a property of the water level, so the real camera is rebuilt from the mirrored one in the frames where it is missing.
+bool Inv4(const float a[4][4], double o[4][4]) {
+    double m[4][8];
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) m[i][j] = a[i][j], m[i][4 + j] = (i == j) ? 1.0 : 0.0;
+    for (int c = 0; c < 4; c++) {
+        int piv = c;
+        for (int r = c + 1; r < 4; r++)
+            if (std::fabs(m[r][c]) > std::fabs(m[piv][c])) piv = r;
+        if (std::fabs(m[piv][c]) < 1e-12) return false;
+        for (int j = 0; j < 8; j++) std::swap(m[c][j], m[piv][j]);
+        const double d = m[c][c];
+        for (int j = 0; j < 8; j++) m[c][j] /= d;
+        for (int r = 0; r < 4; r++)
+            if (r != c) {
+                const double f = m[r][c];
+                for (int j = 0; j < 8; j++) m[r][j] -= f * m[c][j];
+            }
+    }
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) o[i][j] = m[i][4 + j];
+    return true;
+}
+void Mul4(const double a[4][4], const double b[4][4], double o[4][4]) {
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) {
+            double v = 0;
+            for (int k = 0; k < 4; k++) v += a[i][k] * b[k][j];
+            o[i][j] = v;
+        }
+}
+// How far a matrix is from a reflection about a horizontal plane (diag 1 -1 1 1, the plane's height in one of two places); 0 is exact
+double MirrorDeviation(const double q[4][4]) {
+    static const double want[4] = {1, -1, 1, 1};
+    double dev = 0;
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) {
+            const bool allowed = i == j || (i == 3 && j == 1) || (i == 1 && j == 3);
+            if (i == j) dev = std::max(dev, std::fabs(q[i][j] - want[i]));
+            else if (!allowed) dev = std::max(dev, std::fabs(q[i][j]));
+        }
+    return dev;
+}
+constexpr double kMirrorTolerance = 0.05;
+double g_mirrorSum = 0; // the heights summed
+int g_mirrorCount = 0;
+bool g_mirrorKnown = false, g_mirrorRows = true;
+double g_mirrorQ[4][4] = {};
+// The water's height does not change between runs of a world, so the learned entry is kept in the Apex folder and used from the first
+// frame of the next run: the real camera can then be rebuilt at once instead of after the plain one is seen in a frame or two (which took
+// minutes). It is replaced by what the pairs seen this run say. The file does not know its world: UnmirrorCamera uses it only while the
+// rebuilt camera stands where the game's own eye is.
+std::wstring MirrorSeedFile() { return ApexPaths::ApexDirectory() + L"ApexRadiance_water.txt"; }
+bool g_mirrorSeedTried = false;
+void SaveMirrorSeed() {
+    const std::wstring& dir = ApexPaths::ApexDirectory();
+    if (dir.empty() || !g_mirrorKnown) return;
+    std::ofstream f(MirrorSeedFile(), std::ios::trunc);
+    if (f) f << (g_mirrorRows ? "rows " : "columns ") << (g_mirrorRows ? g_mirrorQ[3][1] : g_mirrorQ[1][3]) << "\n";
+}
+void TryMirrorSeed() {
+    if (g_mirrorSeedTried || g_mirrorKnown) return;
+    g_mirrorSeedTried = true;
+    if (ApexPaths::ApexDirectory().empty()) return;
+    std::ifstream f(MirrorSeedFile());
+    std::string mode;
+    double entry = 0;
+    if (!f || !(f >> mode >> entry) || !(std::fabs(entry) > 1e-3 && std::fabs(entry) < 1e5)) return;
+    if (mode != "rows" && mode != "columns") return;
+    g_mirrorRows = mode == "rows";
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) g_mirrorQ[i][j] = (i == j) ? (i == 1 ? -1.0 : 1.0) : 0.0;
+    (g_mirrorRows ? g_mirrorQ[3][1] : g_mirrorQ[1][3]) = entry;
+    g_mirrorKnown = true;
+    LOG_INFO(std::format("[PostScene] the water's height was kept from the last run ({}; entry {:.3f}): the real camera is rebuilt from the first frame", mode, entry));
+}
+void LearnMirror(const float A[4][4], const float B[4][4]) { // A the real camera, B the mirrored one, both of this frame
+    double ai[4][4], bd[4][4], q1[4][4], q2[4][4];
+    if (!Inv4(A, ai)) return;
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) bd[i][j] = B[i][j];
+    Mul4(bd, ai, q2); // B = Q * A
+    Mul4(ai, bd, q1); // B = A * Q
+    const double d2 = MirrorDeviation(q2), d1 = MirrorDeviation(q1);
+    const bool rows = d2 <= kMirrorTolerance && d2 <= d1, cols = !rows && d1 <= kMirrorTolerance;
+    if (!rows && !cols) return;
+    const bool first = !g_mirrorKnown;
+    const bool seeded = g_mirrorKnown && g_mirrorCount == 0; // the entry came from the last run: the first pair of this run replaces it
+    // An exact reflection: diag (1 -1 1 1) and the plane's height in its one entry, the height the running mean of every pair seen (the
+    // matrices are floats with large translations, so one pair's Q carries rounding noise that would show as the patches hopping when
+    // the camera source changes)
+    const double* src = rows ? &q2[0][0] : &q1[0][0];
+    const double entry = rows ? src[3 * 4 + 1] : src[1 * 4 + 3];
+    if (first || seeded || g_mirrorRows != rows) g_mirrorSum = 0, g_mirrorCount = 0;
+    g_mirrorSum += entry, g_mirrorCount++;
+    g_mirrorRows = rows;
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) g_mirrorQ[i][j] = (i == j) ? (i == 1 ? -1.0 : 1.0) : 0.0;
+    (rows ? g_mirrorQ[3][1] : g_mirrorQ[1][3]) = g_mirrorSum / g_mirrorCount;
+    g_mirrorKnown = true;
+    if (g_mirrorCount == 3 || g_mirrorCount == 40) SaveMirrorSeed();
+    if (first) LOG_INFO(std::format("[PostScene] the mirrored camera is the real one flipped about the water ({}; entry {:.3f}): the real camera is rebuilt from it where it is missing", rows ? "rows" : "columns", rows ? g_mirrorQ[3][1] : g_mirrorQ[1][3]));
+}
+bool UnmirrorCamera(const float B[4][4], float A[4][4]) {
+    TryMirrorSeed();
+    if (!g_mirrorKnown) return false;
+    double bd[4][4], o[4][4];
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) bd[i][j] = B[i][j];
+    if (g_mirrorRows) Mul4(g_mirrorQ, bd, o); // A = Q * B
+    else Mul4(bd, g_mirrorQ, o);              // A = B * Q
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) A[i][j] = static_cast<float>(o[i][j]);
+    float n;
+    if (!(A[1][1] >= 0 && NearFromBlock(A, n) && std::fabs(n - g_near) < 1e-2f * g_near)) return false;
+    if (g_mirrorCount > 0) return true; // learned from this session's own pairs
+    // From the file: a height of another world only lifts the camera (its near plane stays the same), so its eye is compared
+    float eye[3];
+    double inv[4][4];
+    return LotLightingMotion::CameraEye(eye) && Inv4(A, inv) && std::fabs(inv[3][2]) > 1e-12 && std::fabs(inv[1][2] / inv[3][2] - eye[1]) < 0.25;
 }
 
 void OnFrameBoundary(IDirect3DDevice9* dev) {
@@ -341,9 +517,20 @@ void OnFrameBoundary(IDirect3DDevice9* dev) {
     g_nearDraws = 0;
     g_nearVotes.clear();
     g_vpVotes.clear();
+    g_gameVpValid = false;
     if (g_vpValid) std::memcpy(g_lastVp, g_vp, sizeof g_vp);
     g_lastVpValid = g_vpValid;
     g_vpValid = false;
+    {   // the world was left (main menu, travel): the next one has its own water
+        static bool was = false;
+        const bool open = g_rebuildWanted.load(std::memory_order_relaxed) && WorldSession::WorldActive();
+        if (was && !open) {
+            g_mirrorKnown = g_mirrorSeedTried = false;
+            g_mirrorSum = 0, g_mirrorCount = 0;
+        }
+        was = open;
+    }
+    if (g_rebuildWanted.load(std::memory_order_relaxed) && g_plainVpValid && g_lastVpValid && g_vp[1][1] < 0 && g_plainVp[1][1] >= 0) LearnMirror(g_plainVp, g_vp);
     if (g_plainVpValid) std::memcpy(g_lastPlainVp, g_plainVp, sizeof g_plainVp);
     g_lastPlainVpValid = g_plainVpValid;
     g_plainVpValid = false;
@@ -366,7 +553,9 @@ void OnGameDraw(D3D9Hooks::DeviceContext& ctx) {
         if (ctx.ZWriteEnable()) g_depthWrites++;
         if (g_cameraWanted.load(std::memory_order_relaxed) > 0) {
             if (g_nearDraws < kNearDraws) VoteCamera(dev);
-            else if (!g_plainVpValid && g_plainWanted.load(std::memory_order_relaxed) > 0 && g_plainSeek++ < 512) SeekPlainCamera(dev);
+            else if (!g_plainVpValid && g_plainWanted.load(std::memory_order_relaxed) > 0 &&
+                     g_plainSeek++ < (g_rebuildWanted.load(std::memory_order_relaxed) && g_mirrorCount < 40 ? 8192 : 512)) // (Sun Rays looks further until the water's height is settled, LearnMirror)
+                SeekPlainCamera(dev);
         }
         return;
     }
@@ -460,6 +649,10 @@ void SyncHooks() {
         g_backBuffer = nullptr;
         g_sceneDraws = 0;
         g_done = true; // start at the next frame boundary
+        // (nothing of the time before the hooks went off counts: another world may be open, with its own water)
+        g_vpValid = g_plainVpValid = g_gameVpValid = false;
+        g_mirrorKnown = g_mirrorSeedTried = false;
+        g_mirrorSum = 0, g_mirrorCount = 0;
         RegisterHooks();
     } else if (!want && g_hooks) {
         g_hooks = false;
@@ -488,6 +681,7 @@ void Remove(Effect fn) {
     SyncHooks();
 }
 
+void WantRebuiltCamera(bool on) { g_rebuildWanted.store(on, std::memory_order_relaxed); }
 void WantCamera(bool on, bool plain) {
     std::scoped_lock lock(D3D9Hooks::RegistrationLock(), g_mutex); // SyncHooks registers; the Present chain holds the first (#90)
     if (on) g_cameraWanted.fetch_add(1);
@@ -533,21 +727,37 @@ bool EffectsPending() {
 
 // (row2 . row3) / |row3|^2 of the camera block: 1.00008 in LightProbe-m80, a far plane near 3 km
 float CameraDepthA() {
-    if (!g_vpValid) return kDefaultDepthA;
-    const double r3 = double(g_vp[3][0]) * g_vp[3][0] + double(g_vp[3][1]) * g_vp[3][1] + double(g_vp[3][2]) * g_vp[3][2];
+    float m[4][4];
+    if (!CameraViewProj(m)) return kDefaultDepthA;
+    const double r3 = double(m[3][0]) * m[3][0] + double(m[3][1]) * m[3][1] + double(m[3][2]) * m[3][2];
     if (r3 < 1e-12) return kDefaultDepthA;
-    return float((double(g_vp[2][0]) * g_vp[3][0] + double(g_vp[2][1]) * g_vp[3][1] + double(g_vp[2][2]) * g_vp[3][2]) / r3);
+    return float((double(m[2][0]) * m[3][0] + double(m[2][1]) * m[3][1] + double(m[2][2]) * m[3][2]) / r3);
 }
 
 bool CameraViewProj(float vp[4][4]) {
-    if (!g_vpValid) return false;
-    std::memcpy(vp, g_vp, sizeof g_vp);
+    if (!g_vpValid && !g_gameVpValid) return false;
+    std::memcpy(vp, g_gameVpValid ? g_gameVp : g_vp, sizeof g_vp);
     return true;
 }
 bool RecentCameraViewProj(float vp[4][4]) {
+    // (Sun Rays) this frame's camera rebuilt before the last frame's: a moving camera would draw the sunlight a frame late. Only with a
+    // water height measured in this session, and not while the camera stands still (the last frame's is then exact, the rebuilt one rounded)
+    const bool still = g_lastPlainVpValid && g_lastVpValid && !std::memcmp(g_vp, g_lastVp, sizeof g_vp);
+    if (float a[4][4]; !g_plainVpValid && g_vpValid && !still && g_vp[1][1] < 0 && g_mirrorCount > 0 && g_rebuildWanted.load(std::memory_order_relaxed) && UnmirrorCamera(g_vp, a)) {
+        std::memcpy(vp, a, sizeof a);
+        return true;
+    }
     if (g_plainVpValid || g_lastPlainVpValid) {
         std::memcpy(vp, g_plainVpValid ? g_plainVp : g_lastPlainVp, sizeof g_plainVp);
         return true;
+    }
+    if (g_rebuildWanted.load(std::memory_order_relaxed)) { // no real camera was reached: the mirrored one, flipped back, is the real one
+        float b[4][4], a[4][4];
+        const bool haveB = g_vpValid ? (std::memcpy(b, g_vp, sizeof b), true) : (g_lastVpValid ? (std::memcpy(b, g_lastVp, sizeof b), true) : false);
+        if (haveB && b[1][1] < 0 && UnmirrorCamera(b, a)) {
+            std::memcpy(vp, a, sizeof a);
+            return true;
+        }
     }
     if (CameraViewProj(vp)) return true;
     if (!g_lastVpValid) return false;

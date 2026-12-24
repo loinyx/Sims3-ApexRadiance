@@ -12,6 +12,19 @@ namespace RtLampProxy {
 struct Lot;
 }
 namespace LevelLightShare {
+// The world's active lot (world manager +0x170 / +0x174, the household's lot); 0 when there is none (map view, Edit Town)
+// or the getter was not found. Any thread.
+uint64_t WorldActiveLot();
+// Any thread (Sun Rays): the share of the game's window light (RectangleWindowLight and CircleWindowLight) the room solves keep, 0 to 1;
+// 1 is as the game has it. A room's light map changes at its next solve (NightLighting::RefreshAll relights them all)
+void SetWindowGlow(float scale);
+// The share of the sunbeam that light holds of its own, 0 to 1 (0: Sun Rays draws the sunlight through the windows itself)
+void SetWindowBeam(float share);
+float WindowGlow();
+// Any thread (Sun Rays): ExportLotProxy also reads the lot's glass panes
+void WantPanes(bool on);
+bool PanesWanted();
+long GlassChanges(); // how often the window lights near a story's glass were found changed (a window added, deleted or swapped)
 // Render thread: a complete floor tile just under an outdoor lamp, for the
 // per-pixel shadow on instanced stairs. False keeps the existing lamp path.
 bool LampFloorCap(const float lamp[3], float rows[2][4]);
@@ -39,6 +52,8 @@ struct RestartProgress {
 bool BeginLightingRestart();
 RestartProgress LightingRestartProgress();
 void StopLightingRestart(); // stop dispatching; native solves already queued continue
+// Any thread: the story a lot shows now, the highest one the camera has not hidden; false when it cannot be read
+bool ShownStory(uintptr_t tracker, int& story);
 // Development tools (render thread): the story each loaded lot shows (low half of its id, story); returns the count
 int DisplayLevels(uint32_t* lots, int* stories, int max);
 // Development tools (F6 recorder, render thread): "[room]" lines for the indoor rooms whose ambient, state, class or light
@@ -118,6 +133,8 @@ bool SoftLightCutOn();
 std::string SoftLightCutStatus();
 // Any thread: the half width (m) an edge is spread over at a texel of the room's light maps (0.75 texel; 0 = unknown)
 float MapHalfTexelOf(const void* room);
+// Any thread: the size (m) of a texel of the light maps at detail class cls (0 = unknown)
+float MapTexelOf(int cls);
 // Any thread: every wall atlas block the solves laid out so far starts on the grid of its 3n + 1 rows (Smooth light maps'
 // band clamp relies on it; no block seen yet = true)
 bool WallBandsAligned();
@@ -282,6 +299,14 @@ void SetGpuNeighbourLots(uint64_t active, const uint64_t* lots, const uint8_t* c
 bool GpuDrawsPosts(uint64_t postLot, uint64_t lot);
 // Render thread: a loaded lot's tracker by its lot id (0 = not loaded)
 uintptr_t TrackerOfLot(uint64_t lot);
+// Render thread: the lamps and windows of that room that are in its lot's registry with their object, lit or not. A lot the camera leaves loses them, and has them
+// back some moments after it returns
+int RoomLightsIn(uint64_t lot, int story, int id);
+int LotLightsIn(uint64_t lot);            // the same of all its rooms, basements with them
+unsigned long SinceLightIn(uint64_t lot); // milliseconds since that number was last seen to rise: count them often (LotLightsIn) while they come and go
+// Render thread: a room 0 of a lot left whose story has rooms that still show their full maps. Its quick solve ends the GPU's lamps on those maps, so it goes last
+bool OutdoorsWaits(const void* room);
+unsigned long SinceStoryHigh(uintptr_t mgr); // render thread: milliseconds since that story came to the high lighting quality (a large number: not seen)
 std::string CrossLotText(); // developer status
 // The lamps are held by indoor rooms of two stories or more (taken through a stair opening): a lamp edit then relights the
 // whole lot at once (a targeted refresh left a closed room lit for seconds). Render thread.
@@ -319,6 +344,7 @@ bool SettlingAfterLoad();
 // A quick day/night switch is solving (RoomAmbientPolicy::DayNightWindow, fed by the night level every frame): the played lot's
 // rooms take the raised solve budget and no second solve is sent to them meanwhile; serial: one per switch (0 = none yet). Any thread.
 bool DayNightSwitching();
+bool FullDay(); // the night level is at its day end: the windows are lit
 unsigned DayNightSwitchSerial();
 // Render thread: the room belongs to an atrium (a stacked-ambient group of 2 rooms or more)
 bool InAtrium(const void* room);
@@ -456,7 +482,7 @@ struct RegisteredLight {
     uintptr_t light = 0;
     int story = 0, home = 0;
 };
-bool RegisteredLights(uintptr_t tracker, std::vector<RegisteredLight>& out);
+bool RegisteredLights(uintptr_t tracker, std::vector<RegisteredLight>& out, int first = 0, int last = 7);
 // (GPU room lamps, a lamp moved; the light tree thread) Apex's path for `light` at lp in `room`'s solve, when a copy can redo it
 // (room_lamp_move.h): 1 a plain lamp in a room with a record (the threshold early-out runs), 0 a plain lamp in a room without one;
 // -1 (why) an outdoor lamp, one of the record's inner, opening or cross lamps, a roofless room, or a lamp under the room's
@@ -512,6 +538,10 @@ bool FinishRoomMaps(void* room);
 // The lot's occluders from its story grids (every wall with its openings, the roofed quadrants, each story's placed floors),
 // lot space; false + why when a story's grid could not be built
 bool ExportLotProxy(uintptr_t tracker, RtLampProxy::Lot& out, std::string& why);
+// (Sun Rays) What the walls, the cuts and the window lights of the stories under the ground are now: another number once one of them changes, 0 when there is
+// no such story. Light tree thread
+uint64_t BasementKey(uintptr_t tracker);
+void* BasementRoomOf(uintptr_t tracker, int story, int id); // stories -4 to -1, which RoomOf leaves out; null: not there
 // Any thread: the lots lit at the high quality (the active lot, Build mode: story manager +0x288); returns the count
 int ActiveLotTrackers(uintptr_t* out, int max);
 // Light tree thread or render thread: the lot of that story tree level is the one being played (PlayedLotMgr)

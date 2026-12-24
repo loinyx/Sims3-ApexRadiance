@@ -700,6 +700,7 @@ void ListModes() {
 } // namespace
 
 Settings Get() { return Current(); }
+bool DeviceWindowed() { return g_deviceWindowed.load(); }
 
 void Set(const Settings& in) {
     EnsureLoaded();
@@ -969,7 +970,7 @@ void RenderUI() {
     if (vrr) rates.push_back(vrr);
     std::vector<std::string> rateNames{I18n::Tr("Off")};
     for (size_t i = 1; i < rates.size(); i++)
-        rateNames.push_back(static_cast<int>(rates[i]) == vrr ? I18n::Trf("{} fps (variable refresh)", vrr) : std::format("{} fps", rates[i]));
+        rateNames.push_back(static_cast<int>(rates[i]) == vrr ? I18n::Trf("{} fps (variable refresh)", vrr) : I18n::Trf("{} fps", rates[i]));
     rateNames.push_back(I18n::Tr("Custom"));
     const int customIndex = static_cast<int>(rateNames.size()) - 1;
     static bool s_custom = false;
@@ -990,17 +991,18 @@ void RenderUI() {
     if (rate == customIndex) {
         float custom = static_cast<float>(s.fps);
         ApexUi::SliderOptions o;
-        o.format = "%.0f fps";
+        o.format = "%.0f";
+        o.unit = "{} fps";
         o.tooltip = "Any limit from 20 to 500";
-        o.alignWidth = 220.0f; // the Frame-rate limit select's column, the value left of the track
         if (ApexUi::Slider("Custom limit", &custom, 20.0f, 500.0f, o)) {
             s.fps = static_cast<int>(custom + 0.5f);
             Set(s);
         }
     }
     static const int kBackground[] = {0, 10, 15, 30, 60};
-    const std::string kBackgroundText[] = {I18n::Tr("Same limit"), "10 fps", "15 fps", "30 fps", "60 fps"}; // (numbers: never translated)
-    const char* const kBackgroundNames[] = {kBackgroundText[0].c_str(), kBackgroundText[1].c_str(), kBackgroundText[2].c_str(), kBackgroundText[3].c_str(), kBackgroundText[4].c_str()};
+    std::string backgroundText[5] = {I18n::Tr("Same limit")};
+    for (int i = 1; i < 5; i++) backgroundText[i] = I18n::Trf("{} fps", kBackground[i]);
+    const char* const kBackgroundNames[] = {backgroundText[0].c_str(), backgroundText[1].c_str(), backgroundText[2].c_str(), backgroundText[3].c_str(), backgroundText[4].c_str()};
     int bg = 0;
     for (int i = 0; i < 5; i++)
         if (kBackground[i] == s.backgroundFps) bg = i;
@@ -1015,8 +1017,7 @@ void RenderUI() {
     if (const float fps = g_measuredFps.load(); fps > 0) {
         const std::string value = I18n::Trf("{} fps, varies by {} ms", LocalNumber(fps, 1), LocalNumber(g_measuredSpread.load(), 1));
         if (ApexUi::BeginControlRow("Measured", "Frames per second and how much the frame time varies", ImGui::CalcTextSize(value.c_str()).x)) {
-            ImGui::AlignTextToFramePadding();
-            ApexUi::MutedText(value.c_str());
+            ApexUi::RowValue(value.c_str());
             ApexUi::EndControlRow();
         }
     }
@@ -1043,8 +1044,7 @@ void DrawFpsCounter() {
     char text[16];
     std::snprintf(text, sizeof text, "%.0f", fps);
     ImDrawList* dl = ImGui::GetForegroundDrawList();
-    const float u = ApexUi::Unit();
-    const ImVec2 p(ImGui::GetMainViewport()->Pos.x + 10.0f * u, ImGui::GetMainViewport()->Pos.y + 8.0f * u);
+    const ImVec2 p(ImGui::GetMainViewport()->Pos.x + ApexUi::Px(ApexUi::kSpace2), ImGui::GetMainViewport()->Pos.y + ApexUi::Px(ApexUi::kSpace1));
     for (const ImVec2 o : {ImVec2(-1, 0), ImVec2(1, 0), ImVec2(0, -1), ImVec2(0, 1)}) dl->AddText(ImVec2(p.x + o.x, p.y + o.y), IM_COL32(0, 0, 0, 200), text);
     dl->AddText(p, IM_COL32(255, 255, 255, 230), text);
 }
@@ -1084,17 +1084,18 @@ bool RenderFpsTile(bool sideBySide) {
         const float lo = std::max(0.0f, std::min(bottom, top) * 0.8f), hi = std::max(top * 1.05f, lo + 1.0f);
         auto Y = [&](float v) { return p1.y - 2.0f * u - (h - 4.0f * u) * std::clamp((v - lo) / (hi - lo), 0.0f, 1.0f); };
         auto X = [&](int i) { return p0.x + w * static_cast<float>(kHistory - g_historyCount + i) / static_cast<float>(kHistory - 1); };
-        if (s.fps)
+        const bool drawn = g_historyCount >= kHistory / 10; // (a line, not a speck, in the first seconds)
+        if (s.fps && drawn)
             for (float x = p0.x; x < p1.x; x += 6.0f * u)
                 dl->AddLine(ImVec2(x, Y(static_cast<float>(s.fps))), ImVec2(std::min(x + 2.0f * u, p1.x), Y(static_cast<float>(s.fps))),
                             ImGui::GetColorU32(Col(VioletTheme::kAccent, 0.4f)), 1.0f * u);
-        for (int i = 1; i < g_historyCount; i++) {
+        for (int i = 1; drawn && i < g_historyCount; i++) {
             const float a = g_history[(g_historyNext - g_historyCount + i - 1 + kHistory) % kHistory], b = g_history[(g_historyNext - g_historyCount + i + kHistory) % kHistory];
             dl->AddLine(ImVec2(X(i - 1), Y(a)), ImVec2(X(i), Y(b)), ImGui::GetColorU32(Col(VioletTheme::kAccent)), 1.6f * u);
         }
     }
     if (sideBySide) ApexUi::StatusBand(); // (empty here: Game memory draws its bar in it; stacked, nothing to line up with)
-    const std::string footer = low > 0 ? I18n::Trf("1% low {} fps \xC2\xB7 varies {} ms \xC2\xB7 {} hitches in 4 min", std::format("{:.0f}", low),
+    const std::string footer = low > 0 ? I18n::Trf("1% low {} fps \xC2\xB7 varies {} ms \xC2\xB7 hitches in 4 min: {}", std::format("{:.0f}", low),
                                                    LocalNumber(g_measuredSpread.load(), 1), g_hitches.size())
                                        : std::string();
     ApexUi::StatusFooter(footer);

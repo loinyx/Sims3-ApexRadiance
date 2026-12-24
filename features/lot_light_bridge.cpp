@@ -37,6 +37,7 @@
 #include "wall_lamp_table.h"
 #include "floor_atlas_table.h"
 #include "shader_patches.h"
+#include "sun_shadows.h"
 #include "mesh_occlusion.h"
 #include "mesh_budget_policy.h"
 #include "stair_set.h"
@@ -64,6 +65,7 @@
 #include "rig_tracker.h"
 #include "room_light_queue.h"
 #include "object_light_bridge.h"
+#include "night_lighting.h"
 #include "frame_classes.h"
 #include "lamp_mark_filter.h"
 #include "atrium_hold.h"
@@ -345,10 +347,13 @@ float4 main(PSIn i) : COLOR0 {
 // Instanced outdoor objects (fences, shrubs): the vertex shader sums sun + the 3 rig lamps into TEXCOORD2 and this pixel
 // shader multiplies that sum by the sun/moon shadow, so at night lamp light vanishes wherever the moon shadow falls
 // (e.g. the side of a hedge or planter wall). Replacement: identical, but the shadow fades to 1 by c3.x (night level).
+// SPLIT (the vertex shader is Apex's copy that writes the sun's weight to oT2.w, ShaderPatches::PatchFoliageVs): the shadow
+// takes only the sun/moon share t2.w x c4.rgb (sun colour x light scale x darkness) and lamp light keeps all of its own.
 const char* kObjectRigHlsl = R"(
 float4 c0 : register(c0);
 float4 c1 : register(c1);
 float4 c3 : register(c3);
+float4 c4 : register(c4);
 samplerCUBE sSky : register(s0);
 sampler2D sTex : register(s1);
 sampler2D sShadow : register(s5);
@@ -356,7 +361,11 @@ struct PSIn {
     float4 fog : COLOR0;
     float3 t0 : TEXCOORD0;
     float4 t1 : TEXCOORD1;
+#ifdef SPLIT
+    float4 t2 : TEXCOORD2;
+#else
     float3 t2 : TEXCOORD2;
+#endif
     float4 t4 : TEXCOORD4;
     float t5 : TEXCOORD5;
 };
@@ -367,8 +376,12 @@ float4 main(PSIn i) : COLOR0 {
     float4 d = float4(p.x + c0.y, p.y + c0.y, p.z + c0.w, p.w + c0.w);
     float4 s = float4(tex2Dproj(sShadow, p).x, tex2Dproj(sShadow, a).x, tex2Dproj(sShadow, b).x, tex2Dproj(sShadow, d).x);
     float sh = lerp(dot(s, 0.25), 1, i.t5);
+#ifdef SPLIT
+    float3 light = (i.t2.rgb + i.t2.w * (sh - 1) * c4.rgb + texCUBE(sSky, i.t0).rgb * c1.w) * i.t1.z;
+#else
     sh = lerp(sh, 1, c3.x);
     float3 light = (i.t2 * sh + texCUBE(sSky, i.t0).rgb * c1.w) * i.t1.z;
+#endif
     float4 tex = tex2D(sTex, i.t1.xy);
     float3 col = lerp(tex.rgb * light, i.fog.rgb, i.fog.w);
     return float4(col, i.t1.w - tex.a);
@@ -413,6 +426,18 @@ const ShaderCache::Id kReplacementTermPsId = [] { // the same pass for kLotLight
     return ShaderCache::Add(std::move(d));
 }();
 const ShaderCache::Id kObjectRigPsId = AddLotShader("NightLighting object rig (moon shadow)", kObjectRigHlsl, "ps_2_0", 0);
+const ShaderCache::Id kObjectRigSplitPsId = [] { // the same, the shadow on the sun/moon share only (SPLIT)
+    ShaderCache::Desc d;
+    d.tag = "NightLighting object rig (moon shadow on the moon only)";
+    d.source = kObjectRigHlsl;
+    d.sourceName = "lot_light_bridge";
+    d.entry = "main";
+    d.target = "ps_2_0";
+    d.flags = 0;
+    d.macros = {{"SPLIT", "1"}};
+    d.priority = 1;
+    return ShaderCache::Add(std::move(d));
+}();
 const ShaderCache::Id kRoofPsId = AddLotShader("NightLighting roofs", kRoofHlsl, "ps_3_0", 0);
 const ShaderCache::Id kWaterPsId = AddLotShader("NightLighting lake water", kWaterLampsHlsl, "ps_3_0", 0);
 const ShaderCache::Id kWaterSeaPsId = [] { // the lake pass for the sea that has no reflection (kSeaNoReflPs)
@@ -495,6 +520,11 @@ IDirect3DPixelShader9* g_replacementTermPs = nullptr;           // kReplacementT
 std::unordered_set<IDirect3DPixelShader9*> g_termLotPs;         // shaders classified LotLight that are kLotLightTermPs
 IDirect3DPixelShader9* g_objectPs = nullptr;
 bool g_objectCompileTried = false;
+IDirect3DPixelShader9* g_objectSplitPs = nullptr; // kObjectRigHlsl with SPLIT
+bool g_objectSplitTried = false;
+// The foliage draw in progress binds Apex's vertex shader copy that writes the sun's weight to oT2.w: its sun colour and
+// light scale constants (FoliageVs::sunConst / lightScale), else -1 (render thread, set around OnDrawInner)
+int g_foliageSunConst = -1, g_foliageLightScale = -1;
 std::atomic<bool> g_objectFix{false};
 std::atomic<float> g_night{0.0f};
 // (2.15.1) the light manager's level in its steps of 0.2: the rigs' reach law (ObjectReachLawScale) re-gathers every rig when
@@ -3644,6 +3674,9 @@ PsClass Classify(IDirect3DPixelShader9* ps) {
             else if (const int k = WallLampConst(reinterpret_cast<const DWORD*>(code.data()), size); k >= 0) {
                 g_wallConst[ps] = static_cast<DWORD>(k);
                 c = PsClass::WallGain;
+                // once per shader (Classify is cached): whether the soft edges reached the wall the game draws
+                LOG_INFO(std::format("[SunShadows] Outside wall shader {} ({}, {} bytes, {:08X}): soft edges {}", static_cast<void*>(ps), ps3 ? "ps_3_0" : "ps_2",
+                                     size, ShaderHash(code.data(), size), SunShadows::Rewritten(ps) ? "yes" : "no"));
             }
             else if (IsFloorAtlasPs(reinterpret_cast<const DWORD*>(code.data()), size)) c = PsClass::FloorAtlas;
             else {
@@ -3739,6 +3772,7 @@ struct FoliageVs { // the patched copy (ShaderPatches::PatchFoliageVs / PatchObj
     IDirect3DVertexShader9* perVertex = nullptr; // foliage: the per-vertex lamp copy (FoliageVertexLamps::Patch), development builds
     bool perVertexTried = false;
     int perVertexBase = -1;
+    int sunConst = -1, lightScale = -1; // foliage: the copies write the sun's weight to oT2.w (PatchFoliageVs), -1 if not
 };
 // Outdoor floors lit only by their baked floor map (summer; floor_atlas_table.h): the patched copy of the vertex shader
 // (see DrawFloorAtlas)
@@ -3883,13 +3917,13 @@ VsInfo* ClassifyVs(IDirect3DVertexShader9* vs) {
 
 // The patched code of a foliage (cls 6) or object (cls 10) vertex shader, made again from the game shader when its copy is
 // created (05/10: ClassifyVs kept it for every classified shader, drawn or not, until Shutdown). Empty when it cannot be.
-std::vector<DWORD> PatchedVsCode(IDirect3DVertexShader9* vs, uint8_t cls) {
+std::vector<DWORD> PatchedVsCode(IDirect3DVertexShader9* vs, uint8_t cls, int* sunConst = nullptr, int* lightScale = nullptr) {
     UINT size = 0;
     if (!vs || FAILED(vs->GetFunction(nullptr, &size)) || size < 8 || size > 65536 || size % 4) return {};
     std::vector<DWORD> t(size / 4);
     if (FAILED(vs->GetFunction(t.data(), &size))) return {};
     int wk = -1, vl = -1;
-    if (cls == 6 ? ShaderPatches::PatchFoliageVs(t, true) : cls == 10 && ShaderPatches::PatchObjectLampVs(t, true, nullptr, &wk, &vl)) return t;
+    if (cls == 6 ? ShaderPatches::PatchFoliageVs(t, true, sunConst, lightScale) : cls == 10 && ShaderPatches::PatchObjectLampVs(t, true, nullptr, &wk, &vl)) return t;
     return {};
 }
 
@@ -8047,9 +8081,18 @@ bool RoomMapCapsOk(IDirect3DDevice9* dev, const ShaderPatches::RoomMapPatch& p) 
     return g_caps.PixelShaderVersion >= D3DPS_VERSION(2, 0) && (g_caps.PS20Caps.Caps & D3DPS20CAPS_ARBITRARYSWIZZLE) && g_caps.PS20Caps.NumTemps >= p.temps &&
            g_caps.PS20Caps.NumInstructionSlots >= p.slots;
 }
+bool RoomMapReadConsts(IDirect3DDevice9* dev, const ShaderPatches::RoomMapPatch& p, float size[4], float band[4], bool wall);
 // The draw's room map constants: size (w, h, 1/w, 1/h) and band (1/S, S, 0.5, S - 1); false when this draw keeps the game's read
 bool RoomMapConsts(IDirect3DDevice9* dev, const ShaderPatches::RoomMapPatch& p, float size[4], float band[4], bool& wall) {
     if (!g_curVs) return false;
+    if (p.ground) { // (the lot's ground: a floor map through a vertex shader TerrainUvVs knows; the draw's hook has asked it already)
+        wall = false;
+        if (!g_curVsInfo || g_curVsInfo->terrainUv != 1) {
+            g_roomUnknownVs.fetch_add(1, std::memory_order_relaxed);
+            return false;
+        }
+        return RoomMapReadConsts(dev, p, size, band, wall);
+    }
     // (2.15.3) the last shader's entry, kept while the map only grows (Shutdown empties it and moves g_patchedGen)
     static IDirect3DVertexShader9* s_lastVs = nullptr;
     static const ShaderPatches::RoomMapUv* s_lastUv = nullptr;
@@ -8086,6 +8129,10 @@ bool RoomMapConsts(IDirect3DDevice9* dev, const ShaderPatches::RoomMapPatch& p, 
         g_roomUnknownVs.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
+    return RoomMapReadConsts(dev, p, size, band, wall);
+}
+// The second half, once the map's kind is known
+bool RoomMapReadConsts(IDirect3DDevice9* dev, const ShaderPatches::RoomMapPatch& p, float size[4], float band[4], bool wall) {
     DWORD mag = 0;
     if (FAILED(dev->GetSamplerState(p.sampler, D3DSAMP_MAGFILTER, &mag)) || mag != D3DTEXF_LINEAR) { // the taps rely on the bilinear filter
         g_roomPointFilter.fetch_add(1, std::memory_order_relaxed);
@@ -8094,7 +8141,7 @@ bool RoomMapConsts(IDirect3DDevice9* dev, const ShaderPatches::RoomMapPatch& p, 
     // (the bound map for this draw: the device holds it, no reference of ours)
     IDirect3DBaseTexture9* const map = D3D9Hooks::BoundTexture(dev, p.sampler);
     bool haveSize = false;
-    if (map) haveSize = MapSizeThisFrame(map, size, floor ? size : nullptr); // (a sharper floor copy: its B-spline steps at its own texels)
+    if (map) haveSize = MapSizeThisFrame(map, size, wall ? nullptr : size); // (a sharper floor copy: its B-spline steps at its own texels)
     if (!haveSize) return false;
     float S = 65536.0f; // floors: one block
     if (wall) {
@@ -9120,9 +9167,10 @@ IDirect3DVertexShader9* FoliageVsFor(IDirect3DDevice9* dev, IDirect3DVertexShade
     FoliageVs& f = g_curVsInfo->patched;
     if (!f.tried) {
         f.tried = true;
-        const std::vector<DWORD> code = PatchedVsCode(vs, g_curVsInfo->cls);
+        const std::vector<DWORD> code = PatchedVsCode(vs, g_curVsInfo->cls, &f.sunConst, &f.lightScale);
         if (code.empty() || FAILED(dev->CreateVertexShader(code.data(), &f.vs))) f.vs = nullptr;
-        LOG_INFO(std::format("[LotLightBridge] Foliage: vertex shader {:08X} {}", reinterpret_cast<uintptr_t>(vs), f.vs ? "patched" : "failed"));
+        LOG_INFO(std::format("[LotLightBridge] Foliage: vertex shader {:08X} {}{}", reinterpret_cast<uintptr_t>(vs), f.vs ? "patched" : "failed",
+                             f.vs && f.sunConst >= 0 ? std::format(" (sun weight in oT2.w: sun c{}, scale c{})", f.sunConst, f.lightScale) : std::string()));
     }
     return f.vs;
 }
@@ -9133,7 +9181,8 @@ IDirect3DVertexShader9* FoliageVertexVsFor(IDirect3DDevice9* dev, IDirect3DVerte
     FoliageVs& f = g_curVsInfo->patched;
     if (!f.perVertexTried) {
         f.perVertexTried = true;
-        std::vector<DWORD> code = PatchedVsCode(vs, g_curVsInfo->cls);
+        int sun = -1, scale = -1; // (the same sun output as the wrap copy: f.sunConst / f.lightScale)
+        std::vector<DWORD> code = PatchedVsCode(vs, g_curVsInfo->cls, &sun, &scale);
         std::vector<uint32_t> t(code.begin(), code.end());
         int b = -1;
         if (!code.empty() && FoliageVertexLamps::Patch(t, b) && SUCCEEDED(dev->CreateVertexShader(reinterpret_cast<const DWORD*>(t.data()), &f.perVertex))) f.perVertexBase = b;
@@ -9163,9 +9212,44 @@ IDirect3DVertexShader9* FoliageVertexVsFor(IDirect3DDevice9* dev, IDirect3DVerte
     return f.perVertex;
 }
 
+// The sun-only shadow's PS constant for the foliage draw in progress: sun colour x light scale x Sun Shadows' darkness
+// (both from the game's VS constants), when its vertex shader copy writes the sun's weight to oT2.w
+bool FoliageSunShare(IDirect3DDevice9* dev, float cS[4]) {
+    if (g_foliageSunConst < 0 || g_foliageLightScale < 0) return false;
+    float sun[4], scale[4];
+    if (FAILED(dev->GetVertexShaderConstantF(static_cast<UINT>(g_foliageSunConst), sun, 1)) ||
+        FAILED(dev->GetVertexShaderConstantF(static_cast<UINT>(g_foliageLightScale), scale, 1)))
+        return false;
+    // Darkness ramps in over the first night levels: below 0.01 foliage keeps the game's full shadow, so no jump at dusk
+    const float ramp = std::clamp((g_skyNight.load(std::memory_order_relaxed) - 0.01f) * 10.0f, 0.0f, 1.0f);
+    const float k = scale[0] * std::lerp(1.0f, SunShadows::ShadowDarkness(), ramp);
+    cS[0] = sun[0] * k, cS[1] = sun[1] * k, cS[2] = sun[2] * k, cS[3] = 0.0f;
+    return true;
+}
+std::unordered_map<IDirect3DPixelShader9*, PatchedPs> g_leafSplitPs; // PatchLeafSunSplit copies
+std::atomic<int> g_leafSplitDrawn{0}; // foliage draws with the moon shadow on the moon only (status)
+
 template <typename DrawFn> bool DrawLeafShadow(IDirect3DDevice9* dev, DrawFn draw) {
     const float night = g_skyNight.load(std::memory_order_relaxed);
     if (!g_objectFix.load(std::memory_order_relaxed) || night <= 0.01f) return false;
+    // Moon shadow on the moon's share only: lamp light keeps all of its own (else the lift below, which drops the moon shadow)
+    if (float cS[4]; FoliageSunShare(dev, cS)) {
+        PatchedPs& q = PatchedFor(dev, g_leafSplitPs, "Foliage (moon shadow on the moon only)", [](std::vector<DWORD>& t, PatchedPs& pp) { return ShaderPatches::PatchLeafSunSplit(t, pp.nightConst); });
+        if (q.ps) {
+            float oldC[4] = {};
+            dev->GetPixelShaderConstantF(q.nightConst, oldC, 1);
+            IDirect3DPixelShader9* original = g_curPs;
+            g_inOwnCall = true;
+            SetPsConst(dev, q.nightConst, cS, 1);
+            SetPs(dev, q.ps);
+            draw();
+            SetPs(dev, original);
+            SetPsConst(dev, q.nightConst, oldC, 1);
+            g_inOwnCall = false;
+            ApexUtil::CountOne(g_leafSplitDrawn);
+            return true;
+        }
+    }
     PatchedPs& p = PatchedFor(dev, g_leafPs, "Foliage (moon shadow)", [](std::vector<DWORD>& t, PatchedPs& pp) { return ShaderPatches::PatchLeafShadow(t, pp.nightConst); });
     if (!p.ps) return false;
     float oldC[4] = {};
@@ -9232,6 +9316,28 @@ template <typename DrawFn> bool DrawRoofSnow(IDirect3DDevice9* dev, DrawFn draw)
 template <typename DrawFn> bool DrawObjectRig(IDirect3DDevice9* dev, DrawFn draw) {
     const float night = g_skyNight.load(std::memory_order_relaxed);
     if (!g_objectFix.load(std::memory_order_relaxed) || night <= 0.01f) return false;
+    if (float cS[4]; FoliageSunShare(dev, cS)) { // moon shadow on the moon's share only (kObjectRigHlsl SPLIT)
+        if (!g_objectSplitPs && !g_objectSplitTried) {
+            g_objectSplitTried = true;
+            const std::string err = CompilePs(dev, kObjectRigSplitPsId, &g_objectSplitPs);
+            LOG_INFO("[LotLightBridge] Object shadow on the moon only: " + (err.empty() ? std::string("active") : err));
+        }
+        if (g_objectSplitPs) {
+            float oldC4[4] = {};
+            dev->GetPixelShaderConstantF(4, oldC4, 1);
+            IDirect3DPixelShader9* original = g_curPs;
+            g_inOwnCall = true;
+            SetPs(dev, g_objectSplitPs);
+            SetPsConst(dev, 4, cS, 1);
+            draw();
+            SetPsConst(dev, 4, oldC4, 1);
+            SetPs(dev, original);
+            g_inOwnCall = false;
+            ApexUtil::CountOne(g_objectDrawn);
+            ApexUtil::CountOne(g_leafSplitDrawn);
+            return true;
+        }
+    }
     EnsureObjectReplacement(dev);
     if (!g_objectPs) return false;
     float oldC3[4] = {};
@@ -9249,28 +9355,44 @@ template <typename DrawFn> bool DrawObjectRig(IDirect3DDevice9* dev, DrawFn draw
     return true;
 }
 
-// ---- The sun's (and moon's) shadow on trees (switch foliage_sun_shadow; FoliageVertexLamps::PatchTreeSunShadow).
+// ---- Shadows on trees (Sun Shadows "Shadows on trees"; FoliageVertexLamps::PatchTreeShadowVs / PatchTreeShadowPs).
 // The frame's shadow map is the depth texture on s5 of the draws whose pixel shader reads it (bushes, roofs, the lot pass,
 // water, the game's shadowed tree variants); it is used only in the frame it was seen in or the next one, and forgotten
-// before a Reset (render thread; the game owns it, no reference is kept).
+// before a Reset (render thread; the game owns it, no reference is kept). Its filter is kept as the game had it there.
 IDirect3DBaseTexture9* g_sunShadowMap = nullptr;
 UINT g_sunShadowSize = 0;
 uint32_t g_sunShadowFrame = 0;
+DWORD g_sunShadowFilter = D3DTEXF_LINEAR;
+int g_foliagePvTop = -1; // the per-vertex lamp copy's last constant for the foliage draw in progress (-1: none)
 std::atomic<long> g_treeShadowDrawn{0};
-// foliage draws that kept the game's pixel shader, by cause (log): no shadow map seen yet, none in this frame or the last,
-// a vertex shader without oT5 / oT6.x, a pixel shader the patch refused (most: not a tree, or one already shadowed)
-std::atomic<long> g_treeShadowNoMap{0}, g_treeShadowStale{0}, g_treeShadowNoVsOut{0}, g_treeShadowNotPatched{0};
+// (log) the draws among them that took the origin the game bound for its shadowed foliage, and its largest distance from
+// the eye read from the camera since the last line (m; render thread)
+std::atomic<long> g_treeShadowGameOrigin{0};
+float g_foliageGameOriginDrift = 0.0f;
+std::atomic<long> g_treeShadowCorrected{0}; // (log) the others, with the drift correction on the tree draw's own instances
+// tree draws that kept the game's shaders, by cause (log): no shadow map seen yet, none in this frame or the last, a vertex
+// shader that takes no shadow position, a pixel shader the patch refused (most: not a tree, or one already shadowed), no
+// light matrix or camera
+std::atomic<long> g_treeShadowNoMap{0}, g_treeShadowStale{0}, g_treeShadowNoVsOut{0}, g_treeShadowNotPatched{0}, g_treeShadowNoMatrix{0};
 // (log) draws into the shadow map, sampled one frame in 120: all of them, and the instanced foliage ones (class 6)
 std::atomic<long> g_shadowPassDraws{0}, g_shadowPassFoliage{0};
+// The light matrix's layout in the store against the registers of a game's shadowed foliage draw: 0 not seen yet (rows
+// assumed), 1 rows, 2 transposed; mismatches counted (log)
+int g_lightMatrixLayout = 0;
+long g_lightMatrixMismatch = 0;
 void LogTreeShadow() {
     static DWORD s_logged = 0;
     const DWORD now = GetTickCount();
     if (now - s_logged < 30000) return;
     s_logged = now;
-    LOG_INFO(std::format("[Foliage] Sun shadow on trees: {} draws with it; kept the game's: {} no shadow map seen, {} not seen this frame, {} vertex shader "
-                         "without oT5/oT6, {} pixel shader not patched; shadow map {}x{}; draws into it (one frame in 120): {} ({} instanced foliage)",
+    LOG_INFO(std::format("[Foliage] Shadows on trees: {} draws with it; kept the game's: {} no shadow map seen, {} not seen this frame, {} vertex shader "
+                         "without a shadow position, {} pixel shader not patched, {} no light matrix or camera; shadow map {}x{}; light matrix {} ({} mismatches); "
+                         "draws into it (one frame in 120): {} ({} instanced foliage); {} with the game's foliage origin (at most {:.2f} m from the read eye), {} with the drift correction (up to {:.2f} m)",
                          g_treeShadowDrawn.load(), g_treeShadowNoMap.load(), g_treeShadowStale.load(), g_treeShadowNoVsOut.load(), g_treeShadowNotPatched.load(),
-                         g_sunShadowSize, g_sunShadowSize, g_shadowPassDraws.load(), g_shadowPassFoliage.load()));
+                         g_treeShadowNoMatrix.load(), g_sunShadowSize, g_sunShadowSize,
+                         g_lightMatrixLayout == 1 ? "rows" : g_lightMatrixLayout == 2 ? "transposed" : "not checked yet (rows assumed)", g_lightMatrixMismatch,
+                         g_shadowPassDraws.load(), g_shadowPassFoliage.load(), g_treeShadowGameOrigin.load(), std::exchange(g_foliageGameOriginDrift, 0.0f),
+                         g_treeShadowCorrected.load(), g_eyeDriftMax.load(std::memory_order_relaxed)));
 }
 // (log) a draw into the shadow map, one frame in 120; each vertex shader drawing into it is named once (with whether it
 // reads per-instance constants c0[a0]: an instanced caster such as trees)
@@ -9320,88 +9442,201 @@ void NoteSunShadow(IDirect3DDevice9* dev) {
         const bool depth = SUCCEEDED(static_cast<IDirect3DTexture9*>(t)->GetLevelDesc(0, &d)) &&
                            (d.Format == D3DFMT_D24S8 || d.Format == D3DFMT_D24X8 || d.Format == D3DFMT_D16 || d.Format == D3DFMT_D24FS8 || d.Format == D3DFMT_D32);
         if (depth && d.Width >= 256 && d.Width == d.Height) {
-            if (!g_sunShadowMap) LOG_INFO(std::format("[Foliage] Sun shadow map seen: {}x{} (format {})", d.Width, d.Height, static_cast<int>(d.Format)));
-            g_sunShadowMap = t, g_sunShadowSize = d.Width;
+            DWORD filter = D3DTEXF_LINEAR; // the game's filter for its own shadow reads (hardware PCF when linear)
+            dev->GetSamplerState(5, D3DSAMP_MAGFILTER, &filter);
+            if (!g_sunShadowMap) LOG_INFO(std::format("[Foliage] Sun shadow map seen: {}x{} (format {}, filter {})", d.Width, d.Height, static_cast<int>(d.Format), filter));
+            g_sunShadowMap = t, g_sunShadowSize = d.Width, g_sunShadowFilter = filter == D3DTEXF_POINT ? D3DTEXF_POINT : D3DTEXF_LINEAR;
         }
     }
     if (t == g_sunShadowMap) g_sunShadowFrame = g_roomMapFrame;
     t->Release();
 }
+std::vector<DWORD> ShaderTokens(IUnknown* s, bool vertex) {
+    UINT size = 0;
+    std::vector<DWORD> t;
+    const auto get = [&](void* data) {
+        return vertex ? static_cast<IDirect3DVertexShader9*>(s)->GetFunction(data, &size) : static_cast<IDirect3DPixelShader9*>(s)->GetFunction(data, &size);
+    };
+    if (s && SUCCEEDED(get(nullptr)) && size >= 8 && size <= 65536 && size % 4 == 0) {
+        t.resize(size / 4);
+        if (FAILED(get(t.data()))) t.clear();
+    }
+    return t;
+}
+// The patched copies, by the shader they were made from (shortcut: keyed by pointer like the other foliage copies; a game
+// shader released and another created at its address would reuse the copy, which the game's tree shaders never are)
 struct TreeShadowPs {
     IDirect3DPixelShader9* ps = nullptr;
     int base = -1;
-    bool tried = false;
+    bool leaf = false, tried = false;
 };
-std::unordered_map<IDirect3DPixelShader9*, TreeShadowPs> g_treeShadowPs;
-// Whether a vertex shader writes the shadow position oT5 (xyzw) and the edge fade oT6.x the patched pixel shader reads
-// (VS_2C4FA3E0 does; the per-vertex lamp family VS_9A10A3A8 does not: such a pair keeps the game's pixel shader)
-std::unordered_map<IDirect3DVertexShader9*, bool> g_vsWritesShadow;
-bool VsWritesShadow(IDirect3DVertexShader9* vs) {
-    if (!vs) return false;
-    const auto it = g_vsWritesShadow.find(vs);
-    if (it != g_vsWritesShadow.end()) return it->second;
-    UINT size = 0;
-    std::vector<DWORD> t;
-    if (SUCCEEDED(vs->GetFunction(nullptr, &size)) && size >= 8 && size <= 65536 && size % 4 == 0) {
-        t.resize(size / 4);
-        if (FAILED(vs->GetFunction(t.data(), &size))) t.clear();
-    }
-    DWORD masks[2] = {};
-    for (size_t i = 1; i < t.size();) { // the destination token of every instruction (an oTn: register type 6)
+std::unordered_map<IDirect3DPixelShader9*, TreeShadowPs> g_treeShadowPs[2]; // [split]
+std::unordered_map<IDirect3DVertexShader9*, IDirect3DVertexShader9*> g_treeShadowVs;
+// Whether a vertex shader writes the shadow position oT5 (xyzw), as the game's shadowed foliage does: the constant that
+// holds its light matrix's row z (dp4 oT5.z, rA, cK), and the one that makes the camera-relative position a world one
+// before it (add rA.xyz, rP, cE with rP the oPos position: the instances' origin), else -1
+struct VsShadowRegs {
+    int row = -1, eye = -1;
+};
+std::unordered_map<IDirect3DVertexShader9*, VsShadowRegs> g_vsShadowRegs;
+VsShadowRegs VsShadowInfo(IDirect3DVertexShader9* vs) {
+    if (!vs) return {};
+    const auto it = g_vsShadowRegs.find(vs);
+    if (it != g_vsShadowRegs.end()) return it->second;
+    const std::vector<DWORD> t = ShaderTokens(vs, true);
+    const auto type = [](DWORD r) { return ((r >> 28) & 7) | (((r >> 11) & 3) << 3); };
+    const auto plain = [](DWORD r) { return !(r & 0x2000u) && !(r & 0x0F000000u) && ((r >> 16) & 0xFF) == 0xE4; }; // no a0, modifier or swizzle
+    VsShadowRegs out;
+    int pos = -1, added[32];
+    std::fill(std::begin(added), std::end(added), -1); // per temp: cE of the "add rX.xyz, rP, cE" that last wrote its xyz
+    for (size_t i = 1; i < t.size();) {
         const DWORD op = t[i] & 0xFFFF;
         if (op == 0xFFFF) break;
         const DWORD len = op == 0xFFFE ? (t[i] >> 16) & 0x7FFF : (t[i] >> 24) & 0xF;
-        if (op != 0xFFFE && op != 0x1F && op != 0x51 && len >= 1 && i + 1 < t.size()) {
-            const DWORD d = t[i + 1], type = ((d >> 28) & 7) | (((d >> 11) & 3) << 3), num = d & 0x7FF;
-            if (type == 6 && (num == 5 || num == 6)) masks[num - 5] |= (d >> 16) & 0xF;
+        if (i + len >= t.size()) break;
+        const DWORD d = len ? t[i + 1] : 0;
+        if (op == 0x09 && len == 3) {
+            const DWORD a = t[i + 2], c = t[i + 3];
+            if (type(d) == 4 && (d & 0x7FF) == 0 && type(a) == 0) pos = static_cast<int>(a & 0x7FF); // dp4 oPos.c, rP, cK
+            if (type(d) == 6 && (d & 0x7FF) == 5 && ((d >> 16) & 0xF) == 0x4 && type(c) == 2 && !(c & 0x2000u)) { // dp4 oT5.z, rA, cK
+                out.row = static_cast<int>(c & 0x7FF);
+                out.eye = type(a) == 0 && (a & 0x7FF) < 32 ? added[a & 0x7FF] : -1;
+            }
+        }
+        if (op != 0x1F && op != 0x51 && op != 0xFFFE && len && type(d) == 0 && (d & 0x7FF) < 32 && ((d >> 16) & 0x7)) { // a write of a temp's xyz
+            const DWORD a = len == 3 ? t[i + 2] : 0, c = len == 3 ? t[i + 3] : 0;
+            added[d & 0x7FF] = op == 0x02 && len == 3 && ((d >> 16) & 0x7) == 0x7 && type(a) == 0 && plain(a) && static_cast<int>(a & 0x7FF) == pos && type(c) == 2 && plain(c)
+                                   ? static_cast<int>(c & 0x7FF)
+                                   : -1;
         }
         i += 1 + len;
     }
-    const bool ok = masks[0] == 0xF && (masks[1] & 0x1);
-    g_vsWritesShadow.emplace(vs, ok);
-    return ok;
+    g_vsShadowRegs.emplace(vs, out);
+    return out;
 }
-// Draws a tree whose pixel shader reads no shadow with the patched copy, the frame's shadow map on s5; false: as before
+// The instances' origin the game itself bound for a shadowed foliage draw this frame (cE above; the c0 of every instanced
+// foliage draw of the frame are relative to it), for the large trees' shadow; and (log) the largest distance from the eye
+// read from the game's camera. Render thread.
+float g_foliageGameOrigin[3] = {};
+uint32_t g_foliageGameOriginFrame = 0;
+void NoteFoliageGameOrigin(IDirect3DDevice9* dev) {
+    const int e = VsShadowInfo(g_curVs).eye;
+    float v[4];
+    if (e < 0 || e > 255 || FAILED(dev->GetVertexShaderConstantF(static_cast<UINT>(e), v, 1)) || !ApexMath::IsFinite(v[0] + v[1] + v[2])) return;
+    std::memcpy(g_foliageGameOrigin, v, sizeof g_foliageGameOrigin);
+    g_foliageGameOriginFrame = g_roomMapFrame;
+}
+// A game's shadowed foliage draw: its light matrix registers (rows x, y, z, w at c[K-2 .. K+1]) against the store's value
+// tell the store's layout, once (both are the same matrix while the frame draws)
+void CheckLightMatrixLayout(IDirect3DDevice9* dev) {
+    if (g_lightMatrixLayout || g_lightMatrixMismatch > 1000) return;
+    const int k = VsShadowInfo(g_curVs).row;
+    float m[16], r[16];
+    if (k < 2 || k > 254 || !SunShadows::LightMatrix(m) || FAILED(dev->GetVertexShaderConstantF(static_cast<UINT>(k - 2), r, 4))) return;
+    float dRows = 0, dCols = 0, peak = 0;
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++)
+            dRows = std::max(dRows, std::fabs(r[i * 4 + j] - m[i * 4 + j])), dCols = std::max(dCols, std::fabs(r[i * 4 + j] - m[j * 4 + i])), peak = std::max(peak, std::fabs(m[i * 4 + j]));
+    const float tol = 1e-4f * std::max(peak, 1e-6f);
+    g_lightMatrixLayout = dRows <= tol ? 1 : dCols <= tol ? 2 : 0;
+    if (!g_lightMatrixLayout) g_lightMatrixMismatch++;
+    if (g_lightMatrixLayout || g_lightMatrixMismatch == 1)
+        LOG_INFO(std::format("[Foliage] Shadows on trees: the store's light matrix against VS c{}..c{} of a shadowed foliage draw: {} (rows {:.3g}, transposed {:.3g})", k - 2, k + 1,
+                             g_lightMatrixLayout == 1 ? "rows" : g_lightMatrixLayout == 2 ? "transposed" : "neither", dRows, dCols));
+}
+// Draws a large tree with the patched copies, the frame's shadow map on s5; false: as before
 template <typename DrawFn> bool DrawTreeSunShadow(IDirect3DDevice9* dev, DrawFn draw) {
-    if (!DevSwitches::FoliageSunShadow() || !g_curPs) return false;
+    if (!SunShadows::TreeReceive() || !g_curPs) return false;
     LogTreeShadow();
     if (!g_sunShadowMap) return g_treeShadowNoMap.fetch_add(1, std::memory_order_relaxed), false;
     if (g_roomMapFrame - g_sunShadowFrame > 1) return g_treeShadowStale.fetch_add(1, std::memory_order_relaxed), false;
-    if (!VsWritesShadow(g_curVs)) return g_treeShadowNoVsOut.fetch_add(1, std::memory_order_relaxed), false;
-    TreeShadowPs& e = g_treeShadowPs[g_curPs];
+    // the pixel shader first (most foliage draws are not trees, and those stop here)
+    const bool split = g_foliageSunConst >= 0 && g_foliageLightScale >= 0;
+    TreeShadowPs& e = g_treeShadowPs[split][g_curPs];
     if (!e.tried) {
         e.tried = true;
-        UINT size = 0;
         std::vector<uint32_t> t;
-        if (SUCCEEDED(g_curPs->GetFunction(nullptr, &size)) && size >= 8 && size <= 65536 && size % 4 == 0) {
-            t.resize(size / 4);
-            if (FAILED(g_curPs->GetFunction(t.data(), &size))) t.clear();
-        }
+        for (DWORD d : ShaderTokens(g_curPs, false)) t.push_back(d);
         int b = -1;
-        if (!t.empty() && FoliageVertexLamps::PatchTreeSunShadow(t, b) && SUCCEEDED(dev->CreatePixelShader(reinterpret_cast<const DWORD*>(t.data()), &e.ps))) e.base = b;
+        bool leaf = false;
+        if (!t.empty() && FoliageVertexLamps::PatchTreeShadowPs(t, b, split, leaf) && SUCCEEDED(dev->CreatePixelShader(reinterpret_cast<const DWORD*>(t.data()), &e.ps))) e.base = b, e.leaf = leaf;
         else e.ps = nullptr;
-        // (only the tree family is logged: other foliage pixel shaders are refused for having no sun term)
-        if (e.ps || std::strcmp(FoliageVertexLamps::LastRefusal(), "no sun term (mov_sat t1.wzyx, mad .y c0)") != 0)
-            LOG_INFO(std::format("[Foliage] Tree pixel shader {:08X}: {}", reinterpret_cast<uintptr_t>(g_curPs),
-                                 e.ps ? std::format("reads the sun shadow (constants c{}..c{})", e.base, e.base + 4) : std::format("left as before ({})", FoliageVertexLamps::LastRefusal())));
+        if (e.ps) LOG_INFO(std::format("[Foliage] Tree pixel shader {:08X}: takes the shadow ({}{}, constants c{}..c{})", reinterpret_cast<uintptr_t>(g_curPs),
+                                       leaf ? "leaves" : "trunk / frond", leaf && split ? ", sun share only" : "", b, b + (leaf && split ? 5 : 4)));
     }
     if (!e.ps) return g_treeShadowNotPatched.fetch_add(1, std::memory_order_relaxed), false;
-    const UINT base = static_cast<UINT>(e.base);
-    float saved[5][4] = {};
-    if (FAILED(dev->GetPixelShaderConstantF(base, &saved[0][0], 5))) return false;
-    // half a texel; a depth bias of 1/2048 of the map's depth (about 0.1 m at the captured scale, against leaves shading
-    // themselves); a floor for the light through a crown
-    const float o = 0.5f / static_cast<float>(std::max<UINT>(g_sunShadowSize, 1)), bias = 1.0f / 2048.0f, fl = FoliageVertexLamps::kTreeShadowFloor;
-    const float k[5][4] = {{-o, -o, -bias, 0.0f}, {o, -o, -bias, 0.0f}, {-o, o, -bias, 0.0f}, {o, o, -bias, 0.0f}, {0.25f, 1.0f, 1.0f - fl, fl}};
+    IDirect3DVertexShader9* vs = nullptr; // the bound one: Apex's foliage copy or the game's
+    D3D9Hooks::SettleDeferredShaders(dev); // (a pending lazy restore leaves another fix's shader on the device)
+    if (FAILED(dev->GetVertexShader(&vs)) || !vs) return g_treeShadowNoVsOut.fetch_add(1, std::memory_order_relaxed), false;
+    vs->Release(); // (the device keeps its own reference while bound)
+    auto [vit, fresh] = g_treeShadowVs.try_emplace(vs, nullptr);
+    if (fresh) {
+        std::vector<uint32_t> t;
+        for (DWORD d : ShaderTokens(vs, true)) t.push_back(d);
+        int b = -1;
+        IDirect3DVertexShader9* copy = nullptr;
+        if (!t.empty() && FoliageVertexLamps::PatchTreeShadowVs(t, b) && SUCCEEDED(dev->CreateVertexShader(reinterpret_cast<const DWORD*>(t.data()), &copy))) vit->second = copy;
+        LOG_INFO(std::format("[Foliage] Tree vertex shader {:08X}: {}", reinterpret_cast<uintptr_t>(vs),
+                             copy ? std::string("writes the shadow position (c250..c254)") : std::format("left as before ({})", FoliageVertexLamps::LastRefusal())));
+    }
+    // (the per-vertex lamp copy's constants must stay below c250)
+    if (!vit->second || g_foliagePvTop >= FoliageVertexLamps::kTreeShadowVsBase) return g_treeShadowNoVsOut.fetch_add(1, std::memory_order_relaxed), false;
+    float m[16], eye[3];
+    // (a store matrix that never matched a shadowed bush's registers is not trusted)
+    if ((!g_lightMatrixLayout && g_lightMatrixMismatch >= 3) || !SunShadows::LightMatrix(m) || !LotLightingMotion::CameraEye(eye))
+        return g_treeShadowNoMatrix.fetch_add(1, std::memory_order_relaxed), false;
+    // The instances' c0 are relative to the eye the game built them with, which lags the read one while the camera moves
+    // (the store's WorldSpaceCameraPosition points at the same camera+0x60, 0x006E1958): the origin the game bound for its
+    // shadowed foliage (bushes) earlier in this frame, by day and night, when it lies within 3 m of the read eye (the drift
+    // seen is under 2 m: a farther one is another view's or a wrong read); else the drift correction run on this tree
+    // draw's own instances (their c0 are relative to the same eye), else the read eye
+    float drift = 0.0f;
+    for (int k = 0; k < 3; k++) drift += (g_foliageGameOrigin[k] - eye[k]) * (g_foliageGameOrigin[k] - eye[k]);
+    if (g_foliageGameOriginFrame && g_foliageGameOriginFrame == g_roomMapFrame && drift <= 3.0f * 3.0f) {
+        std::memcpy(eye, g_foliageGameOrigin, sizeof g_foliageGameOrigin);
+        g_foliageGameOriginDrift = std::max(g_foliageGameOriginDrift, ApexMath::Sqrt(drift));
+        g_treeShadowGameOrigin.fetch_add(1, std::memory_order_relaxed);
+    } else {
+        FoliageCrown mesh;
+        float c[81][4];
+        if (FoliageMeshBox(dev, mesh) && SUCCEEDED(dev->GetVertexShaderConstantF(0, &c[0][0], 81))) {
+            CorrectFoliageEye(c, std::clamp(mesh.instances, 1, 9), mesh, eye, std::max<DWORD>(GetTickCount(), 1));
+            g_treeShadowCorrected.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+    // depth bias: 5 cm on bark; 0.8 m on leaves (billboard cards: the card that casts and the one that receives do not line up)
+    float vk[5][4];
+    FoliageVertexLamps::TreeShadowVsConstants(m, g_lightMatrixLayout == 2, eye, e.leaf ? 0.8f : 0.05f, vk);
+    // darkness as the ground's; leaves 3/4 of it (light through the crown); without the sun split the whole vertex light is
+    // shadowed, so the shadow fades out with the night (lamps are never darkened)
+    float D = SunShadows::ShadowDarkness();
+    if (e.leaf) D *= 0.75f * (split ? 1.0f : 1.0f - std::clamp(g_skyNight.load(std::memory_order_relaxed), 0.0f, 1.0f));
+    const float o = 0.5f / static_cast<float>(std::max<UINT>(g_sunShadowSize, 1));
+    float pk[6][4] = {{-o, -o, 0, 0}, {o, -o, 0, 0}, {-o, o, 0, 0}, {o, o, 0, 0}, {D * 0.25f, -D, 0, 0}, {0, 0, 0, 0}};
+    const UINT pn = e.leaf && split ? 6 : 5;
+    if (pn == 6) {
+        float sun[4], scale[4];
+        if (FAILED(dev->GetVertexShaderConstantF(static_cast<UINT>(g_foliageSunConst), sun, 1)) ||
+            FAILED(dev->GetVertexShaderConstantF(static_cast<UINT>(g_foliageLightScale), scale, 1)))
+            return g_treeShadowNoMatrix.fetch_add(1, std::memory_order_relaxed), false;
+        for (int c = 0; c < 3; c++) pk[5][c] = sun[c] * scale[0];
+    }
+    const UINT pBase = static_cast<UINT>(e.base), vBase = static_cast<UINT>(FoliageVertexLamps::kTreeShadowVsBase);
+    float pSaved[6][4] = {}, vSaved[5][4] = {};
+    if (FAILED(dev->GetPixelShaderConstantF(pBase, &pSaved[0][0], pn)) || FAILED(dev->GetVertexShaderConstantF(vBase, &vSaved[0][0], 5))) return false;
     IDirect3DPixelShader9* original = g_curPs;
     g_inOwnCall = true;
     {
-        SamplerBind bind(dev, 5, g_sunShadowMap, D3DTEXF_NONE);
+        SamplerBind bind(dev, 5, g_sunShadowMap, D3DTEXF_NONE, g_sunShadowFilter);
+        SetVs(dev, vit->second);
         SetPs(dev, e.ps);
-        SetPsConst(dev, base, &k[0][0], 5);
+        SetVsConst(dev, vBase, &vk[0][0], 5);
+        SetPsConst(dev, pBase, &pk[0][0], pn);
         draw();
-        SetPsConst(dev, base, &saved[0][0], 5);
+        SetPsConst(dev, pBase, &pSaved[0][0], pn);
+        SetVsConst(dev, vBase, &vSaved[0][0], 5);
         SetPs(dev, original);
+        SetVs(dev, vs);
     }
     g_inOwnCall = false;
     g_treeShadowDrawn.fetch_add(1, std::memory_order_relaxed);
@@ -9745,7 +9980,7 @@ template <typename DrawFn> D3D9Hooks::HookAction OnDrawInnerCore(IDirect3DDevice
     if (!g_terrainWhy.empty()) g_terrainWhy.clear(); // (light capture: set below for this draw only)
     if (g_curPsBasis) RoomMapPadding::NoteDraw(dev, g_curPs); // note the room light maps it binds (edge padding)
     // the frame's sun shadow map, from the draws that read it (the trees' shadow, DrawTreeSunShadow)
-    if (DevSwitches::FoliageSunShadow() && (g_curClass == PsClass::ObjectRig || g_curClass == PsClass::Roof || g_curClass == PsClass::LotLight || g_curClass == PsClass::Lake))
+    if (SunShadows::TreeReceive() && (g_curClass == PsClass::ObjectRig || g_curClass == PsClass::Roof || g_curClass == PsClass::LotLight || g_curClass == PsClass::Lake))
         NoteSunShadow(dev);
     // (not for fences / snow relief / rig objects: those draws keep their own fixes)
     if (g_curPsBasis && !g_curVsIsInstanced && !g_curVsIsSnowRelief && !g_curVsIsObject && DrawBasisSmooth(dev, draw)) return NoteClaim(ClaimSource::IndoorBasisSmooth);
@@ -9760,7 +9995,13 @@ template <typename DrawFn> D3D9Hooks::HookAction OnDrawInnerCore(IDirect3DDevice
     if (g_curClass == PsClass::Sea) return DrawLake(dev, draw, true) ? NoteClaim(ClaimSource::LakeLampFix) : kContinue;
     if (g_curClass == PsClass::LakeWeather) return DrawLake(dev, draw, false, true) ? NoteClaim(ClaimSource::LakeLampFix) : kContinue;
     if (g_curVsIsFoliage) {
-        if (DevSwitches::FoliageSunShadow()) NoteSunShadow(dev); // (the game's shadowed foliage variants bind it too)
+        if (SunShadows::TreeReceive()) { // (the game's shadowed foliage variants bind it too)
+            NoteSunShadow(dev);
+            CheckLightMatrixLayout(dev);
+            NoteFoliageGameOrigin(dev);
+        } else if (SunShadows::BushCasters()) {
+            CheckLightMatrixLayout(dev); // the shrub bias waits for the layout
+        }
         if (DrawLeafShadow(dev, draw)) return NoteClaim(ClaimSource::FoliageMoonShadowPS);
         return DrawTreeSunShadow(dev, draw) ? NoteClaim(ClaimSource::FoliageMoonShadowPS) : kContinue; // (the same claim: foliage shadow)
     }
@@ -10160,7 +10401,8 @@ bool RoomAmbientChroma(const void* room, float* chroma) {
     return ApexMath::IsFinite(chroma[0] + chroma[1] + chroma[2]);
 }
 // The furniture draw with the rig's unlit-room lights, the vertex lights and the cube weight turned (rig = PS c0..c7 or
-// null when the shader has no rig chain; chroma: the room's ambient hue for the fill, or null)
+// null when the shader has no rig chain; chroma: the room's ambient hue for the fill, or null; cubeHue: a hue the cube
+// colour is multiplied by, Natural Sim lighting's, or null)
 // (2.17.1) The sampler where the current ps_3_0 object shader reads a floor map of a story whose walls are known, -1 for none:
 // the one found last for it first, every declared sampler otherwise, scanned again at most every 60 frames when none was found.
 std::map<int, std::unordered_map<IDirect3DPixelShader9*, PatchedPs>> g_furnitureFloorPs; // by that sampler
@@ -10196,7 +10438,7 @@ int FurnitureFloorMap(IDirect3DDevice9* dev) {
 // vsNow: RigHeld::vsNow (the vertex lights the device holds, as HoldRig read or set them in this draw), or null
 template <typename DrawFn>
 D3D9Hooks::HookAction OnDrawFurniture(IDirect3DDevice9* dev, DrawFn draw, const ShaderPatches::RigPsInfo& info, const float (*rig)[4], const float* chroma,
-                                      const float (*vsNow)[4]) {
+                                      const float (*vsNow)[4], const float* cubeHue) {
     float psOld[4][4] = {}, vsOld[4][4] = {}, cubeOld[4] = {}, t[4][4], cube[4];
     bool psSet = false, vsSet = false, cubeSet = false;
     // PS c0..c3 = the slots' directions, c4..c7 their colours (each slot tested with its direction: fill and [NoLight]
@@ -10225,7 +10467,7 @@ D3D9Hooks::HookAction OnDrawFurniture(IDirect3DDevice9* dev, DrawFn draw, const 
     }
     if (info.cubeWeightConst >= 0 && SUCCEEDED(dev->GetPixelShaderConstantF(static_cast<UINT>(info.cubeWeightConst), cubeOld, 1))) {
         std::memcpy(cube, cubeOld, sizeof cube);
-        cube[3] *= UnlitRooms::FurnitureAmbient();
+        cube[info.cubeWeightLane] *= UnlitRooms::FurnitureAmbient(); // (.w; .y on interior Sim skin)
         cubeSet = true;
         SetPsConst(dev, static_cast<UINT>(info.cubeWeightConst), cube, 1);
     }
@@ -10236,6 +10478,8 @@ D3D9Hooks::HookAction OnDrawFurniture(IDirect3DDevice9* dev, DrawFn draw, const 
             const float tint = UnlitRooms::FurnitureTint();
             float cubeColour[3];
             UnlitRooms::FurnitureCubeColour(cubeColour);
+            if (cubeHue)
+                for (int k = 0; k < 3; k++) cubeColour[k] *= cubeHue[k];
             const bool coloured = ApexMath::Fabs(cubeColour[0] - 1.0f) > 1e-3f || ApexMath::Fabs(cubeColour[1] - 1.0f) > 1e-3f || ApexMath::Fabs(cubeColour[2] - 1.0f) > 1e-3f;
             PatchedPs* tinted = nullptr;
             const bool wantTint = cubeSet && (ApexMath::Fabs(tint - 1.0f) > 1e-3f || coloured);
@@ -10293,6 +10537,27 @@ D3D9Hooks::HookAction OnDrawFurniture(IDirect3DDevice9* dev, DrawFn draw, const 
         ApexUtil::CountOne(g_nightFurniture);
     }
     return r;
+}
+
+// (5.0.0) Natural Sim lighting outside Rooms at Night: room-mode Sim skin's ambient cube (the flat grey CASDiffuseProbe unless
+// the room's probe is ready) drawn with the room ambient's hue (luma 1, so no brighter) through the same cube-tint copy
+template <typename DrawFn> D3D9Hooks::HookAction OnDrawCubeHue(IDirect3DDevice9* dev, DrawFn draw, const float* hue) {
+    const D3D9Hooks::HookAction r = OnDrawInnerCore(dev, draw);
+    if (r != D3D9Hooks::HookAction::Continue) return r;
+    PatchedPs& p = PatchedFor(dev, g_cubeTintPs, "Indoor object (blue tint)", [](std::vector<DWORD>& t, PatchedPs& pp) { return ShaderPatches::PatchCubeTint(t, pp.cubeTint); });
+    if (!p.ps || p.cubeTint < 0) return r;
+    IDirect3DPixelShader9* const original = g_curPs;
+    float old[4] = {};
+    const float c[4] = {1.0f, hue[0], hue[1], hue[2]};
+    dev->GetPixelShaderConstantF(static_cast<UINT>(p.cubeTint), old, 1);
+    SetPsConst(dev, static_cast<UINT>(p.cubeTint), c, 1);
+    SetPs(dev, p.ps);
+    g_inOwnCall = true;
+    draw();
+    g_inOwnCall = false;
+    SetPs(dev, original);
+    SetPsConst(dev, static_cast<UINT>(p.cubeTint), old, 1);
+    return D3D9Hooks::HookAction::Skip;
 }
 
 // ---- Development tools: the F6 furniture tracer. While a recording runs, every room-mode object part (world position +
@@ -10645,9 +10910,15 @@ void ReleaseRig(IDirect3DDevice9* dev, const RigHeld& h) {
 // level) when the rig holds a [NoLight] light: the game adds those only to a dark room.
 template <typename DrawFn> D3D9Hooks::HookAction OnDrawInner(IDirect3DDevice9* dev, DrawFn draw) {
     if (!g_curVsIsObject || !g_curPs || g_inOwnCall) return OnDrawInnerCore(dev, draw);
+    // Smooth lamp light on Sims (ObjectLightBridge SmoothSimRec): a Sim's rig, indoors or out, from its skin's draw
+    if (NightLighting::SimSmoothLight())
+        if (const uintptr_t simRig = RigTracker::CurrentRig(); simRig && RigPsInfoFor(g_curPs).simRig) ObjectLightBridge::NoteSimRig(simRig);
     if (RigMode() != 0) return OnDrawInnerCore(dev, draw);
     if (!kPublicBuild) ApexUtil::CountOne(g_fdMode0);
-    const ShaderPatches::RigPsInfo& info = RigPsInfoFor(g_curPs);
+    // interior Sim skin follows Rooms at Night only with Natural Sim lighting on (not seen in game yet); off: drawn as in 4.3
+    static const ShaderPatches::RigPsInfo kSimAsBefore;
+    const ShaderPatches::RigPsInfo& analysed = RigPsInfoFor(g_curPs);
+    const ShaderPatches::RigPsInfo& info = analysed.simSkin && !SunShadows::NaturalSims() ? kSimAsBefore : analysed;
     if (!kPublicBuild)
         if (!info.rigLights) ApexUtil::CountOne(g_fdNoChain);
     float rig[8][4] = {};
@@ -10666,17 +10937,19 @@ template <typename DrawFn> D3D9Hooks::HookAction OnDrawInner(IDirect3DDevice9* d
     float cubeGame = -1.0f;
     if (trace && info.cubeWeightConst >= 0) {
         float c[4] = {};
-        if (SUCCEEDED(dev->GetPixelShaderConstantF(static_cast<UINT>(info.cubeWeightConst), c, 1))) cubeGame = c[3];
+        if (SUCCEEDED(dev->GetPixelShaderConstantF(static_cast<UINT>(info.cubeWeightConst), c, 1))) cubeGame = c[info.cubeWeightLane];
     }
     const bool active = UnlitRooms::FurnitureActive();
     const float tint = active ? UnlitRooms::FurnitureTint() : 1.0f, ambient = active ? UnlitRooms::FurnitureAmbient() : 1.0f;
     D3D9Hooks::HookAction r;
     float chroma[3];
     const bool hued = active && !dark && RoomAmbientChroma(ObjectLightBridge::RigRoom(RigTracker::CurrentRig()), chroma);
-    if (active) r = OnDrawFurniture(dev, draw, info, haveRig ? rig : nullptr, hued ? chroma : nullptr, held.vsNow);
+    float simHue[3];
+    const bool simHued = info.simSkin && !dark && SunShadows::NaturalSims() && RoomAmbientChroma(ObjectLightBridge::RigRoom(RigTracker::CurrentRig()), simHue);
+    if (active) r = OnDrawFurniture(dev, draw, info, haveRig ? rig : nullptr, hued ? chroma : nullptr, held.vsNow, simHued ? simHue : nullptr);
     else {
         if (!kPublicBuild) g_fdInactive.fetch_add(1, std::memory_order_relaxed);
-        r = OnDrawInnerCore(dev, draw);
+        r = simHued ? OnDrawCubeHue(dev, draw, simHue) : OnDrawInnerCore(dev, draw);
     }
     if (trace) {
         const int path = static_cast<long>(g_indoorDrawn.load()) != aBefore ? 1 : g_nightFurniture.load() != bBefore ? 2 : 0;
@@ -10711,7 +10984,7 @@ template <typename DrawFn> D3D9Hooks::HookAction OnDrawTracked(IDirect3DDevice9*
         if (vs) vs->Release();
         g_stateUnknown = false;
     }
-    if (DevSwitches::FoliageSunShadow()) NoteShadowPassDraw(dev); // (log only, one frame in 120)
+    if (DevSwitches::kCompiled && SunShadows::TreeReceive()) NoteShadowPassDraw(dev); // (log only, one frame in 120)
     IDirect3DVertexShader9* foliage = g_curVsIsFoliage && g_objectFix.load(std::memory_order_relaxed) ? FoliageVsFor(dev, g_curVs) : nullptr;
     if (!foliage) return OnDrawInner(dev, draw);
     IDirect3DVertexShader9* original = g_curVs;
@@ -10779,7 +11052,11 @@ template <typename DrawFn> D3D9Hooks::HookAction OnDrawTracked(IDirect3DDevice9*
     SetVsConst(dev, ShaderPatches::kFoliageWrapConst, wrap, 1);
     g_inOwnCall = false;
     if (dayScaled) ApexUtil::CountOne(g_foliageDayScaled);
-    if (OnDrawInner(dev, draw) == D3D9Hooks::HookAction::Continue) {
+    g_foliageSunConst = g_curVsInfo->patched.sunConst, g_foliageLightScale = g_curVsInfo->patched.lightScale; // (both copies write oT2.w alike)
+    g_foliagePvTop = pvBase > 0 ? pvBase + 81 : -1;
+    const D3D9Hooks::HookAction inner = OnDrawInner(dev, draw);
+    g_foliageSunConst = g_foliageLightScale = g_foliagePvTop = -1;
+    if (inner == D3D9Hooks::HookAction::Continue) {
         g_inOwnCall = true;
         draw();
         g_inOwnCall = false;
@@ -11651,6 +11928,16 @@ void ClearChunks() {
 } // namespace
 
 namespace LotLightBridge {
+void ForgetSunShadowMap() { ForgetSunShadow(nullptr); }
+bool ReadInstances(IDirect3DVertexBuffer9* vb, unsigned off, unsigned n, bool wait, std::vector<unsigned char>& out) {
+    void* p = nullptr;
+    bool locked = false;
+    if (FAILED(InstanceCopy::Read(vb, off, n, &p, D3DLOCK_READONLY | (wait ? 0 : D3DLOCK_DONOTWAIT), &locked)) || !p) return false;
+    out.assign(static_cast<const unsigned char*>(p), static_cast<const unsigned char*>(p) + n);
+    if (locked) vb->Unlock();
+    return true;
+}
+int LightMatrixLayout() { return g_lightMatrixLayout; }
 
 // A C++ exception inside a hook would unwind into the game: turn the whole bridge off instead (review 25/09). Called from catch
 // blocks, so it only sets flags (07/10, players' Runtime Error: an allocation there, perhaps with no memory left, could throw
@@ -12604,9 +12891,9 @@ std::string FurnitureDiag() {
 }
 
 std::string ObjectStatus() {
-    return std::format("moon shadow on objects: {} | draws fixed: {} | cinema day bloom suppressed: {} (centre panel: {}) | foliage (wrap light): {} (by the daytime curve: {}, Lambert on reach-law rigs: {}) | winter foliage without shadow: {} | Rooms at Night on furniture: {} draws ({} with the blue tint in the game's shader)",
-                       g_objectFix.load() ? (g_objectPs ? "fixed" : "waiting") : "off", g_objectDrawn.load(), g_cinemaDayBloomSuppressed.load(),
-                       g_cinemaPanelDayBloomSuppressed.load(), g_foliageDrawn.load(), g_foliageDayScaled.load(), g_foliageReachLaw.load(), g_leafDrawn.load(), g_nightFurniture.load(), g_nightFurnitureTinted.load());
+    return std::format("moon shadow on objects: {} | draws fixed: {} | cinema day bloom suppressed: {} (centre panel: {}) | foliage (wrap light): {} (by the daytime curve: {}, Lambert on reach-law rigs: {}) | winter foliage without shadow: {} | foliage moon shadow on the moon only: {} | Rooms at Night on furniture: {} draws ({} with the blue tint in the game's shader)",
+                       g_objectFix.load() ? (g_objectPs || g_objectSplitPs ? "fixed" : "waiting") : "off", g_objectDrawn.load(), g_cinemaDayBloomSuppressed.load(),
+                       g_cinemaPanelDayBloomSuppressed.load(), g_foliageDrawn.load(), g_foliageDayScaled.load(), g_foliageReachLaw.load(), g_leafDrawn.load(), g_leafSplitDrawn.load(), g_nightFurniture.load(), g_nightFurnitureTinted.load());
 }
 
 void Shutdown(bool keepChunkMaps) {
@@ -12657,7 +12944,7 @@ void Shutdown(bool keepChunkMaps) {
     }
     g_meltTried = false;
     g_patchedGen++; // (PatchedFor's front answers and RoomMapConsts' last shader)
-    for (auto* cache : {&g_terrainAlphaPs, &g_wallScalePs, &g_terrainDayPs, &g_terrainShadePs, &g_terrainDayShadePs, &g_roadShadePs, &g_roadPs, &g_floorPs, &g_snowFloorPs, &g_snowFloorPs0, &g_leafPs, &g_fencePs, &g_snowCoverPs, &g_snowReliefPs, &g_objLampPs, &g_basisSmoothPs, &g_roomMapSmoothPs, &g_basisRoomPs, &g_basisSmoothWallPs, &g_basisRoomWallPs, &g_basisSmoothFillPs, &g_cubeTintPs, &g_roomMapSmoothArchPs, &g_basisRoomArchPs, &g_basisRoomWallArchPs, &g_windowPs,
+    for (auto* cache : {&g_terrainAlphaPs, &g_wallScalePs, &g_terrainDayPs, &g_terrainShadePs, &g_terrainDayShadePs, &g_roadShadePs, &g_roadPs, &g_floorPs, &g_snowFloorPs, &g_snowFloorPs0, &g_leafPs, &g_leafSplitPs, &g_fencePs, &g_snowCoverPs, &g_snowReliefPs, &g_objLampPs, &g_basisSmoothPs, &g_roomMapSmoothPs, &g_basisRoomPs, &g_basisSmoothWallPs, &g_basisRoomWallPs, &g_basisSmoothFillPs, &g_cubeTintPs, &g_roomMapSmoothArchPs, &g_basisRoomArchPs, &g_basisRoomWallArchPs, &g_windowPs,
                         &g_objLampPsReach, &g_fencePsReach, &g_fenceCapPs[0], &g_fenceCapPs[1], &g_windowPsReach, &g_windowWallPs, &g_windowWallPsReach, &g_roomMapWallPs}) {
         for (auto& [k, p] : *cache)
             if (p.ps) p.ps->Release();
@@ -12681,6 +12968,16 @@ void Shutdown(bool keepChunkMaps) {
     g_curVsInfo = nullptr;
     g_vsInfo.clear();
     g_vsInfoGen++; // (ClassifyVs's front cache)
+    // tree shadow copies: keyed by foliage copies released just above, so a later copy at a freed address must not match
+    for (auto& [k, copy] : g_treeShadowVs)
+        if (copy) copy->Release();
+    g_treeShadowVs.clear();
+    for (auto& cache : g_treeShadowPs) {
+        for (auto& [k, e] : cache)
+            if (e.ps) e.ps->Release();
+        cache.clear();
+    }
+    g_vsShadowRegs.clear();
     if (g_roofSnowPs) {
         g_roofSnowPs->Release();
         g_roofSnowPs = nullptr;
@@ -12691,6 +12988,11 @@ void Shutdown(bool keepChunkMaps) {
         g_objectPs = nullptr;
     }
     g_objectCompileTried = false;
+    if (g_objectSplitPs) {
+        g_objectSplitPs->Release();
+        g_objectSplitPs = nullptr;
+    }
+    g_objectSplitTried = false;
     g_objectFix = false;
     if (g_roofPs) {
         g_roofPs->Release();
@@ -12806,7 +13108,7 @@ void MeasureMemoryImpl() {
     uint64_t patched = 0;
     size_t patchedItems = 0;
     const auto ps = [&](const std::unordered_map<IDirect3DPixelShader9*, PatchedPs>& m) { patched += Hash(m), patchedItems += m.size(); };
-    for (const auto* m : {&g_roadPs, &g_floorPs, &g_snowFloorPs, &g_snowFloorPs0, &g_leafPs, &g_fencePs, &g_snowCoverPs, &g_snowReliefPs, &g_objLampPs, &g_terrainAlphaPs, &g_wallScalePs,
+    for (const auto* m : {&g_roadPs, &g_floorPs, &g_snowFloorPs, &g_snowFloorPs0, &g_leafPs, &g_leafSplitPs, &g_fencePs, &g_snowCoverPs, &g_snowReliefPs, &g_objLampPs, &g_terrainAlphaPs, &g_wallScalePs,
                           &g_terrainDayPs, &g_terrainShadePs, &g_terrainDayShadePs, &g_roadShadePs, &g_objLampPsReach, &g_fencePsReach, &g_fenceCapPs[0], &g_fenceCapPs[1], &g_windowPs, &g_windowPsReach,
                           &g_basisSmoothPs, &g_roomMapSmoothPs, &g_basisRoomPs, &g_basisSmoothWallPs, &g_basisRoomWallPs, &g_basisSmoothFillPs, &g_cubeTintPs, &g_roomMapSmoothArchPs, &g_basisRoomArchPs, &g_basisRoomWallArchPs,
                           &g_windowWallPs, &g_windowWallPsReach, &g_roomMapWallPs})

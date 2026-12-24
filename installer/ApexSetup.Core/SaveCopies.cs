@@ -37,7 +37,6 @@ public static class SaveCopies
     const int MaxFiles = 10_000;        // (a save has under ten files)
     const int MaxCompanionFiles = 100_000; // mods' data beside a save (SaveCompanions); MaxBytes bounds its size
     const long MaxBytes = 16L << 30;
-    static readonly EnumerationOptions Deep = new() { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
 
     internal static readonly object Gate = new(); // one change to the saves at a time
     // test hooks: called at "extract", "swap", "copy" and "move"; and the Recycle Bin (tests must not fill the real one)
@@ -105,12 +104,12 @@ public static class SaveCopies
         string Name(string p) => top + "/" + Path.GetRelativePath(dir, p).Replace('\\', '/');
         try
         {
-            var files = Directory.EnumerateFiles(dir, "*", Deep).Where(f => !Saves.Passing(f)).Select(f => (Entry: Name(f), File: f)).Concat(companions ?? []).ToList();
+            var files = Saves.Under(dir).Where(f => !Saves.Passing(f)).Select(f => (Entry: Name(f), File: f)).Concat(companions ?? []).ToList();
             File.Delete(part); // (one a closed launcher left)
             using (var z = ZipFile.Open(part, ZipArchiveMode.Create))
             {
                 z.Comment = SaveBackups.Comment(note, null, false, left);
-                foreach (var d in Directory.EnumerateDirectories(dir, "*", Deep).Where(d => !Directory.EnumerateFileSystemEntries(d).Any())) z.CreateEntry(Name(d) + "/");
+                foreach (var d in Saves.Under(dir, folders: true).Where(d => !Directory.EnumerateFileSystemEntries(d).Any())) z.CreateEntry(Name(d) + "/");
                 var buf = new byte[1 << 20];
                 foreach (var (name, f) in files)
                 {
@@ -287,8 +286,8 @@ public static class SaveCopies
     internal static void CopyDir(string from, string to, CancellationToken ct)
     {
         Directory.CreateDirectory(to);
-        foreach (var d in Directory.EnumerateDirectories(from, "*", Deep)) Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, d)));
-        foreach (var f in Directory.EnumerateFiles(from, "*", Deep).Where(f => !Saves.Passing(f)))
+        foreach (var d in Saves.Under(from, folders: true)) Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, d)));
+        foreach (var f in Saves.Under(from).Where(f => !Saves.Passing(f)))
         {
             ct.ThrowIfCancellationRequested();
             var t = Path.Combine(to, Path.GetRelativePath(from, f));
@@ -317,7 +316,7 @@ public static class SaveCopies
                 if (from.Kind == CopyKind.Launcher) Companions(() => mods = SaveCompanions.Unpack(docs, from.Path, ct));
                 FailPoint("extract");
                 var here = Directory.Exists(s.Dir);
-                if (here) kept = Saves.Backup(s, docs, BeforeRestore);
+                if (here) kept = Saves.Backup(s, docs, BeforeRestore, ct);
                 ct.ThrowIfCancellationRequested();
                 Engine.CheckWritable();
                 if (here) Fs.Retry(() => Directory.Move(s.Dir, old));
@@ -590,7 +589,7 @@ public static class SaveCopies
             // (a folder can't be moved to another drive in one step, and a copy would not be this safe)
             if (!Drive(root).Equals(Drive(Path.GetDirectoryName(s.Dir)!), StringComparison.OrdinalIgnoreCase))
                 throw new SetupException("A save can't be kept out of the game or put back while the Saves folder is on another drive.");
-            name ??= Taken(root, s.Name) ? FreeName(root, s.Name) : s.Name;
+            name ??= Taken(root, s.Name) ? FreeName(root, s.Name, Kept(docs, root)) : s.Name;
             var to = Path.Combine(root, name + ".sims3");
             Fs.Retry(() => Directory.Move(s.Dir, to));
             if (Directory.Exists(s.Dir + ".backup"))
@@ -611,13 +610,14 @@ public static class SaveCopies
     static void Follow(string docs, string from, string to)
     {
         static void Try(Action a) { try { a(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or SetupException) { Engine.Log(e); } }
+        // (one zip held by another program is tried again, then left; it does not hold back the rest)
         Try(() =>
         {
             // (the folder of older launchers too: its zips would show as a save that is gone)
             foreach (var dir in new[] { Saves.BackupDir(docs), Path.Combine(docs, "Saves backups (Apex Launcher)") }.Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists))
                 foreach (var zip in Directory.EnumerateFiles(dir, "*.zip").ToList())
                     if (Path.GetFileName(zip) is var n && n.Length == from.Length + 24 && n.StartsWith(from + " ", StringComparison.OrdinalIgnoreCase)
-                        && Path.Combine(dir, to + n[from.Length..]) is var z && !File.Exists(z)) File.Move(zip, z);
+                        && Path.Combine(dir, to + n[from.Length..]) is var z && !File.Exists(z)) Try(() => Fs.Retry(() => File.Move(zip, z)));
         });
         Try(() => BackupChoices.Change(c => { if (c.Saves.Remove(from, out var own)) c.Saves[to] = own; }));
         Try(() => SaveHealth.Renamed(from, to));

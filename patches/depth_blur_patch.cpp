@@ -29,6 +29,7 @@
 #include "render_callbacks.h"
 #include "depth_share.h"
 #include "d3d9_extra_hooks.h"
+#include "plain_streams.h"
 #include "post_scene.h"
 #include "gpu_timing_policy.h"
 #include "world_session.h"
@@ -383,18 +384,8 @@ IDirect3DSurface9* SubstituteDS(IDirect3DSurface9* requested) { return (g.ready 
 
 IDirect3DSurface9* ReportDS(IDirect3DSurface9* actual) { return (g.ready && actual && actual == g.intzSurf) ? g.origDS : actual; }
 
-void ReleaseResources(IDirect3DDevice9* dev) {
-    ExtraHooks::SetDepthSubstitution(nullptr, nullptr);
-    if (dev && g.intzSurf && g.origDS) {
-        IDirect3DSurface9* cur = nullptr;
-        if (SUCCEEDED(ExtraHooks::RawGetDepthStencilSurface(dev, &cur)) && cur) {
-            if (cur == g.intzSurf) ExtraHooks::RawSetDepthStencilSurface(dev, g.origDS);
-            cur->Release();
-        }
-    }
-    g.ready = false;
-    SafeRelease(g.intzSurf);
-    SafeRelease(g.intzTex);
+// Depth Blur's own targets (only while it is on: the shared depth does not need them)
+void ReleaseBlurTargets() {
     SceneCopy::Drop(&g.fullTex, &g.fullSurf);
     SafeRelease(g.halfASurf);
     SafeRelease(g.halfATex);
@@ -416,6 +407,21 @@ void ReleaseResources(IDirect3DDevice9* dev) {
         SafeRelease(g.qFreq[i]);
         g.qIssued[i] = false;
     }
+}
+
+void ReleaseResources(IDirect3DDevice9* dev) {
+    ExtraHooks::SetDepthSubstitution(nullptr, nullptr);
+    if (dev && g.intzSurf && g.origDS) {
+        IDirect3DSurface9* cur = nullptr;
+        if (SUCCEEDED(ExtraHooks::RawGetDepthStencilSurface(dev, &cur)) && cur) {
+            if (cur == g.intzSurf) ExtraHooks::RawSetDepthStencilSurface(dev, g.origDS);
+            cur->Release();
+        }
+    }
+    g.ready = false;
+    SafeRelease(g.intzSurf);
+    SafeRelease(g.intzTex);
+    ReleaseBlurTargets();
     SafeRelease(g.origDS);
 }
 
@@ -508,58 +514,11 @@ float HalfToFloat(uint16_t h) {
     return (h & 0x8000) ? -v : v;
 }
 
-bool InitResources(IDirect3DDevice9* dev) {
-    if (!ExtraHooks::EnsureInstalled(dev)) {
-        g.status = "ERROR: could not install the depth hooks";
-        return false;
-    }
-
-    IDirect3DSurface9* bb = nullptr;
-    if (FAILED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb)) || !bb) return false;
-    D3DSURFACE_DESC bd{};
-    bb->GetDesc(&bd);
-    bb->Release();
-
-    g.gameAaOn = bd.MultiSampleType != D3DMULTISAMPLE_NONE;
-    if (g.gameAaOn) {
-        g.status = "Edge Smoothing is on: turn it off in the game's Options > Graphics";
-        return false;
-    }
-
-    IDirect3DSurface9* ds = nullptr;
-    if (FAILED(ExtraHooks::RawGetDepthStencilSurface(dev, &ds)) || !ds) {
-        g.status = "Waiting for the game (no depth buffer yet)";
-        return false;
-    }
-    D3DSURFACE_DESC dd{};
-    ds->GetDesc(&dd);
-    if (dd.Width != bd.Width || dd.Height != bd.Height || dd.MultiSampleType != D3DMULTISAMPLE_NONE || (dd.Format != D3DFMT_D24S8 && dd.Format != D3DFMT_D24X8)) {
-        ds->Release();
-        g.status = "Waiting for the game (depth buffer is not the screen's)";
-        static D3DFORMAT s_logged = D3DFMT_UNKNOWN; // (once per format: the reason the depth is not shared, for bug reports)
-        if (s_logged != dd.Format) {
-            s_logged = dd.Format;
-            LOG_WARNING(std::format("[DepthBlur] Depth buffer not shared: {}x{} format {} multisample {} (screen {}x{}); Depth Blur and Ambient Occlusion wait",
-                                    dd.Width, dd.Height, static_cast<int>(dd.Format), static_cast<int>(dd.MultiSampleType), bd.Width, bd.Height));
-        }
-        return false;
-    }
-
-    g.origDS = ds; // keep the reference
-    g.width = bd.Width;
-    g.height = bd.Height;
+// Everything the blur draws with. A failure releases the depth too, as before
+bool InitBlurTargets(IDirect3DDevice9* dev, D3DFORMAT format) {
     const UINT hw = (g.width + 1) / 2;
     const UINT hh = (g.height + 1) / 2;
-
-    bool ok = SUCCEEDED(dev->CreateTexture(g.width, g.height, 1, D3DUSAGE_DEPTHSTENCIL, kFmtINTZ, D3DPOOL_DEFAULT, &g.intzTex, nullptr)) && g.intzTex &&
-              SUCCEEDED(g.intzTex->GetSurfaceLevel(0, &g.intzSurf)) && g.intzSurf;
-    if (!ok) {
-        ReleaseResources(dev);
-        g.status = "ERROR: the graphics card/driver does not support INTZ depth textures";
-        LOG_ERROR(std::format("[DepthBlur] INTZ depth texture {}x{} could not be created: Depth Blur and Ambient Occlusion stay off", g.width, g.height));
-        return false;
-    }
-    if (!SceneCopy::Acquire(dev, g.width, g.height, bd.Format, &g.fullTex, &g.fullSurf)) { // (copied and read inside one pass only)
+    if (!SceneCopy::Acquire(dev, g.width, g.height, format, &g.fullTex, &g.fullSurf)) { // (copied and read inside one pass only)
         ReleaseResources(dev);
         g.status = "ERROR: not enough video memory for the blur textures";
         return false;
@@ -615,6 +574,59 @@ bool InitResources(IDirect3DDevice9* dev) {
         dev->CreateQuery(D3DQUERYTYPE_TIMESTAMPFREQ, &g.qFreq[i]);
     }
     g.gpuMs = -1.0f;
+    return true;
+}
+
+bool InitResources(IDirect3DDevice9* dev) {
+    if (!ExtraHooks::EnsureInstalled(dev)) {
+        g.status = "ERROR: could not install the depth hooks";
+        return false;
+    }
+
+    IDirect3DSurface9* bb = nullptr;
+    if (FAILED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb)) || !bb) return false;
+    D3DSURFACE_DESC bd{};
+    bb->GetDesc(&bd);
+    bb->Release();
+
+    g.gameAaOn = bd.MultiSampleType != D3DMULTISAMPLE_NONE;
+    if (g.gameAaOn) {
+        g.status = "Edge Smoothing is on: turn it off in the game's Options > Graphics";
+        return false;
+    }
+
+    IDirect3DSurface9* ds = nullptr;
+    if (FAILED(ExtraHooks::RawGetDepthStencilSurface(dev, &ds)) || !ds) {
+        g.status = "Waiting for the game (no depth buffer yet)";
+        return false;
+    }
+    D3DSURFACE_DESC dd{};
+    ds->GetDesc(&dd);
+    if (dd.Width != bd.Width || dd.Height != bd.Height || dd.MultiSampleType != D3DMULTISAMPLE_NONE || (dd.Format != D3DFMT_D24S8 && dd.Format != D3DFMT_D24X8)) {
+        ds->Release();
+        g.status = "Waiting for the game (depth buffer is not the screen's)";
+        static D3DFORMAT s_logged = D3DFMT_UNKNOWN; // (once per format: the reason the depth is not shared, for bug reports)
+        if (s_logged != dd.Format) {
+            s_logged = dd.Format;
+            LOG_WARNING(std::format("[DepthBlur] Depth buffer not shared: {}x{} format {} multisample {} (screen {}x{}); Depth Blur and Ambient Occlusion wait",
+                                    dd.Width, dd.Height, static_cast<int>(dd.Format), static_cast<int>(dd.MultiSampleType), bd.Width, bd.Height));
+        }
+        return false;
+    }
+
+    g.origDS = ds; // keep the reference
+    g.width = bd.Width;
+    g.height = bd.Height;
+
+    bool ok = SUCCEEDED(dev->CreateTexture(g.width, g.height, 1, D3DUSAGE_DEPTHSTENCIL, kFmtINTZ, D3DPOOL_DEFAULT, &g.intzTex, nullptr)) && g.intzTex &&
+              SUCCEEDED(g.intzTex->GetSurfaceLevel(0, &g.intzSurf)) && g.intzSurf;
+    if (!ok) {
+        ReleaseResources(dev);
+        g.status = "ERROR: the graphics card/driver does not support INTZ depth textures";
+        LOG_ERROR(std::format("[DepthBlur] INTZ depth texture {}x{} could not be created: Depth Blur and Ambient Occlusion stay off", g.width, g.height));
+        return false;
+    }
+    if (g.blurOn && !InitBlurTargets(dev, bd.Format)) return false;
 
     IDirect3DSurface9* rt0 = nullptr;
     if (SUCCEEDED(dev->GetRenderTarget(0, &rt0)) && rt0) {
@@ -626,8 +638,8 @@ bool InitResources(IDirect3DDevice9* dev) {
     g.ready = true;
     ExtraHooks::RawSetDepthStencilSurface(dev, g.intzSurf); // the auto depth-stencil is bound right now
     g.status = "Active";
-    LOG_INFO(std::format("[DepthBlur] Resources ready ({}x{}, INTZ depth swapped in, blur targets {}, focus target {})", g.width, g.height, FormatName(g.halfFmt),
-                         g.focusFmt == D3DFMT_UNKNOWN ? "none" : FormatName(g.focusFmt)));
+    LOG_INFO(std::format("[DepthBlur] Resources ready ({}x{}, INTZ depth swapped in, blur targets {}, focus target {})", g.width, g.height, g.halfASurf ? FormatName(g.halfFmt) : "none",
+                         !g.halfASurf || g.focusFmt == D3DFMT_UNKNOWN ? "none" : FormatName(g.focusFmt)));
     return true;
 }
 
@@ -837,6 +849,7 @@ void RunBlur(IDirect3DDevice9* dev, float dt) {
 
     SavedState saved;
     if (!saved.Capture(dev)) return;
+    const PlainStreams streams(dev);
     struct BlurFlagGuard {
         bool& flag;
         ~BlurFlagGuard() { flag = false; }
@@ -965,7 +978,7 @@ bool WorldPlayable();
 
 // PostScene effect (order kDepthBlur): after edge smoothing, before the UI
 void BlurEffect(IDirect3DDevice9* dev) {
-    if (!g.blurOn || !g.ready || g.inBlur || g.internalPass) return;
+    if (!g.blurOn || !g.ready || !g.halfASurf || g.inBlur || g.internalPass) return;
     if (!g.world.ready || !WorldPlayable()) {
         // Loading/menu depth can be stale. Skip every blur/debug GPU pass and
         // snap autofocus when gameplay returns, without releasing shared depth.
@@ -1067,6 +1080,8 @@ void OnFrameBoundary(IDirect3DDevice9* dev) {
     IDirect3DSurface9* bb = nullptr;
     if (SUCCEEDED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb)) && bb) {
         g.backBuffer = bb;
+        D3DSURFACE_DESC bd{};
+        if (g.ready && g.blurOn && !g.halfASurf && SUCCEEDED(bb->GetDesc(&bd))) InitBlurTargets(dev, bd.Format); // (turned on while another effect had the depth)
         bb->Release();
     }
 }
@@ -1177,6 +1192,7 @@ class DepthBlurPatch : public ApexPatch {
         PostScene::Remove(BlurEffect);
         g.blurOn = false;
         UpdateDepth(); // keeps the depth swap while another effect still needs it
+        ReleaseBlurTargets();
         ReleaseShaders();
         if (!g.active) g.status = "Off";
         isEnabled = false;
@@ -1251,7 +1267,8 @@ class DepthBlurPatch : public ApexPatch {
         if (g.p.autoFocus) {
             // How quickly Auto focus follows the camera (it was under Advanced)
             ApexUi::SliderOptions o;
-            o.format = "%.1f s";
+            o.format = "%.1f";
+            o.unit = "{} s";
             o.tooltip = "How long the focus takes to catch up; lower is quicker";
             o.defaultValue = kDefaults.focusSpeed;
             changed |= ApexUi::Slider("Focus speed", &g.p.focusSpeed, 0.1f, 1.0f, o);
@@ -1264,11 +1281,12 @@ class DepthBlurPatch : public ApexPatch {
         changed |= ApexUi::SwitchRow("Blur the sky", &g.p.blurSky, "Also blur the sky behind the scenery", kDefaults.blurSky);
         changed |= ApexUi::SwitchRow("Glowing lights", &g.p.glowLights, "Lamps stay bright in the blur", kDefaults.glowLights);
 
+        constexpr const char* kNoMapView = "Map view can't be detected on this game version";
         ApexUi::CardGroup("Map view");
-        ImGui::BeginDisabled(!MapView::Available()); // (nothing to fade on a game version where map view can't be seen)
+        ApexUi::BeginGreyed(!MapView::Available(), kNoMapView); // (nothing to fade on a game version where map view can't be seen)
         changed |= ApexUi::SwitchRow("Sharp in map view", &g.p.offInMapView, "Fades the blur out in map view so lots stay sharp", kDefaults.offInMapView);
-        ImGui::EndDisabled();
-        if (!MapView::Available()) ApexUi::IconNote(IconId::Info, "Map view can't be detected on this game version");
+        ApexUi::EndGreyed();
+        if (!MapView::Available()) ApexUi::IconNote(IconId::Info, kNoMapView);
 
         // The rare knob: Strength scales what Blur amount already sets (Quality, the sky, the lamps and the focus speed
         // were here too; they change the look or the cost, so they sit in their groups above)

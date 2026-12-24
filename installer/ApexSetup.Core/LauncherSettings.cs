@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace ApexSetup;
 
@@ -38,18 +40,55 @@ public sealed class LauncherSettings
 
     static string FilePath => Path.Combine(Paths.Data, "settings.json");
 
-    public static LauncherSettings Load()
+    [JsonIgnore] public bool Unread { get; private set; } // settings.json could not be opened: these are the defaults, not the player's
+
+    // the values as this copy last read or wrote them; null for settings made here, which Save writes whole
+    JsonObject? _was;
+    JsonObject Values() => JsonSerializer.SerializeToNode(this, SetupJson.Default.LauncherSettings)!.AsObject();
+
+    // The file as it is now, null without one. One held a moment (an antivirus scan) is tried again; one that is not JSON is
+    // kept aside as settings.json.corrupt.
+    static LauncherSettings? Read()
     {
-        try { return File.Exists(FilePath) ? JsonSerializer.Deserialize(File.ReadAllText(FilePath), SetupJson.Default.LauncherSettings) ?? new() : new(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
+        if (!File.Exists(FilePath)) return null;
+        var text = "";
+        Fs.Retry(() => text = File.ReadAllText(FilePath));
+        try { return JsonSerializer.Deserialize(text, SetupJson.Default.LauncherSettings); }
+        catch (JsonException e)
+        {
+            Engine.Log(new InvalidDataException("settings.json could not be read; kept as settings.json.corrupt", e));
+            File.Move(FilePath, FilePath + ".corrupt", true);
+            return null;
+        }
     }
 
+    public static LauncherSettings Load()
+    {
+        LauncherSettings? s = null;
+        try { s = Read(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); s = new() { Unread = true }; }
+        s ??= new();
+        s._was = s.Values();
+        return s;
+    }
+
+    // Only what changed here since it was read goes into the file: the administrator window writes it too, and settings that
+    // could not be read (the defaults shown) must not take the place of the player's own.
     public void Save()
     {
         try
         {
             Directory.CreateDirectory(Paths.Data);
-            Fs.WriteAtomic(FilePath, JsonSerializer.Serialize(this, SetupJson.Default.LauncherSettings));
+            var (mine, all) = (Values(), this);
+            if (_was is { } was && Read() is { } now)
+            {
+                var values = now.Values();
+                foreach (var (key, value) in mine)
+                    if (!JsonNode.DeepEquals(value, was[key])) values[key] = value?.DeepClone();
+                all = values.Deserialize(SetupJson.Default.LauncherSettings)!;
+            }
+            Fs.Retry(() => Fs.WriteAtomic(FilePath, JsonSerializer.Serialize(all, SetupJson.Default.LauncherSettings)));
+            _was = mine;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }
     }

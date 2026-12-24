@@ -46,7 +46,10 @@ public static class Compat
             var rel = Path.GetRelativePath(bin, asi);
             // the old standalone (S3SSApex.asi under another name): the Apex Edition name without S3SS's two strings, as
             // s3ss_detect.cpp tells them apart; S3SS stays recommended
-            var has = Scan.ContainsEach(asi, "Apex Edition", "S3SS Log - Started at ", "###S3SSWindow", "Another copy of ApexRadiance.asi is already running");
+            bool[] has;
+            // (one another program holds open says nothing: the rest is still checked)
+            try { has = Scan.ContainsEach(asi, "Apex Edition", "S3SS Log - Started at ", "###S3SSWindow", "Another copy of ApexRadiance.asi is already running"); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); continue; }
             if (has[0] && !(has[1] && has[2]))
                 f.Add(new(Severity.Error, "{0} in Game\\Bin loads a second copy of Apex Radiance.", new[] { rel }, () => MoveAside(bin, rel)));
             else if (has[0])
@@ -373,6 +376,6 @@ public static class Compat
     {
         var dir = Manifest.DirOf(bin);
         Fs.CreateDir(dir);
-        Fs.Move(Path.Combine(bin, rel), Path.Combine(dir, rel.Replace('\\', '_') + ".bak"));
+        Fs.Move(Path.Combine(bin, rel), Engine.FreeBackup(bin, rel));
     }
 }

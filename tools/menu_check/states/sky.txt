@@ -1,0 +1,14 @@
+# The menu of the style in use, a new style, and another style chosen while this one has changes
+features on
+go sky
+window 960 700
+clickat 904 187
+expect Duplicate
+check menu
+key esc
+click New style
+expect Start from
+check new
+key esc
+click The game's own sky
+check ask
