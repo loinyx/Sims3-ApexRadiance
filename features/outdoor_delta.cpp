@@ -288,6 +288,9 @@ struct Record {
     std::vector<TexelRec, ApexMem::HighAllocator<TexelRec>> texels;
     std::vector<BatchRec> batches;
     std::vector<LampRec> lamps;
+    // the lights that left the list (window lights at the day/night switch, a lamp switched off), with the parts they had: one that
+    // comes back as it was (the same signature) takes them again instead of a replay (ParkLamp)
+    std::vector<LampRec> parked;
     std::vector<BlockRec> blocks;
     std::vector<uint32_t, ApexMem::HighAllocator<uint32_t>> preblur;
     std::vector<DrawnSum, ApexMem::HighAllocator<DrawnSum>> drawnSum; // by texel, while lamps are collapsed (else empty)
@@ -318,6 +321,7 @@ size_t BytesOf(const Record& r) {
                r.blocks.capacity() * sizeof(BlockRec) + r.preblur.capacity() * 4 + r.drawnSum.capacity() * sizeof(DrawnSum) +
                (r.blk ? r.blk->rows.capacity() * sizeof(RtLampGpu::BlockerTable::Row) : 0);
     for (const LampRec& l : r.lamps) b += sizeof(LampRec) + l.parts.capacity() * sizeof(Contrib);
+    for (const LampRec& l : r.parked) b += sizeof(LampRec) + l.parts.capacity() * sizeof(Contrib);
     for (const KeptLamp& l : r.kept0) b += sizeof(KeptLamp) + l.parts.capacity() * sizeof(KeptPart) + l.mask.capacity() * sizeof(KeptLamp::Mask);
     return b;
 }
@@ -1034,13 +1038,30 @@ enum class Delta { Fail, NoChange, Ok };
 
 // The changed lights' new parts and the texels they change (no map is touched); the record takes them
 constexpr size_t kMaxEditBatches = 200;
-constexpr const char* kWhyEditBatches = "too many batches to solve again in one step during an edit (the full solve is sliced)";
+// The same limit with no edit going on (window lights switched on at nightfall: 8 lights x 1200 batches, 130-150 ms in one frame
+// for two stories in a row)
+constexpr size_t kMaxStepBatches = 1000;
+constexpr const char* kWhyEditBatches = "too many batches to solve again in one step (the full solve is sliced)";
 constexpr const char* kWhyBaseOnly = "a lot next to the active one keeps only the GPU's base";
 std::atomic<long> c_batchRefused{0};
 bool LampEditRecent() {
     const unsigned long edit = LampMarkFilter::EditLastTick();
     return LevelLightShare::LampDragging() || (edit && GetTickCount() - edit < kEditWindowMs);
 }
+// The parts of lights that left the list, kept for their return: at most this many lights and parts a record, the oldest go first
+constexpr size_t kMaxParked = 64;
+constexpr size_t kMaxParkedParts = (size_t{2} << 20) / sizeof(Contrib);
+void ParkLamp(Record& r, LampRec&& l) {
+    std::erase_if(r.parked, [&](const LampRec& p) { return p.light == l.light; });
+    r.parked.push_back(std::move(l));
+    size_t parts = 0;
+    for (const LampRec& p : r.parked) parts += p.parts.size();
+    while (!r.parked.empty() && (r.parked.size() > kMaxParked || parts > kMaxParkedParts)) {
+        parts -= r.parked.front().parts.size();
+        r.parked.erase(r.parked.begin());
+    }
+}
+bool WindowLight(int type) { return type == 7 || type == 8; }
 bool LawOfLight(uintptr_t light, uint64_t lot, KeptLamp& kl, int* regRoom); // below
 Delta ComputeDelta(BYTE* room, const RoomRead& rr, Record& r, const char*& why, Plan& plan) {
     if (r.baseOnly) { // (no light's part to take out or to skip as drawn)
@@ -1120,7 +1141,19 @@ Delta ComputeDelta(BYTE* room, const RoomRead& rr, Record& r, const char*& why, 
             why = "a lamp the GPU draws keeps only its sum (Instant)";
             return Delta::Fail;
         }
-    if (static_cast<int>(changed.size()) > kMaxChanged) {
+    // a light back as it was when it left the list takes the parts it had then; one that left it only takes its parts out
+    std::vector<LampRec> back(changed.size());
+    int replays = 0;
+    for (size_t ci = 0; ci < changed.size(); ci++) {
+        const Changed& c = changed[ci];
+        const auto k = std::find_if(r.parked.begin(), r.parked.end(), [&](const LampRec& p) { return p.light == c.light && p.mult == c.mult && p.sig == c.now.sig; });
+        if (c.mult > 0 && k != r.parked.end()) {
+            back[ci] = std::move(*k);
+            r.parked.erase(k);
+        } else if (c.mult > 0)
+            replays++;
+    }
+    if (replays > kMaxChanged) {
         why = "too many lights changed";
         return Delta::Fail;
     }
@@ -1134,14 +1167,14 @@ Delta ComputeDelta(BYTE* room, const RoomRead& rr, Record& r, const char*& why, 
             bounds[ci] = ApexMath::IsFinite(W) ? ReachBound2(ApexMath::Fabs(W), c.now.esum, c.now.spill, rr.thr) : -1.0f;
         }
     }
-    // 14/10: the replay runs in the lock step, in one piece (13 deltas of 44-73 ms and 193-252 ms ones in the logs): while a
-    // lamp is edited, more than kMaxEditBatches batches to solve again send the room to its full solve instead, which the
-    // game slices over frames (the same texels: the delta reproduces the solve)
-    if (LampEditRecent()) {
+    // 14/10: the replay runs in the lock step, in one piece (13 deltas of 44-73 ms and 193-252 ms ones in the logs): more than
+    // kMaxEditBatches batches to solve again while a lamp is edited, kMaxStepBatches else, send the room to its full solve
+    // instead, which the game slices over frames (the same texels: the delta reproduces the solve)
+    {
         size_t inReach = 0;
         for (size_t ci = 0; ci < changed.size(); ci++) {
             const float b2 = bounds[ci];
-            if (changed[ci].mult <= 0 || changed[ci].mult > 16 || b2 == 0.0f) continue;
+            if (changed[ci].mult <= 0 || changed[ci].mult > 16 || b2 == 0.0f || back[ci].light) continue;
             for (const BatchRec& b : r.batches) {
                 if (b2 > 0.0f) {
                     const float dx = changed[ci].now.head[0] - b.c[0], dy = changed[ci].now.head[1] - b.c[1], dz = changed[ci].now.head[2] - b.c[2];
@@ -1151,7 +1184,7 @@ Delta ComputeDelta(BYTE* room, const RoomRead& rr, Record& r, const char*& why, 
                 inReach++;
             }
         }
-        if (inReach > kMaxEditBatches) {
+        if (inReach > (LampEditRecent() ? kMaxEditBatches : kMaxStepBatches)) {
             c_batchRefused.fetch_add(1, std::memory_order_relaxed);
             why = kWhyEditBatches;
             return Delta::Fail;
@@ -1166,6 +1199,10 @@ Delta ComputeDelta(BYTE* room, const RoomRead& rr, Record& r, const char*& why, 
         if (c.mult > 16) {
             why = "a light listed too often";
             return Delta::Fail;
+        }
+        if (back[ci].light) {
+            fresh[ci].assign(back[ci].parts.begin(), back[ci].parts.end());
+            continue;
         }
         const float bound2 = bounds[ci];
         if (bound2 > 0.0f) plan.reach = std::max(plan.reach, ApexMath::Sqrt(bound2));
@@ -1204,6 +1241,10 @@ Delta ComputeDelta(BYTE* room, const RoomRead& rr, Record& r, const char*& why, 
             }
         }
     }
+    // The floor mask's gate (UnderFloorShare) weighs the lamps of the terrain bake, never a window light
+    const bool gate = std::any_of(changed.begin(), changed.end(), [&](const Changed& c) {
+        return (c.rec >= 0 && !WindowLight(r.lamps[static_cast<size_t>(c.rec)].type)) || (c.mult > 0 && !WindowLight(c.now.type));
+    });
     // each changed light's old part out, its new one in
     for (size_t ci = 0; ci < changed.size(); ci++) {
         const Changed& c = changed[ci];
@@ -1220,6 +1261,14 @@ Delta ComputeDelta(BYTE* room, const RoomRead& rr, Record& r, const char*& why, 
     for (size_t ci = 0; ci < changed.size(); ci++) {
         const Changed& c = changed[ci];
         LampRec* l = nullptr;
+        if (c.rec >= 0 && c.mult <= 0) {
+            LampRec& gone = r.lamps[c.rec];
+            const uintptr_t light = gone.light;
+            if (gone.sig) ParkLamp(r, std::move(gone)); // (0: its parts are not sure)
+            gone = LampRec{};
+            gone.light = light, gone.mult = 0; // (erased below, with its kept0 entry)
+            continue;
+        }
         if (c.rec >= 0) l = &r.lamps[c.rec];
         else {
             r.lamps.push_back(LampRec{});
@@ -1243,12 +1292,13 @@ Delta ComputeDelta(BYTE* room, const RoomRead& rr, Record& r, const char*& why, 
     std::erase_if(r.lamps, [](const LampRec& l) { return l.mult <= 0; });
     std::erase_if(r.kept0, [&](const KeptLamp& k) { return std::none_of(r.lamps.begin(), r.lamps.end(), [&](const LampRec& l) { return l.light == k.light; }); });
     // the texels: composed and packed as the solve packs them; the lamps under an upper floor's plane (the floor mask's
-    // gate) take the whole list, so every gated texel is composed again
+    // gate) take the whole list, so every gated texel is composed again when one of them can have changed
     plan.dirtyBlock.assign(r.blocks.size(), 0);
     const bool blurred = r.passes > 0;
-    for (size_t i = 0; i < r.texels.size(); i++) {
+    const bool any = gate || std::find(touched.begin(), touched.end(), uint8_t{1}) != touched.end();
+    for (size_t i = 0; any && i < r.texels.size(); i++) {
         TexelRec& t = r.texels[i];
-        if (!touched[i] && !(t.bits & (kGated | kDup))) continue;
+        if (!touched[i] && !(t.bits & (gate ? kGated | kDup : kDup))) continue;
         float alpha = static_cast<float>(t.packed >> 24) / 255.0f;
         if (t.bits & kMasked) {
             const float under = (t.bits & kGated) ? LevelLightShare::UnderFloorShareAt(room, reinterpret_cast<const float*>(r.samples.data() + i * 0x30)) : -1.0f;
