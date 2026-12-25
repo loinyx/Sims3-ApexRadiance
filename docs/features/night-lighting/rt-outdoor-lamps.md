@@ -282,8 +282,10 @@ handled, the shadow tiles rendered and the last relight times, or why the featur
 - **Terrain stamps.** Each frame hands every lamp of the lot's room-0 lists, drawn on every story or not, to
   `TerrainStamps::Update` ([terrain relight](terrain-relight.md#dragged-lamps-on-the-gpu)); none when the frame stops
   before it reads the lists.
-- **GPU passes**, in the `EndScene` pass before the overlay, with the device state saved: shadow atlas 1536 × 4096
-  G16R16F with D24X8 depth, 16 lamps an atlas, near 0.005 m, far 64 m; the relight accumulates 16 lamps a draw into an
+- **GPU passes**, in the `EndScene` pass before the overlay, with the device state saved: shadow atlases of 1536 × 4096
+  G16R16F with one D24X8 depth, 16 lamps an atlas, near 0.005 m, far 64 m. Each batch of 16 lamps has its own atlas, up to
+  four, made when a map needs it (about 24 MB of video memory each), so a tile is drawn again only when its lamp or the
+  occluders changed; the batches past the fourth share the last atlas. The relight accumulates 16 lamps a draw into an
   A32B32G32R32F target at each texel, then composes and packs into the copy; the wall blur runs on the GPU with the
   game's integer rounding.
 - **Shaders.** The 13 vertex and pixel shaders (`shaders/rt_lamps_hlsl.h`, `RtLampGpu::ShaderId`) are registered with
@@ -303,7 +305,9 @@ handled, the shadow tiles rendered and the last relight times, or why the featur
   the blur; `kScaleLog2 = 3`.
 - **Logs**: `[RtOutdoorLamps]` lines (inactive reasons once each, each story's map identity, each relight and each edit).
   A relight line gives its phases; the floor mask is split into the worker jobs started and taken, the share computed on
-  the render thread, the buffer lock and the buffer fill.
+  the render thread, the buffer lock and the buffer fill. The ten-second line gives the GPU time of each part. A timed
+  frame waits until all its marks have arrived (up to 600 frames), as the first request for a mark through the RTX Remix
+  bridge never has an answer yet. The same times are each map's own estimate for the 6 ms GPU budget of a frame.
 - **Offline check**: `tools/rt_lamps_test/run.ps1` (shadows against a CPU reference on a Direct3D 9 device, the bake split,
   the wall blur, and `BakeStamp4` against `BakeStamp` lane by lane).
 
@@ -311,4 +315,5 @@ handled, the shadow tiles rendered and the last relight times, or why the featur
 
 - [Quick outdoor lamp edits](outdoor-lamp-delta.md), [Level light share](level-light-share.md)
 - [engine/room-light-maps.md](../../engine/room-light-maps.md)
-- [History](../../history/night-lighting-level-light-share.md) (room-0 sends and relight stalls)
+- [History](../../history/night-lighting-level-light-share.md) (room-0 sends and relight stalls),
+  [lots past 16 lamps](../../history/night-lighting-gpu-room-lamps.md#2026-12-25-shadow-tiles-drawn-again-on-a-lot-with-18-lamps)

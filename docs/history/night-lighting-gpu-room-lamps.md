@@ -86,3 +86,16 @@ removal both wait for `[LiveTable]` data.
 behind those windows came out 1/0.765 too bright. Reproduced with 300 spans ahead of the two real ones: 237 texels off the CPU count, none
 behind glass. *Outcome:* two nested loops, as `Occlude3D` has; 0 off, 840 texels behind glass, and the check stays in `rt_lamps_test`. The
 cache was regenerated. Rejected: struct padding in the signature hashes, as the lamp structs have none.
+
+### 2026-12-25: shadow tiles drawn again on a lot with 18 lamps
+
+*Context:* with the camera on a small park with 18 garden lamps, every relight of its room 0 maps cost up to 27 ms of GPU time at night.
+*Finding:* two causes. The lamps past the first 16 are a second batch, and both batches used the one shadow atlas: each took the other's
+tiles, so every relight drew 108 to 216 tiles although no lamp had moved. And through the RTX Remix bridge no part of a relight was ever
+timed: `ReadGpuTime` dropped the frame at its first unanswered mark, and there the first `GetData` only sends the request. All time was
+shown under *other*, no map had its own estimate, and the 6 ms budget held back few of them. *Outcome:* an atlas for each batch, up to
+four, made when needed; the marks are all asked and the frame waits for them. Measured on 4.3.18 through the bridge, RTX 4070 Laptop,
+9.6 minutes each at the fastest speed over that park, together with the faster window light steps of *Quick outdoor lamp edits*:
+158,382 to 78,804 tiles, relights past 8 ms of GPU time from 420 of 766 to 51 of 682, maps left to the next frame by the budget from 253
+to 2,240, frames of 33 ms and more from 12.1 to 2.5 a minute. Rejected: a larger single atlas, as 32 lamps need 8192 rows and every
+small lot would pay the memory.

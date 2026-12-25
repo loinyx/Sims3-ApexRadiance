@@ -771,7 +771,7 @@ std::shared_ptr<const std::vector<RtLampProxy::Inside>> g_inside; // (render thr
 bool ReadRoomAmbient(const void* room, float* c); // (below)
 void InRoomsNow(IDirect3DDevice9* dev, Slot& s, uintptr_t tracker); // (below)
 DWORD g_openFailAt = 0;                  // (its last upload failed then)
-uint64_t g_atlasKey = 0;
+uint64_t g_atlasKeys[RtLampGpu::kAtlases] = {}; // what each shadow atlas holds (0: nothing)
 uint64_t g_lastParams = 0;
 DWORD g_frame = 0, g_lastFrame = 0;
 std::vector<uintptr_t> g_stampLights; // this frame's lamps of the lot, for TerrainStamps (none when Frame stops before it reads them)
@@ -783,6 +783,8 @@ DWORD g_makeFailAt = 0; // (render thread) the shader objects' last failed makin
 int g_makeFails = 0;     // and how many in a row (5: tried once a minute from then on; it stopped for the session, and only a device reset brought it back)
 IDirect3DQuery9 *g_qDisjoint = nullptr, *g_qFreq = nullptr, *g_qBegin = nullptr, *g_qEnd = nullptr;
 bool g_qPending = false;
+constexpr int kMarkWaits = 600; // frames the marks may stay unanswered after the frame's end was (a lost query must not end the timing)
+int g_qMarkWaits = 0;
 long g_logs = 0;
 DWORD g_logSecond = 0;
 int g_logInSecond = 0;
@@ -1160,7 +1162,7 @@ void DropAll(IDirect3DDevice9* dev, const char* why, bool requeue = true, bool r
         g_slots.clear();
     }
     for (auto& d : g_watchDirty) d.store(0);
-    g_atlasKey = 0;
+    std::ranges::fill(g_atlasKeys, uint64_t{0});
     {
         std::lock_guard<std::mutex> lk(g_coverMx);
         g_cover = Cover{};
@@ -1974,8 +1976,8 @@ void OnPreReset(IDirect3DDevice9* dev) {
         if (*q) (*q)->Release(), *q = nullptr;
     for (IDirect3DQuery9*& q : g_qMark)
         if (q) q->Release(), q = nullptr;
-    g_qPending = false, g_marks = 0, g_marking = false;
-    g_atlasKey = 0;
+    g_qPending = false, g_marks = 0, g_qMarkWaits = 0, g_marking = false;
+    std::ranges::fill(g_atlasKeys, uint64_t{0});
     RebuildSwap();
     // shader objects that could not be made (a reset may have been under way): tried again after the reset, as the code compiled
     if (g_compiled.state.load() == 3 && !g_compiled.code[0].empty()) {
@@ -2064,8 +2066,15 @@ void ReadGpuTime() {
     if (g_qDisjoint->GetData(&disjoint, sizeof disjoint, 0) != S_OK || g_qFreq->GetData(&freq, sizeof freq, 0) != S_OK || g_qBegin->GetData(&t0, sizeof t0, 0) != S_OK ||
         g_qEnd->GetData(&t1, sizeof t1, 0) != S_OK)
         return; // not yet
-    g_qPending = false;
+    // (every mark is asked before any is given up on: through the bridge a query's first GetData only sends the request, and
+    // the times of a frame dropped at its first unanswered mark left every map without its own time, so without a GPU budget)
+    static UINT64 s_at[kMarks];
+    bool all = true;
+    for (int i = 0; i < g_marks; i++) all = g_qMark[i] && g_qMark[i]->GetData(&s_at[i], sizeof s_at[i], 0) == S_OK && all;
+    if (!all && ++g_qMarkWaits < kMarkWaits) return;
+    g_qPending = false, g_qMarkWaits = 0;
     const int marks = std::exchange(g_marks, 0);
+    if (!all) return;
     if (disjoint || !freq || t1 < t0) return;
     const auto ms = [&](UINT64 a, UINT64 b) { return b > a ? 1000.0 * static_cast<double>(b - a) / static_cast<double>(freq) : 0.0; };
     g_lastGpuMs.store(static_cast<float>(ms(t0, t1)));
@@ -2074,8 +2083,7 @@ void ReadGpuTime() {
     std::vector<std::pair<const void*, double>> perSlot;
     UINT64 prev = t0;
     for (int i = 0; i < marks; i++) {
-        UINT64 t = 0;
-        if (!g_qMark[i] || g_qMark[i]->GetData(&t, sizeof t, 0) != S_OK) return;
+        const UINT64 t = s_at[i];
         const double d = ms(prev, t);
         prev = std::max(prev, t);
         part[g_markPart[i]] += d;
@@ -2289,7 +2297,7 @@ void Frame(IDirect3DDevice9* dev) {
         std::string err;
         if (!g_eng->SetProxy(dev, g_mesh, err)) return off("the occluders could not be uploaded: " + err);
         g_meshGen = proxy->gen;
-        g_atlasKey = 0;
+        std::ranges::fill(g_atlasKeys, uint64_t{0});
         LOG_INFO(std::format("[RtOutdoorLamps] Occluders of lot {:08X}: {} triangles ({} walls with {} openings, {} roof and {} slab triangles), generation {}", tracker,
                              g_mesh.tris.size(), g_mesh.walls, g_mesh.openings, g_mesh.roofTris, g_mesh.slabTris, proxy->gen));
         // (left_lot_release) the triangles are in the proxy vertex buffer now (SetProxy copies them) and nothing else reads this
@@ -3421,7 +3429,8 @@ void Frame(IDirect3DDevice9* dev) {
             }
             timing = !g_qPending && g_qDisjoint && g_qFreq && g_qBegin && g_qEnd;
             if (timing) g_qDisjoint->Issue(D3DISSUE_BEGIN), g_qBegin->Issue(D3DISSUE_END);
-            g_marking = timing, g_marks = 0;
+            g_marking = timing;
+            if (timing) g_marks = 0; // (else they are the frame's still waited for)
             begun = true;
         }
         Mark(dev, kGpOther, nullptr); // (what came before this map)
@@ -3626,11 +3635,12 @@ void Frame(IDirect3DDevice9* dev) {
                     for (int c = 0; c < 3; c++) pos[k][c] = mine[b + k].law.pos[c];
                     Mix(key, pos[k], 12);
                 }
-                if (n > 0 && key != g_atlasKey) {
+                uint64_t& held = g_atlasKeys[g_eng->TakeAtlas(dev, static_cast<int>(b / RtLampGpu::kAtlasLamps))];
+                if (n > 0 && key != held) {
                     LARGE_INTEGER ts0{}, ts1{};
                     QueryPerformanceCounter(&ts0);
                     r = g_eng->RenderShadows(dev, pos, n, kFar, e);
-                    g_atlasKey = r ? key : 0;
+                    held = r ? key : 0;
                     QueryPerformanceCounter(&ts1);
                     g_ph.shadows += Ms(ts0, ts1);
                 }
