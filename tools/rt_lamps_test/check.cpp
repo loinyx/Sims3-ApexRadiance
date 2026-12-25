@@ -53,7 +53,11 @@
 namespace ExtraHooks {
 VertexInputMark MarkVertexInput() { return {}; }
 void RestoreVertexInput(VertexInputMark) {}
+void UseVertexInputSetLast(IDirect3DVertexDeclaration9*&, DWORD&) {}
 } // namespace ExtraHooks
+namespace Platform {
+bool RemixBridge() { return false; }
+} // namespace Platform
 namespace D3D9Hooks {
 void SettleDeferredShaders(IDirect3DDevice9*) {} // (no lazy restore without the hooks)
 } // namespace D3D9Hooks
@@ -1245,13 +1249,15 @@ bool SplitCheck() {
     float pos[RtLampGpu::kAtlasLamps][3];
     for (size_t k = 0; k < lamps.size(); k++)
         for (int c = 0; c < 3; c++) pos[k][c] = lamps[k].law.pos[c];
-    // two batches (3 + 3 lamps): the sum's ping-pong
+    // two batches (3 + 3 lamps): the sum's ping-pong, each batch's shadows in an atlas of its own, both rendered before either is read
     g_dev->BeginScene();
         eng.Begin(g_dev);
-    bool ok = eng.RenderShadows(g_dev, pos, 3, 64.0f, err) && eng.Accumulate(g_dev, m, lamps.data(), 3, p, true, err);
+    bool ok = eng.TakeAtlas(g_dev, 0) == 0 && eng.RenderShadows(g_dev, pos, 3, 64.0f, err);
     for (int k = 0; k < 3; k++)
         for (int c = 0; c < 3; c++) pos[k][c] = lamps[3 + k].law.pos[c];
-    ok = ok && eng.RenderShadows(g_dev, pos, 3, 64.0f, err) && eng.Accumulate(g_dev, m, lamps.data() + 3, 3, p, false, err) && eng.Compose(g_dev, m, game, out, p, err);
+    ok = ok && eng.TakeAtlas(g_dev, 1) == 1 && eng.RenderShadows(g_dev, pos, 3, 64.0f, err);
+    ok = ok && eng.TakeAtlas(g_dev, 0) == 0 && eng.Accumulate(g_dev, m, lamps.data(), 3, p, true, err);
+    ok = ok && eng.TakeAtlas(g_dev, 1) == 1 && eng.Accumulate(g_dev, m, lamps.data() + 3, 3, p, false, err) && eng.Compose(g_dev, m, game, out, p, err);
     eng.End(g_dev);
         g_dev->EndScene();
     Check(ok, "relight passes: " + err);

@@ -28,6 +28,8 @@
 namespace RtLampGpu {
 
 constexpr int kAtlasLamps = 16;
+// Atlases at most, one a batch of kAtlasLamps lamps: with a single one, a lot of 17 lamps drew every shadow again for each map
+constexpr int kAtlases = 4;
 constexpr int kFaceDefault = 256;
 
 struct DeviceCalls {
@@ -245,6 +247,9 @@ class Engine {
     // RtLampProxy::Build with open tops); RenderShadowTile* use them once set (an empty set: no occluder), else the proxy
     bool SetProxy(IDirect3DDevice9* dev, const RtLampProxy::Mesh& mesh, std::string& err, bool tiles = false);
     size_t ProxyTris() const { return proxyTris_; }
+    // The atlas RenderShadows and Accumulate use from here on, for a lot's batch number `batch`; the answer is its index: batches
+    // past the last atlas share it, and all share the first when another cannot be created
+    int TakeAtlas(IDirect3DDevice9* dev, int batch);
     // Lamps 0 .. n - 1 (n <= kAtlasLamps; lot space) into the atlas tiles
     bool RenderShadows(IDirect3DDevice9* dev, const float (*pos)[3], int n, float farDist, std::string& err);
 
@@ -394,9 +399,11 @@ class Engine {
         IDirect3DTexture9* t = nullptr;
     };
     std::vector<KeptTex> keptCopies_;         // (KeepCopy) DEFAULT A8R8G8B8, one a size
-    IDirect3DTexture9* atlas_ = nullptr;      // G16R16F (or G32R32F) render target
+    IDirect3DTexture9* atlas_[kAtlases] = {}; // G16R16F (or G32R32F) render targets, made as batches need them
+    int atlasNow_ = 0;
+    bool atlasFull_ = false;                  // another one could not be created (until the next reset)
     D3DFORMAT atlasFmt_ = D3DFMT_UNKNOWN;
-    IDirect3DSurface9* atlasDepth_ = nullptr; // D24X8
+    IDirect3DSurface9* atlasDepth_ = nullptr; // D24X8, one for all of them
     IDirect3DTexture9* acc_[2] = {};          // A32B32G32R32F
     IDirect3DTexture9* scratch_[5] = {};      // A8R8G8B8: before the blur, rows-only x 2, full x 2
     int scratchW_ = 0, scratchH_ = 0;

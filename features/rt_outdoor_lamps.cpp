@@ -771,7 +771,7 @@ std::shared_ptr<const std::vector<RtLampProxy::Inside>> g_inside; // (render thr
 bool ReadRoomAmbient(const void* room, float* c); // (below)
 void InRoomsNow(IDirect3DDevice9* dev, Slot& s, uintptr_t tracker); // (below)
 DWORD g_openFailAt = 0;                  // (its last upload failed then)
-uint64_t g_atlasKey = 0;
+uint64_t g_atlasKeys[RtLampGpu::kAtlases] = {}; // what each shadow atlas holds (0: nothing)
 uint64_t g_lastParams = 0;
 DWORD g_frame = 0, g_lastFrame = 0;
 std::vector<uintptr_t> g_stampLights; // this frame's lamps of the lot, for TerrainStamps (none when Frame stops before it reads them)
@@ -1160,7 +1160,7 @@ void DropAll(IDirect3DDevice9* dev, const char* why, bool requeue = true, bool r
         g_slots.clear();
     }
     for (auto& d : g_watchDirty) d.store(0);
-    g_atlasKey = 0;
+    std::ranges::fill(g_atlasKeys, uint64_t{0});
     {
         std::lock_guard<std::mutex> lk(g_coverMx);
         g_cover = Cover{};
@@ -1975,7 +1975,7 @@ void OnPreReset(IDirect3DDevice9* dev) {
     for (IDirect3DQuery9*& q : g_qMark)
         if (q) q->Release(), q = nullptr;
     g_qPending = false, g_marks = 0, g_marking = false;
-    g_atlasKey = 0;
+    std::ranges::fill(g_atlasKeys, uint64_t{0});
     RebuildSwap();
     // shader objects that could not be made (a reset may have been under way): tried again after the reset, as the code compiled
     if (g_compiled.state.load() == 3 && !g_compiled.code[0].empty()) {
@@ -2289,7 +2289,7 @@ void Frame(IDirect3DDevice9* dev) {
         std::string err;
         if (!g_eng->SetProxy(dev, g_mesh, err)) return off("the occluders could not be uploaded: " + err);
         g_meshGen = proxy->gen;
-        g_atlasKey = 0;
+        std::ranges::fill(g_atlasKeys, uint64_t{0});
         LOG_INFO(std::format("[RtOutdoorLamps] Occluders of lot {:08X}: {} triangles ({} walls with {} openings, {} roof and {} slab triangles), generation {}", tracker,
                              g_mesh.tris.size(), g_mesh.walls, g_mesh.openings, g_mesh.roofTris, g_mesh.slabTris, proxy->gen));
         // (left_lot_release) the triangles are in the proxy vertex buffer now (SetProxy copies them) and nothing else reads this
@@ -3626,11 +3626,12 @@ void Frame(IDirect3DDevice9* dev) {
                     for (int c = 0; c < 3; c++) pos[k][c] = mine[b + k].law.pos[c];
                     Mix(key, pos[k], 12);
                 }
-                if (n > 0 && key != g_atlasKey) {
+                uint64_t& held = g_atlasKeys[g_eng->TakeAtlas(dev, static_cast<int>(b / RtLampGpu::kAtlasLamps))];
+                if (n > 0 && key != held) {
                     LARGE_INTEGER ts0{}, ts1{};
                     QueryPerformanceCounter(&ts0);
                     r = g_eng->RenderShadows(dev, pos, n, kFar, e);
-                    g_atlasKey = r ? key : 0;
+                    held = r ? key : 0;
                     QueryPerformanceCounter(&ts1);
                     g_ph.shadows += Ms(ts0, ts1);
                 }

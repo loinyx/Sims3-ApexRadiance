@@ -130,8 +130,9 @@ bool Engine::Init(IDirect3DDevice9* dev, void* const* shaders, int face, std::st
 }
 
 void Engine::ReleaseDefault() {
-    Rel(atlas_);
+    for (auto*& t : atlas_) Rel(t);
     Rel(atlasDepth_);
+    atlasNow_ = 0, atlasFull_ = false;
     for (auto*& t : acc_) Rel(t);
     for (auto*& t : scratch_) Rel(t);
     scratchW_ = scratchH_ = 0;
@@ -176,7 +177,9 @@ void Engine::ReleaseAll() {
 
 size_t Engine::DefaultBytes() const {
     size_t b = 0;
-    if (atlas_) b += static_cast<size_t>(6 * face_) * kAtlasLamps * face_ * ((atlasFmt_ == D3DFMT_G32R32F ? 8 : 4) + 4); // the atlas + D24X8
+    for (const auto* t : atlas_)
+        if (t) b += static_cast<size_t>(6 * face_) * kAtlasLamps * face_ * (atlasFmt_ == D3DFMT_G32R32F ? 8 : 4);
+    if (atlasDepth_) b += static_cast<size_t>(6 * face_) * kAtlasLamps * face_ * 4; // D24X8
     if (acc_[0]) b += static_cast<size_t>(scratchW_) * scratchH_ * 16 * 2;
     if (scratch_[0]) b += static_cast<size_t>(scratchW_) * scratchH_ * 4 * 5;
     b += static_cast<size_t>(blkW_) * blkH_ * 16 + static_cast<size_t>(t3W_) * t3H_ * 16 + static_cast<size_t>(xW_) * xH_ * 16;
@@ -220,25 +223,31 @@ bool Engine::SetProxy(IDirect3DDevice9* dev, const RtLampProxy::Mesh& mesh, std:
     return true;
 }
 
+int Engine::TakeAtlas(IDirect3DDevice9* dev, int batch) {
+    atlasNow_ = atlasFull_ ? 0 : std::clamp(batch, 0, kAtlases - 1);
+    std::string err;
+    if (atlasNow_ && !EnsureAtlas(dev, err)) atlasNow_ = 0, atlasFull_ = true;
+    return atlasNow_;
+}
 bool Engine::EnsureAtlas(IDirect3DDevice9* dev, std::string& err) {
-    if (atlas_ && atlasDepth_) return true;
-    Rel(atlas_);
-    Rel(atlasDepth_);
+    IDirect3DTexture9*& atlas = atlas_[atlasNow_];
+    if (atlas && atlasDepth_) return true;
+    Rel(atlas);
     const UINT w = static_cast<UINT>(6 * face_), h = static_cast<UINT>(kAtlasLamps * face_);
     // r = the distance to the lamp / far, g = how far the surface's plane passes from the lamp / far (G16R16F; G32R32F when
     // the card has no 16-bit float target)
     atlasFmt_ = D3DFMT_G16R16F;
-    if (FAILED(dev->CreateTexture(w, h, 1, D3DUSAGE_RENDERTARGET, D3DFMT_G16R16F, D3DPOOL_DEFAULT, &atlas_, nullptr)) || !atlas_) {
-        atlas_ = nullptr;
+    if (FAILED(dev->CreateTexture(w, h, 1, D3DUSAGE_RENDERTARGET, D3DFMT_G16R16F, D3DPOOL_DEFAULT, &atlas, nullptr)) || !atlas) {
+        atlas = nullptr;
         atlasFmt_ = D3DFMT_G32R32F;
-        if (FAILED(dev->CreateTexture(w, h, 1, D3DUSAGE_RENDERTARGET, D3DFMT_G32R32F, D3DPOOL_DEFAULT, &atlas_, nullptr)) || !atlas_) {
-            atlas_ = nullptr;
+        if (FAILED(dev->CreateTexture(w, h, 1, D3DUSAGE_RENDERTARGET, D3DFMT_G32R32F, D3DPOOL_DEFAULT, &atlas, nullptr)) || !atlas) {
+            atlas = nullptr;
             err = std::format("the {}x{} shadow atlas could not be created (G16R16F and G32R32F render targets refused)", w, h);
             return false;
         }
     }
-    if (FAILED(dev->CreateDepthStencilSurface(w, h, D3DFMT_D24X8, D3DMULTISAMPLE_NONE, 0, TRUE, &atlasDepth_, nullptr)) || !atlasDepth_) {
-        Rel(atlas_);
+    if (!atlasDepth_ && (FAILED(dev->CreateDepthStencilSurface(w, h, D3DFMT_D24X8, D3DMULTISAMPLE_NONE, 0, TRUE, &atlasDepth_, nullptr)) || !atlasDepth_)) {
+        Rel(atlas);
         err = std::format("the {}x{} D24X8 shadow depth could not be created", w, h);
         return false;
     }
@@ -435,7 +444,7 @@ void PointSampler(IDirect3DDevice9* dev, DWORD s) {
 bool Engine::RenderShadows(IDirect3DDevice9* dev, const float (*pos)[3], int n, float farDist, std::string& err) {
     if (!ready_ || !EnsureAtlas(dev, err)) return false;
     if (!proxy_ || !proxyTris_) n = 0;
-    IDirect3DSurface9* s = Surf(atlas_);
+    IDirect3DSurface9* s = Surf(atlas_[atlasNow_]);
     if (!s) {
         err = "the shadow atlas has no surface";
         return false;
@@ -510,7 +519,7 @@ bool Engine::Accumulate(IDirect3DDevice9* dev, const Map& m, const RtLampModel::
     c[100][0] = first ? 1.0f : 0.0f, c[100][1] = p.mask ? 1.0f : 0.0f, c[100][3] = static_cast<float>(p.debugLamp);
     c_.SetPsConst(dev, 0, &c[0][0], 101);
     std::memcpy(accC_, c, sizeof accC_);
-    c_.SetTexture(dev, 0, atlas_);
+    c_.SetTexture(dev, 0, atlas_[atlasNow_]);
     c_.SetTexture(dev, 1, first ? nullptr : acc_[accCur_]);
     PointSampler(dev, 0);
     PointSampler(dev, 1);

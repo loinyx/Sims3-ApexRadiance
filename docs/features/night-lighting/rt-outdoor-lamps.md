@@ -282,8 +282,10 @@ handled, the shadow tiles rendered and the last relight times, or why the featur
 - **Terrain stamps.** Each frame hands every lamp of the lot's room-0 lists, drawn on every story or not, to
   `TerrainStamps::Update` ([terrain relight](terrain-relight.md#dragged-lamps-on-the-gpu)); none when the frame stops
   before it reads the lists.
-- **GPU passes**, in the `EndScene` pass before the overlay, with the device state saved: shadow atlas 1536 × 4096
-  G16R16F with D24X8 depth, 16 lamps an atlas, near 0.005 m, far 64 m; the relight accumulates 16 lamps a draw into an
+- **GPU passes**, in the `EndScene` pass before the overlay, with the device state saved: shadow atlases of 1536 × 4096
+  G16R16F with one D24X8 depth, 16 lamps an atlas, near 0.005 m, far 64 m. Each batch of 16 lamps has its own atlas, up to
+  four, made when a map needs it (about 24 MB of video memory each), so a tile is drawn again only when its lamp or the
+  occluders changed; the batches past the fourth share the last atlas. The relight accumulates 16 lamps a draw into an
   A32B32G32R32F target at each texel, then composes and packs into the copy; the wall blur runs on the GPU with the
   game's integer rounding.
 - **Shaders.** The 13 vertex and pixel shaders (`shaders/rt_lamps_hlsl.h`, `RtLampGpu::ShaderId`) are registered with
