@@ -113,5 +113,6 @@ room's full record (a lot that was active) is refused, so the capture ends with 
 
 ## See also
 
+- [History](../../history/night-lighting-level-light-share.md#2026-12-25-one-frame-of-130-to-150-ms-when-the-lamps-come-on)
 - [Real-time outdoor lamps](rt-outdoor-lamps.md), [Level light share](level-light-share.md)
 - [engine/room-light-maps.md](../../engine/room-light-maps.md)
