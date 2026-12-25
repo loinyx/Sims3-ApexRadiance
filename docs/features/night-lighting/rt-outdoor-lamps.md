@@ -305,7 +305,9 @@ handled, the shadow tiles rendered and the last relight times, or why the featur
   the blur; `kScaleLog2 = 3`.
 - **Logs**: `[RtOutdoorLamps]` lines (inactive reasons once each, each story's map identity, each relight and each edit).
   A relight line gives its phases; the floor mask is split into the worker jobs started and taken, the share computed on
-  the render thread, the buffer lock and the buffer fill.
+  the render thread, the buffer lock and the buffer fill. The ten-second line gives the GPU time of each part. A timed
+  frame waits until all its marks have arrived (up to 600 frames), as the first request for a mark through the RTX Remix
+  bridge never has an answer yet. The same times are each map's own estimate for the 6 ms GPU budget of a frame.
 - **Offline check**: `tools/rt_lamps_test/run.ps1` (shadows against a CPU reference on a Direct3D 9 device, the bake split,
   the wall blur, and `BakeStamp4` against `BakeStamp` lane by lane).
 
@@ -313,4 +315,5 @@ handled, the shadow tiles rendered and the last relight times, or why the featur
 
 - [Quick outdoor lamp edits](outdoor-lamp-delta.md), [Level light share](level-light-share.md)
 - [engine/room-light-maps.md](../../engine/room-light-maps.md)
-- [History](../../history/night-lighting-level-light-share.md) (room-0 sends and relight stalls)
+- [History](../../history/night-lighting-level-light-share.md) (room-0 sends and relight stalls),
+  [lots past 16 lamps](../../history/night-lighting-gpu-room-lamps.md#2026-12-25-shadow-tiles-drawn-again-on-a-lot-with-18-lamps)
