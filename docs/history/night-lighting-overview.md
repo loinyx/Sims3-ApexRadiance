@@ -184,3 +184,18 @@ once, writing the registers in between back as read (indoor furniture, outdoor o
 `WallMaskBind` sets and restores only the sampler states that differ; furniture reuses the vertex-light rows its rig hold
 read in the same draw. The registers, values and their order relative to each draw are unchanged by design; not measured
 on its own ([validation](../validation/night-lighting-overview.md#open-checks)).
+
+### 2026-12-26: the first draw with a new shader copy
+
+**Context:** a stack sampler on the game and on the bridge's server (DXVK 3.1.1), for every frame of 25 ms and more in 24
+minutes of Bridgeport at normal, fast and fastest speed.
+
+**Finding:** 9 of the 17 frames of 50 ms and more were the first draw with a copy `PatchedFor` had made in the same frame
+(objects, fences, walls, floors). The driver compiles it on a thread of its own from its creation on, and the draw waits
+for the result. A later session has the copy in the driver's cache.
+
+**Outcome:** a copy this PC never made before is drawn with after half a second; until then the game's shader draws.
+Half a second, because the outdoor object copies took 250 ms: with a first draft of 200 ms their first draw still waited
+40 to 50 ms, and 180 other new copies of that run did not. Holding back every copy in every session was not needed.
+The run after it had one long frame left of this kind, 122 ms, from a new vertex copy: those wait as well now, and an
+object's vertex copy is asked for before its pixel copy, so that both compile during the same half second.
