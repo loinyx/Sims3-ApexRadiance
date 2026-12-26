@@ -1167,7 +1167,7 @@ Delta ComputeDelta(BYTE* room, const RoomRead& rr, Record& r, const char*& why, 
             bounds[ci] = ApexMath::IsFinite(W) ? ReachBound2(ApexMath::Fabs(W), c.now.esum, c.now.spill, rr.thr) : -1.0f;
         }
     }
-    // 14/10: the replay runs in the lock step, in one piece (13 deltas of 44-73 ms and 193-252 ms ones in the logs): more than
+    // The replay runs in the lock step, in one piece (13 deltas of 44-73 ms and 193-252 ms ones in the logs): more than
     // kMaxEditBatches batches to solve again while a lamp is edited, kMaxStepBatches else, send the room to its full solve
     // instead, which the game slices over frames (the same texels: the delta reproduces the solve)
     {
