@@ -44,9 +44,14 @@ Apex tested that light. A lamp edit then brings every story's room 0 up to date 
    openings (of the story and of the story above) are sent once after the delta (`SendRoom0DependentsTail`), the roofed
    rooms at a lamp edit's priority: the delta marks no room, so the game's walk does not send them.
 
+**A light that comes back.** Window lights join the list at nightfall and leave it at dawn, and a switched lamp leaves and
+returns. The parts of a light that leaves are set aside in the record (at most 64 lights and 2 MB a record, the oldest
+dropped first). When the light returns with the same values, step 3 is skipped and it takes those parts again. Such a
+light does not count towards the eight.
+
 Anything else is solved in full, and its parts are kept again: a first solve, another detail class, changed walls,
-floors or openings, a lighting option changed, more than eight lights changed, a quick pass, a solve off the light tree
-thread.
+floors or openings, a lighting option changed, more than eight lights to solve again, a quick pass, a solve off the
+light tree thread.
 
 **A solve with no light changed.** A camera pan to the next lot and back makes the game free the played lot's class-2
 maps, recreate them filled with 0 and solve every room 0 again (about 3.5 s each). When none of the lights of its list
@@ -83,7 +88,8 @@ room's full record (a lot that was active) is refused, so the capture ends with 
   a baked light changed together, or the room no longer covered) solves in full. `Memory budget tight` is logged once each
   time the kept parts pass 85% of the ceiling, split into samples, texels, baked lights' parts, drawn parts and sums;
   Developer > Tester > Frame time shows *Instant (GPU) kept data* (MB kept / ceiling, rooms).
-- While a lamp is edited, a delta with more than 200 batches to solve again is refused: the room takes its full solve.
+- A delta runs in one piece, so one with more than 200 batches to solve again while a lamp is edited, or more than 1000
+  otherwise, is refused: the room takes its full solve, which the game spreads over frames.
   After such a refusal, or one for more than eight lights changed, the room's record stays as Real-time outdoor lamps'
   base only, marked stale, so its story keeps the GPU's lamps until that solve ends: no delta, direct lot update or
   self-check uses it, and the solve's own parts replace it, or it is erased when they cannot be kept. A change of the
@@ -107,5 +113,6 @@ room's full record (a lot that was active) is refused, so the capture ends with 
 
 ## See also
 
+- [History](../../history/night-lighting-level-light-share.md#2026-12-25-one-frame-of-130-to-150-ms-when-the-lamps-come-on)
 - [Real-time outdoor lamps](rt-outdoor-lamps.md), [Level light share](level-light-share.md)
 - [engine/room-light-maps.md](../../engine/room-light-maps.md)

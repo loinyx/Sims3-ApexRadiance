@@ -1072,3 +1072,18 @@ sharing, plus Apex's own sends of the rooms near openings. The picture wait itse
 **Outcome:** no change. The extra time is mostly the cost of the shared light itself; removing a duplicate send (the
 loading send folded into the settle for a rebuilt lot) is the only candidate left in the seconds range, and it can
 change which pass a room's final light comes from.
+
+### 2026-12-25: one frame of 130 to 150 ms when the lamps come on
+
+**Context:** the camera on a small park with 18 garden lamps showed one or two frames of 140 to 170 ms at each nightfall and
+frames of 40 to 60 ms at dawn.
+
+**Finding:** the window lights (types 7 and 8) join a story's room 0 list at nightfall and leave it at dawn. Eight of them just
+passed the limit of eight changed lights, and the limit of 200 batches held only while a lamp was edited, so the delta solved
+9,600 to 9,888 batches again in one piece, for two stories in a row. The same lights come back with the same values every evening.
+
+**Outcome:** the parts of a light that leaves are set aside in the record and taken again when it returns, and such lights do
+not count towards the eight; a delta with more than 1000 batches left to solve goes to the game's full solve, which is spread
+over frames. Measured on 4.3.18 through the RTX Remix bridge, 9.6 minutes each at the fastest speed: the steps at nightfall
+went from 131 to 151 ms (four times) to 23 to 32 ms, with 0 batches solved again; what is left is the writing of about 19,200
+texels. Not done: spreading those writes over frames.
