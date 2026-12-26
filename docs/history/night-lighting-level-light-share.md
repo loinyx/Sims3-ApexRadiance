@@ -1072,3 +1072,17 @@ sharing, plus Apex's own sends of the rooms near openings. The picture wait itse
 **Outcome:** no change. The extra time is mostly the cost of the shared light itself; removing a duplicate send (the
 loading send folded into the settle for a rebuilt lot) is the only candidate left in the seconds range, and it can
 change which pass a room's final light comes from.
+
+### 2026-12-26: the floor gate reads room 0's lamps once a batch
+
+**Context:** a stack sampler on a large custom world (Icopolis, Steam 1.67.2, fastest speed, 27 minutes) with the upper floors
+of several lots relit in play.
+
+**Finding:** `UnderFloorShare` walked room 0's whole light list for every texel of an upper outdoor floor. The list holds every
+light of the lot, most of them no lamp the terrain bake stamps, and each was read again for each texel: 15 ms on average and up
+to 25 ms in one frame, 70% of the gathers it ran in. The quick lamp edits (`ComputeDelta`) did the same for each gated texel.
+Together they were in most of the frames of 33 ms and more.
+
+**Outcome:** the lamps that stamp the atlas are read once for each batch of texels (once for each pass of the quick edits) into
+the list the GPU lamps already use, and `RtLampModel::UnderShare` weighs them: the same law in the same order of operations.
+Other threads read the list for each texel as before.

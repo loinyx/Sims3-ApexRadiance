@@ -265,3 +265,16 @@ vertex-lit indoor shaders, 13 moon shadows with no fade, the terrain daylight pa
 
 **Outcome:** both shapes are accepted and the refusal line carries the `PS_<hash>`. Adding ground light to the outdoor families is a new look,
 so it waits for a capture. How many of the remaining shaders are drawn in play is unknown: the earlier log lines have no hashes.
+
+### 2026-12-26: a cheaper read of the lamp list
+
+**Context:** the same sampling run. Every 20 frames the lamp list is read again, on the thread that draws.
+
+**Finding:** this one read took 3 ms on average and up to 6 ms in a large world and was in 43% of the frames of 25 ms and more.
+Most of it was waiting for memory, since the lights lie all over the heap; the rest was a hash map made again at each read to see
+which lamps were switched, and the keys of the trees' lamp list, hashed byte by byte with a 64-bit multiply that is a call in
+this build, up to five times for each lamp.
+
+**Outcome:** the light a few places on is prefetched, the last state of a lamp is found by the order of the enumeration (a map is
+made only when that changed), and each lamp's key is worked out once, by whole words with small multiplies. The lists, the lamp
+switches counted and the instances picked again are the same.

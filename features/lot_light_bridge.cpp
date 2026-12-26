@@ -4329,8 +4329,15 @@ struct LampSwitchState {
     int toggles = 0;           // within the current 60 s window
     Clock::time_point since{}; // start of that window
 };
-std::unordered_map<uintptr_t, LampSwitchState> g_lampSwitchPrev;
+std::vector<std::pair<uintptr_t, LampSwitchState>> g_lampSwitchPrev; // in the order of the enumeration
 std::atomic<int> g_lampSwitches{0};
+// The lights lie all over the heap, so reading them one after the other waits on memory for each (2 to 4 ms for a town's, in one
+// frame of 20). The parts of the light a few places on that the readers below take are fetched meanwhile (a prefetch never faults).
+void PrefetchLight(size_t i) {
+    if (i + 4 >= g_enumLights.size()) return;
+    const char* L = reinterpret_cast<const char*>(g_enumLights[i + 4]);
+    for (const int at : {0x08, 0x20, 0xB0, 0xC4, 0xF0, 0x100, 0x120, 0x140}) _mm_prefetch(L + at, _MM_HINT_T0);
+}
 bool LampLit(uintptr_t L, bool& lit) {
     __try {
         if ((*reinterpret_cast<const uint32_t*>(L + 0xC0) | *reinterpret_cast<const uint32_t*>(L + 0xC4)) == 0) return false; // not a lot lamp
@@ -4344,17 +4351,32 @@ bool LampLit(uintptr_t L, bool& lit) {
 }
 void TrackLampSwitches() {
     const auto now = Clock::now();
-    std::unordered_map<uintptr_t, LampSwitchState> cur;
-    cur.reserve(g_lampSwitchPrev.size() + 16);
+    static std::vector<std::pair<uintptr_t, LampSwitchState>> cur;
+    cur.clear();
+    // The game lists its lights in the same order until one comes or goes: the next one is nearly always the next of the last read
+    size_t next = 0;
+    std::unordered_map<uintptr_t, size_t> places; // made only when it is not
+    const auto last = [&](uintptr_t L) -> const LampSwitchState* {
+        if (next >= g_lampSwitchPrev.size() || g_lampSwitchPrev[next].first != L) {
+            if (places.empty())
+                for (size_t i = 0; i < g_lampSwitchPrev.size(); i++) places.emplace(g_lampSwitchPrev[i].first, i);
+            const auto it = places.find(L);
+            if (it == places.end()) return nullptr;
+            next = it->second;
+        }
+        return &g_lampSwitchPrev[next++].second;
+    };
     bool switched = false;
-    for (uintptr_t L : g_enumLights) {
+    for (size_t i = 0; i < g_enumLights.size(); i++) {
+        PrefetchLight(i);
+        const uintptr_t L = g_enumLights[i];
         bool lit = false;
         if (!LampLit(L, lit)) continue;
         LampSwitchState s;
         s.lit = lit;
         s.since = now;
-        if (const auto it = g_lampSwitchPrev.find(L); it != g_lampSwitchPrev.end()) {
-            s = it->second;
+        if (const LampSwitchState* was = last(L)) {
+            s = *was;
             if (now - s.since > std::chrono::seconds(60)) {
                 s.toggles = 0;
                 s.since = now;
@@ -4364,7 +4386,7 @@ void TrackLampSwitches() {
                 if (++s.toggles < 3) switched = true; // 3+ toggles in 60 s: animated, ignored
             }
         }
-        cur[L] = s;
+        cur.emplace_back(L, s);
     }
     g_lampSwitchPrev.swap(cur);
     if (switched) g_lampSwitches.fetch_add(1, std::memory_order_relaxed);
@@ -4385,12 +4407,19 @@ struct FoliageLampChange {
 std::vector<FoliageLampChange> g_foliageChanges;
 uint32_t g_foliageChangesFrom = 1; // the oldest generation g_foliageChanges still describes completely
 uint64_t FoliageRowKey(const std::array<float, 8>& v, const LampCone& c) {
-    uint64_t h = 1469598103934665603ull;
-    const auto mix = [&h](const void* p, size_t n) {
-        const auto* b = static_cast<const unsigned char*>(p);
-        for (size_t i = 0; i < n; i++) h = (h ^ b[i]) * 1099511628211ull;
+    static_assert(sizeof c % 4 == 0);
+    uint64_t h = 14695981039346656037ull;
+    const auto mix = [&h](const void* p, size_t n) { // FNV-1a of whole words; its factor 2^40 + 0x1B3 in small multiplies: a 64-bit one is a call in this build
+        for (const auto* b = static_cast<const char*>(p); n; n -= 4, b += 4) {
+            uint32_t word;
+            std::memcpy(&word, b, 4);
+            const uint32_t lo = static_cast<uint32_t>(h) ^ word, hi = static_cast<uint32_t>(h >> 32);
+            const uint64_t low = static_cast<uint64_t>(lo) * 0x1B3u;
+            const uint32_t top = static_cast<uint32_t>(low >> 32) + hi * 0x1B3u + (lo << 8);
+            h = static_cast<uint64_t>(top) << 32 | (static_cast<uint32_t>(low) ^ top);
+        }
     };
-    mix(v.data(), sizeof(float) * 8);
+    mix(v.data(), sizeof v);
     mix(&c, sizeof c);
     return h;
 }
@@ -4444,15 +4473,22 @@ void ReadFoliageLamps(bool rebuilt) {
         (g_foliageLamps.empty() || std::memcmp(g_foliageLamps.data(), previous.data(), g_foliageLamps.size() * sizeof(g_foliageLamps[0])) == 0) &&
         (g_foliageCones.empty() || std::memcmp(g_foliageCones.data(), previousCones.data(), g_foliageCones.size() * sizeof(LampCone)) == 0))
         return;
+    static std::vector<uint64_t> keys, previousKeys; // FoliageShapeKey of each row, worked out once
+    const auto keysOf = [](const std::vector<std::array<float, 8>>& lamps, const std::vector<LampCone>& cones, std::vector<uint64_t>& out) {
+        out.clear();
+        for (size_t i = 0; i < lamps.size() && i < cones.size(); i++) out.push_back(FoliageShapeKey(lamps[i], cones[i]));
+    };
+    keysOf(previous, previousCones, previousKeys);
+    keysOf(g_foliageLamps, g_foliageCones, keys);
     g_foliageColour.clear();
-    for (size_t i = 0; i < g_foliageLamps.size(); i++)
-        g_foliageColour.try_emplace(FoliageShapeKey(g_foliageLamps[i], g_foliageCones[i]), std::array<float, 3>{g_foliageLamps[i][4], g_foliageLamps[i][5], g_foliageLamps[i][6]});
+    for (size_t i = 0; i < keys.size(); i++)
+        g_foliageColour.try_emplace(keys[i], std::array<float, 3>{g_foliageLamps[i][4], g_foliageLamps[i][5], g_foliageLamps[i][6]});
     g_foliageColourGen++;
     // the rows in one list and not the other by everything but the colour (a lamp moved, switched, added or removed, its
     // reach or cone changed), by their exact bits; a colour alone goes by g_foliageColourGen
     std::unordered_map<uint64_t, int> count;
-    for (size_t i = 0; i < previous.size() && i < previousCones.size(); i++) count[FoliageShapeKey(previous[i], previousCones[i])]--;
-    for (size_t i = 0; i < g_foliageLamps.size(); i++) count[FoliageShapeKey(g_foliageLamps[i], g_foliageCones[i])]++;
+    for (const uint64_t key : previousKeys) count[key]--;
+    for (const uint64_t key : keys) count[key]++;
     if (std::all_of(count.begin(), count.end(), [](const auto& p) { return p.second == 0; })) return;
     g_foliageLampGen++;
     const auto note = [](const std::array<float, 8>& v) {
@@ -4462,10 +4498,10 @@ void ReadFoliageLamps(bool rebuilt) {
         }
         g_foliageChanges.push_back({g_foliageLampGen, {v[0], v[1], v[2]}});
     };
-    for (size_t i = 0; i < previous.size() && i < previousCones.size(); i++)
-        if (count[FoliageShapeKey(previous[i], previousCones[i])] < 0) note(previous[i]);
-    for (size_t i = 0; i < g_foliageLamps.size(); i++)
-        if (count[FoliageShapeKey(g_foliageLamps[i], g_foliageCones[i])] > 0) note(g_foliageLamps[i]);
+    for (size_t i = 0; i < previousKeys.size(); i++)
+        if (count[previousKeys[i]] < 0) note(previous[i]);
+    for (size_t i = 0; i < keys.size(); i++)
+        if (count[keys[i]] > 0) note(g_foliageLamps[i]);
 }
 // Whether a lamp of the list changed within reach (20 m, the reach law's longest) of the box since generation `since`
 // (true also when that is older than what g_foliageChanges keeps)
@@ -4496,7 +4532,9 @@ void ReadEnumeratedLamps(bool rebuildAll) {
     ReadDetailSwitches(now);
     const bool hold = g_lodHoldOn && LevelLightShare::WorldIsLive() && !ChunkRelight::Editing();
     g_heldInRead = false;
-    for (uintptr_t L : g_enumLights) {
+    for (size_t i = 0; i < g_enumLights.size(); i++) {
+        PrefetchLight(i);
+        const uintptr_t L = g_enumLights[i];
         LotLampState s;
         if (ReadLotLamp(L, s)) {
             if (hold && s.lot != 0 && (s.flags & 0x61) == 0x21) { // a disabled lot lamp: the LOD hold (its last read, g_lotLampSig)
@@ -12838,7 +12876,7 @@ void MeasureMemoryImpl() {
     Set(sOther,
         Tree(g_chunks) + Hash(g_chunkOfTexture) + Vec(g_lotRects) + Hash(g_lotBase) + Hash(g_lotDrawSeen) + Hash(g_lotArrivals) + Hash(g_lodHeld) + Vec(g_enumLights) + Vec(g_allLamps) + Vec(g_allCones) +
             Vec(g_exitLampRows) + Vec(g_exitCones) + Vec(g_exitList) + Vec(g_lotLampSig) + Vec(g_lotLampCur) + Vec(g_lotsNow) + Tree(g_lotSeen) + Tree(g_quietLogAt) +
-            Vec(g_lastUserLots) + Hash(g_lampSwitchPrev) + Vec(g_disabledLots) + Hash(g_traceLast, [](const auto& kv) { return Vec(kv.second.states); }) + Hash(g_rigSnaps) +
+            Vec(g_lastUserLots) + Vec(g_lampSwitchPrev) + Vec(g_disabledLots) + Hash(g_traceLast, [](const auto& kv) { return Vec(kv.second.states); }) + Hash(g_rigSnaps) +
             Hash(g_rigEpisodeParts) + Hash(g_rigRoomWaits) + Tree(g_census) + Tree(g_lightingBloom) + Tree(g_exterior) + Str(g_objDrawInfo),
         g_chunks.size() + g_allLamps.size() + g_census.size() + g_traceLast.size() + g_rigSnaps.size());
 }
