@@ -149,3 +149,23 @@ In game, two slots across a world load passed eight runs in a row. Three worlds 
 third snapshot, and the server released the first slot as designed. The kept objects use both the server's memory and
 video memory (about 10 GB and 6.7 GB of an 8 GB card with three worlds), so the default limit stays at 4096 MB: in
 practice two worlds per game process.
+
+### 2026-12-26: waits in the client that a driver does not make
+
+**Context:** a stack sampler on the game, the bridge client and the server in a large custom world, for the frames of 25 ms and more.
+
+**Findings:**
+
+- `GetRenderTargetData` waited in the call until the server had run every queued command (18-25 ms when Sims' textures were
+  composed). Apex's own deferral, which asks first and locks later, could not help. The client then sent the same data back at unlock.
+- The pass that frees idle copies freed all copies of a busy second at once: 3-17 ms in one Present, most of it a checksum that only
+  the diagnostics use.
+- Every frame of 60 ms and more was the first draw with a shader created just before. DXVK compiles it on its worker threads from its
+  creation on, but the draw waits for the result. The driver's disk cache did not help: its file for the bridge stood at
+  its size limit, so the same shaders were compiled in each session.
+- Telling the game that every create succeeded (`sendCreateFunctionServerResponses = False`) crashed the server one minute into a
+  session: the game had asked for a 2x2 texture with two levels, which the server refuses.
+
+**Outcome:** patches 0018 to 0021. A readback waits at the lock, the idle pass works in steps of 0.25 ms, creates wait only for
+something the server has not accepted before, and the shaders of the last sessions are created with the device. The bridge keeps a
+shader by its content for the whole session, so creating and releasing it early is enough.

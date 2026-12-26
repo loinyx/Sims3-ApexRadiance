@@ -1,0 +1,500 @@
+0018: GetRenderTargetData returns at once and the next lock of the surface waits for the data, as D3D9 drivers do (client.lateReadback, on). The client used to wait until the server had run every queued command, and then sent the surface it had just read back to the server again. Answers come in command order, so whoever waits for a later answer takes the earlier ones on the way; at most 8 readbacks or 24 MB are on the way at a time. Test: test_late_readback_device.
+Applies after 0001-0017 on NVIDIAGameWorks/dxvk-remix f35b86a (bridge/ only).
+diff --git a/bridge/src/client/client_options.h b/bridge/src/client/client_options.h
+--- a/bridge/src/client/client_options.h
++++ b/bridge/src/client/client_options.h
+@@ -111,6 +111,12 @@ namespace ClientOptions {
+     return sec;
+   }
+ 
++  // GetRenderTargetData returns at once and the next lock of the surface waits for the data, as D3D9 drivers do.
++  static bool getLateReadback() {
++    static const bool on = bridge_util::Config::getOption<bool>("client.lateReadback", true);
++    return on;
++  }
++
+   // If set, the space for data for dynamic buffer updates will be preallocated on data channel
+   // and redundant copy will be avioded. However, because D3D applications are not obliged
+   // to write the entire locked region this optimization is NOT considered safe and may
+diff --git a/bridge/src/client/d3d9_device.cpp b/bridge/src/client/d3d9_device.cpp
+--- a/bridge/src/client/d3d9_device.cpp
++++ b/bridge/src/client/d3d9_device.cpp
+@@ -918,12 +918,19 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::GetRenderTargetData(IDirect3DSurface9
+   }
+ 
+   UID currentUID = 0;
++  const bool late = pLssDestinationSurface != nullptr && pLssDestinationSurface->prepareLateReadback();
+   {
+     ClientMessage c(Commands::IDirect3DDevice9Ex_GetRenderTargetData, getId());
+     currentUID = c.get_uid();
++    if (late) {
++      pLssDestinationSurface->addLateReadback(currentUID);
++    }
+     c.send_data(pLssSourceSurface->getId());
+     c.send_data(pLssDestinationSurface->getId());
+   }
++  if (late) {
++    return S_OK;
++  }
+ 
+   // Wait for response from server
+   const HRESULT hr = copyServerSurfaceRawData(pLssDestinationSurface, currentUID);
+diff --git a/bridge/src/client/d3d9_surface.cpp b/bridge/src/client/d3d9_surface.cpp
+--- a/bridge/src/client/d3d9_surface.cpp
++++ b/bridge/src/client/d3d9_surface.cpp
+@@ -20,6 +20,8 @@
+  * DEALINGS IN THE SOFTWARE.
+  */
+ #include "pch.h"
++
++#include <algorithm>
+ #include <intrin.h>
+ 
+ #include "d3d9_lss.h"
+@@ -45,6 +47,7 @@ Direct3DSurface9_LSS::Direct3DSurface9_LSS(BaseDirect3DDevice9Ex_LSS* const pDev
+ }
+ 
+ Direct3DSurface9_LSS::~Direct3DSurface9_LSS() {
++  dropLateReadback();
+   if (m_uploadKey) {
+     bridge_util::perf::noteSurfaceGone(m_uploadKey);
+   }
+@@ -65,6 +68,128 @@ Direct3DSurface9_LSS::~Direct3DSurface9_LSS() {
+   }
+ }
+ 
++// The answers not read yet stay in the server's reply channel (serverChannelMemSize, 32 MB by default).
++static constexpr size_t kMaxLateBytes = 24u << 20;
++static constexpr size_t kMaxLateCount = 8;
++
++bool Direct3DSurface9_LSS::prepareLateReadback() {
++  const size_t surfaceSize = bridge_util::calcTotalSizeOfRect(m_desc.Width, m_desc.Height, m_desc.Format);
++  if (!ClientOptions::getLateReadback() || m_bUseSharedHeap || m_isBackBuffer) {
++    return false;
++  }
++  {
++    std::lock_guard<std::mutex> lock(s_lateLock);
++    if (s_late.size() >= kMaxLateCount || s_lateBytes + surfaceSize > kMaxLateBytes) {
++      return false;
++    }
++  }
++  // The copy must exist before the answer comes: it may be read by the wait of another thread.
++  D3DLOCKED_RECT lockedRect;
++  if (FAILED(LockRect(&lockedRect, nullptr, D3DLOCK_DISCARD | D3DLOCK_READONLY))) {
++    return false;
++  }
++  UnlockRect();
++  DeviceBridge::lateResponse().store(&takeLateReadback, std::memory_order_release);
++  return true;
++}
++
++void Direct3DSurface9_LSS::addLateReadback(UID uid) {
++  std::lock_guard<std::mutex> lock(s_lateLock);
++  const size_t bytes = bridge_util::calcTotalSizeOfRect(m_desc.Width, m_desc.Height, m_desc.Format);
++  s_late.push_back({ uid, this, bytes });
++  s_lateBytes += bytes;
++  m_lateResult = S_OK;
++  m_lateUid = uid;
++}
++
++// The data on the way is no longer wanted: the surface is destroyed or overwritten. Its answer is still read and dropped.
++void Direct3DSurface9_LSS::dropLateReadback() {
++  if (!ClientOptions::getLateReadback()) {
++    return;
++  }
++  std::lock_guard<std::mutex> lock(s_lateLock);
++  m_lateUid = 0;
++  for (auto& late : s_late) {
++    if (late.surface == this) {
++      late.surface = nullptr;
++    }
++  }
++}
++
++bool Direct3DSurface9_LSS::takeLateReadback(UID uid) {
++  std::lock_guard<std::mutex> lock(s_lateLock);
++  if (s_late.empty() || s_late.front().uid != uid) {
++    // Two threads can see the same header at the head; the second one comes here after it is gone.
++    return std::find(std::begin(s_lateTaken), std::end(s_lateTaken), uid) != std::end(s_lateTaken);
++  }
++  const LateReadback late = s_late.front();
++  s_late.pop_front();
++  s_lateBytes -= late.bytes;
++  s_lateTaken[s_lateTakenAt++ % 16] = uid;
++  // ReturnSurfaceDataToClient: hresult, width, height, format, then the rows packed at calcRowSize, the layout of m_shadow
++  const HRESULT hr = (HRESULT) DeviceBridge::get_data();
++  void* pData = nullptr;
++  size_t pulled = 0;
++  if (SUCCEEDED(hr)) {
++    DeviceBridge::get_data();
++    DeviceBridge::get_data();
++    DeviceBridge::get_data();
++    pulled = DeviceBridge::get_data(&pData);
++  }
++  if (late.surface != nullptr && late.surface->m_lateUid == uid) {
++    if (pData != nullptr && late.surface->m_shadow) {
++      memcpy(late.surface->m_shadow.get(), pData, std::min(pulled, late.bytes));
++    }
++    late.surface->m_lateResult = hr;
++    late.surface->m_lateUid = 0;
++  }
++  DeviceBridge::consumeResponse();
++  return true;
++}
++
++// Called by a lock of this surface: takes the data if it is there, or waits for it.
++HRESULT Direct3DSurface9_LSS::finishLateReadback(bool wait) {
++  static uint32_t s_locks = 0, s_waited = 0;
++  static int64_t s_waitTicks = 0;
++  if (m_lateUid == 0) {
++    return m_lateResult;
++  }
++  const auto& commands = DeviceBridge::getReaderChannel().commands;
++  // as waitForCommand: commandTimeout and its retries, where 0 (disableTimeouts) waits without a limit
++  const uint32_t timeoutMs = GlobalOptions::getCommandTimeout();
++  const uint64_t limitMs = GetTickCount64() + uint64_t(timeoutMs) * GlobalOptions::getCommandRetries();
++  const int64_t t0 = bridge_util::perf::now();
++  bool waited = false;
++  while (m_lateUid != 0 && gbBridgeRunning) {
++    if (commands->isEmpty()) {
++      if (!wait) {
++        return D3DERR_WASSTILLDRAWING;
++      }
++      waited = true;
++    }
++    Result result;
++    const Header header = commands->peek(result, 10);
++    if (result == Result::Success) {
++      if (header.command != Commands::Bridge_Response || !takeLateReadback(header.pHandle)) {
++        Sleep(0);  // the answer of another thread's wait comes first
++      }
++    } else if (timeoutMs != 0 && GetTickCount64() > limitMs && !GlobalOptions::getInfiniteRetries()) {
++      Logger::err(format_string("[Direct3DSurface9_LSS] late readback into surface [%p]: no response from server", this));
++      dropLateReadback();
++      return D3DERR_INVALIDCALL;
++    }
++  }
++  s_waited += waited;
++  s_waitTicks += waited ? bridge_util::perf::now() - t0 : 0;
++  if (++s_locks % 500 == 0) {
++    LARGE_INTEGER f;
++    QueryPerformanceFrequency(&f);
++    Logger::info(format_string("Late readbacks: %u locked, %u had to wait, %lld ms in all.", s_locks, s_waited,
++                               (long long) (s_waitTicks * 1000 / f.QuadPart)));
++  }
++  return m_lateResult;
++}
++
+ static uint32_t crcOf(const uint8_t* p, size_t n) {
+   uint32_t c = 0xFFFFFFFFu;
+   size_t i = 0;
+@@ -255,6 +380,14 @@ HRESULT Direct3DSurface9_LSS::LockRect(D3DLOCKED_RECT* pLockedRect, CONST RECT*
+     bridge_util::perf::g_shadow[2]++;
+     bridge_util::perf::g_pool[4 + bridge_util::perf::poolIdx(m_desc.Pool)]++;
+   }
++  if (m_lateUid != 0) {
++    if (Flags & D3DLOCK_DISCARD) {
++      dropLateReadback();
++    } else if (const HRESULT late = finishLateReadback((Flags & D3DLOCK_DONOTWAIT) == 0); FAILED(late)) {
++      pLockedRect->pBits = nullptr;
++      return late;
++    }
++  }
+   // Store locked rect pointer locally so we can copy the data on unlock
+   {
+     BRIDGE_PARENT_DEVICE_LOCKGUARD();
+diff --git a/bridge/src/client/d3d9_surface.h b/bridge/src/client/d3d9_surface.h
+--- a/bridge/src/client/d3d9_surface.h
++++ b/bridge/src/client/d3d9_surface.h
+@@ -27,6 +27,8 @@
+ #include <d3d9.h>
+ #include "util_gdi.h"
+ 
++#include <atomic>
++#include <deque>
+ #include <queue>
+ #include <mutex>
+ #include <unordered_map>
+@@ -77,6 +79,21 @@ class Direct3DSurface9_LSS: public Direct3DResource9_LSS<IDirect3DSurface9> {
+   inline static std::unordered_set<Direct3DSurface9_LSS*> s_managedCopies;
+   inline static std::unordered_map<const BaseDirect3DDevice9Ex_LSS*, uint64_t> s_lastPassMs;  // per device, under s_managedCopiesLock
+   void releaseCopy();
++
++  // client.lateReadback: the answer of a GetRenderTargetData into this surface that is still to be read (0 = none). Answers
++  // come in command order, so whoever finds one at the head of the queue copies it (takeLateReadback). Under s_lateLock;
++  // lock order: the device lock, then s_lateLock.
++  struct LateReadback { UID uid; Direct3DSurface9_LSS* surface; size_t bytes; };
++  std::atomic<UID> m_lateUid { 0 };
++  HRESULT m_lateResult = S_OK;
++  inline static std::mutex s_lateLock;
++  inline static std::deque<LateReadback> s_late;
++  inline static size_t s_lateBytes = 0;
++  inline static UID s_lateTaken[16] = {};
++  inline static uint32_t s_lateTakenAt = 0;
++  static bool takeLateReadback(UID uid);
++  void dropLateReadback();
++  HRESULT finishLateReadback(bool wait);
+   uint32_t m_freedCrc = 0;
+   bool fetchCopy(size_t surfaceSize);
+ 
+@@ -84,6 +101,10 @@ public:
+   // Frees the copies of pDevice's MANAGED surfaces not locked for idleMs. Call under pDevice's lock.
+   // The pass runs every idleMs / 2 (100-1000 ms) per device.
+   static void freeIdleManagedCopies(uint32_t idleMs, const BaseDirect3DDevice9Ex_LSS* pDevice);
++  // Makes this surface ready to take a late readback. false = read back at once (option off, or too much on the way).
++  bool prepareLateReadback();
++  // Call between the creation and the sending of the GetRenderTargetData command uid.
++  void addLateReadback(UID uid);
+   uint8_t m_texSite = 0xFF;  // perf diag: creation site of the texture that owns this level (set when the level is wrapped)
+ 
+ private:
+diff --git a/bridge/src/client/d3d9_surfacebuffer_helper.h b/bridge/src/client/d3d9_surfacebuffer_helper.h
+--- a/bridge/src/client/d3d9_surfacebuffer_helper.h
++++ b/bridge/src/client/d3d9_surfacebuffer_helper.h
+@@ -56,7 +56,8 @@ static HRESULT copyServerSurfaceRawData(Direct3DSurface9_LSS* const pLssSurface,
+ 
+     // Copying server side render target buffer to client surface
+     D3DLOCKED_RECT lockedRect;
+-    res = pLssSurface->LockRect(&lockedRect, NULL, D3DLOCK_DISCARD);
++    // The server already has this data: without READONLY the unlock below sends the whole surface back to it.
++    res = pLssSurface->LockRect(&lockedRect, NULL, D3DLOCK_DISCARD | D3DLOCK_READONLY);
+     if (S_OK == res) {
+       FOR_EACH_RECT_ROW(lockedRect, height, format,
+         memcpy(ptr, (PBYTE) pData + y * rowSize, rowSize);
+diff --git a/bridge/src/util/util_bridgecommand.cpp b/bridge/src/util/util_bridgecommand.cpp
+--- a/bridge/src/util/util_bridgecommand.cpp
++++ b/bridge/src/util/util_bridgecommand.cpp
+@@ -194,6 +194,10 @@ DECL_BRIDGE_FUNC(bridge_util::Result, waitForCommand, const Commands::D3D9Comman
+     case Result::Success:
+     {
+       if (header.command == Commands::Bridge_Response) {
++        const LateResponseFn late = lateResponse().load(std::memory_order_acquire);
++        if (late != nullptr && late(header.pHandle)) {
++          break;
++        }
+         void (*drain)() = nullptr;
+         {
+           std::lock_guard<std::mutex> lock(abandonedLock());
+diff --git a/bridge/src/util/util_bridgecommand.h b/bridge/src/util/util_bridgecommand.h
+--- a/bridge/src/util/util_bridgecommand.h
++++ b/bridge/src/util/util_bridgecommand.h
+@@ -204,6 +204,14 @@ public:
+     return s_lock;
+   }
+ 
++  // Reads and consumes the response at the head of the queue when it belongs to a late readback (Direct3DSurface9_LSS,
++  // client.lateReadback), so the wait of another command goes on to its own answer. false = it is not one of those.
++  using LateResponseFn = bool (*)(UID);
++  static std::atomic<LateResponseFn>& lateResponse() {
++    static std::atomic<LateResponseFn> s_lateResponse { nullptr };
++    return s_lateResponse;
++  }
++
+   static bridge_util::Result waitForCommand(const Commands::D3D9Command& command = Commands::Bridge_Any,
+                                             DWORD overrideTimeoutMS = 0,
+                                             std::atomic<bool>* const pbEarlyOutSignal = nullptr, bool verifyUID = false, UID uidToVerify=0);
+diff --git a/bridge/test/rtx/unit/meson.build b/bridge/test/rtx/unit/meson.build
+--- a/bridge/test/rtx/unit/meson.build
++++ b/bridge/test/rtx/unit/meson.build
+@@ -84,7 +84,7 @@ endif
+ 
+ # Remix API Bridge App Tests
+ # Each x86 app runs against the client and server from a regular bridge build in _output.
+-bridge_app_tests = [ 'remix_api_init_order', 'remix_api_device_registration', 'sent_state_device', 'query_event_device', 'shared_heap_upload_device', 'device_refcount_device', 'idle_copy_device' ]
++bridge_app_tests = [ 'remix_api_init_order', 'remix_api_device_registration', 'sent_state_device', 'query_event_device', 'shared_heap_upload_device', 'device_refcount_device', 'idle_copy_device', 'late_readback_device' ]
+ if (cpu_family == 'x86')
+ foreach name : bridge_app_tests
+   tests += executable(
+diff --git a/bridge/test/rtx/unit/test_late_readback_device.cpp b/bridge/test/rtx/unit/test_late_readback_device.cpp
+new file mode 100644
+--- /dev/null
++++ b/bridge/test/rtx/unit/test_late_readback_device.cpp
+@@ -0,0 +1,188 @@
++// client.lateReadback through the built bridge pair: GetRenderTargetData returns before the data is there and the next
++// lock of the surface waits for it. Checks the data after every way an answer can be read: by its own lock, by the lock
++// of another surface, by a wait for another command, past the limits, and when nobody wants it any more.
++
++#include <algorithm>
++#include <cstdio>
++#include <stdexcept>
++#include <vector>
++
++#include <wrl/client.h>
++
++#include "test_remix_api_bridge_app.h"
++
++using Microsoft::WRL::ComPtr;
++using namespace bridge_app_test;
++
++namespace {
++  constexpr UINT kSize = 1024;  // 4 MB a surface: 24 MB (kMaxLateBytes) is 6 of them
++
++  void check(const HRESULT result, const char* pCall) {
++    if (FAILED(result)) {
++      std::printf("FAILED: %s returned 0x%08lX.\n", pCall, static_cast<unsigned long>(result));
++      throw std::runtime_error(pCall);
++    }
++  }
++
++  void expect(const bool condition, const char* pWhat) {
++    std::printf("%s: %s\n", condition ? "ok" : "FAILED", pWhat);
++    if (!condition) {
++      throw std::runtime_error(pWhat);
++    }
++  }
++
++  bool holds(IDirect3DSurface9* pSurface, const D3DCOLOR color, const DWORD flags = 0) {
++    D3DLOCKED_RECT rect = {};
++    check(pSurface->LockRect(&rect, nullptr, flags), "LockRect");
++    bool same = true;
++    for (UINT y = 0; y < kSize && same; y++) {
++      const auto* const pRow = reinterpret_cast<const D3DCOLOR*>(static_cast<const uint8_t*>(rect.pBits) + size_t(y) * rect.Pitch);
++      for (UINT x = 0; x < kSize && same; x++) {
++        same = pRow[x] == color;
++      }
++    }
++    check(pSurface->UnlockRect(), "UnlockRect");
++    return same;
++  }
++}
++
++int main() {
++  std::setvbuf(stdout, nullptr, _IONBF, 0);
++  std::printf("TEST: late readback through the bridge\n");
++  WNDCLASSW windowClass = {};
++  windowClass.lpfnWndProc = DefWindowProcW;
++  windowClass.hInstance = GetModuleHandleW(nullptr);
++  windowClass.lpszClassName = L"BridgeLateReadbackTest";
++  RegisterClassW(&windowClass);
++  const HWND hWnd = CreateWindowExW(0, windowClass.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 64, 64, nullptr, nullptr,
++                                    windowClass.hInstance, nullptr);
++  if (hWnd == nullptr) {
++    return 1;
++  }
++  bool passed = false;
++  try {
++    const HMODULE hClient = loadBridgeClient();
++    if (hClient == nullptr) {
++      throw std::runtime_error("loadBridgeClient");
++    }
++    const auto pfnCreate = reinterpret_cast<PFN_Direct3DCreate9>(GetProcAddress(hClient, "Direct3DCreate9"));
++    ComPtr<IDirect3D9> pD3D;
++    pD3D.Attach(pfnCreate != nullptr ? pfnCreate(D3D_SDK_VERSION) : nullptr);
++    if (pD3D == nullptr) {
++      throw std::runtime_error("Direct3DCreate9");
++    }
++    D3DPRESENT_PARAMETERS present = {};
++    present.Windowed = TRUE;
++    present.SwapEffect = D3DSWAPEFFECT_DISCARD;
++    present.BackBufferFormat = D3DFMT_UNKNOWN;
++    present.BackBufferWidth = present.BackBufferHeight = 64;
++    present.hDeviceWindow = hWnd;
++    ComPtr<IDirect3DDevice9> pDevice;
++    // As the game: no D3DCREATE_MULTITHREADED.
++    check(pD3D->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hWnd, D3DCREATE_SOFTWARE_VERTEXPROCESSING, &present, &pDevice), "CreateDevice");
++    ComPtr<IDirect3DSurface9> pTarget;
++    check(pDevice->CreateRenderTarget(kSize, kSize, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &pTarget, nullptr), "CreateRenderTarget");
++    std::vector<ComPtr<IDirect3DSurface9>> copies(10);
++    for (auto& pCopy : copies) {
++      check(pDevice->CreateOffscreenPlainSurface(kSize, kSize, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &pCopy, nullptr), "CreateOffscreenPlainSurface");
++    }
++    LARGE_INTEGER f;
++    QueryPerformanceFrequency(&f);
++    const auto readBack = [&](IDirect3DSurface9* pCopy, const D3DCOLOR color) {
++      check(pDevice->ColorFill(pTarget.Get(), nullptr, color), "ColorFill");
++      LARGE_INTEGER t0, t1;
++      QueryPerformanceCounter(&t0);
++      check(pDevice->GetRenderTargetData(pTarget.Get(), pCopy), "GetRenderTargetData");
++      QueryPerformanceCounter(&t1);
++      return double(t1.QuadPart - t0.QuadPart) * 1000.0 / double(f.QuadPart);
++    };
++    // The game's case: the server is a frame behind. 3000 scaled copies keep it and the GPU busy for more than one 10 ms look.
++    ComPtr<IDirect3DSurface9> pLoad;
++    check(pDevice->CreateRenderTarget(2 * kSize, 2 * kSize, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &pLoad, nullptr), "CreateRenderTarget");
++    const auto load = [&] {
++      for (UINT i = 0; i < 1500; i++) {
++        check(pDevice->StretchRect(pTarget.Get(), nullptr, pLoad.Get(), nullptr, D3DTEXF_LINEAR), "StretchRect");
++        check(pDevice->StretchRect(pLoad.Get(), nullptr, pTarget.Get(), nullptr, D3DTEXF_LINEAR), "StretchRect");
++      }
++    };
++    const auto color = [](const UINT i) { return D3DCOLOR(0xff000000u | (i + 1) * 0x0a1b0cu); };
++
++    readBack(copies[0].Get(), color(0));
++    expect(holds(copies[0].Get(), color(0)), "one readback");
++    load();
++    const double callMs = readBack(copies[0].Get(), color(40));
++    LARGE_INTEGER l0, l1;
++    QueryPerformanceCounter(&l0);
++    const bool late = holds(copies[0].Get(), color(40));
++    QueryPerformanceCounter(&l1);
++    std::printf("behind a busy server: call %.2f ms, lock and compare %.2f ms\n", callMs, double(l1.QuadPart - l0.QuadPart) * 1000.0 / double(f.QuadPart));
++    expect(late, "behind a busy server");
++    std::printf("call with the copy made before: %.2f ms\n", readBack(copies[0].Get(), color(1)));
++    expect(holds(copies[0].Get(), color(1), D3DLOCK_READONLY), "the same surface again, locked read-only");
++
++    for (UINT i = 0; i < 10; i++) {
++      readBack(copies[i].Get(), color(i + 2));
++    }
++    bool all = true;
++    for (UINT i = 10; i-- > 0;) {
++      all = holds(copies[i].Get(), color(i + 2)) && all;
++    }
++    expect(all, "ten on the way (past the limit of 24 MB), locked last to first");
++
++    readBack(copies[0].Get(), color(20));
++    readBack(copies[0].Get(), color(21));
++    expect(holds(copies[0].Get(), color(21)), "two into one surface: the later one counts");
++
++    readBack(copies[1].Get(), color(22));
++    D3DLOCKED_RECT rect = {};
++    check(copies[1]->LockRect(&rect, nullptr, D3DLOCK_DISCARD), "LockRect");
++    for (UINT y = 0; y < kSize; y++) {
++      std::fill_n(reinterpret_cast<D3DCOLOR*>(static_cast<uint8_t*>(rect.pBits) + size_t(y) * rect.Pitch), kSize, color(23));
++    }
++    check(copies[1]->UnlockRect(), "UnlockRect");
++    readBack(copies[2].Get(), color(24));
++    expect(holds(copies[2].Get(), color(24)) && holds(copies[1].Get(), color(23)), "written over before its data came");
++
++    readBack(copies[3].Get(), color(25));
++    copies[3].Reset();
++    readBack(copies[4].Get(), color(26));
++    expect(holds(copies[4].Get(), color(26)), "surface released before its data came");
++
++    readBack(copies[5].Get(), color(27));
++    ComPtr<IDirect3DQuery9> pQuery;
++    check(pDevice->CreateQuery(D3DQUERYTYPE_EVENT, &pQuery), "CreateQuery");
++    check(pQuery->Issue(D3DISSUE_END), "Issue");
++    while (pQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH) == S_FALSE) {
++      Sleep(1);
++    }
++    expect(holds(copies[5].Get(), color(27)), "an event query first, then the lock");
++
++    readBack(copies[6].Get(), color(28));
++    UINT busy = 0;
++    HRESULT hr;
++    while ((hr = copies[6]->LockRect(&rect, nullptr, D3DLOCK_DONOTWAIT | D3DLOCK_READONLY)) == D3DERR_WASSTILLDRAWING && busy < 5000) {
++      busy++;
++      Sleep(1);
++    }
++    check(hr, "LockRect(DONOTWAIT)");
++    check(copies[6]->UnlockRect(), "UnlockRect");
++    std::printf("DONOTWAIT: %u times still drawing\n", busy);
++    expect(holds(copies[6].Get(), color(28)), "locked without waiting");
++
++    readBack(copies[7].Get(), color(29));
++    for (UINT i = 0; i < 5; i++) {
++      check(pDevice->Present(nullptr, nullptr, nullptr, nullptr), "Present");
++    }
++    pLoad.Reset();
++    pTarget.Reset();  // a Reset needs every default pool resource gone
++    pQuery.Reset();
++    check(pDevice->Reset(&present), "Reset");  // waits for its own answer, past the one on the way
++    expect(holds(copies[7].Get(), color(29)), "kept through Present and Reset");
++    passed = true;
++  } catch (const std::exception& error) {
++    std::printf("FAILED: %s\n", error.what());
++  }
++  DestroyWindow(hWnd);
++  std::printf(passed ? "PASSED\n" : "FAILED\n");
++  return passed ? 0 : 1;
++}

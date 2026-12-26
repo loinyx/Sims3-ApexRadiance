@@ -32,6 +32,10 @@ Patches. Each applies after the ones before it. "Internal" is the name the #40 r
 | 0015 | | `rewindMode`: rewind mode for test harnesses. A test host snapshots the game process and later puts its memory back, and the server returns to the D3D9 state of the snapshot exactly or refuses. `rewindMaxKeptMB` (1024) limits what a snapshot keeps alive. Offline tests: `test-rewind.cmd` | off |
 | 0016 | | the server's DXVK reads the `dxvk.conf` next to the client `d3d9.dll` (`DXVK_CONFIG_FILE`, unless already set), not one in the folder the game was started from | always |
 | 0017 | | `rewindMode` slots: bits 8-15 of an Op name one of several snapshots the server holds at once, which share unchanged objects; the cooperation block says version 2 | with `rewindMode` |
+| 0018 | | `client.lateReadback`: `GetRenderTargetData` returns at once and the next lock of the surface waits for the data, as D3D9 drivers do; a surface read back is no longer sent to the server again | on |
+| 0019 | | the pass that frees idle copies (0003, 0008) takes at most 0.25 ms of a Present and goes on in the next; the CRC32C of a freed copy is made with `perfLogIntervalFrames` only | always |
+| 0020 | | `client.lateCreates`: creating a texture, vertex or index buffer, depth surface or state block waits for the server only for the first object of a kind it has accepted; a refused first one still fails at the call | on, with `serverCmdQueueSize` above 16 (conf: 256) |
+| 0021 | | `client.shaderWarmup`: the shaders of the last sessions are created again with the device, so that DXVK compiles them during loading and not at their first draw; listed shaders, repeated vertex declarations and small volume textures do not wait for the server's answer (with 0020) | on, with `server.useVanillaDxvk` |
 
 The TS3-only options patch the game's code in memory only when the bytes there match TS3W 1.67. Otherwise they change
 nothing.

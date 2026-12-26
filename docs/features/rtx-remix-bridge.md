@@ -71,6 +71,7 @@ Shipped in the package; players do not need to change them.
 | `bridge.conf` | `client.freeIdleBufferCopiesSec` | `2` | The same for static vertex and index buffers of 64 KB to 4 MB (patch 0008) |
 | `bridge.conf` | `perfLogIntervalFrames` | `0` | Diagnostics off: with them on, their tables fragment the process heap |
 | `bridge.conf` | `serverChannelMemSize` | `72MB` | The server's channel |
+| `bridge.conf` | `serverCmdQueueSize` | `256` | Answers the server can leave unread; above 16 it lets objects be created without a wait (patch 0020) |
 | `bridge.conf` | `rewindMode` | not set | Rewind mode for test harnesses (patch 0015); off for play |
 | `bridge.conf` | `rewindMaxKeptMB` | not set (1024) | With rewind mode: megabytes a snapshot may keep alive on the server before it is given up |
 | `bridge.conf` | `rewindParkTimeoutSec` | not set (120) | With rewind mode: seconds a parked client waits without an Op from its host before it logs the host as gone and runs on |
@@ -148,6 +149,10 @@ patches in order and builds x86 and x64 with meson; `package.ps1` makes the zip.
 | 0015 | `rewindMode` (off): rewind mode for test harnesses, see below |
 | 0016 | The server's DXVK reads the `dxvk.conf` next to the client `d3d9.dll`: the client sets `DXVK_CONFIG_FILE` to it before starting the server, unless the variable is already set. DXVK looks for `dxvk.conf` in the working folder, and the server inherits the folder the game was started from, so a start from another folder (a shortcut, a launcher or a command line elsewhere) reported the real card's id, and the game reset `Options.ini` for the new `lastdevice` |
 | 0017 | Rewind mode slots: several snapshots held at once, see Rewind mode below |
+| 0018 | Late readbacks (`client.lateReadback`, on): `GetRenderTargetData` waited until the server had run every queued command, and the client then sent the surface back to the server on unlock. It now returns at once; the next lock of the surface takes the data or waits for it |
+| 0019 | The pass that frees idle copies stops after 0.25 ms and goes on at the next Present. All copies of a busy second go idle together, and one pass took 3-17 ms of a frame. The CRC32C of a freed copy, three quarters of that time, is made with `perfLogIntervalFrames` only, so patch 0008's check on a fetch runs with the diagnostics only |
+| 0020 | Late creates (`client.lateCreates`, on): every create call waited for the server to work through its queue. For textures, vertex and index buffers, depth surfaces and state blocks only the first object of a kind waits now (for a texture: usage, format, pool, mips, block alignment); later ones of a kind the server accepted return at once. `sendCreateFunctionServerResponses = False` is no substitute: it reports a refused object as created, see the validation page |
+| 0021 | Shader warm-up (`client.shaderWarmup`, on with stock DXVK): the shaders of the last sessions are created again with the device, so that DXVK has compiled them before the game draws with them. The first draw with a shader made just before waited 60-100 ms for its compile. The list is `%LOCALAPPDATA%\dxvk-remix-bridge\TS3W.shaders` (about 7,000 shaders, 11 MB); a shader that no session creates for 8 sessions leaves it, and the file can be deleted. A listed shader, a repeated vertex declaration and a small volume texture of an accepted kind do not wait for the server's answer either |
 
 ### Diagnostics
 
