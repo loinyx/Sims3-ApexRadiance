@@ -1245,6 +1245,7 @@ Delta ComputeDelta(BYTE* room, const RoomRead& rr, Record& r, const char*& why, 
     // the texels: composed and packed as the solve packs them; the lamps under an upper floor's plane (the floor mask's
     // gate) take the whole list, so every gated texel is composed again
     plan.dirtyBlock.assign(r.blocks.size(), 0);
+    LevelLightShare::NewFloorShares();
     const bool blurred = r.passes > 0;
     for (size_t i = 0; i < r.texels.size(); i++) {
         TexelRec& t = r.texels[i];

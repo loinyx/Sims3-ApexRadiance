@@ -425,6 +425,7 @@ bool ReplayBatch(unsigned char* room, const unsigned char* samples, int count, c
 // The floor mask's share of the ground atlas from the lamps under a floor sample's plane (the whole light list of its story's
 // room 0), as SolvePointBatch takes it; -1 when the sample is not more than 2 m over its lot base or nothing reaches it
 float UnderFloorShareAt(const unsigned char* room, const float* sample);
+void NewFloorShares(); // light tree thread, before a pass of UnderFloorShareAt: the lamps are read again
 std::string FirstUnwrappedLight(const unsigned char* room); // the first light of the room's list whose evaluation is not wrapped (the log)
 bool ListAllWrapped(const unsigned char* room);             // every light of the room's list has its evaluation wrapped
 // Development build / a recording: a room mark the lamp mark filter let through ('M' a lamp's, 'L' the room a lamp left), or an

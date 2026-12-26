@@ -114,6 +114,7 @@
 #include "outdoor_delta_model.h"
 #include "phys_lamp_pick.h"
 #include "room_map_dither.h"
+#include "rt_lamp_model.h"
 #include "rt_outdoor_lamps.h"
 #include "rt_lamp_proxy.h"
 #include "atrium_hold.h"
@@ -9767,6 +9768,7 @@ bool g_enterReady = false; // GameWallTest is in (Install)
 std::atomic<long> g_enterTests{0}, g_outdoorEnters{0}, g_penumbraLifted{0};
 struct BatchCentre {
     uintptr_t begin = 0, end = 0;
+    uint32_t serial = 0; // a new one for each batch
     alignas(16) float c[4] = {};
 } g_batch;
 bool g_copyInBatch = false; // a wrapped copy of a batch sample is being solved (SolvePointBatch, light tree thread): it stands for that sample
@@ -9982,6 +9984,7 @@ bool BatchCentreFor(const void* sample) {
             for (int k = 0; k < 4; k++) g_batch.c[k] = sum[k] / cnt;
             g_batch.begin = b;
             g_batch.end = e;
+            g_batch.serial++;
             g_culledUsed = 0;
         }
         return true;
@@ -11363,44 +11366,52 @@ bool InTerrainBake(const BYTE* L) {
     if (type == 11) return !(lot && (f & 0x04) && room == 0 && (f & 0x61) != 0x61);
     return lot && TerrainBakeRule::LotLampType(type) && (f & 0x65) == 0x65 && room == 0;
 }
-// The share (0..1) of the ground atlas at the floor point s that the baked lamps of room0's list put there from under the
-// point's plane; -1 when none of them reaches it or the list cannot be read. POD only (SEH)
-float UnderFloorShare(const BYTE* room0, const float* s, float base) {
+// The lamps of room0's list that stamp the ground atlas, as RtLampModel weighs them; -1 when the list cannot be read. POD only (SEH)
+constexpr size_t kMaxFloorLamps = 4096;
+int ReadFloorLamps(const BYTE* room0, RtLampModel::BakeLamp* out) {
     __try {
         const uintptr_t* lb = *reinterpret_cast<const uintptr_t* const*>(room0 + 0xC8);
         const uintptr_t* le = *reinterpret_cast<const uintptr_t* const*>(room0 + 0xCC);
-        if (!lb || le < lb || le - lb > 4096) return -1.0f;
-        float all = 0.0f, under = 0.0f;
+        if (!lb || le < lb || static_cast<size_t>(le - lb) > kMaxFloorLamps) return -1;
+        int n = 0;
         for (const uintptr_t* p = lb; p < le; p++) {
             const BYTE* L = reinterpret_cast<const BYTE*>(*p);
             if (!L || !InTerrainBake(L)) continue;
-            const float* head = reinterpret_cast<const float*>(L + 0x120);
+            RtLampModel::BakeLamp& b = out[n];
+            std::memcpy(b.head, L + 0x120, sizeof b.head);
+            b.range = *reinterpret_cast<const float*>(L + 0x130), b.intensity = *reinterpret_cast<const float*>(L + 0x10);
+            const int type = *reinterpret_cast<const int*>(L + 0xB0);
             const bool lotLamp = (*reinterpret_cast<const uint32_t*>(L + 0xC0) | *reinterpret_cast<const uint32_t*>(L + 0xC4)) != 0;
-            const float h = TerrainBakeRule::StampHeight(head[1] - base, TerrainBakeRule::Liftable(lotLamp, *reinterpret_cast<const int*>(L + 0xB0))); // the stamp is measured at the terrain under the point (a lamp on the lawn: as the bake)
-            if (!(h > 0.0f)) continue;      // cos <= 0: the lamp stamps nothing there
-            const float dx = head[0] - s[0], dz = head[2] - s[2];
-            const float d2 = dx * dx + h * h + dz * dz;
-            const float range = *reinterpret_cast<const float*>(L + 0x130), inten = *reinterpret_cast<const float*>(L + 0x10);
-            float stamp = 0.4f * range * inten * h / (d2 * ApexMath::Sqrt(d2)); // 2 w cos / d^2, cos = h / d
-            if (!(stamp > 0.0f)) continue;
-            if (stamp > 1.0f) stamp = 1.0f; // saturated next to the lamp
+            b.liftable = TerrainBakeRule::Liftable(lotLamp, type) ? 1u : 0u; // the stamp is measured at the terrain
             // a lamp with cones (type 5) is stamped at its spill +0x150 when the bake stub does it (SetBakeConeSpill, 07/10)
             const float *col = reinterpret_cast<const float*>(L + 0xF0), *S = reinterpret_cast<const float*>(L + 0x150);
-            const int type = *reinterpret_cast<const int*>(L + 0xB0);
             const bool spill = g_bakeConeSpill.load(std::memory_order_relaxed) && type == 5;
             float v = 0.0f;
             for (int i = 0; i < 3; i++) v += std::max(col[i], 0.0f) * (spill ? std::clamp(S[i], 0.0f, 1.0f) : 1.0f);
             // an area light at the share of the ground it faces, as the bake stub
             if (TerrainBakeRule::AreaType(type)) v *= TerrainBakeRule::AreaGroundShare(*reinterpret_cast<const float*>(L + TerrainBakeRule::kAreaAxisYOffset));
-            v *= stamp;
-            if (!(v > 0.0f)) continue;
-            all += v;
-            if (head[1] <= s[1] + kFloorGateEps) under += v;
+            b.colour = v;
+            if (v > 0.0f && b.range * b.intensity > 0.0f) n++; // (any other stamps nothing anywhere)
         }
-        return all > 1e-4f ? std::clamp(under / all, 0.0f, 1.0f) : -1.0f;
+        return n;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return -1.0f;
+        return -1;
     }
+}
+// The share (0..1) of the ground atlas at the floor point s that the baked lamps of room0's list put there from under the
+// point's plane; -1 when none of them reaches it or the list cannot be read. sameBatch: the lamps may be the ones read for the
+// texel before, of the same g_batch.serial (reading a lot's whole list for each texel took 15 to 25 ms of one frame)
+float UnderFloorShare(const BYTE* room0, const float* s, float base, bool sameBatch) {
+    thread_local std::vector<RtLampModel::BakeLamp> lamps;
+    thread_local const BYTE* of = nullptr;
+    thread_local uint32_t serial = 0;
+    thread_local int n = -1;
+    if (!sameBatch || of != room0 || serial != g_batch.serial) {
+        if (lamps.empty()) lamps.resize(kMaxFloorLamps);
+        n = ReadFloorLamps(room0, lamps.data());
+        of = sameBatch ? room0 : nullptr, serial = g_batch.serial;
+    }
+    return n > 0 ? RtLampModel::UnderShare(lamps.data(), n, s, base, kFloorGateEps) : -1.0f;
 }
 // Once per session, in the log (builds a string: kept out of the __try functions)
 void NoteFloorGate(const float* s, float base, float share) {
@@ -11587,7 +11598,7 @@ float* SolvePointBatchImpl(BYTE* room, float* out, void* list2D, void* list3D, v
     float base = 0.0f, under = -1.0f;
     const bool gated = LotBaseY(room, base) && s[1] - base > kFloorGateHeight;
     if (gated && !t_replay) {
-        under = UnderFloorShare(room0, s, base);
+        under = UnderFloorShare(room0, s, base, inBatch);
     }
     if (under > 0.0f && !g_floorGateLogged.load(std::memory_order_relaxed)) NoteFloorGate(s, base, under);
     if (under >= 0.999f && !t_odSample) {
@@ -19655,11 +19666,12 @@ bool ReplayBatch(unsigned char* room, const unsigned char* samples, int count, c
     t_replay = false;
     return ok;
 }
+void NewFloorShares() { g_batch.serial++; }
 float UnderFloorShareAt(const unsigned char* room, const float* sample) {
     float base = 0.0f;
     if (!room || !sample || !LotBaseY(room, base) || !(sample[1] - base > kFloorGateHeight)) return -1.0f;
     BYTE* room0 = MaskedFloorRoom0(const_cast<BYTE*>(room));
-    return room0 ? UnderFloorShare(room0, sample, base) : -1.0f;
+    return room0 ? UnderFloorShare(room0, sample, base, ThreadId() == g_gatherThread.load(std::memory_order_relaxed)) : -1.0f;
 }
 bool ListAllWrapped(const unsigned char* room) { return room && AllEvalWrapped(room); }
 void JournalMark(uintptr_t tl, int id, char event, uintptr_t what, const float* pt, const uintptr_t* obj) {
