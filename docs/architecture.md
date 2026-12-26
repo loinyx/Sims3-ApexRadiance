@@ -731,7 +731,8 @@ inline hooks check a function pointer that only `Start()` sets.
 
 **Other outputs** in the same folder: `ApexRadiance_Hitches.txt` (profiler writer thread), `ApexRadiance_FrameCapture.txt`,
 `ApexRadiance_LightDiag.txt`, `ApexRadiance_LightProbe.txt` and `LightProbe\`, `ApexRadiance_Censo.txt` and `Censo\`,
-`ShadersRecusados\`, `Captures\` (Report a problem), `Profiles\`.
+`ShadersRecusados\`, `Captures\` (Report a problem), `Profiles\`, `ApexRadiance_SeenShaders.bin` (hashes of the shader
+copies made on this PC, [night lighting](features/night-lighting/README.md)).
 
 ---
 

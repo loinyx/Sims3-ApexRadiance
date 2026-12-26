@@ -366,6 +366,12 @@ unchanged):
   shader again. `SelectLamps` results are memoized per (x, z, maxScore) bit pattern in a 512-entry direct-mapped table
   (`g_lampMemo`) until the lamp list changes. `RecordWorldChunk` hands back the chunk's `g_chunks` entry. The lamp
   refresh appears in the Frame Profiler as "Lamp refresh (mod)".
+- **New shader copies:** the driver compiles a copy for 20 to 250 ms after it is made, and the first draw with it waits
+  for the rest. `PatchedFor` therefore answers "no copy" for the first 500 ms (`kCompileMs`) of a copy this PC never made
+  before, so the game's own shader draws those frames; `VsWhenReady` does the same for the vertex copies of objects and
+  plants. `framework/seen_shaders.h` keeps a hash of every copy made in
+  `Apex Radiance\ApexRadiance_SeenShaders.bin` (8 bytes each); a copy in the list is used at once, as before. The file can
+  be deleted.
 - **Patched shader answers:** a draw asks one to three of the per-shader patch caches (`PatchedFor`), thousands of
   times a frame, for the shader the game has set again. `PatchedFor` first looks in a 32-entry front table
   (`g_patchedFront`, render thread) keyed by the cache and the current pixel shader, and `RoomMapConsts` keeps the last
