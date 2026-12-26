@@ -497,6 +497,7 @@
     <ClInclude Include="framework\scene_copy.h" />
     <ClInclude Include="framework\scene_target.h" />
     <ClInclude Include="framework\scene_target_logic.h" />
+    <ClInclude Include="framework\seen_shaders.h" />
     <ClInclude Include="framework\shader_cache.h" />
     <ClInclude Include="framework\slot_chain.h" />
     <ClInclude Include="patches\looks.h" />

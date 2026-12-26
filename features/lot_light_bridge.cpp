@@ -73,6 +73,7 @@
 #include "d3d9_extra_hooks.h"
 #include "d3d9_hooks.h"
 #include "shader_cache.h"
+#include "seen_shaders.h"
 #include "frame_profiler.h"
 #include "drag_lite.h"
 #include "gpu_room_lamps.h"
@@ -3734,6 +3735,7 @@ bool g_curVsIsInstanced = false; // fence rails/posts, railings, stairs (SceneMo
 struct FoliageVs { // the patched copy (ShaderPatches::PatchFoliageVs / PatchObjectLampVs), made at its first draw
     IDirect3DVertexShader9* vs = nullptr;
     bool tried = false;
+    ULONGLONG waitUntil = 0; // the driver still compiles it (GetTickCount64), 0 = in use
     int worldK = -1; // objects: first VS constant of the world triple (c[K..K+2].w = the object position)
     int vertexLight = -1; // objects: first colour constant of the rig's 4 vertex lights (COLOR0), -1 if not found
     IDirect3DVertexShader9* perVertex = nullptr; // foliage: the per-vertex lamp copy (FoliageVertexLamps::Patch), development builds
@@ -5517,6 +5519,7 @@ template <typename DrawFn> bool DrawLotMelt(IDirect3DDevice9* dev, DrawFn draw) 
 struct PatchedPs {
     IDirect3DPixelShader9* ps = nullptr;
     bool tried = false;
+    ULONGLONG waitUntil = 0; // the driver still compiles it (GetTickCount64), 0 = in use
     ShaderPatches::RoadPatch road;
     ShaderPatches::FloorPatch floor;
     ShaderPatches::InstancedPatch inst;
@@ -5649,21 +5652,36 @@ uint32_t g_patchedGen = 1;
 // Patched copy of the current pixel shader, made once per shader with `patch`. variant (12/10, realistic reach): a second
 // copy of a shader another patch already took; refused, that first copy keeps drawing it, and the shader, saved under the
 // first patch's name when it was refused there, is not saved again.
+// A copy this PC never made before counts as refused for its first kCompileMs, while the driver compiles it: the game's
+// shader (or the first copy) draws those frames, where the first draw stopped the game for 50 to 150 ms.
+constexpr ULONGLONG kCompileMs = 500; // one takes 20 to 250 ms
+unsigned g_patchedWaits = 0;
+// The same for a patched vertex shader made from `code`: null while the driver compiles it
+IDirect3DVertexShader9* VsWhenReady(FoliageVs& f) {
+    if (f.waitUntil && GetTickCount64() < f.waitUntil) return nullptr;
+    f.waitUntil = 0;
+    return f.vs;
+}
 template <typename PatchFn>
 PatchedPs& PatchedFor(IDirect3DDevice9* dev, std::unordered_map<IDirect3DPixelShader9*, PatchedPs>& cache, const char* what, PatchFn patch, bool variant = false) {
     const uint32_t slotKey = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&cache) ^ (reinterpret_cast<uintptr_t>(g_curPs) >> 4));
     PatchedFront& front = g_patchedFront[(slotKey * 2654435761u) >> 27];
     if (front.cache == &cache && front.ps == g_curPs && front.gen == g_patchedGen) return *front.p;
     PatchedPs& p = cache[g_curPs];
-    front = {&cache, g_curPs, &p, g_patchedGen};
     if (!p.tried) {
         p.tried = true;
         std::vector<DWORD> t = ShaderCode(g_curPs);
         const std::vector<DWORD> original = t;
         const bool matched = !t.empty() && patch(t, p);
         const HRESULT hr = matched ? dev->CreatePixelShader(t.data(), &p.ps) : E_FAIL;
-        if (matched && SUCCEEDED(hr)) LOG_INFO(std::format("[LotLightBridge] {}: shader {:08X} patched", what, reinterpret_cast<uintptr_t>(g_curPs)));
-        else {
+        if (matched && SUCCEEDED(hr)) {
+            std::string wait;
+            if (!SeenShaders::Before(t)) {
+                p.waitUntil = GetTickCount64() + kCompileMs;
+                wait = std::format(", new on this PC: drawn with it in {} ms ({} so far)", kCompileMs, ++g_patchedWaits);
+            }
+            LOG_INFO(std::format("[LotLightBridge] {}: shader {:08X} patched{}", what, reinterpret_cast<uintptr_t>(g_curPs), wait));
+        } else {
             p.ps = nullptr;
             if (matched)
                 LOG_WARNING(std::format("[LotLightBridge] {}: shader {:08X} refused by D3D ({:08X}){}", what, reinterpret_cast<uintptr_t>(g_curPs), static_cast<uint32_t>(hr),
@@ -5674,6 +5692,12 @@ PatchedPs& PatchedFor(IDirect3DDevice9* dev, std::unordered_map<IDirect3DPixelSh
             if (!original.empty() && !variant) SaveRefused(what, original);
         }
     }
+    if (p.waitUntil) {
+        static PatchedPs none;
+        if (GetTickCount64() < p.waitUntil) return none = {};
+        p.waitUntil = 0;
+    }
+    front = {&cache, g_curPs, &p, g_patchedGen};
     return p;
 }
 
@@ -6505,9 +6529,10 @@ IDirect3DVertexShader9* ObjectVsFor(IDirect3DDevice9* dev, IDirect3DVertexShader
         f.tried = true;
         const std::vector<DWORD> code = PatchedVsCode(vs, g_curVsInfo->cls);
         if (code.empty() || FAILED(dev->CreateVertexShader(code.data(), &f.vs))) f.vs = nullptr;
+        else if (!SeenShaders::Before(code)) f.waitUntil = GetTickCount64() + kCompileMs;
         LOG_INFO(std::format("[LotLightBridge] Outdoor object: vertex shader {:08X} {}", reinterpret_cast<uintptr_t>(vs), f.vs ? "patched" : "failed"));
     }
-    return f.vs;
+    return VsWhenReady(f);
 }
 
 // Light probe detail (Ctrl+Shift+F7) for an object the mod lights: its position, the lamps it got and the game's own
@@ -7373,6 +7398,7 @@ template <typename DrawFn> bool DrawObjectLamp(IDirect3DDevice9* dev, DrawFn dra
     float c[4];
     IDirect3DTexture9* atlas = LightmapSmooth::Atlas(c);
     if (!atlas) return false;
+    IDirect3DVertexShader9* vs = ObjectVsFor(dev, g_curVs); // first, so that both copies compile in the same wait
     PatchedPs* chosen = &PatchedFor(dev, g_objLampPs, "Outdoor object (ground light)", [](std::vector<DWORD>& t, PatchedPs& pp) { return ShaderPatches::PatchObjectLampPs(t, pp.obj); });
     if (!chosen->ps) return false;
     const bool pixelLamps = g_objPixelLamps.load(std::memory_order_relaxed);
@@ -7387,7 +7413,6 @@ template <typename DrawFn> bool DrawObjectLamp(IDirect3DDevice9* dev, DrawFn dra
     }
     PatchedPs& p = *chosen;
     const bool reach = p.obj.reachConst != 0;
-    IDirect3DVertexShader9* vs = ObjectVsFor(dev, g_curVs);
     if (!vs) return false;
     laps.Lap(kObjSetup);
     float s[4] = {TerrainLightingPolicy::SurfaceLampGain(g_night.load(std::memory_order_relaxed),
@@ -7801,6 +7826,7 @@ template <typename DrawFn> bool DrawWindowOutdoor(IDirect3DDevice9* dev, DrawFn 
             return true;
         };
     };
+    IDirect3DVertexShader9* vs = ObjectVsFor(dev, g_curVs); // first, so that both copies compile in the same wait
     IDirect3DTexture9* wallMask = nullptr;
     PatchedPs* chosen = nullptr;
     if (DevSwitches::BasisWallFilter()) {
@@ -7839,7 +7865,6 @@ template <typename DrawFn> bool DrawWindowOutdoor(IDirect3DDevice9* dev, DrawFn 
     if (chosen->smooth.maskSampler < 0) wallMask = nullptr; // (a copy without the walls)
     PatchedPs& p = *chosen;
     const bool reach = p.window.reachConst != 0;
-    IDirect3DVertexShader9* vs = ObjectVsFor(dev, g_curVs);
     if (!vs) return false;
     VsInfo& vi = *g_curVsInfo;
     const int wk = vi.patched.worldK;
@@ -9122,9 +9147,10 @@ IDirect3DVertexShader9* FoliageVsFor(IDirect3DDevice9* dev, IDirect3DVertexShade
         f.tried = true;
         const std::vector<DWORD> code = PatchedVsCode(vs, g_curVsInfo->cls);
         if (code.empty() || FAILED(dev->CreateVertexShader(code.data(), &f.vs))) f.vs = nullptr;
+        else if (!SeenShaders::Before(code)) f.waitUntil = GetTickCount64() + kCompileMs;
         LOG_INFO(std::format("[LotLightBridge] Foliage: vertex shader {:08X} {}", reinterpret_cast<uintptr_t>(vs), f.vs ? "patched" : "failed"));
     }
-    return f.vs;
+    return VsWhenReady(f);
 }
 // The per-vertex lamp copy of the current foliage vertex shader (switch foliage_vertex_lamps), made from the wrap copy
 IDirect3DVertexShader9* FoliageVertexVsFor(IDirect3DDevice9* dev, IDirect3DVertexShader9* vs, int& base) {
