@@ -276,5 +276,5 @@ which lamps were switched, and the keys of the trees' lamp list, hashed byte by 
 this build, up to five times for each lamp.
 
 **Outcome:** the light a few places on is prefetched, the last state of a lamp is found by the order of the enumeration (a map is
-made only when that changed), and each lamp's key is worked out once with the hash the window shadows use. The lists, the lamp
+made only when that changed), and each lamp's key is worked out once, by whole words with small multiplies. The lists, the lamp
 switches counted and the instances picked again are the same.

@@ -2,7 +2,6 @@
 #include "fast_math.h"
 #include "shader_lookup_cache.h"
 #include "shader_constant_pair.h"
-#include "window_bars.h"
 #include "world_lamp_policy.h"
 #include "terrain_lighting_policy.h"
 #include "lamp_reach.h"
@@ -4408,7 +4407,21 @@ struct FoliageLampChange {
 std::vector<FoliageLampChange> g_foliageChanges;
 uint32_t g_foliageChangesFrom = 1; // the oldest generation g_foliageChanges still describes completely
 uint64_t FoliageRowKey(const std::array<float, 8>& v, const LampCone& c) {
-    return WindowBars::HashOf(&c, sizeof c, WindowBars::HashOf(v.data(), sizeof v)); // (no 64-bit multiply: a call for each byte in this build)
+    static_assert(sizeof c % 4 == 0);
+    uint64_t h = 14695981039346656037ull;
+    const auto mix = [&h](const void* p, size_t n) { // FNV-1a of whole words; its factor 2^40 + 0x1B3 in small multiplies: a 64-bit one is a call in this build
+        for (const auto* b = static_cast<const char*>(p); n; n -= 4, b += 4) {
+            uint32_t word;
+            std::memcpy(&word, b, 4);
+            const uint32_t lo = static_cast<uint32_t>(h) ^ word, hi = static_cast<uint32_t>(h >> 32);
+            const uint64_t low = static_cast<uint64_t>(lo) * 0x1B3u;
+            const uint32_t top = static_cast<uint32_t>(low >> 32) + hi * 0x1B3u + (lo << 8);
+            h = static_cast<uint64_t>(top) << 32 | (static_cast<uint32_t>(low) ^ top);
+        }
+    };
+    mix(v.data(), sizeof v);
+    mix(&c, sizeof c);
+    return h;
 }
 // The same without the colour (v[4..6]: F0 x intensity x fade): a lamp that only fades or changes colour keeps this key
 uint64_t FoliageShapeKey(const std::array<float, 8>& v, const LampCone& c) {
