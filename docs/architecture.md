@@ -713,7 +713,10 @@ an object's first fields, or freed memory filled with other data). `CrashReport:
 the game hands the device (aligned and readable, its vtable in an image with code as its first entry; vtables that
 passed are remembered); `SetVertexDeclaration` and `SetTexture` log one that fails (`[CrashTrace]`, the first twelve
 then one in a thousand, with its first words and the game's calls) and the report repeats the last one. Neither changes
-the call. Offline check: `tools/crash_trace_test/run.ps1`. The pump thread takes the filter back once a second if another
+the call. A read by Apex's own code that hits the guard page at the end of another thread's stack (a stale pointer to a
+freed room or lot, caught by `__except`) gives the page its guard mark back (`RestoreGuardPage`): Windows takes the
+mark away at the first touch, and that thread's stack could then no longer grow. Offline check of all of these:
+`tools/crash_trace_test/run.ps1`. The pump thread takes the filter back once a second if another
 module replaced it (that one then runs after the report).
 
 **Session trace** ([framework/gpu_trace.h](../framework/gpu_trace.h)): a GPU hang (a driver fault; under the RTX Remix

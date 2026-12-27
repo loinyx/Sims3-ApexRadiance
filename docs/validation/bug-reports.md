@@ -30,6 +30,8 @@ Native PNG previews use CPU rasterization and real WIC output; they do not prove
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2026-12-27 | `fix/stack-guard-pages` | `tools/crash_trace_test/run.ps1` with four new checks (a stale read into the end mark of another thread's stack: by other code the mark stays gone, by Apex's code it is back, twice, and the stack still grows) | Passed, 22 checks, 0 failed | x86 console program |
+| 2026-12-27 | `fix/stack-guard-pages` | In game: Steam 1.67.2, RTX Remix bridge, night on a large custom world, 8 minutes, the lights of a house with 17 rooms switched 169 times | Passed: no crash, no error line; the fault itself is random and was not repeated in game | RTX Remix bridge |
 | 2026-12-04 | `0c4ae39d` | In-game runner `crash-script-frames` (Steam 1.67.2, a script calls an internal call no ASI registered: crash at EIP 0) | Passed: the report lists `ApexTestAgent.CrashProbe.Missing`, its caller and the game's task frames; nested classes print without their outer class | Steam TS3W |
 | 2026-12-04 | `95dfeae9` | Public x86 build with the crash report's script frames | Passed | MSBuild |
 | 2026-12-04 | `95dfeae9` | `ApexSetup.Tests` (Send logs: mods inventory, duplicate script assemblies, byte-identical copies, one name in two folders, packages too deep, the launcher's move logs) | All passed, 1410 checks in the whole suite | .NET |

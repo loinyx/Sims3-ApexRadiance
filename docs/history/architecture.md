@@ -1441,3 +1441,20 @@ each at 3840x2160).
 thread; the outdoor lamp shaders come from the shader cache with unchanged bytecode (`ShaderCache::Bytecode`); the four
 passes share one copy (`SceneCopy`), about 100 MB less video memory at 3840x2160. Gameplay validation is open
 ([validation/performance.md](../validation/performance.md#open-checks), [validation/picture-filters.md](../validation/picture-filters.md#open-checks)).
+
+### 2026-12-27: a stale read could end another thread
+
+**Context:** a player's crash report (4.3.18, Steam 1.67.2, 79 minutes in): `0xC0000028` (STATUS_BAD_STACK) on a helper
+thread that was only writing a debug message. The registers gave no hint of Apex.
+
+**Finding:** the main thread was in Night Lighting's walk over remembered floors (`StoryMapsInclude`,
+`features/level_light_share.cpp`). One floor had been freed, and the pointer read from it led into the page just below the
+helper thread's stack. Windows marks that page (`PAGE_GUARD`) to grow the stack on the first touch by its owner. A touch by
+any other thread fails too, but it still takes the mark away. `__except` hides the failed read; the helper thread's next
+deeper call then finds a plain page outside its stack limit, and Windows ends the process.
+
+**Outcome:** the crash report's first-chance handler puts the mark back when Apex's own code touched such a page
+(`RestoreGuardPage`). This covers every guarded read in Apex, not only this one; checking each pointer first would cost a
+system call per read. Reads by the game or other modules are left alone. Checked offline with a real thread
+(`tools/crash_trace_test`): without the handler the mark is gone after one read, with it the mark is back and the stack
+still grows. The crash itself is random and was not repeated in game.
