@@ -5059,25 +5059,47 @@ uintptr_t RoomSet(uintptr_t room) { // POD (SEH): the room's directional set [ro
         return 0;
     }
 }
+// The module that holds the vtable of a COM object; 0: the memory holds none (freed, or the game's own data)
+uintptr_t VtableModule(uintptr_t obj) {
+    uint32_t vt = 0;
+    MEMORY_BASIC_INFORMATION mi{};
+    if (!obj || !ReadTexel(obj, vt) || !vt || !VirtualQuery(reinterpret_cast<const void*>(static_cast<uintptr_t>(vt)), &mi, sizeof(mi))) return 0;
+    if (mi.Type != MEM_IMAGE || mi.AllocationBase == GetModuleHandleW(nullptr)) return 0;
+    return reinterpret_cast<uintptr_t>(mi.AllocationBase);
+}
+// The Direct3D module the game's room maps come from, told by its working maps; 0: it holds none
+uintptr_t MapModule() {
+    for (int cls = 0; cls < 3; cls++)
+        for (int m = 0; m < 4; m++)
+            if (const uintptr_t mod = VtableModule(SlotTexture(cls, m))) return mod;
+    return 0;
+}
 // Map m of a set (the wrapper [set + 4m]; a 2D texture [wrapper+0x30] while [wrapper+0x2C] is 0, as 0x00618DF0 locks it): each
-// texel holding `expect` takes `want`. POD (SEH); false: the map is not the captured one or could not be locked
-bool WriteBasisMapTry(uintptr_t set, int m, uint32_t w, uint32_t h, BasisTexelWrite* t, size_t n) {
+// texel holding `expect` takes `want`. The game can give a set's maps back while the room still names the set: the memory then
+// holds something else, and a call through it runs data as code, which SEH does not undo. So its vtable must lie in the module
+// `mod` of the live maps, and the object must answer as a texture. POD (SEH); null, or why nothing was written
+const char* WriteBasisMapTry(uintptr_t set, int m, uintptr_t mod, uint32_t w, uint32_t h, BasisTexelWrite* t, size_t n) {
     __try {
         const uintptr_t wrapper = *reinterpret_cast<const uintptr_t*>(set + static_cast<uintptr_t>(m) * 4);
-        if (!wrapper || *reinterpret_cast<const uint32_t*>(wrapper + 0x2C) != 0) return false;
+        if (!wrapper || *reinterpret_cast<const uint32_t*>(wrapper + 0x2C) != 0) return "a directional map of its set is gone";
         IDirect3DTexture9* tex = *reinterpret_cast<IDirect3DTexture9* const*>(wrapper + 0x30);
+        if (!mod || VtableModule(reinterpret_cast<uintptr_t>(tex)) != mod) return "the memory of a directional map of its set holds no texture now";
+        void* same = nullptr;
+        if (FAILED(tex->QueryInterface(__uuidof(IDirect3DTexture9), &same)) || !same) return "the memory of a directional map of its set holds another object now";
+        static_cast<IUnknown*>(same)->Release();
         D3DSURFACE_DESC dd{};
-        if (!tex || FAILED(tex->GetLevelDesc(0, &dd)) || dd.Format != D3DFMT_A8R8G8B8 || dd.Width != w || dd.Height != h) return false;
+        if (FAILED(tex->GetLevelDesc(0, &dd)) || dd.Format != D3DFMT_A8R8G8B8 || dd.Width != w || dd.Height != h)
+            return "a directional map of its set is not the captured one";
         D3DLOCKED_RECT lr{};
-        if (FAILED(tex->LockRect(0, &lr, nullptr, 0)) || !lr.pBits) return false;
+        if (FAILED(tex->LockRect(0, &lr, nullptr, 0)) || !lr.pBits) return "a directional map of its set could not be locked";
         for (size_t i = 0; i < n; i++) {
             uint32_t* p = reinterpret_cast<uint32_t*>(static_cast<BYTE*>(lr.pBits) + static_cast<size_t>(lr.Pitch) * t[i].y) + t[i].x;
             t[i].done = BasisWrite(*p, t[i].want, t[i].expect, t[i].game) ? 1 : 0;
         }
         tex->UnlockRect(0);
-        return true;
+        return nullptr;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
+        return "a directional map of its set could not be read";
     }
 }
 void QueueBasis(uintptr_t light, const char* kind, bool off, bool move, const std::vector<BasisRoomRef>& rooms) {
@@ -5119,6 +5141,7 @@ template <class Want>
 const char* WriteBasisTexels(uint64_t key, const KeptRoom& k, const Want& want, long& written, long& left) {
     const uintptr_t set = RoomSet(k.room);
     if (!set || set != k.basisSet) return "its directional set changed";
+    const uintptr_t mod = MapModule();
     BasisNow& bn = NowOf(key, k);
     const size_t n = k.basis.size();
     std::vector<BasisTexelWrite> t(n);
@@ -5131,7 +5154,7 @@ const char* WriteBasisTexels(uint64_t key, const KeptRoom& k, const Want& want, 
             const uint32_t expect = bn.expect[i * 4 + m];
             t[i] = BasisTexelWrite{k.basis[i].x, k.basis[i].y, want(i, m), expect, i * 4 + m < k.basisGame.size() ? k.basisGame[i * 4 + m] : expect, 0};
         }
-        if (!WriteBasisMapTry(set, m, k.basisW, k.basisH, t.data(), n)) return "a directional map of its set is not the captured one";
+        if (const char* why = WriteBasisMapTry(set, m, mod, k.basisW, k.basisH, t.data(), n)) return why;
         for (size_t i = 0; i < n; i++) {
             if (t[i].done) bn.expect[i * 4 + m] = t[i].want;
             (t[i].done ? written : left)++;

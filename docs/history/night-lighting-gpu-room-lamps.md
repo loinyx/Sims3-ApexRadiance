@@ -86,3 +86,16 @@ removal both wait for `[LiveTable]` data.
 behind those windows came out 1/0.765 too bright. Reproduced with 300 spans ahead of the two real ones: 237 texels off the CPU count, none
 behind glass. *Outcome:* two nested loops, as `Occlude3D` has; 0 off, 840 texels behind glass, and the check stays in `rt_lamps_test`. The
 cache was regenerated. Rejected: struct padding in the signature hashes, as the lamp structs have none.
+
+### 2026-12-26: a write into maps the game had given back
+
+*Context:* a player's game (4.3.18, Steam 1.67.2) ended after 96 minutes with no Apex crash file. *Finding:* another module's log had
+caught a privileged-instruction exception on the main thread at an address outside every module, with a return address into
+`WriteBasisMapTry`: the call of `GetLevelDesc` on a directional map after a lamp switch. The room still named the captured set, so the
+set check passed, but the set's map memory held other data by then. SEH caught the exception, not what the data had done as code. The
+process ended within 5 s. *Outcome:* `WriteBasisMapTry` calls the texture only when its vtable lies in the module the game's
+working maps come from (`MapModule`, `VtableModule`) and `QueryInterface` answers `IDirect3DTexture9`; the log names which check
+refused. Else the room is left to its solve. A first version compared the vtable itself with one working map's: 54 refused writes in a
+25-minute run and no way to tell a live map from a dead one, and textures of different pools can have different vtables. A freed
+texture whose first word is still intact passes the check; holding a reference to the four maps would cover that too. Not taken: kept
+rooms are copied on a worker, and the last release of a map would then not always run on the game's own thread.
