@@ -6,6 +6,7 @@
 //  - the report text: the stack section marks return addresses with their arguments, and the data an argument points to
 //    is written, with the last bad object.
 //  - ThreadStack: a thread blocked in a wait is read (its stack names the waiting module) and runs on afterwards.
+//  - RestoreGuardPage: the end mark of another thread's stack is back after Apex's code read it, and that stack still grows.
 // Read-only apart from one text file in %TEMP%; prints to stdout, returns non-zero on any failure.
 #include "../../framework/crash_report.cpp"
 #include <cstdio>
@@ -32,6 +33,32 @@ void Check(bool ok, const char* what) {
 __declspec(noinline) uintptr_t Callee() { return reinterpret_cast<uintptr_t>(_ReturnAddress()); }
 __declspec(noinline) void BlockedHere(HANDLE go) { WaitForSingleObject(go, 10000); }
 uintptr_t (*volatile g_viaPointer)() = Callee;
+
+// A stale pointer's read, as the features do it. True: it could be read
+__declspec(noinline) bool StaleRead(uintptr_t at) {
+    __try {
+        return *reinterpret_cast<const volatile int*>(at) != 0x7FFFFFFF;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+__declspec(noinline) int Deep(int n) { // about 1 KB of stack a level
+    volatile char block[1000];
+    block[n % 1000] = static_cast<char>(n);
+    return n ? Deep(n - 1) + block[n % 1000] : 0;
+}
+bool Guarded(uintptr_t at) {
+    MEMORY_BASIC_INFORMATION mbi = {};
+    return VirtualQuery(reinterpret_cast<LPCVOID>(at), &mbi, sizeof mbi) && (mbi.Protect & PAGE_GUARD);
+}
+// The end mark of the stack that holds `local`; 0: none
+uintptr_t StackEnd(uintptr_t local) {
+    MEMORY_BASIC_INFORMATION mbi = {};
+    if (!VirtualQuery(reinterpret_cast<LPCVOID>(local), &mbi, sizeof mbi)) return 0;
+    for (uintptr_t at = reinterpret_cast<uintptr_t>(mbi.AllocationBase); at < local; at += 0x1000)
+        if (Guarded(at)) return at;
+    return 0;
+}
 
 struct Live {
     virtual ~Live() = default;
@@ -123,6 +150,35 @@ int main() {
     SetEvent(go);
     Check(WaitForSingleObject(blocked, 5000) == WAIT_OBJECT_0 && done == 1, "the thread runs on after it was read");
     std::printf("blocked thread: %s\n", stack.c_str());
+
+    // RestoreGuardPage: a stale read hits the end mark of another thread's stack
+    static HANDLE grow = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    static volatile uintptr_t inStack = 0;
+    static volatile LONG grown = 0;
+    const HANDLE other = CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
+        int local = 0;
+        inStack = reinterpret_cast<uintptr_t>(&local);
+        WaitForSingleObject(grow, 10000);
+        Deep(300);
+        InterlockedExchange(&grown, 1);
+        return 0;
+    }, nullptr, 0, nullptr);
+    Sleep(200);
+    FindSelf();
+    const uintptr_t end = StackEnd(inStack);
+    Check(end != 0, "the other thread's stack has an end mark");
+    const uintptr_t selfBase = g_selfBase;
+    const PVOID veh = AddVectoredExceptionHandler(0, RecordThrow);
+    g_selfBase = 0;
+    Check(!StaleRead(end + 0xF78) && !Guarded(end), "a read by other code is left alone: the mark is gone");
+    DWORD old = 0;
+    VirtualProtect(reinterpret_cast<LPVOID>(end), 1, PAGE_READWRITE | PAGE_GUARD, &old);
+    g_selfBase = selfBase;
+    Check(!StaleRead(end + 0xF78) && Guarded(end), "a read by Apex's code fails and the mark is back");
+    Check(!StaleRead(end + 0xF78) && Guarded(end), "a second read too");
+    SetEvent(grow);
+    Check(WaitForSingleObject(other, 5000) == WAIT_OBJECT_0 && grown == 1, "the other thread's stack still grows");
+    RemoveVectoredExceptionHandler(veh);
 
     std::printf("%d checks, %d failed\n", g_checks, g_failures);
     return g_failures ? 1 : 0;

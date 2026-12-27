@@ -507,10 +507,25 @@ void __cdecl OnInvalidParameter(const wchar_t*, const wchar_t*, const wchar_t*, 
     __fastfail(FAST_FAIL_INVALID_ARG);
 }
 
-// First chance, every exception in the process: only C++ throws are recorded, with plain stores, then the search goes on
-// untouched. what() is copied only for std::exception types thrown by Apex's own runtime (same class layout).
+// Apex reads the game's rooms and lots through remembered pointers, under SEH since the game can free them in between. A
+// stale one can lead into the page that marks the end of another thread's stack: the read fails and Windows takes the mark
+// away, so that thread's stack can no longer grow and its next deeper call ends the game (a player's crash: STATUS_BAD_STACK
+// on a thread that only logged a message). A read by Apex's own code gives the mark back.
+void RestoreGuardPage(const EXCEPTION_RECORD& er) {
+    if (er.NumberParameters < 2 || !InSelf(reinterpret_cast<uintptr_t>(er.ExceptionAddress))) return;
+    void* page = reinterpret_cast<void*>(er.ExceptionInformation[1] & ~static_cast<ULONG_PTR>(0xFFF));
+    MEMORY_BASIC_INFORMATION mbi = {};
+    DWORD old = 0;
+    if (!VirtualQuery(page, &mbi, sizeof mbi) || mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS))) return;
+    VirtualProtect(page, 1, mbi.Protect | PAGE_GUARD, &old);
+}
+
+// First chance, every exception in the process: only C++ throws are recorded, with plain stores, and a guard page Apex
+// touched is marked again; then the search goes on untouched. what() is copied only for std::exception types thrown by
+// Apex's own runtime (same class layout).
 LONG CALLBACK RecordThrow(EXCEPTION_POINTERS* ep) {
     const EXCEPTION_RECORD* er = ep ? ep->ExceptionRecord : nullptr;
+    if (er && er->ExceptionCode == STATUS_GUARD_PAGE_VIOLATION) RestoreGuardPage(*er);
     if (!er || er->ExceptionCode != kCppExceptionCode || er->NumberParameters < 3) return EXCEPTION_CONTINUE_SEARCH;
     t_lastThrowInfo = er->ExceptionInformation[2];
     ReadApexWhat(er->ExceptionInformation[2], er->ExceptionInformation[1], t_lastWhat, sizeof t_lastWhat);
@@ -705,7 +720,7 @@ void Install() {
     }
     if (HMODULE dbghelp = LoadLibraryW(L"dbghelp.dll")) g_writeDump = reinterpret_cast<MiniDumpWriteDumpFn>(GetProcAddress(dbghelp, "MiniDumpWriteDump"));
     FindSelf();
-    g_veh = AddVectoredExceptionHandler(0, RecordThrow); // last in the chain, and it only records
+    g_veh = AddVectoredExceptionHandler(0, RecordThrow); // last in the chain: it records, and marks a touched guard page again
     g_previous = SetUnhandledExceptionFilter(Filter);
     std::set_terminate(OnTerminate);
     std::signal(SIGABRT, OnAbortSignal);
