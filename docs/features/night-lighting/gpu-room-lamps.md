@@ -673,7 +673,9 @@ No failure stops the GPU's light for good. Each case below used to last until a 
   room (unless carried) and moves with basis_wall_filter on keep the game's directional texels until the settle's solve
   (logged). That the step's rig colour (vfunc+0x10) already holds the edit at the end of the room update, and is 0 while
   the lamp is off, is UNVERIFIED (switch off is written as 0 without it). Waits at most 1 s for the working maps, then
-  leaves the maps to the settle. Not checked in game yet.
+  leaves the maps to the settle. The game can give a set's maps back while the room still names the set, so a map is
+  written only when its vtable lies in the module the game's working maps come from and it answers as a texture; else the
+  room is left to its solve (`not written: ... the memory of a directional map of its set holds no texture now`).
 - The sum is added with post-pixel-shader blending into an A32B32G32R32F target; a device without it draws nothing (logged).
 - Each part is a 80-byte point in a DEFAULT vertex buffer (estimated, not measured: 0.5 to 6 MB of video memory a room).
 - Every physical draw (`AccPhys`: room 0's `AccPhysPS` and the kept rooms' `AccPhysInPS`) gives a wall texel no light from a
