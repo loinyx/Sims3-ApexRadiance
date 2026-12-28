@@ -245,6 +245,14 @@ World > Shadows gives the sun longer, softer shadows: **Reach**, **Shadow length
 
 World > Window Sunlight (off by default) lets the sun in through windows and glass doors: bright patches with the panes' shape on floors, walls, furniture and Sims, stopped by walls, roofs, furniture and Sims. It also has **Light shafts**, **Soft glow** (starts at 0%), **Moonlight through windows** and **Lamp light outside**. It needs Lighting with *Lamp updates* on Instant (GPU).
 
+### Plants & Grass
+
+World > Plants & Grass (off by default) gives trees, bushes and flowers real leaves that no longer turn with the camera, and lawns blades of grass that sway in the breeze. Plants from expansions you do not have are simply never looked for. It needs `ApexRadiance_Plants.bin` beside `ApexRadiance.asi`.
+
+### Storms
+
+World > Storms (off by default; needs Seasons and Plants & Grass) brings wind, puddles, broken branches and, now and then, a tornado with heavy rain. How strong, how often and how much it damages are up to you, and **Repair all** puts everything right. **Add to the game** installs an optional script: Sims take cover, the power can fail and a cleanup crew can be called.
+
 ### Sims
 
 - **Natural Sim lighting** (Lighting > Lamps & balance > Sims): Sims take more of the color around them, indoors and out.
@@ -253,7 +261,8 @@ World > Window Sunlight (off by default) lets the sun in through windows and gla
 <div align="right">
   <a href="docs/features/sky-and-light.md"><strong>Atmosphere documentation →</strong></a> ·
   <a href="docs/features/sun-shadows.md"><strong>Sun Shadows documentation →</strong></a> ·
-  <a href="docs/features/sun-rays.md"><strong>Window Sunlight documentation →</strong></a>
+  <a href="docs/features/sun-rays.md"><strong>Window Sunlight documentation →</strong></a> ·
+  <a href="docs/features/living-world.md"><strong>Plants, grass and storms documentation →</strong></a>
 </div>
 
 ---
@@ -678,7 +687,7 @@ For a first installation, the launcher selects the **RTX Remix Bridge** when the
 1. Close the game and launcher.
 2. Download the manual-install archive from the [latest release](https://github.com/loinyx/Sims3-ApexRadiance/releases/latest).
 3. Open the archive and follow `How to install.txt`.
-4. Copy `ApexRadiance.asi` into `The Sims 3\Game\Bin\`, replacing the previous Apex Radiance file when updating.
+4. Copy `ApexRadiance.asi` and `ApexRadiance_Plants.bin` into `The Sims 3\Game\Bin\`, replacing the previous Apex Radiance file when updating.
 5. Load a world and press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F11</kbd> to open the menu.
 
 The manual archive also contains `ts3wrap.exe`, the `RTX Remix bridge` folder and the installation instructions.
@@ -779,6 +788,7 @@ Apex Radiance builds on the work, research and tools of many people and projects
 - **Lot Streaming and daytime bloom fixes** — research and code by [@idavidveiga](https://github.com/idavidveiga).
 - **Looks and Capture** — contributed by [@ModestPixels](https://github.com/ModestPixels).
 - **Window Sunlight** — contributed by [@LoneCorp](https://github.com/LoneCorp).
+- **Plants & Grass and Storms** — contributed by [@LoneCorp](https://github.com/LoneCorp). Sounds under CC0: the siren by [Nanashi](https://freesound.org/s/162701/), the cleanup work by [sbda](https://freesound.org/s/246171/), falling trees and branches by matt_beer.
 - **Restart Host (`ts3wrap.exe`)** — adapted from Dalexlol's wrapper in [sims3-modernization](https://github.com/rodneypantonial/sims3-modernization).
 - **Contributions by [@rodneypantonial](https://github.com/rodneypantonial)** (Sims 3 Modernization) — scene update safety ([#38](https://github.com/loinyx/Sims3-ApexRadiance/pull/38)); *Fewer mouse picks when still*, *Frame deadline while moving* and the shared room solve time in Performance; *Fewer directions when far*, *Steady direction count*, *Fewer directions in the open*, *Smooth flat surfaces*, *Edge-aware smoothing* and *Refine while the camera is still* in Ambient Occlusion; RTX Remix bridge fixes and its rewind mode; Setup's experimental Sims 3 Modernization channel; the mod conflict scan; start-up and routing fixes, developer benchmarks and CI builds.
 

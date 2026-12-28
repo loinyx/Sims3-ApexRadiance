@@ -1,0 +1,14 @@
+# The rows that wait for a switch, and the folded settings
+features on
+go plants
+window 960 0
+hover 3D plants
+clickat 902 222
+window 960 0
+expect Undo
+check plants-off
+go plants
+clickat 902 222
+unfold
+window 420 0
+check narrow

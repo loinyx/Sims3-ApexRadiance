@@ -1,0 +1,27 @@
+# What the storms wait for, one thing at a time, the tornado that is called and the button that adds the script
+seasons off
+features on
+go storms
+window 960 0
+expect Needs the Seasons expansion
+check needs-seasons
+seasons on
+feature PlantsAndGrass off
+go storms
+window 960 0
+expect Needs Plants & Grass
+check needs-plants
+window 420 0
+check needs-plants-narrow
+features on
+go storms
+window 960 0
+click Call a tornado
+expect One comes with the next heavy rain
+check called
+click Cancel
+expect Brings one with the next heavy rain
+unfold
+window 960 0
+hover Repair all
+check on

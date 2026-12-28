@@ -174,6 +174,9 @@ public sealed class GitHubSource : ISource
                 var asi = r.Assets.FirstOrDefault(a => a.Name == "ApexRadiance.asi") is { } own ? await Releases.DownloadAsync(own, _tmp, ct, Got)
                     : await FromManual("ApexRadiance.asi") ?? throw new InvalidOperationException($"{r.Repo} {r.Tag}: asset not found");
                 files.Add((asi, Path.Combine(bin, "ApexRadiance.asi")));
+                // the plants of World > Plants & Grass (5.0.0 on), in the same zip
+                if (r.Assets.All(a => a.Name != "ApexRadiance.asi") && await FromManual("ApexRadiance_Plants.bin") is { } plants)
+                    files.Add((plants, Path.Combine(bin, "ApexRadiance_Plants.bin")));
                 return (files, r.Version);
             }
             case Components.RestartHost:
@@ -319,7 +322,7 @@ public static class Engine
     // Files a component may own although Setup did not install them (installed by hand): removed by Remove, never restored.
     internal static readonly Dictionary<string, string[]> Known = new()
     {
-        [Components.Apex] = new[] { "ApexRadiance.asi", "ts3wrap.exe" },
+        [Components.Apex] = new[] { "ApexRadiance.asi", "ApexRadiance_Plants.bin", "ts3wrap.exe" },
         [Components.Bridge] = new[] { "d3d9.dll", "bridge.conf", "dxvk.conf", @".trex\bridge.conf", @".trex\NvRemixBridge.exe", @".trex\d3d9vk_x64.dll", "Apex Radiance RTX Remix bridge.txt" },
         [Components.Dxvk] = new[] { "d3d9.dll" },
         [Components.S3ss] = Loadable("Sims3SettingsSetter.asi"),
@@ -335,7 +338,7 @@ public static class Engine
 
     // An older copy of these is an update, not a foreign file: replaced without a backup.
     static readonly HashSet<string> Updates = new(StringComparer.OrdinalIgnoreCase)
-        { "ApexRadiance.asi", "ts3wrap.exe", "Sims3SettingsSetter.asi", "ts3native.asi", "ts3fixes.package", "Sims3Performance.asi", "MonoPatcher.asi" };
+        { "ApexRadiance.asi", "ApexRadiance_Plants.bin", "ts3wrap.exe", "Sims3SettingsSetter.asi", "ts3native.asi", "ts3fixes.package", "Sims3Performance.asi", "MonoPatcher.asi" };
 
     // Checked before any download: what would stop the change (Blocks) and what it will do to the player's own files. Each is
     // an English key with {n} arguments and one action. A change that downloads nothing (a removal, the settings fixes) needs
