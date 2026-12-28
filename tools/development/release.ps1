@@ -62,7 +62,7 @@ if (-not $BridgeDir -or -not (Test-Path "$BridgeDir\d3d9.dll")) { throw 'No RTX 
 $folder = "Apex Radiance $Version - Manual install"
 $stage = "$work\stage\$folder"
 New-Item -ItemType Directory -Force $stage | Out-Null
-Copy-Item Public\ApexRadiance.asi, Public\ts3wrap.exe $stage
+Copy-Item Public\ApexRadiance.asi, Public\ts3wrap.exe, resources\ApexRadiance_Plants.bin $stage
 Copy-Item $BridgeDir "$stage\RTX Remix bridge" -Recurse
 $how = (Get-Content .github\scripts\manual-install.txt -Raw -Encoding utf8).Replace('{VERSION}', $Version) -replace "`r?`n", "`r`n"
 [IO.File]::WriteAllText("$stage\How to install.txt", $how, (New-Object Text.UTF8Encoding($false)))

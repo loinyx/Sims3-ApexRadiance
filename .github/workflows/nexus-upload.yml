@@ -43,7 +43,7 @@ jobs:
           if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*-Manual-install.zip' --dir manual; then
             unzip -q -o manual/*-Manual-install.zip -d manual/x
             mkdir -p dist
-            find manual/x -maxdepth 2 -name ApexRadiance.asi -exec cp {} dist/ \; -o -maxdepth 2 -name ts3wrap.exe -exec cp {} dist/ \;
+            find manual/x -maxdepth 2 -name ApexRadiance.asi -exec cp {} dist/ \; -o -maxdepth 2 -name ts3wrap.exe -exec cp {} dist/ \; -o -maxdepth 2 -name ApexRadiance_Plants.bin -exec cp {} dist/ \;
             BR=$(find manual/x -maxdepth 2 -type d -name 'RTX Remix bridge' | head -1)
             if [ -n "$BR" ]; then mkdir -p bridge && (cd "$BR" && zip -q -9 -r "$GITHUB_WORKSPACE/bridge/Apex-Radiance-RTX-Remix-bridge.zip" .); fi
           fi
@@ -92,6 +92,7 @@ jobs:
             mkdir -p pack/"Manual install"
             cp "setup/$SETUP_EXE" pack/
             cp dist/ApexRadiance.asi pack/"Manual install"/
+            [ -f dist/ApexRadiance_Plants.bin ] && cp dist/ApexRadiance_Plants.bin pack/"Manual install"/
             [ -f dist/ts3wrap.exe ] && cp dist/ts3wrap.exe pack/"Manual install"/
             # the RTX Remix bridge folder of the release's manual-install zip (3.1.6 on), as in the GitHub download
             BR=$(find manual/x -maxdepth 2 -type d -name 'RTX Remix bridge' 2>/dev/null | head -1)

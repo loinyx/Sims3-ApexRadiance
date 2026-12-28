@@ -93,7 +93,7 @@ The What's new page (Help), also opened from the version at the end of the menu'
 3. The release PR is titled `release: X.Y.Z`; merging and publishing are maintainer actions.
 4. Publish to `loinyx/Sims3-ApexRadiance` as `Apex Radiance X.Y.Z` with these files, each labelled: `ApexLauncher.exe`
    (Apex Launcher, recommended), the same exe as `ApexRadianceSetup.exe` (for Setups before the launcher) and `Apex-Radiance-X.Y.Z-Manual-install.zip`, one folder `Apex Radiance X.Y.Z - Manual install`
-   with `How to install.txt` (`.github/scripts/manual-install.txt`, version filled, CRLF), `ApexRadiance.asi`, `ts3wrap.exe`
+   with `How to install.txt` (`.github/scripts/manual-install.txt`, version filled, CRLF), `ApexRadiance.asi`, `ApexRadiance_Plants.bin`, `ts3wrap.exe`
    and `RTX Remix bridge\` (the bridge package of `native/remix-bridge/package.ps1`, unzipped, `.trex` included). Setup 1.1.2
    and later install the ASI, `ts3wrap.exe` and the bridge from that zip; Setups before it need loose files and fail on these
    releases, so the notes ask for the new Setup. The release goes out with

@@ -82,7 +82,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force kit | Out-Null
-          Copy-Item Public/ApexRadiance.asi, Public/ts3wrap.exe kit/
+          Copy-Item Public/ApexRadiance.asi, Public/ts3wrap.exe, resources/ApexRadiance_Plants.bin kit/
           if ('${{ inputs.bridge }}' -eq 'true') {
             $pkg = 'native/remix-bridge/out/package'
             foreach ($f in 'd3d9.dll', 'bridge.conf', 'dxvk.conf', '.trex/NvRemixBridge.exe', '.trex/bridge.conf', '.trex/d3d9vk_x64.dll') {

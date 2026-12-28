@@ -36,7 +36,8 @@
   STEP 3  -  APEX RADIANCE
 ------------------------------------------------------------------------------
 
-    Copy ApexRadiance.asi (from this folder) into Game\Bin.
+    Copy ApexRadiance.asi and ApexRadiance_Plants.bin (from this folder)
+    into Game\Bin. The second file has the plants of World > Plants & Grass.
 
 
 ------------------------------------------------------------------------------
@@ -90,7 +91,7 @@
   UPDATING
 ------------------------------------------------------------------------------
 
-    Close the game and replace ApexRadiance.asi (and ts3wrap.exe and the
-    bridge files, if you use them) with the new ones. Your settings stay
+    Close the game and replace ApexRadiance.asi and ApexRadiance_Plants.bin
+    (and ts3wrap.exe and the bridge files, if you use them) with the new ones. Your settings stay
     in:
       Documents\Electronic Arts\The Sims 3\Apex Radiance
