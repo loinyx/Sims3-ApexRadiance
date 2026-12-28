@@ -12,6 +12,7 @@
 #include <cstring>
 #include <map>
 #include <set>
+#include <string>
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
@@ -86,13 +87,105 @@ inline float NormKFresh(int lampStory, int lampHome, float homeNorm, int roomSto
 // room's settle, or any later one) gives the exact row. Upgrade: run the gather's per-lamp tests for a fresh lamp on the light
 // tree thread
 // fromOpenBelow: the lamp's home is a roofed room the open-top build opened into this room (room 0 of the story above), one
-// space with it: no reach there, as ReachAppliesIn's open-top test leaves a cross lamp out (03/11, lot C49C: a red tube of story
+// space with it: no reach there, as ReachAppliesIn's open-top test leaves a cross lamp out (seen on lot C49C: a red tube of story
 // 2 room 5 lit the upper half of its own wall at 36% of the lower, a hard step at the story line)
 inline bool ReachFresh(bool lampOutdoor, bool roomOutdoor, bool fromOpenBelow = false) { return lampOutdoor || (roomOutdoor && !fromOpenBelow); }
 // A fresh lamp's exit row in room 0 (LevelLightShare::ExitLampOf: room 0 of story 0, a lamp of its record's inner list): a lamp
 // of a roofed room of story 0 or 1 (InnerShadow's lamps of the story and of the one above; the exit sum takes the lamp's shadow,
 // so one out of sight adds nothing there either)
 inline bool ExitFresh(int roomStory, int lampStory, int lampHome, bool homeOutdoor) { return roomStory == 0 && lampHome > 0 && !homeOutdoor && (lampStory == 0 || lampStory == 1); }
+
+// ---- (night) outdoor lamps in a roofed room whose own lamps are on ----
+// The light a lamp gives now, as its law has it: W x its brightest channel, its level 1 m away in the open before the cap (0
+// while off). The stock ceiling, floor and table lamps, wall lamps and tubes (range 40 to 100 at intensity 1: W 3 to 7.5) give 3
+// or more; a small coloured lantern (range 15) 1.1
+inline float LampLight(const GpuLampLaw::Lamp& L) {
+    const float v = L.W * std::max({L.colour[0], L.colour[1], L.colour[2]});
+    return std::isfinite(v) ? std::max(v, 0.0f) : 0.0f;
+}
+// The share of an outdoor lamp's light a roofed room keeps. own: the summed LampLight of its own lamps; night: 0 by day (all of it,
+// always) to 1. All of it with none on, none from kRoomLit on (two thirds of the weakest ordinary lamp: a lamp a little dimmed or
+// tinted still keeps it out), smooth between: a candle takes a small part, less than it gives
+constexpr float kRoomLit = 2.0f;
+inline float OutdoorKeep(float own, float night) {
+    if (!(own > 0.0f) || !(night > 0.0f)) return 1.0f;
+    const float t = std::min(own / kRoomLit, 1.0f);
+    return 1.0f - std::min(night, 1.0f) * (t * t * (3.0f - 2.0f * t));
+}
+// ---- more lamps in reach of a map than its draw takes ----
+// The boxes of a map's texels by blocks of 4 m (a room 0's one box is the whole lot: every lamp of the house would lie in it, one far
+// from any outside face as near as one by a window)
+using Blocks = std::map<std::pair<int, int>, Box>;
+inline void GrowBlocks(Blocks& at, const float p[3]) { at[{static_cast<int>(std::floor(p[0] / 4.0f)), static_cast<int>(std::floor(p[2] / 4.0f))}].Grow(p); }
+// How strongly a lamp lights a map: its LampLight x its room row over the squared distance to the nearest of the map's boxes (within
+// 1 m as at 1 m)
+inline float Strength(const std::vector<Box>& map, const float c[3], const GpuLampLaw::Lamp& L, float mult) {
+    float near2 = 1e30f;
+    for (const Box& b : map) {
+        float d2 = 0.0f;
+        for (int k = 0; k < 3; k++) {
+            const float d = std::max({b.lo[k] - c[k], c[k] - b.hi[k], 0.0f});
+            d2 += d * d;
+        }
+        near2 = std::min(near2, d2);
+    }
+    const float v = LampLight(L) * mult / std::max(map.empty() ? 1.0f : near2, 1.0f);
+    return std::isfinite(v) ? v : 0.0f;
+}
+// The `max` strongest of a map's lamps (their places in the list, rising; all of them when they fit). was: drawn by the map last time.
+// Such a lamp keeps its place unless another is kKeepPlace times as strong, so two lamps alike never take turns
+constexpr float kKeepPlace = 1.25f;
+inline std::vector<size_t> Strongest(const std::vector<float>& strength, const std::vector<char>& was, size_t max) {
+    std::vector<size_t> at(strength.size());
+    for (size_t i = 0; i < at.size(); i++) at[i] = i;
+    if (at.size() <= max) return at;
+    const auto s = [&](size_t i) { return strength[i] * (was[i] ? kKeepPlace : 1.0f); };
+    std::stable_sort(at.begin(), at.end(), [&](size_t a, size_t b) { return s(a) > s(b); });
+    at.resize(max);
+    std::sort(at.begin(), at.end());
+    return at;
+}
+// A map's list cut to them: its lights, laws (law, mult) and world places, and its other columns alike. False: it fits, nothing changed
+template <class Lamp, class... Column>
+inline bool KeepStrongest(size_t max, const std::vector<Box>& map, const std::vector<uintptr_t>& was, std::vector<uintptr_t>& lights, std::vector<Lamp>& laws,
+                          std::vector<std::array<float, 3>>& world, Column&... column) {
+    if (lights.size() <= max) return false;
+    std::vector<float> strength(lights.size());
+    std::vector<char> drawn(lights.size());
+    for (size_t l = 0; l < lights.size(); l++)
+        strength[l] = Strength(map, world[l].data(), laws[l].law, laws[l].mult), drawn[l] = std::find(was.begin(), was.end(), lights[l]) != was.end();
+    const std::vector<size_t> keep = Strongest(strength, drawn, max);
+    const auto cut = [&](auto& v) {
+        for (size_t k = 0; k < keep.size(); k++) v[k] = v[keep[k]]; // (rising: never over one still to be read)
+        v.resize(keep.size());
+    };
+    cut(lights), cut(laws), cut(world), (cut(column), ...);
+    return true;
+}
+// The night level in the steps that share follows at dusk and dawn (each step draws the lit rooms again)
+inline float KeepNight(float level) { return std::isfinite(level) ? std::round(std::clamp(level, 0.0f, 1.0f) * 8.0f) / 8.0f : 0.0f; }
+// The room whose space a lamp hangs in (its story, its id), {story, 0} outdoors: the roofed room it is registered in; one registered
+// in room 0 over a room open to its story (a chandelier in the upper half of a room two stories tall; Pl: its place in the lot's
+// space), that room
+using SpaceRoom = std::pair<int, int>;
+inline SpaceRoom SpaceOf(int story, int home, bool homeOutdoor, const RtLampProxy::Spaces* spaces, const float* Pl) {
+    if (!homeOutdoor && home > 0) return {story, home};
+    constexpr float kNone[3] = {0.0f, 0.0f, 0.0f};
+    const int in = home <= 0 && spaces && spaces->inside && Pl ? RtLampProxy::InsideAt(*spaces->inside, story, Pl, kNone) : 0;
+    return in > 0 ? SpaceRoom{story - 1, in} : SpaceRoom{story, 0};
+}
+// The rooms of one space with room `id` of `story`, itself first (RtLampProxy::JoinedRooms)
+inline std::vector<SpaceRoom> SpaceRooms(const RtLampProxy::Spaces* spaces, int story, int id) {
+    std::vector<SpaceRoom> all{{story, id}};
+    for (size_t i = 0; spaces && i < all.size(); i++)
+        for (const RtLampProxy::RoomJoin& j : spaces->joins) {
+            const SpaceRoom a{j.story, j.below}, b{j.story + 1, j.above};
+            if (a != all[i] && b != all[i]) continue;
+            const SpaceRoom other = a == all[i] ? b : a;
+            if (std::find(all.begin(), all.end(), other) == all.end()) all.push_back(other);
+        }
+    return all;
+}
 // The lamps of the last registry snapshot that are not in this one (deleted, or moved to a basement or off the lot) join
 // `gone`: a kept solve listing one no longer draws it (its light may be freed); one seen again leaves it (a new light at a freed
 // address). At most `max`, the oldest dropped
@@ -128,7 +221,7 @@ inline float BasisShare(const RtLampProxy::Mesh& mesh, const float Ll[3], float 
 }
 // A lamp's BasisShare over a room's samples, kept between the directional maps' writes: a sample's share depends only on the
 // lamp's position, the room's samples and records and the proxy (`same`: the same kept room, proxy and radius), so a lamp that
-// did not move reuses it and only a moved or edited lamp is traced again (an edit 2 lamps of ~200, the 21:18 log of 02/11:
+// did not move reuses it and only a moved or edited lamp is traced again (an edit 2 lamps of ~200, one log:
 // ~520 ms for every lamp). Writes vis as BasisShare over every lit sample (0 elsewhere); returns the samples traced. panes (null: none): the
 // lot's glazed spans, c.pane then holds each lit sample's glass share
 struct ShareCache {
@@ -160,20 +253,39 @@ inline size_t BasisSharesCached(ShareCache& c, bool same, size_t n, Lit&& lit, c
 // One room of the lot as the edit finds it (story -4 .. 7)
 struct RoomFact {
     int story = 0, id = 0;
+    int shown = 0, next = 0, state = 0; // the class it shows (4: none yet), the one it is solved at, and its state (room+0x100, +0xF4, +0xF0)
     bool lists = false;  // its light list holds the lamp
-    bool kept = false;   // (id > 0) a kept physical solve of the class it shows
+    bool kept = false;   // (id > 0) a kept physical solve of the class it is solved at
     bool drawn = false;  // that solve drawn on every map it wrote (room 0: drawn physically, every story covered)
     bool baked = false;  // that solve has the lamp's light in its base
+    bool waits = false;  // its full light is still to come (SolveWaits; room 0: its maps on their way to the GPU)
 };
+// A room whose full light is still to come: marked, gathered or being solved (state 1 to 3) with nothing kept of its class yet, or kept
+// and still showing another class until the GPU has drawn it (room_show_hold.h). lost: its last full solve kept nothing for a reason that lasts
+// (too large, over the budget): it waits for nothing
+inline bool SolveWaits(int state, int shown, int next, bool kept, bool drawn, bool lost) {
+    return kept ? !drawn && shown != next : !lost && state >= 1 && state <= 3;
+}
+// (a room that waited, once the lamp is still) its solve was kept before the lamp's last edit, which gave its directional maps and its ambient the lamp's
+// place. Kept after it by a solve begun before it, they hold the lamp where that solve saw it: one solve more
+inline bool KeptBefore(uint32_t edit, uint32_t keptAt) { return static_cast<int32_t>(edit - keptAt) > 0; }
+// A refusal's group for the counters: without the room it names and the numbers after it
+inline std::string RefusalGroup(std::string why) {
+    if (const size_t at = why.find(": "); why.rfind("story ", 0) == 0 && at != std::string::npos) why.erase(0, at + 2);
+    if (const size_t at = why.find(" (shows "); at != std::string::npos) why.erase(at);
+    return why;
+}
 // A kept room's 3D blockers key from RoomGeoKey's parts (the lot's, the walls', the 3D blockers'): the blockers' part alone, 0
 // when unread. The lot's part changes with any door or cut of the lot, and the walls' part (the default wall list, the wall
-// mode) changed between a room's solve and the next edit with nothing moved (story 0 room 13 of 03/11: every physical edit
+// mode) changed between a room's solve and the next edit with nothing moved (story 0 room 13: every physical edit
 // refused); a moved piece of furniture changes its record's blockers. A differing key sends the room to a solve (the edit is
 // still taken: its blocker table is the old one until then)
 inline uint64_t BlockersKey(const uint64_t parts[3]) { return parts[0] ? parts[2] | 1 : 0; }
 // Null when every story 0 .. 7 draws the lamp from its law now, or lacks none of it (a room with no kept solve not listing it): the
-// edit marks no room; else why not, `at` the room
-inline const char* EditRefusal(const std::vector<RoomFact>& rooms, int& at) {
+// edit marks no room; else why not, `at` the room. letWait (a lamp moved): a room whose full light is still to come refuses nothing, for
+// that solve leaves the lamp to the GPU, which draws it where it is by then. One such room refused every step of a drag on a lot just
+// loaded, and the refused steps held the solve it waited for
+inline const char* EditRefusal(const std::vector<RoomFact>& rooms, int& at, bool letWait = false) {
     bool any = false;
     for (at = 0; at < static_cast<int>(rooms.size()); at++) {
         const RoomFact& f = rooms[at];
@@ -182,14 +294,15 @@ inline const char* EditRefusal(const std::vector<RoomFact>& rooms, int& at) {
             continue;
         }
         any = true;
+        if (f.waits && letWait && !f.baked) continue;
         if (f.id == 0) {
-            if (!f.drawn) return "its room 0 is not drawn physically on every story";
+            if (!f.drawn) return f.waits ? "its room 0 waits for its full light" : "its room 0 is not drawn physically on every story";
             continue;
         }
         // (a room not listing the lamp: its map holds none of its light, nothing to go stale. Story 0 room 13, unsolved after a load and
-        // lit by nothing, refused every edit of the first drag: the furniture held 1.9 s, 04/11)
+        // lit by nothing, refused every edit of the first drag: the furniture held 1.9 s)
         if (!f.kept && !f.lists) continue;
-        if (!f.kept) return "no kept physical solve of the class it shows";
+        if (!f.kept) return f.waits ? "waiting for its full solve" : "no kept physical solve of the class it is solved at";
         if (!f.drawn) return "a map of its kept solve not drawn on the GPU";
         if (f.baked) return "its kept solve has the lamp in its base";
     }
@@ -225,7 +338,7 @@ struct TouchedRooms {
 // lamp's wobble (which would keep the fast shadows and rewrite the directional maps at every update). Physically, an update
 // that changed the light's signature in place (sigChanged: a rotation, or its entry's flags as a drag starts or the lamp is
 // put down) is a value: the GPU draws its law as it is now, where the game's path solved the lamp's rooms, then the rooms of
-// other stories taking it (09:23 log of 03/11: its own rooms re-solved 45 times in a drag, other objects and stairs flickering)
+// other stories taking it (one log: its own rooms re-solved 45 times in a drag, other objects and stairs flickering)
 inline int EditKind(bool otherRoom, float d2, float moveMin, bool valueChanged, bool physical, bool editing, bool sigChanged = false) {
     if (otherRoom) return 2;
     if (d2 > moveMin * moveMin) return 1;
@@ -256,8 +369,8 @@ struct OccMove {
     uintptr_t shape = 0;
 };
 // The object whose first occluder shape is `shape` moved lately (a record's own object: the table). Its identity, not its place,
-// tells a table dragged with its lamp from the lamp dragged alone over it: in the table drags of 03/11 (recordings 11:47 to
-// 15:25, all table drags) one entry moved, by the lamp's head. UNVERIFIED in the game: that the moving entry's shape is the table
+// tells a table dragged with its lamp from the lamp dragged alone over it: in the table drags recorded
+// so far one entry moved, by the lamp's head. UNVERIFIED in the game: that the moving entry's shape is the table
 // record's first blocker, and that a lamp dragged alone moves no entry with that shape ([CarryTable] and the 'O' journal lines)
 inline bool ShapeMoved(const OccMove* m, int n, uintptr_t shape, uint32_t now, uint32_t withinMs) {
     for (int i = 0; i < n && shape; i++)
@@ -265,10 +378,10 @@ inline bool ShapeMoved(const OccMove* m, int n, uintptr_t shape, uint32_t now, u
     return false;
 }
 // (GpuRoomLamps' carry, its [CarryTable] line) a record under a moved lamp (StandsOn) is carried when its own object moved lately
-// (ShapeMoved), else left in place; no record under it (a lamp on the floor, the 16:25 recording of 03/11) is neither: 0 none,
+// (ShapeMoved), else left in place; no record under it (a lamp on the floor, one recording) is neither: 0 none,
 // 1 left in place, 2 carried
 inline int CarryOf(bool standsOn, bool shapeMoved) { return !standsOn ? 0 : shapeMoved ? 2 : 1; }
-// Physical capture mode, while a drag goes on (16:25 recording of 03/11: the game's solves finished mid-drag wrote over the GPU's
+// Physical capture mode, while a drag goes on (one recording: the game's solves finished mid-drag wrote over the GPU's
 // maps, 1199 times). MarkUnchanged: the game's mark of a lamp whose signature did not change goes through only while the filter is
 // off, unless the physical mode's GPU took that lamp lately (physDrag; same values, same gather). TailFanout: the walk's sends of
 // other rooms for a GPU edit's tail go at once only outside the physical mode; in it they wait for the edit to be quiet
@@ -310,7 +423,7 @@ std::vector<char> CarryStale(const RoomLightTests::Room& was, const RoomLightTes
     return out;
 }
 // A lamp's furniture moved with it: an occluder beside its head moved lately. Dragging a table with its lamp moves one occluder
-// entry, never two (03/11 recordings 11:47 and 13:56: 57B1E040, then 9D2D0970 after the drop); asking for two never carried the
+// entry, never two (two recordings: 57B1E040, then 9D2D0970 after the drop); asking for two never carried the
 // table, and its shadow stayed where the last solve read it while the floor under the dragged table lit up
 inline bool FurnitureMovedWith(const OccMove* m, int n, float lx, float lz, uint32_t now, uint32_t withinMs, float nearM) {
     for (int i = 0; i < n; i++) {
@@ -380,7 +493,7 @@ inline float SubTexelFootprint(const float* s, const float* const nb[4], float f
 // footprint (SubTexelFootprint), over the neighbours at(x, y) gives (its sample; null: none). `at` holds one room's texels only, so
 // a texel of the room past a wall, a diagonal wall's other half tile included, is never a neighbour
 // The split tiles' atlas (a diagonal wall's half tiles, u past the tile columns) packs each half tile's texels in short rotated
-// strips: a map neighbour across a strip's end lies on the plane but 1.4-1.5 steps away, another half tile's (03/11 14:36 scene,
+// strips: a map neighbour across a strip's end lies on the plane but 1.4-1.5 steps away, another half tile's (one scene,
 // story 1 room 8: steps 0.24-0.25 m, 0.36 m across). A neighbour farther than 1.25 times the nearest on the plane is none
 template <class At>
 inline float SubTexels(const float* s, int x, int y, At&& at, float out[4][3]) {

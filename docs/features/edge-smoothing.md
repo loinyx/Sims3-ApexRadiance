@@ -11,7 +11,7 @@ menu stay perfectly sharp. Two methods are offered: **FXAA** (recommended, light
 |---|---|
 | Availability | Released in 2.1.0 or earlier (present in the first version in this repository). The wait for the drawn world (never on the main menu or load screens): Released in 2.7.0. The full-resolution colour copy shared with the other screen passes: Released in 2.15.3. Released in 3.0.0: sharpening fades out on flat areas. |
 | Default | On for new configurations; method FXAA, quality Balanced |
-| Menu | Image > Edge Smoothing; Overview > Image > Edge Smoothing |
+| Menu | Image > Edge Smoothing; Home > Image > Edge Smoothing |
 | Configuration | `[patches.EdgeSmoothing]` in `ApexRadiance.toml` |
 | Source | [`patches/edge_smoothing_patch.cpp`](../../patches/edge_smoothing_patch.cpp), [`third_party/smaa/`](../../third_party/smaa/) |
 
@@ -94,13 +94,13 @@ can be longer than Ultra's reach (32 steps of 2 pixels per side).
 - **Game anti-aliasing notice.** While the menu is open (after startup loading), it reads the real back-buffer
   multisample type. If it is multisampled and a conflicting effect is enabled (Edge Smoothing, Depth Blur, Ambient
   Occlusion, or Water Reflections with Night Lights on and a shore strength above zero), an amber card *Turn off the
-  game's Edge Smoothing* lists the affected effects. It appears above the Overview, the Attention page and the page of
+  game's Edge Smoothing* lists the affected effects. It appears first on Home and on the page of
   each affected effect; lamp glow alone does not trigger it. Its single action, *How to turn it off*, expands the steps
   inline (Options > Graphics > Edge Smoothing Off). There is no popup, dismissal, stored preference or automatic change
   to game settings; Apex settings are kept. The condition is recomputed every time the menu draws, so the card persists
   across reopening and restarts while the conflict exists and disappears once the back buffer is single-sampled or the
-  effects are off. A failed or unknown query shows no warning. The sidebar's Attention page (System group) appears
-  only while a conflict exists, and affected Overview rows show *Waiting for game settings*. The texts are translated
+  effects are off. A failed or unknown query shows no warning. While a
+  conflict exists the affected Home tiles show *Waiting for game settings*. The texts are translated
   into the menu's 21 languages.
 - **Post-scene order:** Ambient Occlusion (10), Edge Smoothing (20), Depth Blur (30). Depth Blur blurs the smoothed
   image.
@@ -140,7 +140,8 @@ can be longer than Ultra's reach (32 steps of 2 pixels per side).
 3. `InitResources`: checks `MultiSampleType == D3DMULTISAMPLE_NONE`; creates `copyTex` (back-buffer size and format; the
    game's back buffer is `D3DFMT_A8R8G8B8`; copied and read inside the pass only, so it is the full-resolution copy
    shared with Ambient Occlusion, Depth Blur and Picture, `SceneCopy`,
-   [architecture.md](../architecture.md#43-post-scene-chain-and-the-intz-depth-share)), `edgesTex` and `blendTex` (back-buffer size, A8R8G8B8), the SMAA lookups,
+   [architecture.md](../architecture.md#43-post-scene-chain-and-the-intz-depth-share)), with Method SMAA `edgesTex` and `blendTex` (back-buffer size, A8R8G8B8) and its lookups (choosing the other method
+   rebuilds; FXAA draws the rest of that frame),
    the optional R32F `depthLogTex`, and 4 sets of timestamp queries. Logs `[EdgeSmoothing] Resources ready (WxH)`.
 4. **Reset:** `OnPreReset` releases every resource and query (status "Recreating after a video change..."); `OnPostReset`
    retries at the next Present. Shader objects survive.

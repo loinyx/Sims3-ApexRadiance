@@ -801,10 +801,13 @@ static class ModMergeTests
             check(ModMerge.Plan(docs, all, "x", "Packages", true).Inputs.Any(m => m.Rel.EndsWith("s.package")), "merge: script mods go in when asked");
             // keys 1 (a) and 4 (Overrides, priority 1000) also in a loose package: merged into Packages\x, c.package (before x)
             // would win both; z.package (after x) loses them as it does today
+            // (written a second later each time: two of one name and size in one clock tick are one file to the index)
+            var later = DateTime.UtcNow;
             List<MergeSkip> Left(string n, string c4 = "C4", string c1 = "C1")
             {
                 var loose = Path.Combine(mods, $@"Packages\{n}.package");
                 Pkg(loose, Raw(4, 4, c4), Raw(1, 1, c1));
+                File.SetLastWriteTimeUtc(loose, later = later.AddSeconds(1));
                 try { return ModMerge.Plan(docs, all, "x", "Packages", false).Skipped.Where(s => s.Reason.Key.StartsWith("Changes the same")).ToList(); } finally { File.Delete(loose); }
             }
             var c = Left("c");

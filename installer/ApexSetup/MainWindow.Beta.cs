@@ -24,9 +24,8 @@ public sealed partial class MainWindow
         var answer = await ShowDialog(d);
         if (answer != ContentDialogResult.Primary && !stable) return;
         _settings.BetaAsked = true;
-        _settings.ApexBeta = answer == ContentDialogResult.Primary;
-        _settings.Save();
-        if (_settings.ApexBeta) await LoadReleasesAsync();
+        if (answer == ContentDialogResult.Primary) await SetApexChannel(true);
+        else _settings.Save();
     }
 
     // Shown once for each beta installed, and closed only by one of its buttons (not by Esc).

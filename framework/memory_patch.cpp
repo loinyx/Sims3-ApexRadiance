@@ -6,6 +6,7 @@
 #include <cstring>
 #include <format>
 #include <mutex>
+#include <thread>
 
 namespace MemPatch {
 namespace {
@@ -149,10 +150,10 @@ bool RestoreAll(std::vector<PatchLocation>& undo) {
     return ok;
 }
 
-// (2.15.3) The other threads of the process, opened for a suspended write. A Toolhelp snapshot lists every thread of the
-// system (about 60 ms a write in the log, some 1.4 s of feature start-up in all), so the list is kept for kThreadListMs and
-// reused by writes from the same thread (a list made on another thread would hold the writer itself). A thread started in
-// that window is not suspended: Apex's writes are made at feature install, while no new thread runs the game's code.
+// (2.15.3) The process's threads but `writer`, opened for a suspended write. A Toolhelp snapshot lists every thread of the
+// system (60 to 90 ms a write in the log, some 1.4 s of feature start-up in all), so the list is kept for kThreadListMs and
+// reused by writes from the same thread (a list made for another one would hold the writer itself), and ListThreadsAhead
+// makes it before it is wanted. A thread started in that window is not suspended: no new thread runs the code Apex writes at once.
 // Called with g_writeLock held.
 constexpr ULONGLONG kThreadListMs = 1000;
 struct ThreadList {
@@ -161,8 +162,7 @@ struct ThreadList {
     ULONGLONG at = 0;
 };
 ThreadList g_threadList;
-const std::vector<HANDLE>* OtherThreads() {
-    const DWORD self = GetCurrentThreadId();
+const std::vector<HANDLE>* OtherThreads(DWORD self = GetCurrentThreadId()) {
     const ULONGLONG now = GetTickCount64();
     if (g_threadList.owner == self && now - g_threadList.at < kThreadListMs) return &g_threadList.handles;
     for (HANDLE h : g_threadList.handles) CloseHandle(h);
@@ -179,8 +179,15 @@ const std::vector<HANDLE>* OtherThreads() {
     }
     CloseHandle(snap);
     g_threadList.owner = self;
-    g_threadList.at = now;
+    g_threadList.at = GetTickCount64();
     return &g_threadList.handles;
+}
+
+void ListThreadsAhead() {
+    std::thread([self = GetCurrentThreadId()] {
+        std::lock_guard<std::mutex> lock(g_writeLock); // (a write meanwhile waits for the list, or has made it itself)
+        OtherThreads(self);
+    }).detach();
 }
 
 bool WriteCodeSuspended(uintptr_t address, const BYTE* bytes, size_t count) {
@@ -218,18 +225,9 @@ bool WriteCodeBatchSuspended(const CodeWrite* writes, size_t n) {
     for (size_t i = 0; i < n; i++)
         if (!writes[i].address || !writes[i].bytes || !writes[i].count) return false;
     std::lock_guard<std::mutex> lock(g_writeLock);
-    std::vector<HANDLE> threads;
-    threads.reserve(256);
-    const HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snap == INVALID_HANDLE_VALUE) return false;
-    THREADENTRY32 te;
-    te.dwSize = sizeof te;
-    const DWORD pid = GetCurrentProcessId(), self = GetCurrentThreadId();
-    for (BOOL ok = Thread32First(snap, &te); ok; ok = Thread32Next(snap, &te)) {
-        if (te.th32OwnerProcessID != pid || te.th32ThreadID == self) continue;
-        if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, te.th32ThreadID)) threads.push_back(h);
-    }
-    CloseHandle(snap);
+    const std::vector<HANDLE>* list = OtherThreads();
+    if (!list) return false;
+    const std::vector<HANDLE>& threads = *list;
     bool written = false;
     for (int attempt = 0; attempt < 100 && !written; attempt++) {
         // ---- other threads suspended: no allocation, no lock ----
@@ -252,7 +250,6 @@ bool WriteCodeBatchSuspended(const CodeWrite* writes, size_t n) {
         if (!busy) break;
         Sleep(1);
     }
-    for (HANDLE h : threads) CloseHandle(h);
     return written;
 }
 

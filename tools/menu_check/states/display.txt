@@ -1,0 +1,17 @@
+# The lists, in a window with room for the longest one, and the limit of the player's own
+features on
+go display
+window 960 700
+click Game setting
+expect Borderless
+check mode
+key esc
+click Off
+expect 240 fps
+check limit
+click Custom
+expect Custom limit
+check custom
+click Same limit
+expect 10 fps
+check background

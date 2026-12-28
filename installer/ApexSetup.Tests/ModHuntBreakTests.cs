@@ -192,6 +192,29 @@ static class ModHuntBreakTests
                 "hunt: a suspect deleted during the hunt does not stop it; Stop puts every other mod back");
             Clear();
 
+            // two versions of a mod and one mod under two names, all on before the hunt: each is a suspect to the end, and on again after it
+            foreach (var (n, i) in new[] { ("Hair", 1), ("Hair (2)", 2), ("Copy", 2), ("x1", 3), ("x2", 4), ("x3", 5) }) Put($@"Packages\{n}.package", Pkg(i < 3 ? 900 : (ulong)(900 + i), $"hair {i}"));
+            var onBefore = List().Count(m => m.Enabled);
+            var st6 = ModHunt.Start(List(), docs);
+            var seen = st6.Suspects.Count;
+            while (ModHunt.Found(st6) is null) { var lost = !File.Exists(Path.Combine(mods, @"Packages\Hair (2).package")); st6 = ModHunt.Answer(!lost, List(), docs)!; }
+            ModHunt.Stop(List(), docs);
+            check(seen == 6 && ModHunt.Found(st6) == @"Mods\Packages\Hair (2).package" && List().Count(m => m.Enabled) == onBefore,
+                $"hunt: two versions of a mod on together stay suspects and are both on again after it ({ModHunt.Found(st6)}; {List().Count(m => m.Enabled)} of {onBefore} on)");
+            Clear();
+
+            // the same beside a file the launcher installed, which no hunt moves
+            Put(@"Packages\Ours.package", Pkg(950, "ours one"));
+            foreach (var n in new[] { "Ours (2)", "y1", "y2", "y3" }) Put($@"Packages\{n}.package", Pkg(n[0] == 'O' ? 950u : 950u + (ulong)(n[1] - '0'), $"ours {n}"));
+            List<ModFile> Ours() => List().Select(m => m with { Locked = m.Name == "Ours.package" }).ToList();
+            var st7 = ModHunt.Start(Ours(), docs);
+            seen = st7.Suspects.Count;
+            while (ModHunt.Found(st7) is null) { var lost = !File.Exists(Path.Combine(mods, @"Packages\Ours (2).package")); st7 = ModHunt.Answer(!lost, Ours(), docs)!; }
+            ModHunt.Stop(Ours(), docs);
+            check(seen == 4 && ModHunt.Found(st7) == @"Mods\Packages\Ours (2).package" && List().Count(m => m.Enabled) == 5,
+                $"hunt: a version of a file the launcher installed, on beside it before, stays a suspect and is on again after it ({ModHunt.Found(st7)}; {List().Count(m => m.Enabled)} of 5 on)");
+            Clear();
+
             // an on and an off mod whose names differ only in case are one place: the hunt leaves both alone
             var cOn = Put(@"Packages\Pair.package", Pkg(200, "on"));
             var cOff = Put(@"Packages\pair.package", Pkg(201, "off"), on: false);
@@ -252,7 +275,8 @@ static class ModHuntBreakTests
             Put(@"Packages\broken.package", Encoding.ASCII.GetBytes("DBPF\u0002broken"));
             Put(@"Packages\zero.package", []);
             var sameFound = ModChecks.Run(List(), game, docs).Where(f => DuplicateAssembly.Is(f.Finding.Text)).ToList();
-            Put(@"Packages\Sub\twice copy.package", ModConflicts.WritePackage([(ModConflicts.TypeS3sa, 0u, 1ul, ModConflicts.S3saWrap(ModConflictsTests.Asm("TwiceMod", Guid.NewGuid(), [])))]));
+            // (a second later: the same size within one clock tick of Windows would be the same file to the launcher)
+            File.SetLastWriteTimeUtc(Put(@"Packages\Sub\twice copy.package", ModConflicts.WritePackage([(ModConflicts.TypeS3sa, 0u, 1ul, ModConflicts.S3saWrap(ModConflictsTests.Asm("TwiceMod", Guid.NewGuid(), [])))])), DateTime.UtcNow.AddSeconds(1));
             var dupFound = ModChecks.Run(List(), game, docs).Where(f => DuplicateAssembly.Is(f.Finding.Text)).ToList();
             check(sameFound.Count == 0 && dupFound is [{ Files.Count: 2 }],
                 "duplicate assembly: two loaded builds are named under Resource.cfg lines with comments, beside empty and damaged packages; two identical copies are not");

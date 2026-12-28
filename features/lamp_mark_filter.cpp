@@ -395,7 +395,7 @@ bool OwnObjectEditTaken(uintptr_t tl, float x, float z, bool hadPoint, const flo
     // mark (a neighbour's 60 objects updated at dawn each scanned every lamp of its story)
     if (physical && TrackerOf(tl) != RtOutdoorLamps::ActiveTracker()) return false;
     const float occNow[2] = {x, z};
-    struct Pending { uintptr_t light; bool wasOn, moved; int room; float x, z; };
+    struct Pending { uintptr_t light; bool wasOn, moved; int room; float x, z; bool value; };
     Pending pend[8];
     int np = 0;
     {
@@ -422,7 +422,7 @@ bool OwnObjectEditTaken(uintptr_t tl, float x, float z, bool hadPoint, const flo
                 if (PhysLampPick::EditKind(false, m2, kMoveMin, valueChanged, true, editing, true) < 0) continue; // (h differs: above)
             } else if (m2 > kMoveMin * kMoveMin)
                 continue;
-            pend[np++] = Pending{key.light, was.on, m2 > 1e-6f, was.room, pos[0], pos[2]};
+            pend[np++] = Pending{key.light, was.on, m2 > 1e-6f, was.room, pos[0], pos[2], std::memcmp(was.editable, editable, sizeof editable) != 0 || was.on != on};
         }
     }
     for (int i = 0; i < np; i++) { // (its lit bit is rewritten only by its own update: an edit of a lamp off is taken as a switch on)
@@ -432,7 +432,7 @@ bool OwnObjectEditTaken(uintptr_t tl, float x, float z, bool hadPoint, const flo
             t_onFurniture = true;
             continue;
         }
-        if (physical ? OutdoorDelta::TakesLampEditPhys(tl, pend[i].light, pend[i].moved ? "move" : "value", false, true)
+        if (physical ? OutdoorDelta::TakesLampEditPhys(tl, pend[i].light, pend[i].moved ? "move" : pend[i].value ? "value" : "turn", false, true)
                      : OutdoorDelta::TakesLampEdit(tl, pend[i].light, pend[i].wasOn, !pend[i].wasOn, false, true)) {
             if (pend[i].moved) g_occPhysMove.fetch_add(1, std::memory_order_relaxed);
             return true;
@@ -689,7 +689,8 @@ bool MarkDecideImpl(uintptr_t tl, int room, uintptr_t entry, uintptr_t light) {
         // the rooms listing it and its new room: their normalisation and ambient took it where it was. Into room 0 it stays the
         // game's: Real-time outdoor lamps draws room 0's lamps from room 0's light list, which only its gather fills)
         const bool physical = OutdoorDelta::RoomLampPhysical();
-        const char* physKind = kind == 2 ? "move to another room" : kind == 1 ? "move" : wasOn == on ? "value" : on ? "switch on" : "switch off";
+        // ("turn": turned in place, or its flags as a drag starts or it is put down)
+        const char* physKind = kind == 2 ? "move to another room" : kind == 1 ? "move" : wasOn != on ? (on ? "switch on" : "switch off") : playerEdit ? "value" : "turn";
         if (known && kind == 2 && physical && room == 0) {
             const long n = g_intoRoom0.fetch_add(1, std::memory_order_relaxed) + 1;
             if (n <= 3 || (n & (n - 1)) == 0)
@@ -821,7 +822,8 @@ bool MarkDecideImpl(uintptr_t tl, int room, uintptr_t entry, uintptr_t light) {
         LampState& was = it->second;
         was.entry = entry;
         const DWORD tick = GetTickCount();
-        // (a step of a drag the GPU takes, refused or not, is no game move: it would re-arm the Classic hold until the release)
+        // (a step of a drag the GPU takes, refused or not, is no game move: it would re-arm the Classic hold until the release. No step is refused
+        // for a room that only waits for its solve: TakesLampEditPhys)
         const auto gameMove = [light] { return !(OutdoorDelta::RoomLampCapture() && OutdoorDelta::RoomLampPhysical() && LampMarkFilter::HandledLately(light, 1500)); };
         if (std::memcmp(was.editable, editable, sizeof editable) != 0) {
             std::memcpy(was.editable, editable, sizeof editable);

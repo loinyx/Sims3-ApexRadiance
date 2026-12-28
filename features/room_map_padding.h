@@ -4,6 +4,7 @@
 #include <d3d9.h>
 #include <cstddef>
 #include <string>
+#include <vector>
 
 namespace RoomMapPadding {
 void SetEnabled(bool on);
@@ -17,6 +18,9 @@ void OnPresent();
 // The 4 basis maps (+X, -X, +Z, -Z) of a room light map, as the last basis-reading draw bound them together. False when
 // not known (or off).
 bool BasisFor(IDirect3DTexture9* lightMap, IDirect3DTexture9* out[4]);
+// The stories (by their +X directional map; render thread) whose directional maps are not to be read now: BasisFor gives none for them, and their furniture
+// keeps the game's rig (LevelLightShare's ServiceKeptMaps)
+void SetRigOnly(const std::vector<const void*>& basisX);
 // Releases every remembered map (world change, uninstall).
 void Clear();
 std::string Status();

@@ -13,7 +13,7 @@ light the ground through their cones, as they light the lot. Part of [Night Ligh
 |---|---|
 | Availability | Released (visitor patch, arm sites and dusk rebuild since 0.1.0; paced sweep default since 2.5.3; local relight of user and visible-lot edits since 2.5.4; world-owned type-11 lamps since 2.5.6; day/night endpoint rebuilds, Build-mode phase response, priority re-queue of in-flight chunks and the world-lamp rig request on early completion since 2.6.0). Changed in 2.7.0: the world-load and Refresh terrain rebuilds run one chunk per frame, nearest first; a lamp switch's ground changes in one frame; urgent chunks go back to back. Lot area lights in the bake and lamps on the ground stamped from 40 cm: Released in 2.15.1. No lamp edit budget for lamps switched on the load screen: Released in 2.15.3 Released in 2.18.0: lamp cones in the bake, a dragged lamp's ground light drawn on the GPU, moves under 5 cm added up. Released in 2.18.1: only the dragged lamps' own changes skip the relight. Released in 2.18.4: a lamp picked up again during its release keeps its stamp; the stamps follow the lot's baked lamps no room-0 list holds. Changed in 3.1.2: the lamps of a lot that leaves Detailed View stay on the ground until it is detailed again (the LOD hold, at night); a lamp the hold cannot keep is not taken as an edit, and the lot's entry relight updates its ground. |
 | Default | On |
-| Menu | Lighting > Outside > Ground & Lots > *Lot lamps light the street*; Lighting > Game fixes > Ground & Lots (*Update at dusk*, *Delay after dusk*); Lighting > Overview > Refresh lighting |
+| Menu | Lighting > Outside > Ground and lots > *Lot lamps light the street*; Lighting > Game fixes > Ground and lots (*Update at dusk*, *Delay after dusk*); Lighting > Lamps & balance > Refresh lighting |
 | Configuration | `[patches.NightTerrainRelight]` in `ApexRadiance.toml` (keys below) |
 | Source | [`patches/night_terrain_relight_patch.cpp`](../../../patches/night_terrain_relight_patch.cpp), [`features/terrain_chunk_relight.cpp`](../../../features/terrain_chunk_relight.cpp), [`features/terrain_lighting_policy.h`](../../../features/terrain_lighting_policy.h), lamp tracking in [`features/lot_light_bridge.cpp`](../../../features/lot_light_bridge.cpp), dragged lamps in [`features/terrain_stamps.cpp`](../../../features/terrain_stamps.cpp), lamp cones in [`features/terrain_bake_cone.h`](../../../features/terrain_bake_cone.h) and [`shaders/terrain_bake_ps.hlsl`](../../../shaders/terrain_bake_ps.hlsl) |
 
@@ -82,7 +82,7 @@ Reverse-engineering summary (Steam 1.67.2.024037; details in
 | Individual options | `recalcularLotesAoAnoitecer` | bool | on | | Re-solve room 0 of every lot 3 s after a dusk rebuild (not after a load rebuild); fallback 6 s after the dusk endpoint |
 | Individual options | `postesAcesosNoCalculo` | bool | on | | Street lamps count as lit in lot light solves (0x6BE18C, [lot-light-pass](lot-light-pass.md)); reinstall |
 
-Buttons (Lighting > Overview > Refresh lighting, also Developer > Lighting; enabled once the world is live): *Refresh
+Buttons (Lighting > Lamps & balance > Refresh lighting, also Developer > Lighting; enabled once the world is live): *Refresh
 terrain* (`g_kickRequested`: the paced full rebuild, one chunk per frame; when it cannot start, both countdowns are
 armed like a lamp pick-up, a full rebuild, day or night) and *Refresh lots*
 (`g_relightLotsRequested`: queues room 0 of every loaded lot story). *Refresh lights* and the hotkey run

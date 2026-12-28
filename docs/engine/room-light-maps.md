@@ -332,6 +332,33 @@ solve).
   gathered room and put back (LevelLightShare does it for the rooms of an atrium). An empty light list takes a constant
   and calls `0x0069FF20` / `0x006A03C0`.
 
+### A story's quality and its maps (VERIFIED in the code and in game)
+
+`0x006A5EF0` thiscall(story manager, char high) sets the quality of a story (+0x288). When it changes, the function
+
+1. sends every room to its solve (`0x006A5C90(1)`: node +0x20 = 4, then the invalidate `0x0069EED0(0, 0)`),
+2. releases the maps of classes 1 and 2 (`0x006A9070` on +0x1AC and +0x1EC) and the side maps at +0x220,
+3. empties the two shader parameters that hold a room's map (`0x00799CB0` on `[0x011D7530]`, indices `[0x011D04A4]` and `[0x011D04A8]`).
+
+The order matters: a room whose maps are locked is unlocked in step 1 through the slots step 2 empties. The maps of class 0
+(+0x16C) stay. The rooms keep their shown class (+0x100), so until their next solve ends:
+
+- The draw asks for a map that is gone (`0x006A45E0(class)`) and takes the game's stand-in texture (`[0x011D1530]+0x12C`), almost dark.
+- The first solve at class 2 makes the story's map again, black, and every other room of the story that shows class 2 is black until
+  its own solve ends.
+- Furniture reads its light from the side maps (LightBasisMap0..3, 64 x 64 texels for a whole story). They too start black and fill
+  room by room.
+
+The quality goes low when the camera leaves a lot and high when it comes back, and the lot's objects do not come and go at the same
+moment. On a short trip they go out at once and come back in their distant form some 3 s later; on the way back they come in over
+0.3 s or more. A room solved in between has only part of its lights, or none. In one return out of seven a window came with its light
+not ready yet, its room was solved without it, and nothing sent that room again.
+
+Where it matters what an object or a ceiling shows: `0x006A08E0(room)` tells both that a room has a new light. Ceilings take the class
+from the message (room +0xF4), objects copy room +0x100 into their node (+0x24) some frames later (`0x00C4F3C0`, `0x006A8870`).
+
+Sizes at class 2: walls 2048 x 1024, floor and ceiling 1024 x 512, about 14 MB a story. At class 0: 512 x 256 and 128 x 128.
+
 ### Pitfalls and history
 
 - The first story fix only shared lamp lists; a wall sconce near a corner then lit the side wall of the story below
@@ -359,6 +386,10 @@ solve).
 - **Normalisation.** `0x006A0230` sets `room+0x160` from the brightest of the room's samples and lamps. A lamp of
   another story that the room borrows counts at full strength (1.0) even when the slab blocks almost all of its light,
   so a room lit only from another story is not adapted (observed in F8 records of the 2.14.0 development builds).
+  The function brings the brightest value into a range: under the lower bound (`[0x01158B24]`) the room is raised to it, over the upper
+  one (`[0x01158B20]`) the whole room is lowered until the brightest spot fits the 8-bit map. So the window lights' own sunbeam
+  darkens the room it falls into: late in the afternoon the test lot's floor was more than twice as bright without the
+  beam, and as bright as before noon.
 - **When it is set.** `room+0x160` is written at the end of the solve; samples taken during the solve read the value of
   the previous one. Light imported from another room scaled by source over receiver therefore depends on the order of
   solves unless the receiver's last value is kept ([arches.md](../features/night-lighting/arches.md)).

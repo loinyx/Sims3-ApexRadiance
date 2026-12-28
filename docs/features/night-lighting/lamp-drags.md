@@ -30,7 +30,7 @@ same lot within 0.5 m (`LotLightBridge::TrackLotLampEdits`). A step within 750 m
 | Measure | What it does |
 |---|---|
 | Deferred extra sends | Apex's extra room sends (the fan-out to rooms behind openings and on other stories, room 0's dependents, the lifted-lamp retries, the openings' door checks, the audits) wait and are sent once each when the lamp is still, with no urgency. Sends that stop a solve (a removed lamp) and the game's own list rebuilds are never held |
-| Re-pick throttle | The room priority call gives priority 0 to a room that takes the lamp's light from elsewhere (urgency tier 1 or 2) until the lamp is still, to a room whose solve began less than 400 ms ago, and to any room within 120 ms of the last solve start. The call goes through Apex also while Faster room lighting is off (`RoomLightQueue::EnsureDragThrottle`) |
+| Re-pick throttle | The room priority call gives priority 0 to a room that takes the lamp's light from elsewhere (urgency tier 1 or 2) until the lamp is still, to a room whose solve began less than 400 ms ago, and to any room within 120 ms of the last solve start. A room the GPU cannot draw before its solve is not held; while the dragged lamp's own room is one, it goes first (2 s at most). The call goes through Apex also while Faster room lighting is off (`RoomLightQueue::EnsureDragThrottle`) |
 | Spread cap | After the stop, while the edit's rooms still wait (at most 15 s), the frame's room solves stay under 3.5 ms: Faster room lighting's drain takes what it needs up to the cap, the lot being played the rest, the other lots 0.25 ms; no edit boost |
 | Terrain countdown | At night, with the local terrain path available, the countdown a drag arms (cells+0x38) is put back to idle and the moved lamps are relit locally, but only while the local relight has taken a lamp change within the last 3 s (`kDragIdleProof`; a change drawn on the GPU while dragged counts); otherwise the game rebuilds the terrain as it would without Apex |
 | Slower refresh | Lamp list re-reads every 250 ms (33 ms otherwise) and local terrain relights every 250 ms (100 ms) while dragged; the read and relight after the last step are the exact ones. A lamp whose ground light is drawn on the GPU while dragged takes no local relight during the drag ([terrain relight](terrain-relight.md#dragged-lamps-on-the-gpu)), and casts no wall shadow on the ground while it moves; its shadows come back with the shade built after the drag ([lot light pass](lot-light-pass.md#lamp-shade-on-lot-ground-groundshadow)) |
@@ -105,7 +105,9 @@ light work happens at all, as in the unmodified game, and every lamp-light updat
 
 - Every room the drag touches (any urgency tier: the lamp's own room, its story's room 0, the neighbours, the rooms lit
   through openings, the safety net's) and every room of the lot being played gets priority 0 in the priority call
-  (`DragLite::HoldUntilRelease`): none is picked, so none is solved. Its state, invalidations and gathers stay.
+  (`DragLite::HoldUntilRelease`): none is picked, so none is solved. Its state, invalidations and gathers stay. With physical room
+  lamps a room of that lot that was never solved, or that the GPU cannot draw before its solve, is let through at the re-pick
+  throttle's pace. A room held though the GPU does not draw it is logged, at most every 10 s.
 - The game's light-list rebuilds and invalidations are never held or replayed (holding them broke lamps before): only the
   solves wait, and the lists stay correct.
 - The drag ends when the lamp has been still for 400 ms (`kReleaseMs`) or is let go. A run of steps with no such pause

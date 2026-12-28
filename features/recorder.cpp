@@ -600,6 +600,7 @@ void EffectNote(DWORD now) {
 const char* EffectName(int order) {
     switch (order) {
     case PostScene::kAmbientOcclusion: return "ambient occlusion";
+    case PostScene::kSunRays: return "sun rays";
     case PostScene::kEdgeSmoothing: return "edge smoothing";
     case PostScene::kDepthBlur: return "depth blur";
     case PostScene::kPicture: return "colour";

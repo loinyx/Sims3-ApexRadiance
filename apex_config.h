@@ -1,10 +1,14 @@
 #pragma once
 // ApexRadiance.toml: Apex Radiance's own configuration, in Documents\...\Apex Radiance\ (never S3SS.toml).
 //   [meta]               version, the build that wrote it, the one-time migration from S3SS.toml, lighting_defaults (apex_lighting_defaults.h)
-//   [ui]                 toggle_key, font_scale, shortcuts and screenshot capture settings, legacy welcome_done/key_chosen, start_profile_done, sidebar_collapsed, changelog_seen, profile_shortcuts,
-//                        and Apex Launcher's colour theme for the menu: theme, theme_accent, theme_accent_dark, theme_accent_light, theme_segment_on,
-//                        theme_gradient_from, theme_gradient_to, theme_ink
-//                        (written by the launcher, read before the menu is made, kept as they are on save)
+//   [ui]                 toggle_key, font_scale, shortcuts and screenshot capture settings, legacy welcome_done/key_chosen, start_profile_done, sidebar_collapsed, changelog_seen, new_rows_seen, profile_shortcuts,
+//                        and Apex Launcher's colours for the menu: theme, theme_ui_mode ("dark" or "light") and one theme_ui_* key per
+//                        design token (content, pane, card, raised, hover, pill, selected, card_border, input_border,
+//                        input_border_hover, text, soft_text, muted, icon_muted, accent, on_accent, accent_text, accent_soft,
+//                        accent_line, gradient_from, gradient_to, ink, error, warning, success)
+//                        (written by the launcher, read before the menu is made and again when the file changes, kept as they
+//                        are on save); for Apex before 5.0.0 also theme_accent, theme_accent_dark, theme_accent_light,
+//                        theme_segment_on, theme_gradient_from, theme_gradient_to, theme_ink
 //   [qol.picture]        Picture filters (same keys as the combined build)
 //   [qol.frame_profiler] Frame Profiler (development build)
 //   [patches.<Name>]     one table per feature: enabled + its settings (same keys as before the split)
@@ -12,6 +16,7 @@
 // Writes are atomic (temporary file + replace) and debounced: RequestSave marks the file dirty, the pump thread writes it
 // a second later.
 #include <windows.h>
+#include <mutex>
 #include <string>
 #include <vector>
 #include <toml++/toml.hpp>
@@ -30,6 +35,7 @@ struct KeyChord {
     bool ctrl = true;
     bool shift = true;
     bool alt = false;
+    bool operator==(const KeyChord&) const = default;
 };
 
 // A key combination that applies a preset ([ui.profile_shortcuts]: the preset's key = its virtual-key codes). Kept in the
@@ -80,6 +86,7 @@ struct UiSettings {
     bool s3ssTexturesAsked = false; // the uncompressed textures question was answered; cleared when both options are off, so turning one on again asks again ([ui] s3ss_textures_asked)
     bool s3ppSpinAsked = false; // the one-time question about Sims3Performance's spin next to sims3-modernization was answered ([ui] s3pp_spin_asked)
     std::string changelogSeen; // the newest What's new version opened; the version button shows a dot until then ([ui] changelog_seen)
+    std::string newRowsSeen; // the newest version, then the What's new targets whose page was opened: their "New" chips are gone ([ui] new_rows_seen)
     int language = -1;             // menu language: -1 = Windows' display language, else I18n::Lang ([ui] language = "auto" or I18n::Code: "en", "pt", ..., "zh_hant", "th")
     std::vector<ProfileShortcut> profileShortcuts; // optional, none by default ([ui.profile_shortcuts]); Presets page
 };
@@ -108,7 +115,9 @@ void LoadSettings();
 void LoadFeatures();
 
 // Parses ApexRadiance.toml; false when it is missing or unreadable (out is left empty).
-bool ReadRoot(toml::table& out);
+bool ReadRoot(toml::table& out, bool* damaged = nullptr);
+// The menu's frame and a save's reading of the features take turns: both walk the same lists, on two threads
+std::recursive_mutex& SettingsLock();
 bool Save(std::string* error = nullptr);
 void RequestSave();
 void PumpAutosave(); // pump thread
@@ -122,6 +131,9 @@ bool SavePending();
 // comparison is never saved (review 30/09, H2). Empty = none.
 void SetCompareOverride(const std::vector<std::string>& patches, bool picture);
 void CaptureFeatureState(toml::table& out, bool profileFeaturesOnly = false);
+// The strength of Water Reflections (above 0) from before its switch or Turn off Apex set it to 0, put back with it
+float LastShoreReflection();
+void KeepShoreReflection(float strength);
 // Applies such a table live, like changes in the menu: only the sections that differ from the current state (feature
 // settings and on / off through ApexPatch::ApplyTableLive, Picture through SetParams); sections the table does not have stay as they are. Marks unsaved changes and requests a save.
 void ApplyFeatureState(const toml::table& state);
@@ -132,9 +144,11 @@ void DefaultFeatureState(toml::table& out);
 // ---- profiles: Documents\...\Apex Radiance\Profiles\<name>.toml ----
 // Each file is CaptureFeatureState(profile features), limited to the parts chosen when it was saved, plus [meta] (the
 // build that wrote it). Loading applies the parts the user picks among those the file has (KeepProfileParts). Names: letters, digits,
-// space, - and _ only, at most 32 characters (SanitizeProfileName; empty = not usable).
-inline constexpr int kProfileNameMax = 32;
+// space, - and _ only (letters of any script), at most 64 bytes of UTF-8 (SanitizeProfileName; empty = not usable).
+inline constexpr int kProfileNameMax = 64;
 std::string SanitizeProfileName(const std::string& raw);
+std::string CutProfileName(const std::string& name, size_t bytes); // at most that long, never inside a letter
+bool SameProfileName(const std::string& a, const std::string& b);  // the same file (upper and lower case alike)
 std::vector<std::string> ListProfiles(); // sorted by name (case-insensitive)
 bool ProfileExists(const std::string& name);
 // The parts of a profile, as bit flags (index i = bit 1 << i)
@@ -150,8 +164,10 @@ enum ProfilePart : unsigned {
     kPartAmbientOcclusion = 1u << 7, // Ambient Occlusion (after Shortcuts: older saved part masks keep their bits)
     kPartCapture = 1u << 9,       // [capture]: screenshot and video options; not saved by default
     kPartShaders = 1u << 10,      // Image > Shaders: the ReShade look ([patches.Looks]; Color carried it in 3.3.0 development builds)
+    kPartSkyLight = 1u << 11,     // World > Sky & Light: its switch, style and edits ([patches.SkyLight]; Lighting carried it before 5.0.0)
+    kPartShadows = 1u << 12,      // World > Shadows: its switch and rows ([patches.SunShadows]; no preset before 5.0.0 has it)
 };
-inline constexpr int kProfilePartCount = 11;
+inline constexpr int kProfilePartCount = 13;
 // Parts a preset carries only when picked: unchecked when saving, left out of a one-click Apply
 inline constexpr unsigned kPartsOptIn = kPartShortcuts | kPartCapture;
 inline constexpr unsigned kProfilePartsAll = ((1u << kProfilePartCount) - 1) & ~(1u << 4);
@@ -162,26 +178,45 @@ void CaptureProfileState(toml::table& out); // current feature state plus option
 bool SaveProfile(const std::string& name, unsigned parts = kProfilePartsAll, std::string* error = nullptr, const std::string& icon = "bookmark");
 // Parses the profile (does not apply it: see ApplyFeatureState)
 bool ReadProfile(const std::string& name, toml::table& out, std::string* error = nullptr);
+// Saves the current setup's `parts` in an existing preset; its other parts keep their stored values
+bool UpdateProfile(const std::string& name, unsigned parts, const std::string& icon, std::string* error);
 struct ProfileImport {
     struct File { std::string name, bytes; };
     toml::table state;
     std::string lutName, lutBytes;
     std::string lookName, lookBytes; // Looks/<file name>: the Shaders part's ReShade look
     std::vector<File> shaderFiles;   // Shaders/<name>: the player's own shader files the look uses (name as Looks::ValidShaderFileName)
+    std::string skyName, skyBytes;   // Sky styles/<file name>: the Sky & Light part's style file
+    // A file that is not Apex's own, read as a preset with one part: a ReShade preset (Shaders) or a lighting mod or sky
+    // style (Atmosphere)
+    enum class Kind { Apex, ReShade, Lighting } kind = Kind::Apex;
+    std::string name;                 // what to call it (a foreign file's own name)
+    int effects = 0;                  // ReShade: the effects it turns on
+    std::vector<std::string> leftOut; // Lighting: the ids of the mod's parts a style cannot carry
+    std::vector<std::string> choices; // a ZIP that is not Apex's: the files in it that can be opened (each label once), and the one read
+    int choice = 0;
 };
 // Sharing retains the legacy TOML schema; ZIP adds its referenced LUT as a separate payload.
 bool ProfileUsesLut(const toml::table& state);
 bool ProfileUsesLook(const toml::table& state);    // the Shaders part's look is a file (looks: or gshade:)
+bool ProfileUsesSkyStyle(const toml::table& state); // the Sky & Light part's style is a file in the Sky styles folder
 // The player's own shader files the Shaders part's look uses (names relative to the Shaders folder; empty without it)
 std::vector<std::string> ProfileShaderFiles(const toml::table& state);
 // The packs the Shaders part's look needs ([patches.Looks] packs: pack names)
 std::vector<std::string> ProfilePacks(const toml::table& state);
-// A LUT or a look file goes with it (or the player's shader files, when withMyShaders and the look has some): a ZIP
+// A LUT, a look file or a sky style file goes with it (or the player's shader files, when withMyShaders and the look has some): a ZIP
 bool ProfileUsesPackage(const toml::table& state, bool withMyShaders = false);
 bool ExportProfileFile(const std::wstring& path, const toml::table& state, std::string* error = nullptr, bool withMyShaders = false);
-bool ReadProfileImport(const std::wstring& path, ProfileImport& out, std::string* error = nullptr);
+// Any file the menu can open: a preset exported by Apex (.toml, .zip), a ReShade preset (.ini), a lighting mod (.package),
+// a sky style (.apexsky), or a ZIP holding some of these (choice: which one). Reads and converts only; slow for a large mod
+bool ReadProfileImport(const std::wstring& path, ProfileImport& out, std::string* error = nullptr, int choice = 0);
+// One part's file (kPartColor: the LUT, kPartShaders: the look, kPartSkyLight: the sky style): true when the import brings it
+// and a file of that name is installed with other bytes
+bool ProfileImportFileDiffers(const ProfileImport& in, unsigned part);
 bool SaveImportedProfile(const std::string& name, const ProfileImport& input, unsigned parts, const std::string& icon,
                          std::string* error = nullptr);
+// A saved preset's new name and icon; the values stay. Fails, with nothing changed, when the name is another preset's
+bool RenameProfile(const std::string& name, const std::string& newName, const std::string& icon, std::string* error = nullptr);
 bool DeleteProfile(const std::string& name, std::string* error = nullptr);
 std::wstring ProfilesFolder();  // the Profiles folder inside the Apex Radiance folder (trailing backslash)
 bool EnsureProfilesDirectory(); // creates it if needed

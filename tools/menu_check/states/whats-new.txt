@@ -1,0 +1,17 @@
+go whats-new
+window 960 0
+click Show
+check all
+window 420 0
+check all-narrow
+window 960 0
+# the versions (by the place of their button: it says the newest one), then an older series with its Apex Launcher lines
+clickat 897 84
+expect Every version on GitHub
+check versions
+click 4.3
+check older
+click Show
+check older-launcher
+window 420 0
+check older-narrow

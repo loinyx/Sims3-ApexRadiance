@@ -112,6 +112,12 @@ class SplitLevelGroundLightPatch : public ApexPatch {
 
     void Update() override { pendingReinstall = false; }
 
+    void ApplyTableLive(const toml::table& table) override { // Undo or a preset: the ground light is baked again, as its row does
+        const bool was = isEnabled.load();
+        ApexPatch::ApplyTableLive(table);
+        if (isEnabled.load() != was) NightLighting::RefreshSoon();
+    }
+
     void RenderCustomUI() override {
         SAFE_IMGUI_BEGIN();
         if (providedByS3SS_) ImGui::TextDisabled("%s", I18n::Tr("Already handled by Sims3SettingsSetter (its Split-Level Lighting Fix is on)"));

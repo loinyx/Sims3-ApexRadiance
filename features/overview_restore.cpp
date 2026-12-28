@@ -4,15 +4,16 @@
 #include <toml++/toml.hpp>
 #include <iterator>
 #include <mutex>
-#include <optional>
 
 namespace OverviewRestore {
 namespace {
 
 std::mutex g_lock;
 std::once_flag g_loadOnce;
-std::optional<std::vector<std::string>> g_sets[5];
-std::optional<std::vector<int64_t>> g_screen;
+Memory g_memory;
+auto& g_sets = g_memory.sets;
+auto& g_screen = g_memory.screen;
+float g_shore = 1.0f;
 const char* const kKeys[] = {"performance", "effects", "apex", "lot_streaming", "display"};
 
 void EnsureLoaded() {
@@ -34,6 +35,7 @@ void EnsureLoaded() {
             for (const auto& n : *a) v.push_back(n.value_or(int64_t{0}));
             if (v.size() == 6) g_screen = std::move(v);
         }
+        if (const float v = (*t)["shore"].value_or(1.0f); v > 0.0f) g_shore = v;
     });
 }
 
@@ -95,6 +97,33 @@ bool Screen(int (&values)[6]) {
     return true;
 }
 
+Memory Get() {
+    EnsureLoaded();
+    std::lock_guard<std::mutex> lock(g_lock);
+    return g_memory;
+}
+
+void Set(const Memory& memory) {
+    EnsureLoaded();
+    {
+        std::lock_guard<std::mutex> lock(g_lock);
+        g_memory = memory;
+    }
+    ApexConfig::RequestSave();
+}
+
+float Shore() {
+    EnsureLoaded();
+    std::lock_guard<std::mutex> lock(g_lock);
+    return g_shore;
+}
+
+void KeepShore(float strength) {
+    EnsureLoaded();
+    std::lock_guard<std::mutex> lock(g_lock);
+    g_shore = strength;
+}
+
 void SaveToToml(toml::table& root) {
     EnsureLoaded();
     std::lock_guard<std::mutex> lock(g_lock);
@@ -110,6 +139,7 @@ void SaveToToml(toml::table& root) {
         for (int64_t v : *g_screen) a.push_back(v);
         t.insert("apex_screen", std::move(a));
     }
+    if (g_shore != 1.0f) t.insert("shore", static_cast<double>(g_shore));
     if (t.empty()) root.erase("overview_restore");
     else root.insert_or_assign("overview_restore", std::move(t));
 }

@@ -364,6 +364,18 @@ void RenderDeveloperUI() {
     if (!s.lastMismatch.empty()) ImGui::TextColored(ImVec4(0.91f, 0.44f, 0.42f, 1.0f), "Last difference: %s", s.lastMismatch.c_str());
     // several cores (DxtCodec::Parallel)
     const uint32_t maxWorkers = DxtCodec::Parallel::DefaultWorkers();
+    if (maxWorkers) {
+        int workers = ParallelWorkers();
+        if (ApexUi::DiagnosticIntRow("Worker threads per texture (0 = one core)##FdWorkers", &workers, 0, static_cast<int>(maxWorkers))) SetParallelWorkers(workers);
+    } else {
+        ImGui::TextWrapped("This processor has too few logical processors for workers: one core");
+    }
+    int side = ParallelMinSide();
+    if (ApexUi::DiagnosticIntRow("Split textures from (side, pixels)##FdMinSide", &side, 32, 2048, nullptr, ImGuiSliderFlags_Logarithmic)) SetParallelMinSide(side);
+    if (ApexUi::TextButton("Default##FdParDefaults")) {
+        SetParallelWorkers(static_cast<int>(maxWorkers));
+        SetParallelMinSide(kDefaultMinSide);
+    }
     if (ApexUi::BeginAdvanced("WorkerDetails", "Worker counters")) {
     const char* coresState = !g_severalCores.load() ? "off (Use several cores)" : g_parSelfOff.load() ? "turned itself off (a worker's FP state differed, see the log)" : "on";
     ImGui::TextWrapped("Several cores: %s; %u worker threads created (up to %u on this processor)", coresState, s.workersCreated, maxWorkers);
@@ -373,18 +385,6 @@ void RenderDeveloperUI() {
                         s.parallelChunks ? 100.0 * static_cast<double>(s.chunksByWorkers) / static_cast<double>(s.parallelChunks) : 0.0, s.parallelWallMs, s.savedMs,
                         static_cast<unsigned long long>(s.parallelBusy), static_cast<unsigned long long>(s.fpStateMismatches));
         ApexUi::EndAdvanced();
-    }
-    if (maxWorkers) {
-        int workers = ParallelWorkers();
-            if (ApexUi::DiagnosticIntRow("Worker threads per texture (0 = one core)##FdWorkers", &workers, 0, static_cast<int>(maxWorkers))) SetParallelWorkers(workers);
-    } else {
-        ImGui::TextWrapped("This processor has too few logical processors for workers: one core");
-    }
-    int side = ParallelMinSide();
-    if (ApexUi::DiagnosticIntRow("Split textures from (side, pixels)##FdMinSide", &side, 32, 2048, nullptr, ImGuiSliderFlags_Logarithmic)) SetParallelMinSide(side);
-    if (ApexUi::TextButton("Default##FdParDefaults")) {
-        SetParallelWorkers(static_cast<int>(maxWorkers));
-        SetParallelMinSide(kDefaultMinSide);
     }
     if (ApexUi::BeginAdvanced("LiveCounters", "Live counters")) {
     ImGui::TextWrapped("%s", ("Faster texture compression: " + StatusText()).c_str());

@@ -7,7 +7,10 @@ The dry run also keeps it portable: it does not install itself, add shortcuts or
   powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-UiSmoke.ps1 -Exe installer\publish\ApexLauncher.exe `
       -Game "C:\Games\The Sims 3" [-FakeNv "NVIDIA GeForce RTX 4070|62124|0|"] [-FakeAmd "1|0"] [-Runs 3]
 
-The language choice (language.txt) is put back as it was. Explorer windows the log folder opens are closed again.
+The launcher's data (settings, log) is kept in -Data, its Documents folder too unless APEX_SETUP_DOCUMENTS names one, and
+no other game is looked for: the player's own are not used. Explorer windows the log folder opens are closed again.
+The game needs Apex Radiance in it (without it the launcher opens on its first install); Run-ChannelRound.ps1 runs this on
+the stand-in game it installs.
 Exit code: the number of failed steps.
 #>
 param(
@@ -18,9 +21,11 @@ param(
     [int]$Runs = 3,
     [switch]$Quick, # (skips the language cycle)
     [switch]$Trace, # (prints each step and what it found)
+    [string]$Data = "$env:TEMP\apex-ui-smoke",
     [string]$Shots = $null # (a folder: each notice and dialog state saved there as a PNG)
 )
 $ErrorActionPreference = 'Stop'
+if (-not (Get-ChildItem (Join-Path $Game 'Game\Bin') -Recurse -File -Filter ApexRadiance.asi)) { throw "$Game has no Apex Radiance: use Run-ChannelRound.ps1, which installs it in a stand-in game" }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type @"
 using System; using System.Runtime.InteropServices;
@@ -36,10 +41,10 @@ $TS = [System.Windows.Automation.TreeScope]
 function Cond($prop, $val) { New-Object System.Windows.Automation.PropertyCondition($prop, $val) }
 function And($a, $b) { New-Object System.Windows.Automation.AndCondition($a, $b) }
 
-$appData = Join-Path $env:LOCALAPPDATA 'Apex Launcher'
-$log = Join-Path $appData 'ApexLauncher.log'
-$langFile = Join-Path $appData 'language.txt'
-$langSaved = if (Test-Path $langFile) { [IO.File]::ReadAllText($langFile) } else { $null }
+$env:APEX_LAUNCHER_LOCALAPPDATA = $Data; $env:APEX_LAUNCHER_NO_DETECT = '1'; $env:APEX_LAUNCHER_LANG = 'en'
+if (-not $env:APEX_SETUP_DOCUMENTS) { $env:APEX_SETUP_DOCUMENTS = Join-Path $Data 'Documents' }
+New-Item -ItemType Directory -Force (Join-Path $Data 'Apex Launcher'), (Join-Path $env:APEX_SETUP_DOCUMENTS 'Mods\Packages') | Out-Null
+$log = Join-Path $Data 'Apex Launcher\ApexLauncher.log'
 $script:failures = New-Object System.Collections.Generic.List[string]
 $script:steps = 0
 
@@ -77,6 +82,8 @@ function Step([string]$what, [scriptblock]$do) {
         $entries = $new -split "(?m)^(?=\d{4}-\d\d-\d\dT)" | Where-Object { $_.Trim() }
         foreach ($e in $entries) {
             if ($e -match 'Dry run: (Setup changes nothing|the game is not started)|Test run: the launcher changes nothing') { continue }
+            # (a line of what happened, not an error: App.Event's "[Play] session ...", the mods' trail)
+            if ($e -match '^\S+ (\[[A-Za-z ]+\] |mods: )[^\r\n]*\s*$') { continue }
             $script:failures.Add("${what}: LOG $($e.Trim() -replace '\s+', ' ' | ForEach-Object { $_.Substring(0, [Math]::Min(600, $_.Length)) })")
         }
     }
@@ -313,13 +320,9 @@ function OneRun([int]$run) {
     }
 }
 
-try {
-    for ($r = 1; $r -le $Runs; $r++) {
-        try { OneRun $r } catch { Write-Output "run $r stopped: $($_.Exception.Message)" }
-    }
-}
-finally {
-    if ($null -eq $langSaved) { if (Test-Path $langFile) { Remove-Item $langFile } } else { [IO.File]::WriteAllText($langFile, $langSaved) }
+for ($r = 1; $r -le $Runs; $r++) {
+    # (what stopped it is a failure too: the steps after it did not run)
+    try { OneRun $r } catch { $script:failures.Add("run ${r} stopped: $($_.Exception.Message) $($_.InvocationInfo.PositionMessage -replace '\s+', ' ')") }
 }
 Write-Output "steps: $script:steps, failures: $($script:failures.Count)"
 $script:failures | ForEach-Object { Write-Output "FAIL $_" }

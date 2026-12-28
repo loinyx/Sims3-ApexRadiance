@@ -12,7 +12,7 @@ ID no longer walk a long hash chain. The answers are the game's own.
 |---|---|
 | Availability | Expiring local lookup caching: Released in 2.14.0. Released in 2.1.0 or earlier; on by default since 2.5.5. Object service ID index: Released in 2.7.0. Per-thread counters, 16 recent answers per thread and the scene's object map index: Released in 2.15.3 |
 | Default | On |
-| Menu | System > Performance > Files and objects > *Faster object lookups* |
+| Menu | Game > Performance > Files and objects > *Faster object lookups* |
 | Configuration | `[patches.ObjectLookupIndex]` in `ApexRadiance.toml` |
 | Source | [`features/object_index.{h,cpp}`](../../../features/object_index.cpp), [`features/object_id_map.{h,cpp}`](../../../features/object_id_map.cpp), [`features/render_object_map.{h,cpp}`](../../../features/render_object_map.cpp), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) |
 

@@ -1,0 +1,258 @@
+{
+  "id": "sunwin-e-first-floors",
+  "description": "Black rooms right after a load: from the first moment live mode is seen, 20 pictures 300 ms apart, twice (about 12 s) while floors 1 and 2 of the household's lot are shown in turn; the same after a second load of the save; then a lot not entered yet (the gym, else the library, gallery or pool) with a floor change in its first seconds, and back home. The runner prints when the loading screen went and when each floor was shown. No room may be black in a picture after its floor is shown. Nothing is saved.",
+  "save": "ApexTest-Town",
+  "toml": {
+    "ui": {
+      "developer_mode": true,
+      "screenshot_key": "F8",
+      "diagnostics_key": "F7",
+      "screenshot_folder": "custom",
+      "screenshot_custom_folder": "%APEX_RUNNER_CAPTURES%",
+      "screenshot_hide_game_ui": false
+    },
+    "screen": {
+      "background_fps_limit": 0
+    },
+    "patches.SunRays": {
+      "enabled": true
+    },
+    "capture.screenshot": {
+      "file_type": "jpg",
+      "jpg_quality": 95,
+      "size_percent": 100,
+      "burst_count": 20,
+      "burst_interval_ms": 300
+    }
+  },
+  "variants": {
+    "on": {
+      "expect": [
+        "\\[SunRays\\] Installed"
+      ]
+    }
+  },
+  "fail": [
+    "\\[Captures\\] (The chosen .* folder is not available|The screenshot could not be written|No screenshot|Could not hide|Screenshot cancelled)"
+  ],
+  "steps": [
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "camera_saved"
+    },
+    {
+      "do": "wait_ready",
+      "seconds": 30
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 2
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 2
+    },
+    {
+      "do": "sleep",
+      "ms": 1800
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 2
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 2
+    },
+    {
+      "do": "sleep",
+      "ms": 3500
+    },
+    {
+      "do": "speed",
+      "speed": "pause"
+    },
+    {
+      "do": "reload",
+      "save": "ApexTest-Town"
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "camera_saved"
+    },
+    {
+      "do": "wait_ready",
+      "seconds": 30
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 2
+    },
+    {
+      "do": "sleep",
+      "ms": 2000
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "sleep",
+      "ms": 2000
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 2
+    },
+    {
+      "do": "sleep",
+      "ms": 3000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "sleep",
+      "ms": 7500
+    },
+    {
+      "do": "camera_orbit",
+      "lot": "kGym|kLibrary|kArtGallery|kPool",
+      "radius": 14,
+      "height": 10,
+      "seconds": 3600,
+      "turns": 0.001
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "floor",
+      "lot": "kGym|kLibrary|kArtGallery|kPool",
+      "level": 2
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "floor",
+      "lot": "kGym|kLibrary|kArtGallery|kPool",
+      "level": 1
+    },
+    {
+      "do": "sleep",
+      "ms": 5000
+    },
+    {
+      "do": "camera_pan",
+      "stop": true
+    },
+    {
+      "do": "camera_saved"
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 2
+    },
+    {
+      "do": "sleep",
+      "ms": 6000
+    },
+    {
+      "do": "sleep",
+      "ms": 6000
+    },
+    {
+      "do": "check_files",
+      "pattern": "Screenshot_*.jpg",
+      "min": 100
+    }
+  ]
+}

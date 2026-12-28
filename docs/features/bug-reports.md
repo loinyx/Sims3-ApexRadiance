@@ -15,7 +15,7 @@ the game's own Screenshots folder.
 |---|---|
 | Availability | Report a problem: Released in 2.5.0. Post-save title and description: Released in 2.5.5 (title optional); required title and Cancel that deletes the new capture: Released in 2.6.0. Filtered player screenshots: Released in 2.6.0. Light update trace in recordings: Released in 2.7.0. Screenshots to a folder the player chooses: Released in 2.15.1. One named session in the log, captures and crash report, the archived logs, Heartbeat and Detailed log: Released in 4.3.0. Send with Apex Launcher: Released in 4.3.0. The current report that fills itself, Saved reports, no title form, Record a video too, captures without Night Lights: Released in 4.3.1. Crash reports with each call's arguments and the data they point to, ten kept, the device's bad objects logged, Windows' crash record in Send report: Released in 4.3.2. The script methods running on the crashing thread in the crash report, the mods inventory in Send report: Released in 4.3.5. `[Freeze]` lines and the bridge logs folder: Released in 4.3.7 |
 | Default | Capture screenshots on (`[ui] capture_screenshot`); screenshot shortcut on, key `F8` (the game's own C is untouched), saved to the game's Screenshots folder, game UI hidden |
-| Menu | System > Report a problem. Settings > Menu > Screenshot capture. Settings > Shortcuts > Report a problem |
+| Menu | Help > Report a problem. Capture > Screenshots. Settings > Shortcuts > Report a problem |
 | Configuration | `[ui] capture_screenshot`, `capture_video`, `capture_max_mb`, `capture_max_folders`, `screenshot_folder`, `screenshot_custom_folder`, `screenshot_key`, `screenshot_hide_game_ui`, `recorder_key`, `probe_key`, `diagnostics_key` (see [ui.md](../ui.md#shortcuts)) |
 | Source | [`features/captures.h`](../../features/captures.h), [`features/captures.cpp`](../../features/captures.cpp), [`apex_gui.cpp`](../../apex_gui.cpp) (`ReportPage`, `ReportCard`, `ReportCaptureCard`, `ReportListCard`, `CaptureNote`, `ScreenshotCaptureCard`) |
 
@@ -33,9 +33,9 @@ language:
 
 | Player name | Tool | Shortcut action (Letters / Numbers / F keys) |
 |---|---|---|
-| Recording | [Recorder](dev-tools/recorder.md) | Recorder (`X` / `6` / `F6`) |
-| Light capture | [Light Probe](dev-tools/light-probe.md) | Probe (`V` / `4` / `F7`) |
-| Lighting snapshot | [Light Diag](dev-tools/light-diag.md) | Diagnostics (`B` / `5` / `F8`) |
+| Record a problem (a recording) | [Recorder](dev-tools/recorder.md) | Recorder (`X` / `6` / `F6`) |
+| Point at an object (a light capture) | [Light Probe](dev-tools/light-probe.md) | Probe (`V` / `4` / `F7`) |
+| Save a snapshot (a lighting snapshot) | [Light Diag](dev-tools/light-diag.md) | Diagnostics (`B` / `5` / `F8`) |
 | Report | Log, settings and crash file only | None |
 
 Every capture is complete on its own: log, settings, crash file and an explanation of how to zip and send it. While a
@@ -52,8 +52,9 @@ frame.
 
 | Card | Controls |
 |---|---|
-| Current report | Bug icon, *Current report*, the status ("Nothing captured yet. Your log and settings always go with it", or "N captures since HH:MM") and *Send report* on the right (*Save report* without Apex Launcher). Below, when there is something to show: the crash warning when the game crashed after the last saved report, the report's captures with check marks (the last 6, by the launcher's names) and *Clear report* (second click within 4 s: "Click again to clear") |
-| Capture the problem | Camera icon, "Pick the one that matches what you see. Each one goes into your report". Rows whose descriptions say when to use each one, with its key, their buttons in one right-aligned column so every description wraps at the same edge: *Recording* (Record; for anything that goes wrong while playing: flicker, stutters, lights or effects that jump; it records the log, the frame times and what the lighting and effects do; while it records the row shows the time and Stop), *Lighting snapshot* (Save), *Light capture* (Point: the menu closes and the next click, or the key, captures what is under the pointer), *Compare with the game* (Compare), then the switches "Include a screenshot", "Record a video too" (off by default; disabled with the reason when a video cannot be recorded) and "Detailed log" (on by default) |
+| What went wrong? | One tile per symptom, each with the button that saves its capture into the report, and its key beside the button (in the button's tooltip where the keys do not all fit): *It flickers, stutters or jumps* with *Start recording* (the log, the frame times and what the lighting and effects do; while it records the tile shows the time and its button is *Stop*), *A lamp or room is lit wrong* with *Save a snapshot* (the lighting around you), *One object looks wrong* with *Point at an object* (the menu closes and the next click, or the key, captures what is under the pointer). Only the button takes the click; the tile itself is still |
+| Current report | *Current report*, the status ("Nothing captured yet. Your log and settings always go with it", or "N captures since HH:MM") and *Send report* on the right (*Save report* without Apex Launcher). Below, when there is something to show: the crash warning when the game crashed after the last saved report, the report's captures with check marks (the last 6, by the launcher's names), *Open folder* (this report's own folder, also while a capture runs) and *Clear report* (second click within 4 s: "Click again to clear") |
+| Before you send | *Compare with the game*, then the switches "Include a screenshot", "Record a video too" (off by default; disabled with the reason when a video cannot be recorded) and "Detailed log" (on by default) |
 | Saved reports | Folder icon; the status gives the count and the space used against `capture_max_mb` ("20 saved, 1.5 GB of 2.0 GB; the oldest are removed first"); *Open folder* on the right and a *Delete all* link (second click within 4 s). The reports, newest first (five, then "Show all"), dated "Today at", "Yesterday at" or the date, each with Send (with Apex Launcher) and two icon buttons, Open and Delete (second click within 4 s, the icon lit while it waits) |
 
 Notes inside the current report: "Some files were not saved. Check free disk space" with *Retry saving*; "Apex Launcher did
@@ -66,7 +67,7 @@ the game's lights for the snapshot itself). Every report also gets a copy of the
 Apex Launcher counts as installed when `%LOCALAPPDATA%\Programs\Apex Launcher\ApexLauncher.exe` exists, or `ApexLauncher.exe` in the folder named by `%LOCALAPPDATA%\Apex Launcher\install-folder.txt` (checked at most every 10 seconds). *Send report* closes the report (`Captures::SendReport`: the session is ended, an empty one is opened first so the log, the settings and a recent crash still go) and starts the launcher with `--report <folder>`. The launcher opens Report a problem with that report ticked; a launcher already open takes the ask over, through its `ops` folder, and shows itself. The start runs on its own thread, as Open, so the menu frame never waits for Windows ([`captures.cpp`](../../features/captures.cpp)); once it started, a note says "Your report is open in Apex Launcher. Press Alt+Tab to send it", as a fullscreen game stays in front.
 
 Buttons are disabled while the game is loading, while files are being saved, while a light capture is running or while
-a recording runs (except Stop). The saved reports are read again every 2 seconds while the page is open, on a
+a recording runs (except Stop), and say which of these it is under the pointer; the folder buttons always work. The saved reports are read again every 2 seconds while the page is open, on a
 short-lived thread (sizing every file of up to 2 GB of captures on the render thread stuttered the game).
 
 A report left open when the game closed is kept with the saved reports at the next start

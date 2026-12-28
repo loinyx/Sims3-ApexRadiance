@@ -10,7 +10,7 @@ placed at once as soon as the camera stops.
 |---|---|
 | Availability | Released in 2.1.0 or earlier; on by default since 2.5.5. Growing budget past the longest wait and the flat node registry: Released in 2.7.0. Mandatory effect and fur updates: Released in 2.15.4. Released in 3.0.0: a model whose current LOD has fewer parts than it last counted updates past the budget. |
 | Default | On |
-| Menu | System > Performance > Camera and lighting > *Spread new objects over frames* |
+| Menu | Game > Performance > Camera and lighting > *Spread new objects over frames* |
 | Configuration | `[patches.SceneNodeBudget]` in `ApexRadiance.toml` |
 | Source | [`features/scene_budget.{h,cpp}`](../../../features/scene_budget.cpp), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) |
 

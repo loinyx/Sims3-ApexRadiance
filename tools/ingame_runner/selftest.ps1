@@ -22,6 +22,8 @@ Check ((ConvertTo-TomlLiteral 'a"b\c') -eq '"a\"b\\c"') 'string escaping'
 $o = '{ "patches.A": { "enabled": false }, "ui": { "developer_mode": true } }' | ConvertFrom-Json
 $r = Set-TomlOverrides $t $o
 Check ($r -match '\[patches\.A\]\r\nenabled = false' -and $r -match 'developer_mode = true') 'overrides from job JSON'
+$r = Set-TomlOverrides $t ('{ "patches.Empty": {}, "patches.Other": {} }' | ConvertFrom-Json)
+Check ($r.TrimEnd().EndsWith('[patches.Empty]') -and ([regex]::Matches($r, 'patches\.Other')).Count -eq 1) 'an empty table is written, and once'
 $t2 = "[ patches.FastMemory ]  # tuned`r`nenabled = true`r`n[patches.Other] # x`r`nenabled = true`r`n"
 $r = Set-TomlValue (Set-TomlValue $t2 'patches.FastMemory' 'enabled' $false) 'patches.Other' 'enabled' $false
 Check ($r -match '\[ patches\.FastMemory \]  # tuned\r\nenabled = false' -and $r -match '\[patches\.Other\] # x\r\nenabled = false' -and ([regex]::Matches($r, 'patches\.')).Count -eq 2) 'header with spaces or a comment found, no duplicate table'
@@ -269,6 +271,15 @@ Check ($null -eq (Compare-PickLog $pl 'j|3' 'off' 'Sim A' 'off')) 'pick log: fir
 Check ($null -eq (Compare-PickLog $pl 'j|3' 'on' 'Sim A' 'off')) 'pick log: same pick as off'
 Check ((Compare-PickLog $pl 'j|3' 'on' 'Floor' 'off') -eq 'picked Floor, off picked Sim A') 'pick log: different pick than off'
 Check ($null -eq (Compare-PickLog $pl 'j|4' 'on' 'Floor' 'off')) 'pick log: slots are separate'
+
+# camera_turn: turned round the target from the same base, the distance kept unless zoomed
+$cb = [pscustomobject]@{ pos = [pscustomobject]@{ x = 13.0; y = 25.0; z = 24.0 }; target = [pscustomobject]@{ x = 10.0; y = 21.0; z = 20.0 } }
+$ct = (Get-TurnedCamera $cb ([pscustomobject]@{ yaw = 0 })).pos
+Check ([math]::Abs($ct.x - 13) -lt 0.001 -and [math]::Abs($ct.y - 25) -lt 0.001 -and [math]::Abs($ct.z - 24) -lt 0.001) 'camera_turn: no turn keeps the camera'
+$ct = (Get-TurnedCamera $cb ([pscustomobject]@{ yaw = 180 })).pos
+Check ([math]::Abs($ct.x - 7) -lt 0.001 -and [math]::Abs($ct.y - 25) -lt 0.001 -and [math]::Abs($ct.z - 16) -lt 0.001) 'camera_turn: half a turn'
+$ct = (Get-TurnedCamera $cb ([pscustomobject]@{ yaw = 90; pitch = 20; zoom = 0.5 })).pos
+Check ([math]::Abs([math]::Sqrt([math]::Pow($ct.x - 10, 2) + [math]::Pow($ct.y - 21, 2) + [math]::Pow($ct.z - 20, 2)) - [math]::Sqrt(41) / 2) -lt 0.001 -and $ct.y -gt 22) 'camera_turn: half the distance, higher up'
 
 # Every shipped job: valid JSON, an id equal to its file name, a save, known steps, patterns that compile
 foreach ($file in Get-ChildItem (Join-Path $PSScriptRoot 'jobs') -Filter *.json) {

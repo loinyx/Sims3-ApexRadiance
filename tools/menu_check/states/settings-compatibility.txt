@@ -1,0 +1,6 @@
+go settings-compatibility
+window 960 0
+click Details
+check details
+window 420 0
+check details-narrow

@@ -17,7 +17,7 @@ function Between([string]$from,[string]$to){
 }
 $parts=@(
  (Between 'struct WallTopCell {' 'struct WallTopRec {'),
- (Between 'struct CutRec {' 'struct StoryCuts {'),
+ (Between 'struct CutRec {' 'std::mutex g_cutMx;'),
  (Between 'constexpr float kGridSoft = 0.04f;' 'struct GridTileRead {'),
  (Between 'uint32_t EdgeKey(int x0' '// At 0x00B0D860 (Add)'),
  (Between 'void OpeningDefaults(' '// Opening shapes from the cutout masks'),
@@ -37,6 +37,13 @@ $parts=@(
 $tail=Between 'int SendRoom0DependentsTry(' '// The finalize''s own steps'
 if(-not ($tail.Contains('SameStoryRoofed(mgrL, L, 0, change, lights, edited') -and $tail.Contains('SameStoryRoofed(mgrU, L + 1, 0, change, lights, edited'))){throw 'SendRoom0DependentsTry no longer sends the roofed rooms of the story and of the story above'}
 Set-Content -LiteralPath (Join-Path $OutDir 'extracted_roofed.h') -Value ($parts -join "`n") -Encoding UTF8
+# (its own header: check.cpp declares the tables they use before it)
+$cutParts = @(
+ (Between 'uint32_t CopyStoryCuts(uint64_t lot' 'bool CutsNotedFor('),
+ (Between 'void MixGeo(uint64_t& h, uint64_t v) {' "`n"),
+ (Between 'uint64_t StoryCutsContent(uint64_t lot' '// Every light of the room''s list')
+)
+Set-Content -LiteralPath (Join-Path $OutDir 'extracted_cuts.h') -Value ($cutParts -join "`n") -Encoding UTF8
 $wallParts = @(
  (Between 'struct WallBlock {' '// After FUN_006ac070'),
  (Between 'struct WallCellH {' 'struct WallHeightRec {'),

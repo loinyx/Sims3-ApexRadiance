@@ -1,0 +1,11 @@
+features on
+go lighting-fixes
+window 960 0
+hover Reload save
+expect This change shows after you load a save again
+check chip
+clickat 902 414
+hover Floors
+window 960 0
+expect Update at dusk turned off
+check dusk

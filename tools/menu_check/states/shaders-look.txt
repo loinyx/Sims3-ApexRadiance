@@ -1,0 +1,59 @@
+# A look of the player's own with one shader in it: the lists on the way, then the shader's settings
+features on
+go shaders-look
+window 960 0
+click Choose a look
+check list
+click New look
+check new
+click Create
+window 960 0
+click Add shaders
+check add
+click All kinds
+check kinds
+key esc
+click Search shaders
+type RetroTint
+click Add
+click Done
+# its settings, and the menu of its row
+click RetroTint
+window 960 0
+clickat 825 514
+expect Remove from the look
+check menu
+key esc
+# the color row: the strips, then the numbers under Exact
+clickat 896 568
+expect Hue
+check color
+click Exact
+expect RGB
+check exact
+key esc
+# the picker in a narrow window, once the note of what was added is gone
+frames 620
+window 420 0
+clickat 340 829
+expect Hue
+check narrow
+key esc
+# a color under its name, for a label with no room beside it: the popover keeps to the card
+go shaders-look
+window 960 0
+click Add shaders
+click Search shaders
+type Technicolor2
+click Add
+click Done
+frames 620
+window 420 0
+click Technicolor2
+window 420 0
+clickat 189 1142
+expect Hue
+check under
+click Exact
+expect RGB
+check under-exact

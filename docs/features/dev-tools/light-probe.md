@@ -3,7 +3,7 @@
 The Light Probe records everything the GPU does to one screen pixel. With the mouse over a spot and the capture
 shortcut pressed, Apex Radiance lists every draw call of the next frame that paints that pixel, with its shaders
 (bytecode and disassembly), render states, textures, sampler filters and non-zero shader constants, the final screen
-colour, and what Night Lighting did with each draw. Players use it as **Light capture** on the Report a problem page;
+colour, and what Night Lighting did with each draw. Players use it as **Point at an object** (a light capture) on the Report a problem page;
 in developer mode the Developer page can also replace any recorded texture with solid black or white, live, to see what
 it contributes.
 
@@ -13,7 +13,7 @@ it contributes.
 |---|---|
 | Availability | Released in 2.5.0 as a player capture (Report a problem). Texture replacement: developer mode |
 | Default | Always available while Night Lights is installed; no switch |
-| Menu | System > Report a problem > Save a capture ("Capture the light at a spot", shows the key). Developer > Lighting > Inspect lighting state > Light probe textures |
+| Menu | Help > Report a problem > What went wrong? > One object looks wrong. Developer > Lighting > Inspect lighting state > Light probe textures |
 | Configuration | No feature table. Shortcut `[ui] probe_key` in `ApexRadiance.toml` (see [ui.md](../../ui.md#shortcuts)) |
 | Source | [`features/light_probe.cpp`](../../../features/light_probe.cpp), [`features/light_probe.h`](../../../features/light_probe.h) |
 
@@ -51,7 +51,7 @@ only the draws that really reach that pixel are reported.
 
 | Menu label | TOML key | Type | Default | Range | Effect |
 |---|---|---|---|---|---|
-| Settings > Shortcuts > Report a problem > Light capture | `[ui] probe_key` | key chord | preset key (Ctrl+Shift+V / Ctrl+Shift+4 / Ctrl+Shift+F7) | any allowed chord | Starts a capture of the pixel under the mouse. Empty = use the preset |
+| Settings > Shortcuts > Report a problem > Point at an object | `[ui] probe_key` | key chord | preset key (Ctrl+Shift+V / Ctrl+Shift+4 / Ctrl+Shift+F7) | any allowed chord | Starts a capture of the pixel under the mouse. Empty = use the preset |
 | Report a problem > Include a screenshot | `[ui] capture_screenshot` | bool | on | | Adds `Screenshot.png` to each capture folder |
 | Developer > Light probe textures > Replace with white (unticked = black) | (not saved) | bool | off | | Colour used for replaced textures |
 | Developer > Light probe textures > `T<n>: <desc>` | (not saved) | bool | off | | Replaces that texture in every draw that binds it, until unticked |

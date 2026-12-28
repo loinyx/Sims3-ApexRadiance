@@ -60,6 +60,8 @@ handled without re-deriving it. The per-surface fixes are in the feature docs
 | Counters (SM3) | 184 | 236 | exterior use: object rig; interior: lot LightMap + LightBasisMap0..3 |
 | Phong (SM3) | 444 | 352 | the main object family |
 | Counters + Phong, all models | 2139 variants analysed | | `counter_sh\REPORT.md` |
+| GlassForPortals | | 6 | the glass of windows, glass doors and glass walls; a few roof lights and trains use it too. No other technique shares a vertex shader with it (`features/glass_shaders.inc`) |
+| GlassForObjects | | 276 | the glass of any other object, and of some doors; its vertex shaders are its own as well |
 | Room-lit families (InteriorWall*, InteriorFloor, FloorTileCeiling, FloorWith*, Hideable, TerrainLight_Indoor*) | 196 match "rule A" | | from the removed Native HDR analysis |
 
 Other techniques met in captures and the census: TerrainLight (lot terrain light pass), TerrainHigh (paint layers, no

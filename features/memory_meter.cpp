@@ -153,7 +153,7 @@ bool RenderTile() {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const auto share = [&](double bytes) { return total ? std::clamp(static_cast<float>(bytes / static_cast<double>(total)), 0.0f, 1.0f) : 0.0f; };
     const float xUsed = p0.x + w * share(s_used), xReserved = std::min(p1.x, xUsed + w * share(s_reserved));
-    dl->AddRectFilled(p0, p1, ImGui::GetColorU32(Col(VioletTheme::kToggleOff)), r);
+    dl->AddRectFilled(p0, p1, ImGui::GetColorU32(Col(VioletTheme::kInputBorder)), r);
     if (count) {
         if (s_reserved >= 1.0f) { // the reserve: a lighter grey with diagonal hatching (////), after the use
             const ImVec2 a(xUsed, p0.y), b(std::max(xReserved, xUsed + h), p1.y);
@@ -171,15 +171,14 @@ bool RenderTile() {
     ApexUi::StatusFooter(count ? I18n::Trf("Largest free block {} GB \xC2\xB7 peak {} GB", Gb(static_cast<double>(largest)), Gb(static_cast<double>(peak) * 1048576.0))
                                : std::string());
 
-    // The whole half: click to open Room to save's settings (Performance > Memory handling)
+    // The whole half: click to open Room to save's settings (Performance > Memory)
     const ImVec2 halfMax(halfMin.x + w, ImGui::GetCursorScreenPos().y);
     const bool hovered = count && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(halfMin, halfMax, false);
     if (!hovered) return false;
     ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     // over the hatched part: what it is, with its size
     if (s_reserved >= 1.0f && ImGui::IsMouseHoveringRect(ImVec2(xUsed, p0.y - 6.0f * u), ImVec2(std::max(xReserved, xUsed + 6.0f * u), p1.y + 6.0f * u))) {
-        const std::string tip = std::string(I18n::Tr("Room to save")) + " \xC2\xB7 " + Mb(reserved) + " MB";
-        ImGui::SetTooltip("%s", tip.c_str());
+        ApexUi::ShowFullText(std::string(I18n::Tr("Room to save")) + " \xC2\xB7 " + I18n::Trf("{} MB", Mb(reserved)));
     }
     return ImGui::IsMouseClicked(ImGuiMouseButton_Left);
 }

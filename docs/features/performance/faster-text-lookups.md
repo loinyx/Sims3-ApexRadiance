@@ -12,7 +12,7 @@ text after one probe.
 |---|---|
 | Availability | Released in 4.0.13, off by default (marked Experimental in the menu) |
 | Default | Off |
-| Menu | System > Performance > Files and objects > *Faster text lookups* |
+| Menu | Game > Performance > Files and objects > *Faster text lookups* |
 | Configuration | `[patches.StringTableIndex]` in `ApexRadiance.toml` |
 | Source | [`features/string_table_index.{h,cpp}`](../../../features/string_table_index.cpp), [`features/string_table_index_core.h`](../../../features/string_table_index_core.h), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) (`StringTableIndexPatch`) |
 
@@ -56,7 +56,7 @@ the game's string. A key no table has is probed in every table before the "missi
 |---|---|---|---|---|---|
 | Faster text lookups | `[patches.StringTableIndex] enabled` | bool | off | | Starts the game's string table walk at the table an index names |
 
-The row is not part of the Overview's Performance group switch and not in the Performance part of profiles.
+The row is not part of Home's Performance switch and not in the Performance part of profiles.
 
 ## Compatibility and interactions
 

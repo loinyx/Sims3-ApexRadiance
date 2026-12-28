@@ -1,6 +1,7 @@
 // Offline, read-only checks of the policy used by the room updater.
 #include "features/room_ambient_policy.h"
 #include "features/outdoor_delta_model.h"
+#include "features/room_show_hold.h"
 #include <cstdio>
 #include <limits>
 #include <initializer_list>
@@ -116,11 +117,64 @@ int main() {
           "a room held by a 8 s drag stays urgent after the release");
     check(!UrgencyKept(8000, 2000, 0, 3), "urgency kept at most 8 s");
     check(UrgencyKept(0x100u, 0xfffffff0u - 10u, 0xfffffff0u - 3000u, 2), "urgency survives tick wrap");
-    check(GroundFirstHolds(false, 1, 100, 1100) && GroundFirstHolds(false, 2, 100, 1100), "other rooms wait while the ground gathers or waits for its pick");
-    check(!GroundFirstHolds(true, 1, 100, 1100) && !GroundFirstHolds(true, 2, 100, 1100), "the ground room itself is never held");
-    check(!GroundFirstHolds(false, 3, 100, 1100) && !GroundFirstHolds(false, 5, 100, 1100) && !GroundFirstHolds(false, -1, 100, 1100), "no hold once the ground is picked, solved or unreadable");
-    check(!GroundFirstHolds(false, 2, 1100, 1100), "the hold ends at its deadline");
-    check(GroundFirstHolds(false, 1, 0x10u, 0xfffffff0u + 1000u), "the deadline survives tick wrap");
+    {
+        // the quick light a room shows, against its lights of now
+        const LitBy window[1] = {{0x2000, 1.0f}}, had[3] = {{0x1000, 1.0f}, {0x2000, 1.0f}, {0x3000, 2.0f}}, more[4] = {{0x1000, 1.0f}, {0x1800, 0.1f}, {0x2000, 1.0f}, {0x3000, 2.0f}};
+        const LitBy noon[3] = {{0x1000, 1.0f}, {0x2000, 1.4f}, {0x3000, 2.4f}}, dusk[3] = {{0x1000, 1.0f}, {0x2000, 0.1f}, {0x3000, 0.2f}}, swapped[3] = {{0x1000, 1.0f}, {0x2100, 1.0f}, {0x3000, 2.0f}};
+        check(OtherLights(nullptr, 0, window, 1), "a room solved before its only window came is solved again");
+        check(OtherLights(had, 3, more, 4) && OtherLights(had, 3, swapped, 3), "and one a further lamp came to, or another in its place");
+        check(OtherLights(more, 4, had, 3) && OtherLights(window, 1, nullptr, 0), "and one a lamp left, the last one too");
+        check(!OtherLights(had, 3, had, 3) && !OtherLights(had, 3, noon, 3), "not one with the same lights, or as the day goes on");
+        check(OtherLights(had, 3, dusk, 3), "but one whose windows went dark meanwhile");
+        check(!OtherLights(nullptr, 0, nullptr, 0), "a room without light stays so");
+        // a room whose lights are out with the objects of its lot
+        const LitBy lit[3] = {{0x1000, 1.0f}, {0x2000, 1.0f, true}, {0x3000, 2.0f}}, lampOff[2] = {{0x2000, 1.0f, true}, {0x3000, 2.0f}}, dim[3] = {{0x1000, 1.0f}, {0x2800, 1.0f}, {0x3000, 2.0f}};
+        check(LacksLights(had, 3, nullptr, 0) == Lacks::Lamps && LacksLights(had, 3, window, 1) == Lacks::Lamps, "a room lacks a lamp of those it had");
+        check(LacksLights(lit, 3, nullptr, 0) == Lacks::Windows && LacksLights(lit, 3, dim, 3) == Lacks::Windows, "or a window, also when as many others are in");
+        check(LacksLights(lit, 3, lampOff, 2) == Lacks::Lamps && LacksLights(swapped, 3, more, 4) == Lacks::Lamps, "with its window in: a lamp only");
+        check(LacksLights(had, 3, had, 3) == Lacks::Nothing && LacksLights(had, 3, more, 4) == Lacks::Nothing && LacksLights(nullptr, 0, had, 3) == Lacks::Nothing && LacksLights(nullptr, 0, nullptr, 0) == Lacks::Nothing,
+              "nothing with all of them, further ones or none before");
+        check(LacksLights(had, 3, dusk, 3) == Lacks::Nothing, "nor when one only got darker");
+        const LitBy fire[2] = {{0x1000, 1.0f, false, {4.0f, 1.0f, 2.0f}}, {0x3000, 2.0f, false, {9.0f, 1.0f, 2.0f}}}, trembles[2] = {{0x0800, 2.0f, false, {9.02f, 1.03f, 1.99f}}, {0x1000, 1.0f, false, {4.0f, 1.0f, 2.0f}}},
+                    lamp2[2] = {{0x0800, 2.0f, false, {9.2f, 1.0f, 2.0f}}, {0x1000, 1.0f, false, {4.0f, 1.0f, 2.0f}}};
+        check(LacksLights(fire, 2, trembles, 2) == Lacks::Nothing && LacksLights(trembles, 2, fire, 2) == Lacks::Nothing && !OtherLights(trembles, 2, fire, 2), "a fire's light that trembles is the same one");
+        check(LacksLights(fire, 2, lamp2, 2) == Lacks::Lamps && OtherLights(fire, 2, lamp2, 2), "a lamp moved by 20 cm is another");
+        for (const Lacks l : {Lacks::Lamps, Lacks::Windows}) {
+            check(WaitsForItsLights(l, true, false, false, ~0ul), "on a lot the camera left: it keeps its light");
+            check(WaitsForItsLights(l, true, false, true, 300) && !WaitsForItsLights(l, true, false, true, kLightsInMs), "on the lot just come to: until its objects are in, not for long after the last");
+            for (const bool high : {false, true}) {
+                check(WaitsForItsLights(l, false, false, high, 9) && WaitsForItsLights(l, false, true, high, 9), "the last one has just come in: until it is lit and in the room's list");
+                check(!WaitsForItsLights(l, false, false, high, kLitMs), "lights that are in and off are no reason, a window at night is none");
+            }
+        }
+        for (const bool high : {false, true}) {
+            check(WaitsForItsLights(Lacks::Windows, false, true, high, 2000) && !WaitsForItsLights(Lacks::Windows, false, true, high, kLightsInMs), "a window that is in and dark by day: not for long");
+            check(!WaitsForItsLights(Lacks::Lamps, false, true, high, kLitMs), "a lamp that stays dark was switched off");
+        }
+        check(!WaitsForItsLights(Lacks::Nothing, true, true, true, 0) && !WaitsForItsLights(Lacks::Nothing, true, true, false, 0), "nor does a room with all of its lights wait");
+        // a light by its place: the same when its object comes in again, another when it moved
+        const float at[3] = {512.25f, 80.5f, -33.0f}, same[3] = {512.251f, 80.5f, -33.0f}, moved[3] = {512.35f, 80.5f, -33.0f}, swapped2[3] = {80.5f, 512.25f, -33.0f}, noPlace[3] = {NAN, INFINITY, 0.0f};
+        check(LightPlace(at) == LightPlace(same) && LightPlace(at) != LightPlace(moved) && LightPlace(at) != LightPlace(swapped2), "a light is known by its place");
+        check(LightPlace(noPlace) == LightPlace(noPlace), "an unreadable place is a place");
+        // the order of the solves as the camera goes from a lot to the next: the dark rooms come to, the quick solves of the lot left, the full ones come to
+        check(FirstLightPriority(100.0f, 1.0f, 1.0f, true) > LeftLotPriority(10000.0f) && LeftLotPriority(1.0f) > 100.0f * 4000.0f, "a lot left is solved between the two");
+    }
+    check(!GroundFirstHolds(false, true, 1, 100, 1100) && !GroundFirstHolds(false, true, 2, 100, 1100), "a room with no light yet does not wait for the ground");
+    {
+        // the played lot's rooms: class 0 scores 10000, class 2 100; a lot switch's room 0 on the camera's story, a lamp edit's own room there
+        const float rush = 100.0f * 4000.0f * 4.0e5f, edit = 100.0f * 4000.0f * 4.0e6f, better = 100.0f * 4000.0f, neighbourEdit = 100.0f * 10.0f;
+        const float here = FirstLightPriority(1.0e4f, 4000.0f, 1.0f, true), below = FirstLightPriority(1.0e4f, 2000.0f, 1.0f, true), above = FirstLightPriority(1.0e4f, 1.0f, 1.0f, true);
+        check(here > below && below > above && above > rush && above > edit, "a room with no light yet: before the outdoor rush and a lamp edit's rooms on any story, the camera's first");
+        check(FirstLightPriority(5000.0f, 1.0f, 1.0f, true) > 1.0e4f * kEditPriority, "and before an edit's quick solves too");
+        const float far1 = FirstLightPriority(2500.0f, 1.0f, 1.0f, false), near1 = FirstLightPriority(10000.0f, 1.0f, 1.0f, false);
+        check(far1 > better * 0.5f && near1 > far1 && near1 < better && far1 > neighbourEdit, "one on another lot: after the played lot's camera story, before its other stories' better solves");
+        check(std::isfinite(FirstLightPriority(1.0e4f, 4000.0f, 4.0e6f, true)) && FirstLightPriority(1.0e4f, 4000.0f, 4.0e6f, true) == here, "being a lamp edit's room changes nothing for one with no light");
+    }
+    check(GroundFirstHolds(false, false, 1, 100, 1100) && GroundFirstHolds(false, false, 2, 100, 1100), "other rooms wait while the ground gathers or waits for its pick");
+    check(!GroundFirstHolds(true, false, 1, 100, 1100) && !GroundFirstHolds(true, false, 2, 100, 1100), "the ground room itself is never held");
+    check(!GroundFirstHolds(false, false, 3, 100, 1100) && !GroundFirstHolds(false, false, 5, 100, 1100) && !GroundFirstHolds(false, false, -1, 100, 1100), "no hold once the ground is picked, solved or unreadable");
+    check(!GroundFirstHolds(false, false, 2, 1100, 1100), "the hold ends at its deadline");
+    check(GroundFirstHolds(false, false, 1, 0x10u, 0xfffffff0u + 1000u), "the deadline survives tick wrap");
     check(!EditRoomStillWaiting(2, true, true, false), "a room blank at its mark stops waiting at its first solve (lot entry)");
     check(EditRoomStillWaiting(1, false, true, true), "a blank room waits until its first solve ends");
     check(!EditRoomStillWaiting(2, false, true, false), "a blank room re-marked mid-solve stops waiting when that solve ends");
@@ -270,6 +324,21 @@ int main() {
         uint32_t none[2] = {lit, unlit};
         FollowGhosts(none, solved, 2, 1, false, false);
         check(none[0] == lit && none[1] == unlit, "ghosts: a block with no rows beyond is left alone");
+    }
+    { // a room's full light is shown once the GPU has drawn its lamps (features/room_show_hold.h)
+        using namespace RoomShowHold;
+        check(Holds(5, 0, 2, true) && Holds(5, 0, 1, true), "show hold: a room that shows its quick light waits for the lamps of its full one");
+        check(!Holds(5, 0, 2, false), "show hold: nothing to wait for");
+        check(!Holds(0, 0, 2, true), "show hold: the outdoors never waits");
+        check(!Holds(5, 4, 2, true), "show hold: a room that shows nothing yet does not wait");
+        check(!Holds(5, 2, 1, true) && !Holds(5, 1, 2, true), "show hold: from one full light to another there is no wait");
+        check(!Holds(5, 0, 0, true) && !Holds(5, 0, 4, true), "show hold: only a full solve waits");
+        check(Next(true, -1, true, 100) == Act::Wait, "show hold: still not drawn");
+        check(Next(true, -1, false, 100) == Act::Show, "show hold: drawn, so it is shown");
+        check(Next(true, 2, false, 100) == Act::Wait, "show hold: it is being solved again, so its end decides");
+        check(Next(true, -1, true, kMostMs) == Act::Show && Next(true, 2, true, kMostMs) == Act::Show, "show hold: it does not wait for ever");
+        check(Next(false, -1, true, 100) == Act::Forget, "show hold: the room is gone or shows another light");
+        check(Next(true, 0, true, 100) == Act::Forget, "show hold: solved again from the quick light on");
     }
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

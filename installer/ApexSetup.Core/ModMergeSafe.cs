@@ -290,20 +290,28 @@ public static partial class ModMerge
             && loaded?.Invoke(Path.GetRelativePath(mods, p)) != false).ToList();
     }
 
+    // a loaded package's size and name without its version, read once for each path of LoadedPackages' list: thousands of mods
+    // turned on together would ask the disk for every loaded one again for each mod
+    sealed record Look(long Size, string Key);
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<string, Look> Looks = new();
+    static Look LookOf(string p) => Looks.GetValue(p, static p => new(new FileInfo(p) is { Exists: true } f ? f.Length : -1, NameKeyOf(p)));
+
     // A loaded package that is this mod: the same bytes (Same), or another version of it (the same name once versions are
     // left out, with some resource in common). Null when the game loads no copy of it, and for an empty file, which holds
     // nothing to load twice.
     internal static (string Path, bool Same)? LoadedCopy(IEnumerable<string> loaded, string file, string name)
     {
-        if (new FileInfo(file) is { Exists: true, Length: 0 }) return null;
+        var size = new FileInfo(file) is { Exists: true } f ? f.Length : -1;
+        if (size == 0) return null;
         var key = NameKeyOf(name);
         HashSet<(uint, uint, ulong)>? mine = null;
         (string, bool)? named = null;
-        foreach (var p in loaded.Where(p => !p.Equals(file, StringComparison.OrdinalIgnoreCase) && File.Exists(p)))
+        bool Alike(string p) => named is null && key.Length >= 3 && LookOf(p).Key == key;
+        foreach (var p in loaded.Where(p => (LookOf(p).Size == size || Alike(p)) && !p.Equals(file, StringComparison.OrdinalIgnoreCase) && File.Exists(p)))
             try
             {
                 if (Mods.Same(p, file)) return (p, true);
-                if (named is not null || key.Length < 3 || NameKeyOf(p) != key) continue;
+                if (!Alike(p)) continue;
                 mine ??= Dbpf.Index(file).Select(e => (e.Type, e.Group, e.Instance)).Where(Content).ToHashSet();
                 if (Dbpf.Index(p).Any(e => mine.Contains((e.Type, e.Group, e.Instance)))) named = (p, false);
             }

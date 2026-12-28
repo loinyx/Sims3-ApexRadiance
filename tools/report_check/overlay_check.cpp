@@ -14,11 +14,10 @@ std::atomic<Startup> g_startup{Startup::Loading};
 struct Patch { bool enabled = true; bool IsEnabled() const { return enabled; } } patch;
 const char* kNightLighting = "NightTerrainRelight";
 const Patch* Find(const char*) { return &patch; }
-bool terrainDrawn = false;
-namespace NightLighting { bool WorldLive() { return terrainDrawn; } }
-alignas(4) unsigned char worldBytes[0x1B8]{};
-uintptr_t worldPointer = reinterpret_cast<uintptr_t>(worldBytes);
-namespace GameAddr { enum class Id { WorldManagerPtr }; uintptr_t Get(Id) { return reinterpret_cast<uintptr_t>(&worldPointer); } }
+bool inWorld = false, loaderDismissed = false;
+namespace WorldSession { bool InWorld() { return inWorld; } bool LoaderDismissed() { return loaderDismissed; } }
+int sessionChanges = 0;
+namespace Captures { void OnWorldSessionChanged() { ++sessionChanges; } }
 unsigned long long testTick = 1000;
 unsigned long long TestTick() { return testTick; }
 #define GetTickCount64 TestTick
@@ -30,7 +29,6 @@ void Check(bool okay, const char* name) {
     if (!okay) { std::printf("FAIL: %s\n",name); std::exit(1); }
     ++checks;
 }
-void Mode(int mode) { std::memcpy(worldBytes + 0x1B4, &mode, sizeof(mode)); }
 int main() {
     using Clock = Overlay::FrameClock::Clock;
     Overlay::FrameClock clock;
@@ -55,23 +53,20 @@ int main() {
     ImGui::DestroyContext();
     UpdateMenuAvailability(); Check(!g_menuAvailable.load(),"first game load is blocked");
     g_startup = Startup::Running; testTick+=250; UpdateMenuAvailability();
-    Check(!g_menuAvailable.load(),"running mod at main menu is blocked");
-    worldBytes[0x41] = 1; Mode(0); testTick+=250; UpdateMenuAvailability();
-    Check(!g_menuAvailable.load(),"tool/load world mode is blocked");
-    Mode(1); testTick+=4000; UpdateMenuAvailability();
-    Check(!g_menuAvailable.load(),"active world without terrain drawing is blocked with lighting enabled");
-    terrainDrawn = true; testTick+=250; UpdateMenuAvailability();
-    Check(!g_menuAvailable.load(),"notices wait for the post-load settle delay");
+    Check(!g_menuAvailable.load(),"the startup loading window is blocked");
+    loaderDismissed = true; testTick+=250; UpdateMenuAvailability();
+    Check(!g_menuAvailable.load(),"notices wait for the settle delay");
     testTick+=2900; UpdateMenuAvailability(); Check(!g_menuAvailable.load(),"settle delay is not shortened");
-    testTick+=250; UpdateMenuAvailability(); Check(g_menuAvailable.load(),"drawn world unlocks after the delay");
-    worldBytes[0x41] = 0; testTick+=250; UpdateMenuAvailability();
-    Check(!g_menuAvailable.load(),"unloading immediately revokes cached availability");
-    patch.enabled = false; terrainDrawn = false; worldBytes[0x41] = 1; testTick+=250; UpdateMenuAvailability();
+    testTick+=250; UpdateMenuAvailability(); Check(g_menuAvailable.load(),"the world selector unlocks after the delay");
+    Check(g_worldEpoch.load()==0&&sessionChanges==0,"no world session yet");
+    inWorld = true; testTick+=100; UpdateMenuAvailability(); Check(sessionChanges==0,"checked five times a second");
+    testTick+=150; UpdateMenuAvailability(); Check(g_menuAvailable.load()&&g_worldEpoch.load()==1&&sessionChanges==1,"a world keeps it open and starts a session");
+    inWorld = loaderDismissed = false; testTick+=250; UpdateMenuAvailability();
+    Check(!g_menuAvailable.load()&&g_worldEpoch.load()==2&&sessionChanges==2,"unloading immediately revokes cached availability");
+    inWorld = true; patch.enabled = false; testTick+=250; UpdateMenuAvailability();
     testTick+=3100; UpdateMenuAvailability();
-    Check(g_menuAvailable.load(),"lighting disabled uses the documented loaded-session fallback");
+    Check(g_menuAvailable.load(),"lighting disabled does not hold the menu");
     g_startup = Startup::RefusedOldBuild; patch.enabled = true; testTick+=250; UpdateMenuAvailability();
     Check(g_menuAvailable.load(),"compatibility warnings can appear after loading when features are refused");
-    worldPointer = 0; testTick+=250; UpdateMenuAvailability();
-    Check(!g_menuAvailable.load(),"missing world prevents the menu from opening");
     std::printf("%d overlay clock/startup gate checks passed; no game memory or files accessed\n",checks);
 }

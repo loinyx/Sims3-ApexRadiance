@@ -112,10 +112,10 @@ public static class RestorePoints
             if (e.Existed && !dir)
             {
                 e.Copy = $"{s.Point.Entries.Count}-{Path.GetFileName(path)}";
-                File.Copy(path, Path.Combine(s.Point.Dir, e.Copy), true);
+                Fs.Retry(() => File.Copy(path, Path.Combine(s.Point.Dir, e.Copy), true));
             }
             s.Point.Entries.Add(e);
-            Save(s.Point);
+            Fs.Retry(() => Save(s.Point));
         }
         catch
         {
@@ -151,7 +151,8 @@ public static class RestorePoints
             var before = failed.Count;
             // last change first: a file goes before the folder it was created in
             foreach (var e in Enumerable.Reverse(p.Entries))
-                try { Undo(p, e, docs); }
+                // (a file an antivirus holds a moment is waited for, until one stays held: the rest is then tried once)
+                try { if (failed.Count == 0) Fs.Retry(() => Undo(p, e, docs)); else Undo(p, e, docs); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failed.Add(e.Path); }
             if (failed.Count > before) break;
             DeleteTree(p.Dir);
@@ -231,15 +232,28 @@ public static class RestorePoints
 // Every change Setup makes to the player's files goes through here, so the open restore point has the file as it was.
 public static class Fs
 {
-    // a read-only destination is made writable first (the restore point keeps it as it was)
+    // a read-only destination is made writable first (the restore point keeps it as it was). Through a temporary file beside
+    // it: a copy that stops half way (the disk full, the launcher ended) leaves the old file, not half of the new one
     public static void Copy(string from, string to)
     {
         RestorePoints.Touch(to);
-        Retry(() =>
+        var tmp = to + ".apex-tmp";
+        void Clear() { if (File.Exists(tmp)) { File.SetAttributes(tmp, FileAttributes.Normal); File.Delete(tmp); } }
+        try
         {
-            Writable(to);
-            File.Copy(from, to, true);
-        });
+            Retry(() =>
+            {
+                Clear(); // (a read-only one, as a read-only file's copy is, can't be written over)
+                File.Copy(from, tmp);
+                Writable(to);
+                File.Move(tmp, to, true);
+            });
+        }
+        catch
+        {
+            try { Clear(); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
     }
     public static void Move(string from, string to) { RestorePoints.Touch(from); RestorePoints.Touch(to); Retry(() => File.Move(from, to, true)); }
     public static void Write(string path, string text, System.Text.Encoding? encoding = null) { RestorePoints.Touch(path); Retry(() => WriteAtomic(path, text, encoding)); }

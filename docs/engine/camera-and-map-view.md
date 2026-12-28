@@ -99,7 +99,8 @@ Scheduler's) stops updating; both have / had a second source (below).
 |---|---|---|
 | Camera point, arg 2 of `0x00C6C290` (copied to WorldManager+0x3A0) | Frame Profiler (`Hook_LotLodScoring`, render thread, moved if any component changes by > 1e-3); GC Scheduler (combined build only, removed: read WorldManager+0x3A0 from `[0x011ECBC4]`, SEH-guarded, every 50 ms) | Not updated while WorldManager+0x258 is set (map view blocker, loading) |
 | Camera eye `[[0x011D1860]+0x24]+0x60` | Performance: Lot Lighting While Moving, Wall Shading While Moving and Spread New Objects Over Frames (camera ids parsed from the `0x00C6D5BD` call sequence); GC Scheduler (combined build only, removed; its second source) | On Steam the resolved chain must equal `[0x011D1860]+0x24+0x60` or it is not used |
-| View-projection `c40..c43` of the scene draws | Ambient Occlusion (`PostScene::CameraViewProj`, through the camera vote below); the light capture's and recordings' ground light points (`RecentCameraViewProj`); combined build only: Frame Profiler fallback (element change > 1e-5 relative) | Apex Radiance's frame_profiler.cpp does not use the vote and counts frames without the lot LOD call as "unknown" |
+| Camera matrix `[[0x011D1860]+0x24]+0x130` (world -> clip; its columns are the rows of `c40..c43`) | `PostScene::CameraViewProj` since 5.0.0 (Ambient Occlusion, Window Sunlight, the recorder), Skip What's Out of View | Read at the frame's first scene draw, checked against the eye at +0x60; see [below](#camera-vote-post_scenecpp-back-since-3009-for-ambient-occlusion) |
+| View-projection `c40..c43` of the scene draws | The fallback of `PostScene::CameraViewProj` (the camera vote below); the light capture's and recordings' ground light points (`RecentCameraViewProj`); combined build only: Frame Profiler fallback (element change > 1e-5 relative) | Apex Radiance's frame_profiler.cpp does not use the vote and counts frames without the lot LOD call as "unknown" |
 
 GC Scheduler (removed): moving when either point exceeded `cameraSpeedThreshold` (default 0.25 m/s); see
 [../removed-features.md](../removed-features.md) and [mono-gc.md](mono-gc.md). Frame Profiler: see
@@ -113,7 +114,7 @@ Every scene draw carries the camera in several vertex-constant blocks (LightProb
 
 | VS constants | Content |
 |---|---|
-| `c40..c43` | camera **view-projection** (world -> clip), identical in all scene draws; its translation encodes the camera position; a mirrored copy is used in the water reflection pass (notes 28/09 "acumulo temporal + projecao exata") |
+| `c40..c43` | camera **view-projection** (world -> clip), the same value in all scene draws, but read by only about 10 of the 7661 shaders: most draws carry what an earlier pass or frame left there; its translation encodes the camera position; a mirrored copy is used in the water reflection pass (notes 28/09 "acumulo temporal + projecao exata") |
 | `c0`, `c4`, `c180`, `c192`, `c216` | blocks that also give near 0.250 in every draw of the frame (c4 is in the code's list and the notes; the post_scene.cpp comment lists c0/c40/c180/c192/c216) |
 | `c132`, `c171` | other projections (not the camera) |
 | water VS `c4..c7` | world-view-projection of the water shader (used by the water pass, below) |
@@ -160,6 +161,12 @@ it (depth ratios, the near plane cancels):
   winning (Lot Map Probe's second capture, 27/09).
 - `c40..c43` is also collected as a view-projection candidate (exact `memcmp` groups, at most 8 distinct); the most voted
   one whose own near matches the frame's near (1e-3 relative) becomes `CameraViewProj`.
+- Since 5.0.0 the game's own camera stands before all of this (`ReadGameCamera`, at the frame's first scene draw): the
+  matrix at camera +0x130, taken when it has the camera's shape, is not mirrored and puts the camera's own eye (+0x60) at
+  the centre of the picture at distance 0 within 5 cm. Before, the only draws with a current `c40..c43` were those of the
+  water's reflection, whose mirrored copy was turned back: with no water around, or reflections off, there was no camera
+  or an old one. The vote and the turning back stay as the fallback where the address is not known. Log:
+  `[PostScene] The camera is read from the game (near 0.250 m, at 861.1 68.4 1240.8)`.
 - Present (`Priority::First`) clears the votes and `g_vpValid`. `CameraNear()` keeps the last winner across frames (0
   until the first vote ever); `CameraViewProj()` is false until this frame's first vote; `CameraDepthA()` = A of the
   current view-projection (double precision), 1.00008 when unknown (the combined build returned 1). The Frame Profiler's own Present hook runs at priority
@@ -186,7 +193,7 @@ point-sampled; all treat `d >= 0.99999` as sky.
 | `0x0073E060` map view getter | Depth Blur, Ambient Occlusion (map view radii) |
 | WorldManager `+0x3A0` / `0x00C6C290` arg, `[0x011ECBC4]` | Frame Profiler (developer mode); GC Scheduler (combined build only, removed) |
 | `[0x011D1860]+0x24+0x60` | Performance camera ids (Lot Lighting While Moving, Wall Shading While Moving, Spread New Objects Over Frames); GC Scheduler (combined build only, removed) |
-| VS `c40..c43` and the near vote | Ambient Occlusion (`PostScene::WantCamera`); Edge Smoothing reads the last near and A ("Edges from depth"); the combined build's Frame Profiler fallback |
+| Camera +0x130, else VS `c40..c43` and the near vote | Ambient Occlusion, Window Sunlight (`PostScene::WantCamera`); Edge Smoothing reads the last near and A ("Edges from depth"); the combined build's Frame Profiler fallback |
 | Projection shape (A, near) | Reflections (own WVP), Depth Blur (A in Auto focus; implicitly through the heuristic in Fixed), Ambient Occlusion, Edge Smoothing (depth edges) |
 | WorldManager `+0x258` | LSO (S3SS); read indirectly by the profiler's behaviour (and the removed GC Scheduler's) |
 
@@ -224,6 +231,7 @@ point-sampled; all treat `d >= 0.99999` as sky.
 | `0x00961440` | produces the camera point on the camera object | gc_scheduler_patch.cpp comment *(not used by code)* |
 | `[0x011D1860]` | application root (getter `0x006E8330`, `mov eax,[0x011D1860]`) | gc_scheduler_patch.cpp `kSteamAppRoot`, read at `0x00C6D5BD` (WorldManager::Update + 0x4D) |
 | root `+0x24` | camera object (getter `0x006E8400`, `mov eax,[ecx+24h]`) | `kSteamCameraOffset`, call at `0x00C6D5C4` |
+| camera `+0x130` | world -> clip matrix, row vectors (its columns are the shaders' rows); the sun's camera (root +0x2C) and the reflection's (root +0x30) have theirs at the same place | post_scene.cpp `CopyGameCamera`, unseen_draws.cpp |
 | camera `+0x60` | camera eye position (vec3, `movaps xmm0,[eax+60h]` at `0x00C6D5C9`); its y is compared with WorldManager+0xE8 | `kSteamCameraEyeOffset` |
 
 The camera object reached through `[0x011D1860]+0x24` (GC Scheduler) and the camera interface reached through

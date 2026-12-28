@@ -38,6 +38,7 @@ public sealed partial class MainWindow : Window
     bool Playing => _session is { } s ? s.Live : _gameOpen;
     static bool GameOpenNow() => Games.RunningNames().Any(n => Session.GameNames.Any(g => n.Equals(g + ".exe", StringComparison.OrdinalIgnoreCase)));
     List<string> _lastInstall = new();
+    List<(string C, Exception Why)> _lastLeft = new(); // (other authors' mods whose download failed)
     bool _lastWasUpdate; // (every component installed was there before: the done screen says updated, not set up)
 
     static readonly Dictionary<string, string> Repo = new()
@@ -170,8 +171,13 @@ public sealed partial class MainWindow : Window
         _gameOpen = _running && GameOpenNow();
         _timer.Start();
         Localize();
-        RefreshGame();
+        // (a file of the game another program holds at this moment, as an antivirus does, is waited for: without it the launcher
+        // would open on nothing and never read the releases)
+        for (var i = 0; ; i++)
+            try { RefreshGame(); break; }
+            catch (Exception e) when (i < 10 && e is IOException or UnauthorizedAccessException) { App.Log(e); await Task.Delay(500); }
         Show(Maintenance ? MaintenanceScreen(Elevation.Parse(Environment.GetCommandLineArgs()).Screen) : FirstInstall ? Welcome : Home);
+        ExperienceAfter(); // (and that session's mods: the games are known now)
         _ = DetectVulkanAsync();
         // (at once, not after the releases are read: that can take half a minute, or the player can be playing by then)
         var tour = AuditFile is not null && Environment.GetEnvironmentVariable("APEX_LAUNCHER_AUDIT_TOUR") == "1";
@@ -186,11 +192,15 @@ public sealed partial class MainWindow : Window
         if (!tour && !Maintenance && AuditFile is null) { await BetaNewsAsync(); await BetaInviteAsync(); }
         // (the launcher's choices, applied as if Apply was clicked: the player already did, before Windows asked)
         if (Maintenance && TakeChoices()) OnNext(NextButton, new RoutedEventArgs());
+        _launcherChecks = true;
         await CheckSetupUpdateAsync();
     }
 
+    FileStream? _launcherFile; // (the update below, held open: a disk cleaner deletes old files in %TEMP% while the launcher stays open, as in RuntimeFiles)
     Action? _setupOffer, _saySetupUpdate; // (the launcher update's card while it waits for a free moment; its notice, said again in a new language)
     (string Version, Action Install)? _launcherUpdate; // a newer launcher downloaded and checked: on Home's update button
+    string? _launcherFor;    // the launcher last compared with this one (its SHA-256)
+    bool _launcherChecks;    // (the start is over: each later release check looks for the launcher's update too)
 
     // the card, once nothing else is open or running (a dialog it replaced would read as cancelled)
     void OfferSetupUpdate() => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
@@ -210,13 +220,25 @@ public sealed partial class MainWindow : Window
         // (not in the administrator window, nor in an uninstall from Installed apps)
         if (Environment.GetEnvironmentVariable("APEX_SETUP_DRY_RUN") == "1" || Preview is not null || Maintenance || Environment.GetCommandLineArgs().Contains(LauncherInstall.UninstallArg)
             || Environment.ProcessPath is not { } self || _latest.GetValueOrDefault(Releases.Apex) is not { } apex) return;
+        var sha = SelfUpdate.AssetOf(apex)?.Sha256;
+        if (sha == _launcherFor) return;
+        _launcherFor = sha;
+        // (one offered before is of another release: a beta's launcher is not for a player back on stable)
+        if (_launcherUpdate is not null)
+        {
+            (_launcherUpdate, _saySetupUpdate, SetupUpdateInfo.IsOpen) = (null, null, false);
+            RefreshAll();
+        }
         try
         {
             // (APEX_LAUNCHER_FAKE_UPDATE: a newer exe on disk taken as the download, to see and run the offer without a release)
             var fake = Environment.GetEnvironmentVariable("APEX_LAUNCHER_FAKE_UPDATE") is { Length: > 0 } fu && File.Exists(fu) && SelfUpdate.IsNewer(fu, self) ? fu : null;
-            if ((fake ?? await SelfUpdate.DownloadIfNewerAsync(apex, self)) is not { } file) return;
+            // (off the window's thread: it reads both launchers whole to compare them)
+            if ((fake ?? await Task.Run(() => SelfUpdate.DownloadIfNewerAsync(apex, self))) is not { } file || _launcherFor != sha) return;
             var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(file).FileVersion is { } fv && Version.TryParse(fv, out var pv) ? pv.ToString(3) : "";
-            void UpdateNow()
+            _launcherFile?.Dispose();
+            _launcherFile = File.OpenRead(file);
+            async void UpdateNow()
             {
                 if (_busy || _savesBusy) // (an install or a change to a save in progress finishes first: said, with the button kept)
                 {
@@ -224,15 +246,19 @@ public sealed partial class MainWindow : Window
                         T("Wait for the current change to finish, then update the launcher."), T("Update the launcher"), UpdateNow))();
                     return;
                 }
+                _busy = true;
                 try
                 {
-                    SelfUpdate.ReplaceAndStart(file, self, LauncherInstall.HandoverArgs(LauncherInstall.LastingArgs(Environment.GetCommandLineArgs().Skip(1))));
+                    // (off the window's thread: a file an antivirus holds is waited for)
+                    await Task.Run(() => SelfUpdate.ReplaceAndStart(file, self, LauncherInstall.HandoverArgs(LauncherInstall.LastingArgs(Environment.GetCommandLineArgs().Skip(1)))));
                     Leave();
                 }
                 catch (Exception e)
                 {
+                    _busy = false;
                     App.Log(e);
                     SetupUpdateInfo.IsOpen = false;
+                    RefreshAll();
                     // (the new exe quarantined or blocked by an antivirus: said as such)
                     var shown = e is FileNotFoundException own && Engine.OwnLibrary(own) ? Engine.LauncherDamaged(own)
                         : e is FileNotFoundException || e is System.ComponentModel.Win32Exception { NativeErrorCode: 2 or 225 or 226 } || Engine.IsVirusBlock(e)
@@ -246,7 +272,7 @@ public sealed partial class MainWindow : Window
             _launcherUpdate = (v, UpdateNow);
             RefreshAll();
         }
-        catch (Exception e) { App.Log(e); }
+        catch (Exception e) { App.Log(e); if (_launcherFor == sha) _launcherFor = null; } // (the next release check tries again)
     }
 
     // The card's Vulkan version and the DXVK extensions its driver lacks, asked once off the UI thread (loading the drivers
@@ -255,7 +281,7 @@ public sealed partial class MainWindow : Window
     bool OldCard => _vulkan is { } vk && (vk.Version is null || vk.Version < Gpu.Needed);
     bool OldDriver => !OldCard && _vulkan is { Missing.Length: > 0 };
     bool VulkanBlocked => OldCard || OldDriver; // DXVK, and the bridge drawing through it, close the game at start
-    string CardFound => _vulkan is not { Card: { } card } vk ? "Vulkan —" : $"{card}, Vulkan {vk.Version}";
+    string CardFound => _vulkan is not { Card: { } card } vk ? T("no Vulkan") : $"{card}, Vulkan {vk.Version}";
     string MissingList => string.Join(", ", _vulkan?.Missing ?? Array.Empty<string>());
 
     // DXVK or the bridge installed where it cannot start: the game closes at start (an old driver: the vendor's driver page)
@@ -284,38 +310,77 @@ public sealed partial class MainWindow : Window
 
     static readonly string? Preview = Environment.GetEnvironmentVariable("APEX_SETUP_PREVIEW_LATEST") is { Length: > 0 } pv ? pv : null;
     SetupException? _releaseError; // (GitHub's limit at the release check: said as such, not as "no internet")
-    bool _loading = true; // the release check has not answered yet: nothing is installed meanwhile
+    // a release check has not answered yet: nothing is installed meanwhile (counted: two can run at the same time, and the
+    // first one to end must not speak for the other)
+    bool _loading => !_releasesRead || _reading > 0;
+    bool _releasesRead;
+    int _reading;
+    readonly ApexChannels _apex = new();
+    bool _channelChosen; // Apex's channel was chosen by hand in this run (here, or in the launcher that opened this administrator window)
     async Task LoadReleasesAsync()
     {
         _offline = false;
         _releaseError = null;
-        _loading = true;
+        _reading++;
         RefreshAllBehind();
         // each repo on its own: an optional mod's repo that fails only hides that mod's update (its install fetches it again)
         await Task.WhenAll(Repo.Values.Distinct().Select(async r =>
         {
             try
             {
-                var latest = await Releases.LatestAsync(r);
-                // (beta channel: a failed listing keeps the stable release)
-                if (r == Releases.Apex && _settings.ApexBeta)
-                    try { latest = Releases.PickApex(latest, await Releases.RecentAsync(r, experimental: true), _settings.ApexBeta)!; } // (read again: switched off meanwhile)
-                    catch (Exception e) { App.Log(e); }
-                _latest[r] = latest;
+                if (r == Releases.Apex) await _apex.ReadAsync(_settings.ApexBeta, again: true); // (its release: ChannelRead)
+                else _latest[r] = await Releases.LatestAsync(r);
             }
             catch (Exception e) { App.Log(e); _latest.Remove(r); if (e is SetupException se) _releaseError = se; }
         }).Append(Task.Run(async () =>
         {
-            try { _modRecent = await Releases.RecentAsync(Releases.Modernization, experimental: true); }
-            catch (Exception) { _modRecent = null; } // (not "no experimental build": nothing changes channel on it)
+            try { (_modRecent, _modError) = (await Releases.RecentAsync(Releases.Modernization, experimental: true), null); }
+            catch (Exception e) { App.Log(e); (_modRecent, _modError) = (null, e); } // (not "no experimental build": nothing changes channel on it)
         })));
+        ChannelRead();
+    }
+
+    // Apex Radiance's channel, chosen in Components, Settings or the invitation. Both channels' releases are mostly known already,
+    // so GitHub is asked only for what is not (ApexChannels); without internet everything is asked again.
+    async Task SetApexChannel(bool beta)
+    {
+        _settings.ApexBeta = beta;
+        _settings.Save();
+        _channelChosen = true;
+        if (_offline) { await LoadReleasesAsync(); return; }
+        _reading++;
+        if (!_apex.Known(beta))
+        {
+            RefreshAllBehind();
+            try { await _apex.ReadAsync(beta); }
+            catch (Exception e) { App.Log(e); if (e is SetupException se) _releaseError = se; }
+        }
+        ChannelRead();
+    }
+
+    // a release check ended: Apex's release of the channel chosen now (it can have changed while GitHub answered)
+    void ChannelRead()
+    {
         // (screenshots and design checks) APEX_SETUP_PREVIEW_LATEST=3.2.0 makes the latest Apex release that version, to show
         // the update screens; nothing is installed while it is set (InstallAsync)
-        if (Preview is { } v && _latest.GetValueOrDefault(Releases.Apex) is { } apex) _latest[Releases.Apex] = apex with { Tag = "v" + v };
+        if (_apex.Offer(_settings.ApexBeta) is { } r) _latest[Releases.Apex] = Preview is { } v ? r with { Tag = "v" + v } : r;
+        else _latest.Remove(Releases.Apex);
         _offline = !_latest.ContainsKey(Releases.Apex);
-        _loading = false;
+        _reading--;
+        _releasesRead = true;
         RefreshAllBehind();
+        if (_launcherChecks) _ = CheckSetupUpdateAsync(); // (Try again after a start offline, or the other channel)
     }
+
+    // what keeps a channel chosen in Components from showing its release there: the list could not be read, or a test fix holds
+    // the mod
+    Exception? _modError;
+    (string Title, string Text, bool Retry)? ChannelNotice() =>
+        _loading || _offline ? null
+        : ((_settings.ApexBeta ? _apex.BetaError : null) ?? (_modExp && ModToggle.IsOn ? _modError : null)) is { } e
+            ? (T("Some versions didn't load"), e is SetupException se ? T(se.Key, se.Args) : T("Check your internet connection, then try again."), true)
+        : _channelChosen && KitHolds(apex: true) ? (T("Your version was not changed"), T("Test fix for report #{0}: updates wait until it is removed.", _kit!.Report), false)
+        : null;
 
     GameItem Item(Game g) => new()
     {
@@ -525,7 +590,7 @@ public sealed partial class MainWindow : Window
     void OnBack(object sender, RoutedEventArgs e)
     {
         if (_step is RendererStep or WizardSettings) { Show(ComponentsStep); return; }
-        if (_step == InstallStep && _failChoice is not null) { _failChoice.TrySetResult(_failDxvk ? "dxvk" : null); return; }
+        if (_step == InstallStep && _failChoice is not null) { _failChoice.TrySetResult(null); return; }
         if (_step == InstallStep) { _installCts?.Cancel(); BackButton.IsEnabled = false; return; } // (Cancel and undo)
         var to = _backTo >= 0 ? _backTo : _step == GameStep && !FirstInstall ? SettingsScreen : Math.Max(Welcome, _step - 1);
         _backTo = -1;
@@ -546,7 +611,8 @@ public sealed partial class MainWindow : Window
             case GameSettingsScreen: await ApplyGameSettings(); break;
             case WizardSettings when _offline: await LoadReleasesAsync(); break;
             case WizardSettings: { var (add, del) = Plan(); await InstallAsync(add, del); break; }
-            case GameStep: if (CanLeaveGame()) Show(ComponentsStep); break;
+            // (a game that already has Apex Radiance, picked in the first install: nothing to install, so the launcher itself)
+            case GameStep: if (CanLeaveGame()) Show(FirstInstall ? ComponentsStep : Home); break;
             case ComponentsStep:
             {
                 var (add, del) = Plan();
@@ -582,10 +648,12 @@ public sealed partial class MainWindow : Window
         WizardAurora.Run(Wizard);
         BackButton.Visibility = _step is RendererStep or WizardSettings || _step == GameStep && (Wizard || FirstInstall) || _step == ComponentsStep && FirstInstall || _step == InstallStep && Wizard && _busy
             ? Visibility.Visible : Visibility.Collapsed; // (in the launcher Components has no step before it; the install's own step can be cancelled)
-        BackButton.Content = _step == InstallStep ? (_failChoice is not null ? (_failDxvk ? T("Install with DXVK") : T("Back")) : T("Cancel and undo")) : T("Back");
-        if (_step == InstallStep && _failChoice is not null) BackButton.Visibility = Visibility.Visible;
-        FooterLink.Visibility = _step == DoneStep && _doneClean && DoneChoice.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
-        if (_step != InstallStep) BackButton.IsEnabled = true;
+        var failed = _step == InstallStep && _failChoice is not null;
+        BackButton.Content = _step == InstallStep && !failed ? T("Cancel and undo") : T("Back");
+        if (failed) BackButton.Visibility = Visibility.Visible;
+        FooterLink.Content = failed ? T("Install with DXVK") : T("Go to Home");
+        FooterLink.Visibility = failed && _failDxvk || _step == DoneStep && _doneClean && DoneChoice.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+        if (_step != InstallStep || failed) BackButton.IsEnabled = true;
         // a game with Apex and nothing to update: the status card's own buttons are the actions, no wizard to go into
         var settled = _step == Welcome && _state?.ApexVersion is not null && _game is not null && WelcomeUpdates().Count == 0 && _updated is null;
         NextButton.Visibility = !settled && _step is Welcome || _step == GameStep && (Wizard || FirstInstall) || _step is ComponentsStep or WizardSettings or GameSettingsScreen or DoneStep or RendererStep || _step == InstallStep && _failChoice is not null ? Visibility.Visible : Visibility.Collapsed;
@@ -724,7 +792,10 @@ public sealed partial class MainWindow : Window
         var needsAdmin = on && !_writableFor.Writable;
         if (on && _running) SetInfo(WizardNotice, InfoBarSeverity.Warning, T("The Sims 3 is open"), T("Save and close the game. The Install button comes back when it closes."));
         // (the footer's Try again reads the releases again)
+        else if (on && _offline && _releaseError is { } limit) SetInfo(WizardNotice, InfoBarSeverity.Warning, T("The launcher can't reach GitHub"), T(limit.Key, limit.Args));
         else if (on && _offline) SetInfo(WizardNotice, InfoBarSeverity.Warning, T("No internet"), T("The launcher downloads the files from each author's GitHub. Check your connection and try again."));
+        else if (list && !on && ChannelNotice() is { } cn)
+            SetInfo(WizardNotice, InfoBarSeverity.Warning, cn.Title, cn.Text, cn.Retry ? T("Try again") : null, cn.Retry ? async () => await LoadReleasesAsync() : null);
         else if (needsAdmin) SetInfo(WizardNotice, InfoBarSeverity.Informational, T("Windows will ask for permission"), T("The game is in a protected folder. After you allow it, the changes run in a separate window."));
         else WizardNotice.IsOpen = false;
         WizardNotice.Visibility = WizardNotice.IsOpen ? Visibility.Visible : Visibility.Collapsed; // (a closed bar still took the panel's gap)
@@ -905,7 +976,7 @@ public sealed partial class MainWindow : Window
                 var choices = _rendererCards.Keys.ToList();
                 if (!choices.Contains(_renderer)) choices.Add(_renderer);
                 var menu = new ComboBox { Width = 200, SelectedIndex = choices.IndexOf(_renderer) };
-                foreach (var c in choices) menu.Items.Add(RendererShort(c));
+                foreach (var c in choices) menu.Items.Add(c == RNative ? "Direct3D 9 (Windows)" : RendererShort(c)); // (its full name is wider than the menu)
                 menu.SelectedIndex = choices.IndexOf(_renderer);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(menu, T("Graphics"));
                 menu.SelectionChanged += (_, _) =>
@@ -914,10 +985,11 @@ public sealed partial class MainWindow : Window
                     var pick = choices[menu.SelectedIndex];
                     Later(() => { _renderer = pick; RefreshComponents(); });
                 };
-                // (a choice missing from the menu says why: the card or driver cannot run it; a change chosen keeps its own line)
+                // (a choice missing from the menu says why, where there is room for it: the card or driver cannot run it; a change
+                // chosen keeps its own line)
                 var blocked = BridgeDetail.Text.Length > 0 && _state is { } rs && _renderer == RendererOf(rs);
-                Row(IconBox("monitor"), T("Graphics"), T("What draws the game on your screen"), null,
-                    blocked ? Tip(StateText(BridgeDetail.Text, Res("ApexWarningBrush"))!) : StateText(RendererState.Text, RendererState.Foreground),
+                Row(IconBox("monitor"), T("Graphics"), blocked ? BridgeDetail.Text : T("What draws the game on your screen"), null,
+                    blocked ? null : StateText(RendererState.Text, RendererState.Foreground),
                     Changes(Components.Bridge, Components.Dxvk), menu);
             }
         }
@@ -937,7 +1009,7 @@ public sealed partial class MainWindow : Window
             var mark = new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/apex_logo.png")), Width = Design.Size.Tile, Height = Design.Size.Tile };
             // Apex's channel (the same choice as Settings > Updates)
             var channel = Channels(T("Stable"), T("Beta"), _settings.ApexBeta ? 1 : 0, T("Channel") + " Apex Radiance",
-                i => { _settings.ApexBeta = i == 1; _settings.Save(); _ = LoadReleasesAsync(); });
+                i => _ = SetApexChannel(i == 1));
             foreach (var b in channel.Children.OfType<Button>()) ToolTipService.SetToolTip(b, T("Get new versions early. They may have bugs."));
             Row(mark, "Apex Radiance", T("Lighting, picture and performance for The Sims 3"), null,
                 version is { Length: > 0 } ? new TextBlock { Text = version, FontSize = 13, Foreground = Res("ApexMutedBrush") } : null, apexUpdate, channel);
@@ -1124,6 +1196,7 @@ public sealed partial class MainWindow : Window
         var light = Root.ActualTheme == ElementTheme.Light;
         _light = light;
         Design.DesignSystem.Restate();
+        MenuTheme();
         ApplyBackdrop();
         ThemeChrome();
         NavIcons();
@@ -1343,10 +1416,10 @@ public sealed partial class MainWindow : Window
             Make(T("Repair"), async () =>
             {
                 if (fixable && !await Guarded(() => { Engine.CheckWritable(); foreach (var x in Compat.Check(g, Scan.Run(g)).Where(x => x.CanFix)) x.Fix!(); }, T("Fixed"), WelcomeInfo, "Fix incompatible settings")) return;
-                if (repair.Count > 0 && !_offline) await InstallAsync(repair);
+                if (repair.Count > 0 && !_offline) await InstallAsync(repair, only: true);
             }, needsNet: !fixable);
         if (test && apexRelease is not null)
-            Make(T("Install the official {0}", apexRelease.Version), () => InstallAsync(new List<string> { Components.Apex }), needsNet: true);
+            Make(T("Install the official {0}", apexRelease.Version), () => InstallAsync(new List<string> { Components.Apex }, only: true), needsNet: true);
         Make(T("Check installation"), () =>
         {
             _checkedAt = DateTime.Now.ToString("t", LangCulture());
@@ -1357,7 +1430,8 @@ public sealed partial class MainWindow : Window
     }
 
     // the welcome page's one-click update: the installed components with a newer release, when Setup can download them now
-    List<string> WelcomeUpdates() => _offline || _running || _game is null ? new List<string>() : Updates().Where(c => !_skipUpdate.Contains(c)).ToList();
+    // (while the releases are read, what is known may still be the other channel's)
+    List<string> WelcomeUpdates() => _loading || _offline || _running || _game is null ? new List<string>() : Updates().Where(c => !_skipUpdate.Contains(c)).ToList();
 
     // installed components with a newer release (only those: nothing new is added from the welcome page)
     List<string> Updates()
@@ -1441,11 +1515,26 @@ public sealed partial class MainWindow : Window
     }
 
     List<Finding> _found = new();
+    List<Engine.Check> _ahead = []; // what the checks before a first install would say, told on its Game step
+    static List<Engine.Check> Ahead(Game g, State s)
+    {
+        // (the open game has its own notice, and a folder that needs administrator is asked for at Install)
+        try
+        {
+            return Engine.Preflight(g, s, Scan.DocumentsFor(g), 0, Engine.DefaultLayer(s, false) != Layer.Native)
+                .Where(c => c.Key != Engine.CloseGameText && (c.Key != Engine.CannotWriteText || c.Args[0] != g.Bin || Elevation.IsElevated)).ToList();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); return []; }
+    }
+
     void RefreshGame()
     {
         _state = _game is null ? null : Scan.Run(_game);
+        // (removing Apex Radiance takes a test fix out too; the one still there keeps this copy: its last session is being counted on it)
+        if (!_kitBusy && Kits.Active() is var kit && kit?.KitId != _kit?.KitId) _kit = kit;
         // once per scan: Compat walks Mods and reads every Bin .asi, and the status and footer read it again
         _found = _state is null ? new() : Compat.Check(_game!, _state);
+        _ahead = _state is { ApexVersion: null } none ? Ahead(_game!, none) : [];
         SetHealth(_state is null ? [] : Verify.Files(_game!, _state, _latest.GetValueOrDefault(Releases.Apex)).Concat(_found)
             .Select(f => new Health.Item(f, Health.AreaOf(f), [])).ToList());
         _ = CheckHealth(); // (the full check, off the window's thread; this quick list shows until it is done)
@@ -1833,8 +1922,8 @@ public sealed partial class MainWindow : Window
         RefreshComponents();
         // (the experimental builds were not listed at start, GitHub's limit say: asked again, so Apply can show)
         if (!_modExp || _modRecent is not null) return;
-        try { _modRecent = await Releases.RecentAsync(Releases.Modernization, experimental: true); }
-        catch (Exception x) { App.Log(x); return; }
+        try { (_modRecent, _modError) = (await Releases.RecentAsync(Releases.Modernization, experimental: true), null); }
+        catch (Exception x) { App.Log(x); _modError = x; }
         RefreshComponents();
     }
 
@@ -2067,8 +2156,13 @@ public sealed partial class MainWindow : Window
 
     bool TestBuildNow() => KitHolds(apex: true) || _game is { } g && _state is { } s && !LeavingBeta(s.ApexVersion) && Verify.TestBuild(g, s, _latest.GetValueOrDefault(Repo[Components.Apex]));
 
-    // Stable chosen with a newer beta installed (Apex, or the bridge that came with it): Apply goes back
-    bool LeavingBeta(string? installed) => !KitHolds(apex: true) && Releases.LeavingBeta(installed, Latest(Components.Apex), _settings.ApexBeta);
+    // Stable chosen with a newer beta installed (Apex, or the bridge that came with it), or a channel chosen by hand over a test
+    // build: Apply puts in the channel's release
+    bool LeavingBeta(string? installed) => !KitHolds(apex: true) && (Releases.LeavingBeta(installed, Latest(Components.Apex), _settings.ApexBeta)
+        || Releases.LeavingTestBuild(installed, Latest(Components.Apex), _channelChosen));
+
+    // Apply installs, updates or goes back to the channel's release of Apex Radiance
+    bool ApexChanges(State s) => s.ApexVersion is null || s.ApexVersion == "?" || Newer(Latest(Components.Apex), s.ApexVersion) && !TestBuildNow() || LeavingBeta(s.ApexVersion);
 
     // what Apply does to a component, under its name: kept, installed, updated or removed
     (string, string) StateLine(string c, bool on, bool present, bool wrong)
@@ -2101,7 +2195,7 @@ public sealed partial class MainWindow : Window
         var add = new List<string>();
         var del = new List<string>();
         if (_state is not { } s || _game is not { } g) return (add, del);
-        if (s.ApexVersion is null || s.ApexVersion == "?" || Newer(Latest(Components.Apex), s.ApexVersion) && !TestBuildNow() || LeavingBeta(s.ApexVersion)) add.Add(Components.Apex);
+        if (ApexChanges(s)) add.Add(Components.Apex);
 
         var cur = RendererOf(s);
         if (_renderer == cur)
@@ -2197,7 +2291,7 @@ public sealed partial class MainWindow : Window
             _s3ppArchive = path;
             Activate(); // back in front of the browser
             // with Apex installed, at once; on a first install it goes with Install (Plan)
-            if (_game is not null && _game.Bin == _s3ppFor && _state?.ApexVersion is not null && !_running && !_busy) await InstallAsync(new List<string> { Components.S3pp });
+            if (_game is not null && _game.Bin == _s3ppFor && _state?.ApexVersion is not null && !_running && !_busy) await InstallAsync(new List<string> { Components.S3pp }, only: true);
             else RefreshAll();
         });
     }
@@ -2207,18 +2301,19 @@ public sealed partial class MainWindow : Window
     // ---------- install ----------
 
     // inline: an update from the welcome page, shown in its card (no Install and Done screens). settingsOnly: only the pending
-    // driver and frame limit changes (SettingChanges), without the components and the settings fixes.
-    async Task InstallAsync(List<string> comps, List<string>? remove = null, bool inline = false, bool settingsOnly = false)
+    // driver and frame limit changes (SettingChanges), without the components and the settings fixes. only: these components
+    // alone (a repair, the Performance Patch just downloaded): what Components shows stays as it is there, not yet applied.
+    async Task InstallAsync(List<string> comps, List<string>? remove = null, bool inline = false, bool settingsOnly = false, bool only = false)
     {
         if (_game is not { } g || _busy || _running) return;
         if (Preview is not null) { await Message(T("Preview"), T("This is a preview: nothing was installed.")); return; }
         var firstInstall = FirstInstall;
         // (drivers: a frame generation change, or a removal that turns off the frame generation the launcher turned on)
-        var drivers = !inline && SettingChanges(remove).Any(c => c.Kind is "nv" or "amd")
+        var drivers = !inline && !only && SettingChanges(remove).Any(c => c.Kind is "nv" or "amd")
             || remove?.Any(Engine.TurnsFrameGenOff) == true && (SmoothMotion.SetupTurnedOn || Afmf.SetupTurnedOn);
-        // (Update and play, and Home's update button, carry only their updates to the administrator window, not what
+        // (Update and play, Home's update button and a repair carry only their own list to the administrator window, not what
         // Components shows)
-        if (!await CanChangeHere(inline ? "welcome" : "components", drivers, _updatingForPlay || _updatingOnly ? comps : null))
+        if (!await CanChangeHere(inline ? "welcome" : "components", drivers, only || _updatingForPlay || _updatingOnly ? comps : null))
         {
             // (installed in the administrator window, which wrote the game folder's settings: the player's own files here)
             if (firstInstall && !FirstInstall) await ApplyWizardSettings(g, bin: false, docs: true);
@@ -2253,6 +2348,7 @@ public sealed partial class MainWindow : Window
         {
             // (a first install installs, Play's updates update, Components applies)
             InstallTitle.Text = _wizardFlow ? (_state?.ApexVersion is null ? T("Installing Apex Radiance") : T("Updating")) : T("Applying changes");
+            BackButton.IsEnabled = true; // (off since the last try was cancelled)
             Show(InstallStep);
             TaskList.Children.Clear();
             // the install's card: the logo in a ring of progress
@@ -2277,30 +2373,33 @@ public sealed partial class MainWindow : Window
         rows.AddRange(order.Select(c => AddRow(Name(c))));
         if (!settingsOnly) rows.Add(AddRow(T("Fix incompatible settings")));
         // the pending driver and frame limit changes: their own rows, after the components; each failure stays on its row
-        var changes = inline ? new List<SettingChange>() : SettingChanges(dels);
+        var changes = inline || only ? new List<SettingChange>() : SettingChanges(dels);
         var changeRows = changes.Select(c => AddTask(host, c.Label)).ToList();
         foreach (var r in changeRows) r(0);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var at = 0; // (where it was when it stopped)
+        // (another author's mod that did not download: its row says so, and so does the last screen)
+        var leftOut = new System.Collections.Concurrent.ConcurrentDictionary<string, Exception>();
         void Mark(int active)
         {
             at = active;
             for (int i = 0; i < rows.Count; i++)
-                rows[i](i < active ? 2 : i == active ? 1 : 0);
+                rows[i](i >= first && i < first + order.Count && leftOut.ContainsKey(order[i - first]) ? 5 : i < active ? 2 : i == active ? 1 : 0);
         }
         Mark(0);
         var touched = false; // (a file was already changed: the error message points at Repair or remove)
         var progress = new Progress<Progress>(p =>
         {
-            touched |= p.Fraction >= 0.5; // (the downloads, before 0.5, change nothing)
+            var placing = p.Fraction >= Engine.Downloaded && !p.Text.StartsWith("Downloading");
+            touched |= placing; // (the downloads change nothing)
             installBar.Value = p.Fraction;
             InstallRing.Value = p.Fraction;
             InstallPercent.Text = $"{(int)(p.Fraction * 100)}%";
             // what is left, from the pace so far (once there is some pace to go by)
             if (p.Fraction > 0.05 && p.Fraction < 1 && clock.Elapsed.TotalSeconds * (1 - p.Fraction) / p.Fraction is var left)
                 InstallEta.Text = left < 60 ? T("about {0} seconds", Math.Max(5, (int)Math.Round(left / 5) * 5)) : T("about {0} minutes", (int)Math.Ceiling(left / 60));
-            // (downloads, before 0.5, install nothing: the first row stays active until the copies start)
-            Mark(p.Arg is null || p.Fraction < 0.5 ?(p.Fraction >= 1 ? rows.Count : p.Fraction > 0.9 ? rows.Count - 1 : first) : first + order.IndexOf(p.Arg));
+            // (downloads change nothing: the first row stays active until the removals and the copies start)
+            Mark(p.Fraction >= 1 ? rows.Count : !placing ? 0 : p.Arg is null ? rows.Count - 1 : dels.Contains(p.Arg) ? dels.IndexOf(p.Arg) : first + order.IndexOf(p.Arg));
         });
         // Sims 3 Modernization from the chosen channel's release shown (read here: the install runs off the UI thread)
         var shown = new Dictionary<string, Release?>(_latest) { [Releases.Modernization] = ModRelease() ?? _latest.GetValueOrDefault(Releases.Modernization) };
@@ -2319,12 +2418,12 @@ public sealed partial class MainWindow : Window
                     : order.Count == 0 ? RestorePoints.Begin(g.Bin, "Remove {0}", string.Join(", ", dels.Select(Components.Name)))
                     : RestorePoints.Begin(g.Bin, "Change components"))
                 {
-                    foreach (var c in dels) { Engine.Remove(g, c); touched = true; }
-                    try { await Engine.InstallAsync(g, order, new GitHubSource { S3ppArchive = _s3ppArchive, Shown = shown, ModernizationExperimental = modExp, Log = App.Log }, progress, ct: cancel); }
+                    try { await Engine.InstallAsync(g, order, new GitHubSource { S3ppArchive = _s3ppArchive, Shown = shown, ModernizationExperimental = modExp, Log = App.Log, Bytes = Engine.DownloadEstimate(order, c => Repo.GetValueOrDefault(c) is { } r ? shown.GetValueOrDefault(r) : null) }, progress, ct: cancel, remove: dels, leftOut: leftOut); }
                     finally { try { Directory.Delete(GitHubSource.TempRoot, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
                 }
             });
             engineDone = true;
+            var went = order.Where(c => !leftOut.ContainsKey(c)).ToList();
             var done = new List<(SettingChange, string?)>();
             for (int i = 0; i < changes.Count; i++)
             {
@@ -2339,11 +2438,14 @@ public sealed partial class MainWindow : Window
             var (nvOff, amdOff) = Engine.PeekFrameGenOffError();
             if (nvOff is not null) { smoothOffRow?.Invoke(3); _lastChanges.Add((T("Turn off {0}", "NVIDIA Smooth Motion"), "nv", false, nvOff)); }
             if (amdOff is not null) { afmfOffRow?.Invoke(3); _lastChanges.Add((T("Turn off {0}", "AMD Fluid Motion Frames"), "amd", false, amdOff)); }
-            _lastInstall = order;
-            _lastWasUpdate = order.Count > 0 && order.All(c => before[c].Length > 0);
+            _lastInstall = went;
+            _lastLeft = leftOut.Select(x => (x.Key, x.Value)).ToList();
+            _lastWasUpdate = went.Count > 0 && went.All(c => before[c].Length > 0);
             _lastRemove = dels;
-            if (order.Contains(Components.S3pp)) _s3ppArchive = null;
-            _defaultsFor = null; // (the switches follow the game as it is now)
+            if (went.Contains(Components.S3pp)) _s3ppArchive = null;
+            // (the switches follow the game as it is now; the Performance Patch alone changes none of them)
+            if (!only || !order.Contains(Components.S3pp)) _defaultsFor = null;
+            _keepFrameGen = only;
             AfterFrameGenOff();
             if (firstInstall && order.Contains(Components.Apex)) await ApplyWizardSettings(g, bin: true, docs: !Maintenance);
             _busy = false;
@@ -2351,7 +2453,7 @@ public sealed partial class MainWindow : Window
             {
                 _inline = false;
                 _state = Scan.Run(g); // (the versions now installed)
-                _updated = (order.Where(c => c != Components.Loader).Select(c => (Name(c), before[c], Known(c) ?? Latest(c) ?? "")).ToList(), point?.Committed);
+                _updated = (went.Where(c => c != Components.Loader).Select(c => (Name(c), before[c], Known(c) ?? Latest(c) ?? "")).ToList(), point?.Committed);
                 _skipUpdate.Clear();
                 RefreshAll();
             }
@@ -2376,18 +2478,22 @@ public sealed partial class MainWindow : Window
             {
                 string? left = null;
                 if (point?.Committed is { } wp)
-                    try { if (RestorePoints.Restore(g.Bin, wp, Scan.DocumentsFor(g)) is { Count: > 0 } kept) left = string.Join(", ", kept); }
+                    try { if (await Task.Run(() => RestorePoints.Restore(g.Bin, wp, Scan.DocumentsFor(g))) is { Count: > 0 } kept) left = string.Join(", ", kept); }
                     catch (Exception re) { App.Log(re); left = ErrorText(re); }
                 _state = Scan.Run(g);
                 _defaultsFor = left is null ? _game : null;
                 _busy = false;
                 // (Cancel and undo: everything is back as it was, and the install returns to its choices)
-                if (ex is OperationCanceledException && left is null) { Show(_updatingForPlay || _updatingOnly ? Home : ComponentsStep); return; }
+                // (a request that ran out of time throws the same kind of error: only the button counts)
+                if (cancel.IsCancellationRequested && ex is OperationCanceledException && left is null) { Show(_updatingForPlay || _updatingOnly ? Home : ComponentsStep); return; }
                 for (int i = 0; i < rows.Count; i++) rows[i](i < at ? 4 : i == at ? 3 : 0);
                 var again = await WizardFailed(net, text, left, offerDxvk: order.Contains(Components.Bridge) && !VulkanBlocked);
-                if (again == "try") { await InstallAsync(comps, remove, inline, settingsOnly); return; }
+                // (asked again and stopped before it began, as with the game open or no space on the drive: back to the choices, not
+                // the empty card)
+                void Back() { if (_step == InstallStep && !_busy) Show(_updatingForPlay || _updatingOnly ? Home : ComponentsStep); }
+                if (again == "try") { await InstallAsync(comps, remove, inline, settingsOnly, only); Back(); return; }
                 // (the bridge would not install: the same install with DXVK in its place)
-                if (again == "dxvk") { _defaultsFor = _game; _renderer = RDxvk; RefreshComponents(); var (da, dd) = Plan(); await InstallAsync(da, dd); return; }
+                if (again == "dxvk") { _defaultsFor = _game; _renderer = RDxvk; RefreshComponents(); var (da, dd) = Plan(); await InstallAsync(da, dd); Back(); return; }
                 if (again == "play") { _playAnyway = true; return; }
                 Show(_updatingForPlay || _updatingOnly ? Home : ComponentsStep);
                 return;
@@ -2440,7 +2546,9 @@ public sealed partial class MainWindow : Window
             InstallPercent.Visibility = Visibility.Collapsed;
             InstallEta.Text = "";
             InstallTitle.Text = T("Nothing was changed");
-            InstallSub.Text = Sentences(text.Trim().Split('\n')[0].Trim()).Item1;
+            // (the whole sentence pair: the second one is what to do, such as the antivirus exception or the minutes to wait)
+            var said = text.Trim().Split('\n')[0].Trim();
+            InstallSub.Text = Sentences(said) is (var only, "") ? only : said;
             InstallSub.Visibility = Visibility.Visible;
             InstallCopy.Click -= OnCopyFailure;
             InstallCopy.Click += OnCopyFailure;
@@ -2494,8 +2602,8 @@ public sealed partial class MainWindow : Window
             ring.IsActive = state == 1;
             ring.Visibility = state == 1 ? Visibility.Visible : Visibility.Collapsed;
             icon.Visibility = state == 1 ? Visibility.Collapsed : Visibility.Visible;
-            icon.Kind = state == 3 ? "circle-x" : state == 2 ?"check" : "circle";
-            icon.Stroke = App.Brush(state == 3 ? "ApexErrorBrush" : state == 2 ? "ApexSuccessBrush" : "ApexMutedBrush");
+            icon.Kind = state == 3 ? "circle-x" : state == 5 ? "triangle-alert" : state == 2 ? "check" : "circle"; // (5: left out)
+            icon.Stroke = App.Brush(state == 3 ? "ApexErrorBrush" : state == 5 ? "ApexWarningBrush" : state == 2 ? "ApexSuccessBrush" : "ApexMutedBrush");
             label.Foreground = App.Brush(state is 0 or 4 ? "ApexMutedBrush" : "ApexSoftTextBrush");
             if (state == 4) icon.Kind = "undo-2"; // (undone: the undo arrow)
             tail.Text = state == 4 ? T("undone") : state == 3 ? T("stopped here") : "";
@@ -2518,7 +2626,7 @@ public sealed partial class MainWindow : Window
     {
         var apex = _state?.ApexVersion is not null;
         DoneTitle.Text = _lastWasUpdate ? T("Updated") : apex ? T("You're all set") : T("Changes applied");
-        DoneText.Text = _lastWasUpdate ? T("Your settings stay. Press Play when you are ready.")
+        DoneText.Text = _lastWasUpdate ? T("Your settings stay.")
             : apex ? T("Start The Sims 3, load a world and press Ctrl+Shift+F11 to open the Apex Radiance menu.") : "";
         DoneSummary.Children.Clear();
         foreach (var c in _lastInstall)
@@ -2533,7 +2641,8 @@ public sealed partial class MainWindow : Window
                 FontSize = 12, TextWrapping = TextWrapping.Wrap,
                 Foreground = App.Brush(err is null ? "ApexSoftTextBrush" : "ApexWarningBrush"),
             });
-        if (_lastChanges.Any(p => p.Error is not null && p.Error != "Test run: the launcher changes nothing.")) { DoneTitle.Text = T("Some changes did not apply"); DoneText.Text = ""; }
+        foreach (var x in _lastLeft) DoneSummary.Children.Add(LeftOut(x.C, x.Why));
+        if (_lastLeft.Count > 0 || _lastChanges.Any(p => p.Error is not null && p.Error != "Test run: the launcher changes nothing.")) { DoneTitle.Text = T("Some changes did not apply"); DoneText.Text = ""; }
         DoneSummaryCard.Visibility = DoneSummary.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         // a first install that went in whole: the install's own end (the logo with a check)
         var clean = _doneClean = _wizardFlow && apex && !_lastWasUpdate && _lastRemove.Count == 0 && _lastChanges.All(p => p.Error is null);
@@ -2549,7 +2658,7 @@ public sealed partial class MainWindow : Window
         {
             var (card, words) = SplitCard(done: true);
             card.MinHeight = Math.Max(360, Math.Min(Design.Size.InstallHeight, Nav.ActualHeight - 48) - 74); // (down to the footer)
-            words.Children.Add(SplitTitle(T("All installed")));
+            words.Children.Add(SplitTitle(_lastLeft.Count > 0 ? T("Apex Radiance is installed") : T("All installed")));
             words.Children.Add(SplitText(T("Apex Radiance {0} is installed in The Sims 3. Your saves and mods were not touched.", _state?.ApexVersion ?? "")));
             var went = new StackPanel { Spacing = Design.Space.X3, Margin = new Thickness(0, 24, 0, 0) };
             foreach (var c in _lastInstall.Where(c => c is not (Components.Loader or Components.Apex)))
@@ -2559,6 +2668,7 @@ public sealed partial class MainWindow : Window
                 line.Children.Add(new TextBlock { Text = Name(c), FontSize = 14 });
                 went.Children.Add(line);
             }
+            foreach (var x in _lastLeft) went.Children.Add(LeftOut(x.C, x.Why));
             if (went.Children.Count > 0) words.Children.Add(went);
             words.Children.Add(DoneChoice);
             _doneChoiceIn = words;
@@ -2569,8 +2679,31 @@ public sealed partial class MainWindow : Window
         FillDoneChoice();
     }
 
-    // the footer's link: Go to Home at the end of the install
-    void OnFooterLink(object sender, RoutedEventArgs e) => Show(Home);
+    // another author's mod that did not download: why, and that one alone again
+    FrameworkElement LeftOut(string c, Exception why)
+    {
+        var line = new Grid { ColumnSpacing = Design.Space.X3 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition());
+        var mark = Lucide.Icon("triangle-alert", 18, Res("ApexWarningBrush"), 1.75);
+        mark.VerticalAlignment = VerticalAlignment.Top;
+        line.Children.Add(mark);
+        var again = new HyperlinkButton { Content = T("Try again"), Padding = new Thickness(0) };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(again, T("Try again") + " " + Name(c));
+        // (a change of its own: not the first install any more)
+        again.Click += (_, _) => { _wizardFlow = false; _ = InstallAsync([c], only: true); };
+        var words = new StackPanel { Spacing = 2, Children = { new TextBlock { Text = T("{0} was not installed", Name(c)), FontSize = 14, TextWrapping = TextWrapping.Wrap }, Muted(ErrorText(why).Split('\n')[0]), again } };
+        Grid.SetColumn(words, 1);
+        line.Children.Add(words);
+        return line;
+    }
+
+    // the footer's link: Go to Home at the end of the install, Install with DXVK on the failed install's card
+    void OnFooterLink(object sender, RoutedEventArgs e)
+    {
+        if (_failChoice is { } fail) fail.TrySetResult("dxvk");
+        else Show(Home);
+    }
     bool _doneClean;
     Panel? _doneChoiceIn;
 
@@ -2585,22 +2718,26 @@ public sealed partial class MainWindow : Window
         if (_game is not { } g || _state is not { } s) { ManageIntro.Text = T("Choose your game first."); return; }
         ManageIntro.Text = T("The Sims 3 \u00b7 {0}", g.Label);
         var m = s.Manifest;
-        ManageRow("hammer", T("Repair or update"), T("Installs everything again. Your settings stay."), T("Repair"), Repair);
+        // (neither in a game with nothing of the launcher's, as after Uninstall everything)
+        var any = s.ApexVersion is not null || m.Versions.Count > 0 || m.Files.Count > 0;
+        if (any) ManageRow("hammer", T("Repair or update"), T("Installs everything again. Your settings stay."), T("Repair"), Repair);
         if (s.ApexVersion is not null)
             ManageRow("sparkles", "Apex Radiance " + s.ApexVersion, "", T("Remove"), () => RemoveAsync(Components.Apex));
-        if (s.Layer == Layer.Bridge)
+        // (also with their d3d9.dll gone: what is left of them is removed here)
+        var gone = !System.IO.File.Exists(System.IO.Path.Combine(g.Bin, "d3d9.dll"));
+        if (s.Layer == Layer.Bridge || gone && s.Installed(Components.Bridge) is not null)
         {
             bool backup = m.Files.Any(f => f.Component == Components.Bridge && f.Backup is not null && System.IO.Path.GetFileName(f.Path) == "d3d9.dll");
             ManageRow("monitor", T("RTX Remix bridge"), GraphicsRemoval(backup), T("Remove"), () => RemoveAsync(Components.Bridge));
         }
-        if (s.Layer == Layer.Dxvk)
+        if (s.Layer == Layer.Dxvk || gone && s.Installed(Components.Dxvk) is not null)
             ManageRow("monitor", "DXVK", GraphicsRemoval(m.Files.Any(f => f.Component == Components.Dxvk && f.Backup is not null)), T("Remove"), () => RemoveAsync(Components.Dxvk));
         if (S3ppPresent) ManageRow("zap", "Sims 3 Performance Patch", "", T("Remove"), () => RemoveAsync(Components.S3pp));
         if (s.MonoPatcher) ManageRow("file-code", "MonoPatcher", "", T("Remove"), () => RemoveAsync(Components.MonoPatcher));
         if (s.S3ss) ManageRow("sliders-horizontal", "Sims3SettingsSetter", "", T("Remove"), () => RemoveAsync(Components.S3ss));
         if (s.RestartHost) ManageRow("rotate-ccw", T("TS3Wrap"), "", T("Remove"), () => RemoveAsync(Components.RestartHost));
         if (s.Modernization) ManageRow("wrench", "Sims 3 Modernization", "", T("Remove"), () => RemoveAsync(Components.Modernization));
-        ManageRow("trash-2", T("Uninstall everything"), T("Removes what the launcher installed and puts back every file it replaced"), T("Uninstall"), UninstallAll, danger: true);
+        if (any) ManageRow("trash-2", T("Uninstall everything"), T("Removes what the launcher installed and puts back every file it replaced"), T("Uninstall"), () => UninstallAll(), danger: true);
 
         foreach (var p in RestorePoints.List(g.Bin))
         {
@@ -2656,23 +2793,23 @@ public sealed partial class MainWindow : Window
         {
             if (RestorePoints.Restore(g.Bin, p, Scan.DocumentsFor(g)) is { Count: > 0 } failed)
                 throw new IOException(T("The launcher couldn't restore {0}.", string.Join(", ", failed)));
-        }, T("Changes undone"), bar);
+        }, T("Changes undone"), bar, act: "restore:" + Path.GetFileName(p.Dir));
     }
 
-    async Task RemoveAsync(string c)
+    async Task RemoveAsync(string c, bool ask = true)
     {
         if (_game is not { } g || _busy || _running) return;
-        if (!await Confirm(T("Remove {0}?", Name(c)), T("Close the game first. The launcher removes the files and puts back the ones it replaced."), T("Remove"), danger: true)) return;
-        await Guarded(() => Engine.Remove(g, c), T("{0} removed", Name(c)), label: "Remove {0}", args: Components.Name(c));
+        if (ask && !await Confirm(T("Remove {0}?", Name(c)), T("Close the game first. The launcher removes the files and puts back the ones it replaced."), T("Remove"), danger: true)) return;
+        await Guarded(() => Engine.Remove(g, c), T("{0} removed", Name(c)), label: "Remove {0}", act: "remove:" + c, args: Components.Name(c));
         AfterFrameGenOff();
         RefreshComponents();
     }
 
-    async Task UninstallAll()
+    async Task UninstallAll(bool ask = true)
     {
         if (_game is not { } g || _busy || _running) return;
-        if (!await Confirm(T("Uninstall everything?"), T("The launcher removes Apex Radiance and everything it installed in this game, and puts back every file it replaced. Your settings in Documents stay."), T("Uninstall"), danger: true)) return;
-        await Guarded(() => Engine.RemoveAll(g), T("Everything the launcher installed was removed"), label: "Uninstall everything");
+        if (ask && !await Confirm(T("Uninstall everything?"), T("The launcher removes Apex Radiance and everything it installed in this game, and puts back every file it replaced. Your settings in Documents stay."), T("Uninstall"), danger: true)) return;
+        await Guarded(() => Engine.RemoveAll(g), T("Everything the launcher installed was removed"), label: "Uninstall everything", act: "uninstall");
         AfterFrameGenOff();
         RefreshComponents();
     }
@@ -2682,24 +2819,20 @@ public sealed partial class MainWindow : Window
         if (_state is not { } s) return Task.CompletedTask;
         var l = new List<string>();
         if (!TestBuildNow()) l.Add(Components.Apex);
-        if (s.Layer == Layer.Bridge) l.Add(Components.Bridge);
-        if (s.Layer == Layer.Dxvk && s.Installed(Components.Dxvk) is not null) l.Add(Components.Dxvk);
-        if (s.S3ss) l.Add(Components.S3ss);
-        if (s.MonoPatcher) l.Add(Components.MonoPatcher);
-        if (s.RestartHost) l.Add(Components.RestartHost);
-        if (s.Modernization && _game!.ModernizationSupported && !KitHolds(apex: false)) l.Add(Components.Modernization);
+        l.AddRange(Verify.ToRepair(_game!, s).Where(c => c != Components.Modernization || !KitHolds(apex: false)));
         if (Engine.NeedsLoader(s, false)) l.Add(Components.Loader);
-        return InstallAsync(l);
+        return InstallAsync(l, only: true);
     }
 
     // a change made in place (a removal, the settings' fixes): the buttons off while it runs, its result on the bar of the
     // screen it was started from (Repair or remove's by default); false when it did not run or failed. label: the restore point
     // taken of what work changes (an English key with args, as the restore list shows it); keepChoices: the Components choices not
-    // yet installed stay (a suggestion changes the game's files, not what to install)
-    async Task<bool> Guarded(Action work, string done, InfoBar? bar = null, string? label = null, bool keepChoices = false, params string[] args)
+    // yet installed stay (a suggestion changes the game's files, not what to install); act: what the administrator window does
+    // at once when this one may not write there (DoAsync)
+    async Task<bool> Guarded(Action work, string done, InfoBar? bar = null, string? label = null, bool keepChoices = false, string? act = null, params string[] args)
     {
         if (_busy || _running || _game is not { } g) return false;
-        if (!await CanChangeHere(_step is HealthScreen or Home ? "health" : "manage")) return false;
+        if (!await CanChangeHere(act is null && _step is HealthScreen or Home ? "health" : "manage", act: act)) return false;
         bar ??= ManageInfo;
         _busy = true;
         RefreshAll();
@@ -2720,7 +2853,7 @@ public sealed partial class MainWindow : Window
         }
         // after the refresh, which rewrites the screens' bars; Components' bar open again holds the graphics-reset warning for
         // the choices kept, so it stays (the suggestion's card going shows the result)
-        if (ok) { if (!(bar == GraphicsInfo && GraphicsInfo.IsOpen)) SetInfo(bar, InfoBarSeverity.Success, done, ""); }
+        if (ok) { if (!(bar == GraphicsInfo && GraphicsInfo.IsOpen)) SetInfo(bar, InfoBarSeverity.Success, done, "", Maintenance && act is not null ? T("Close") : null, Close); }
         else if (point?.Committed is { } p) SetInfo(bar, InfoBarSeverity.Error, T("The launcher could not finish"), error!, T("Undo these changes"),
             // a change made since then would be undone too: asked first
             () => _ = RestoreAsync(p, ask: RestorePoints.List(g.Bin).FirstOrDefault()?.Dir != p.Dir, bar));
@@ -2821,6 +2954,7 @@ public sealed partial class MainWindow : Window
             _ when Engine.IsNetwork(ex) => T("Check your internet connection, then try again."),
             UnauthorizedAccessException => T("Windows didn't let the launcher change a file. If Controlled folder access is on in Windows Security, allow ApexLauncher.exe there. A read-only or locked file can also cause this."),
             IOException when Engine.IsVirusBlock(ex) => T("Your antivirus blocked a file the launcher needs. Add an exception for {0} and open the launcher again.", GitHubSource.TempRoot + ", " + (_game?.Bin ?? "Game\\Bin")),
+            IOException when (ex.HResult & 0xFFFF) is 0x70 or 0x27 /* ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL */ => T("The drive is full. Free some space, then try again."),
             IOException => T("A file the launcher needs is in use or can't be saved. Close the game and other programs using it, then try again."),
             // an English text Setup throws and translates (Close The Sims 3 first, the restart host's wait): that text alone
             _ when Has(ex.Message) => T(ex.Message),

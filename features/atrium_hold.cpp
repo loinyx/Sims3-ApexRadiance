@@ -204,6 +204,7 @@ bool WriteLatest(IDirect3DTexture9* tex, const Map& m) {
     if (ok) {
         for (UINT y = 0; y < m.h; y++) std::memcpy(static_cast<BYTE*>(lr.pBits) + static_cast<size_t>(y) * lr.Pitch, &m.latest[static_cast<size_t>(y) * m.w], m.w * 4);
         g_origUnlock(tex, 0);
+        if (RtOutdoorLamps::Watching() || RtOutdoorLamps::RetiredAny()) RtOutdoorLamps::NoteUnlock(tex); // (UnlockHook does not see this one)
     }
     t_own = false;
     return ok;
@@ -587,6 +588,12 @@ void SetAllAtOnce(bool on) {
     g_holdHasSwitch.store(false, std::memory_order_relaxed);
 }
 bool AllAtOnce() { return AllAtOnceUsable() && g_hooked.load(std::memory_order_relaxed); }
+bool KeepsBack(IDirect3DTexture9* map) {
+    if (!g_count.load(std::memory_order_relaxed)) return false;
+    std::lock_guard<std::mutex> lk(g_mx);
+    const auto it = g_maps.find(map);
+    return it != g_maps.end() && (it->second.held || it->second.release);
+}
 bool UnlockHooked() { return g_hooked.load(std::memory_order_relaxed); }
 // held, or a switch in this very frame, before the next Present starts the hold: the furniture and lamps already wait
 bool SwitchHolding() { return g_hooked.load(std::memory_order_relaxed) && SwitchPendingNow(); }

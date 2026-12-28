@@ -38,7 +38,7 @@ void SetNightLevel(float level);
 // Render thread, per furniture draw (the guard, reset after the draw): the rig holds a [NoLight] light (IsDarkRoomLight),
 // so its room is dark and the furniture part acts fully whatever the night level
 void SetDrawDark(bool dark);
-// Render thread: the object rigs gather once more in ms (after rooms were sent to light again: "Refresh the lighting")
+// Render thread: the object rigs gather once more in ms (after rooms were sent to light again: "Refresh lights")
 void RigsAgainIn(unsigned ms);
 bool RigRefreshPending(); // render thread: scheduled room-object refresh not yet dispatched
 bool IsDarkRoomLight(const float* colour, const float* dir);

@@ -768,8 +768,8 @@ public static partial class ModMerge
             var waiting = Records(docs).Where(r => !Present(docs, r)).SelectMany(r => new[] { Path.Combine(Path.GetDirectoryName(Path.Combine(docs, r.Merged))!, r.Name + ".package.tmp-"), Path.Combine(docs, r.Merged) + ".tmp-" })
                 .Concat(Records(docs).Where(r => r.Pending is not null).SelectMany(r => r.Pending!.Moves.SelectMany(m => new[] { m.From, m.To }).Append(r.Pending.Tmp ?? "").Where(x => x.Length > 0).Select(x => PendingFull(docs, x)))).ToList();
             foreach (var dir in new[] { mods, Mods.Disabled(docs) }.Where(Directory.Exists))
-                foreach (var t in Directory.EnumerateFiles(dir, "*.package.tmp-*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }).ToList())
-                    if (File.GetLastWriteTime(t) < started && !waiting.Any(w => t.StartsWith(w, StringComparison.OrdinalIgnoreCase)))
+                foreach (var t in Saves.Under(dir))
+                    if (Path.GetFileName(t).Contains(".package.tmp-", StringComparison.OrdinalIgnoreCase) && File.GetLastWriteTime(t) < started && !waiting.Any(w => t.StartsWith(w, StringComparison.OrdinalIgnoreCase)))
                         Fs.Retry(() => File.Delete(t));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); }

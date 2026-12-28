@@ -150,8 +150,19 @@ bool ClassicHolding() {
 bool HoldUntilRelease(const void* room, bool onPlayedLot) {
     if (!room || !ClassicHolding()) return false;
     if (!onPlayedLot && LevelLightShare::UrgentTierOf(room) < 0) return false; // another lot's own work goes on
-    std::lock_guard<std::mutex> lk(g_solveMx);
-    if (g_heldRooms.size() < 4096) g_heldRooms.insert(room);
+    // (a room the GPU cannot draw before its solve: held, it kept every edit refused, and the refused steps held it for the whole drag. HoldRepick paces it)
+    if (OutdoorDelta::DragNeedsSolve(room, false)) return false;
+    bool first = false;
+    {
+        std::lock_guard<std::mutex> lk(g_solveMx);
+        if (g_heldRooms.size() < 4096) first = g_heldRooms.insert(room).second;
+    }
+    static std::atomic<DWORD> s_said{0};
+    if (const DWORD said = s_said.load(std::memory_order_relaxed); first && (!said || GetTickCount() - said >= 10000))
+        if (const std::string what = OutdoorDelta::UndrawnText(room); !what.empty()) {
+            s_said.store(std::max<DWORD>(GetTickCount(), 1), std::memory_order_relaxed);
+            LOG_INFO("[DragLite] Held until the lamp is let go, though the GPU does not draw it: " + what);
+        }
     return true;
 }
 
@@ -237,7 +248,9 @@ bool HoldRepick(const void* room) {
     // the edit's safety net) keep their light until the lamp is still, as the game's own outdoor light settles after a move;
     // the lamp's own room and story (tier 0) and any other room follow it at most every kRepickMs, and at most one room solve
     // begins every kSolveGapMs (the lamp's own room is picked first: its priority is the highest)
-    bool hold = LevelLightShare::UrgentTierOf(room) >= 1;
+    // (of tier 1 or 2, a room the GPU cannot draw before its solve goes on; while the lamp's own room is one, it goes first)
+    bool hold = OutdoorDelta::YieldsToOwnRoom(room) ||
+                (LevelLightShare::UrgentTierOf(room) >= 1 && !OutdoorDelta::DragNeedsSolve(room, GpuRoomLamps::PhysMoveRecent(kStillMs)));
     const DWORD last = g_lastSolveAt.load(std::memory_order_relaxed);
     hold = hold || (last && now - last < kSolveGapMs);
     if (!hold) {

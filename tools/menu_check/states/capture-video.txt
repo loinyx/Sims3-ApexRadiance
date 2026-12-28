@@ -1,0 +1,16 @@
+features on
+go capture-video
+window 960 0
+unfold
+click Balanced
+check quality
+key esc
+click 1080p
+check size
+key esc
+click Top center
+check position
+key esc
+click Another app
+window 960 0
+check another

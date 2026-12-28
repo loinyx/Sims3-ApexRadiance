@@ -56,6 +56,8 @@ long g_released = 0;
 uint32_t g_missAt = 0;
 std::unordered_map<IDirect3DTexture9*, uint32_t> g_missSeen; // missed map -> frame it last re-armed a look (never dereferenced)
 
+std::vector<const void*> g_rigOnly;  // SetRigOnly
+
 constexpr uint32_t kCheckEvery = 30;  // frames between two looks at the draws of one set and shader
 constexpr uint32_t kSweepEvery = 300; // frames between two checks for sets the game has let go of
 // 30/09 (floor switches, a study): sets used to be released after 600 frames (~3 s) without a draw. A floor out
@@ -231,10 +233,13 @@ bool BasisFor(IDirect3DTexture9* lightMap, IDirect3DTexture9* out[4]) {
         }
         return false;
     }
+    if (!g_rigOnly.empty() && std::find(g_rigOnly.begin(), g_rigOnly.end(), static_cast<const void*>(it->second.tex[0])) != g_rigOnly.end()) return false;
     it->second.lastSeen = g_frame; // still in use (objects of this story are drawn)
     for (int k = 0; k < 4; k++) out[k] = it->second.tex[k];
     return true;
 }
+
+void SetRigOnly(const std::vector<const void*>& basisX) { g_rigOnly = basisX; }
 
 void Clear() {
     for (auto& [lm, s] : g_basisOf) Release(s, lm);

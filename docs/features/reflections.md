@@ -3,7 +3,7 @@
 Ponds and lakes in The Sims 3 reflect only a fixed sky picture, so at night they stay dark and never show the scenery
 around them. With Water Reflections on, ponds mirror the trees, houses and lamps along their shore on top of the game's
 sky reflection. The water of Twinbrook, Bridgeport and Moonlight Falls that never shows the game's own reflection gets
-the same shore reflection. The companion *Lamp Glow* card makes ponds glow and sparkle near lamps at night. Both are drawn by Night
+the same shore reflection. The companion *Lamp glow* card makes ponds glow and sparkle near lamps at night. Both are drawn by Night
 Lighting's water pass; this page covers what the player controls. The pass itself is documented in
 [night-lighting/water.md](night-lighting/water.md).
 
@@ -13,7 +13,7 @@ Lighting's water pass; this page covers what the player controls. The pass itsel
 |---|---|
 | Availability | Released in 2.1.0 or earlier (present in the first version in this repository). Water without the game's reflection (Twinbrook, Bridgeport, Moonlight Falls) and the 156% default: Released in 2.7.0. The 100% default: Released in 3.0.0 |
 | Default | On (shore reflection 100%, lamp glow on) for new configurations |
-| Menu | World > Water & Snow (cards *Lamp Glow* and *Water Reflections*); Overview > Lighting > Water Reflections |
+| Menu | World > Water & Snow (cards *Lamp glow* and *Water reflections*); no Home tile switch of its own |
 | Configuration | `[patches.NightTerrainRelight]` in `ApexRadiance.toml` (keys owned by Night Lighting) |
 | Source | [`apex_gui.cpp`](../../apex_gui.cpp) (`WaterReflectionsCard`, `SetShore`), [`patches/night_terrain_relight_patch.cpp`](../../patches/night_terrain_relight_patch.cpp) (`DrawWaterCard`, settings), [`features/lot_light_bridge.cpp`](../../features/lot_light_bridge.cpp) (`DrawLake`, `SetWaterFix`) |
 
@@ -54,19 +54,19 @@ screen-space reflection of the shore.
 | Developer > Water highlights > Preserve bright lamp colors on water | `waterPreserveLampColors` | bool | on | | Softens excessive lamp brightness while keeping its colour |
 
 Values apply live every frame through Night Lighting's Present hook; nothing is reinstalled. The keys are registered by
-Night Lighting and must not be renamed, because saved configurations and profiles use them. The *All effects* switch on
-the Overview turns the shore reflection off first and back on last, after Night Lights and Depth Blur.
+Night Lighting and must not be renamed, because saved configurations and profiles use them. All effects' switch on
+Home turns the shore reflection off first and back on last, after Night Lights and Depth Blur.
 
 ## Compatibility and interactions
 
-- **Night Lighting** must be on: the pass lives in Night Lighting's draw hooks. Without it, both cards show *Turn on
-  Night Lights*. Water does not require *Street lamps light inside lots*; the lake branch runs before that gate.
+- **Night Lighting** must be on: the pass lives in Night Lighting's draw hooks. Without it, the page shows *Turn on
+  Lighting*. Water does not require *Street lamps light inside lots*; the lake branch runs before that gate.
 - **Depth Blur** provides the readable scene depth (the INTZ depth share). The card shows *Needs Depth Blur* with a button
   that turns it on. The depth also exists while Edge Smoothing's *Edges from depth* or Ambient Occlusion holds a depth
   request, so the reflection can appear with Depth Blur off in that case. See [depth-blur.md](depth-blur.md).
 - **The game's Edge Smoothing (MSAA)** must be off. A multisampled back buffer has no shareable depth. While it is on
-  and Water Reflections is enabled, the Overview row shows *Waiting for game settings* and an amber card *Turn off the
-  game's Edge Smoothing* appears on the Overview, the Attention page and the Water & Snow page; see
+  and Water Reflections is enabled, the Water & Snow tile on Home shows *Waiting for game settings* and an amber card *Turn off the
+  game's Edge Smoothing* appears on Home and the Water & Snow page; see
   [edge-smoothing.md](edge-smoothing.md#compatibility-and-interactions). Lamp glow alone does not trigger the notice.
 - **Depth Blur trigger:** the pond pass marks itself as an internal pass (`DepthShare::SetInternalPass`), so its
   depth-off draw does not fire the post-scene effects mid-frame.
@@ -104,7 +104,7 @@ depth.
 
 | File | Symbol | Role |
 |---|---|---|
-| `apex_gui.cpp` | `WaterReflectionsCard`, `ShoreOn`, `SetShore`, `g_lastShore`, `kShoreDefault`, `kShoreDescription` | Card, Overview row, switch semantics |
+| `apex_gui.cpp` | `WaterReflectionsCard`, `ShoreOn`, `SetShore`, `g_lastShore`, `kShoreDefault`, `kShoreDescription` | Card, switch semantics |
 | `patches/night_terrain_relight_patch.cpp` | `DrawWaterCard`, `ShoreReflection`, `SetShoreReflection`, `g_water`, `g_waterStrengthSetting`, `g_waterReflSetting`, `g_waterFilter`, `g_waterColorCompression` | Settings, Lamp Glow card, live apply |
 | `features/lot_light_bridge.cpp` | `DrawLake`, `SetWaterFix` | The pass |
 | `shaders/water_lamps_ps.hlsl` | | Pass shader |

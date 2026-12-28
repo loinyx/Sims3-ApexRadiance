@@ -101,6 +101,8 @@ forcaNosTelhados = 0.6
 gramaDoLoteUsaLuzDoLote = true
 lampadasEmTodosObjetos = true
 luar = 0.0
+corDaNoite = 1.0
+comodosSeguemCorDaNoite = false
 luzDasLampadasNatural = 0.2495652139186859
 luzDoLoteNaGrama = true
 luzDoPosteNaGramaDoLote = true
@@ -155,6 +157,9 @@ enabled = true
 enabled = true
 
 [patches.ScriptMath]
+enabled = true
+
+[patches.UnseenDraws]
 enabled = true
 
 [patches.WindowRepaint]
@@ -277,6 +282,8 @@ forcaNosTelhados = 0.6
 gramaDoLoteUsaLuzDoLote = true
 lampadasEmTodosObjetos = true
 luar = 0.0
+corDaNoite = 1.0
+comodosSeguemCorDaNoite = false
 luzDasLampadasNatural = 0.2495652139186859
 luzDoLoteNaGrama = true
 luzDoPosteNaGramaDoLote = true
@@ -331,6 +338,9 @@ enabled = true
 enabled = true
 
 [patches.ScriptMath]
+enabled = true
+
+[patches.UnseenDraws]
 enabled = true
 
 [patches.WindowRepaint]
@@ -453,6 +463,8 @@ forcaNosTelhados = 0.6
 gramaDoLoteUsaLuzDoLote = true
 lampadasEmTodosObjetos = true
 luar = 0.0
+corDaNoite = 1.0
+comodosSeguemCorDaNoite = false
 luzDasLampadasNatural = 0.2495652139186859
 luzDoLoteNaGrama = true
 luzDoPosteNaGramaDoLote = true
@@ -509,6 +521,9 @@ enabled = true
 [patches.ScriptMath]
 enabled = true
 
+[patches.UnseenDraws]
+enabled = true
+
 [patches.WindowRepaint]
 enabled = true
 
@@ -537,7 +552,7 @@ vignette_size = 0.5
 
 const Preset kPresets[kCount] = {
     {"Performance", "More FPS with lighter effects", "rocket", kPerformance},
-    {"Balanced", "A balance of looks and speed", "sliders-horizontal", kDefaultPreset},
+    {"Balanced", "A balance of looks and speed", "scale", kDefaultPreset},
     {"Quality", "The best look, for stronger PCs", "sparkles", kQuality},
 };
 

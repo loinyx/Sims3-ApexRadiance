@@ -32,6 +32,7 @@
 #include "d3d9_bootstrap.h"
 #include "d3d9_hooks.h"
 #include "d3d9_extra_hooks.h"
+#include "plain_streams.h"
 #include "render_callbacks.h"
 #include "depth_share.h"
 #include "post_scene.h"
@@ -714,16 +715,20 @@ SimMaskCopy* SimCopy(IDirect3DDevice9* dev, IDirect3DVertexShader9* vs, IDirect3
     for (auto& copy : simMask.copies)
         if (copy.originalVs == vs && copy.originalPs == ps && copy.transparent == transparent) return &copy;
     if (!vs || simMask.copies.size() >= 512) return nullptr;
-    auto v = ReadSimShader(vs), p = ReadSimShader(ps);
+    const auto gameVs = ReadSimShader(vs), gamePs = ReadSimShader(ps);
     SimMaskCopy copy;
     copy.originalVs = vs; copy.originalPs = ps;
     copy.transparent = transparent;
-    if (ShaderPatches::MakeAoReceiverMask(v, p, hair, transparent)) {
+    auto make = [&](std::vector<DWORD> v, std::vector<DWORD> p) {
+        if (!ShaderPatches::MakeAoReceiverMask(v, p, hair, transparent)) return;
         if (FAILED(D3D9Hooks::CallOriginalCreateVertexShader(dev, v.data(), &copy.vs)) ||
             FAILED(D3D9Hooks::CallOriginalCreatePixelShader(dev, p.data(), &copy.ps))) {
             SafeRelease(copy.vs); SafeRelease(copy.ps);
         }
-    }
+    };
+    std::vector<DWORD> rewrittenPs = gamePs; // Sun Shadows' soft edge and darkness, as the game's own shader has them
+    if (D3D9Hooks::RewritePixelShaderCode(rewrittenPs)) make(gameVs, std::move(rewrittenPs));
+    if (!copy.ps) make(gameVs, gamePs); // not rewritten, or the driver refused the rewritten copy: the game's code
     if (!copy.ps) ++simMask.refused;
     try { simMask.copies.push_back(copy); }
     catch (...) { SafeRelease(copy.vs); SafeRelease(copy.ps); throw; }
@@ -890,6 +895,7 @@ IDirect3DPixelShader9* CreateShader(IDirect3DDevice9* dev, ShaderCache::Id id, c
 }
 
 // Refine while the camera is still runs with Quality Low only (stored index 0)
+bool WantHistory() { return g.p.temporalStill && g.p.quality == 0; }
 bool Accumulating() { return g.accumOn && g.p.quality == 0; }
 int GtaoVariant() { return (g.tierOk && (g.p.zoomSlices || g.edgeBlur || g.blockOn || Accumulating()) ? 1 : 0) | (g.p.blendNormals && g.blendOk ? 2 : 0); }
 
@@ -965,7 +971,7 @@ bool InitResources(IDirect3DDevice9* dev) {
     if (g.edgeAsked && !g.edgeBlur) LOG_WARNING("[AO] A16B16G16R16F render targets not supported: Edge-aware smoothing stays off");
     const D3DFORMAT aoFormat = g.edgeBlur ? D3DFMT_A16B16G16R16F : D3DFMT_G16R16F;
     g.blockAsked = g.p.blockSlices;
-    g.accumAsked = g.p.temporalStill;
+    g.accumAsked = WantHistory(); // (two full-size targets: made for the quality that reads them)
     if (!EnsureShaders(dev)) return false;
     g.width = bd.Width;
     g.height = bd.Height;
@@ -1326,6 +1332,7 @@ float CameraShift(const float now[4][4], const float last[4][4], float W, float 
 void RunAo(IDirect3DDevice9* dev, IDirect3DTexture9* depth, IDirect3DSurface9* bb, IDirect3DPixelShader9* psGtao) {
     SavedState saved;
     if (!saved.Capture(dev)) return;
+    const PlainStreams streams(dev);
     if (FAILED(dev->StretchRect(bb, nullptr, g.colorSurf, nullptr, D3DTEXF_NONE))) return;
     SetPassStates(dev);
 
@@ -1500,7 +1507,7 @@ void AoEffect(IDirect3DDevice9* dev) {
     bb->GetDesc(&bd);
     // the back buffer changed without a Reset, or an option changed the targets it needs: rebuild next frame
     if (bd.Width != g.width || bd.Height != g.height || g.p.edgeBlur != g.edgeAsked || g.p.blockSlices != g.blockAsked ||
-        g.p.temporalStill != g.accumAsked) {
+        WantHistory() != g.accumAsked) {
         bb->Release();
         ReleaseResources();
         g.retryCountdown = 0;
@@ -1619,15 +1626,15 @@ void SimOcclusion::RenderUI(ApexPatch* patch) {
     bool changed = false;
     ImGui::PushID("SimOcclusion");
     if (ApexUi::BeginCard("##SimOcclusion")) {
-        ImGui::BeginDisabled(!patch->IsEnabled());
-        changed |= ApexUi::CardHeader(ApexUi::IconId::UserRound, "Sim Occlusion", "Softer shade on Sims and hair",
+        ApexUi::BeginNeeds(patch->IsEnabled(), "Ambient Occlusion");
+        changed |= ApexUi::CardHeader(ApexUi::IconId::UserRound, "Sim occlusion", "Softer shade on Sims and hair",
                                      "Adjust occlusion on Sims separately from the scene", &g.p.simControls);
-        ImGui::EndDisabled();
+        ApexUi::EndGreyed();
         if (g.p.simControls || !patch->IsEnabled()) ApexUi::CardDivider();
         if (!patch->IsEnabled())
             ApexUi::IconNote(ApexUi::IconId::Info, "Needs Ambient Occlusion");
         if (g.p.simControls) {
-            ImGui::BeginDisabled(!patch->IsEnabled());
+            ApexUi::BeginNeeds(patch->IsEnabled(), "Ambient Occlusion");
             changed |= ApexUi::SliderPercent("Sim intensity", &g.p.simStrength, 0.0f, 1.0f,
                                             "Shade on the body, face and clothes; hair has its own control", defaults.simStrength);
             changed |= ApexUi::SliderPercent("Hair intensity", &g.p.hairStrength, 0.0f, 1.0f,
@@ -1638,7 +1645,7 @@ void SimOcclusion::RenderUI(ApexPatch* patch) {
                                         "Also adjust supported transparent hair strands", defaults.transparentHair);
             if (AoWantsSimMask() && simMask.failed)
                 ApexUi::IconNote(ApexUi::IconId::TriangleAlert, "Sim shading control is unavailable; original shade is kept", VioletTheme::kWarning);
-            ImGui::EndDisabled();
+            ApexUi::EndGreyed();
         }
     }
     ApexUi::EndCard();
@@ -1652,7 +1659,7 @@ class AmbientOcclusionPatch : public ApexPatch {
         RegisterFloatSetting(&g.p.strength, "forca", SettingWidget::Slider, Params{}.strength, 0.0f, 2.0f, "How dark the shade gets where things meet");
         RegisterFloatSetting(&g.p.reach, "alcance", SettingWidget::Slider, Params{}.reach, 0.5f, 2.0f, "How far the shade spreads from where things meet (scales the radii)");
         RegisterFloatSetting(&g.p.protect, "protegerLuz", SettingWidget::Slider, Params{}.protect, 0.0f, 1.0f, "Lamp-lit and bright spots keep this share of their light");
-        RegisterEnumSetting(&g.p.quality, "qualidade", Params{}.quality, "Directions per pixel: higher is smoother and costs more GPU", {"Low", "Medium", "High", "Ultra", "Very Low"});
+        RegisterEnumSetting(&g.p.quality, "qualidade", Params{}.quality, "Directions per pixel: higher is smoother and costs more GPU", {"Low", "Medium", "High", "Ultra", "Very low"});
         RegisterBoolSetting(&g.p.inMapView, "noMapa", true, "Also shade the map view (radii for houses and trees seen from far away)");
         RegisterFloatSetting(&g.p.distance, "distance", SettingWidget::Slider, Params{}.distance, 25.0f, 1000.0f, "The shade fades out beyond this distance; not used in map view");
         RegisterFloatSetting(&g.p.simStrength, "simStrength", SettingWidget::Slider, Params{}.simStrength, 0.0f, 1.0f, "Shade on supported Sim materials; 0% removes it, 100% keeps the original");
@@ -1774,7 +1781,7 @@ class AmbientOcclusionPatch : public ApexPatch {
         changed |= ApexUi::Slider("Distance", &g.p.distance, 25.0f, 1000.0f,
                                  {.format = "%.0f m", .tooltip = "The shade fades out beyond this distance; not used in map view", .defaultValue = kDefaults.distance});
         // Quality: shown from the lightest to the smoothest; the saved value keeps 2.1.0's indices (kQualityShown)
-        static const char* const kQualities[] = {"Very Low", "Low", "Medium", "High", "Ultra"};
+        static const char* const kQualities[] = {"Very low", "Low", "Medium", "High", "Ultra"};
         static const char* const kQualityTips[] = {"Lightest; a little more shimmer while the camera moves", "Light", "Balanced",
                                                    "The default", "Steadiest while the camera moves; costs the most"};
         int shown = 3;
@@ -1788,27 +1795,27 @@ class AmbientOcclusionPatch : public ApexPatch {
         ApexUi::CardGroup("Map view");
         changed |= ApexUi::SwitchRow("Also in map view", &g.p.inMapView, "Soft shade around houses and trees when the map view is open", kDefaults.inMapView);
         if (ApexUi::BeginAdvanced("AoOptions", "Advanced")) {
-            changed |= ApexUi::SwitchRow("Fewer directions when far", &g.p.zoomSlices,
-                                         "Fewer directions per pixel when the camera looks far away; lighter on the graphics card",
+            changed |= ApexUi::SwitchRow("Faster when far away", &g.p.zoomSlices,
+                                         "Slightly rougher shade when the camera looks far away; lighter on the graphics card",
                                          kDefaults.zoomSlices);
-            ImGui::BeginDisabled(!g.p.zoomSlices);
-            changed |= ApexUi::SwitchRow("Steady direction count", &g.p.zoomHysteresis,
-                                         "Keeps the direction count steady while the camera rests near a switch distance",
+            ApexUi::BeginNeeds(g.p.zoomSlices, "Faster when far away");
+            changed |= ApexUi::SwitchRow("No flicker while zooming", &g.p.zoomHysteresis,
+                                         "The shade does not switch back and forth when the camera rests between near and far",
                                          kDefaults.zoomHysteresis);
-            ImGui::EndDisabled();
-            changed |= ApexUi::SwitchRow("Fewer directions in the open", &g.p.blockSlices,
-                                         "Fewer directions where nothing is near enough to cast shade; lighter on the graphics card",
+            ApexUi::EndGreyed();
+            changed |= ApexUi::SwitchRow("Faster in open areas", &g.p.blockSlices,
+                                         "Less work where nothing is near enough to cast shade; lighter on the graphics card",
                                          kDefaults.blockSlices);
             changed |= ApexUi::SwitchRow("Smooth flat surfaces", &g.p.blendNormals,
                                          "Removes faint dashed shade lines along the edges of counters, floors and flat surfaces", kDefaults.blendNormals);
             changed |= ApexUi::SwitchRow("Edge-aware smoothing", &g.p.edgeBlur,
                                          "Smooths the shade without letting it bleed across the edges of objects",
                                          kDefaults.edgeBlur);
-            ImGui::BeginDisabled(g.p.quality != 0);
+            ApexUi::BeginGreyed(g.p.quality != 0, "Needs Quality: Low");
             changed |= ApexUi::SwitchRow("Refine while the camera is still", &g.p.temporalStill,
                                          "Quality Low: builds a smoother shade over a few frames while the camera is still",
                                          kDefaults.temporalStill);
-            ImGui::EndDisabled();
+            ApexUi::EndGreyed();
             ApexUi::EndAdvanced();
         }
         if (changed) NotifySettingChanged();

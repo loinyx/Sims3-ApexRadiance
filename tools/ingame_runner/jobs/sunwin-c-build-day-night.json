@@ -1,0 +1,192 @@
+{
+  "id": "sunwin-c-build-day-night",
+  "description": "Build mode's day/night button: 20 pictures 320 ms apart (6.1 s) over the entry into Build mode, each switch to night and back to day (twice), a night switch after quick toggles, and the return to live mode. The runner prints the time of each press; a picture's name ends in its own time, so the pictures at 0.3, 1, 2, 4 and 6 s are read by name. The light must be in its final state in the first pictures after a switch. Nothing is saved.",
+  "save": "ApexTest-Town",
+  "toml": {
+    "ui": {
+      "developer_mode": true,
+      "screenshot_key": "F8",
+      "diagnostics_key": "F7",
+      "screenshot_folder": "custom",
+      "screenshot_custom_folder": "%APEX_RUNNER_CAPTURES%",
+      "screenshot_hide_game_ui": false
+    },
+    "screen": {
+      "background_fps_limit": 0
+    },
+    "patches.SunRays": {
+      "enabled": true
+    },
+    "capture.screenshot": {
+      "file_type": "jpg",
+      "jpg_quality": 95,
+      "size_percent": 100,
+      "burst_count": 20,
+      "burst_interval_ms": 320
+    }
+  },
+  "variants": {
+    "on": {
+      "expect": [
+        "\\[SunRays\\] Installed",
+        "\\[Captures\\] Capture written"
+      ]
+    }
+  },
+  "fail": [
+    "\\[Captures\\] (The chosen .* folder is not available|The screenshot could not be written|No screenshot|Could not hide|Screenshot cancelled)"
+  ],
+  "steps": [
+    {
+      "do": "wait_ready",
+      "seconds": 30
+    },
+    {
+      "do": "speed",
+      "speed": "pause"
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "camera_saved"
+    },
+    {
+      "do": "sleep",
+      "ms": 2000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "mode",
+      "mode": "build"
+    },
+    {
+      "do": "sleep",
+      "ms": 8500
+    },
+    {
+      "do": "camera_saved"
+    },
+    {
+      "do": "sleep",
+      "ms": 3000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "day_night",
+      "night": true
+    },
+    {
+      "do": "sleep",
+      "ms": 8500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "day_night",
+      "night": false
+    },
+    {
+      "do": "sleep",
+      "ms": 8500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "day_night",
+      "night": true
+    },
+    {
+      "do": "sleep",
+      "ms": 8500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "day_night",
+      "night": false
+    },
+    {
+      "do": "sleep",
+      "ms": 8500
+    },
+    {
+      "do": "key",
+      "vk": 118
+    },
+    {
+      "do": "sleep",
+      "ms": 4000
+    },
+    {
+      "do": "day_night",
+      "night": true
+    },
+    {
+      "do": "sleep",
+      "ms": 1000
+    },
+    {
+      "do": "day_night",
+      "night": false
+    },
+    {
+      "do": "sleep",
+      "ms": 1000
+    },
+    {
+      "do": "day_night",
+      "night": true
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 8500
+    },
+    {
+      "do": "day_night",
+      "night": false
+    },
+    {
+      "do": "sleep",
+      "ms": 6000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "mode",
+      "mode": "live"
+    },
+    {
+      "do": "sleep",
+      "ms": 8500
+    },
+    {
+      "do": "sleep",
+      "ms": 6000
+    },
+    {
+      "do": "check_files",
+      "pattern": "Screenshot_*.jpg",
+      "min": 140
+    }
+  ]
+}

@@ -145,7 +145,7 @@ public sealed partial class MainWindow
                     done = true;
                     if (!save || box.Text.Trim() is not { Length: > 0 } n || n == name) FillModDetails();
                     else if (merge is not null) RenameMerge(r, n); // (with the merge's other changes, when they are saved)
-                    else RenameMod(r, n);
+                    else Safe(RenameModAsync(r, n));
                 }
                 box.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; End(true); } else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; End(false); } };
                 box.LostFocus += (_, _) => End(OnScreen(box));

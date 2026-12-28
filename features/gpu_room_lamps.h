@@ -53,6 +53,7 @@ int ComposeHi(IDirect3DDevice9* dev, RtLampGpu::Engine& eng, uintptr_t mgr, int 
                IDirect3DTexture9* over, bool redrawAll, IDirect3DTexture9* hi, const RtLampGpu::Params& p);
 // A device reset or Real-time outdoor lamps dropping its maps: every GPU buffer goes (made again on use)
 void ReleaseAll();
+constexpr int kMaxLamps = 64; // a map's lamps drawn at most (4 passes of 16 tiles: the frame's cost bounded); of more, the strongest (PhysLampPick::KeepStrongest)
 // (physical indoor lamps; render thread, between the engine's Begin and End) lamps[i] (lot space) of lights[i] in passes of the
 // kept shadow atlas's rows, which kept rooms and room 0 share: each pass gets its lamps' tiles (rendered unless the atlas holds
 // them, least recently used first) and last = the final pass. False (err: no occluders with open tops, too many lamps, a tile

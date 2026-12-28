@@ -1,0 +1,116 @@
+{
+  "id": "lamp-drag-arrival",
+  "description": "At night with every lamp of the home lot on: an outdoor lamp is moved 2 s after the loading screen, while the rooms still wait for their full light, then once more. No room may blink, and the log must show no step left to the room solves. Nothing is saved.",
+  "save": "ApexTest-Town",
+  "toml": {
+    "ui": {
+      "developer_mode": true,
+      "screenshot_key": "F8",
+      "diagnostics_key": "F7",
+      "screenshot_folder": "custom",
+      "screenshot_custom_folder": "%APEX_RUNNER_CAPTURES%",
+      "screenshot_hide_game_ui": false
+    },
+    "screen": {
+      "background_fps_limit": 0
+    },
+    "patches.SunRays": {
+      "enabled": true
+    },
+    "capture.screenshot": {
+      "file_type": "jpg",
+      "jpg_quality": 95,
+      "size_percent": 100,
+      "burst_count": 30,
+      "burst_interval_ms": 250
+    }
+  },
+  "fail": [
+    "\\[Captures\\] (The chosen .* folder is not available|The screenshot could not be written|No screenshot|Could not hide|Screenshot cancelled)"
+  ],
+  "steps": [
+    {
+      "do": "wait_ready",
+      "seconds": 30
+    },
+    {
+      "do": "speed",
+      "speed": "normal"
+    },
+    {
+      "do": "time",
+      "hour": 22
+    },
+    {
+      "do": "camera_orbit",
+      "lot": "home",
+      "radius": 17,
+      "height": 13,
+      "seconds": 3600,
+      "turns": 1e-05
+    },
+    {
+      "do": "lights_on",
+      "lot": "home"
+    },
+    {
+      "do": "floor",
+      "lot": "home",
+      "level": 1
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 500
+    },
+    {
+      "do": "lamp_drag",
+      "seconds": 7,
+      "passes": 3
+    },
+    {
+      "do": "sleep",
+      "ms": 4000
+    },
+    {
+      "do": "key",
+      "vk": 118
+    },
+    {
+      "do": "sleep",
+      "ms": 4000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 500
+    },
+    {
+      "do": "lamp_drag",
+      "seconds": 7,
+      "passes": 3
+    },
+    {
+      "do": "sleep",
+      "ms": 6000
+    },
+    {
+      "do": "key",
+      "vk": 118
+    },
+    {
+      "do": "sleep",
+      "ms": 3000
+    }
+  ]
+}

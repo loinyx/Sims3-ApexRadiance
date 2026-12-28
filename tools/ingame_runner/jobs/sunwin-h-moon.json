@@ -1,0 +1,518 @@
+{
+  "id": "sunwin-h-moon",
+  "description": "The moon's light through the windows: paused at four hours of the night, from four sides of the room the save's camera looks at and from above, with a lighting snapshot each time, then Build mode's night button. A patch must have its window's shape and the night's colour, lie away from the moon, and be missing where a roof or an eave is in the way. One variant without it, for the comparison. Nothing is saved.",
+  "save": "ApexTest-Town",
+  "toml": {
+    "ui": {
+      "developer_mode": true,
+      "screenshot_key": "F8",
+      "diagnostics_key": "F7",
+      "screenshot_folder": "custom",
+      "screenshot_custom_folder": "%APEX_RUNNER_CAPTURES%",
+      "screenshot_hide_game_ui": false
+    },
+    "screen": {
+      "background_fps_limit": 0
+    },
+    "patches.SunRays": {
+      "enabled": true
+    },
+    "capture.screenshot": {
+      "file_type": "png",
+      "burst_count": 1,
+      "size_percent": 100
+    }
+  },
+  "variants": {
+    "no-moon": {
+      "toml": {
+        "patches.SunRays": {
+          "moonlight": 0.0
+        }
+      },
+      "expect": [
+        "\\[SunRays\\] Installed"
+      ]
+    },
+    "moon": {
+      "expect": [
+        "\\[SunRays\\] Installed",
+        "\\[SunRays\\] \\d+ glass panes and \\d+ wall openings read",
+        "\\[Captures\\] Capture written"
+      ]
+    }
+  },
+  "fail": [
+    "\\[Captures\\] (The chosen .* folder is not available|The screenshot could not be written|No screenshot|Could not hide|Screenshot cancelled)"
+  ],
+  "steps": [
+    {
+      "do": "wait_ready",
+      "seconds": 30
+    },
+    {
+      "do": "time",
+      "hour": 22
+    },
+    {
+      "do": "speed",
+      "speed": "pause"
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_saved"
+    },
+    {
+      "do": "sleep",
+      "ms": 3000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 118
+    },
+    {
+      "do": "sleep",
+      "ms": 3000
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 90
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 180
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 270
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 0,
+      "pitch": 25,
+      "zoom": 2
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "time",
+      "hour": 0
+    },
+    {
+      "do": "speed",
+      "speed": "pause"
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_saved"
+    },
+    {
+      "do": "sleep",
+      "ms": 3000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 118
+    },
+    {
+      "do": "sleep",
+      "ms": 3000
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 90
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 180
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 270
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 0,
+      "pitch": 25,
+      "zoom": 2
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "time",
+      "hour": 2
+    },
+    {
+      "do": "speed",
+      "speed": "pause"
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_saved"
+    },
+    {
+      "do": "sleep",
+      "ms": 3000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 118
+    },
+    {
+      "do": "sleep",
+      "ms": 3000
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 90
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 180
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 270
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 0,
+      "pitch": 25,
+      "zoom": 2
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "time",
+      "hour": 4
+    },
+    {
+      "do": "speed",
+      "speed": "pause"
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_saved"
+    },
+    {
+      "do": "sleep",
+      "ms": 3000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 118
+    },
+    {
+      "do": "sleep",
+      "ms": 3000
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 90
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 180
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 270
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 0,
+      "pitch": 25,
+      "zoom": 2
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "mode",
+      "mode": "build"
+    },
+    {
+      "do": "sleep",
+      "ms": 5000
+    },
+    {
+      "do": "camera_saved"
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "day_night",
+      "night": true
+    },
+    {
+      "do": "sleep",
+      "ms": 3000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 118
+    },
+    {
+      "do": "sleep",
+      "ms": 3500
+    },
+    {
+      "do": "day_night",
+      "night": false
+    },
+    {
+      "do": "sleep",
+      "ms": 3000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 5000
+    },
+    {
+      "do": "check_files",
+      "pattern": "Screenshot_*.png",
+      "min": 22
+    }
+  ]
+}

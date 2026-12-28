@@ -12,7 +12,7 @@ Color's *Emphasize* and Water Reflections read.
 |---|---|
 | Availability | Released in 2.1.0 or earlier (present in the first version in this repository). Loaded-world and loading-window guard: Released in 2.6.0. The shared world gate (the world drawn) and the frozen-screen pause: Released in 2.7.0. The full-resolution colour copy shared with the other screen passes: Released in 2.15.3 |
 | Default | On for new configurations; Auto focus |
-| Menu | Image > Depth Blur; Overview > Image > Depth Blur |
+| Menu | Image > Depth Blur; Home > Image > Depth Blur |
 | Configuration | `[patches.DepthBlur]` in `ApexRadiance.toml` |
 | Source | [`patches/depth_blur_patch.cpp`](../../patches/depth_blur_patch.cpp), [`features/post_scene.cpp`](../../features/post_scene.cpp), [`features/world_session.h`](../../features/world_session.h), [`features/map_view.cpp`](../../features/map_view.cpp), [`framework/d3d9_extra_hooks.cpp`](../../framework/d3d9_extra_hooks.cpp) |
 
@@ -69,7 +69,7 @@ keys with their defaults.
 ## Compatibility and interactions
 
 - **The game's Edge Smoothing (MSAA)** must be off: a multisampled depth buffer cannot be sampled in Direct3D 9. The
-  status reads "Edge Smoothing is on: turn it off in the game's Options > Graphics", the Overview row shows *Waiting for
+  status reads "Edge Smoothing is on: turn it off in the game's Options > Graphics", the Home tile shows *Waiting for
   game settings*, and the shared amber compatibility card appears (see
   [edge-smoothing.md](edge-smoothing.md#compatibility-and-interactions)).
 - **Post-scene order:** Ambient Occlusion (10), Edge Smoothing (20), then Depth Blur (30), so the blur works on the
@@ -130,7 +130,7 @@ keys with their defaults.
   `SetRenderTarget` calls do pass through the registry, so the RT0 tracker follows them and each effect restores RT0.
 - Night Lighting's draw replacements return `Skip` at `Priority::Normal`; the trigger sees every draw first. Its pond
   pass turns `ZENABLE` off and unbinds the depth-stencil, so it is wrapped in `DepthShare::SetInternalPass(true/false)`.
-- Camera votes (`CameraNear`, `CameraDepthA`, `CameraViewProj`) are available to effects that request them (Ambient
+- The camera (`CameraNear`, `CameraDepthA`, `CameraViewProj`: the game's own, else voted from the draws) is available to effects that request them (Ambient
   Occlusion; Edge Smoothing reads the near plane). Depth Blur does not need them: the Auto focus uses depth ratios.
 
 ### Depth share
@@ -175,6 +175,9 @@ Capture; `RawSet/RawGetDepthStencilSurface` bypass the substitution.
   depth buffer yet)" or "Waiting for the game (depth buffer is not the screen's)". Kept (AddRef) as `origDS`.
 - **INTZ** texture `W x H` (`D3DUSAGE_DEPTHSTENCIL`, `MAKEFOURCC('I','N','T','Z')`) and its level 0; failure: "ERROR: the
   graphics card/driver does not support INTZ depth textures".
+- The rest is Depth Blur's own (`InitBlurTargets`), made only while Depth Blur is on: another effect that asks for the
+  depth gets the INTZ texture alone. Turning Depth Blur on while the depth is already shared makes them at the next
+  Present; turning it off releases them.
 - **fullTex:** `W x H` render target in the back buffer's format (Prep colour source; 33 MB at 4K). Copied and read
   inside the blur pass only, so it is the full-resolution copy shared with Ambient Occlusion, Edge Smoothing and
   Picture (`SceneCopy`, [architecture.md](../architecture.md#43-post-scene-chain-and-the-intz-depth-share)).
@@ -189,7 +192,8 @@ Capture; `RawSet/RawGetDepthStencilSurface` bypass the substitution.
   creates objects only. Failure: "ERROR: the blur shaders did not compile (see ApexRadiance_LOG.txt)", not retried every
   frame.
 - 4 sets of timestamp queries.
-- Log: `[DepthBlur] Resources ready (WxH, INTZ depth swapped in, blur targets A16B16G16R16F, focus target R32F)`.
+- Log: `[DepthBlur] Resources ready (WxH, INTZ depth swapped in, blur targets A16B16G16R16F, focus target R32F)`, both "none" while
+  Depth Blur is off.
 - Not ready: retried every `kRetryFrames = 120` frames. Reset: `OnPreReset` clears the substitution, re-binds
   `origDS`, releases every default-pool resource, query and the read-out surface, and sets `focusSnap`; `OnPostReset`
   retries at the next Present.

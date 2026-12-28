@@ -83,9 +83,10 @@ an FPS gain, complete climate coverage or resolution of texture allocation stall
   none, N with 1, N with 2, N with 3 (N without a crown shape); lamps left out by walls: N`, and any `not of the captured
   family (reason)` line with its `Censo\foliage_VS_*.bin`.
 - Dusk with many trees in view: no hitch while every crown picks its lamps again (96 per 8 ms). A fading lamp now changes only the colour of the picks (no new pick); expect the log's picks made again to stay near the night's rate (about 20 to 60 per second) through dusk.
-- Day, sun low: trees beside a house and trees side by side. **Expected:** the house's and the neighbour's shadow on the
-  crown, the far side of a crown darker than the sunny side, never black (the floor 0.25); no speckle on the leaves (if
-  there is: the depth bias); FPS within noise of `foliage_sun_shadow = false`. Log `[Foliage] Sun shadow map seen: NxN`,
-  `[Foliage] Tree pixel shader X: reads the sun shadow`, `[Foliage] Tree draws with the sun shadow: N`.
+- Day, sun low, Sun Shadows with *Shadows on trees* (and *Tree shadows on plants* for tree-on-tree): trees beside a house
+  and trees side by side. **Expected:** the house's shadow on trunks and crowns, as dark as on the ground beside them
+  (leaves a little lighter); no speckle on the leaves (if there is: the leaf bias); FPS within noise of the switch off.
+  Log `[Foliage] Sun shadow map seen: NxN`, `[Foliage] Tree pixel shader X: takes the shadow`, `[Foliage] Tree vertex
+  shader X: writes the shadow position`, `light matrix rows` (or `transposed`), `Shadows on trees: N draws with it`.
 - Night, pan and zoom around a lit tree. **Expected:** the lamp light stays on the same leaves, no crown blinks; log
   `camera drift corrected: up to N m` (N above 0 while moving shows the drift that was corrected).

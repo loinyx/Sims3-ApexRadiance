@@ -180,6 +180,13 @@ static partial class SavesTests
 
             // an experience follows a rename that changes only the letters' case
             {
+                // (one choice changed keeps the ones made meanwhile, and tells the screen to draw them)
+                SaveExperiences.Set("Lumen", new SaveExperience { Game = new() { ["enableaging"] = "0" } });
+                var written = SaveExperiences.Written;
+                Thread.Sleep(20);
+                SaveExperiences.Change("Lumen", x => x.ModProfile = "Story");
+                check(SaveExperiences.Of("Lumen") is { ModProfile: "Story", Off: false } own && own.Game["enableaging"] == "0" && SaveExperiences.Written > written,
+                    "experience: a profile chosen for a save keeps its own game options, and the change is seen");
                 SaveExperiences.Set("Lumen", new SaveExperience { ModProfile = "Story" });
                 SaveExperiences.Renamed("Lumen", "LUMEN");
                 var once = SaveExperiences.Of("LUMEN").ModProfile == "Story";

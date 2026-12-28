@@ -10,7 +10,7 @@ border. Near the border the two sides blend over 3 m, so a lamp standing next to
 |---|---|
 | Availability | Released (part of Night Lighting since 0.1.0). Lot UV alignment, daylight terrain term and the constant-read guard: Released in 2.6.0. Rain and other weather variants recognised (exact rain variant and by structure): Released in 2.7.0. Lamp shade on lot ground (*Walls shade lamp light near the ground*) and lamps through the outside walls' openings: Released in 2.13.0. Crown shade from trees and bushes: Released in 2.14.0. A shade that takes only the light of the lamps a wall blocks, closed gates and narrow fence gaps, the room mask and lamp shade on snowy lots, the lot map aligned on each axis, *Indoor light adds to the ground*, and a lot's shade shown with its chunks' texels: Released in 2.15.3. Verified winter terrain layouts and exact fence-gap length reuse: Released in 2.15.6. Light past 1 with the walls' shade on it: Released in 2.16.0. Fence grid and half-float reads without x87 control-word calls: Released in 2.16.2. Released in 2.18.0: mesh fences pass their open share, fence gaps and gates only for real gates, shade updates within a quarter second. Released in 2.18.1: a fence type removed whole drops its shadow with the camera still. Released in 2.18.3: a wall's shade on the world grass continuous past the lot's edge. Released in 2.18.4: the lamp shade built on the GPU, a dragged lamp's wall shadows every frame, crowns holding a lamp's head left out. Released in 3.1.2: fence groups keyed by their pieces, the fence grid built at most once a frame and its gaps and the lots' shades only when the walls change. Released in 3.1.3: far fence groups and near ones read without waiting for the GPU (a copy of the game's instance writes). |
 | Default | On |
-| Menu | Lighting > Game fixes > Ground & Lots > *Street lamps light lots* |
+| Menu | Lighting > Game fixes > Ground and lots > *Street lamps light lots* |
 | Configuration | `[patches.NightTerrainRelight]` `luzDoPosteNaGramaDoLote` in `ApexRadiance.toml` |
 | Source | [`features/lot_light_bridge.cpp`](../../../features/lot_light_bridge.cpp) (`kReplacementHlsl`, lot branch of `OnDrawInnerCore`), [`patches/night_terrain_relight_patch.cpp`](../../../patches/night_terrain_relight_patch.cpp) (game patches in Individual options) |
 
@@ -75,7 +75,7 @@ so it adds nothing at the border.
 | Street lamps light lots | `luzDoPosteNaGramaDoLote` | bool | on | | This pass; off also disables roads, floors, fences, snow and per-pixel objects (everything after the wall handler in the dispatch) |
 | Smooth ground light | `mapaDeLuzSuavizado` | bool | on | | Needed for the atlas; without it the pass uses the home chunk's game map |
 | Ground light | `luzNoChao` | float | 90% | 25 to 300% | Night-weighted scale of c3.x (60% of it at 100%); the lot's own map (c31.x) at its full colour |
-| Rooms at Night > Indoor light adds to the ground | `luzInternaSomaNoChao` | bool | on | | The lot map's indoor light added after the max and the shade (c34, *Indoor light on the ground* below) |
+| Rooms at night > Indoor light adds to the ground | `luzInternaSomaNoChao` | bool | on | | The lot map's indoor light added after the max and the shade (c34, *Indoor light on the ground* below) |
 | Developer: Soft lot edges (A/B) | `bordaSuaveLote` | bool | on | | Registered only in developer mode (always on otherwise); pushed every frame (`SetSoftLotEdges`) |
 | Individual options | `gramaDoLoteUsaLuzDoLote` | bool | on | | See *Game patches in Individual options* |
 | Individual options | `qualidadeAltaEmTodosOsLotes` | bool | off | | Experimental |
@@ -253,7 +253,7 @@ after it (`HoldLotResult`), so the held shade does not change mid drag. During t
 (`g_classicHeldAt`) the worker's lots take no lamp as moving, so the build at the release is the walled one (a total-only
 build first made the dragged lamp's shadows vanish and come back). A lot on the GPU path is not held: the terrain stamp
 draws the dragged lamp where it is, so its walls' shadows follow it as below.
-It follows *Walls shade lamp light near the ground* (Lighting > Outside > Ground & Lots, `paredesSombreiamOChao`). Status (developer page): *Walls shade lamps on lot ground*. The lot's
+It follows *Walls shade lamp light near the ground* (Lighting > Outside > Ground and lots, `paredesSombreiamOChao`). Status (developer page): *Walls shade lamps on lot ground*. The lot's
 ground height is taken from room 0's matrix (`m13`, unverified as the ground under every texel).
 
 Outdoor floors on the ground (story 0) read the same texture: their shaders multiply `max(floor map, atlas)` by the

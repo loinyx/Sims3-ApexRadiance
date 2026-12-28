@@ -95,6 +95,17 @@ static class GalleryTests
             check(back.Albums["Town"].Background == "cork" && back.Albums["Town"].Font == "Segoe Print" && back.Albums["Town"].Places[a].Angle == -4
                 && back.Albums["Town"].Notes.Single().Text == "first week" && back.Pictures[c].Caption == "the kitchen" && back.HomePicture == c && back.Pictures[a].Favourite && back.Custom.Single().Name == "Trip to Egypt" && back.Custom[0].Pictures.Single() == b,
                 "gallery: looks, places, notes, captions, favourites and the Home picture are kept");
+            var oldDelay = Fs.RetryDelay;
+            Fs.RetryDelay = TimeSpan.FromMilliseconds(5);
+            try
+            {
+                GalleryData held;
+                using (new FileStream(Path.Combine(Paths.Data, "gallery.json"), FileMode.Open, FileAccess.Read, FileShare.None)) held = Gallery.Load();
+                held.LastAlbum = Gallery.All;
+                Gallery.Save(held); // (what opening the Gallery does)
+                check(held.Unread && Gallery.Load() is { Unread: false, Custom.Count: 1 } kept && kept.Pictures[c].Caption == "the kitchen", "gallery: a file held when it was read is not written over by an empty gallery");
+            }
+            finally { Fs.RetryDelay = oldDelay; }
         }
         finally
         {

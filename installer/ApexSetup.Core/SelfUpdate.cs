@@ -13,10 +13,13 @@ public static class SelfUpdate
     public static readonly string[] AssetNames = ["ApexLauncher.exe", "ApexRadianceSetup.exe"], Products = ["Apex Launcher", "Apex Radiance Setup"];
     public static string AssetName => AssetNames[0];
 
+    // the launcher a release carries
+    public static Asset? AssetOf(Release apex) => AssetNames.Select(n => apex.Assets.FirstOrDefault(a => a.Name == n)).FirstOrDefault(a => a is not null);
+
     // The newer Setup, downloaded and checked, or null when this one is the latest (or the release has none).
     public static async Task<string?> DownloadIfNewerAsync(Release apex, string self, CancellationToken ct = default)
     {
-        if (AssetNames.Select(n => apex.Assets.FirstOrDefault(a => a.Name == n)).FirstOrDefault(a => a is not null) is not { } asset) return null;
+        if (AssetOf(apex) is not { } asset) return null;
         if (asset.Sha256 is null) return null; // never run an exe that cannot be checked
         var selfHash = Hash(self);
         if (selfHash.Equals(asset.Sha256, StringComparison.OrdinalIgnoreCase)) return null; // this very exe
@@ -42,14 +45,23 @@ public static class SelfUpdate
                && Version.TryParse(FileVersionInfo.GetVersionInfo(self).FileVersion, out var sv) && nv > sv;
     }
 
-    // A running exe cannot be overwritten but can be renamed: the new one takes its name; a failed copy puts it back.
+    // A running exe cannot be overwritten but can be renamed: the new one, copied whole beside it first (a power cut or a full
+    // disk half way leaves the launcher there was), takes its name. A file an antivirus holds for a moment is waited for.
     public static void Replace(string newExe, string self)
     {
-        var old = self + ".old";
-        if (File.Exists(old)) File.Delete(old);
-        File.Move(self, old);
-        try { File.Copy(newExe, self); }
-        catch { File.Move(old, self); throw; }
+        var (old, part) = (self + ".old", self + ".part");
+        try
+        {
+            Fs.Delete(part);
+            File.Copy(newExe, part);
+            Fs.ClearReadOnly(part);
+            Fs.Retry(() => { using var f = new FileStream(part, FileMode.Open, FileAccess.Write, FileShare.Read); f.Flush(true); }); // (on the disk before the rename, as in Fs.WriteAtomic)
+            Fs.Delete(old); // (also a read-only one: an exe marked so stays read-only when renamed)
+            Fs.Retry(() => File.Move(self, old));
+            try { Fs.Retry(() => File.Move(part, self)); }
+            catch { Fs.Retry(() => File.Move(old, self)); throw; }
+        }
+        finally { try { Fs.Delete(part); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     }
 
     public static void Restart(string self, IEnumerable<string> args) =>
@@ -63,7 +75,7 @@ public static class SelfUpdate
         try { (start ?? Restart)(self, args); }
         catch
         {
-            try { File.Delete(self); File.Move(self + ".old", self); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            try { Fs.Delete(self); Fs.Retry(() => File.Move(self + ".old", self)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             throw;
         }
     }
@@ -94,7 +106,7 @@ public static class SelfUpdate
     // the exe an update replaced, still running then: removed at the next start
     public static void CleanUp(string self)
     {
-        try { if (File.Exists(self + ".old")) File.Delete(self + ".old"); }
+        try { Fs.ClearReadOnly(self + ".old"); File.Delete(self + ".old"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 

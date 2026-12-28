@@ -37,7 +37,7 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(use, T("Use this save's experience"));
         AutomationProperties.SetAutomationId(use, "SaveExperienceUse");
         ToolTipService.SetToolTip(use, T("Use this save's experience"));
-        use.Toggled += (_, _) => { if (use.IsOn != e.Off) return; e.Off = !use.IsOn; KeepExperience(() => SaveExperiences.Set(save, e)); FillSaves(); };
+        use.Toggled += (_, _) => { if (use.IsOn != e.Off) return; KeepExperience(() => SaveExperiences.Change(save, x => x.Off = !use.IsOn)); FillSaves(); };
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
         var from = new MenuFlyoutSubItem { Text = T("Copy from another save"), Icon = MenuIcon("copy"), IsEnabled = others.Count > 0 };
         foreach (var o in others)
@@ -79,7 +79,7 @@ public sealed partial class MainWindow
         void Profile(string text, string? name)
         {
             var i = new RadioMenuFlyoutItem { Text = text, GroupName = "profile", IsChecked = string.Equals(name, mine?.Name, StringComparison.OrdinalIgnoreCase) };
-            i.Click += (_, _) => { e.ModProfile = name; KeepExperience(() => SaveExperiences.Set(save, e)); FillSaves(); };
+            i.Click += (_, _) => { KeepExperience(() => SaveExperiences.Change(save, x => x.ModProfile = name)); FillSaves(); };
             choose.Items.Add(i);
         }
         Profile(T("The mods as they are"), null);
@@ -226,7 +226,7 @@ public sealed partial class MainWindow
         catch (Exception x) { App.Log(x); await Message(T("The save's experience can't be put in place"), ErrorText(x)); return false; }
         if (plan is { Same: true }) plan = null;
         // (nothing to say, but Play still records the save's options, so one the player changes in game goes back too)
-        if (plan is null && changes.Count == 0) { _xpPlay = (save, null, e); return true; }
+        if (plan is null && changes.Count == 0) { _xpPlay = (save, e); return true; }
 
         var rows = new StackPanel();
         if (plan is not null)
@@ -241,28 +241,25 @@ public sealed partial class MainWindow
             DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot };
         if (await ShowDialog(d) != ContentDialogResult.Primary) return false;
         if (back.IsChecked != _settings.ExperienceRestore) { _settings.ExperienceRestore = back.IsChecked == true; _settings.Save(); }
-        _xpPlay = (save, plan, e);
+        _xpPlay = (save, e);
         return true;
     }
-    (string Save, ModProfiles.Plan? Plan, SaveExperience Exp)? _xpPlay;
+    (string Save, SaveExperience Exp)? _xpPlay;
 
     // right before the start: the profile's mods and the save's options in place. The mods are planned again here (the
     // backups before Play can take minutes) and switched off the UI thread; when that fails the player chooses: false is Cancel
     async Task<bool> ExperienceApply()
     {
+        await _modsBack; // (the mods of the last session first: they would be planned half way back)
         if (_xpPlay is not { } x || DryRun) return true;
         var docs = Docs;
         try
         {
-            if (x.Plan is not null && x.Exp.ModProfile is { } name && ModProfiles.All().FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } profile)
+            if (x.Exp.ModProfile is { } name && ModProfiles.All().FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } profile)
             {
-                ModProfiles.CheckCanSwitch();
                 var plan = ModProfiles.PlanFor(profile, await ModsNow(), docs);
-                var was = ModProfiles.Active();
                 // (the window and Quit wait while mods move)
-                var done = plan.Same ? [] : await ModWork(() => ModProfiles.Apply(plan.TurnOn, plan.TurnOff, docs, name));
-                ModProfiles.SetActive(name);
-                _xpMods = (done, was, docs);
+                if (!plan.Same) await ModWork(() => SaveExperiences.PutMods(docs, profile.Name, plan));
             }
         }
         catch (Exception e)
@@ -279,19 +276,14 @@ public sealed partial class MainWindow
         return true;
     }
 
-    // the mods a save's profile switched for this game, the profile on before, and the Documents folder
-    (List<ModFile> Done, string? Was, string Docs)? _xpMods;
+    // the mods a save's profile switched, on their way back
+    Task _modsBack = Task.CompletedTask;
 
     // the game closed: what the player changed stays with the save, the game's own options come back, and so do the mods that
     // were on before the save's profile (the next save would play, and save, with them otherwise)
     void ExperienceAfter()
     {
         if (Games.IsRunning() || DryRun) return;
-        if (_xpMods is { } m)
-        {
-            _xpMods = null;
-            _ = ModsBack(m);
-        }
         try
         {
             if (SaveExperiences.Load().Applied is { } a) { SaveExperiences.Capture(a.Save, a.Docs, a.Wrote); SaveExperiences.Restore(); }
@@ -299,14 +291,15 @@ public sealed partial class MainWindow
         }
         catch (Exception e) { App.Log(e); }
         _xpPlay = null;
+        if (_modsBack.IsCompleted && !Maintenance) _modsBack = ModsBack();
     }
 
-    async Task ModsBack((List<ModFile> Done, string? Was, string Docs) m)
+    async Task ModsBack()
     {
+        if (SaveExperiences.Load().Mods is not { } m || _games.FirstOrDefault(x => Scan.DocumentsFor(x.Game).Equals(m.Docs, StringComparison.OrdinalIgnoreCase)) is not { } of) return;
         try
         {
-            if (m.Done.Count > 0) await ModWork(() => ModProfiles.Apply([.. m.Done.Where(x => !x.Enabled)], [.. m.Done.Where(x => x.Enabled)], m.Docs));
-            ModProfiles.SetActive(m.Was);
+            if ((await ModWork(() => SaveExperiences.RestoreMods(Mods.List(of.Game, m.Docs, kinds: false)))).Count > 0) RefreshAllBehind();
         }
         catch (Exception e) { App.Log(e); SetInfo(ModsInfo, InfoBarSeverity.Warning, T("The save's experience can't be put in place"), ErrorText(e)); }
     }

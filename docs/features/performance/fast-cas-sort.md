@@ -10,7 +10,7 @@ Building does the same sort many times faster, with exactly the same result.
 |---|---|
 | Availability | Released in 2.3.0; on by default since 2.5.5 |
 | Default | On |
-| Menu | System > Performance > Textures and Sims > *Faster Sim building* |
+| Menu | Game > Performance > Textures and Sims > *Faster Sim building* |
 | Configuration | `[patches.FastCasSort]` in `ApexRadiance.toml` |
 | Source | [`features/cas_tri_sort.{h,cpp}`](../../../features/cas_tri_sort.cpp), [`features/fast_cas.{h,cpp}`](../../../features/fast_cas.cpp), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) |
 

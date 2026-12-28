@@ -1,6 +1,6 @@
 # Display
 
-Window mode, resolution and a frame-rate limiter, in System > Display. The game can run in a window, borderless over
+Window mode, resolution and a frame-rate limiter, in Game > Display. The game can run in a window, borderless over
 the whole monitor, or in exclusive fullscreen at the monitor's highest refresh rate, at the game's resolution or a
 chosen one, which Apex sets through the game's own resolution change. The limiter caps the frame rate evenly, with a separate cap while another window is in front, and shows
 the measured rate and how much the frame time varies; an optional counter shows the frame rate in a corner of the screen. Both take precedence over Sims3SettingsSetter's borderless
@@ -12,7 +12,7 @@ window and frame limiter when that mod is installed.
 |---|---|
 | Availability | Released in 3.1.0. Resolution through the game's own resolution change (every build, EA app 1.69 included) and the game's exclusive fullscreen run as Borderless under the RTX Remix bridge: Released in 3.1.1. Turn off G-SYNC: Released in 3.1.2, removed in 3.2.3; what it changed in the NVIDIA profiles is put back at the next start |
 | Default | Game setting, no limit (nothing changes) |
-| Menu | System > Display |
+| Menu | Game > Display |
 | Configuration | `[screen]` in `ApexRadiance.toml` (machine settings: not part of profiles) |
 | Source | [`features/screen_control.cpp`](../../features/screen_control.cpp), [`features/frame_limiter_math.h`](../../features/frame_limiter_math.h) |
 
@@ -90,7 +90,7 @@ and tries again at the next start; without an NVIDIA driver they are dropped.
 | Show FPS | `show_fps` | boolean | false | | A small white number (the average of the last 240 frames, updated every 30) in the top-left corner, menu open or closed; left out of Apex screenshots. Live |
 
 Settings > Menu > Reset all puts these back to their defaults. The row *Measured* shows the frames per second and the
-standard deviation of the frame time over the last 240 frames. The Overview's frame-rate card counts as a hitch a
+standard deviation of the frame time over the last 240 frames. Home's frame-rate card counts as a hitch a
 frame longer than 50 ms and than 1.5 times the frame time of the limit in force (so a 10 fps background limit is not
 one), and leaves out frames whose Present failed. While a limit is set, the log has the same once a minute
 (`[Screen] Limit ...`). The log also has the settings at start (`[Screen] At start`), every change, each device request
@@ -123,7 +123,7 @@ Apex rewrote, the window it applied and the Sims3SettingsSetter overrides.
   game's first frame takes the `IDirect3D9`, adapter, window, parameters and own request of the device Apex draws on
   (`AdoptGameDevice`, which also lists the resolutions and logs `[Screen] Game device`). After that frame other devices'
   `CreateDevice` and `Reset` do not reach Display. Before 4.0.11 the released `IDirect3D9` stayed in Display and opening
-  System > Display crashed the game (4.0.10 covered only a device made after the first frame).
+  Game > Display crashed the game (4.0.10 covered only a device made after the first frame).
 - **Turbo Simulation Engine's Borderless (`Janeladeborda`, on by default in `Turbo.txt`).** With *Game setting* it
   stays Turbo's. With *Window* or *Borderless* Apex's window wins, as over Sims3SettingsSetter's: in game Turbo
   restyled the window at start in the same second as the game's own resolution Reset, Apex put its window back and

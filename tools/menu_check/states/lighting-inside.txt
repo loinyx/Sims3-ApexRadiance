@@ -1,0 +1,14 @@
+# A choice that needs a restart says so, and a row that waits for another
+features on
+go lighting-inside
+window 960 0
+click High
+hover Light detail
+window 960 0
+expect Restart the game to apply
+check high
+clickat 902 579
+hover Background light
+window 960 0
+expect Adjust the background light turned off
+check off

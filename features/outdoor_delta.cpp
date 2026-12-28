@@ -158,6 +158,7 @@ PhaseCache::Clock ClockNow() {
     std::lock_guard<std::mutex> lk(g_clockMx);
     return g_clock;
 }
+std::atomic<float> g_keepNight{0.0f}; // (NoteNightLevel) the night level in the steps OutdoorKeep follows
 std::atomic<uint32_t> g_gen{1};
 std::atomic<uint32_t> g_version{1}; // Record::version's source
 std::atomic<const void*> g_deltaRoom{nullptr};
@@ -491,6 +492,14 @@ bool ReadRoom(const BYTE* room, RoomRead& r) {
         if (!r.mgr) return false;
         r.story = *reinterpret_cast<const int*>(r.mgr + 0x88);
         r.lot = *reinterpret_cast<const uint32_t*>(r.mgr + 0x90) | static_cast<uint64_t>(*reinterpret_cast<const uint32_t*>(r.mgr + 0x94)) << 32;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+bool ReadPass(const BYTE* room, int& state, int& shown) { // (state 1 marked, 2 gathered, 3 being solved, then done; shown 4: no light yet)
+    __try {
+        state = *reinterpret_cast<const int*>(room + 0xF0), shown = *reinterpret_cast<const int*>(room + 0x100);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -1771,6 +1780,7 @@ const char* GeoChanged(const uint64_t was[3], const uint64_t now[3]) {
            : was[1] != now[1] ? "the room's walls changed"
                               : "the room's 3D blockers changed";
 }
+void NoteKeepLost(const void* room, int cls); // below (g_keepLost)
 void ProbeStart(unsigned char* room, const RoomRead& rr) {
     const char* refuse = !LevelLightShare::DeltaReady() ? "the room solve hooks are not in"
                          : RoomLightQueue::QuickPassTarget(room) > 0  ? "a quick pass"
@@ -1779,6 +1789,7 @@ void ProbeStart(unsigned char* room, const RoomRead& rr) {
     if (refuse) {
         if (ProbeLog()) LOG_INFO(std::format("[RoomLampProbe] Story {} room {} class {}: not probed ({}{})", rr.story, rr.id, rr.cls, refuse,
                                  std::strcmp(refuse, "a light whose evaluation is not wrapped") == 0 ? ": " + LevelLightShare::FirstUnwrappedLight(room) : std::string()));
+        if (std::strcmp(refuse, "a quick pass") != 0) NoteKeepLost(room, rr.cls);
         return;
     }
     Capture& c = g_cap;
@@ -2574,6 +2585,23 @@ std::vector<std::shared_ptr<const KeptRoom>> g_finalized;
 std::unordered_map<uintptr_t, std::vector<std::pair<const void*, uint32_t>>> g_takenOff;
 bool g_keptFull = false; // (the log: once per crossing of the budget)
 std::unordered_map<uint64_t, size_t> g_keptRefused; // (under g_keptMx) key -> bytes of its solve the budget refused (PhysCoverWhy sends it again once it fits)
+// (under g_keptMx) key -> when a full solve of it kept nothing for a reason the next one would meet again: for kKeepLostMs a lamp drag
+// does not count on its solve, nor let it through (PhysLampPick::SolveWaits), or the room would be solved over and over under the drag
+constexpr DWORD kKeepLostMs = 30000;
+std::unordered_map<uint64_t, DWORD> g_keepLost;
+void NoteKeepLost(const void* room, int cls) {
+    std::lock_guard<std::mutex> lk(g_keptMx);
+    if (g_keepLost.size() >= 1024) g_keepLost.clear();
+    g_keepLost[KeyOf(room, cls)] = GetTickCount();
+}
+bool KeepFitsLocked(uint64_t key) { // (a solve the budget refused is refused again while the budget holds)
+    const auto it = g_keptRefused.find(key);
+    return it == g_keptRefused.end() || g_keptBytes + it->second <= kMaxKeptBytes;
+}
+bool KeepLostLocked(uint64_t key) {
+    const auto it = g_keepLost.find(key);
+    return !KeepFitsLocked(key) || (it != g_keepLost.end() && GetTickCount() - it->second < kKeepLostMs);
+}
 std::atomic<int> g_keptLines{0};
 bool KeptLog() { return g_keptLines.fetch_add(1, std::memory_order_relaxed) < 2000; }
 // The table the GPU draws records from, a copy with DrawnBlockers' seats: the records as read stay what the rest compares and tests
@@ -2673,6 +2701,7 @@ void ClearKept() {
     g_keptBytes = 0;
     g_keptFull = false;
     g_keptRefused.clear();
+    g_keepLost.clear();
 }
 // The law a light is kept with (any thread): the GPU's law (RtOutdoorLamps::WorldLaw; a TubeLight's: GpuLampLaw::Tube), else its
 // colour alone (RtOutdoorLamps::ColourLaw: a TubeLight without a segment, whose evaluation 0x006BFA70 is its colour +0xE0 x a share its colour does not
@@ -3327,7 +3356,7 @@ void KeepEnd(const BYTE* room) {
     }
     if (!c.ok || r.samples.size() != r.texels.size() * 0x30) {
         if (KeptLog()) LOG_INFO(std::format("[GpuRoomLamps] Story {} room {} class {}: not kept ({})", rr.story, rr.id, rr.cls, c.ok ? "the samples do not match the texels" : c.why ? c.why : "?"));
-        return;
+        return NoteKeepLost(room, rr.cls);
     }
     // the rooms of another lot (the active lot changed) go first
     {
@@ -3417,7 +3446,7 @@ void KeepEnd(const BYTE* room) {
         }
     } catch (...) {
         if (KeptLog()) LOG_INFO(std::format("[GpuRoomLamps] Story {} room {} class {}: not kept (no memory)", rr.story, rr.id, rr.cls));
-        return;
+        return NoteKeepLost(room, rr.cls);
     }
     k->geo = r.geo, k->roomGeo = r.roomGeo;
     std::copy_n(r.geoParts, 3, k->geoParts);
@@ -3468,7 +3497,7 @@ void KeepEnd(const BYTE* room) {
         }
         g_keptFull = false;
         g_keptBytes = after;
-        g_keptRefused.erase(key);
+        g_keptRefused.erase(key), g_keepLost.erase(key);
         kept = g_kept[key] = std::move(k);
         rooms = g_kept.size(), total = g_keptBytes;
         if (phaseCand) {
@@ -4442,9 +4471,26 @@ std::map<uintptr_t, uint32_t> g_lotMissing; // (under g_lotLampsMx) PhysLampPick
 std::vector<LotLamp> g_lotLamps;
 uint32_t g_lotLampsVer = 0;
 std::vector<uintptr_t> g_lotGone;    // (under g_lotLampsMx) PhysLampPick::NoteGone
-uintptr_t g_lotLampsTracker = 0;     // (light tree thread) the lot of the last snapshot
+uintptr_t g_lotLampsTracker = 0;     // (light tree thread writes, under g_lotLampsMx) the lot of the last snapshot
 DWORD g_lotLampsAt = 0; // (light tree thread)
 std::atomic<bool> g_lotLampsDirty{false};
+std::vector<LotLamp> g_basementLamps;            // (under g_lotLampsMx) BasementLamps
+std::map<uintptr_t, uint32_t> g_basementMissing; // (as g_lotMissing)
+void RefreshBasementLamps(uintptr_t tracker, DWORD now) {
+    std::vector<LevelLightShare::RegisteredLight> reg;
+    if (LevelLightShare::PanesWanted()) LevelLightShare::RegisteredLights(tracker, reg, -4, -1);
+    std::vector<LotLamp> out;
+    for (const LevelLightShare::RegisteredLight& r : reg) {
+        LotLamp l;
+        l.light = r.light, l.story = l.spaceStory = r.story, l.home = l.space = r.home, l.homeOutdoor = r.home <= 0;
+        BYTE flag = 0;
+        if (const BYTE* home = r.home > 0 ? static_cast<const BYTE*>(LevelLightShare::BasementRoomOf(tracker, r.story, r.home)) : nullptr; home && CopyBytes(&flag, home + 0x18, 1)) l.homeOutdoor = flag != 0;
+        out.push_back(l);
+    }
+    std::lock_guard<std::mutex> lk(g_lotLampsMx);
+    PhysLampPick::CarryMissing(g_basementLamps, out, tracker == g_lotLampsTracker, now, kLotGoneMs, g_basementMissing);
+    g_basementLamps.swap(out);
+}
 } // namespace
 void RefreshLotLamps() {
     if (!g_capture.load(std::memory_order_relaxed) || !g_physical.load(std::memory_order_relaxed)) return;
@@ -4458,8 +4504,10 @@ void RefreshLotLamps() {
     const int na = std::max(LevelLightShare::ActiveLotTrackers(active, 4), 0);
     std::vector<LevelLightShare::RegisteredLight> reg;
     if (!tracker || std::find(active, active + na, tracker) == active + na || !LevelLightShare::RegisteredLights(tracker, reg)) return; // (the last snapshot stays)
+    RefreshBasementLamps(tracker, now);
     std::vector<LotLamp> out;
     out.reserve(reg.size());
+    const std::shared_ptr<const RtLampProxy::Spaces> spaces = RtOutdoorLamps::KeptSpaces(tracker);
     for (const LevelLightShare::RegisteredLight& r : reg) {
         LotLamp l;
         l.light = r.light, l.story = r.story, l.home = r.home, l.homeOutdoor = r.home <= 0;
@@ -4469,6 +4517,12 @@ void RefreshLotLamps() {
                 if (!CopyBytes(&l.homeNorm, home + 0x160, sizeof l.homeNorm) || !std::isfinite(l.homeNorm)) l.homeNorm = 1.0f;
                 if (CopyBytes(&flag, home + 0x18, 1)) l.homeOutdoor = flag != 0;
             }
+        GpuLampLaw::Lamp law;
+        float at[3];
+        const bool placed = r.home <= 0 && spaces && RtOutdoorLamps::OwnLotLaw(r.light, law); // (only room 0's may hang over a room open to it)
+        if (placed)
+            for (int q = 0; q < 3; q++) at[q] = law.pos[0] * spaces->worldToLot[0][q] + law.pos[1] * spaces->worldToLot[1][q] + law.pos[2] * spaces->worldToLot[2][q] + spaces->worldToLot[3][q];
+        std::tie(l.spaceStory, l.space) = PhysLampPick::SpaceOf(r.story, r.home, l.homeOutdoor, spaces.get(), placed ? at : nullptr);
         out.push_back(l);
     }
     std::lock_guard<std::mutex> lk(g_lotLampsMx);
@@ -4503,6 +4557,38 @@ uint32_t LotLamps(std::vector<LotLamp>& out, std::vector<uintptr_t>* gone) {
     out = g_lotLamps;
     if (gone) *gone = g_lotGone;
     return g_lotLampsVer;
+}
+void BasementLamps(std::vector<LotLamp>& out) {
+    std::lock_guard<std::mutex> lk(g_lotLampsMx);
+    out = g_basementLamps;
+}
+float OutdoorKeepNight() { return g_keepNight.load(std::memory_order_relaxed); }
+float OutdoorKeep(uintptr_t tracker, int story, int id) {
+    const float night = OutdoorKeepNight();
+    if (!(night > 0.0f) || !tracker || id <= 0 || !g_capture.load(std::memory_order_relaxed) || !g_physical.load(std::memory_order_relaxed)) return 1.0f;
+    try {
+        const std::shared_ptr<const RtLampProxy::Spaces> spaces = RtOutdoorLamps::KeptSpaces(tracker);
+        const std::vector<PhysLampPick::SpaceRoom> rooms = PhysLampPick::SpaceRooms(spaces.get(), story, id);
+        std::vector<uintptr_t> own;
+        {
+            std::lock_guard<std::mutex> lk(g_lotLampsMx);
+            if (tracker != g_lotLampsTracker) return 1.0f;
+            for (const LotLamp& l : g_lotLamps)
+                if (l.space > 0 && std::find(rooms.begin(), rooms.end(), PhysLampPick::SpaceRoom{l.spaceStory, l.space}) != rooms.end()) own.push_back(l.light);
+        }
+        float light = 0.0f;
+        for (const uintptr_t l : own)
+            if (GpuLampLaw::Lamp law; RtOutdoorLamps::OwnLotLaw(l, law)) light += PhysLampPick::LampLight(law);
+        return PhysLampPick::OutdoorKeep(light, night);
+    } catch (...) { // (no memory)
+        return 1.0f;
+    }
+}
+bool LampOutside(uintptr_t tracker, uintptr_t light, bool unknown) {
+    std::lock_guard<std::mutex> lk(g_lotLampsMx);
+    if (!tracker || tracker != g_lotLampsTracker) return unknown;
+    const auto it = std::find_if(g_lotLamps.begin(), g_lotLamps.end(), [&](const LotLamp& l) { return l.light == light; });
+    return it == g_lotLamps.end() ? unknown : it->space == 0;
 }
 bool InLotLamps(uintptr_t tracker, uintptr_t light, bool& known) {
     std::lock_guard<std::mutex> lk(g_lotLampsMx);
@@ -4555,6 +4641,14 @@ void NoteUnkept(const void* room) { // (light tree thread, KeepEnd)
     std::lock_guard<std::mutex> lk(g_touchedMx);
     if (g_unkept.size() < 1024) g_unkept.insert(k), g_unkeptAny.store(true, std::memory_order_relaxed);
 }
+// Marked or gathered for a full solve with nothing kept of that class yet: that solve is kept as it ends, another send would only gather it again
+bool OnItsWay(const void* room) {
+    RoomRead rr;
+    int state = 0, shown = 0;
+    if (!ReadRoom(static_cast<const BYTE*>(room), rr) || !ReadPass(static_cast<const BYTE*>(room), state, shown) || rr.cls < 1 || (state != 1 && state != 2)) return false;
+    std::lock_guard<std::mutex> lk(g_keptMx);
+    return !g_kept.count(KeyOf(room, rr.cls));
+}
 bool TraceLine() {
     static std::atomic<DWORD> s_window{0};
     static std::atomic<int> s_n{0};
@@ -4576,11 +4670,11 @@ void SolveUnkept() {
     const DWORD now = GetTickCount();
     if (s_sent.size() > 4096) s_sent.clear();
     for (const auto& [tracker, story, id] : due) {
+        void* r = !LevelLightShare::TrackerLive(tracker) ? nullptr : id ? LevelLightShare::RoomOf(tracker, story, id) : LevelLightShare::Room0Of(tracker, story);
+        if (!r || OnItsWay(r)) continue;
         auto& [at, n] = s_sent[{tracker, story, id}];
         if (now - at >= 60000) at = now, n = 0;
-        if (++n > 3) continue;
-        if (LevelLightShare::TrackerLive(tracker))
-            if (void* r = id ? LevelLightShare::RoomOf(tracker, story, id) : LevelLightShare::Room0Of(tracker, story)) LevelLightShare::QueueRoomAgain(r);
+        if (++n <= 3) LevelLightShare::QueueRoomAgain(r);
     }
 }
 void SolveTouched(const void* room) {
@@ -4656,6 +4750,7 @@ constexpr DWORD kSettleMs = 2000;
 struct Settle {
     uintptr_t tracker = 0;
     std::vector<std::pair<int, int>> rooms;
+    std::vector<std::pair<int, int>> waits; // that still waited for their full light as an edit was taken: sent only if it came without the lamp's place now (WaitSettled)
     DWORD at = 0;
 };
 std::unordered_map<uintptr_t, Settle> g_settle;
@@ -5045,6 +5140,7 @@ struct BasisNow {
     std::vector<uint32_t> carry; // (physical) Apex's last write, put back over the kept solve's texels (WritePhysCarry); empty: none
     size_t carryStale = 0;       // (its log) samples of `carry` left to the solve, and the ms CarryStale took
     double carryMs = 0.0;
+    float keep = 1.0f; // (physical, night) the share of the outdoor lamps' light its last write took (OutdoorKeep)
 };
 std::unordered_map<uint64_t, BasisNow> g_basisNow; // kept room key -> (light tree thread)
 struct BasisTexelWrite {
@@ -5255,6 +5351,7 @@ struct PhysBasisLamp {
     std::vector<float> pane;     // per sample (the worker): the glass its light crosses (PhysLampPick::ShareCache)
     std::vector<float> part;     // (moved) its whole part, 16 per sample, as the room's solve would add it here; empty: step x shares
     bool model = false;          // its part needs the worker's shares
+    float keep = 1.0f;           // (an outdoor lamp, night) the share of all that the room keeps (OutdoorKeep)
 };
 struct PhysBasisRoom {
     BasisRoomRef ref;
@@ -5318,12 +5415,26 @@ struct ModelPart {
 std::map<std::pair<uint64_t, uintptr_t>, ModelPart> g_modelParts;
 // (light tree thread) per kept room: its solve (basisId) and the records carried since, (record, dx, dz) (StartPhysBasis)
 std::unordered_map<uint64_t, std::pair<uint32_t, std::vector<std::array<float, 3>>>> g_basisCarried;
+// (night) a kept room whose directional maps hold another share of the outdoor lamps' light than it keeps now (OutdoorKeep; a solve
+// writes all of it): they are written from the lamps' parts, or its furniture stays lit through the windows
+bool BasisKeepMoved(uint64_t key, const KeptRoom& k) {
+    if (k.outdoor || k.basisWhy) return false;
+    const auto it = g_basisNow.find(key);
+    const bool phys = it != g_basisNow.end() && it->second.phys;
+    const uintptr_t tracker = RtOutdoorLamps::TrackerOf(reinterpret_cast<const void*>(k.room));
+    if (OutdoorKeep(tracker, k.story, k.id) == (phys ? it->second.keep : 1.0f)) return false;
+    if (phys) return std::any_of(it->second.drawn.begin(), it->second.drawn.end(), [&](uintptr_t l) { return LampOutside(tracker, l, false); });
+    return std::any_of(k.basisLamps.begin(), k.basisLamps.end(), [&](const KeptRoom::BasisLamp& b) { return LampOutside(tracker, b.light, false); });
+}
 // The solve wrote its own levels (about 2x the physical ones in a stairwell), drawn until the redo's write lands a worker
 // trace later: the stairs flashed for 1 to 3 frames on each solve during a drag). Apex's last write goes back at
 // the end of this room update instead (WritePhysCarry) when the solve sampled the same texels; the redo still refines it
 void NotePhysBasisKept(uint64_t key, const KeptRoom* prev, const KeptRoom& k) {
     const auto it = g_basisNow.find(key);
-    if (it == g_basisNow.end() || !it->second.phys) return;
+    if (it == g_basisNow.end() || !it->second.phys) {
+        if (BasisKeepMoved(key, k)) g_pbRedo.insert(key);
+        return;
+    }
     g_pbRedo.insert(key);
     BasisNow& bn = it->second;
     // (furniture moved between the solves too: the carried write's old furniture shadow lasts only until the same redo, the solve's
@@ -5366,11 +5477,12 @@ void NotePhysBasisKept(uint64_t key, const KeptRoom* prev, const KeptRoom& k) {
         QueryPerformanceCounter(&t1), QueryPerformanceFrequency(&f);
         staleMs = 1000.0 * static_cast<double>(t1.QuadPart - t0.QuadPart) / static_cast<double>(f.QuadPart);
     }
+    const float wasKeep = bn.keep;
     std::vector<uintptr_t> drawn = std::move(bn.drawn);
     std::vector<std::array<float, 3>> drawnAt = std::move(bn.drawnAt);
     std::shared_ptr<const RoomLightTests::Room> drawnTests = std::move(bn.drawnTests);
     BasisNow& now = NowOf(key, k); // (the new solve's capture expected)
-    now.phys = true, now.drawn = std::move(drawn), now.drawnAt = std::move(drawnAt), now.drawnTests = std::move(drawnTests), now.carry = std::move(last);
+    now.phys = true, now.keep = wasKeep, now.drawn = std::move(drawn), now.drawnAt = std::move(drawnAt), now.drawnTests = std::move(drawnTests), now.carry = std::move(last);
     now.carryStale = staleN, now.carryMs = staleMs;
 }
 // The solve's unlock copied the class's whole working set over the story's directional maps: the other rooms of the set written
@@ -5510,6 +5622,7 @@ void StartPhysBasis(std::map<uintptr_t, BasisEdit>&& edits) {
         job->basisRooms++;
         PhysBasisRoom r;
         r.ref = BasisRoomRef{key, k.story, k.id}, r.k = kp, r.redo = redo.count(key) > 0;
+        const float keepOut = k.outdoor ? 1.0f : OutdoorKeep(RtOutdoorLamps::TrackerOf(reinterpret_cast<const void*>(k.room)), k.story, k.id);
         const size_t n = k.basis.size();
         PhysLampPick::Box box;
         for (const Capture::BasisSample& s : k.basis) box.Grow(s.pos);
@@ -5526,6 +5639,7 @@ void StartPhysBasis(std::map<uintptr_t, BasisEdit>&& edits) {
             PhysBasisLamp& l = r.lamps.emplace_back();
             l.light = light, l.row = row;
             std::memcpy(l.world, w.pos, sizeof l.world);
+            if (const auto it = at.find(light); it != at.end() && !it->second->space) l.keep = keepOut;
         };
         const auto freshRow = [&](const LotLamp& L) { return PhysLampPick::NormKFresh(L.story, L.home, L.homeNorm, k.story, k.id, k.norm, k.outdoor); };
         for (const KeptLamp& kl : k.lamps) {
@@ -5725,19 +5839,21 @@ void WritePhysRooms(const std::vector<PhysBasisRoom>& rooms, const char* jobFail
             const auto sc = scales.find(l.light);
             double game = 0.0, phys = 0.0;
             if (l.part.size() == acc.size()) {
-                for (size_t q = 0; q < acc.size(); q++) acc[q] += l.part[q];
+                for (size_t q = 0; q < acc.size(); q++) acc[q] += l.keep * l.part[q];
                 continue;
             }
             if (!still) {
                 std::vector<float> part(acc.size(), 0.0f);
                 BasisLampAdd(false, nullptr, 1, l.row, l.vis.data(), RoomLightTests::K_DROP, l.step.data(), n, sc != scales.end() ? sc->second : 1.0f, part.data(), game, phys, l.pane.size() == n ? l.pane.data() : nullptr);
-                for (size_t q = 0; q < acc.size(); q++) acc[q] += part[q];
+                for (size_t q = 0; q < acc.size(); q++) acc[q] += l.keep * part[q]; // (kept below without that share: it changes with the room's lamps)
                 if (g_modelParts.size() > 256) g_modelParts.clear(); // (32-bit address space; a few rooms' lamps in use)
                 g_modelParts[std::make_pair(key, l.light)] = ModelPart{k.basisId, {l.world[0], l.world[1], l.world[2]}, std::move(part)};
                 continue;
             }
+            std::vector<float> less(l.keep < 1.0f ? acc.size() : 0, 0.0f); // (its whole part first, then the share of it)
             BasisLampAdd(still, bl->pass.data(), bl->mult, l.row, l.vis.data(), RoomLightTests::K_DROP, l.step.data(), n,
-                         sc != scales.end() ? sc->second : 1.0f, acc.data(), game, phys, l.pane.size() == n ? l.pane.data() : nullptr);
+                         sc != scales.end() ? sc->second : 1.0f, less.empty() ? acc.data() : less.data(), game, phys, l.pane.size() == n ? l.pane.data() : nullptr);
+            for (size_t q = 0; q < less.size(); q++) acc[q] += l.keep * less[q];
             if (still && phys > 1e-6) scales[l.light] = static_cast<float>(std::clamp(game / phys, 0.25, 4.0));
         }
         long w = 0, left = 0;
@@ -5748,7 +5864,8 @@ void WritePhysRooms(const std::vector<PhysBasisRoom>& rooms, const char* jobFail
         wrote[key] = {w, left};
         BasisNow& bn = NowOf(key, k);
         bn.phys = true, bn.drawn.clear(), bn.drawnAt.clear(), bn.carry.clear(), bn.drawnTests = r.tests;
-        for (const PhysBasisLamp& l : r.lamps) bn.drawn.push_back(l.light), bn.drawnAt.push_back({l.world[0], l.world[1], l.world[2]});
+        bn.keep = 1.0f;
+        for (const PhysBasisLamp& l : r.lamps) bn.drawn.push_back(l.light), bn.drawnAt.push_back({l.world[0], l.world[1], l.world[2]}), bn.keep = std::min(bn.keep, l.keep);
     }
 }
 void WritePhysBasis(PhysBasisJob& job) {
@@ -5821,6 +5938,22 @@ void BasisDuePhys() {
             WritePhysBasis(*g_pbDone);
         g_pbDone.reset();
         g_pbBusy = false;
+    }
+    // (the night level moved a step, the lot's lamps or its occluders changed, or the lot is active again: the rooms that keep another share of the outdoor lamps'
+    // light now, with no edit or solve of theirs. A redo asked before the first occluders were uploaded was dropped: found here)
+    static std::tuple<float, uint32_t, uint32_t, uintptr_t> s_keepOf{-1.0f, 0u, 0u, 0u};
+    static DWORD s_keepAt = 0;
+    if (const std::tuple<float, uint32_t, uint32_t, uintptr_t> of{OutdoorKeepNight(), g_lotLampsVer, RtOutdoorLamps::KeptMeshGen(), RtOutdoorLamps::ActiveTracker()};
+        of != s_keepOf && now - s_keepAt >= 500) {
+        s_keepOf = of, s_keepAt = now;
+        std::vector<std::pair<uint64_t, std::shared_ptr<const KeptRoom>>> kept;
+        {
+            std::lock_guard<std::mutex> lk(g_keptMx);
+            for (const auto& [key, k] : g_kept)
+                if (k->physical) kept.emplace_back(key, k);
+        }
+        for (const auto& [key, k] : kept)
+            if (BasisKeepMoved(key, *k)) g_pbRedo.insert(key);
     }
     if (g_pbBusy || (g_basisEdits.empty() && g_pbRedo.empty())) return;
     // (the edits stay coalesced for the first free update: the newest place, written at once where it can be)
@@ -5939,7 +6072,7 @@ const char* SwapRoom(uint64_t key, DWORD now) {
         BasisNow& b = g_basisNow[key];
         b = BasisNow{};
         b.id = cand->basisId, b.phys = phys, b.expect = std::move(expect), b.carry = cand->basisGame;
-        if (phys) g_pbRedo.insert(key);
+        if (phys || BasisKeepMoved(key, *cand)) g_pbRedo.insert(key);
     }
     sw.shown.try_emplace(key, now, true);
     return nullptr;
@@ -6093,10 +6226,23 @@ namespace {
 struct PhysCover {
     std::vector<std::pair<int, int>> ids;
     std::vector<BasisRoomRef> basisRooms;
+    struct Wait {
+        int story, id;
+        const void* room;
+    };
+    std::vector<Wait> waits; // the rooms > 0 listing it and the room 0s with nothing kept, whose full light is still to come (letWait)
     bool listed = false;
     int reg = -1;
+    bool Waits(int story, int id) const {
+        return std::any_of(waits.begin(), waits.end(), [&](const Wait& w) { return w.story == story && w.id == id; });
+    }
 };
-std::string PhysCoverWhy(uintptr_t tracker, uintptr_t light, PhysCover& o) {
+// The room's full light is still to come (SolveWaits), as its key and its state give it
+bool RoomWaits(const void* room, int cls, int state, int shown, bool kept, bool drawn) {
+    std::lock_guard<std::mutex> lk(g_keptMx);
+    return PhysLampPick::SolveWaits(state, shown, cls, kept, drawn, KeepLostLocked(KeyOf(room, cls)) || (cls == 0 && KeepLostLocked(KeyOf(room, 2))));
+}
+std::string PhysCoverWhy(uintptr_t tracker, uintptr_t light, PhysCover& o, bool letWait = false) {
     std::vector<void*> rooms;
     LevelLightShare::LotRooms(tracker, rooms);
     std::vector<PhysLampPick::RoomFact> facts;
@@ -6106,31 +6252,35 @@ std::string PhysCoverWhy(uintptr_t tracker, uintptr_t light, PhysCover& o) {
         RoomRead rr;
         if (!ReadRoom(static_cast<const BYTE*>(room), rr)) return "a room of the lot could not be read";
         PhysLampPick::RoomFact f;
-        f.story = rr.story, f.id = rr.id;
+        f.story = rr.story, f.id = rr.id, f.next = rr.cls;
+        if (!ReadPass(static_cast<const BYTE*>(room), f.state, f.shown)) return "a room of the lot could not be read";
         const int n = ReadList(static_cast<const BYTE*>(room), raw, static_cast<int>(std::size(raw)));
         f.lists = n > 0 && std::find(raw, raw + n, light) != raw + n;
         o.listed = o.listed || f.lists;
         if (rr.story >= 0 && rr.story <= 7) {
             lot = rr.lot;
-            if (rr.id == 0) f.drawn = RtOutdoorLamps::PhysCoversRoom0(room);
-            else {
+            if (rr.id == 0) {
+                f.drawn = RtOutdoorLamps::PhysCoversRoom0(room);
+                f.waits = !f.drawn && RtOutdoorLamps::PhysComesToRoom0(room);
+            } else {
                 std::shared_ptr<const KeptRoom> k;
                 bool fits = true;
                 {
                     std::lock_guard<std::mutex> lk(g_keptMx);
                     const uint64_t key = KeyOf(room, rr.cls);
                     if (const auto it = g_kept.find(key); it != g_kept.end()) k = it->second;
-                    // (a solve the budget refused is refused again while the budget holds: 3 full solves a minute for nothing)
-                    if (const auto it = g_keptRefused.find(key); it != g_keptRefused.end()) fits = g_keptBytes + it->second <= kMaxKeptBytes;
+                    fits = KeepFitsLocked(key); // (else 3 full solves a minute for nothing)
                 }
                 f.kept = k && k->physical;
                 // (a room solved before its lot became active was never kept, and nothing else sends it again: every edit of a
-                // lamp-edit log was refused for it; SolveUnkept's 3 sends a minute bound this)
-                if (!f.kept && fits && rr.cls > 0 && rr.cls <= 2 && rr.lot == ActiveLot()) NoteUnkept(room);
+                // lamp-edit log was refused for it; SolveUnkept's 3 sends a minute bound this. One on its way to a solve needs no other)
+                const bool here = rr.lot == ActiveLot();
+                if (!f.kept && !(f.state >= 1 && f.state <= 3) && fits && rr.cls > 0 && rr.cls <= 2 && here) NoteUnkept(room);
                 // (kept again, relit next frame: 42 refusals in one log; a fresh keep's maps are drawn by the next relight, so its first
                 // second counts as drawn: refused steps 70-150 ms after a keep held a drag)
                 f.drawn = f.kept && (!k->maps || GpuRoomLamps::DrawnAny(room, k->maps) || GetTickCount() - k->keptAt < 1000);
                 f.baked = f.kept && std::find(k->baked.begin(), k->baked.end(), light) != k->baked.end();
+                f.waits = here && RoomWaits(room, rr.cls, f.state, f.shown, f.kept, f.drawn);
                 // (an object moved in the room, its occluder mark dropped as the lamp's own: the side table a lamp stands on, dragged
                 // with it, kept its old blockers in the GPU's 3D test; the room's records follow the object before its solve). Its
                 // solve takes them again, 3 a minute at most; the edit is taken meanwhile (refused, every edit of a session went to the solves)
@@ -6138,8 +6288,11 @@ std::string PhysCoverWhy(uintptr_t tracker, uintptr_t light, PhysCover& o) {
                     uint64_t now[3] = {};
                     if (RoomGeoKey(static_cast<const BYTE*>(room), now) && PhysLampPick::BlockersKey(now) != k->roomGeo) NoteUnkept(room);
                 }
-                if (f.lists) o.ids.emplace_back(rr.story, rr.id), o.basisRooms.push_back(BasisRoomRef{KeyOf(room, rr.cls), rr.story, rr.id});
+                if (f.lists) o.ids.emplace_back(rr.story, rr.id);
+                if (f.lists && f.kept) o.basisRooms.push_back(BasisRoomRef{KeyOf(room, rr.cls), rr.story, rr.id});
             }
+            // (one kept and not drawn yet takes the edit like any kept room: its directional maps and its ambient have no solve to come)
+            if (letWait && f.waits && !f.kept && (f.lists || f.id == 0)) o.waits.push_back({f.story, f.id, room});
         }
         facts.push_back(f);
     }
@@ -6147,10 +6300,69 @@ std::string PhysCoverWhy(uintptr_t tracker, uintptr_t light, PhysCover& o) {
     int type = 0;
     if (!RtOutdoorLamps::WorldLaw(light, lot, false, law, type, o.reg)) return "no GPU law (not a lamp the GPU draws)";
     int at = -1;
-    if (const char* why = PhysLampPick::EditRefusal(facts, at)) return at >= 0 ? std::format("story {} room {}: {}", facts[at].story, facts[at].id, why) : std::string(why);
+    if (const char* why = PhysLampPick::EditRefusal(facts, at, letWait)) {
+        if (at < 0) return std::string(why);
+        const PhysLampPick::RoomFact& f = facts[at];
+        return std::format("story {} room {}: {}{}", f.story, f.id, why,
+                           f.drawn || f.story < 0 ? std::string() : std::format(" (shows {}, next {}, state {})", f.shown, f.next, f.state));
+    }
     return {};
 }
+// The dragged lamp's own room while its full light is still to come, and since when: solved before the others that wait (YieldsToOwnRoom)
+constexpr DWORD kOwnFirstMs = 2000;
+std::atomic<const void*> g_dragOwn{nullptr};
+std::atomic<DWORD> g_dragOwnAt{0};
+void NoteDragOwn(const PhysCover& o, int story) {
+    const void* own = nullptr;
+    for (const PhysCover::Wait& w : o.waits)
+        if (w.story == story && w.id == std::max(o.reg, 0)) own = w.room;
+    if (g_dragOwn.exchange(own, std::memory_order_relaxed) != own) g_dragOwnAt.store(GetTickCount(), std::memory_order_relaxed);
+}
+// (SettleDue) a room that waited as the lamp moved needs no solve of its own: kept before the last edit (KeptBefore), or its solve begins after
+// it. A room 0 on its way: Real-time outdoor lamps sends it again while it keeps nothing
+bool WaitSettled(const void* room, int id, DWORD edit) {
+    if (id == 0) return RtOutdoorLamps::PhysCoversRoom0(room) || RtOutdoorLamps::PhysComesToRoom0(room);
+    RoomRead rr;
+    int state = 0, shown = 0;
+    if (!ReadRoom(static_cast<const BYTE*>(room), rr) || !ReadPass(static_cast<const BYTE*>(room), state, shown)) return false;
+    if (state == 1 || state == 2) return true;
+    std::lock_guard<std::mutex> lk(g_keptMx);
+    const auto k = g_kept.find(KeyOf(room, rr.cls));
+    return k != g_kept.end() && k->second->physical && PhysLampPick::KeptBefore(edit, k->second->keptAt);
+}
+bool BeingSolved(const void* room) {
+    int state = 0, shown = 0;
+    return room && ReadPass(static_cast<const BYTE*>(room), state, shown) && state == 3;
+}
 } // namespace
+bool DragNeedsSolve(const void* room, bool gpuDrag) {
+    if (!room || !g_capture.load(std::memory_order_relaxed) || !g_physical.load(std::memory_order_relaxed) || !RtOutdoorLamps::TrackerOf(room)) return false;
+    RoomRead rr;
+    int state = 0, shown = 0;
+    if (!ReadRoom(static_cast<const BYTE*>(room), rr) || !ReadPass(static_cast<const BYTE*>(room), state, shown) || rr.story < 0 || rr.story > 7 || state < 1 || state > 3) return false;
+    if (shown == 4) return true; // (black until its first solve, kept or not)
+    if (rr.id == 0) {
+        if (RtOutdoorLamps::PhysCoversRoom0(room)) return gpuDrag && shown != rr.cls;
+        bool base = false; // (its solve kept, its maps are only to be prepared and uploaded: another, 40 to 70 ms in one frame, would have them prepared again)
+        return RtOutdoorLamps::PhysComesToRoom0(room) && (shown != rr.cls || !RecordVersion(room, rr.cls, &base) || base);
+    }
+    return !GpuRoomLamps::DrawnAny(room, 0) && !PhysDrawnRoom(room) && RoomWaits(room, rr.cls, state, shown, false, false);
+}
+bool YieldsToOwnRoom(const void* room) {
+    const void* own = g_dragOwn.load(std::memory_order_relaxed);
+    if (!own || own == room || !GpuRoomLamps::PhysMoveRecent(DragLite::kStillMs) || GetTickCount() - g_dragOwnAt.load(std::memory_order_relaxed) >= kOwnFirstMs) return false;
+    int state = 0, shown = 0;
+    return ReadPass(static_cast<const BYTE*>(own), state, shown) && state == 2;
+}
+std::string UndrawnText(const void* room) {
+    RoomRead rr;
+    int state = 0, shown = 0;
+    if (!room || !g_capture.load(std::memory_order_relaxed) || !g_physical.load(std::memory_order_relaxed) || !RtOutdoorLamps::TrackerOf(room) ||
+        !ReadRoom(static_cast<const BYTE*>(room), rr) || !ReadPass(static_cast<const BYTE*>(room), state, shown) || state < 1 || state > 3 ||
+        (rr.id == 0 ? RtOutdoorLamps::PhysCoversRoom0(room) : GpuRoomLamps::DrawnAny(room, 0) || PhysDrawnRoom(room)))
+        return {};
+    return std::format("story {} room {} (shows {}, next {}, state {})", rr.story, rr.id, shown, rr.cls, state);
+}
 bool TakesLampEditPhys(uintptr_t tl, uintptr_t light, const char* kind, bool settle, bool dry) {
     if (!g_capture.load(std::memory_order_relaxed) || !g_physical.load(std::memory_order_relaxed) || !tl || !light) return false;
     const auto refuse = [&](const std::string& why) {
@@ -6159,8 +6371,7 @@ bool TakesLampEditPhys(uintptr_t tl, uintptr_t light, const char* kind, bool set
         // (a lamp of another lot: counted only; at dawn a neighbour's 100 street lamps used up the log's line budget)
         if (KeptLog() && why != "not a lamp of the active lot") LOG_INFO(std::format("[GpuRoomLamps] physical {}: lamp {:08X} left to the room solves ({})", kind, light, why));
         {
-            std::string cls = why; // (the reason without the room it names)
-            if (cls.rfind("story ", 0) == 0) cls = cls.substr(std::min(cls.size(), cls.find(": ") == std::string::npos ? 0 : cls.find(": ") + 2));
+            const std::string cls = PhysLampPick::RefusalGroup(why);
             std::lock_guard<std::mutex> lk(g_refuseMx);
             if (g_refuseWhy.size() < 64 || g_refuseWhy.count(cls)) g_refuseWhy[cls]++;
         }
@@ -6171,8 +6382,11 @@ bool TakesLampEditPhys(uintptr_t tl, uintptr_t light, const char* kind, bool set
     // (a lamp of a basement: its rooms keep the game's solves and gather it only when marked)
     int story = -99;
     if (!CopyBytes(&story, reinterpret_cast<const void*>(tl + 0x1A0), sizeof story) || story < 0 || story > 7) return refuse("a lamp of a basement (its rooms keep the game's solves)");
+    // (a drag's steps: the rooms whose full light is still to come take the lamp from the GPU as it is then. A switch or a value must show now, and
+    // a lamp first seen is in no room's list: both keep the rooms' solves)
+    const bool letWait = std::strcmp(kind, "move") == 0 || std::strcmp(kind, "move to another room") == 0 || std::strcmp(kind, "turn") == 0;
     PhysCover o;
-    if (const std::string why = PhysCoverWhy(tracker, light, o); !why.empty()) return refuse(why);
+    if (const std::string why = PhysCoverWhy(tracker, light, o, letWait); !why.empty()) return refuse(why);
     if (dry) return true;
     c_physTaken.fetch_add(1, std::memory_order_relaxed);
     g_lastPhysEdit.store(std::max<DWORD>(GetTickCount(), 1), std::memory_order_relaxed);
@@ -6192,6 +6406,15 @@ bool TakesLampEditPhys(uintptr_t tl, uintptr_t light, const char* kind, bool set
     // (a new lamp no room lists yet settles its own room; one a room lists already, first seen since the filter started, adds
     // nothing new to their bases)
     if (std::strcmp(kind, "new") == 0) settle = settle && !o.listed;
+    // (a room still waiting is left alone by the settle if its solve was kept by the last edit, and sent once if not: its maps then hold the lamp where
+    // that solve saw it)
+    if (!o.waits.empty()) {
+        Settle& s = g_settle[light];
+        s.tracker = tracker, s.at = GetTickCount();
+        for (const PhysCover::Wait& w : o.waits)
+            if (std::find(s.waits.begin(), s.waits.end(), std::make_pair(w.story, w.id)) == s.waits.end()) s.waits.emplace_back(w.story, w.id);
+    }
+    if (move) NoteDragOwn(o, story);
     if (settle) { // (its own room too: its normalisation and ambient take the lamp's light)
         if (o.reg > 0 && std::find(o.ids.begin(), o.ids.end(), std::make_pair(story, o.reg)) == o.ids.end()) o.ids.emplace_back(story, o.reg);
         Settle& s = g_settle[light];
@@ -6202,8 +6425,10 @@ bool TakesLampEditPhys(uintptr_t tl, uintptr_t light, const char* kind, bool set
         it->second.at = GetTickCount(); // (a drag's later steps: a lamp dragged into another room settles once the drag is over)
     }
     // (S8) every edit: the rooms listing it and its own room take their ambient again now, a settle or not
-    for (const auto& [st, id] : o.ids) g_ambDue.emplace(std::make_tuple(tracker, st, id), kind);
-    if (o.reg > 0) g_ambDue.emplace(std::make_tuple(tracker, story, o.reg), kind);
+    // (not a room still waiting: its solve takes it)
+    for (const auto& [st, id] : o.ids)
+        if (!o.Waits(st, id)) g_ambDue.emplace(std::make_tuple(tracker, st, id), kind);
+    if (o.reg > 0 && !o.Waits(story, o.reg)) g_ambDue.emplace(std::make_tuple(tracker, story, o.reg), kind);
     g_reflectStory = story, g_reflectOwn = o.reg;
     return true;
 }
@@ -6216,6 +6441,19 @@ bool PhysDrawnRoom(const void* room) {
         if (const auto it = g_kept.find(KeyOf(room, rr.cls)); it != g_kept.end()) k = it->second;
     }
     return k && k->physical && (!k->maps || GpuRoomLamps::DrawnAny(room, k->maps) || GetTickCount() - k->keptAt < 1000);
+}
+bool AwaitsGpu(const void* room, int cls) {
+    std::shared_ptr<const KeptRoom> k;
+    {
+        std::lock_guard<std::mutex> lk(g_keptMx);
+        if (const auto it = g_kept.find(KeyOf(room, cls)); it != g_kept.end()) k = it->second;
+    }
+    return k && k->physical && k->maps && !GpuRoomLamps::Drawn(room, k->version, k->maps);
+}
+unsigned PhysicalMaps(const void* room, int cls) {
+    std::lock_guard<std::mutex> lk(g_keptMx);
+    const auto it = g_kept.find(KeyOf(room, cls));
+    return it != g_kept.end() && it->second->physical ? it->second->maps : 0;
 }
 bool PhysCoversLamp(uintptr_t tracker, uintptr_t light) {
     if (!g_capture.load(std::memory_order_relaxed) || !g_physical.load(std::memory_order_relaxed) || !tracker || !light || tracker != RtOutdoorLamps::ActiveTracker()) return false;
@@ -6422,7 +6660,7 @@ void ReflectionTurn(bool step) {
 // taken again at once: AmbientDue, unless refused there); kSettleMs after the lamp's last edit taken its rooms are sent
 // to their solve once with no urgency (LevelLightShare::QueueRoomId, as a GPU edit's tail sends: no edit hold, no player
 // edit), kept again as usual meanwhile drawn from their kept solve. Room 0s are not sent (Real-time outdoor lamps draws the
-// lamp there and solves no room 0 for its edits either)
+// lamp there and solves no room 0 for its edits either), but for one that waited and is no longer on its way to the GPU
 void SettleDue() {
     ReflectionPace();
     const DWORD now = GetTickCount();
@@ -6449,12 +6687,18 @@ void SettleDue() {
     // game's queue refuses it, which is not a failure)
     std::map<std::tuple<uintptr_t, int, int>, bool> sent; // (tracker, story, id) -> the send went through
     for (auto it = g_settle.begin(); it != g_settle.end();) {
-        if (now - it->second.at < kSettleMs) {
+        // (a room that waited is being solved now: whether that solve is kept tells if it needs another)
+        const auto solving = [&](const std::pair<int, int>& w) { return BeingSolved(LevelLightShare::RoomOf(it->second.tracker, w.first, w.second)); };
+        if (now - it->second.at < kSettleMs ||
+            (now - it->second.at < 5 * kSettleMs && std::any_of(it->second.waits.begin(), it->second.waits.end(), solving))) {
             ++it;
             continue;
         }
         int ok = 0, before = 0, refused = 0, solved = 0;
-        for (const auto& [story, id] : it->second.rooms) {
+        const size_t whole = it->second.rooms.size();
+        it->second.rooms.insert(it->second.rooms.end(), it->second.waits.begin(), it->second.waits.end());
+        for (size_t i = 0; i < it->second.rooms.size(); i++) {
+            const auto [story, id] = it->second.rooms[i];
             const auto key = std::make_tuple(it->second.tracker, story, id);
             if (const auto s = sent.find(key); s != sent.end()) {
                 before++;
@@ -6462,8 +6706,8 @@ void SettleDue() {
             }
             // (a solve begun after the edit gathered it: nothing left to settle; a day/night switch's solves, mostly)
             if (const void* r = LevelLightShare::RoomOf(it->second.tracker, story, id)) {
+                bool done = i >= whole && WaitSettled(r, id, it->second.at);
                 std::lock_guard<std::mutex> lk(g_keptMx);
-                bool done = false;
                 for (int cls = 0; cls < 4 && !done; cls++)
                     if (const auto k = g_kept.find(KeyOf(r, cls)); k != g_kept.end()) done = PhaseCache::SettleSolved(it->second.at, k->second->start.tick);
                 if (done) {
@@ -6998,6 +7242,7 @@ void OnWorldChanged() {
     g_otherStart.clear();
 }
 void NoteNightLevel(float level) {
+    g_keepNight.store(PhysLampPick::KeepNight(level), std::memory_order_relaxed);
     std::lock_guard<std::mutex> lk(g_clockMx);
     g_clock.Observe(PhaseCache::EndOf(level), GetTickCount(), level);
 }

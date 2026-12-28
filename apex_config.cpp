@@ -13,6 +13,9 @@
 #include "apex_capture.h"
 #include "looks.h"
 #include "looks_preset.h"
+#include "sky_style_files.h"
+#include "sky_style_import.h"
+#include "third_party/miniz/miniz.h"
 #include "frame_profiler.h"
 #include "performance.h"
 #include "profile_package.h"
@@ -23,7 +26,9 @@
 #include <atomic>
 #include <chrono>
 #include <cctype>
+#include <filesystem>
 #include <format>
+#include <map>
 #include <mutex>
 #include <sstream>
 
@@ -43,6 +48,7 @@ std::mutex g_uiLock;
 UiSettings g_ui;
 toml::table g_importedDeveloper; // pending preferences imported while restart is required
 std::atomic<bool> g_saveRequested{false};
+std::atomic<bool> g_unread{false}; // ApexRadiance.toml is there and could not be read: the next save keeps it as .bak
 std::atomic<std::chrono::steady_clock::time_point> g_saveRequestedAt{};
 std::once_flag g_migrateOnce;
 std::string g_migrationNote = "not run";
@@ -347,7 +353,8 @@ std::string MigrationNote() {
     return g_migrationNote;
 }
 
-bool ReadRoot(toml::table& out) {
+// damaged: for a reader that only looks again later. Without it, a file that cannot be read is kept by the next save
+bool ReadRoot(toml::table& out, bool* damaged) {
     std::lock_guard<std::mutex> lock(g_fileLock);
     std::string error;
     if (ParseFile(ApexPaths::ConfigFile(), out, &error)) {
@@ -356,9 +363,22 @@ bool ReadRoot(toml::table& out) {
             if (!patches->contains("Looks")) patches->insert("Looks", *patches->get("GShadeLooks"));
             patches->erase("GShadeLooks");
         }
+        // Body hair fix and Natural Sim lighting moved from [patches.SunShadows] to Night Lights' table (5.0.0): read once
+        if (toml::table* patches = out["patches"].as_table())
+            if (toml::table* sun = (*patches)["SunShadows"].as_table())
+                for (const char* key : {"bodyHair", "naturalSims"}) {
+                    const std::optional<bool> v = (*sun)[key].value<bool>();
+                    if (!sun->contains(key)) continue;
+                    if (!(*patches)["NightTerrainRelight"].as_table()) patches->insert_or_assign("NightTerrainRelight", toml::table{});
+                    toml::table* night = (*patches)["NightTerrainRelight"].as_table();
+                    if (v && !night->contains(key)) night->insert(key, *v);
+                    sun->erase(key);
+                }
         return true;
     }
     if (!error.empty()) LOG_ERROR("[Config] ApexRadiance.toml: " + error);
+    if (damaged) *damaged = !error.empty();
+    else if (ApexUtil::FileExists(ApexPaths::ConfigFile())) g_unread = true;
     out = toml::table{};
     return false;
 }
@@ -370,28 +390,42 @@ void LoadDeveloperMode() {
     kPublicBuild.store(!(kDevToolsBuild && ui && (*ui)["developer_mode"].value_or(false)), std::memory_order_relaxed);
 }
 
-// Apex Launcher's colour theme in [ui]: "#RRGGBB" strings it works out from the theme the player chose there. A key that
-// is missing or not a colour leaves that one as it is (Amethyst).
+// Apex Launcher's colour theme in [ui]: every "theme..." string it wrote, to the menu's tokens (VioletTheme::TakeColours)
 static void ReadThemeColours(const toml::table& ui) {
-    const auto read = [&](const char* key, unsigned& into) {
-        const std::string s = ui[key].value_or(std::string());
-        if (s.size() != 7 || s[0] != '#' || s.find_first_not_of("0123456789abcdefABCDEF", 1) != std::string::npos) return;
-        into = static_cast<unsigned>(std::stoul(s.substr(1), nullptr, 16));
-    };
-    read("theme_accent", VioletTheme::kAccent);
-    read("theme_accent_dark", VioletTheme::kAccentDark);
-    read("theme_accent_light", VioletTheme::kAccentLight);
-    read("theme_segment_on", VioletTheme::kSegmentOn);
-    read("theme_gradient_from", VioletTheme::kGradientFrom);
-    read("theme_gradient_to", VioletTheme::kGradientTo);
-    read("theme_ink", VioletTheme::kOnGradient);
+    std::map<std::string, std::string> keys;
+    for (const auto& [key, node] : ui)
+        if (const auto text = node.value<std::string>(); text && key.str().rfind("theme", 0) == 0) keys.emplace(key.str(), *text);
+    VioletTheme::OfferColours(keys);
+}
+
+// The launcher changes its theme while the game runs: the file's new time reads the colours again
+static std::filesystem::file_time_type g_themeFileTime{};
+static std::filesystem::file_time_type ConfigFileTime() {
+    std::error_code ec;
+    const auto t = std::filesystem::last_write_time(ApexPaths::ConfigFile(), ec);
+    return ec ? std::filesystem::file_time_type{} : t;
+}
+static void PumpTheme() {
+    static auto last = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last < std::chrono::seconds(1)) return;
+    last = now;
+    const auto time = ConfigFileTime();
+    if (time == g_themeFileTime || time == std::filesystem::file_time_type{}) return;
+    toml::table root;
+    bool damaged = false;
+    const bool read = ReadRoot(root, &damaged);
+    if (read || damaged) g_themeFileTime = time; // (a damaged file is read once, not every second)
+    if (!read) return;
+    if (const toml::table* ui = root["ui"].as_table()) ReadThemeColours(*ui);
 }
 
 void LoadSettings() {
     I18n::SetChoice(-1); // Windows' language until [ui] language says otherwise
     toml::table root;
     if (!ReadRoot(root)) {
-        LOG_INFO("[Config] No ApexRadiance.toml yet: defaults");
+        if (g_unread) LOG_WARNING("[Config] ApexRadiance.toml could not be read: defaults (the next save keeps it as ApexRadiance.toml.bak)");
+        else LOG_INFO("[Config] No ApexRadiance.toml yet: defaults");
         return;
     }
     if (const toml::table* ui = root["ui"].as_table()) {
@@ -431,6 +465,7 @@ void LoadSettings() {
         u.screenshotCustomFolder = (*ui)["screenshot_custom_folder"].value_or(std::string());
         u.sidebarCollapsed = (*ui)["sidebar_collapsed"].value_or(false);
         u.changelogSeen = (*ui)["changelog_seen"].value_or(std::string());
+        u.newRowsSeen = (*ui)["new_rows_seen"].value_or(std::string());
         u.testBuildSeen = (*ui)["test_build_seen"].value_or(std::string());
         u.roomToSaveAsked = (*ui)["room_to_save_asked"].value_or(false);
         u.s3ppSpinAsked = (*ui)["s3pp_spin_asked"].value_or(false);
@@ -497,15 +532,32 @@ void LoadFeatures() {
     toml::table root;
     ReadRoot(root);
     PatchManager::Get().LoadFromToml(root);
-    PatchManager::Get().EnableDefaults();
+    if (OverviewRestore::Has(OverviewRestore::Scope::Apex)) {
+        // Apex turned off: a feature new since then (on by default, not saved) waits for Turn Apex on with the rest
+        std::vector<std::string> held;
+        PatchManager::Get().EnableDefaults(&held);
+        if (!held.empty()) {
+            std::vector<std::string> names = OverviewRestore::Names(OverviewRestore::Scope::Apex);
+            names.insert(names.end(), held.begin(), held.end());
+            OverviewRestore::Remember(OverviewRestore::Scope::Apex, std::move(names));
+        }
+    } else {
+        PatchManager::Get().EnableDefaults();
+    }
     if (const auto* d = root["developer"].as_table()) ApplyDeveloperPreferences(*d);
     PatchManager::Get().SetUnsavedChanges(false);
+}
+
+std::recursive_mutex& SettingsLock() {
+    static std::recursive_mutex lock;
+    return lock;
 }
 
 bool Save(std::string* error) {
     try {
         toml::table root;
         ReadRoot(root); // keeps what this build does not write (tables of features it does not have)
+        std::unique_lock<std::recursive_mutex> settings(SettingsLock()); // (held only while the features are read, not for the file)
         toml::table meta;
         if (const toml::table* old = root["meta"].as_table()) meta = *old;
         meta.insert_or_assign("version", kConfigVersion);
@@ -546,6 +598,7 @@ bool Save(std::string* error) {
         ui.insert("screenshot_custom_folder", u.screenshotCustomFolder);
         ui.insert("sidebar_collapsed", u.sidebarCollapsed);
         if (!u.changelogSeen.empty()) ui.insert("changelog_seen", u.changelogSeen);
+        if (!u.newRowsSeen.empty()) ui.insert("new_rows_seen", u.newRowsSeen);
         if (!u.testBuildSeen.empty()) ui.insert("test_build_seen", u.testBuildSeen);
         if (u.roomToSaveAsked) ui.insert("room_to_save_asked", true);
         if (u.s3ppSpinAsked) ui.insert("s3pp_spin_asked", true);
@@ -600,12 +653,17 @@ bool Save(std::string* error) {
         if (toml::table* saved = root["patches"].as_table()) // compared features: saved as on (review H2)
             for (const std::string& n : g_compareOff)
                 if (toml::table* pt = (*saved)[n].as_table()) pt->insert_or_assign("enabled", true);
+        settings.unlock();
 
         std::string err;
         bool ok;
         {
             std::lock_guard<std::mutex> lock(g_fileLock);
-            ok = ApexPaths::EnsureApexDirectory() && ApexUtil::WriteFileAtomic(ApexPaths::ConfigFile(), Serialize(root), &err);
+            const std::wstring file = ApexPaths::ConfigFile();
+            // (written, not copied: a copy of a read-only file is read-only too, and would stand in the way of the next one)
+            if (std::string raw; g_unread && (!ApexUtil::FileExists(file) || (ApexUtil::ReadFileBytes(file, raw) && ApexUtil::WriteFileAtomic(file + L".bak", raw)))) g_unread = false;
+            if (g_unread) ok = false, err = "the file that could not be read is not kept as ApexRadiance.toml.bak yet";
+            else ok = ApexPaths::EnsureApexDirectory() && ApexUtil::WriteFileAtomic(file, Serialize(root), &err);
         }
         if (!ok) {
             LOG_ERROR("[Config] Save failed: " + err);
@@ -629,10 +687,12 @@ void RequestSave() {
 }
 
 void PumpAutosave() {
+    PumpTheme();
     const auto now = std::chrono::steady_clock::now();
     const bool requested = g_saveRequested.load() && now - g_saveRequestedAt.load() >= kSaveDelay;
     const bool featureChange = PatchManager::Get().HasUnsavedChanges() && now - PatchManager::Get().LastChange() >= kSaveDelay;
-    if (requested || featureChange) Save();
+    static std::chrono::steady_clock::time_point retryAt{}; // a save that failed is not tried again at every tick
+    if ((requested || featureChange) && now >= retryAt && !Save()) retryAt = now + std::chrono::seconds(10);
 }
 
 bool SavePending() { return g_saveRequested.load() || PatchManager::Get().HasUnsavedChanges(); }
@@ -647,7 +707,9 @@ constexpr const char* kLampModeFeature = "NightTerrainRelight";
 constexpr const char* kLampModeKey = "lampLightingMode";
 // The profile part a feature belongs to (0 = not part of profiles)
 unsigned FeaturePart(const std::string& name) {
-    if (name == "NightTerrainRelight" || name == "SplitLevelGroundLight") return kPartNightLights;
+    if (name == "NightTerrainRelight" || name == "SplitLevelGroundLight" || name == "SunRays") return kPartNightLights;
+    if (name == "SkyLight") return kPartSkyLight; // Sky & Light's switch, style and edits (its table: older presets need no migration)
+    if (name == "SunShadows") return kPartShadows; // World > Shadows (its table: older presets leave Shadows as they are)
     if (name == "AmbientOcclusion") return kPartAmbientOcclusion;
     if (name == "SceneDither") return kPartColor; // the Color page's Banding Fix
     if (name == "Looks") return kPartShaders; // Image > Shaders (KeepProfileParts: older presets' Color part too)
@@ -656,7 +718,7 @@ unsigned FeaturePart(const std::string& name) {
     for (const char* p : {Performance::kResourceCacheName, Performance::kLookupMissesName, Performance::kFileListName, Performance::kLotLightingName,
                           Performance::kWallShadingName, Performance::kFastTextureName, Performance::kFastCacheName, Performance::kSceneBudgetName,
                           Performance::kObjectIndexName, Performance::kRoomLightQueueName, Performance::kFastCasName, Performance::kFastMemoryName,
-                          Performance::kMemoryGuardName, Performance::kWindowRepaintName, Performance::kScriptMathName})
+                          Performance::kMemoryGuardName, Performance::kWindowRepaintName, Performance::kUnseenDrawsName, Performance::kScriptMathName})
         if (name == p) return kPartPerformance;
     return 0;
 }
@@ -669,6 +731,9 @@ void SetCompareOverride(const std::vector<std::string>& patches, bool picture) {
     g_compareOff = patches;
     g_comparePictureOff = picture;
 }
+
+float LastShoreReflection() { return OverviewRestore::Shore(); }
+void KeepShoreReflection(float strength) { if (strength > 0.0f) OverviewRestore::KeepShore(strength); }
 
 void CaptureFeatureState(toml::table& out, bool profileFeaturesOnly) {
     out = toml::table{};
@@ -683,6 +748,8 @@ void CaptureFeatureState(toml::table& out, bool profileFeaturesOnly) {
     out.insert_or_assign("patches", std::move(patches));
     toml::table qol;
     Picture::Get().SaveToToml(qol);
+    if (g_comparePictureOff)
+        if (toml::table* pic = qol["picture"].as_table()) pic->insert_or_assign("enabled", true);
     out.insert_or_assign("qol", std::move(qol));
     if (!profileFeaturesOnly) ApexCapture::ToToml(ApexCapture::Get(), out); // [capture]: undo and Reset all, never profiles
     if (!profileFeaturesOnly || !kPublicBuild || GetUi().developerMode) {
@@ -833,7 +900,7 @@ void ApplyFeatureState(const toml::table& state) {
 // ---- profiles ----
 
 const char* ProfilePartName(int index) {
-    static const char* const kNames[kProfilePartCount] = {"Lighting", "Color", "Depth Blur", "Edge Smoothing", "", "Performance", "Shortcuts", "Ambient Occlusion", "Developer", "Capture", "Shaders"};
+    static const char* const kNames[kProfilePartCount] = {"Lighting", "Color", "Depth Blur", "Edge Smoothing", "", "Performance", "Shortcuts", "Ambient Occlusion", "Developer", "Capture", "Shaders", "Atmosphere", "Shadows"};
     return index >= 0 && index < kProfilePartCount ? kNames[index] : "";
 }
 
@@ -878,6 +945,10 @@ void KeepProfileParts(toml::table& state, unsigned parts) {
                 if (!(key.str() == kLampModeFeature && (parts & kPartPerformance) && vt && !vt->empty())) drop.emplace_back(key.str());
             }
         for (const std::string& k : drop) patches->erase(k);
+        // the style files waiting for their undo toast are this install's, never a preset's (applying one keeps them waiting)
+        if (toml::table* sky = (*patches)["SkyLight"].as_table()) sky->erase("deleting");
+        // (and the looks waiting for theirs, with the stars of the Look list)
+        if (toml::table* looks = (*patches)[Looks::kPatchName].as_table()) looks->erase("deleting"), looks->erase("favorites");
     }
     if (!(parts & kPartColor)) state.erase("qol");
     state.erase("display"); // obsolete controller table is never applied/exported
@@ -903,16 +974,28 @@ bool IsReservedName(const std::string& name) {
 
 } // namespace
 
+std::string CutProfileName(const std::string& name, size_t bytes) {
+    if (name.size() <= bytes) return name;
+    while (bytes && (static_cast<unsigned char>(name[bytes]) & 0xC0) == 0x80) --bytes; // (not inside a letter)
+    return name.substr(0, bytes);
+}
+
+bool SameProfileName(const std::string& a, const std::string& b) {
+    const std::wstring x = ApexUtil::ToWide(a), y = ApexUtil::ToWide(b);
+    return CompareStringOrdinal(x.c_str(), -1, y.c_str(), -1, TRUE) == CSTR_EQUAL;
+}
+
 std::string SanitizeProfileName(const std::string& raw) {
     std::string out;
     for (const char c : raw) {
-        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == '-' || c == '_';
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == '-' || c == '_' ||
+                        static_cast<unsigned char>(c) >= 0x80; // (UTF-8: a letter of another script)
         if (!ok) continue;
         if (c == ' ' && (out.empty() || out.back() == ' ')) continue; // no leading or double spaces
         out.push_back(c);
     }
     while (!out.empty() && out.back() == ' ') out.pop_back();
-    if (out.size() > static_cast<size_t>(kProfileNameMax)) out.resize(static_cast<size_t>(kProfileNameMax));
+    out = CutProfileName(out, static_cast<size_t>(kProfileNameMax));
     while (!out.empty() && out.back() == ' ') out.pop_back();
     if (IsReservedName(out)) return {};
     return out;
@@ -942,6 +1025,12 @@ bool ProfileExists(const std::string& name) {
 
 void CaptureProfileState(toml::table& root) {
         CaptureFeatureState(root, true);
+        // While Apex is off, the player's setup is what Turn off Apex keeps
+        for (const std::string& name : OverviewRestore::Names(OverviewRestore::Scope::Apex)) {
+            if (name == "#shore") {
+                if (toml::table* t = root["patches"]["NightTerrainRelight"].as_table(); t && (*t)["reflexoNoLago"].value_or(1.0) <= 0.0) t->insert_or_assign("reflexoNoLago", LastShoreReflection());
+            } else if (toml::table* t = (name == "#picture" ? root["qol"]["picture"] : root["patches"][name]).as_table()) t->insert_or_assign("enabled", true);
+        }
         { // the shortcuts (the menu's [ui] keys), removed below unless picked
             const UiSettings u = GetUi();
             toml::table sc;
@@ -949,12 +1038,14 @@ void CaptureProfileState(toml::table& root) {
             static constexpr const char* kPresetKeys[] = {"letters", "numbers", "fkeys", "mine"};
             if (u.hotkeyPreset >= 0 && u.hotkeyPreset < 4) sc.insert("preset", kPresetKeys[u.hotkeyPreset]);
             if (u.hotkeyPreset == 3) sc.insert("mine_base", static_cast<int64_t>(u.minePresetBase));
-            if (u.compareKey.vk) sc.insert("compare_key", KeyChordText(u.compareKey));
-            if (u.refreshKey.vk) sc.insert("refresh_key", KeyChordText(u.refreshKey));
-            if (u.probeKey.vk) sc.insert("probe_key", KeyChordText(u.probeKey));
-            if (u.diagnosticsKey.vk) sc.insert("diagnostics_key", KeyChordText(u.diagnosticsKey));
-            if (u.recorderKey.vk) sc.insert("recorder_key", KeyChordText(u.recorderKey));
-            if (u.frameCaptureKey.vk) sc.insert("frame_capture_key", KeyChordText(u.frameCaptureKey));
+            // The optional keys are always written, "" when unset: a preset that clears one then compares and applies like one that sets it
+            const auto optional = [&](const char* key, const KeyChord& c) { sc.insert(key, c.vk ? KeyChordText(c) : std::string()); };
+            optional("compare_key", u.compareKey);
+            optional("refresh_key", u.refreshKey);
+            optional("probe_key", u.probeKey);
+            optional("diagnostics_key", u.diagnosticsKey);
+            optional("recorder_key", u.recorderKey);
+            optional("frame_capture_key", u.frameCaptureKey);
             sc.insert("search_key", KeyChordText(u.searchKey));
             sc.insert("peek_key", KeyChordText(u.peekKey));
             sc.insert("picture_compare_key", KeyChordText(u.pictureCompareKey));
@@ -1034,6 +1125,50 @@ bool ReadProfile(const std::string& name, toml::table& out, std::string* error) 
     return true;
 }
 
+bool UpdateProfile(const std::string& name, unsigned parts, const std::string& icon, std::string* error) {
+    if (name.empty() || SanitizeProfileName(name) != name) {
+        if (error) *error = "invalid name";
+        return false;
+    }
+    try {
+        toml::table state, now;
+        if (!ReadProfile(name, state, error)) return false;
+        CaptureProfileState(now);
+        parts &= ProfilePartsOf(now); // (a part this build does not capture, such as Developer, keeps its stored values)
+        KeepProfileParts(now, parts);
+        KeepProfileParts(state, ~parts);
+        for (auto&& [key, value] : now) {
+            toml::table* stored = state[key.str()].as_table();
+            if (key.str() != "patches" || !stored || !value.is_table()) {
+                state.insert_or_assign(key.str(), value);
+                continue;
+            }
+            for (auto&& [feature, table] : *value.as_table()) {
+                // Night Lights' table can hold two parts (the lamp lighting mode is Performance's): key by key
+                toml::table* both = feature.str() == kLampModeFeature ? (*stored)[feature.str()].as_table() : nullptr;
+                if (!both || !table.is_table()) stored->insert_or_assign(feature.str(), table);
+                else for (auto&& [k, v] : *table.as_table()) both->insert_or_assign(k.str(), v);
+            }
+        }
+        if (!state["meta"].as_table()) state.insert_or_assign("meta", toml::table{});
+        toml::table& meta = *state["meta"].as_table();
+        meta.insert_or_assign("written_by", APEX_PRODUCT_NAME " " APEX_VERSION_STRING);
+        meta.insert_or_assign("profile", name);
+        meta.insert_or_assign("icon", icon);
+        std::string err;
+        if (!ApexUtil::WriteFileAtomic(ProfileFile(name), Serialize(state), &err)) {
+            LOG_ERROR("[Config] Profile " + name + " could not be updated: " + err);
+            if (error) *error = err.empty() ? "the file could not be written" : err;
+            return false;
+        }
+        LOG_INFO("[Config] Profile updated: " + name);
+        return true;
+    } catch (const std::exception& e) {
+        if (error) *error = e.what();
+        return false;
+    }
+}
+
 namespace {
 std::string LutName(const toml::table& state) {
     return state["qol"]["picture"]["filters"]["lut_file"].value_or(std::string());
@@ -1052,6 +1187,14 @@ std::string LookRef(const toml::table& state) {
 }
 void SetLookRef(toml::table& state, const std::string& ref) {
     if(auto* t=state["patches"][Looks::kPatchName].as_table()) t->insert_or_assign("preset",ref);
+}
+// The Sky & Light part's style file ("file:<name>" -> "<name>"; "" for a built-in or no part)
+std::string SkyStyleFile(const toml::table& state) {
+    const std::string style=state["patches"]["SkyLight"]["style"].value_or(std::string());
+    return (ProfilePartsOf(state)&kPartSkyLight) && style.starts_with("file:") ? style.substr(5) : std::string();
+}
+void SetSkyStyle(toml::table& state, const std::string& fileName) {
+    if(auto* t=state["patches"]["SkyLight"].as_table()) t->insert_or_assign("style","file:"+fileName);
 }
 std::string ReadBounded(const std::wstring& path, size_t maximum) {
     WIN32_FILE_ATTRIBUTE_DATA info{};
@@ -1091,8 +1234,13 @@ std::vector<std::string> ProfilePacks(const toml::table& state) {
             if(auto n=v.value<std::string>(); n && !n->empty() && n->size()<=100 && packs.size()<32) packs.push_back(*n);
     return packs;
 }
+// A style file of Sky styles\ travels with the profile as Sky styles/<file name> (a built-in is only its id)
+bool ProfileUsesSkyStyle(const toml::table& state) {
+    const std::string file=SkyStyleFile(state);
+    return !file.empty() && SkyLight::Files::Exists(file);
+}
 bool ProfileUsesPackage(const toml::table& state, bool withMyShaders) {
-    return ProfileUsesLut(state) || ProfileUsesLook(state) || (withMyShaders && !ProfileShaderFiles(state).empty());
+    return ProfileUsesLut(state) || ProfileUsesLook(state) || ProfileUsesSkyStyle(state) || (withMyShaders && !ProfileShaderFiles(state).empty());
 }
 bool ExportProfileFile(const std::wstring& path, const toml::table& state, std::string* error, bool withMyShaders) {
     try {
@@ -1111,6 +1259,10 @@ bool ExportProfileFile(const std::wstring& path, const toml::table& state, std::
             files.push_back({"Looks/"+name,ReadBounded(file,Looks::kMaxPresetBytes)});
             SetLookRef(out,"looks:"+name);
         }
+        if(ProfileUsesSkyStyle(state)) {
+            const auto name=SkyStyleFile(state);
+            files.push_back({"Sky styles/"+name,ReadBounded(SkyLight::Files::Folder()+ApexUtil::ToWide(name),SkyLight::kMaxStyleBytes)});
+        }
         if(withMyShaders) // the player's own .fx, .fxh and textures the look uses, as Shaders/<name>
             for(const std::string& rel:ProfileShaderFiles(state)) {
                 std::string bytes;
@@ -1125,37 +1277,254 @@ bool ExportProfileFile(const std::wstring& path, const toml::table& state, std::
         return ApexUtil::WriteFileAtomic(path,bytes,error);
     } catch(const std::exception& e) {if(error) *error=e.what(); return false;}
 }
-bool ReadProfileImport(const std::wstring& path, ProfileImport& out, std::string* error) {
+namespace {
+bool EndsWith(const std::string& name, const char* ext) {
+    const size_t n=std::strlen(ext);
+    return name.size()>n && _stricmp(name.c_str()+name.size()-n,ext)==0;
+}
+std::string BaseName(const std::string& path) {return path.substr(path.find_last_of("\\/")+1);}
+constexpr size_t kMaxForeignZip=64u*1024u*1024u;
+constexpr size_t kMaxPresetText=2u*1024u*1024u;
+// What looking through a ZIP may cost: the files opened to see what they are, and their unpacked bytes together
+constexpr size_t kMaxScanFiles=200, kMaxScanBytes=64u*1024u*1024u;
+bool ValidUtf8(const std::string& text) {
+    return text.empty() || MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text.data(),int(text.size()),nullptr,0)>0;
+}
+bool IsReShadePreset(const std::string& bytes, Looks::Preset& preset) {
+    if(bytes.size()>Looks::kMaxPresetBytes) return false;
+    Looks::ParsePreset(bytes,preset);
+    const auto top=preset.sections.find("");
+    return top!=preset.sections.end() && (top->second.count("Techniques") || top->second.count("TechniqueSorting"));
+}
+// A ReShade preset as the Shaders part: the look alone, with none of the changes made to another one
+void ReadReShade(const std::string& file, std::string bytes, ProfileImport& out) {
+    Looks::Preset preset;
+    if(!IsReShadePreset(bytes,preset)) throw std::runtime_error("This file is not a ReShade preset");
+    out.kind=ProfileImport::Kind::ReShade;
+    out.name=file.substr(0,file.rfind('.'));
+    out.lookName=Looks::ValidLookFileName(file) && ValidUtf8(file)?file:"Imported look.ini";
+    out.lookBytes=std::move(bytes);
+    out.effects=int(preset.order.size());
+    toml::table look;
+    look.insert("enabled",true); look.insert("preset","looks:"+out.lookName);
+    for(const char* key:{"off","on","removed","extra","runOrder","packs"}) look.insert(key,toml::array{});
+    for(const char* key:{"hair","tweaks","defines"}) look.insert(key,toml::table{});
+    toml::table patches; patches.insert(Looks::kPatchName,std::move(look));
+    out.state.insert("patches",std::move(patches));
+}
+// A sky style as the Atmosphere part
+void ReadSkyStyle(const std::string& name, std::string bytes, ProfileImport& out) {
+    SkyLight::StyleFile style;
+    if(bytes.size()>SkyLight::kMaxStyleBytes || !SkyLight::ParseStyle(bytes,style)) throw std::runtime_error("This file is not a sky style");
+    out.kind=ProfileImport::Kind::Lighting;
+    out.name=name;
+    out.skyName=SkyLight::Files::FileNameFor(name);
+    if(out.skyName.empty()) out.skyName="Imported style.apexsky";
+    out.leftOut=style.leftOut;
+    const toml::table text=toml::parse(bytes);
+    toml::table sky;
+    sky.insert("enabled",true); sky.insert("style","file:"+out.skyName);
+    sky.insert("edits",text["edits"].as_table()?*text["edits"].as_table():toml::table{});
+    toml::table patches; patches.insert("SkyLight",std::move(sky));
+    out.state.insert("patches",std::move(patches));
+    out.skyBytes=std::move(bytes);
+}
+void ReadLightingMod(const std::wstring& path, const std::string& file, ProfileImport& out) {
+    const auto mod=SkyLight::Import::FromPackage(path,file);
+    for(const std::string& n:mod.notes) LOG_INFO("[Profiles] import "+file+": "+n);
+    if(mod.error!=SkyLight::Import::Error::None)
+        throw std::runtime_error(mod.error==SkyLight::Import::Error::NotPackage?"This file is not a Sims 3 package":mod.error==SkyLight::Import::Error::NoSky?"This package has no sky or light settings":"This package could not be read");
+    ReadSkyStyle(mod.style.name.empty()?file.substr(0,file.rfind('.')):mod.style.name,SkyLight::SerializeStyle(mod.style),out);
+}
+// An entry's path as UTF-8 with '/': older ZIP tools store names in the system's OEM code page and may write '\\'
+std::string ZipPath(const char* raw) {
+    std::string path=raw;
+    if(!ValidUtf8(path)) {
+        std::wstring wide(path.size(),L'\0'); // (never more characters than bytes)
+        wide.resize(size_t(std::max(0,MultiByteToWideChar(CP_OEMCP,0,path.data(),int(path.size()),wide.data(),int(wide.size())))));
+        path=ApexUtil::ToUtf8(wide);
+    }
+    std::replace(path.begin(),path.end(),'\\','/');
+    return path;
+}
+// A ZIP held in memory (bytes outlives it)
+struct Zip {
+    mz_zip_archive archive{};
+    explicit Zip(const std::string& bytes) {if(!mz_zip_reader_init_mem(&archive,bytes.data(),bytes.size(),0)) throw std::runtime_error("This ZIP file is damaged");}
+    ~Zip() {mz_zip_reader_end(&archive);}
+    Zip(const Zip&)=delete;
+    Zip& operator=(const Zip&)=delete;
+    bool Extract(const mz_zip_archive_file_stat& st, std::string& out) { // the caller bounds the size first
+        out.assign(size_t(st.m_uncomp_size),'\0');
+        return out.empty() || mz_zip_reader_extract_to_mem(&archive,st.m_file_index,out.data(),out.size(),0);
+    }
+    // "My preset/" when every file is in that one folder (a package unpacked, then its folder compressed), else ""
+    std::string Folder() {
+        std::string folder;
+        for(mz_uint i=0;i<mz_zip_reader_get_num_files(&archive);++i) {
+            mz_zip_archive_file_stat st;
+            if(!mz_zip_reader_file_stat(&archive,i,&st)) return {};
+            const std::string path=ZipPath(st.m_filename);
+            if(!i) folder=path.substr(0,path.find('/')+1);
+            if(folder.empty() || !path.starts_with(folder)) return {};
+        }
+        return folder;
+    }
+    // Apex's own package: profile.toml with the files it uses (alone it is a preset like any other .toml)
+    bool HasProfile() {return mz_zip_reader_get_num_files(&archive)>1 && mz_zip_reader_locate_file(&archive,"profile.toml",nullptr,MZ_ZIP_FLAG_CASE_SENSITIVE)>=0;}
+};
+void ReadPresetText(const std::string& bytes, ProfileImport& out) {
+    if(bytes.size()>kMaxPresetText) throw std::runtime_error("The preset is too large");
+    out.state=toml::parse(bytes);
+}
+// An Apex package that was unpacked and compressed again: the same entries under ProfilePackage::Read's limits
+std::vector<ProfilePackage::Entry> ReadRepacked(const std::string& bytes, const std::string& folder={}) {
+    Zip zip(bytes);
+    std::vector<ProfilePackage::Entry> entries;
+    size_t total=0;
+    for(mz_uint i=0;i<mz_zip_reader_get_num_files(&zip.archive);++i) {
+        mz_zip_archive_file_stat st;
+        if(!mz_zip_reader_file_stat(&zip.archive,i,&st)) throw std::runtime_error("This ZIP file is damaged");
+        if(st.m_is_directory) continue;
+        if(st.m_is_encrypted || !st.m_is_supported) throw std::runtime_error("Use the original ZIP exported by Apex Radiance");
+        ProfilePackage::Entry entry{ZipPath(st.m_filename).substr(folder.size()),{}};
+        if(!ProfilePackage::SafeName(entry.name) || entries.size()>=ProfilePackage::kMaxEntries || st.m_uncomp_size>ProfilePackage::kLimit-total) throw std::runtime_error("Invalid profile package");
+        for(const auto& e:entries) if(e.name==entry.name) throw std::runtime_error("Duplicate profile package entry");
+        total+=size_t(st.m_uncomp_size);
+        if(!zip.Extract(st,entry.bytes)) throw std::runtime_error("This ZIP file is damaged");
+        entries.push_back(std::move(entry));
+    }
+    return entries;
+}
+// A preset exported by Apex with its files
+void ReadPackage(const std::string& bytes, ProfileImport& result, const std::string& folder={}) {
+    if(bytes.size()>ProfilePackage::kLimit) throw std::runtime_error("The file is missing or too large");
+    std::vector<ProfilePackage::Entry> entries;
+    if(!folder.empty()) entries=ReadRepacked(bytes,folder);
+    else try {entries=ProfilePackage::Read(bytes);} catch(const std::exception&) {entries=ReadRepacked(bytes);}
+    bool found=false;
+    for(const auto& entry:entries) {
+        if(entry.name=="profile.toml") {ReadPresetText(entry.bytes,result); found=true;}
+        else if(entry.name.starts_with("LUTs/") && ValidLutName(entry.name.substr(5))) {
+            if(!result.lutName.empty()) throw std::runtime_error("Invalid profile package");
+            result.lutName=entry.name.substr(5); result.lutBytes=entry.bytes;
+        } else if(entry.name.starts_with("Looks/") && Looks::ValidLookFileName(entry.name.substr(6)) && entry.bytes.size()<=Looks::kMaxPresetBytes) {
+            if(!result.lookName.empty()) throw std::runtime_error("Invalid profile package");
+            result.lookName=entry.name.substr(6); result.lookBytes=entry.bytes;
+        } else if(entry.name.starts_with("Sky styles/") && Looks::ValidFileNameWith(entry.name.substr(11),".apexsky") && entry.bytes.size()<=SkyLight::kMaxStyleBytes) {
+            if(!result.skyName.empty()) throw std::runtime_error("Invalid profile package");
+            result.skyName=entry.name.substr(11); result.skyBytes=entry.bytes;
+        } else if(entry.name.starts_with("Shaders/") && Looks::ValidShaderFileName(entry.name.substr(8)) && result.shaderFiles.size()<Looks::kMaxSharedShaderFiles &&
+                  entry.bytes.size()<=(entry.name.starts_with("Shaders/Shaders/")?Looks::kMaxSharedFxBytes:Looks::kMaxSharedTextureBytes)) {
+            result.shaderFiles.push_back({entry.name.substr(8),entry.bytes});
+        } else throw std::runtime_error("Invalid profile package");
+    }
+    // every file in the package is the one its profile names (shader files: the profile has a look)
+    if(!found || (result.lutName.empty() && result.lookName.empty() && result.shaderFiles.empty() && result.skyName.empty()) ||
+       (!result.skyName.empty() && result.state["patches"]["SkyLight"]["style"].value_or(std::string())!="file:"+result.skyName) || (!result.lutName.empty() && LutName(result.state)!=result.lutName) ||
+       (!result.lookName.empty() && LookRef(result.state)!="looks:"+result.lookName) ||
+       (!result.shaderFiles.empty() && !result.state["patches"][Looks::kPatchName].as_table())) throw std::runtime_error("Invalid profile package");
+}
+// The names to choose from: a file's own name, with its folders when another file has the same one
+std::vector<std::string> ChoiceLabels(const std::vector<std::string>& paths) {
+    std::vector<std::string> labels;
+    for(const auto& path:paths) {
+        const std::string file=BaseName(path);
+        std::string label;
+        if(std::count_if(paths.begin(),paths.end(),[&](const std::string& p) {return _stricmp(BaseName(p).c_str(),file.c_str())==0;})<2) label=file;
+        else for(const char c:path) label+=c=='/'?std::string(" / "):std::string(1,c);
+        const std::string first=label;
+        for(int n=2;std::find(labels.begin(),labels.end(),label)!=labels.end();++n) label=std::format("{} ({})",first,n);
+        labels.push_back(std::move(label));
+    }
+    return labels;
+}
+// A downloaded ZIP: the presets (Apex's .toml and .zip, ReShade's), sky styles and lighting mods in it, and the chosen one
+// read (from memory; a package goes through a temporary file, its reader wants one). An entry that cannot be read is left
+// out. False when it holds none
+bool ReadForeignZip(const std::string& zipName, const std::string& bytes, int choice, ProfileImport& out) {
+    Zip zip(bytes);
+    if(const std::string folder=zip.Folder(); !folder.empty())
+        try {ProfileImport package; ReadPackage(bytes,package,folder); out=std::move(package); return true;} catch(const std::exception&) {} // (not Apex's package in its folder: what is in it, below)
+    std::vector<mz_zip_archive_file_stat> found;
+    std::vector<std::string> paths;
+    size_t scanFiles=0, scanBytes=0;
+    bool damaged=false;
+    const mz_uint count=std::min<mz_uint>(mz_zip_reader_get_num_files(&zip.archive),4096);
+    for(mz_uint i=0;i<count && found.size()<100;++i) {
+        mz_zip_archive_file_stat st;
+        if(!mz_zip_reader_file_stat(&zip.archive,i,&st) || st.m_is_directory || st.m_is_encrypted || !st.m_is_supported) continue;
+        const std::string path=ZipPath(st.m_filename), file=BaseName(path);
+        const bool ini=EndsWith(file,".ini"), style=EndsWith(file,".apexsky"), package=EndsWith(file,".package"), preset=EndsWith(file,".toml"), nested=EndsWith(file,".zip");
+        if(!ini && !style && !package && !preset && !nested) continue;
+        if(st.m_uncomp_size>(ini?Looks::kMaxPresetBytes:style?SkyLight::kMaxStyleBytes:preset?kMaxPresetText:nested?ProfilePackage::kLimit:kMaxForeignZip)) continue;
+        if(ini || preset || nested) { // only one with something to import: not a mod's own settings file
+            const size_t size=size_t(st.m_uncomp_size);
+            if(scanFiles>=kMaxScanFiles || size>kMaxScanBytes-scanBytes) continue;
+            ++scanFiles; scanBytes+=size;
+            std::string data;
+            if(!zip.Extract(st,data)) {damaged=true; continue;}
+            try {
+                Looks::Preset look;
+                if(ini?!IsReShadePreset(data,look):preset?!ProfilePartsOf(toml::parse(data)):!Zip(data).HasProfile()) continue;
+            } catch(const std::exception&) {continue;}
+        }
+        found.push_back(st); paths.push_back(path);
+    }
+    if(found.empty()) {
+        if(damaged) throw std::runtime_error("This ZIP file is damaged");
+        return false;
+    }
+    const int chosen=std::clamp(choice,0,int(found.size())-1);
+    const std::string file=BaseName(paths[size_t(chosen)]), stem=file.substr(0,file.rfind('.'));
+    std::string data;
+    if(!zip.Extract(found[size_t(chosen)],data)) throw std::runtime_error("This ZIP file is damaged");
+    if(EndsWith(file,".ini")) ReadReShade(file,std::move(data),out);
+    else if(EndsWith(file,".apexsky")) ReadSkyStyle(stem,std::move(data),out);
+    else if(EndsWith(file,".toml")) {ReadPresetText(data,out); out.name=stem;}
+    else if(EndsWith(file,".zip")) {ReadPackage(data,out); out.name=stem;}
+    else {
+        wchar_t dir[MAX_PATH+1]={}, temp[MAX_PATH+1]={};
+        if(!GetTempPathW(MAX_PATH,dir) || !GetTempFileNameW(dir,L"apx",0,temp)) throw std::runtime_error("This package could not be read");
+        struct Remove {const wchar_t* path; ~Remove() {DeleteFileW(path);}} remove{temp};
+        std::string why;
+        if(!ApexUtil::WriteFileAtomic(temp,data,&why)) throw std::runtime_error("This package could not be read");
+        std::string().swap(data);
+        ReadLightingMod(temp,file,out);
+    }
+    out.choices=ChoiceLabels(paths);
+    out.choice=chosen;
+    LOG_INFO(std::format("[Profiles] {} in {} ({} to choose from)",file,zipName,found.size()));
+    return true;
+}
+}
+
+bool ReadProfileImport(const std::wstring& path, ProfileImport& out, std::string* error, int choice) {
     try {
         ProfileImport result;
-        const auto bytes=ReadBounded(path,ProfilePackage::kLimit);
-        if(bytes.size()>=4 && bytes.compare(0,4,"PK\003\004")==0) {
-            const auto entries=ProfilePackage::Read(bytes);
-            bool found=false;
-            for(const auto& entry:entries) {
-                if(entry.name=="profile.toml") {if(entry.bytes.size()>2u*1024u*1024u) throw std::runtime_error("The preset is too large"); result.state=toml::parse(entry.bytes); found=true;}
-                else if(entry.name.starts_with("LUTs/") && ValidLutName(entry.name.substr(5))) {
-                    if(!result.lutName.empty()) throw std::runtime_error("Invalid profile package");
-                    result.lutName=entry.name.substr(5); result.lutBytes=entry.bytes;
-                } else if(entry.name.starts_with("Looks/") && Looks::ValidLookFileName(entry.name.substr(6)) && entry.bytes.size()<=Looks::kMaxPresetBytes) {
-                    if(!result.lookName.empty()) throw std::runtime_error("Invalid profile package");
-                    result.lookName=entry.name.substr(6); result.lookBytes=entry.bytes;
-                } else if(entry.name.starts_with("Shaders/") && Looks::ValidShaderFileName(entry.name.substr(8)) && result.shaderFiles.size()<Looks::kMaxSharedShaderFiles &&
-                          entry.bytes.size()<=(entry.name.starts_with("Shaders/Shaders/")?Looks::kMaxSharedFxBytes:Looks::kMaxSharedTextureBytes)) {
-                    result.shaderFiles.push_back({entry.name.substr(8),entry.bytes});
-                } else throw std::runtime_error("Invalid profile package");
-            }
-            // every file in the package is the one its profile names (shader files: the profile has a look)
-            if(!found || (result.lutName.empty() && result.lookName.empty() && result.shaderFiles.empty()) || (!result.lutName.empty() && LutName(result.state)!=result.lutName) ||
-               (!result.lookName.empty() && LookRef(result.state)!="looks:"+result.lookName) ||
-               (!result.shaderFiles.empty() && !result.state["patches"][Looks::kPatchName].as_table())) throw std::runtime_error("Invalid profile package");
-        } else {if(bytes.size()>2u*1024u*1024u) throw std::runtime_error("The preset is too large"); result.state=toml::parse(bytes);}
+        const std::string file=BaseName(ApexUtil::ToUtf8(path));
+        if(EndsWith(file,".package")) {ReadLightingMod(path,file,result); out=std::move(result); return true;} // (its reader has its own bounds)
+        const auto bytes=ReadBounded(path,kMaxForeignZip);
+        if(EndsWith(file,".ini")) {ReadReShade(file,bytes,result); out=std::move(result); return true;}
+        if(EndsWith(file,".apexsky")) {ReadSkyStyle(file.substr(0,file.rfind('.')),bytes,result); out=std::move(result); return true;}
+        if(bytes.size()<4 || bytes.compare(0,4,"PK\003\004")!=0) ReadPresetText(bytes,result);
+        else if(Zip(bytes).HasProfile()) ReadPackage(bytes,result);
+        else if(!ReadForeignZip(file,bytes,choice,result)) throw std::runtime_error("This ZIP has no preset, ReShade preset or lighting mod");
         if(!ProfilePartsOf(result.state)) throw std::runtime_error("No supported settings in this profile");
         out=std::move(result); return true;
     } catch(const std::exception& e) {if(error) *error=e.what(); return false;}
 }
+bool ProfileImportFileDiffers(const ProfileImport& in, unsigned part) {
+    std::wstring path;
+    const std::string* bytes=nullptr;
+    if(part==kPartColor && ValidLutName(in.lutName)) {path=ApexPaths::ApexDirectory()+L"LUTs\\"+ApexUtil::ToWide(in.lutName); bytes=&in.lutBytes;}
+    else if(part==kPartShaders && Looks::ValidLookFileName(in.lookName)) {path=Looks::RefPath("looks:"+in.lookName); bytes=&in.lookBytes;}
+    else if(part==kPartSkyLight && Looks::ValidFileNameWith(in.skyName,".apexsky")) {path=SkyLight::Files::Folder()+ApexUtil::ToWide(in.skyName); bytes=&in.skyBytes;}
+    if(!bytes || bytes->empty() || !ApexUtil::FileExists(path)) return false;
+    try {return ReadBounded(path,bytes->size())!=*bytes;} catch(const std::exception&) {return true;} // (larger, or unreadable: adding it stores a second file)
+}
 bool SaveImportedProfile(const std::string& name, const ProfileImport& input, unsigned parts, const std::string& icon, std::string* error) {
-    std::wstring createdLut, createdLook, temporaryProfile;
+    std::wstring createdLut, createdLook, createdSky, temporaryProfile;
     std::vector<std::wstring> createdShaders;
     try {
         if(name.empty() || SanitizeProfileName(name)!=name || ProfileExists(name)) throw std::runtime_error("Choose a new profile name");
@@ -1200,6 +1569,11 @@ bool SaveImportedProfile(const std::string& name, const ProfileImport& input, un
                 if(!Looks::StoreShaderFile(f.name,f.bytes,stored,&created,&why)) throw std::runtime_error(why.starts_with(Looks::kShaderNameTaken)?why:"A shader file could not be saved");
                 if(!created.empty()) createdShaders.push_back(created);
             }
+        if(state["patches"]["SkyLight"].as_table() && !input.skyName.empty()) { // the Sky & Light part's style file into Sky styles\ (identical bytes reuse it, a clash gets a number)
+            std::string stored, why;
+            if(!SkyLight::Files::StoreBytes(input.skyName,input.skyBytes,stored,&createdSky,&why)) throw std::runtime_error("The sky style could not be saved");
+            SetSkyStyle(state,stored);
+        }
         toml::table meta;
         meta.insert("profile",name); meta.insert("icon",icon); meta.insert("written_by",APEX_PRODUCT_NAME " " APEX_VERSION_STRING);
         state.insert_or_assign("meta",std::move(meta));
@@ -1209,7 +1583,7 @@ bool SaveImportedProfile(const std::string& name, const ProfileImport& input, un
         if(!ApexUtil::WriteFileAtomic(temporaryProfile,Serialize(state),&err)) throw std::runtime_error(err.empty()?"The profile could not be saved":err);
         if(!MoveFileExW(temporaryProfile.c_str(),ProfileFile(name).c_str(),MOVEFILE_WRITE_THROUGH)) throw std::runtime_error("The preset already exists or could not be saved");
         return true;
-    } catch(const std::exception& e) {if(!temporaryProfile.empty()) DeleteFileW(temporaryProfile.c_str()); if(!createdLut.empty()) DeleteFileW(createdLut.c_str()); if(!createdLook.empty()) DeleteFileW(createdLook.c_str()); for(const auto& f:createdShaders) DeleteFileW(f.c_str()); if(error) *error=e.what(); return false;}
+    } catch(const std::exception& e) {if(!temporaryProfile.empty()) DeleteFileW(temporaryProfile.c_str()); if(!createdLut.empty()) DeleteFileW(createdLut.c_str()); if(!createdLook.empty()) DeleteFileW(createdLook.c_str()); if(!createdSky.empty()) DeleteFileW(createdSky.c_str()); for(const auto& f:createdShaders) DeleteFileW(f.c_str()); if(error) *error=e.what(); return false;}
 }
 
 std::wstring ProfilesFolder() { return ProfilesDirectory(); }
@@ -1219,9 +1593,51 @@ bool EnsureProfilesDirectory() {
     return CreateDirectoryW(ProfilesDirectory().c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS;
 }
 
+bool RenameProfile(const std::string& name, const std::string& newName, const std::string& icon, std::string* error) {
+    const std::string from = SanitizeProfileName(name), to = SanitizeProfileName(newName);
+    const bool sameFile = SameProfileName(from, to); // (only the case or the icon changes)
+    toml::table state;
+    if (from.empty() || to.empty() || (!sameFile && ProfileExists(to))) {
+        if (error) *error = "the name is taken or cannot be used";
+        return false;
+    }
+    if (!ReadProfile(from, state, error)) return false;
+    toml::table meta;
+    if (const toml::table* old = state["meta"].as_table()) meta = *old;
+    meta.insert_or_assign("profile", to);
+    meta.insert_or_assign("icon", icon);
+    state.insert_or_assign("meta", std::move(meta));
+    // All or nothing: a step that fails puts the earlier one back
+    const std::wstring oldFile = ProfileFile(from), newFile = ProfileFile(to);
+    const bool newCase = sameFile && from != to;
+    if (newCase) { // (through another name: Wine leaves the name of a move that only changes the case)
+        const std::wstring aside = oldFile + L".case";
+        const bool away = MoveFileExW(oldFile.c_str(), aside.c_str(), MOVEFILE_WRITE_THROUGH);
+        if (!away || !MoveFileExW(aside.c_str(), newFile.c_str(), MOVEFILE_WRITE_THROUGH)) {
+            if (away) MoveFileExW(aside.c_str(), oldFile.c_str(), MOVEFILE_WRITE_THROUGH);
+            if (error) *error = "the file could not be renamed";
+            return false;
+        }
+    }
+    std::string err;
+    if (!ApexUtil::WriteFileAtomic(newFile, Serialize(state), &err)) {
+        if (newCase) MoveFileExW(newFile.c_str(), oldFile.c_str(), MOVEFILE_WRITE_THROUGH);
+        if (error) *error = err.empty() ? "the file could not be written" : err;
+        return false;
+    }
+    if (!sameFile && !DeleteFileW(oldFile.c_str())) {
+        DeleteFileW(newFile.c_str());
+        if (error) *error = "the file could not be renamed";
+        return false;
+    }
+    LOG_INFO("[Config] Profile renamed: " + from + " to " + to);
+    return true;
+}
+
 bool DeleteProfile(const std::string& name, std::string* error) {
     const std::string clean = SanitizeProfileName(name);
     if (clean.empty() || !DeleteFileW(ProfileFile(clean).c_str())) {
+        LOG_ERROR(std::format("[Config] Preset {} could not be deleted (error {})", clean, GetLastError()));
         if (error) *error = "the file could not be deleted";
         return false;
     }

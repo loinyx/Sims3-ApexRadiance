@@ -1,0 +1,12 @@
+# The hours whose haze is changed: their list, and the row that comes with one of them
+features on
+go sky-fog
+window 960 0
+unfold
+click Dawn to dusk
+expect Dusk
+check hours
+click Dusk
+window 960 0
+expect Haze, as picked
+check dusk

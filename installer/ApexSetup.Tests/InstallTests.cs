@@ -90,6 +90,20 @@ static class InstallTests
                 "the marker next to the exe makes it portable (as administrator: again as the player)");
             File.Delete(LauncherInstall.MarkerOf(free));
 
+            // 2b. a Start menu and a desktop that take no file (Controlled folder access, a drive that is away): installed all the same
+            {
+                var (startDir, deskDir, blocked) = (LauncherInstall.StartMenuDir, LauncherInstall.DesktopDir, Path.Combine(root, "blocked"));
+                File.WriteAllText(blocked, "");
+                LauncherInstall.StartMenuDir = LauncherInstall.DesktopDir = Path.Combine(blocked, "x");
+                var installs = true;
+                try { LauncherInstall.Install(free, null, Start); } catch (IOException) { installs = false; }
+                check(installs && started[^1].Exe == Paths.InstalledExe && File.Exists(Paths.InstalledExe) && LauncherInstall.Registered(),
+                    "install: shortcuts that cannot be written leave it installed, registered and started");
+                LauncherInstall.RemoveTraces();
+                if (installs) Directory.Delete(Paths.InstallDir, true);
+                (LauncherInstall.StartMenuDir, LauncherInstall.DesktopDir) = (startDir, deskDir);
+            }
+
             // 3. install from the old Setup's file: copied, registered, started, the caller exits
             Data();
             started.Clear();
@@ -114,6 +128,12 @@ static class InstallTests
 
             // 4. installed -> portable in a folder of the player's: copied, marked, traces gone, install folder removed
             LauncherInstall.SetRunAtStartup(Paths.InstalledExe, true);
+            // (a start Windows or an antivirus refuses: the installed copy stays as it was, with nothing left in the folder)
+            var stays = false;
+            var noStart = Path.Combine(root, "No start");
+            try { LauncherInstall.MakePortable(Paths.InstalledExe, noStart, null, (_, _) => throw new System.ComponentModel.Win32Exception(225)); } catch (System.ComponentModel.Win32Exception) { stays = true; }
+            check(stays && File.Exists(Paths.InstalledExe) && File.Exists(LauncherInstall.StartMenuLink) && LauncherInstall.Registered() && LauncherInstall.RunsAtStartup() && !Directory.EnumerateFileSystemEntries(noStart).Any(),
+                "installed -> portable: a copy that does not start changes nothing");
             started.Clear();
             var portDir = Path.Combine(root, "USB", "Apex");
             var port = LauncherInstall.MakePortable(Paths.InstalledExe, portDir, null, Start);
@@ -183,6 +203,16 @@ static class InstallTests
                 using (var run = Registry.CurrentUser.OpenSubKey(LauncherInstall.RegistryBase + @"\Run"))
                     check(run?.GetValue("Apex Launcher") is string cmd && cmd.Contains(chosen), "install folder: Start with Windows follows");
                 check(LauncherInstall.FirstStep(oldSetup, false) == StartStep.HandToInstalled, "install folder: a downloaded copy hands over to it");
+                // Start with Windows turned off in Task Manager: off here too, still off after a move, on again from here
+                using (var ok = Registry.CurrentUser.CreateSubKey(LauncherInstall.RegistryBase + @"\Explorer\StartupApproved\Run"))
+                {
+                    ok.SetValue("Apex Launcher", new byte[] { 3, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8 });
+                    var off = !LauncherInstall.RunsAtStartup();
+                    LauncherInstall.Install(Paths.InstalledExe, null, Start, chosen);
+                    off &= !LauncherInstall.RunsAtStartup();
+                    LauncherInstall.SetRunAtStartup(Paths.InstalledExe, true);
+                    check(off && LauncherInstall.RunsAtStartup() && ok.GetValue("Apex Launcher") is null, "start with Windows: Task Manager's switch is read, and turning it on here turns that on");
+                }
                 // a start that Windows refuses: everything points at the copy that works again
                 var other = LauncherInstall.FolderFor(Path.Combine(root, "E"));
                 var refused = false;

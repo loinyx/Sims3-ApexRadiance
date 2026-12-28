@@ -18,7 +18,8 @@ struct Line { DWORD tick;std::string text; };
 std::vector<Line> g_lines;
 std::string g_settingsAtStart,g_saved;
 size_t g_notes=0,g_roomNotes=0;
-int starts=0,saves=0,notices=0,settles=0;
+int starts=0,saves=0,notices=0,settles=0,videosDropped=0;
+std::wstring g_videoFolder;
 std::mutex g_editMx;
 struct Edit { DWORD tick;uint32_t lot;int story;bool on,moved; };
 std::vector<Edit> g_edits;
@@ -38,6 +39,7 @@ namespace DevSwitches { constexpr bool kCompiled=false; }
 namespace LevelLightShare { std::string EndSeamRecording(bool){return {};} bool TreeLevelLot(uintptr_t,uint32_t&,int&){return false;} }
 namespace I18n { const char* Tr(const char* text){return text;} }
 namespace Captures { void Notify(const std::string&){++notices;} }
+namespace ApexCapture { void StopReportVideo(bool drop){videosDropped+=drop;} }
 namespace CaptureBurst { bool running=false;bool Running(){return running;} }
 namespace Hotkeys {enum class Action{Recorder};std::atomic<bool> pressed{false};bool Take(Action){return pressed.exchange(false);} }
 #include "recorder_under_test.inc"
@@ -46,10 +48,10 @@ int main(){
     Recorder::RequestCancel();Recorder::OnPresent();assert(starts==0&&saves==0);
     Recorder::RequestToggle();Recorder::OnPresent();assert(starts==1&&Recorder::Active());
     g_lines.push_back({0,"recorded detail"});g_settingsAtStart="settings";g_saved="older saved recording";
-    g_notes=g_roomNotes=3;
+    g_notes=g_roomNotes=3;g_videoFolder=L"recording";
     g_startTick=GetTickCount()-kMaxMs-1000; // cancellation wins even when auto-save is due
     Recorder::RequestCancel();Recorder::RequestStop();Recorder::RequestToggle();Hotkeys::pressed=true;
-    Recorder::OnPresent();assert(!Recorder::Active()&&saves==0&&g_lines.empty()&&g_settingsAtStart.empty()&&g_saved.empty()&&g_notes==0&&g_roomNotes==0&&notices==1);
+    Recorder::OnPresent();assert(!Recorder::Active()&&saves==0&&g_lines.empty()&&g_settingsAtStart.empty()&&g_saved.empty()&&g_notes==0&&g_roomNotes==0&&notices==1&&videosDropped==1&&g_videoFolder.empty());
     Recorder::OnPresent();assert(starts==1&&saves==0); // queued toggle and key must not restart it
     Recorder::RequestToggle();Recorder::OnPresent();assert(starts==2);
     Recorder::RequestStop();Recorder::OnPresent();assert(saves==1&&!Recorder::Active()); // Stop saves at once, with no wait

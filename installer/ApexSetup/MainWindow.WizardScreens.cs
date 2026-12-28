@@ -10,7 +10,7 @@ namespace ApexSetup;
 // or where to find the game).
 public sealed partial class MainWindow
 {
-    bool _gameAllSet; // the game step found nothing in the way (its footer says so)
+    bool _gameClear, _gameAllSet; // the game step found no problem in the game, and nothing in the way either (its footer says so)
     readonly Dictionary<string, string> _packsText = new(StringComparer.OrdinalIgnoreCase);
 
     void FillGameStep()
@@ -19,7 +19,7 @@ public sealed partial class MainWindow
         GamePanel.Children.Clear();
         GamePanel.Visibility = Visibility.Collapsed;
         GameSub.Visibility = Visibility.Visible;
-        _gameAllSet = false;
+        _gameClear = _gameAllSet = false;
         if (!wizard)
         {
             BackOnce(GameHead);
@@ -52,7 +52,7 @@ public sealed partial class MainWindow
         GameList.Visibility = GameBrowse.Visibility = Visibility.Collapsed;
         if (_game is { } g) GamePanel.Children.Add(GameCard(g));
         // (nothing in the way: the panel's checks say it; the "no incompatible settings" line below would repeat it)
-        GameDetails.Visibility = _gameAllSet || _state is null ? Visibility.Collapsed : Visibility.Visible;
+        GameDetails.Visibility = _gameClear || _state is null ? Visibility.Collapsed : Visibility.Visible;
         GamePanel.Visibility = Visibility.Visible;
     }
 
@@ -83,14 +83,16 @@ public sealed partial class MainWindow
             checks.Add((free > Math.Max(need * 2, 200L << 20), T("Free space"), T("{0} GB", (free >> 30).ToString())));
         }
         catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { }
-        _gameAllSet = findings.Count == 0 && !_running && checks.All(c => c.Ok);
+        _gameClear = findings.Count == 0 && !_running && checks.All(c => c.Ok);
+        _gameAllSet = _gameClear && _ahead.Count == 0;
 
         var facts = new StackPanel();
         facts.Children.Add(Fact(null, T("Folder"), g.Root));
         foreach (var (ok, what, value) in checks) facts.Children.Add(Fact(ok, what, value));
+        // (what stops the install or moves a file of the player's: here, not first after Install)
+        foreach (var c in _ahead) facts.Children.Add(Note(T(c.Key, c.Args)));
+        if (OldCard || OldDriver) facts.Children.Add(Note(BridgeDetail.Text));
         var all = new StackPanel { Children = { head, facts } };
-        if (OldCard || OldDriver) all.Children.Add(new TextBlock { Text = BridgeDetail.Text, FontSize = 13, LineHeight = 18, Foreground = Res("ApexWarningTextBrush"), TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(Design.Space.CardPad, 0, Design.Space.CardPad, Design.Space.CardPad) });
         return new Border { Child = all, CornerRadius = new CornerRadius(Design.Radius.Card), BorderThickness = new Thickness(1), BorderBrush = Res("ApexCardBorderBrush"), Background = Res("ApexRaisedBrush") };
     }
 
@@ -98,11 +100,8 @@ public sealed partial class MainWindow
     // (ok null: a fact, not a check, shown whole)
     static FrameworkElement Fact(bool? ok, string what, string value)
     {
-        var g = new Grid { ColumnSpacing = Design.Space.X3, MinHeight = 52, Padding = new Thickness(Design.Space.CardPad, Design.Space.X3, Design.Space.CardPad, Design.Space.X3), BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Res("ApexHairlineBrush") };
-        foreach (var w in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star) }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
-        var mark = Lucide.Icon(ok switch { null => "folder", true => "circle-check", _ => "triangle-alert" }, 18, Res(ok switch { null => "ApexMutedBrush", true => "ApexSuccessBrush", _ => "ApexWarningBrush" }));
-        mark.VerticalAlignment = VerticalAlignment.Center;
-        g.Children.Add(mark);
+        var g = FactRow(ok switch { null => "folder", true => "circle-check", _ => "triangle-alert" }, ok switch { null => "ApexMutedBrush", true => "ApexSuccessBrush", _ => "ApexWarningBrush" });
+        g.ColumnDefinitions.Insert(1, new ColumnDefinition { Width = GridLength.Auto });
         var name = new TextBlock { Text = what, FontSize = 14, Foreground = Res("ApexSoftTextBrush"), VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(name, 1);
         g.Children.Add(name);
@@ -112,6 +111,27 @@ public sealed partial class MainWindow
         Grid.SetColumn(found, 2);
         g.Children.Add(found);
         ToolTipService.SetToolTip(g, what + ": " + value);
+        return g;
+    }
+
+    // something to know before going on, in a row of its own
+    static FrameworkElement Note(string text)
+    {
+        var g = FactRow("triangle-alert", "ApexWarningBrush");
+        var words = new TextBlock { Text = text, FontSize = 13, LineHeight = 18, Foreground = Res("ApexSoftTextBrush"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(words, 1);
+        g.Children.Add(words);
+        return g;
+    }
+
+    static Grid FactRow(string icon, string tone)
+    {
+        var g = new Grid { ColumnSpacing = Design.Space.X3, MinHeight = 52, Padding = new Thickness(Design.Space.CardPad, Design.Space.X3, Design.Space.CardPad, Design.Space.X3), BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Res("ApexHairlineBrush") };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        var mark = Lucide.Icon(icon, 18, Res(tone));
+        mark.VerticalAlignment = VerticalAlignment.Center;
+        g.Children.Add(mark);
         return g;
     }
 

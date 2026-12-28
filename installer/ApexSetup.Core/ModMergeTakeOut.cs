@@ -315,6 +315,7 @@ public static partial class ModMerge
         {
             foreach (var (o, to) in p.Outs.Where(x => x.To != TakeOutTo.Bin))
                 if (o.Note is not null && ModNotes.Get(o.Rel) is null) ModNotes.Put(o.Rel, o.Note);
+            ModProfiles.Split(merged.Rel, p.Outs.Where(x => x.To != TakeOutTo.Bin).Select(x => x.O.Rel), stays: plan is not null);
             if (plan is null) ModNotes.Forget(merged.Rel);
             else
             {

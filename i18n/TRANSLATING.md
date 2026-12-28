@@ -66,12 +66,16 @@ Only the lines inside `kPairs` change. Each pair is `{"<key>", "<translation>"},
   in the game, falls back to English.
 - Keep a `##id` tail if a key has one (`"Text##Id"` -> `"Texte##Id"`): the part after `##` is an ImGui id.
 - Keep as they are: product and people names (Apex Radiance, The Sims 3 as the game calls itself in your language,
-  Sims3SettingsSetter, S3SS, DXVK, SMAA, FXAA, Dear ImGui, Detours, toml++, Lucide, sims3fiend, Arro, idavidveiga,
+  Sims3SettingsSetter, S3SS, DXVK, SMAA, FXAA, Dear ImGui, Detours, toml++, Fluent UI, sims3fiend, Arro, idavidveiga,
   @loinyx), key names (Ctrl+Shift+F11, F6, Esc), units (ms, %, °, MB, FPS where the language keeps it), file names and
   paths, TOML keys.
 - "Credits: @loinyx" at the end of a description: translate "Credits" (glossary) and keep "@loinyx".
 - Upper-case group labels ("WALLS") stay upper case in languages with case (Greek: no accents in capitals); CJK and Thai
   have no case.
+- A name in `{}` has any gender and number, so no word beside it may have to agree with it ("Oclusão de ambiente
+  ligado", "Sombras ligado"). For the label of a row or a switch, put the state after a colon, in the form the menu uses
+  for that state ("{}: ligado"). When every use is one kind of thing, name the kind and let the word agree with it
+  ("Preset aplicado: {}"). A verb or a form that never changes ("{} eingeschaltet") can stay.
 - Length: the menu is narrow. Stay close to the English length (CJK is naturally shorter). Long texts wrap; tabs,
   segments, buttons, chips and the sidebar cut a text that does not fit with "…" (full text on hover), so short labels
   matter most there (look at the `table` column: `tr_widgets.cpp` and short keys in `tr_menu.cpp` are those labels).
@@ -94,7 +98,7 @@ Only the lines inside `kPairs` change. Each pair is `{"<key>", "<translation>"},
 ## Adding texts (developers)
 
 The rest of this page is for code changes: a new English text needs an entry in a `tr_*.cpp` table with Portuguese,
-Spanish and French. The other languages follow in later translation passes (`lang_<code>.cpp`).
+Spanish and French, and a pair in every `lang_<code>.cpp`. `tools/menu_audit.pl` fails on a language that lacks one.
 
 ### What translates by itself
 
@@ -135,7 +139,7 @@ a changed English text also makes the other languages' old translation stale (it
 
 Logs (`LOG_*`), TOML keys, file names, ImGui IDs after `##`, the Developer page and everything in `RenderDeveloperUI` or
 under `if constexpr (!kPublicBuild)` (development build only), product and people names (Apex Radiance,
-Sims3SettingsSetter, S3SS, DXVK, SMAA, FXAA, Dear ImGui, Detours, toml++, Lucide, sims3fiend, Arro, @loinyx), key names
+Sims3SettingsSetter, S3SS, DXVK, SMAA, FXAA, Dear ImGui, Detours, toml++, Fluent UI, sims3fiend, Arro, @loinyx), key names
 (Ctrl+Shift+F11), units (ms, %, °). "Credits: @loinyx" at the end of a description becomes "Créditos: @loinyx" (pt, es) and "Crédits : @loinyx" (fr).
 
 ## Style (Portuguese, Spanish, French)

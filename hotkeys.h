@@ -29,7 +29,7 @@ const char* PresetDescription(Preset p); // one line for the preset card
 
 // The key an action has now (preset or the player's own override)
 ApexConfig::KeyChord Key(Action a);
-const char* ActionName(Action a); // "Compare", "Refresh lighting", ...
+const char* ActionName(Action a); // "Compare", "Refresh lights", ...
 
 // Window thread: vk pressed with the modifiers held now; true = an Apex shortcut (queued for Take)
 bool OnKeyDown(WPARAM vk, bool repeat);

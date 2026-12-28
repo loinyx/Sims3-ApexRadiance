@@ -298,10 +298,10 @@ static class ModAddTests
                     "add: a .7z's package is added and its program is not");
             }
             else Console.WriteLine("skip add .7z: this tar.exe cannot write 7z");
-            // a folder, and a name Windows keeps for a device
+            // a folder, and a name Windows keeps for a device (inside an archive: up to Windows 10 a file "con.zip" is the console)
             Put(@"folder\sub\f.package", Pkg((Xml, 71, "f")));
             Put(@"folder\notes.txt", [1]);
-            using (var add = Open(Path.Combine(drop, "folder"), Zip("con.zip", ("con.package", Pkg((Xml, 72, "c"))))))
+            using (var add = Open(Path.Combine(drop, "folder"), Zip("device.zip", ("con.package", Pkg((Xml, 72, "c"))))))
                 check(add.Items is [{ Name: "f.package", Ok: true }, { Name: "con.package", Ok: false }], "add: a folder's mods are found at any depth, a device's name is refused");
             // canceled while reading
             var canceled = false;

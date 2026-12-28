@@ -116,7 +116,7 @@ public static class SaveClean
             }
             // (counted in the save's size, so Before is what the zip made first holds; real folders only, never a link)
             var nested = NestedCopies(s.Dir);
-            var bytes = nested.Sum(d => new DirectoryInfo(d).EnumerateFiles("*", Deep).Sum(f => f.Length));
+            var bytes = nested.Sum(d => Saves.Under(d, skip: true).Sum(f => new FileInfo(f).Length));
             plan.Gains[CleanParts.NestedCopies] = new(nested.Count, bytes);
             plan.Before += bytes;
             plan.After += bytes;
@@ -130,11 +130,9 @@ public static class SaveClean
         return plan;
     }
 
-    static readonly EnumerationOptions Deep = new() { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
-
     // the save's own folder again inside it (X.sims3\X.sims3), which the game does not read; a folder of another name may
     // be the player's own backup, so it is never taken (real folders only, never a link)
-    static List<string> NestedCopies(string dir) => new DirectoryInfo(Path.Combine(dir, Path.GetFileName(dir))) is { Exists: true } d && !d.Attributes.HasFlag(FileAttributes.ReparsePoint)
+    static List<string> NestedCopies(string dir) => new DirectoryInfo(Path.Combine(dir, Path.GetFileName(dir))) is { Exists: true } d && Saves.LinkTarget(d.FullName) is null
         ? [d.FullName] : [];
 
     public static CleanResult Run(CleanPlan plan, IProgress<CleanProgress>? progress = null, CancellationToken ct = default)
@@ -174,8 +172,8 @@ public static class SaveClean
             catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { } // (a drive that cannot say: not a no)
     }
 
-    // every file the clean replaces or moves aside is in the zip at its size: one the zip left out (a link, a cloud
-    // file) would be gone once the clean is done, so the clean stops
+    // every file the clean replaces or moves aside is in the zip at its size: one the zip left out (behind a link)
+    // would be gone once the clean is done, so the clean stops
     static void Covered(string zip, CleanPlan plan)
     {
         var top = Path.GetFileName(plan.Save.Dir);
@@ -192,7 +190,7 @@ public static class SaveClean
         Room(plan);
         // 1. the whole save in a zip, opened again and checked file by file
         progress?.Report(new(CleanStep.Copy, 0, 1));
-        var copy = Saves.Backup(plan.Save, plan.Docs, SaveCopies.BeforeClean);
+        var copy = Saves.Backup(plan.Save, plan.Docs, SaveCopies.BeforeClean, ct);
         var swapped = new List<SavePackage>();
         var aside = new List<string>(); // (the nested copies moved out of the way, deleted only once all is in)
         try

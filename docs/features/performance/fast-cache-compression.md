@@ -11,7 +11,7 @@ computes the texture compositor cache's record checksums eight bytes per step, w
 |---|---|
 | Availability | Bounded storage and repeated-prefix comparisons: Released in 2.14.0. Released in 2.1.0 or earlier; record checksums since 2.4.0; on by default since 2.5.5. Conservative candidate-gain filtering: Released in 2.15.6. |
 | Default | On |
-| Menu | System > Performance > Textures and Sims > *Faster cache compression* |
+| Menu | Game > Performance > Textures and Sims > *Faster cache compression* |
 | Configuration | `[patches.FastCacheCompression]` in `ApexRadiance.toml` |
 | Source | [`features/refpack_codec.{h,cpp}`](../../../features/refpack_codec.cpp), [`features/fast_refpack.{h,cpp}`](../../../features/fast_refpack.cpp), [`features/fast_crc.{h,cpp}`](../../../features/fast_crc.cpp), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) |
 

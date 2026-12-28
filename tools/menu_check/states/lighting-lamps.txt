@@ -1,0 +1,13 @@
+# Another balance, with what Undo says, and the other way of updating lamps
+features on
+go lighting-lamps
+window 960 0
+click Subtle
+hover Sims
+window 960 0
+expect Undo
+check subtle
+click Classic
+hover Sims
+expect Lamp updates changed
+check classic

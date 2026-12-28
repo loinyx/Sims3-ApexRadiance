@@ -1,13 +1,15 @@
 #pragma once
-// The Violet theme of the Apex menu: colours, the global ImGui style of Apex's own ImGui context, and the fonts.
-// Apex owns its ImGui context (separate from official S3SS's), so the style is set once, globally, when the overlay
-// creates the context (framework/overlay.cpp). Sizes are in 1080p pixels; the overlay scales the style and the fonts
+// The design system of the Apex menu: colours, corners, movement, the global ImGui style of Apex's own ImGui context, and the fonts.
+// Apex owns its ImGui context (separate from official S3SS's), so the style is global: the overlay sets it when it creates
+// the context and when the launcher's colours change (framework/overlay.cpp). Sizes are in 1080p pixels; the overlay scales the style and the fonts
 // with the resolution (1080p = 1, 4K = 2) and the user's text size.
 //
-// Fonts: Segoe UI (segoeui.ttf) and Segoe UI Bold (segoeuib.ttf) for titles; missing files fall back to ImGui's default
+// Fonts: Segoe UI (segoeui.ttf) and Segoe UI Semibold (seguisb.ttf, else Bold) for titles; missing files fall back to ImGui's default
 // font. Segoe UI covers Latin, Greek and Cyrillic; the Japanese, Korean, Chinese and Thai menu languages merge a Windows
-// font into both (LoadFonts). Icons are not a font: they are Lucide vector strokes drawn by ui/icons.h.
+// font into both (LoadFonts). The icons are a font of their own, in the module (ui/icons.h).
 #include "imgui.h"
+#include <map>
+#include <string>
 
 namespace VioletTheme {
 
@@ -21,35 +23,62 @@ inline constexpr float kPrimaryPadding = 14.0f;
 inline constexpr float kControlIconGap = 6.0f;
 inline constexpr float kCheckboxSize = 20.0f;
 
-// Palette (0xRRGGBB). The accent is Apex Launcher's colour theme: the launcher writes it to [ui] theme_accent,
-// theme_accent_dark, theme_accent_light and theme_segment_on (apex_config.cpp reads them before the menu is made), and
-// these are Amethyst's when it has not. The surfaces and texts are the launcher's neutral greys in every theme.
-inline unsigned kAccent = 0x7F77DD;      // toggles on, icons, slider fill, "Advanced" (white text reads on it)
-inline unsigned kAccentDark = 0x534AB7;  // highlighted pill, hovered buttons
-inline unsigned kAccentLight = 0xCECBF6; // text on the dark accent
-inline unsigned kSegmentOn = 0x2A2650;   // the chosen option of a segmented control (white text)
-inline unsigned kGradientFrom = 0x534AB7; // the main button: the theme's gradient, left to right, as the launcher's
-inline unsigned kGradientTo = 0x534AB7;
-inline unsigned kOnGradient = 0xFFFFFF;   // its words and icon: the ink that reads on all of the gradient
-inline constexpr unsigned kWindowBg = 0x050505;
-inline constexpr unsigned kCardBg = 0x111111;
-inline constexpr unsigned kCardBorder = 0x1F1F1F;
-inline constexpr unsigned kSelectedBg = 0x1D1D1D;  // selected sidebar item, neutral pills
-inline constexpr unsigned kHoverBg = 0x0F0F0F;
-inline constexpr unsigned kPopupBg = 0x161616; // dialogs, dropdowns, menus and tooltips: one step above a card, opaque
-inline constexpr unsigned kSidebarBg = 0x040404; // the sidebar, a step below the window
-inline constexpr unsigned kToggleOff = 0x2A2A2A;
-inline constexpr unsigned kText = 0xFFFFFF;
-inline constexpr unsigned kTextMuted = 0x959595;
-inline constexpr unsigned kTextFaint = 0x5F5F5F; // handles and hints that should not compete with the text (drag grips)
-inline constexpr unsigned kError = 0xE8716B;   // soft red: error notes
-inline constexpr unsigned kWarning = 0xE0A84F; // amber: warning notes, "Reload save" badges
-inline constexpr unsigned kSuccess = 0x7DBE9A; // muted green: "All changes saved" in the status bar
+// Corners, Apex Launcher's scale (Design/Tokens.cs Radius): tag, control, tile, card, panel or dialog.
+inline constexpr float kRadiusTag = 6.0f;
+inline constexpr float kRadiusControl = 8.0f;
+inline constexpr float kRadiusTile = 10.0f;
+inline constexpr float kRadiusCard = 12.0f;
+inline constexpr float kRadiusPanel = 16.0f;
+
+// Movement in seconds, the launcher's scale (Design/Tokens.cs Motion): a hover or press, a change of state, a page.
+inline constexpr float kMotionFast = 0.12f;
+inline constexpr float kMotionBase = 0.20f;
+inline constexpr float kMotionSlow = 0.32f;
+inline constexpr float kMotionPage = 0.22f;   // a page opened or gone back from slides in
+inline constexpr float kMotionWindow = 14.0f; // per second: how fast the window clears for a drag or a peek
+inline constexpr float kMotionFollow = 20.0f; // per second: how fast a mark or a scroll follows its target
+
+// Colours (0xRRGGBB). Apex Launcher is their only source: it writes the theme the player chose there, dark or light, to
+// [ui] theme_ui_* (installer/ApexSetup/Design/Themes.cs MenuColours), and the menu reads it when it starts and again when
+// the file changes. The values here are the launcher's Amethyst in dark, for a game started without the launcher.
+// Use a token for its job, never for its shade: in light the order from dark to light is the other way round.
+inline unsigned kWindowBg = 0x090909;    // the window behind the cards
+inline unsigned kSidebarBg = 0x040404;   // the workspace rail
+inline unsigned kCardBg = 0x111111;
+inline unsigned kPopupBg = 0x1B1B1B;     // dialogs, dropdowns, menus and tooltips: opaque
+inline unsigned kHoverBg = 0x161616;     // a row under the mouse
+inline unsigned kFieldBg = 0x1D1D1D;     // inputs, dropdowns, secondary buttons, neutral pills, icon tiles
+inline unsigned kSelectedBg = 0x232323;  // the selected place, a field or button under the mouse
+inline unsigned kCardBorder = 0x1F1F1F;
+inline unsigned kInputBorder = 0x2E2E2E; // the edge of a control; a switch's track when it is off
+inline unsigned kInputBorderHover = 0x484848;
+inline unsigned kText = 0xFFFFFF;
+inline unsigned kTextSoft = 0xC1C1C1;    // places and secondary actions
+inline unsigned kTextMuted = 0x959595;   // descriptions
+inline unsigned kTextFaint = 0x4D4D4D;   // handles and marks that should not compete with the text
+inline unsigned kAccent = 0xBA92FE;      // a switch that is on, a slider's fill, the selected mark, icons that stand out
+inline unsigned kOnAccent = 0x140D20;    // what is drawn on the accent
+inline unsigned kAccentText = 0xCFB7FD;  // words in the accent: links, changed values, what is chosen
+inline unsigned kAccentSoft = 0x25202E;  // the accent as a quiet fill behind kAccentText or kText
+inline unsigned kAccentLine = 0x584576;  // the edge of something chosen
+inline unsigned kGradientFrom = 0x9152E3; // the main button: the theme's gradient, left to right, as the launcher's
+inline unsigned kGradientTo = 0x6343EE;
+inline unsigned kOnGradient = 0xFFFFFF;  // its words and icon
+inline unsigned kError = 0xF97676;
+inline unsigned kWarning = 0xEFB656;
+inline unsigned kSuccess = 0x5BD295;
+inline bool g_light = false;             // the launcher's light mode: only for shadows and pictures, a colour is a token
+
+// The launcher's colours by their key in [ui]. Any thread: they are used from the next frame. A missing or malformed value
+// keeps the built-in one, except that a file of an older launcher (only theme_accent...) still gives its accent.
+void OfferColours(const std::map<std::string, std::string>& keys);
+// Before a frame (overlay): takes the colours offered since the last one; true when the style must be applied again.
+bool TakeColours();
 
 // 0xRRGGBB (+ alpha) as an ImVec4 (for PushStyleColor / GetColorU32, which apply the disabled alpha)
 ImVec4 Col(unsigned rgb, float alpha = 1.0f);
 
-// Once, right after ImGui::CreateContext (overlay): the Violet style and colours at 1080p sizes.
+// After ImGui::CreateContext and after TakeColours (overlay): the style and colours at 1080p sizes.
 void ApplyStyle(ImGuiStyle& style);
 // Once, right after ImGui::CreateContext (overlay), before the first frame: adds the fonts to io.Fonts.
 void LoadFonts(ImGuiIO& io);
@@ -62,6 +91,7 @@ void RequestAllScripts();
 
 ImFont* RegularFont(); // nullptr = ImGui's default font
 ImFont* BoldFont();    // nullptr = same as the regular font
+ImFont* IconFont();    // the menu's icons (ApexUi::DrawIcon)
 // Size the fonts were added at (1080p pixels, before FontScaleMain); use it for PushFont(font, BaseFontSize() * k).
 float BaseFontSize();
 

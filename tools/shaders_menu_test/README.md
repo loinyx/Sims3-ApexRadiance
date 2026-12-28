@@ -5,7 +5,7 @@ ImGui, theme, icons, translations and fonts (ImGui 1.92 textures, as the game's 
 compiled as they are: `patches/looks_patch.cpp`, `features/apex_capture.cpp` and `ui/widgets.cpp` are included by
 `looks_fixture.cpp`, `capture_fixture.cpp` and `widgets_rec.cpp` after `rec.h`, which records every control's
 rectangle. `extract_ui.py` copies the two pages and their helpers from `apex_gui.cpp`, `FailureText` from
-`features/looks_packs.cpp` and the CPU rasterizer of `tools/report_check/menu_253_check.cpp`.
+`features/looks_packs.cpp` and the CPU rasterizer of `tools/atmosphere_snapshot/rasterizer.inc`.
 
 The shader compiler (`Looks::Fx`), pack downloads (`Looks::Packs`), the video encoder and the D3D9 hooks are stubbed
 with fake data: a look of five runnable shaders (one of the player's with every parameter control, author groups,
@@ -29,8 +29,8 @@ GPU, input, file-picker or download behaviour, or visual parity in the game.
 
 ## Live viewer
 
-`live.cpp` opens the same pages in a window to click through without the game: the menu's real header, sidebar,
-footer and undo toast (extracted from `apex_gui.cpp` into `chrome.inc`) around Image > Shaders and Image > Capture, on
+`live.cpp` opens the same pages in a window to click through without the game: the real undo toast
+(extracted from `apex_gui.cpp` into `chrome.inc`) around Image > Shaders and Image > Capture, on
 the fixture's data. Downloads take about two seconds a pack, after which their shaders run. The player's own looks are
 copied into the fixture's temporary Looks folder and three example GShade presets are written beside the viewer;
 nothing else is written. Other pages are not in the viewer.

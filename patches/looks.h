@@ -12,7 +12,7 @@ inline constexpr const char* kPatchName = "Looks"; // [patches.Looks]
 bool PresetInUse(std::wstring& file);
 // The name the menu shows for the chosen look, translated for a built-in one ("" when none is chosen)
 std::string LookName();
-// The look card's subtitle, translated: "<n> shaders" (then " · <cost>" when cost is given), or "Off", "No look chosen",
+// The look card's subtitle, translated: "<n> shaders" (then " · <cost>" when cost is given), or "No look chosen", "Off",
 // "This look can't be read"
 std::string StatusLine(const char* cost = nullptr);
 // Skips the look for the next 0.15 s (hold to compare); call it every frame while held
@@ -22,6 +22,8 @@ enum Tab : int { kTabLook, kTabInstalled };
 // Image > Shaders, tab Look: the import note card, then the Shaders in this look card, whose Add shaders opens a modal
 // (the shaders that run here and those of packs not downloaded yet, which download when added)
 void ShadersCard();
+// Esc on the Shaders page: closes an open question (remove a pack or a file); false when there is none
+bool CancelQuestion();
 // Image > Shaders, tab Installed: Installed packs, Your shaders, then Get more packs
 void LibraryCards();
 // The floating download bar between left and right (screen x), its bottom kSpace2 above bottomY: downloading, or
@@ -42,6 +44,8 @@ std::vector<std::string> MissingPresetPacks(const std::vector<std::string>& pack
 void DownloadPresetPacks(const std::vector<std::string>& folders);
 // The names of the packs whose shaders the look's run list uses (downloaded or not), for a preset's [patches.Looks] packs
 std::vector<std::string> NeededPacks();
+// The same for the text of a ReShade preset not chosen here (render thread)
+std::vector<std::string> NeededPacksOf(const std::string& iniText);
 // A shader that doubles an Apex effect (MXAO and Ambient Occlusion): the menu answers for each switched-on shader with
 // its row's amber line and the label of the button that turns the Apex effect off; act = true turns it off
 struct Twin { std::string note, action; };

@@ -36,9 +36,11 @@ enum class Site : int {
     LotPassRenderer, // CALL 0x00C7CEDF in the lot pass 0x00C7CEA0 -> 0x00AEB2E0 thiscall(float dt), ret 4 (the renderer update)
     RoomSolve,       // CALL 0x00ADB9AD in the lot lighting update 0x00ADB8F0 -> 0x006A8BA0 thiscall(stopwatch*, float budget), ret 8 (one lot level)
     LotMetric,       // CALL 0x00C6C5D7 in the lot scoring 0x00C6C290 -> 0x00C62D80 thiscall(point*, lot, float* raw), ret 0xC -> st0 (the lot metric)
+    SunPass,         // CALL 0x006F4035 in the frame function 0x006F3F90 -> 0x006EC0C0 thiscall() (draws the sun's shadow map)
+    WaterPass,       // CALL 0x006F4043 in the frame function 0x006F3F90 -> 0x006F1390 thiscall() (draws the water's reflection)
     Count
 };
-enum class Layer : int { LotBuildGate, RoomSolveGate, FrameProfiler, SceneBudget, CompositorReadback, CloudedLotSkip, Count }; // lower = outer
+enum class Layer : int { LotBuildGate, RoomSolveGate, FrameProfiler, SceneBudget, CompositorReadback, CloudedLotSkip, UnseenDraws, FloorShadowHeight, Count }; // lower = outer
 
 // Installs `hook` as `layer` of `site` (true when installed, or already installed). error: why not.
 bool Install(Site site, Layer layer, void* hook, std::string* error);

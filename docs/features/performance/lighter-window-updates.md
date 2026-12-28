@@ -10,7 +10,7 @@ window only when it needs to, when the window is uncovered or resized. Nothing o
 |---|---|
 | Availability | Released in 2.7.0 (Experimental until 2.15.0) |
 | Default | On |
-| Menu | System > Performance > Game and scripts > *Lighter window updates* |
+| Menu | Game > Performance > Game and scripts > *Lighter window updates* |
 | Configuration | `[patches.WindowRepaint]` in `ApexRadiance.toml` |
 | Source | [`features/window_repaint.{h,cpp}`](../../../features/window_repaint.cpp), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) (`WindowRepaintPatch`) |
 
@@ -34,8 +34,7 @@ paints Windows sends by itself (uncovering, resizing) are handled exactly as bef
 |---|---|---|---|---|---|
 | Lighter window updates | `[patches.WindowRepaint] enabled` | bool | on | | Skips the per-frame repaint request. A missing key reads as on |
 
-The row is part of the Overview's Performance group switch. It is not in the Performance part of profiles: applying a
-profile leaves it as it is.
+The row is part of Home's Performance switch and of the Performance part of presets.
 
 ## Compatibility and interactions
 

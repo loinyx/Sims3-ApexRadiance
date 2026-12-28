@@ -1415,6 +1415,65 @@ void PhysPickChecks() {
                   UseOf(0x400, listed, baked) == Use::Fresh,
               "physical pick: a light in the base is never drawn, a listed lamp is, a lamp the solve did not list is fresh");
     }
+    // more lamps in reach than a map's draw takes: the strongest at it, each column cut alike, one drawn last time not swapped for its like
+    {
+        struct Law {
+            GpuLampLaw::Lamp law;
+            float mult = 1.0f;
+        };
+        struct List {
+            std::vector<uintptr_t> lights;
+            std::vector<Law> laws;
+            std::vector<std::array<float, 3>> world;
+            std::vector<float> mult; // (another column)
+            void Add(uintptr_t light, float W, float x, float mul = 1.0f) {
+                Law l;
+                l.law.W = W, l.law.colour[0] = 1.0f, l.mult = mul;
+                lights.push_back(light), laws.push_back(l), world.push_back({x, 2.0f, 2.0f}), mult.push_back(static_cast<float>(light));
+            }
+        };
+        const float lo[3] = {0, 0, 0}, hi[3] = {4, 3, 4};
+        Box room;
+        room.Grow(lo), room.Grow(hi);
+        const std::vector<Box> map = {room};
+        const auto has = [](const List& l, uintptr_t light) { return std::find(l.lights.begin(), l.lights.end(), light) != l.lights.end(); };
+        const auto alike = [](const List& l) {
+            bool ok = l.laws.size() == l.lights.size() && l.world.size() == l.lights.size() && l.mult.size() == l.lights.size() && std::is_sorted(l.lights.begin(), l.lights.end());
+            for (size_t i = 0; ok && i < l.lights.size(); i++) ok = l.mult[i] == static_cast<float>(l.lights[i]);
+            return ok;
+        };
+        List fits, over;
+        for (uintptr_t i = 1; i <= 64; i++) fits.Add(i, 5.0f, 2.0f);
+        const std::vector<uintptr_t> none, all = fits.lights;
+        Check(!KeepStrongest(64, map, none, fits.lights, fits.laws, fits.world, fits.mult) && fits.lights == all && alike(fits), "strongest lamps: a list that fits stays as it is");
+        for (uintptr_t i = 1; i <= 70; i++) over.Add(i, i % 10 == 3 ? 1.0f : 5.0f, 2.0f); // (7 weak ones: 3, 13 ... 63)
+        List first = over;
+        const bool cut = KeepStrongest(64, map, none, first.lights, first.laws, first.world, first.mult);
+        Check(cut && first.lights.size() == 64 && alike(first) && !has(first, 13) && !has(first, 63) && has(first, 3) && has(first, 1) && has(first, 70),
+              "strongest lamps: of 70 the 64 strongest stay in their order, the weakest are left out, alike ones by their place");
+        List again = over;
+        KeepStrongest(64, map, first.lights, again.lights, again.laws, again.world, again.mult);
+        Check(again.lights == first.lights, "strongest lamps: the same lamps give the same choice");
+        List a = over, b = over; // (lamp 13, left out, brighter than the weakest drawn one, lamp 3: a little, then clearly)
+        a.laws[12].law.W = 1.1f, b.laws[12].law.W = 1.3f;
+        KeepStrongest(64, map, first.lights, a.lights, a.laws, a.world, a.mult), KeepStrongest(64, map, first.lights, b.lights, b.laws, b.world, b.mult);
+        Check(a.lights == first.lights && !has(b, 3) && has(b, 13), "strongest lamps: a drawn lamp keeps its place unless another is clearly stronger");
+        // nearness counts, and to the map's own texels: a room 0's box holds the whole house
+        GpuLampLaw::Lamp lamp;
+        lamp.W = 5.0f, lamp.colour[0] = 1.0f;
+        const float in[3] = {2, 1, 2}, by[3] = {6, 1, 2}, away[3] = {9, 1, 2};
+        Check(Strength(map, in, lamp, 1.0f) == 5.0f && std::fabs(Strength(map, by, lamp, 1.0f) - 1.25f) < 1e-5f && Strength(map, away, lamp, 1.0f) < Strength(map, by, lamp, 0.5f) &&
+                  Strength({}, in, lamp, 1.0f) == 5.0f,
+              "strongest lamps: in the box as at 1 m, less with the squared distance, its room row counted");
+        Blocks blocks;
+        std::vector<Box> yard;
+        for (float z = 0.5f; z < 24.0f; z += 1.0f)
+            for (float x = 0.5f; x < 24.0f; x += 1.0f)
+                if (const float p[3] = {x, 0.0f, z}; !(x > 4.0f && x < 20.0f && z > 4.0f && z < 20.0f)) GrowBlocks(blocks, p);
+        for (const auto& [at, box] : blocks) yard.push_back(box);
+        const float window[3] = {5.0f, 1.0f, 12.0f}, middle[3] = {12.0f, 1.0f, 12.0f};
+        Check(blocks.size() == 20 && Strength(yard, window, lamp, 1.0f) > 10.0f * Strength(yard, middle, lamp, 1.0f), "strongest lamps: outdoors a lamp by a window goes before one deep in the house");
+    }
     // a fresh lamp's row: another room of the same story at its normalisation over this one's; else 1
     {
         Check(NormKFresh(0, 5, 2.0f, 0, 3, 1.0f, false) == InnerLight::NormScale(2.0f, 1.0f, false) && NormKFresh(0, 5, 2.0f, 0, 3, 4.0f, true) == InnerLight::NormScale(2.0f, 4.0f, true),
@@ -1433,6 +1492,50 @@ void PhysPickChecks() {
         Check(ExitFresh(0, 0, 4, false) && ExitFresh(0, 1, 4, false) && !ExitFresh(1, 1, 4, false) && !ExitFresh(0, 2, 4, false) && !ExitFresh(0, 0, 0, true) &&
                   !ExitFresh(0, 0, 4, true),
               "physical pick: a fresh exit lamp of room 0 (story 0; a roofed room's lamp of story 0 or 1)");
+    }
+    // (night) an outdoor lamp in a roofed room: all of it while the room's own lamps are off and by day, none at one ordinary lamp,
+    // a part at a tiny one, never a step
+    {
+        const auto lamp = [](float range, float intensity, float r, float g, float bl) {
+            GpuLampLaw::Lamp L;
+            L.W = 0.075f * range * intensity, L.colour[0] = r * intensity, L.colour[1] = g * intensity, L.colour[2] = bl * intensity;
+            return LampLight(L);
+        };
+        bool ordinary = true;
+        for (const float range : {40.0f, 42.5f, 45.0f, 47.0f, 70.0f, 97.0f, 100.0f})
+            ordinary = ordinary && OutdoorKeep(lamp(range, 1.0f, 1.0f, 0.75f, 0.79f), 1.0f) == 0.0f && OutdoorKeep(lamp(range, 1.0f, 1.0f, 0.0f, 0.0f), 1.0f) == 0.0f;
+        Check(ordinary, "outdoor keep: one ordinary lamp of the room, white or coloured, keeps every outdoor lamp out");
+        const float off = lamp(70.0f, 0.0f, 1.0f, 1.0f, 1.0f), candle = OutdoorKeep(lamp(5.0f, 1.0f, 1.0f, 0.8f, 0.5f), 1.0f);
+        Check(off == 0.0f && OutdoorKeep(off, 1.0f) == 1.0f && OutdoorKeep(-1.0f, 1.0f) == 1.0f && OutdoorKeep(std::nanf(""), 1.0f) == 1.0f,
+              "outdoor keep: no lamp on (or none readable), all of it");
+        Check(candle > 0.9f && candle < 1.0f, "outdoor keep: a candle takes a small part");
+        Check(OutdoorKeep(100.0f, 0.0f) == 1.0f && OutdoorKeep(100.0f, 0.5f) == 0.5f && OutdoorKeep(100.0f, 1.0f) == 0.0f, "outdoor keep: by day all of it, by the night level between");
+        bool smooth = true;
+        for (float own = 0.0f; own < 4.0f; own += 0.01f) {
+            const float a = OutdoorKeep(own, 1.0f), c = OutdoorKeep(own + 0.01f, 1.0f);
+            smooth = smooth && c <= a && a - c < 0.008f;
+        }
+        Check(smooth, "outdoor keep: it only falls as the room's light grows, in no step");
+        Check(KeepNight(0.0f) == 0.0f && KeepNight(1.0f) == 1.0f && KeepNight(0.02f) == 0.0f && KeepNight(0.52f) == 0.5f && KeepNight(std::nanf("")) == 0.0f,
+              "outdoor keep: the night level in eighths, its ends exact");
+    }
+    // the room a lamp counts for: the one it is registered in; hung over a room open to its story, that room; else outdoors
+    {
+        RtLampProxy::Inside in;
+        in.story = 1, in.w = in.h = 4, in.room.assign(4 * 16, 0);
+        for (int q = 0; q < 4; q++) in.room[4 * (1 * 4 + 2) + q] = 9; // (tile x 2, z 1 of story 1: over story 0's room 9)
+        RtLampProxy::Spaces sp;
+        sp.inside = std::make_shared<const std::vector<RtLampProxy::Inside>>(std::vector<RtLampProxy::Inside>{in});
+        const float over[3] = {2.4f, 5.0f, 1.6f}, beside[3] = {0.5f, 5.0f, 0.5f};
+        Check(SpaceOf(1, 0, true, &sp, over) == SpaceRoom{0, 9} && SpaceOf(1, 0, true, &sp, beside) == SpaceRoom{1, 0} && SpaceOf(0, 0, true, &sp, over) == SpaceRoom{0, 0},
+              "lamp space: a chandelier in the upper half of a tall room is that room's, a lamp beside it or on another story outdoors");
+        Check(SpaceOf(1, 4, false, &sp, over) == SpaceRoom{1, 4} && SpaceOf(1, 4, true, &sp, over) == SpaceRoom{1, 0} && SpaceOf(1, 0, true, nullptr, over) == SpaceRoom{1, 0} &&
+                  SpaceOf(1, 0, true, &sp, nullptr) == SpaceRoom{1, 0},
+              "lamp space: a roofed room's lamp its own, a roofless room's outdoors; no spaces or place known, outdoors");
+        Check(SpaceRooms(nullptr, 2, 5) == std::vector<SpaceRoom>{{2, 5}}, "lamp space: a room joined to none counts its own lamps");
+        sp.joins = {{0, 3, 7}, {1, 7, 2}, {0, 8, 1}};
+        Check(SpaceRooms(&sp, 0, 3) == std::vector<SpaceRoom>{{0, 3}, {1, 7}, {2, 2}} && SpaceRooms(&sp, 0, 8) == std::vector<SpaceRoom>{{0, 8}, {1, 1}} && SpaceRooms(&sp, 0, 7).size() == 1,
+              "lamp space: every room joined on, over more than two stories, and no other");
     }
     // a lamp that left the registry is gone (no kept list draws it); one seen again is not; at most `max`, the oldest dropped
     {
@@ -1745,6 +1848,33 @@ void PhysPickChecks() {
         Check(EditRefusal(r, at) != nullptr && at == 1, "physical edit: a kept solve not drawn refuses it");
         r = rooms, r[1].baked = true;
         Check(EditRefusal(r, at) != nullptr && at == 1, "physical edit: a solve with the lamp in its base refuses it");
+        // a room whose full light is still to come (a lot just loaded: a room two stories tall refused 146 steps of a drag)
+        {
+            r = rooms, r[1].kept = r[1].drawn = false, r[1].waits = true;
+            Check(EditRefusal(r, at, true) == nullptr, "physical edit: a room listing the lamp that waits for its full solve lets a moved lamp pass");
+            Check(EditRefusal(r, at) != nullptr && at == 1, "physical edit: it refuses a switch or a value, which must show now");
+            r[3].lists = true, r[3].kept = r[3].drawn = false;
+            Check(EditRefusal(r, at, true) != nullptr && at == 3, "physical edit: one with nothing kept that waits for nothing still refuses the move");
+            r = rooms, r[2].drawn = false, r[2].waits = true;
+            Check(EditRefusal(r, at, true) == nullptr && EditRefusal(r, at) != nullptr && at == 2, "physical edit: a room 0 whose maps are on their way lets only the move pass");
+            r = rooms, r[1].drawn = false, r[1].waits = r[1].baked = true;
+            Check(EditRefusal(r, at, true) != nullptr && at == 1, "physical edit: a solve not shown yet with the lamp in its base refuses the move too");
+            using PhysLampPick::SolveWaits;
+            Check(SolveWaits(1, 0, 2, false, false, false) && SolveWaits(2, 0, 2, false, false, false) && SolveWaits(3, 4, 0, false, false, false),
+                  "physical edit: marked, gathered or being solved with nothing kept, a room waits for its full light");
+            Check(!SolveWaits(5, 2, 2, false, false, false) && !SolveWaits(4, 0, 0, false, false, false), "physical edit: one at rest does not");
+            Check(!SolveWaits(2, 0, 2, false, false, true), "physical edit: nor one whose last full solve could not be kept");
+            Check(SolveWaits(5, 0, 2, true, false, false) && !SolveWaits(5, 0, 2, true, true, false) && !SolveWaits(2, 2, 2, true, false, false),
+                  "physical edit: a kept solve waits only until the GPU has drawn it, while the room shows its earlier light");
+            using PhysLampPick::KeptBefore;
+            Check(KeptBefore(5000, 4900) && !KeptBefore(5000, 5000) && !KeptBefore(5000, 5100) && KeptBefore(10, 0xFFFFFFF0u),
+                  "physical edit: a room that waited needs no other solve only if its own was kept before the lamp's last step (the lamp let go as it was being solved)");
+            using PhysLampPick::RefusalGroup;
+            Check(RefusalGroup("story 1 room 8: waiting for its full solve (shows 0, next 2, state 2)") == "waiting for its full solve" &&
+                      RefusalGroup("story 0 room 3: a map of its kept solve not drawn on the GPU") == "a map of its kept solve not drawn on the GPU" &&
+                      RefusalGroup("no GPU law (not a lamp the GPU draws)") == "no GPU law (not a lamp the GPU draws)",
+                  "physical edit: refusals are counted by their reason, without the room and its state");
+        }
         {
             const uint64_t was[3] = {11, 22, 33}, door[3] = {12, 23, 33}, moved[3] = {11, 22, 34}, unread[3] = {0, 0, 0};
             Check(PhysLampPick::BlockersKey(was) == PhysLampPick::BlockersKey(door) && PhysLampPick::BlockersKey(was) != PhysLampPick::BlockersKey(moved) &&

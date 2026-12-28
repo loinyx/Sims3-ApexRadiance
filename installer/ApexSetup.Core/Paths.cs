@@ -8,6 +8,11 @@ public static class Paths
     public static string LocalAppData = Environment.GetEnvironmentVariable("APEX_LAUNCHER_LOCALAPPDATA")
         ?? Scan.PlayerShellFolder("Local AppData") ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
+    // the records of what the launcher turned on in the drivers, for every Windows user of this PC (a test run's: in its own
+    // data folder, so its uninstall never turns off what the player's launcher turned on)
+    public static string Machine => Path.Combine(Environment.GetEnvironmentVariable("APEX_LAUNCHER_LOCALAPPDATA") is { Length: > 0 } own ? Path.Combine(own, "Machine")
+        : Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Apex Radiance Setup");
+
     // games.txt, language.txt, settings.json, the log and the helper's plan files
     public static string Data => Path.Combine(LocalAppData, "Apex Launcher");
     public static string Ops => Path.Combine(Data, "ops");

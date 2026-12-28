@@ -353,6 +353,30 @@ std::vector<LookItem> ListLooks()
     return out;
 }
 
+std::vector<std::pair<std::wstring, std::string>> FindReShadePresets()
+{
+    std::vector<std::pair<std::wstring, std::string>> out;
+    wchar_t exe[MAX_PATH] = {};
+    const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    if (!n || n >= MAX_PATH) return out;
+    std::wstring bin(exe, n);
+    bin.resize(bin.find_last_of(L"\\/") + 1);
+    std::error_code ec;
+    for (const wchar_t* sub : { L"", L"reshade-presets\\", L"1. Shader Presets\\" })
+        for (std::filesystem::directory_iterator it(bin + sub, ec), end; !ec && it != end && out.size() < 40; it.increment(ec))
+        {
+            std::string text;
+            Preset preset;
+            const std::wstring path = it->path().wstring();
+            if (_wcsicmp(it->path().extension().c_str(), L".ini") != 0 || !ReadBounded(path, text, nullptr)) continue;
+            ParsePreset(text, preset);
+            // (a preset lists its effects; ReShade's and the game's own settings files do not)
+            if (const auto top = preset.sections.find(""); top != preset.sections.end() && top->second.count("Techniques"))
+                out.emplace_back(path, ApexUtil::ToUtf8(it->path().filename().wstring()));
+        }
+    return out;
+}
+
 // ============================================================================================== storing
 namespace {
 
@@ -435,6 +459,17 @@ void QuotedRefs(const std::string& text, std::vector<std::string>& includes, std
 }
 
 } // namespace
+
+bool ValidFileNameWith(const std::string& name, const char* ext)
+{
+    return ValidFileName(name, { ext });
+}
+
+bool StoreFileIn(const std::wstring& dir, const std::string& fileName, const std::string& bytes, size_t cap, std::string& stored, std::wstring* created,
+                 std::string* error)
+{
+    return StoreIn(dir, fileName, bytes, cap, stored, created, error, "the file could not be saved");
+}
 
 bool ValidLookFileName(const std::string& name)
 {

@@ -1,6 +1,8 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 namespace RoomAmbientPolicy {
 inline bool StructureRefreshDue(std::uint32_t now, std::uint32_t last) {
@@ -26,6 +28,68 @@ inline float FloorPriorityFactor(bool priorityLot, bool allFloors, int level, in
     if (level == camera) return 4000.0f;
     if (level < camera) return 2000.0f;
     return allFloors ? 1000.0f : 1.0f;
+}
+// A roofed room no solve has ended in yet draws black: its light map holds nothing, not even a share for the ambient. Its first solve (class 0, a few ms)
+// goes before every solve that only betters light already shown: on the played lot before the outdoor rooms a lot switch puts first (their class 2 solves
+// took the first 3 to 6 s of a lot entry) and before a lamp edit's rooms, which show their old light while they wait: a lot entry marks the big rooms whose
+// lamps it adds as edited, and their class 2 solves kept 15 dark rooms black for 10 s; on another lot after the class 2 solves of the played lot's camera story (400000)
+// and before those of its other stories (200000), so a neighbour never keeps the player's own story waiting.
+// p: the game's own score (10000 or less at class 0, 100 at class 2); factor: FloorPriorityFactor; urgency: LevelLightShare::LampUrgency
+// kEditPriority: the largest an edit's room takes (an atrium's: 4000 x 4e6); a dark room's stays above it at every score of class 0 and every story
+constexpr float kEditPriority = 4000.0f * 4.0e6f;
+inline float FirstLightPriority(float p, float factor, float urgency, bool playedLot) {
+    return std::fmax(p * factor * urgency, playedLot ? p * std::fmax(factor, 1000.0f) * kEditPriority : 2.2e5f + p * 10.0f);
+}
+// A room of a lot the camera has just left, for its quick solve, while its lamps and windows are still in: after the rooms of the lot come to that show no
+// light yet, before the class 2 solves of its camera story (400000)
+inline float LeftLotPriority(float p) { return 4.5e5f + p * 10.0f; }
+// The lights a room's solve was made with, against those of its list now (both sorted by light): whether what the room shows is no longer its light.
+// Another light, or one less, is; so is a change of the light they give together by a quarter (the sky's, through the windows; its slow course is not)
+struct LitBy {
+    std::uint64_t light = 0; // its place (LightPlace): the same lamp or window has another address each time the objects of its lot come in
+    float lum = 0;
+    bool window = false;
+    float at[3] = {NAN, NAN, NAN};
+};
+inline std::uint64_t LightPlace(const float* pos) { // to the centimetre
+    std::uint64_t h = 1469598103934665603ull;
+    for (int i = 0; i < 3; i++) h = (h ^ static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(std::fmin(std::fmax(pos[i], -1.0e6f), 1.0e6f) * 100.0f)))) * 1099511628211ull;
+    return h;
+}
+// What its list lacks of the lights it had (both sorted by light)
+enum class Lacks { Nothing, Lamps, Windows };
+inline Lacks LacksLights(const LitBy* had, int nh, const LitBy* now, int nn) {
+    Lacks lacks = Lacks::Nothing;
+    for (int i = 0, j = 0; i < nh; i++) {
+        while (j < nn && now[j].light < had[i].light) j++;
+        if (j < nn && now[j].light == had[i].light) continue;
+        bool same = false; // (the light of a fire or a candle trembles by some centimetres)
+        for (int k = 0; k < nn && !same; k++) same = std::hypot(now[k].at[0] - had[i].at[0], now[k].at[1] - had[i].at[1], now[k].at[2] - had[i].at[2]) < 0.1f;
+        if (same) continue;
+        if (had[i].window) return Lacks::Windows;
+        lacks = Lacks::Lamps;
+    }
+    return lacks;
+}
+inline bool OtherLights(const LitBy* had, int nh, const LitBy* now, int nn) {
+    if (nh != nn || LacksLights(had, nh, now, nn) != Lacks::Nothing) return true;
+    float a = 0, b = 0;
+    for (int i = 0; i < nh; i++) a += had[i].lum, b += now[i].lum;
+    return std::fabs(a - b) > 0.25f * std::fmax(a, b);
+}
+// A room waiting for its solve whose list lacks a light the light it shows was made with: whether the solve waits too, for the objects of its lot are going
+// out or coming in. `out`: fewer lights of the room are in than when that light was made (in: with their object, lit or not), or none at all. `high`: a lot at
+// the high quality, the played one or one raised for its picture, which the game waits for without a limit. `since` (ms): the last light of the lot came in,
+// or the camera came if that is less.
+// While lights are out: kLightsInMs on a lot at the high quality, then a lamp gone is an edit; on any other as long as it takes. It then shows a light of an
+// earlier hour, which reads as a house with its lamps on; solved without its lights it is black.
+// With all of them in: a light is lit, and in the room's list, some frames after its object came in. Solved in between, a room went black for a second, or fell
+// back from daylight to its lamps. A window that is dark by day is one the game has yet to light; a lamp that stays dark was switched off
+inline constexpr unsigned long kLightsInMs = 4000, kLitMs = 1000;
+inline bool WaitsForItsLights(Lacks lacks, bool out, bool day, bool high, unsigned long since) {
+    if (lacks == Lacks::Nothing) return false;
+    if (out) return !high || since < kLightsInMs;
+    return since < (day && lacks == Lacks::Windows ? kLightsInMs : kLitMs);
 }
 inline bool RetainFreshSolve(int state) { return state == 2 || state == 3 || state == 5; }
 inline bool AmbientMapsCompatible(float norm, float nextNorm, float base, float nextBase) {
@@ -53,9 +117,9 @@ inline std::uint32_t UrgencyClockFrom(std::uint32_t marked, std::uint32_t releas
     return release && static_cast<std::int32_t>(release - marked) > 0 ? release : marked;
 }
 // After an active-lot switch every other room waits while the new lot's ground room 0 (the map the lot's grass reads) waits
-// for its gather or its pick (states 1-2), until `until`
-inline bool GroundFirstHolds(bool isGround, int groundState, std::uint32_t now, std::uint32_t until) {
-    return !isGround && (groundState == 1 || groundState == 2) && static_cast<std::int32_t>(now - until) < 0;
+// for its gather or its pick (states 1-2), until `until`; not a room of the lot that has no light yet (FirstLightPriority)
+inline bool GroundFirstHolds(bool isGround, bool noLightYet, int groundState, std::uint32_t now, std::uint32_t until) {
+    return !isGround && !noLightYet && (groundState == 1 || groundState == 2) && static_cast<std::int32_t>(now - until) < 0;
 }
 // An edit's room still waits (AtriumHold keeps its maps and furniture): until a solve begun after its mark ends and, for
 // a room that already showed light, while it waits for its next class's solve (states 1-3). A room never solved when

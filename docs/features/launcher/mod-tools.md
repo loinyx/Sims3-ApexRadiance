@@ -86,7 +86,7 @@ a restart puts every mod back. At the end: *Turn it off* or *Show it*. The page 
 round.
 
 Rounds, *Stop* and the end turn mods on through the same guard as the Mods screen, so a mod got again into another
-folder stays off; a suspect that can't go back on stays off and leaves the suspects. The last answer puts every mod
+folder since the search began stays off, and leaves the suspects; two versions of a mod that were both on go on together. The last answer puts every mod
 back before the search is recorded as finished: a held file or the game running keeps the last round, and the answer
 can be given again. A mod whose place holds another version since stays off and the search still ends. An answer on a
 round whose mods were switched by hand, or left half done by a launcher closed mid-round, sets the round up again and

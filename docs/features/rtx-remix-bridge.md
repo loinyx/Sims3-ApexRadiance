@@ -40,11 +40,11 @@ and patched for The Sims 3.
    is not DXVK itself), names it in the log and in Settings > Compatibility, and leaves the Vulkan driver alone
    (`VulkanDriverGuard`).
 
-**Installing** (the README's steps): close the game; download the zip from the latest release; move an existing
-`Game\Bin\d3d9.dll` (for example DXVK) to a backup folder; unzip into `Game\Bin` keeping the `.trex` folder. On the EA
-app (`TS3.exe`), change `client.targetProcess = TS3W.exe` to `TS3.exe` in both `bridge.conf` files. **Removing:** close
-the game, delete `d3d9.dll`, `bridge.conf`, `dxvk.conf` and `.trex` from Bin, and put the old `d3d9.dll` back. The
-bridge writes its logs to `rtx-remix\logs`.
+**Installing** (the README's steps): close the game; download the manual install zip from the latest release and unzip
+it; move an existing `Game\Bin\d3d9.dll` (for example DXVK) to a backup folder; copy the files in the zip's *RTX Remix
+bridge* folder into `Game\Bin`, keeping the `.trex` folder. On the EA app (`TS3.exe`), change
+`client.targetProcess = TS3W.exe` to `TS3.exe` in both `bridge.conf` files. **Removing:** close the game, delete
+`d3d9.dll`, `bridge.conf`, `dxvk.conf` and `.trex` from Bin, and put the old `d3d9.dll` back. The bridge writes its logs to `rtx-remix\logs`.
 
 **The package** holds only what goes into `Game\Bin`: `d3d9.dll`, `bridge.conf`, `dxvk.conf`, the `.trex` folder
 (the server, its `bridge.conf` and DXVK's x64 `d3d9vk_x64.dll`) and one text file, *Apex Radiance RTX Remix

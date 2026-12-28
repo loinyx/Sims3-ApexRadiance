@@ -1,0 +1,276 @@
+{
+  "id": "sunwin-b-orbit",
+  "description": "Window Sunlight from every side: paused, the camera turns round the point the save's camera looks at, 45 degrees at a time, then higher, lower, nearer and farther, a PNG each time; the first and the last picture are the same view and must be equal. The patch, its bars and its shadows must stay at the same place of the floor. Nothing is saved.",
+  "save": "ApexTest-Town",
+  "toml": {
+    "ui": {
+      "developer_mode": true,
+      "screenshot_key": "F8",
+      "diagnostics_key": "F7",
+      "screenshot_folder": "custom",
+      "screenshot_custom_folder": "%APEX_RUNNER_CAPTURES%",
+      "screenshot_hide_game_ui": false
+    },
+    "screen": {
+      "background_fps_limit": 0
+    },
+    "patches.SunRays": {
+      "enabled": true
+    },
+    "capture.screenshot": {
+      "file_type": "png",
+      "burst_count": 1,
+      "size_percent": 100
+    }
+  },
+  "variants": {
+    "on": {
+      "expect": [
+        "\\[SunRays\\] Installed"
+      ]
+    }
+  },
+  "fail": [
+    "\\[Captures\\] (The chosen .* folder is not available|The screenshot could not be written|No screenshot|Could not hide|Screenshot cancelled)"
+  ],
+  "steps": [
+    {
+      "do": "wait_ready",
+      "seconds": 30
+    },
+    {
+      "do": "speed",
+      "speed": "pause"
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "camera_saved"
+    },
+    {
+      "do": "sleep",
+      "ms": 2000
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 45
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 90
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 135
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 180
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 225
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 270
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 315
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 0,
+      "pitch": 25,
+      "zoom": 1
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 0,
+      "pitch": -20,
+      "zoom": 1
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 0,
+      "pitch": 0,
+      "zoom": 0.5
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 0,
+      "pitch": 0,
+      "zoom": 2
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "camera_turn",
+      "yaw": 0,
+      "pitch": 0,
+      "zoom": 1
+    },
+    {
+      "do": "sleep",
+      "ms": 1500
+    },
+    {
+      "do": "key",
+      "vk": 119
+    },
+    {
+      "do": "sleep",
+      "ms": 2500
+    },
+    {
+      "do": "sleep",
+      "ms": 6000
+    },
+    {
+      "do": "check_files",
+      "pattern": "Screenshot_*.png",
+      "min": 13
+    }
+  ]
+}

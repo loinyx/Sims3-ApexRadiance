@@ -10,7 +10,7 @@ re-checks that answer cheaply instead of searching all packages again. What the 
 |---|---|
 | Availability | Released in 2.1.0 or earlier; on by default since 2.5.5. Read-only reliability checked once per list generation (at most every 100 ms): Released in 2.7.0 |
 | Default | On |
-| Menu | System > Performance > Files and objects > *Faster game file lookups* |
+| Menu | Game > Performance > Files and objects > *Faster game file lookups* |
 | Configuration | `[patches.ResourceLookupCache]` in `ApexRadiance.toml` |
 | Source | [`features/resource_cache.{h,cpp}`](../../../features/resource_cache.cpp), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) |
 

@@ -1,0 +1,11 @@
+features on
+go performance
+window 960 0
+hover Experimental
+expect Still being tested: if anything looks wrong or the game crashes, turn it off
+check chip
+click Use recommended
+hover Memory
+window 960 0
+expect Undo
+check recommended

@@ -35,6 +35,8 @@ const SiteInfo kSiteInfo[kSites] = {
     {"lot pass renderer update", GameAddr::Id::LotPassRendererCall, GameAddr::Id::LotRendererUpdate},
     {"lot lighting update room solve", GameAddr::Id::RoomSolveCall, GameAddr::Id::RoomSolve},
     {"lot scoring lot metric", GameAddr::Id::LotMetricCall, GameAddr::Id::LotMetric},
+    {"sun shadow pass", GameAddr::Id::SunPassCall, GameAddr::Id::SunPass},
+    {"water reflection pass", GameAddr::Id::WaterPassCall, GameAddr::Id::WaterPass},
 };
 static_assert(std::size(kSiteInfo) == static_cast<size_t>(Site::Count), "kSiteInfo must list every Site in order");
 

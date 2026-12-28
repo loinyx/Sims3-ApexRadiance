@@ -17,7 +17,7 @@ Result CreatePixelShader(IDirect3DDevice9* dev,Id id,IDirect3DPixelShader9** out
  hr=dev->CreatePixelShader((DWORD*)b->GetBufferPointer(),out);b->Release();if(e)e->Release();return SUCCEEDED(hr)?Result::Ok:Result::CreateFailed;
 }
 }
-namespace ApexLog { void Write(Level,const std::string& s,const std::source_location&){puts(s.c_str());} }
+namespace ApexLog { void Write(Level,const std::string& s,const std::source_location&) noexcept {puts(s.c_str());} }
 #include "aa_under_test.h"
 namespace DepthShare { IDirect3DTexture9* Texture(){return nullptr;} }
 std::vector<DWORD> Read(IDirect3DDevice9* dev){

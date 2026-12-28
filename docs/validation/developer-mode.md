@@ -18,6 +18,7 @@ Offline checks do not validate game performance or menu layout.
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2026-12-22 | Menu redesign (branch, before release) | `developer_mode_check` | PASS, with the Shadows part (bit 12) | Wine |
 | 2026-10-02 | Unified build | `developer_mode_check` | PASS: default-off mode, legacy profile bits, developer-only/normal/empty profile filtering and atomic gate | None |
 | 2026-10-02 | Unified build | Release build of `ApexRadiance.sln` | Passed; the legacy `ApexPublic` property selects the same output and definitions | MSBuild |
 

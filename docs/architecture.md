@@ -195,6 +195,9 @@ lives in its own DLL), its own layout file `apex_radiance_imgui.ini` and its own
   that ImGui wants them (mouse over an Apex window, a text field being edited) or when they are Apex's toggle chord.
   Everything else goes on to S3SS's menu and the game. With the menu closed nothing is fed or eaten, except Apex's
   other shortcuts (`Client::HotkeyDown`), which are eaten with their key-up and character.
+- **A press and its release go to the same place.** A key or button whose press the game got (Ctrl and Shift of the toggle
+  chord, a camera key, the middle button) is released for it too, also over the open menu. A key the menu took is not
+  passed on when that press closed the menu: neither its repeats nor its release.
 - The client may claim single keys while the mouse is over the menu (`Client::CaptureKey`: Alt to peek, B to compare);
   their key-up and character are eaten too. The game's cheat console owns all keys while it is open. Alt+Tab is handled
   by Windows before any window sees it.
@@ -417,8 +420,9 @@ added.
 One shared trigger runs effects on the finished 3D scene, before any game UI
 ([features/post_scene.cpp](../features/post_scene.cpp)).
 
-- **Order:** `PostScene::Add(order, fn)` keeps effects sorted: Ambient Occlusion 10 (`kAmbientOcclusion`), Edge
-  Smoothing 20 (`kEdgeSmoothing`), Depth Blur 30 (`kDepthBlur`), Looks 35 or 45 (before or after Picture's 40). The first `Add` registers the hooks under
+- **Order:** `PostScene::Add(order, fn)` keeps effects sorted: Ambient Occlusion 10 (`kAmbientOcclusion`), Window
+  Sunlight 15 (`kSunRays`), Edge Smoothing 20 (`kEdgeSmoothing`), Depth Blur 30 (`kDepthBlur`), Looks 35 or 45
+  (before or after Picture's 40). The first `Add` registers the hooks under
   `"PostScene"` (Present, SetRenderTarget, DIP, DP, all `First`) and the `endSceneBeforeOverlay` / `preReset` callbacks;
   `Remove` of the last effect unregisters them.
 - **Trigger:**
@@ -437,9 +441,10 @@ One shared trigger runs effects on the finished 3D scene, before any game UI
   draw can precede the finished scene (Picture re-copies at every depth-on to depth-off transition for that reason). The
   EndScene fallback does not change that.
 - **Camera:** while a caller asks for it (`PostScene::WantCamera`, reference counted: Ambient Occlusion, and the light
-  capture and recordings for their ground light points), the scene draws' vertex constants vote for the near plane
-  (`CameraNear`, 0.2 to 0.3 m with zoom and height), the view-projection (`CameraViewProj`, rows `c40..c43`;
-  `RecentCameraViewProj` gives the last frame's when the current one has none yet) and A of the projection
+  capture and recordings for their ground light points), the game's own camera (`[0x011D1860]+0x24`, matrix +0x130) is
+  read at the frame's first scene draw; where its address is not known, the scene draws' vertex constants vote. Both give
+  the near plane (`CameraNear`, 0.2 to 0.3 m with zoom and height), the view-projection (`CameraViewProj`, as the rows
+  `c40..c43`; `RecentCameraViewProj` gives the last frame's when the current one has none yet) and A of the projection
   (`CameraDepthA`; device depth `d = A - near * A / z`, A = 1.00008 measured, far plane about 3 km). The draw hooks stay
   registered while an effect is registered or the camera is wanted. Recipe:
   [engine/camera-and-map-view.md](engine/camera-and-map-view.md).
@@ -447,7 +452,8 @@ One shared trigger runs effects on the finished 3D scene, before any game UI
   back-buffer size, not multisampled) is swapped for an INTZ texture with `D3DUSAGE_DEPTHSTENCIL` through the ExtraHooks
   substitution. `DepthShare::Texture()` / `Surface()` are null unless the swap is ready; `Status()` says why.
   `Request(bool)` is reference counted; the swap runs while Depth Blur is on or any request is held. Requesters: Ambient
-  Occlusion (while installed) and Edge Smoothing (while its depth edges are on and the game's own edge smoothing is
+  Occlusion and Window Sunlight (while installed) and Edge Smoothing (while its depth edges are on and the game's own
+  edge smoothing is
   off). Night Lighting's pond reflection reads the texture when it exists and does not request it. A multisampled back
   buffer means the game's Edge Smoothing (MSAA) is on: the swap then refuses, with the status "turn it off in Options >
   Graphics".
@@ -516,7 +522,7 @@ Night Lighting's lot pass and light map smoothing (`lot_light_bridge.cpp`, `ligh
 | `MemPatch::ReadBytes` / `ValidateBytes` | Guarded read; compare with expected bytes |
 | `MemPatch::WriteBytes` / `WriteDWORD` | Write code or data (protection lifted, instruction cache flushed); with `expected`, nothing is written unless the current bytes match; `undo` receives the old bytes |
 | `MemPatch::RestoreAll(undo)` | Restores every recorded write, newest first; keeps what could not be restored |
-| `MemPatch::WriteCodeSuspended(address, bytes, n)` | Writes 1 to 16 code bytes with every other thread suspended and none stopped inside them (retried for about 100 ms), for CALL rewrites that several threads may run. Nothing is allocated and no lock is taken while threads are suspended. The list of the other threads (a Toolhelp snapshot of every thread of the system, about 60 ms) is kept for 1 s and reused by later writes from the same thread; a thread started in that second is not suspended, which is safe because these writes happen at feature install, when no new thread runs the game's code |
+| `MemPatch::WriteCodeSuspended(address, bytes, n)` | Writes 1 to 16 code bytes with every other thread suspended and none stopped inside them (retried for about 100 ms), for CALL rewrites that several threads may run. Nothing is allocated and no lock is taken while threads are suspended. The list of the other threads (a Toolhelp snapshot of every thread of the system, about 60 ms) is kept for 1 s and reused by later writes from the same thread; a thread started in that second is not suspended, which is safe because these writes happen at feature install, when no new thread runs the game's code. `ListThreadsAhead()` has another thread make that list before it is needed: the menu calls it when a mouse button goes down, so the switch the click turns does not wait for it |
 | `MemPatch::CalculateRelativeOffset(from, to, length)` | rel32 for a JMP or CALL |
 | `MemPatch::ScanPattern(base, size, "8B 4E ?? E8")` | First match of an IDA-style pattern; unreadable memory skipped |
 | `DetourBatch::InstallHooks` / `RemoveHooks` | Several Detours hooks in one all-or-nothing transaction |
@@ -559,8 +565,8 @@ The write epochs of "Remember missing files" swap their database-class slots dir
 threads. The entry's relocation-free prologue is copied to a trampoline (plus a JMP back) and a 5-byte JMP to the
 outermost layer's hook is written with `MemPatch::WriteCodeSuspended`. Layers: 0 Frame Profiler, 1 FastDxt,
 2 ResourceCache, 3 ObjectIndex, 4 SceneBudget, 5 LevelLightShare, 6 FastCas, 7 FastCrc, 8 ScriptMath, 9 ObjectIdMap,
-10 RoomLightQueue, 11 ProbeNeutral, 12 RenderObjectMap, 13 TreeLightRig, 14 LampMarkFilter; each module layer is used
-on its own sites only.
+10 RoomLightQueue, 11 ProbeNeutral, 12 RenderObjectMap, 13 TreeLightRig, 14 LampMarkFilter, 15 SkyLightRecorder,
+16 SkyLightLamps; each module layer is used on its own sites only.
 
 | Site | Address | Prologue | Users |
 |---|---|---|---|
@@ -572,10 +578,13 @@ on its own sites only.
 | SceneHolderTeardown | `0x006E4DE0` | `53 55 56 57 8B F9` | same |
 | RoomInvalidate | `0x0069EED0` thiscall(room, char full, char keep), ret 8 | `56 8B F1 8B 0E` | Night Lighting level light share |
 | RoomInvalidateFlag | `0x0069F160` thiscall(room, char flag), ret 4 | `8A 44 24 04 56` | same |
+| StoryQuality | `0x006A5EF0` thiscall(story manager, char high), ret 4 | `8A 44 24 04 56` | Night Lighting level light share (a lot the camera leaves or comes to) |
 | CasTriSort | `0x005D1960` cdecl(6 args) | `55 8B EC 83 E4 F0` | Fast CAS sort |
 | RecordCrc | `0x004FA4C0` cdecl(bytes, length, crc, bool invert) | `8B 4C 24 04 8B 44 24 08` | Fast CRC |
 | ObjMapFind / ObjMapInsert / ObjMapErase | `0x00939100` / `0x00939170` / `0x00938D00`: the object service's map by ID | `83 EC 08 56 8B 74 24 14` / `53 55 56 8B 74 24 14` / `8B 44 24 04 53` | Faster Object Lookups (`ObjectIdMap`) |
 | RenMapFind / RenMapInsert / RenMapErase | `0x006FDFB0` / `0x006FE1F0` / `0x006FDF40`: the scene's map by ID ([features/render_object_map.h](../features/render_object_map.h)) | as the three above | Faster Object Lookups (`RenderObjectMap`) |
+| LightObjectAttach | `0x006B1430` thiscall(idLo, idHi, ResourceKey*), ret 0xC | `55 8B EC 83 E4 F0` | Sky & Light lamps (`SkyLightLamps`, a style with lamps only) and recorder (`SkyLightRecorder`, page on) |
+| LightObjectMove / LightObjectRemove | `0x006B09C0` (6 args, ret 0x18) / `0x006C7610` (idLo, idHi, ret 8) | `83 EC 10 8B 44 24 14` / `53 8B 5C 24 08 56 57` | Sky & Light recorder (`SkyLightRecorder`); other layers per [entry_chain.h](../framework/entry_chain.h) |
 
 **`CallChain`** ([framework/call_chain.h](../framework/call_chain.h)): one CALL instruction (E8 rel32). The CALL targets
 the outermost layer's hook, written with `WriteCodeSuspended`; removing the last layer writes the original CALL back.
@@ -604,7 +613,7 @@ Every feature ("patch") derives from `ApexPatch` ([framework/patch_base.h](../fr
 | `ApplyTableLive(table)` | Applies a table while the game runs (profiles, looks, Undo; render thread): settings that differ, then `enabled` (Install / Uninstall when it differs); missing keys stay as they are |
 | `DefaultsToToml` | Every setting at its default |
 | `GpuCostMs()` | GPU time per frame from timestamp queries (< 0 = not measured) |
-| `OverviewSummary()` | Cheap read-only summary for the Overview page |
+| `OverviewSummary()` | Cheap read-only summary for the Home page |
 | `NotifySettingChanged()` | Schedules the debounced reinstall and marks the config dirty |
 
 - **Registration:** `APEX_REGISTER_FEATURE(Class, {.displayName, .description, .category, .experimental,
@@ -617,7 +626,7 @@ Every feature ("patch") derives from `ApexPatch` ([framework/patch_base.h](../fr
   a `gameCodeGroup` (for example `"NightLights"`, `"SplitLevel"`) whose addresses the signature scan found.
   `UnavailableReason()` gives "Not available on <version>[: missing <addresses>]".
 - **Registered features:** NightTerrainRelight (Night Lighting), SplitLevelGroundLight (Every-Story Ground Light),
-  EdgeSmoothing, DepthBlur, AmbientOcclusion, SceneDither (Banding Fix), the Performance switches in
+  EdgeSmoothing, DepthBlur, AmbientOcclusion, SunRays (Window Sunlight), SceneDither (Banding Fix), the Performance switches in
   `patches/performance_patches.cpp` (resource lookup cache, lookup misses, file list cache, wall shading while moving,
   lot lighting while moving, fast texture compression, fast cache compression, fast CAS sort, fast memory, scene node
   budget, object lookup index, room light queue) and FrameCapture (developer). Picture and the Frame Profiler are
@@ -656,7 +665,11 @@ When the folder of Windows' language is in use by another edition (it has an `Op
 | `[dev_build]` | Development builds only: the development switches, read once at start-up by `DevSwitches::Load` and kept by Save, which preserves tables it does not write ([workflow.md](workflow.md#development-switches-dev_build)) |
 
 - **Writes** are atomic (temporary file, then replace) and debounced: `RequestSave` marks the file dirty and the pump
-  thread writes it about a second later (`PumpAutosave`). Menu changes are therefore saved automatically.
+  thread writes it about a second later (`PumpAutosave`). Menu changes are therefore saved automatically. A save that
+  fails is tried again every 10 s. The features are read under `ApexConfig::SettingsLock`, which the menu's frame and
+  its shortcuts also hold: both walk the same lists on two threads.
+- **A file that cannot be read** (a typing mistake, or another program holding it at the start) loads as defaults, with
+  a warning in the log; the next save first copies it to `ApexRadiance.toml.bak` and waits while that copy cannot be made.
 - **Profiles:** `Profiles\<name>.toml` in the same folder, with the same feature tables ([ui.md](ui.md)).
 - **One-time migration** (`ApexConfig::EnsureMigrated`, only while `ApexRadiance.toml` is missing; the log line
   `[Config] Migration path: ...` and Settings > Status say which path ran):
@@ -680,9 +693,9 @@ When the folder of Windows' language is in use by another edition (it has an `Op
 
 ### 5.4 Menu
 
-The menu is one window titled "Apex Radiance" (`APEX_PRODUCT_NAME`) in the Violet layout: a sidebar of pages, feature
-cards, Advanced areas for tuning, a Developer page in developer mode. Pages, widgets, banners, profiles and shortcuts
-are documented in [ui.md](ui.md). Menu changes follow the [apex-menu](../.agents/skills/apex-menu/SKILL.md) skill.
+The menu is one window titled "Apex Radiance" (`APEX_PRODUCT_NAME`) in the Violet layout: a rail of workspaces, the open
+one's sections beside it, feature cards, Advanced areas for tuning, a Developer page in developer mode. Pages, widgets,
+banners, presets and shortcuts are documented in [ui.md](ui.md). Menu changes follow the [apex-menu](../.agents/skills/apex-menu/SKILL.md) skill.
 
 ---
 
@@ -944,7 +957,7 @@ one line for the log and the compatibility page.
   on its prologue (section 2.1). Apex never detaches at process exit.
 - S3SS's registry registers nothing; Apex's `CallOriginal*` paths may pass through S3SS's empty dispatch when S3SS is
   inner. This is harmless.
-- Apex changes present parameters only while System > Display sets a window mode or resolution
+- Apex changes present parameters only while Game > Display sets a window mode or resolution
   ([Display](features/display.md)). Its CreateDevice / Reset hook is normally inner (Apex loads first), so its request
   replaces S3SS's borderless one; with *Game setting* the parameters pass through unchanged.
 - The Picture pass runs at Apex's EndScene. For SDR either order is correct: with Apex outer, S3SS's menu draws after
@@ -1058,8 +1071,9 @@ thread and adds no game-memory hook or light polling.
    list; restore with `RestoreAll`. Use `DetourBatch`, or the layered chains when another module may hook the same
    function. Startup `Install()` runs on the init thread, after the first Present.
 5. **Settings:** register in the constructor with English descriptions and defaults. Choose the reinstall policy: read
-   live; or defer to the render thread when Uninstall frees D3D objects or rewrites code the render thread runs. Add the
-   setting to the menu's reset and profile handling ([ui.md](ui.md)).
+   live; or defer to the render thread when Uninstall frees D3D objects or rewrites code the render thread runs. A registered
+   setting is saved and put back by "Reset all" by itself; add the feature to `FeaturePart` in `apex_config.cpp` when
+   presets carry it ([ui.md](ui.md)).
 6. **D3D hooks:** register in `Install`, `UnregisterAll(kHookName)` in `Uninstall`. Priority: `First` for observers and
    frame-boundary resets that must see every original draw; `Early` for work that must precede draw replacement;
    `Normal` for draw replacement; `Last` for probes and captures; never -2000, -1000 or +1000. Return `Skip` only when
@@ -1071,7 +1085,8 @@ thread and adds no game-memory hook or light polling.
    on the render thread. Atomics for values the UI writes and hooks read.
 8. **UI:** follow the [apex-menu](../.agents/skills/apex-menu/SKILL.md) skill: main controls on the card with hints,
    tuning under Advanced, developer diagnostics in `RenderDeveloperUI`, English source text with translations in
-   `i18n/tr_*.cpp`, no visible credit lines. Run the audit.
+   `i18n/tr_*.cpp`, no visible credit lines. Copy the page from `Model()` in `tools/menu_check/model.cpp`, then run the
+   audit and `tools/menu_check`.
 9. **Logging:** a `[XName]` prefix. Log install success with the resolved addresses. Warning for "pattern not found /
    bytes differ", Info for state changes. `LOG_DEBUG` does not reach the file unless verbose logging is on.
 10. **Test:** offline harness in `tools/` where possible ([workflow.md, Testing](workflow.md#4-testing)), then in game.
@@ -1099,8 +1114,12 @@ ASI. It never hooks the game; it meets Apex Radiance only through files:
   `Game\Bin\Apex Radiance backup\setup.json` ([components](features/installer.md)).
 - It reads `ApexRadiance.toml` in the Documents folder the installed ASI uses (section 5.3) for the capture folders
   ([Gallery](features/launcher/gallery.md)) and writes only `[ui] restart_host` and `[screen] fps_limit`, each in a
-  restore point, and the launcher's colour theme for the menu (`[ui] theme` and `theme_accent`, `theme_accent_dark`,
-  `theme_accent_light`, `theme_segment_on`, `theme_gradient_from`, `theme_gradient_to`, `theme_ink`), at its start, when the theme changes and before Play.
+  restore point, and the menu's colours (`[ui] theme`, `theme_ui_mode` = `dark` or `light`, and one `theme_ui_*` key per
+  design token of the menu, in [ui.md](ui.md#design-tokens)), at its start, when the theme or the mode changes and before
+  Play. The menu reads them at the game's start and again while the game runs, within a second or two of a change. The
+  former accent keys (`theme_accent`, `theme_accent_dark`, `theme_accent_light`, `theme_segment_on`,
+  `theme_gradient_from`, `theme_gradient_to`, `theme_ink`) are still written for Apex Radiance before 5.0.0. The colours
+  need no restore point, and go only into an `ApexRadiance.toml` that exists.
 - It reads Apex Radiance's log and crash report for Health's stability timeline ([Health](features/launcher/health.md)).
 - It starts the game's exe itself, optionally with `-worldFile`; the ASI's [Save name fix](features/save-name-fix.md)
   keeps such a save's name.

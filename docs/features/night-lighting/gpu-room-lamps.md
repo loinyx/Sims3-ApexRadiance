@@ -14,9 +14,9 @@ probe](gpu-room-lamps-probe.md) on too, each kept solve is recomposed on the CPU
 |---|---|
 | Availability | Released in 3.0.0, on Steam 1.67.2 and EA app 1.69.47 (once its addresses are found) with Lamp lighting: Instant (GPU); other game builds keep the game's room solves (see Limitations) |
 | Default | On, physical model, sharper floors; with Classic, on another game build, or when Quick outdoor lamp edits cannot run on the game build, the game's room solves |
-| Menu | No switch of its own (System > Performance > Lamp lighting); its comparison: Developer > Compare lighting paths > Keep indoor lamps for GPU |
+| Menu | No switch of its own (Lighting > Lamps & balance > Lamp lighting); its comparison: Developer > Compare lighting paths > Keep indoor lamps for GPU |
 | Configuration | `gpuRoomLamps` under `[patches.NightTerrainRelight]` in `ApexRadiance.toml`, read only in developer mode. An older config with `gpuRoomLampsCapture = false` takes the new model and floor defaults once; with it on, its saved values stay |
-| Source | [`features/outdoor_delta.cpp`](../../../features/outdoor_delta.cpp) (`KeepEnd`, `KeptSelfCheck`, `KeepFinals`, `KeptFinalCheck`, `BuildKeptMap`, `RoomFinalized`), [`features/rt_lamp_model.h`](../../../features/rt_lamp_model.h) (`KeptAdd`, `KeptTexel`), [`features/gpu_room_lamps.cpp`](../../../features/gpu_room_lamps.cpp), [`features/rt_lamp_gpu.cpp`](../../../features/rt_lamp_gpu.cpp) (`RelightKept`), [`shaders/rt_lamps_hlsl.h`](../../../shaders/rt_lamps_hlsl.h) (`AccKeptPS`, `ComposeKeptPS`, `CopyAtPS`, `BlockKeptPS`, `GhostKeptPS`), [`features/room_map_dither.cpp`](../../../features/room_map_dither.cpp) (the pack input), [`features/level_light_share.cpp`](../../../features/level_light_share.cpp) (`LightEvalHook`, `FinalizeHook`, `LotRooms`), [`features/lamp_mark_filter.cpp`](../../../features/lamp_mark_filter.cpp) (`MarkDecideImpl`), [`features/room_lamp_move.h`](../../../features/room_lamp_move.h) and [`features/room_light_tests.h`](../../../features/room_light_tests.h) (lamp moves), [`features/outdoor_delta_model.h`](../../../features/outdoor_delta_model.h) (`BasisPass`, `BasisPartNow`, `BasisPackInput`: directional maps) |
+| Source | [`features/outdoor_delta.cpp`](../../../features/outdoor_delta.cpp) (`KeepEnd`, `KeptSelfCheck`, `KeepFinals`, `KeptFinalCheck`, `BuildKeptMap`, `RoomFinalized`), [`features/rt_lamp_model.h`](../../../features/rt_lamp_model.h) (`KeptAdd`, `KeptTexel`), [`features/gpu_room_lamps.cpp`](../../../features/gpu_room_lamps.cpp), [`features/rt_lamp_gpu.cpp`](../../../features/rt_lamp_gpu.cpp) (`RelightKept`), [`shaders/rt_lamps_hlsl.h`](../../../shaders/rt_lamps_hlsl.h) (`AccKeptPS`, `ComposeKeptPS`, `CopyAtPS`, `BlockKeptPS`, `GhostKeptPS`), [`features/room_map_dither.cpp`](../../../features/room_map_dither.cpp) (the pack input), [`features/level_light_share.cpp`](../../../features/level_light_share.cpp) (`LightEvalHook`, `FinalizeHook`, `LotRooms`), [`features/lamp_mark_filter.cpp`](../../../features/lamp_mark_filter.cpp) (`MarkDecideImpl`), [`features/room_lamp_move.h`](../../../features/room_lamp_move.h) and [`features/room_light_tests.h`](../../../features/room_light_tests.h) (lamp moves), [`features/outdoor_delta_model.h`](../../../features/outdoor_delta_model.h) (`BasisPass`, `BasisPartNow`, `BasisPackInput`: directional maps), [`patches/night_terrain_relight_patch.cpp`](../../../patches/night_terrain_relight_patch.cpp) (the settings) |
 
 ## The problem
 
@@ -219,7 +219,9 @@ lamp's position, not on its colour or intensity.
    own source room, any story; `LevelLightShare::InnerNormScaleOf`), else the same-story lookup above. The realistic reach
    share applies where the solve applies it (`LevelLightShare::ReachAppliesIn`: a roofless room's lamps except a double-height
    room's below, or a room-0 lamp through a roofed room's openings), on wall texels with the reach on. A map with more lamps
-   than the atlas holds is drawn in passes of 16 over one sum (`RelightKeptPhys(..., first, compose)`; at most 64 lamps). The
+   than the atlas holds is drawn in passes of 16 over one sum (`RelightKeptPhys(..., first, compose)`). At most 64 lamps are drawn
+   on a map: of more, the 64 strongest there (brightness times room row over the squared distance to the map's nearest texels); a lamp
+   already drawn keeps its place unless another is 1.25 times as strong (`PhysLampPick::KeepStrongest`). The
    kept atlas holds a tile (one lamp's 6 faces) per distinct lot lamp drawn while it exists, grown 4 tiles at a time, up to 120
    (`PhysTiles::kTiles`): 3.1 MB a tile (6 x 256 x 256, G16R16F + D24X8), 75 MB at 24, 377 MB at 120. Tiles are packed in
    columns of up to 32 (8192 texels; a 15360-texel column moved one sum of 2720 by a bit, 8192 is bit for bit), then side by side
@@ -253,8 +255,13 @@ lamp's position, not on its colour or intensity.
    (mult 1, the norm scale of its own room on the same story, the reach share in roofless rooms or for outdoor lamps). Room 0 is
    always prepared physical and does the same, leaving out the outdoor lamps its batches draw. A value, switch or move-within-
    its-room edit of a lamp of the active lot marks no room when every story 0 to 7 is covered (`TakesLampEditPhys`: each room >
-   0 a kept physical solve of the class it shows drawn on every map, the lamp not in its base; each room 0 drawn physically;
-   a basement listing it refuses); its object's occluder mark is dropped as before. Only a switch or an intensity change
+   0 a kept physical solve of the class it is solved at drawn on every map, the lamp not in its base; each room 0 drawn physically;
+   a basement listing it refuses); its object's occluder mark is dropped as before. A lamp moved, turned in place or carried into
+   another room also passes a room whose full light is still to come (marked, gathered or being solved with nothing kept yet, or kept
+   and waiting for the GPU), and a room 0 whose maps are on their way: that solve leaves the lamp to the GPU, which draws it where it
+   is by then (`SolveWaits`, `PhysComesToRoom0`). A switch, a value change and a new lamp must show at once and still take the solves.
+   Two seconds after the last edit such a room is sent to one more solve only if its own solve kept nothing or the lamp's last step came
+   while it ran. A room whose full solve could not be kept in the last 30 seconds, or does not fit the memory, does not count as waiting. Only a switch or an intensity change
    settles (its listing rooms and its own room, 2 s after the last edit); colour and moves solve nothing. A move is a drag for
    Real-time outdoor lamps (fast taps, one exact pass once still). A room solved off the light tree thread keeps drawing its kept
    physical copy while its geometry is the same and is sent to one solve there; a light tree thread solve keeps it until its
@@ -313,7 +320,7 @@ lamp's position, not on its colour or intensity.
 26. Physical model, review fixes (02/11): a room whose map falls back to the game's after a lamp edit taken without its solve
    is sent to one (`OutdoorDelta::SolveTouched`, `PhysLampPick::TouchedRooms`): the rooms listing the lamp, its own room, every
    room 0 of stories 0 to 7 and every map that drew it are noted at the edit and forgotten at their next solve's end; a failed
-   physical draw (rooms > 0 or room 0, including more than 64 lamps), a kept solve dropped, capture or Real-time outdoor lamps
+   physical draw (rooms > 0 or room 0), a kept solve dropped, capture or Real-time outdoor lamps
    off, the replica model and another active lot send them (`physical: N rooms shown from the game's maps again ...`). A step
    under 10 cm is a move only while a drag goes on (`PhysLampPick::EditKind`): an animated lamp's wobble takes the game's path.
    An occluder mark is dropped only for the lamp's own object (its point within 0.5 m of the head and moved with it,
@@ -507,6 +514,77 @@ test. The end stays a soft taper, it does not become square. Offline on the 23-4
 shadow core stays: 8.3% of the floor moves by more than 0.05, mean T 0.370 to 0.393. The `physical vs the game's last solve` lines read lower in that
 zone, and a scene file recorded before this keeps the step when replayed. Switch: `sphere_cut_fade`. UNVERIFIED in game.
 
+### A lit room by night
+
+At night a roofed room whose own lamps are on takes no light from outdoor lamps through its openings. The share it keeps
+(`PhysLampPick::OutdoorKeep`) is 1 with no lamp on and falls smoothly to 0 as the summed W x brightest colour channel of its own lamps
+reaches 2.0: ordinary room lamps give 3 to 7.5, a candle takes away under a tenth. It goes by the night level in eighths, so by day
+nothing changes. A lamp in the upper half of a double-height room counts for that room, and rooms joined through a removed floor count
+each other's lamps (`RtLampProxy::JoinedRooms`). The share is in each outdoor lamp's row, so a switch draws the room again in the frame
+its own light changes; the directional maps are written again only in the rooms whose share changed. The log says `Story S room R: with
+its own lamps as they are now it takes N% of the outdoor lamps' light`.
+
+### A lot just loaded
+
+At the end of a solve the game has the room take the maps of the class just solved. The quick maps hold the light of the room's
+lamps; a full solve leaves those lamps to the GPU, which has them on the map some frames later. So each room of a lot just entered
+went black for a moment just as its full light was ready. Such a room goes on showing its quick light until the GPU has drawn the
+full one, 20 seconds at most (`features/room_show_hold.h`, `HoldShown` and `ShowHeldRooms` in `features/level_light_share.cpp`).
+
+A copy that stands in for a map can hide a full light that is ready, too. The lot next to the active one has its lamps in the game's own
+maps, but its outdoor walls and floors take the active lot's lamp posts, so the graphics card draws a copy of each of those maps, and
+one map holds a whole story, inner rooms included. A copy made for a game write alone was made again 500 ms after the last one at the
+earliest (`kGameWriteGapMs`): a room that ended its solve in between was black on the copy until then, for 0.2 to 0.6 s. The camera
+back at a lot it had just left met this about once in ten returns at night. A room that shows its quick light now goes on
+showing it until the copy was drawn after its solve ended (`CopyBehind`), whichever lot it is of. A room that has no quick light to show has
+its story's copies drawn again after 100 ms (`kFirstLightGapMs`). Read from the code in review, not seen in game:
+
+- A lamp edit can keep a map's new content back (`AtriumHold::KeepsBack`): the room waits for its release too, and the release now marks
+  the copies as old (`WriteLatest` calls `NoteUnlock`; the unlock hook does not see that write).
+- A copy with a game write still to take is not kept as its lot becomes the active one (`RetireSlots`): the game's own map is drawn.
+- The copies of a lot left stay bound while the next lot has none of its own yet (`SwapTexture`). `ServiceKeptMaps` counts on them.
+- What the game wrote is noted on every map before the round starts, so a round that ends early loses none, and with the class just
+  solved: a quick solve no longer has the full maps drawn again.
+
+When the game cannot lock a room's maps it goes straight to the end of the solve, which reads through lock pointers nobody set, and the
+game closes. `FinalizeHook` sends such a room back to the waiting ones instead, still showing the light it had, and the log tells
+which map it was.
+
+A lamp dragged right after the lot came in no longer stops its rooms from getting their full light. One room that still waited for
+its solve refused every step of the drag, and the refused steps held that very solve back until the lamp was let go: the rooms went
+back and forth between their quick and their full light, seen as blinks (146 refused steps in 4 s in one session, for a room two
+stories tall).
+
+### A lot the camera leaves and comes back to
+
+When the camera leaves a lot, or comes back to it, the game sends all of its rooms to their solve and releases their full maps and the
+maps furniture takes its light from, before the new ones are made ([room-light-maps.md](../../engine/room-light-maps.md), "A story's
+quality and its maps"). Rooms were almost dark, then black, for one to three seconds; furniture for longer; and a room could stay
+dark. These rules keep the light:
+
+- **The maps stay** (`StoryQualityHook` in `features/level_light_share.cpp`). The hook takes the game's own steps and leaves its
+  releases out. The full maps of a story left are released through the game's own function once all of its rooms show their quick light,
+  or after 5 s (`ServiceKeptMaps`), and the lamps the graphics card had drawn on them go with them (`DropCopiesOf`). With less than
+  512 MB of free address space, or as the feature is turned off, they go at once, as in the game, and the rooms show their quick light.
+- **Furniture** uses its own light rig, as it does in the game beside a missing map, until the maps of every room of the story are of
+  the lights that are in now (10 s at most).
+- **A room waits for its lights.** When its list lacks a light its shown light was made with (`LacksLights`, by the light's place) and
+  its objects are not all in, a solve waits: as long as it takes on a lot left, 4 s at most after the last light came in on the lot
+  being played or one raised for its picture (`WaitsForItsLights` in `features/room_ambient_policy.h`, `LightsAwayHold` in
+  `features/room_light_queue.cpp`). With all of them in it waits 1 s more, for a light is lit and in the room's list some frames after its
+  object came in (they are counted every frame for 15 s after a lot changed its quality), and up to 4 s for a window that is dark by day. Solved in between, a room went black for a second, or fell back from
+  daylight to its lamps. A lamp switched off or a window at night is no reason: the room goes dark as before. A room no solve has ended
+  in never waits.
+- **The quick light is made again first** when the lights are not those of the light on screen: another lamp, one less, or a quarter
+  more or less light in all (`OtherLights`, `QuickLightAgain`). Eight times at most until the full light is shown. Not while a lamp is
+  dragged, nor for a room marked by a lamp edit: a moving lamp counted as another light at each step. A room of a lot just come back to
+  keeps its one quick pass.
+- **Outdoors last.** The outdoor room of a lot left waits while other rooms of its story show their full maps, whose lamps the graphics
+  card drew: its quick solve would drop those (`OutdoorsWaits`).
+- **A room never stays without its window.** Every 50 ms as a lot comes in, and every 2 s once it has settled, a room at rest or waiting
+  for its solve whose list lacks the light of a window of its own is sent to gather again, once for the same windows
+  (`SendRoomsWithoutTheirWindows` in `features/level_light_share.cpp`). The log says which rooms.
+
 ### Day and night switch
 
 A quick switch between day and night (the night level from one end to the other within 3 s) used to show each room's old
@@ -596,10 +674,15 @@ No failure stops the GPU's light for good. Each case below used to last until a 
 | Keep indoor lamps for GPU | `gpuRoomLamps` | bool | on | | The switch is developer only, with Lamp lighting: Instant; players always have it on. Keeps each room solve of the active lot and draws its lamps on the GPU; colour, intensity and switch edits of lamps drawn in every room listing them solve no room at once (the directional maps objects read are written again at the end of the room update) (their rooms are solved 2 s after the last edit); with the probe on, logs the self-checks |
 | Indoor lamp model | `roomLampModel` | enum | physical | replica, physical | The choice is developer only, shown with Keep indoor lamps for GPU on. Replica: everything above. Physical: see 16 to 25; rooms > 0 and room 0 drawn from the lot lamps' laws by reach; value, switch and move edits and new lamps solve no room (a switch, an intensity change, a move into another room or a new lamp settles its rooms 2 s later; a move into room 0 and a deleted lamp take the game's solves). A change drops the kept rooms and sends the active lot's rooms to their solve |
 | Sharper floor light | `roomLampSharpFloors` | bool | on | | The switch is developer only, shown with the physical model. Floor maps drawn at twice their size (30); a change drops the kept rooms and sends the active lot's rooms to their solve |
-| True-size furniture shadows | `roomLampTrueShadows` | bool | on | | Night Lights > Rooms at Night, enabled with Lamp updates: Instant (GPU). The furniture's blockers keep their real size, their edges as soft as the lamp seen past them; off keeps the game's band, 0.15 m inside to 0.35 m outside each blocker |
+| True-size furniture shadows | `roomLampTrueShadows` | bool | on | | Night Lights > Rooms at night, enabled with Lamp updates: Instant (GPU). The furniture's blockers keep their real size, their edges as soft as the lamp seen past them; off keeps the game's band, 0.15 m inside to 0.35 m outside each blocker |
 
 ## Limitations
 
+- With more than 64 lamps in reach of a map, the weakest add no light to it.
+- The outdoor lamps' share of a lit room ([A lit room by night](#a-lit-room-by-night)) reaches the physical model's rooms of the active lot. Other lots,
+  the other model and maps that fall back to the room solve keep the outdoor light, and so does a lamp that stays in a room's base. The
+  walls in the upper half of a double-height room belong to the story above and keep it too. The rule covers every roofed room: a porch
+  walled with arches, with its own lamp on, takes no garden light either.
 - A plant's leaf balls have no leaf texture, and their density is an estimate the maintainer judged in game; models without a
   shadow LOD keep the crossed sheets, and custom content installed while the game runs is baked at the next start. Objects
   other than plants with the crossed sheets (a hamper, showers, a rocket) take their own shape too, unchecked in game.
@@ -692,6 +775,9 @@ No failure stops the GPU's light for good. Each case below used to last until a 
 
 ## Technical reference
 
+- **Refusals** end with the room's shown class, next class and state (`story 1 room 8: waiting for its full solve (shows 0, next 2,
+  state 2)`); the counters group them without the room and the numbers. The kind `turn` is a lamp turned in place, or whose flags change
+  as a drag starts or it is put down.
 - **Logs** (`[GpuRoomLamps]`): `Story S room R class C: kept N texels, K drawn lamps, P parts (U never tested by the game),
   X MB; M rooms kept, Y MB of 192 MB`; physical: `Story S room R class C: kept N texels (physical: no parts), X MB; M rooms, Y
   MB of 192`, `Story S room 0: base without K lot lamps (physical)` (from `ExportRoom0`), `Model physical|replica: ...`, `not

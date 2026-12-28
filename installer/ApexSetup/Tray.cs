@@ -7,7 +7,7 @@ namespace ApexSetup;
 // (not message-only: those never get Explorer's TaskbarCreated broadcast, and the icon would stay gone after Explorer restarts).
 public sealed partial class Tray : IDisposable
 {
-    const int WmApp = 0x8000, WmTray = WmApp + 1, WmLButtonUp = 0x0202, WmRButtonUp = 0x0205, WmCommand = 0x0111;
+    const int WmApp = 0x8000, WmTray = WmApp + 1, WmLButtonUp = 0x0202, WmRButtonUp = 0x0205, WmCommand = 0x0111, WmTimer = 0x0113;
     const uint NimAdd = 0, NimModify = 1, NimDelete = 2, NifMessage = 1, NifIcon = 2, NifTip = 4;
     readonly WndProc _proc; // (kept alive: Windows calls it)
     readonly nint _hwnd, _icon;
@@ -34,11 +34,16 @@ public sealed partial class Tray : IDisposable
         _tip = tip;
         var d = Data(tip);
         if (_shown) Shell_NotifyIconW(NimModify, ref d);
-        else _shown = Shell_NotifyIconW(NimAdd, ref d);
+        else _shown = Shell_NotifyIconW(NimAdd, ref d) || Shell_NotifyIconW(NimModify, ref d); // (an add that timed out may have gone in: a second one is refused)
+        // (Windows refuses it while the taskbar is not there or too busy, as at sign-in: tried again every 2 s, or a launcher
+        // started hidden would run with no icon and no window)
+        if (_shown) KillTimer(_hwnd, 1);
+        else SetTimer(_hwnd, 1, 2000, 0);
     }
 
     public void Hide()
     {
+        KillTimer(_hwnd, 1);
         if (!_shown) return;
         var d = Data("");
         Shell_NotifyIconW(NimDelete, ref d);
@@ -54,6 +59,7 @@ public sealed partial class Tray : IDisposable
     nint Proc(nint hwnd, uint msg, nint w, nint l)
     {
         if (msg == _taskbarCreated && _shown) { _shown = false; Show(_tip); } // (Explorer restarted: the icon is added again)
+        if (msg == WmTimer && !_shown) Show(_tip);
         if (msg == WmTray)
         {
             var ev = (int)(l & 0xFFFF);
@@ -111,6 +117,8 @@ public sealed partial class Tray : IDisposable
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint CreateWindowExW(uint ex, string cls, string name, uint style, int x, int y, int w, int h, nint parent, nint menu, nint inst, nint param);
     [DllImport("user32.dll")] static extern nint DefWindowProcW(nint hwnd, uint msg, nint w, nint l);
     [DllImport("user32.dll")] static extern bool DestroyWindow(nint hwnd);
+    [DllImport("user32.dll")] static extern nuint SetTimer(nint hwnd, nuint id, uint ms, nint proc);
+    [DllImport("user32.dll")] static extern bool KillTimer(nint hwnd, nuint id);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessageW(string name);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint LoadImageW(nint inst, string name, uint type, int cx, int cy, uint load);
     [DllImport("user32.dll")] static extern bool DestroyIcon(nint icon);

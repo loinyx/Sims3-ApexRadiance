@@ -46,7 +46,7 @@ struct Sample {
     float sunrise = 0, sunset = 0;
     float rampOff[4] = {}; // sky+0x990, +0x9C0, +0x9C4, +0x9D0
     float sun[4] = {};
-    float sunMoon[4] = {}, ambTop[4] = {}, ambBottom[4] = {}, fog[4] = {};
+    float sunMoon[4] = {}, sunApplied[4] = {}, ambTop[4] = {}, ambBottom[4] = {}, fog[4] = {};
     bool weatherOk = false;
     float w[5] = {}, norm = 0, manmadeType[5] = {};
 };
@@ -68,6 +68,7 @@ const char* ReadSample(uintptr_t lightMgr, Sample& s) {
     Rd(sky + 0x9C4, s.rampOff[2]);
     Rd(sky + 0x9D0, s.rampOff[3]);
     SafeCopy(s.sunMoon, sky + 0x800, sizeof(s.sunMoon));
+    SafeCopy(s.sunApplied, sky + 0x810, sizeof(s.sunApplied)); // x the sunlight scale (and moonlight), as SetSun takes it
     SafeCopy(s.ambTop, sky + 0x760, sizeof(s.ambTop));
     SafeCopy(s.ambBottom, sky + 0x770, sizeof(s.ambBottom));
     SafeCopy(s.fog, sky + 0x700, sizeof(s.fog));
@@ -110,11 +111,11 @@ std::string WeatherText(const Sample& s) {
 
 std::string LineText(const Sample& s) {
     return std::format("hour {} (lightMgr+0xB4 {:.3f}), sunrise {:.3f} sunset {:.3f} (ramp offsets {:.3f} {:.3f} {:.3f} {:.3f}), sun ({:.4f} {:.4f} {:.4f}) height {:.2f} deg, "
-                       "night F0 {:.3f} smooth {:.4f}, manmade F4 {:.4f} sky {:.4f}, {}, sun/moon light lum {:.4f} ({:.3f} {:.3f} {:.3f}), ambient top {:.4f} bottom {:.4f}, "
+                       "night F0 {:.3f} smooth {:.4f}, manmade F4 {:.4f} sky {:.4f}, {}, sun/moon light lum {:.4f} ({:.3f} {:.3f} {:.3f}), applied lum {:.4f}, ambient top {:.4f} bottom {:.4f}, "
                        "fog ({:.4g} {:.4g} {:.4g} {:.4g})",
                        s.hourOk ? std::format("{:.3f}", s.hour) : std::string("?"), s.mgrHour, s.sunrise, s.sunset, s.rampOff[0], s.rampOff[1], s.rampOff[2], s.rampOff[3],
                        s.sun[0], s.sun[1], s.sun[2], SunHeightDeg(s.sun[1]), s.f0, s.smoothNight, s.f4, s.manmade, WeatherText(s), Lum(s.sunMoon), s.sunMoon[0],
-                       s.sunMoon[1], s.sunMoon[2], Lum(s.ambTop), Lum(s.ambBottom), s.fog[0], s.fog[1], s.fog[2], s.fog[3]);
+                       s.sunMoon[1], s.sunMoon[2], Lum(s.sunApplied), Lum(s.ambTop), Lum(s.ambBottom), s.fog[0], s.fog[1], s.fog[2], s.fog[3]);
 }
 
 unsigned long long g_nextLog = 0;

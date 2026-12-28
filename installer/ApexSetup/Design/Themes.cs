@@ -38,16 +38,31 @@ public sealed record Theme(string Id, string Name, (double L, double C, double H
         return new(Windows, "Windows colour", [(l, c, h), (Math.Max(0.45, l - 0.07), c, (h + 12) % 360)]);
     }
 
-    // Its colours in Apex's own menu, which is always dark and puts white words on the accent: the accent, a darker one for
-    // highlighted pills and hovered buttons, a light one for words on that, and the chosen option of a segmented control.
-    // Lightness as the menu's own violet had them (0x7F77DD, 0x534AB7, 0xCECBF6, 0x2A2650); hue and strength the theme's.
-    public (string Key, string Value)[] MenuColours()
+    // The colours of Apex's own menu: this launcher's palette in the light or dark it shows, by name (theme_ui_*, the menu's
+    // tokens in ui/violet_theme.h), so the two never part. The translucent ones as they look on a card. The keys without
+    // "ui" are for an Apex before 5.0.0, whose menu is always dark and puts white words on the accent.
+    public (string Key, string Value)[] MenuColours(bool light)
     {
+        var p = new Palette(this, light);
+        (string, string) Ui(string key, string name)
+        {
+            var (x, on) = (p[name], p["Card"]);
+            byte Over(byte a, byte b) => (byte)Math.Round(b + (a - b) * x.A / 255.0);
+            return ("theme_ui_" + key, Hex(Color.FromArgb(255, Over(x.R, on.R), Over(x.G, on.G), Over(x.B, on.B))));
+        }
         var c = Math.Min(0.16, Stops[0].C);
         static string Hex(Color x) => $"#{x.R:X2}{x.G:X2}{x.B:X2}";
         return
         [
             ("theme", Id),
+            ("theme_ui_mode", light ? "light" : "dark"),
+            Ui("content", "Content"), Ui("pane", "Pane"), Ui("card", "Card"), Ui("raised", "Raised"), Ui("hover", "Hover"), Ui("pill", "Pill"),
+            Ui("selected", "Selected"), Ui("card_border", "CardBorder"), Ui("input_border", "InputBorder"), Ui("input_border_hover", "InputBorderHover"),
+            ("theme_ui_text", light ? "#1B1B1B" : "#FFFFFF"), // (WinUI's TextFillColorPrimary on a card)
+            Ui("soft_text", "SoftText"), Ui("muted", "Muted"), Ui("icon_muted", "IconMuted"),
+            Ui("accent", "Accent"), Ui("on_accent", "OnAccent"), Ui("accent_text", "AccentText"), Ui("accent_soft", "AccentSoft"), Ui("accent_line", "AccentLine"),
+            ("theme_ui_gradient_from", Hex(p.Gradient[0])), ("theme_ui_gradient_to", Hex(p.Gradient[^1])), Ui("ink", "Ink"),
+            Ui("error", "Error"), Ui("warning", "Warning"), Ui("success", "Success"),
             ("theme_accent", Hex(Oklch.Of(0.62, c, Hue))),
             ("theme_accent_dark", Hex(Oklch.Of(0.47, c, Hue))),
             ("theme_accent_light", Hex(Oklch.Of(0.86, c * 0.4, Hue))),

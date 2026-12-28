@@ -111,8 +111,7 @@ public sealed class ModAdd : IDisposable
     void TakeFolder(string dir)
     {
         var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(dir));
-        var files = Directory.EnumerateFiles(dir, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint })
-            .Take(ModConflicts.UnpackFiles + 1).ToList();
+        var files = Saves.Under(dir, skip: true, most: ModConflicts.UnpackFiles + 1);
         if (files.Count > ModConflicts.UnpackFiles) { Refuse(name, null, "The folder holds too many files. Add it in parts."); return; }
         var before = Items.Count;
         foreach (var f in files.Order(StringComparer.OrdinalIgnoreCase)) Take(f, Path.GetFileName(f), null, 0, given: false);
@@ -259,9 +258,18 @@ public sealed class ModAdd : IDisposable
         _set = to;
     }
 
+    // Names not marked as UTF-8 (Windows' own zips and older programs) are in the code page of the PC that made it: read as
+    // UTF-8 when they are, else in this PC's, never with a sign in place of each accented letter
+    static ZipArchive OpenZip(string zip)
+    {
+        bool other;
+        using (var z = ZipFile.OpenRead(zip)) other = z.Entries.Any(e => e.FullName.Contains('\uFFFD')); // (a damaged one is let go)
+        return ZipFile.Open(zip, ZipArchiveMode.Read, other ? System.Text.CodePagesEncodingProvider.Instance.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage) : null);
+    }
+
     void Unzip(string zip, string archive, int depth)
     {
-        using var z = ZipFile.OpenRead(zip);
+        using var z = OpenZip(zip);
         if ((_filesLeft -= z.Entries.Count) < 0) throw new TooBigException();
         if (depth == 0 && z.Entries.Any(e => IsWorld(e.FullName))) _bytesLeft = WorldCap(zip);
         foreach (var e in z.Entries)

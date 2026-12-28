@@ -163,9 +163,11 @@ static partial class SavesTests
             Backups(check, Path.Combine(root, "Docs3"), recycled);
             Companions(check, Path.Combine(root, "Docs4"), recycled);
             Uninstalled(check, Path.Combine(root, "Docs5"), Path.Combine(root, "Game5"));
+            ExperienceMods(check, Path.Combine(root, "Docs13"), Path.Combine(root, "Game13"));
             Lose(check, Path.Combine(root, "Docs7"), recycled);
             LoseMore(check, Path.Combine(root, "Docs8"));
             LoseCaches(check, Path.Combine(root, "Docs9"), Path.Combine(root, "Docs10"), Path.Combine(root, "Docs11"), Path.Combine(root, "Game11"));
+            Cloud(check, Path.Combine(root, "Docs12"), Path.Combine(root, "Far12"));
             if (Environment.GetEnvironmentVariable("APEX_SAVES_REAL") is { Length: > 0 } real) Real(check, real, Path.Combine(root, "Real"), recycled);
         }
         catch (Exception e) { check(false, "saves: exception " + e); }
@@ -181,6 +183,48 @@ static partial class SavesTests
         }
     }
 
+    // the mods of a save's profile, put in place by Play and back after it, also by a launcher started again meanwhile
+    static void ExperienceMods(Action<bool, string> check, string docs, string root)
+    {
+        var game = new Game(root, Path.Combine(root, "Game", "Bin"), "TS3W.exe", Edition.Steam, "1.67.2");
+        Directory.CreateDirectory(game.Bin);
+        foreach (var n in new[] { "A", "B", "C" }) Pkg(Path.Combine(docs, "Mods", "Packages", n + ".package"), 0, Raw(Game, 0, n[0], [1]));
+        List<ModFile> Now() => Mods.List(game, docs, kinds: false);
+        string On() => string.Join("", Now().Where(m => m.Enabled).Select(m => m.Name[0]));
+        void Play(string profile) => SaveExperiences.PutMods(docs, profile, ModProfiles.PlanFor(ModProfiles.All().Single(p => p.Name == profile), Now(), docs));
+        ModProfiles.Create("Usual", Now().Select(m => m with { Enabled = m.Name[0] != 'C' }).ToList());
+        ModProfiles.Create("Story", Now().Select(m => m with { Enabled = m.Name[0] == 'C' }).ToList(), activate: false);
+        ModProfiles.Create("Bare", Now().Select(m => m with { Enabled = m.Name[0] == 'A' }).ToList(), activate: false);
+        ModProfiles.Apply([], Now().Where(m => m.Name[0] == 'C').ToList(), docs, "Usual");
+        var usual = On();
+        Play("Story");
+        var story = On() + ModProfiles.Active();
+        ModProfiles.Reload(); // (the launcher closed while the game runs, and started again)
+        SaveExperiences.RestoreMods(Now());
+        check(usual == "AB" && story == "CStory" && On() == "AB" && ModProfiles.Active() == "Usual" && SaveExperiences.RestoreMods(Now()).Count == 0 && On() == "AB",
+            "experience: the mods and the profile on before a save's own come back, also after the launcher was closed");
+        Play("Story");
+        Play("Bare"); // (played again before the first ones went back)
+        var bare = On();
+        SaveExperiences.RestoreMods(Now());
+        var both = bare == "A" && On() == "AB" && ModProfiles.Active() == "Usual";
+        ModProfiles.FailPoint = _ => throw new IOException("held");
+        var told = Throws<IOException>(() => Play("Story"));
+        ModProfiles.FailPoint = _ => { };
+        check(both && told && On() == "AB" && SaveExperiences.Load().Mods is null, "experience: two saves played in a row go back to the player's own mods; a switch that fails leaves nothing to put back");
+        Play("Story");
+        ModProfiles.FailPoint = _ => throw new IOException("held");
+        told = Throws<IOException>(() => SaveExperiences.RestoreMods(Now()));
+        ModProfiles.FailPoint = _ => { };
+        var still = On();
+        SaveExperiences.RestoreMods(Now());
+        check(told && still == "C" && On() == "AB" && ModProfiles.Active() == "Usual" && SaveExperiences.Load().Mods is null, "experience: mods that could not go back (a file held open) go back the next time");
+        Play("Story");
+        SaveExperiences.ForgetMods(); // (another profile chosen by hand)
+        check(SaveExperiences.RestoreMods(Now()).Count == 0 && On() == "C" && ModProfiles.Active() == "Story", "experience: a profile chosen by hand stays, nothing of a save's is put back over it");
+        foreach (var p in new[] { "Usual", "Story", "Bare" }) ModProfiles.Delete(p);
+    }
+
     // the uninstall puts saves kept out of the game back in it (no launcher is left to show them), under a free name when
     // another save has theirs
     static void Uninstalled(Action<bool, string> check, string docs, string game)
@@ -191,6 +235,41 @@ static partial class SavesTests
         var left = Uninstall.FromDocuments(new Game(game, Path.Combine(game, "Game", "Bin"), "TS3W.exe", Edition.Steam, "1.67.2"), docs, keepSettings: true);
         check(left.Count == 0 && SaveCopies.Stored(docs).Count == 0 && Saves.List(docs).Select(x => x.Name).Order().SequenceEqual(["Old", "Twin", "Twin (2)"]),
             "uninstall: saves kept out of the game go back in it, none lost or overwritten");
+    }
+
+    // OneDrive's files and folders carry the mark links have without being links: they are in every copy of the save, and going
+    // back from one can be undone. A folder that is a link is not entered.
+    static void Cloud(Action<bool, string> check, string docs, string far)
+    {
+        var s = Make(docs, "Cloud");
+        var plain = Saves.Backup(s, docs);
+        Directory.CreateDirectory(far);
+        File.WriteAllText(Path.Combine(far, "part.dat"), "kept online");
+        var sub = Path.Combine(s.Dir, "Sub");
+        using (var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{sub}\" \"{far}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!) mk.WaitForExit();
+        if (!File.Exists(Path.Combine(sub, "part.dat"))) { Console.WriteLine("  (no folder link could be made here: that check is skipped)"); return; }
+        bool Has(string zip) { using var z = ZipFile.OpenRead(zip); return z.GetEntry("Cloud.sims3/Sub/part.dat") is not null; }
+        var target = Saves.LinkTarget;
+        try
+        {
+            Saves.LinkTarget = _ => "elsewhere";
+            var link = Has(Saves.Backup(s, docs));
+            Saves.LinkTarget = _ => null; // (the mark, and no link: what OneDrive's look like)
+            var cloud = Has(Saves.Backup(s, docs)) && File.Exists(Path.Combine(SaveCopies.Duplicate(docs, s).Dir, "Sub", "part.dat"));
+            SaveCopies.Restore(docs, s, SaveCopies.Timeline(docs, s).Single(p => p.Path == plain));
+            var undo = SaveCopies.Timeline(docs, s).Single(p => p.Note == SaveCopies.BeforeRestore);
+            check(!link && cloud && Has(undo.Path) && File.Exists(Path.Combine(far, "part.dat")), "copies: files and folders marked by OneDrive are in every copy of a save; a folder that is a link is not");
+            // Apex Radiance's own folder in Documents, marked the same way: its settings go with an uninstall
+            var (apex, sets) = (Path.Combine(docs, "Apex Radiance"), Path.Combine(far, "Settings"));
+            Directory.CreateDirectory(sets);
+            File.WriteAllText(Path.Combine(sets, "ApexRadiance.toml"), "");
+            using (var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{apex}\" \"{sets}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!) mk.WaitForExit();
+            Saves.LinkTarget = _ => "elsewhere";
+            var kept = Uninstall.ApexSettings(docs).Count == 0 && File.Exists(Path.Combine(sets, "ApexRadiance.toml"));
+            Saves.LinkTarget = _ => null;
+            check(kept && Uninstall.ApexSettings(docs).Count == 0 && !File.Exists(Path.Combine(sets, "ApexRadiance.toml")), "uninstall: settings in a folder marked by OneDrive go; ones behind a link stay");
+        }
+        finally { Saves.LinkTarget = target; }
     }
 
     static void Pictures(Action<bool, string> check)
@@ -450,6 +529,12 @@ static partial class SavesTests
         var undone = SaveClean.Undo(docs, r);
         check(Snap(Path.Combine(undone.Dir, "Nest.sims3")).Count == 2 && before.Where(x => x.Key.StartsWith("Nest.sims3", StringComparison.OrdinalIgnoreCase))
               .All(x => Snap(undone.Dir).TryGetValue(x.Key, out var v) && v[..64] == x.Value[..64]), "clean: undo brings the copy inside the save back");
+
+        // the launcher's own export of it comes in again whole
+        var file = Path.Combine(docs, "Nest out.zip");
+        SaveBackups.Export(new(CopyKind.Now, undone.Dir, undone.LastPlayed, 0, null), file);
+        var came = SaveBackups.Import(docs, file);
+        check(Same(Snap(undone.Dir).ToDictionary(x => x.Key, x => x.Value[..64]), Snap(came.Dir).ToDictionary(x => x.Key, x => x.Value[..64])), "import: an exported save with a copy of itself inside comes in again");
 
         // a clean cut short with the copy aside: the next start puts it back
         Directory.Move(Path.Combine(undone.Dir, "Nest.sims3"), Path.Combine(undone.Dir, "Nest.sims3.apex-old"));
@@ -740,7 +825,8 @@ static partial class SavesTests
         Directory.CreateDirectory(Path.Combine(docs, "Mods", "Packages", "Sub"));
         foreach (var m in new[] { "one.package", @"Sub\two.package" }) File.WriteAllText(Path.Combine(docs, "Mods", "Packages", m), "x");
         var (a, b) = (Make(docs, "A"), Make(docs, "B"));
-        SavePoint[] Zips(string n) => SaveCopies.Zips(docs, x => x == n).Select(z => z.Point).OrderBy(p => p.When).ToArray();
+        // (oldest first; two of the same clock tick in the order the launcher has them)
+        SavePoint[] Zips(string n) => SaveCopies.Zips(docs, x => x == n).Select(z => z.Point).OrderByDescending(p => p.When).Reverse().ToArray();
         var dir = Saves.BackupDir(docs);
         var beside = Path.GetDirectoryName(docs)!;
 
@@ -788,6 +874,7 @@ static partial class SavesTests
         var (z1, z2) = (Saves.Backup(dmg, docs, SaveBackups.AutoClose), Saves.Backup(dmg, docs, SaveBackups.AutoClose));
         var clockBack = Path.Combine(Path.GetDirectoryName(z2)!, "Dmg " + Saves.Stamp(DateTime.Now.AddHours(-1)) + ".zip");
         File.Move(z2, clockBack);
+        File.SetLastWriteTimeUtc(clockBack, File.GetLastWriteTimeUtc(z1).AddSeconds(1)); // (not in the same clock tick)
         var order = SaveBackups.Extra(docs, dmg, 3).Select(x => x.Path).SequenceEqual([z1]) && !SaveBackups.Due(docs, BackupMoment.Close).Any(x => x.Name == "Dmg");
         File.Delete(z1);
         File.WriteAllText(clockBack, "not a zip any more");
@@ -816,6 +903,8 @@ static partial class SavesTests
         SaveCopies.Thin(docs, a);
         check(Zips("A").Count(x => x.Note == SaveBackups.AutoDay) == 2 && Zips("A").Any(x => x.Pinned) && Zips("A").Any(x => x.Note is null) && Directory.GetFiles(recycled).Length == bin + 2,
             "backups: of the automatic ones as many stay as chosen; pinned and asked-for ones are not touched");
+        // (two written in one clock tick: the later name is the newer one)
+        foreach (var x in Zips("A").Where(x => x.Note == SaveBackups.AutoDay)) File.SetLastWriteTimeUtc(x.Path, Zips("A")[^1].Made);
         var over = SaveBackups.Extra(docs, a, 3, limit: 1);
         check(SaveBackups.Extra(docs, a, 3).Count == 0 && over.Count == 2 && over.All(x => SaveBackups.IsAuto(x.Note) && !x.Pinned) && !over.Any(x => x.Path == Zips("A")[^1].Path || x.Path == Zips("B")[^1].Path),
             "backups: past the limit the launcher's own go, never a save's newest, a pinned one or one asked for");
@@ -990,6 +1079,16 @@ static partial class SavesTests
               && SaveHealth.History("Smith").Count == 1 && SaveHealth.History("Smith (2)").Count == 0 && !Directory.Exists(kept),
             "namesakes: a save put back under a free name leaves the copies, the stars and the history of the save that has its name; its own stars come with it");
 
+        // a free name is not one whose save is gone and left its backups
+        var lost = Make(docs, "Jones (2)");
+        Saves.Backup(lost, docs);
+        SaveCopies.Delete(lost);
+        SaveCopies.Store(docs, Make(docs, "Jones"));
+        Make(docs, "Jones");
+        var jones = SaveCopies.Unstore(docs, SaveCopies.Stored(docs).Single(x => x.Name == "Jones"));
+        check(jones.Name == "Jones (3)" && SaveCopies.Gone(docs).Any(g => g.Save.Name == "Jones (2)") && SaveCopies.Timeline(docs, jones).All(p => p.Kind != CopyKind.Launcher),
+            "namesakes: a save put back under a free name never takes the backups of one that is gone");
+
         // renamed while a save out of the game has its name; kept out while one there has its name
         var r1 = Make(docs, "R");
         Directory.CreateDirectory(r1.Dir + ".backup");
@@ -1004,6 +1103,15 @@ static partial class SavesTests
         r3 = SaveCopies.Store(docs, r3);
         check(renamed && r3.Name == "R (2)" && Zips("R") == 1 && Zips("R (2)") == 0 && SaveStars.Of("R").Contains("third") && SaveStars.Of("R (2)").Contains("third"),
             "namesakes: the same when a save is renamed, or kept out of the game, while another one has its name");
+
+        // renamed while another program reads one of its backups: the others follow it
+        var held = Make(docs, "Held");
+        var three = new[] { Saves.Backup(held, docs), Saves.Backup(held, docs), Saves.Backup(held, docs) }.Order().ToArray();
+        var wait = Fs.RetryDelay;
+        Fs.RetryDelay = TimeSpan.Zero;
+        using (new FileStream(three[0], FileMode.Open, FileAccess.Read, FileShare.Read)) SaveCopies.Rename(docs, held, "Held on");
+        Fs.RetryDelay = wait;
+        check(Zips("Held on") == 2 && Zips("Held") == 1 && File.Exists(three[0]), "names: a backup in use does not keep the others from following a renamed save");
 
         // a save out of the game is deleted with the game's copy of it; the last one takes the folder with it
         SaveCopies.Delete(r1);

@@ -96,6 +96,7 @@ public sealed class GalleryData
     public string? HomePicture { get; set; }    // the picture Home opens on; null: the newest
     public bool Book { get; set; }               // the Gallery last showed the scrapbook
     public string? LastAlbum { get; set; }       // and this album
+    [System.Text.Json.Serialization.JsonIgnore] public bool Unread { get; set; } // gallery.json could not be opened: this empty one is never saved over it
 }
 
 // The game's pictures (Documents\...\Screenshots), the household each belongs to and what the player set on them, kept in
@@ -257,7 +258,9 @@ public static class Gallery
         try
         {
             if (!File.Exists(FilePath)) return new();
-            var d = JsonSerializer.Deserialize(File.ReadAllText(FilePath), SetupJson.Default.GalleryData) ?? new();
+            var text = "";
+            Fs.Retry(() => text = File.ReadAllText(FilePath)); // (an antivirus scan can hold it a moment)
+            var d = JsonSerializer.Deserialize(text, SetupJson.Default.GalleryData) ?? new();
             // (read back, the dictionaries lose their case-blind keys: paths and album keys compare without case)
             d.Pictures = new(d.Pictures, StringComparer.OrdinalIgnoreCase);
             d.Albums = new(d.Albums, StringComparer.OrdinalIgnoreCase);
@@ -271,11 +274,12 @@ public static class Gallery
             try { File.Move(FilePath, FilePath + ".corrupt", true); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
             return new();
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); return new(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Engine.Log(e); return new() { Unread = true }; }
     }
 
     public static void Save(GalleryData d)
     {
+        if (d.Unread) return;
         // (a picture nothing is set on keeps no record)
         foreach (var k in d.Pictures.Where(x => !x.Value.Favourite && string.IsNullOrEmpty(x.Value.Caption) && string.IsNullOrEmpty(x.Value.Household)).Select(x => x.Key).ToList()) d.Pictures.Remove(k);
         try { Directory.CreateDirectory(Paths.Data); Fs.WriteAtomic(FilePath, JsonSerializer.Serialize(d, SetupJson.Default.GalleryData)); }

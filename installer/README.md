@@ -24,8 +24,8 @@ only what differs from the player's choice.
 | Ultimate ASI Loader, only when no loader is found | `ThirteenAG/Ultimate-ASI-Loader` (`dinput8.dll` as `wininet.dll`) | `Game\Bin` |
 
 - Every file is downloaded at install time from the author's own GitHub release (never re-hosted) and checked against
-  GitHub's SHA-256 digest when the release has one. Without the GitHub API (60 calls an hour per address), the release
-  page is read instead.
+  GitHub's SHA-256 digest when the release has one. Without the GitHub API (60 calls an hour per address), the
+  public release pages are read instead.
 - Installed components show switched on; switching one off removes it. A file is copied only when it is missing or older
   than the latest release (a file without a version is compared by its SHA-256 with the release's; one Setup cannot
   date stays as it is, and Repair copies it again).
@@ -151,7 +151,8 @@ The UI smoke run drives the published exe through UI Automation in a dry run and
 runs and that its log has nothing new but the dry run's refusals: every switch, the renderer cards, the frame limit list
 through every item and custom values (15, 20, 75, 1000, 5000, empty) with frame generation off and turning on, Apply (a
 driver change and a component change), the Done screen, every action of Repair or remove with Copy details and Open log
-folder, the licences, all 21 languages, a narrow and a wide window. It puts Setup's language choice back.
+folder, the licences, all 21 languages, a narrow and a wide window. Its settings and log
+stay in a folder of their own; the game given needs Apex Radiance in it.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-UiSmoke.ps1 -Exe installer\publish\ApexLauncher.exe `
@@ -201,6 +202,11 @@ powershell -ExecutionPolicy Bypass -File installer\ui-smoke\Run-UiSmoke.ps1 -Exe
   GeForce RTX 40 and 50 only; the folder a Setup update came in is removed at the next start.
 - **Setup's own update:** the new exe takes this one's place and is started before this one closes; a start that fails puts
   the old exe back; the new Setup deletes the `.old` copy. Arguments are quoted so a folder ending in `\` keeps its quote.
+- **Apex Launcher 2.6.7:** both channels' releases are kept once read (`ApexChannels`), so switching between Stable and Beta
+  asks GitHub only for what is not known. A download that breaks is taken up where it stopped. `Fs.Copy` goes through a
+  temporary file beside the target, so a copy cut off leaves the old file whole. A folder counts as a link only when it has
+  a target (`Saves.LinkTarget`): OneDrive's folders carry the same mark and none. The behaviour is described in
+  [installer.md](../docs/features/installer.md) and [self-update.md](../docs/features/launcher/self-update.md).
 
 ## Not covered
 

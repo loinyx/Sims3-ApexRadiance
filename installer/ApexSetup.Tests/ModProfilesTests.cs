@@ -180,6 +180,29 @@ static class ModProfilesTests
             File.Delete(At(Path.Combine("Sub", "c")));
             Switch("Everything");
 
+            // two versions of a mod, and one mod under two names, on together in a profile: the switch away and its undo leave
+            // each as it was; the switch back turns one on, leaves the others off and does the rest
+            byte[] Hair(string v) => ModAddTests.Pkg((0x0333406Cu, 77, v));
+            static bool IsHair(ModFile m) => m.Name.StartsWith("Hair") || m.Name.StartsWith("Other");
+            File.WriteAllBytes(At("Hair"), Hair("one"));
+            File.WriteAllBytes(At("Hair (2)"), Hair("two"));
+            File.WriteAllBytes(At("Other name"), Hair("two"));
+            ModProfiles.Create("Both", List(), activate: false);
+            ModProfiles.Create("None", List().Select(m => m with { Enabled = m.Name == "a.package" }).ToList(), activate: false);
+            List<ModFile> Use(string name) { var p = Plan(name); return ModProfiles.Apply(p.TurnOn, p.TurnOff, docs, name); }
+            var together = On();
+            var gone = Use("None");
+            ModProfiles.Apply(gone.Where(m => !m.Enabled).ToList(), gone.Where(m => m.Enabled).ToList(), docs, null, activate: true);
+            var undone = On();
+            Use("None");
+            Use("Both");
+            check(together.Contains("Hair (2)") && undone == together && List().Count(m => m.Enabled && IsHair(m)) == 1 && List().Count(IsHair) == 3 && "a,b,c,d".Split(',').All(x => M(x).Enabled),
+                $"profiles: two versions of a mod on together in a profile never stop the switch away, its undo or the switch back ({together}; {undone}; {On()})");
+            foreach (var x in List().Where(IsHair)) File.Delete(x.Path);
+            ModProfiles.Delete("Both");
+            ModProfiles.Delete("None");
+            ModProfiles.SetActive(activeBefore);
+
             // a mod renamed, moved, or in a folder renamed in the launcher stays in every profile
             var moved = ModLibrary.Move(M("d"), docs, Path.Combine("Packages", "Sub"));
             moved = ModLibrary.Rename(moved, "dd");
@@ -206,6 +229,21 @@ static class ModProfilesTests
             ModMerge.Run(ModMerge.Plan(docs, [M("a"), M("c")], "ac", "Packages", false), null, default);
             check(Plan("Only c").Left.Select(m => m.Name).SequenceEqual(["ac.package"]), "profiles: a merge of mods that don't agree is left as it is");
             ModMerge.Split(docs, M("ac"));
+            ModProfiles.Delete("Merged");
+            // a mod taken out of a merge, then the merge taken apart: each is as the merge was, and nothing is gone
+            ModMerge.Run(ModMerge.Plan(docs, [M("a"), M("b"), M("c")], "abc", "Packages", false), null, default);
+            ModProfiles.Create("Merged", List().Select(m => m.Rel == Rel("abc") ? m with { Enabled = false } : m).ToList());
+            void Out(params string[] names)
+            {
+                var edit = new MergeEdit();
+                foreach (var x in names) edit.Out[Rel(x)] = TakeOutTo.On;
+                ModMerge.Run(ModMerge.PlanEdit(docs, M("abc"), edit), null, default);
+            }
+            Out("a");
+            var one = P("Merged").Mods.TryGetValue(Rel("a"), out var aOn) && !aOn && P("Merged").Mods.ContainsKey(Rel("abc")) && Plan("Merged") is { Gone.Count: 0, Left.Count: 0 };
+            Out("b", "c");
+            check(one && !P("Merged").Mods.ContainsKey(Rel("abc")) && Plan("Merged") is { Gone.Count: 0, Left.Count: 0 } apart && apart.TurnOff.Select(m => m.Name).Order().SequenceEqual(["a.package", "b.package", "c.package"]),
+                $"profiles: mods taken out of a merge, one or all, are as the merge was ({string.Join(", ", P("Merged").Mods.Select(x => x.Key + " " + x.Value))})");
             ModProfiles.Delete("Merged");
 
             // updated and put back; the active one follows a rename and goes with a delete

@@ -45,7 +45,7 @@ menus after the main menu has loaded.
    - The game already running: "The Sims 3 is already running". Home shows *Playing* only while `TS3W.exe` or `TS3.exe`
      (or the watched session's game) is open, not while only the game's launcher or the RTX Remix bridge is left; Play
      then asks to close them. Pressed in the 20 s after the game closed, while the launcher still watches for a
-     restart, Play waits for that watch to end first.
+     restart, Play waits for that watch to end first and says *Waiting for the game to close*; an update waits the same way.
    - Updates waiting and *Install updates when I press Play* on: a dialog *N updates install first* with *Update and
      play*, *Play without updating* and *Cancel*. The updates run in the install card, then the game starts.
    - Health runs its before-play checks only (installed files and compatibility, `Health.Gather(beforePlay: true)`).
@@ -80,7 +80,8 @@ menus after the main menu has loaded.
    it starts `TS3.exe` as before and the EA app opens the Sims 3 launcher. A save goes first as `-worldFile:<name>.sims3"` (the EA app adds the
    opening quote itself and lowercases the switch). The launcher then waits up to 2 minutes for `TS3.exe`.
 8. **The session** (`Session` in `Launch.cs`). Every 5 s the launcher reads the game's private memory and keeps the
-   peak; it follows a restart of the game (by the restart host or within about 20 s), never a game started by Apex
+   peak; it follows a restart of the game (by the restart host or within about 20 s) and a start the EA app takes over
+   (the process ends within 30 s and the Sims 3 launcher opens: followed while that is open), never a game started by Apex
    Radiance's test runner (`-ApexTestAgent` in its command line, read with `NtQueryInformationProcess`). The end is
    classed as a crash (an exit code of `0xC0000000` or more, or a crash file written since the start: the game's `xcpt *.txt`,
    `ApexRadiance_Crash.txt` or `.dmp`) or as low memory (a peak of 3,400 MB or more, `Session.LowMemoryBytes`). A crash

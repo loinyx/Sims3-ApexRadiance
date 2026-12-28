@@ -1,0 +1,25 @@
+go settings-shortcuts
+window 960 0
+click F keys
+expect Letters
+check sets
+key esc
+click Ctrl+Shift+F9
+expect Press the keys
+check recording
+window 420 0
+check recording-narrow
+click Press the keys
+# a preset with a key gets a card of its own here
+go profiles
+window 960 0
+rightclick Performance
+click Set shortcut
+key f7
+check preset-key
+click Save
+go settings-shortcuts
+window 960 0
+check presets
+window 420 0
+check presets-narrow

@@ -11,7 +11,7 @@ The feature is described in [features/dev-tools/recorder.md](../features/dev-too
 | Harness | Covers | Run | Needs |
 |---|---|---|---|
 | [`tools/report_check/recorder_check.cpp`](../../tools/report_check/recorder_check.cpp) | The production request, cancel and deadline bodies, extracted by `extract_menu.py` | See the [harness README](../../tools/report_check/README.md) | x86 MSVC |
-| [`tools/report_check/menu_253_check.cpp`](../../tools/report_check/menu_253_check.cpp) | The Report page Start / Stop row and the recording notice (recorder stubbed) | Same | x86 MSVC, ImGui from vcpkg |
+| [`tools/menu_check`](../../tools/menu_check/README.md), `states/report.txt` | The Report page and the notice while a recording runs, with the real recorder | `python3 tools/menu_check/run.py --page report` | Linux |
 
 ## Latest results
 

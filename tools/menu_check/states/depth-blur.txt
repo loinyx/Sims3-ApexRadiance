@@ -1,0 +1,19 @@
+# A changed row with its note, the pointer on the row's name and on its Reset, and what a choice says
+features on
+go depth-blur
+window 960 0
+click Small
+hover How the blur looks
+expect Sharp area changed
+check changed
+hover Sharp area
+check name
+hoverat 442 221
+expect Reset to default
+check reset
+hover Fixed
+expect Blur starts at a set distance, like before
+check choice
+clickat 793 407
+expect Ultra
+check quality

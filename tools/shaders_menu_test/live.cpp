@@ -1,5 +1,5 @@
-// A window with the Apex menu as the game draws it, to click through without the game: the real header, sidebar,
-// footer, undo toast and Shaders and Capture pages (production code, extracted by extract_ui.py), on the fixture's
+// A window with the Apex menu as the game draws it, to click through without the game: the real undo toast and
+// Shaders and Capture pages (production code, extracted by extract_ui.py), on the fixture's
 // data (looks_fixture.cpp). Downloads take about two seconds a pack. The looks are copies: the player's own .ini files
 // copied into a temporary Looks folder, and three example GShade presets beside the viewer; nothing outside them is
 // written. Build and start: tools\shaders_menu_test\live.bat <output folder>
@@ -88,31 +88,13 @@ void Window()
     }
     if (drawn)
     {
-        const bool collapsed = ApexConfig::GetUi().sidebarCollapsed;
-        const float headerH = std::floor(kHeaderH * u), footerH = std::floor(kFooterH * u);
-        const float sidebarW = std::floor((collapsed ? 56.0f : 184.0f) * u);
-        const float bodyTop = wp.y + headerH + 1.0f;
-        const float footerTop = std::floor(wp.y + ws.y - footerH);
-        const float bodyH = std::fmax(footerTop - bodyTop, 60.0f * u);
-        Header(wp, ws.x, headerH);
-        ChromeHLine(wp.y + headerH);
-        ChromeHLine(footerTop);
-        ChromeVLine(wp.x + sidebarW, wp.y + headerH, footerTop);
-        ImGui::SetCursorScreenPos(ImVec2(wp.x, bodyTop));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ApexUi::kSpace2 * u, ApexUi::kSpace3 * u));
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, Col(VioletTheme::kSidebarBg));
-        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 0.0f);
-        ImGui::BeginChild("##Sidebar", ImVec2(sidebarW, bodyH), ImGuiChildFlags_AlwaysUseWindowPadding, 0);
-        ImGui::PopStyleVar(2);
-        ImGui::PopStyleColor();
-        Sidebar(collapsed);
-        ImGui::EndChild();
-        ImGui::SetCursorScreenPos(ImVec2(wp.x + sidebarW + 1.0f, bodyTop));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ApexUi::kSpace4 * u, ApexUi::kSpace3 * u));
+        const float footerTop = wp.y + ws.y - 1.0f;
+        ImGui::SetCursorScreenPos(ImVec2(wp.x, wp.y + 1.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ApexUi::kSpace4 * u, ApexUi::kSpace2 * u));
         static bool s_contentScrolls = false;
         if (!s_contentScrolls)
             for (ImGuiCol c : { ImGuiCol_ScrollbarGrab, ImGuiCol_ScrollbarGrabHovered, ImGuiCol_ScrollbarGrabActive }) ImGui::PushStyleColor(c, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-        ImGui::BeginChild("##Content", ImVec2(ws.x - sidebarW - 1.0f, bodyH), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+        ImGui::BeginChild("##Content", ImVec2(ws.x - 1.0f, footerTop - wp.y - 1.0f), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_AlwaysVerticalScrollbar);
         if (!s_contentScrolls) ImGui::PopStyleColor(3);
         s_contentScrolls = ImGui::GetScrollMaxY() > 0.0f;
         ImGui::PopStyleVar();
@@ -121,10 +103,9 @@ void Window()
         ImGui::PopID();
         if (const float barH = Looks::PacksBarHeight(); barH > 0.0f) ImGui::Dummy(ImVec2(0.0f, barH));
         ImGui::EndChild();
-        StatusBar(ImVec2(wp.x, footerTop + 1.0f), ws.x, footerH - 1.0f, collapsed);
         ImGui::SetCursorScreenPos(ImVec2(wp.x, wp.y + ws.y - 1.0f));
         ImGui::Dummy(ImVec2(0.0f, 0.0f));
-        const float barLeft = wp.x + sidebarW + 1.0f + ApexUi::kSpace4 * u;
+        const float barLeft = wp.x + ApexUi::kSpace4 * u;
         const float barRight = wp.x + ws.x - ImGui::GetStyle().ScrollbarSize - ApexUi::kSpace4 * u;
         const float barTop = Looks::PacksBar(barLeft, barRight, footerTop);
         // a reported change becomes the undo toast, as the game's menu does it

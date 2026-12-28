@@ -7,7 +7,7 @@ Restart Apex refreshes the mod's image-effect resources without discarding setti
 | | |
 |---|---|
 | Availability | 2.12.0 |
-| Menu | Settings > Compatibility > Recovery |
+| Menu | Settings > Menu > Saving, reset and recovery > *Restart Apex* |
 | Configuration | No persistent recovery setting |
 | Source | `apex_gui.cpp`, `framework/d3d9_bootstrap.cpp`, image-effect restart callbacks |
 

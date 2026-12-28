@@ -76,6 +76,14 @@ static class ModLoadOrderTests
             check(File.ReadAllBytes(cfgPath).SequenceEqual(original) && Snapshot(mods).SequenceEqual(files0) && !Directory.Exists(Path.Combine(mods, ModLoadOrder.FolderName)),
                 "load order: Undo puts the files and Resource.cfg back byte for byte");
 
+            // an antivirus's own file stands beside the moved ones for a moment
+            var u2b = ModLoadOrder.Apply(docs, Want("c", "a", "b", "d", "e"))!;
+            var scan = new FileStream(Path.Combine(dir, "scan.tmp"), FileMode.Create, FileAccess.Write, FileShare.Delete, 1, FileOptions.DeleteOnClose);
+            var letGo = Task.Run(() => { Thread.Sleep(400); scan.Dispose(); });
+            ModLoadOrder.Back(docs, u2b);
+            letGo.Wait();
+            check(Snapshot(mods).SequenceEqual(files0) && !Directory.Exists(Path.Combine(mods, ModLoadOrder.FolderName)), "load order: Undo waits for an antivirus's file in the folder it made");
+
             // d dropped at the end of Overrides: alphabetical there, so it only changes folder
             var u3 = ModLoadOrder.Apply(docs, Want("a", "b", "c", "d@0", "e"))!;
             check(Names() == "a,b,c,d,e" && File.Exists(Path.Combine(mods, "Overrides", "d.package")) && u3.Before is null,
@@ -90,7 +98,8 @@ static class ModLoadOrderTests
             ModLoadOrder.Back(docs, u3);
             check(File.ReadAllBytes(cfgPath).SequenceEqual(original) && Snapshot(mods).SequenceEqual(files0), "load order: moves across sections undo in turn");
 
-            var u6 = ModLoadOrder.SetPriority(docs, 2, 700);
+            var u6 = ModLoadOrder.SetPriority(docs, 2, 700)!;
+            check(ModLoadOrder.SetPriority(docs, 2, 700) is null, "load order: a priority saved a second time (Enter, then the field left) is no change, so the first one's Undo stays");
             check(File.ReadAllBytes(cfgPath).SequenceEqual(Swap(original, "Priority 500", "Priority 700")) && ModConflicts.ParseResourceCfg(File.ReadAllText(cfgPath))[3].Priority == 700,
                 "load order: a new priority changes only its number");
             ModLoadOrder.Back(docs, u6);
@@ -104,7 +113,7 @@ static class ModLoadOrderTests
             static bool Refused(Action a) { try { a(); return false; } catch (SetupException) { return true; } }
             check(Refused(() => ModLoadOrder.NewFolder(docs, "Packages", 1000)) && File.ReadAllBytes(cfgPath).SequenceEqual(original),
                 "load order: a new priority folder Resource.cfg already reads is refused");
-            var u10 = ModLoadOrder.SetPriority(docs, 2, 700);
+            var u10 = ModLoadOrder.SetPriority(docs, 2, 700)!;
             var edited = File.ReadAllBytes(cfgPath).Concat(Encoding.UTF8.GetBytes("PackedFile Packages/*/*/*.package\r\n")).ToArray();
             File.WriteAllBytes(cfgPath, edited);
             check(Refused(() => ModLoadOrder.Back(docs, u10)) && File.ReadAllBytes(cfgPath).SequenceEqual(edited),
@@ -123,6 +132,28 @@ static class ModLoadOrderTests
             ModLoadOrder.Back(docs, u9);
             ModLoadOrder.Back(docs, u8);
             check(File.ReadAllBytes(cfgPath).SequenceEqual(original), "load order: Undo of make it read");
+
+            // every mod keeps its own name at each step (a launcher stopped there leaves none under a name of the launcher's),
+            // also when two files of one name take each other's place
+            Write(Path.Combine(mods, "Packages", "S1", "dup.package"), "S1/one");
+            Write(Path.Combine(mods, "Packages", "S2", "dup.package"), "S2/two");
+            var oldTrail = Mods.Trail;
+            var (steps, nameless) = (0, 0);
+            string Own(string f) => File.ReadAllText(f).Split('/')[^1] is "one" or "two" ? "dup" : File.ReadAllText(f).Split('/')[^1];
+            Mods.Trail = _ => { steps++; nameless += Directory.EnumerateFiles(mods, "*.package", SearchOption.AllDirectories).Count(f => !Path.GetFileNameWithoutExtension(f).Contains(Own(f))); };
+            try
+            {
+                var u11 = ModLoadOrder.Apply(docs, Want("c", "a", "b", "d", "e", "two", "one"))!;
+                var dups = (Names(), steps);
+                var u12 = ModLoadOrder.Apply(docs, Want("c", "b", "a", "d", "e", "one", "two"))!;
+                var swapped = Names();
+                ModLoadOrder.Back(docs, u12);
+                var again = Names();
+                ModLoadOrder.Back(docs, u11);
+                check(dups == ("c,a,b,d,e,two,one", 5) && swapped == "c,b,a,d,e,one,two" && again == dups.Item1 && nameless == 0 && !Directory.EnumerateFiles(mods, "*~*", SearchOption.AllDirectories).Any(),
+                    $"load order: each mod moves once and keeps its own name at every step, two of one name swapped too ({dups}, {swapped}, {again}, {nameless})");
+            }
+            finally { Mods.Trail = oldTrail; File.Delete(Path.Combine(mods, "Packages", "S1", "dup.package")); File.Delete(Path.Combine(mods, "Packages", "S2", "dup.package")); }
 
             // b held open by another program: what moved goes back, Resource.cfg is not written
             var held = false;

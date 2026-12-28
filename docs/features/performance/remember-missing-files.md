@@ -11,7 +11,7 @@ What the game loads is unchanged.
 |---|---|
 | Availability | Released in 2.1.0 or earlier; on by default since 2.5.5 |
 | Default | On |
-| Menu | System > Performance > Files and objects > *Remember missing files* (shown under *Faster game file lookups*) |
+| Menu | Game > Performance > Files and objects > *Remember missing files* (shown under *Faster game file lookups*) |
 | Configuration | `[patches.ResourceLookupMisses]` in `ApexRadiance.toml` |
 | Source | [`features/resource_cache.{h,cpp}`](../../../features/resource_cache.cpp), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) |
 
@@ -45,7 +45,7 @@ Verification uses the lookup cache's controls ([resource-lookup-cache.md](resour
 
 ## Compatibility and interactions
 
-- Needs [Faster game file lookups](resource-lookup-cache.md). The Overview group switch enables the lookup cache first
+- Needs [Faster game file lookups](resource-lookup-cache.md). Home's Performance switch enables the lookup cache first
   and stops this extension first.
 - Switching this feature, or the lookup cache, on or off bumps the generation: nothing stored under the other mode is
   used.

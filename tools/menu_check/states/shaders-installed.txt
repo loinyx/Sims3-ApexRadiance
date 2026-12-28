@@ -1,0 +1,11 @@
+features on
+go shaders-installed
+window 960 700
+click Search packs
+type qUINT
+frames 20
+absent AstrayFX
+check search
+clickat 904 483
+expect Open on GitHub
+check menu

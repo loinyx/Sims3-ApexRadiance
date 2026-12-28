@@ -133,6 +133,7 @@ $runId = Get-Date -Format 'yyMMdd-HHmmss' # in the runner's save names, so no ru
 if (-not $OutDir) { $OutDir = Join-Path $stateDir "20$runId" }
 New-Item -ItemType Directory -Path (Join-Path $OutDir 'backup') -Force | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
+$stopFile = Join-Path $OutDir 'stop' # made by hand: the load ends at its next wait, no other starts, everything is put back
 
 # ------------------------------------------------------------------ game control
 $script:proc = $null
@@ -202,6 +203,7 @@ function Wait-Game([string]$What, [double]$Minutes, [scriptblock]$Done, [scriptb
     $beat = $null
     while ($true) {
         if ($script:proc.HasExited) { throw "game closed while waiting for $What (exit code $($script:proc.ExitCode))" }
+        if (Test-Path -LiteralPath $stopFile) { throw "stopped by $stopFile" }
         if (& $Done) { return }
         if ((Get-Date) -ge $end) { throw "timeout after $Minutes min waiting for $What" }
         if ((Get-Date) -ge $nextCheck) {
@@ -352,6 +354,8 @@ function Invoke-Load($Load, [string]$BaseToml) {
     $script:window = $null
 
     $toml = Set-TomlOverrides (Set-TomlOverrides $BaseToml $jobDef.toml) $v.toml
+    # no cleanup of Apex Radiance\Captures during a run: the run's captures would push out the player's oldest ones
+    $toml = Set-TomlValue (Set-TomlValue $toml 'ui' 'capture_max_folders' 0) 'ui' 'capture_max_mb' 0
     New-Item -ItemType Directory -Path $apexDir -Force | Out-Null
     [IO.File]::WriteAllText($tomlPath, $toml, (New-Object Text.UTF8Encoding($false)))
     Copy-Item -LiteralPath $tomlPath -Destination (Join-Path $dir 'ApexRadiance.toml')
@@ -411,17 +415,27 @@ function Invoke-Load($Load, [string]$BaseToml) {
             Say "  recording the game window at $GrabFps frames a second into grab\"
         }
         $lastSave = $null
+        $script:camBase = $null
         $n = 0
         foreach ($step in (Get-JobSteps $jobDef)) {
             $n++
             $stepAt = $script:commands.Count; $stepT0 = Get-QpcMs
             switch ($step.do) {
-                'speed' { $script:speed = $step.speed; Call-Agent 'set_speed' @{ speed = $step.speed } | Out-Null }
+                'speed' { # (a phone call may have opened a dialog, which locks the speed)
+                    $script:speed = $step.speed
+                    try { Call-Agent 'set_speed' @{ speed = $step.speed } | Out-Null }
+                    catch {
+                        if ("$_" -notmatch 'speed is locked') { throw }
+                        Clear-Dialog
+                        Start-Sleep -Milliseconds 1000
+                        Call-Agent 'set_speed' @{ speed = $step.speed } | Out-Null
+                    }
+                }
                 'key' { # a key press posted to the game window, never focused: Apex's shortcuts (F8 starts or stops a recording)
                     $script:proc.Refresh()
                     $null = [ApexIngame.Keys]::PostMessage($script:proc.MainWindowHandle, 0x100, [IntPtr][int]$step.vk, [IntPtr]1)
                     $null = [ApexIngame.Keys]::PostMessage($script:proc.MainWindowHandle, 0x101, [IntPtr][int]$step.vk, [IntPtr]0xC0000001)
-                    Say "  step ${n}: key $($step.vk)"
+                    Say "  step ${n}: key $($step.vk) at $(Get-Date -Format 'HH:mm:ss.fff')"
                 }
                 'click' { # left clicks posted to the game window, never focused: `count` clicks `gapMs` apart at the step's point (Resolve-StepPoint); Esc after each closes a pie menu
                     $script:proc.Refresh(); $h = $script:proc.MainWindowHandle
@@ -502,6 +516,44 @@ function Invoke-Load($Load, [string]$BaseToml) {
                     New-Item -ItemType Directory -Path (Split-Path $bm) -Force | Out-Null
                     ($cam | ConvertTo-Json -Depth 4) | Set-Content -LiteralPath $bm -Encoding UTF8
                     Say "  step ${n}: camera kept as bookmark $($step.name): pos $($cam.pos.x), $($cam.pos.y), $($cam.pos.z)"
+                }
+                'settings' { # settings changed in the running game, as a preset is applied; needs a build.ps1 -RunnerLive build. The log says how long the frames before it took
+                    $file = Join-Path $env:APEX_RUNNER_CAPTURES 'settings.toml'
+                    $null = New-Item -ItemType Directory -Path $env:APEX_RUNNER_CAPTURES -Force
+                    $text = "note = $(ConvertTo-TomlLiteral ([string]$step.note))`r`n" + (Set-TomlOverrides '' $step.set)
+                    [IO.File]::WriteAllText("$file.new", $text, (New-Object Text.UTF8Encoding $false))
+                    Move-Item -LiteralPath "$file.new" -Destination $file
+                    $t = [Diagnostics.Stopwatch]::StartNew()
+                    while ((Test-Path -LiteralPath $file) -and $t.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 20 }
+                    if (Test-Path -LiteralPath $file) { throw "settings: not taken in 20 s (is it a -RunnerLive build?)" }
+                    Say "  step ${n}: settings: $($step.note)"
+                }
+                'sleep' { Start-Sleep -Milliseconds ([int]$step.ms) } # a short pause: `wait` looks once a second
+                'wait_ready' { # until the loading screen is gone, looked at every 50 ms; goes on after `seconds` (default 30)
+                    $t = [Diagnostics.Stopwatch]::StartNew(); $s = $null
+                    do { Start-Sleep -Milliseconds 50; $s = Call-Agent 'game_state' $null } while (($s.loading -or $s.sub_state -notlike 'LiveModeState*') -and $t.Elapsed.TotalSeconds -lt $(if ($step.seconds) { [double]$step.seconds } else { 30 }))
+                    Say "  step ${n}: loading screen $(if ($s.loading) { 'STILL SHOWN' } else { 'gone' }) after $($t.ElapsedMilliseconds) ms, at $(Get-Date -Format 'HH:mm:ss.fff'), clock $($s.clock)"
+                }
+                'camera_saved' { # the camera the save was made with; camera_turn turns round its target
+                    $script:camBase = Call-Agent 'saved_camera' $null
+                    Say "  step ${n}: camera of the save: pos $($script:camBase.pos.x), $($script:camBase.pos.y), $($script:camBase.pos.z), target $($script:camBase.target.x), $($script:camBase.target.y), $($script:camBase.target.z)"
+                }
+                'camera_turn' { # always from the same base (camera_saved, else the camera of the first turn), so turns do not add up
+                    if (-not $script:camBase) { $script:camBase = Call-Agent 'camera' $null }
+                    $cam = Call-Agent 'camera' (Get-TurnedCamera $script:camBase $step)
+                    Say "  step ${n}: camera turned: pos $($cam.pos.x), $($cam.pos.y), $($cam.pos.z)"
+                }
+                'time' { # the clock forward to the next such hour (live mode)
+                    $o = Call-Agent 'set_time' @{ hour = $step.hour }
+                    Say "  step ${n}: clock $($o.clock) at $(Get-Date -Format 'HH:mm:ss.fff')"
+                }
+                'weather' { # Seasons' weather: Sunny, Rain, Snow, Hail or Fog (live mode)
+                    $o = Call-Agent 'weather' @{ kind = $step.kind }
+                    Say "  step ${n}: weather $($o.weather), asked for $($step.kind), at $(Get-Date -Format 'HH:mm:ss.fff')"
+                }
+                'day_night' { # Build and Buy mode's day/night button
+                    $o = Call-Agent 'day_night' @{ night = [bool]$step.night }
+                    Say "  step ${n}: day/night button $($o.mode) at $(Get-Date -Format 'HH:mm:ss.fff')"
                 }
                 'camera_goto' { # a bookmark's camera (a running pan or orbit is stopped first)
                     $cam = Get-Content -LiteralPath (Join-Path $PSScriptRoot "bookmarks/$($step.name).json") -Raw | ConvertFrom-Json
@@ -643,11 +695,12 @@ function Invoke-Load($Load, [string]$BaseToml) {
                 'floor' { # the floor shown on a lot (default the active lot)
                     $a = @{ level = $step.level }; if ($step.lot) { $a.lot = $step.lot }
                     $o = Call-Agent 'floor' $a
-                    Say "  step ${n}: floor $($o.level) shown on $($o.lot)"
+                    Say "  step ${n}: floor $($o.level) shown on $($o.lot) ($($o.id)) at $(Get-Date -Format 'HH:mm:ss.fff')"
                 }
                 'lights_on' {
-                    $o = Call-Agent 'lights_on' @{ lot = $step.lot }
-                    Say "  step ${n}: lights on at $($o.name) through $($o.via)$(if ($null -ne $o.lights) { " ($($o.lights) lights)" })"
+                    $a = @{ lot = $step.lot }; if ($null -ne $step.on) { $a.on = [bool]$step.on }
+                    $o = Call-Agent 'lights_on' $a
+                    Say "  step ${n}: lights $(if ($step.on -eq $false) { 'off' } else { 'on' }) at $($o.name) through $($o.via)$(if ($null -ne $o.lights) { " ($($o.lights) lights)" })"
                 }
                 'lots' { # every lot's name, type and centre, for picking lots in a job
                     $l = Call-Agent 'lots' $null
@@ -775,6 +828,9 @@ function Invoke-Load($Load, [string]$BaseToml) {
         if ((Test-Path -LiteralPath $p) -and (Get-Item -LiteralPath $p).LastWriteTime -ge $started) { Copy-Item -LiteralPath $p -Destination $dir }
     }
     if (Test-Path (Join-Path $dir 'ApexRadiance_Crash.txt')) { $notes.Add('crash report written') }
+    # snapshots and recordings of this load belong to the run, not among the player's reports
+    $made = @(Get-ChildItem -LiteralPath (Join-Path $apexDir 'Captures') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -ge $started })
+    if ($made) { New-Item -ItemType Directory -Path (Join-Path $dir 'captures') -Force | Out-Null; $made | Move-Item -Destination (Join-Path $dir 'captures') }
     # the agent's marker files (Marker in agent/Agent.cs) belong to the run, not to the player's folder
     Get-ChildItem -LiteralPath $GameDocuments -Filter 'ScriptError*.xml' -File -ErrorAction SilentlyContinue |
         Where-Object { $_.LastWriteTime -ge $started -and (Select-String -LiteralPath $_.FullName -SimpleMatch '<ApexTestAgent ' -List) } |
@@ -824,6 +880,7 @@ try { $manifest = New-RunBackup $OutDir (@($installs | ForEach-Object { $_.path 
 catch { Exit-RunLock $stateDir $OutDir; throw } # nothing installed yet
 Say "backup of $($manifest.Count) files and folders in $OutDir\backup (by hand: run.ps1 -Restore '$OutDir')"
 $baseToml = if (Test-Path -LiteralPath $tomlPath) { [IO.File]::ReadAllText($tomlPath) } else { '' }
+if ($baseToml -match 'APEX_RUNNER_CAPTURES') { Say "warning: the player's ApexRadiance.toml holds a run's capture folder (%APEX_RUNNER_CAPTURES%), left by an earlier run; it is put back as it is" }
 $script:baseOptions = if (Test-Path -LiteralPath $optionsPath) { [IO.File]::ReadAllText($optionsPath) } else { $null }
 $script:baseS3ss = if (Test-Path -LiteralPath $s3ssPath) { [IO.File]::ReadAllText($s3ssPath) } else { $null }
 $results = @()
@@ -836,6 +893,7 @@ try {
     }
     Say "installed $(Split-Path $Asi -Leaf) ($((Get-FileHash -LiteralPath $Asi -Algorithm SHA256).Hash.Substring(0, 12))) and the test agent; $($loads.Count) load(s)"
     foreach ($l in $loads) {
+        if (Test-Path -LiteralPath $stopFile) { throw "stopped by $stopFile" }
         $row = @(Invoke-Load $l $baseToml)
         if ($row.Count -ne 1) { throw "internal: Invoke-Load returned $($row.Count) values instead of one result" }
         $results += $row[0]

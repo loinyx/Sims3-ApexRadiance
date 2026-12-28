@@ -1,0 +1,99 @@
+{
+  "id": "tv-flicker",
+  "description": "TV picture under the RTX Remix bridge: on a save with a TV switched on, the camera swings back and forth in front of the TV (nearest the selected Sim) and a recording (shortcut F6 for the run) keeps the frames, still first, then moving. Read the recording's Video.mjpeg with tools/ingame_runner/profilers/tv_stale.py. Nothing is saved.",
+  "save": "Davis",
+  "toml": {
+    "ui": {
+      "developer_mode": true,
+      "recorder_key": "F6"
+    },
+    "screen": {
+      "background_fps_limit": 0
+    }
+  },
+  "variants": {
+    "on": {
+      "expect": [
+        "\\[Recorder\\] Recording started",
+        "\\[Recorder\\] Recording stopped"
+      ]
+    },
+    "moving-off": {
+      "toml": {
+        "patches.DeadlineSlicing": {
+          "enabled": false
+        },
+        "patches.LotLightingMotion": {
+          "enabled": false
+        },
+        "patches.WallShadingWhileMoving": {
+          "enabled": false
+        },
+        "patches.SceneNodeBudget": {
+          "enabled": false
+        }
+      },
+      "expect": [
+        "\\[Recorder\\] Recording started",
+        "\\[Recorder\\] Recording stopped"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "do": "speed",
+      "speed": "normal"
+    },
+    {
+      "do": "wait",
+      "minutes": 0.25
+    },
+    {
+      "do": "camera_orbit",
+      "object": "TV",
+      "back": 5,
+      "radius": 8,
+      "height": 2.6,
+      "arc": 12,
+      "seconds": 1000,
+      "turns": 0.001
+    },
+    {
+      "do": "wait",
+      "minutes": 0.1
+    },
+    {
+      "do": "key",
+      "vk": 117
+    },
+    {
+      "do": "wait",
+      "minutes": 0.1
+    },
+    {
+      "do": "camera_orbit",
+      "object": "TV",
+      "back": 5,
+      "radius": 8,
+      "height": 2.6,
+      "arc": 12,
+      "seconds": 8,
+      "turns": 4
+    },
+    {
+      "do": "wait",
+      "minutes": 0.5
+    },
+    {
+      "do": "key",
+      "vk": 117
+    },
+    {
+      "do": "wait",
+      "minutes": 0.3
+    }
+  ],
+  "order": [
+    "on"
+  ]
+}

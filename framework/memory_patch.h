@@ -45,6 +45,9 @@ struct CodeWrite {
     size_t guard;
 };
 bool WriteCodeBatchSuspended(const CodeWrite* writes, size_t n);
+// The list of threads those two stop takes 60 to 90 ms to make. This makes it on a thread of its own, for writes by the calling
+// thread within the next second: called when a mouse button goes down in the menu, the switch it flips on release finds it ready.
+void ListThreadsAhead();
 
 // rel32 of a JMP/CALL at `from` (instruction of `length` bytes) that lands on `to`.
 int32_t CalculateRelativeOffset(uintptr_t from, uintptr_t to, size_t length = 5);

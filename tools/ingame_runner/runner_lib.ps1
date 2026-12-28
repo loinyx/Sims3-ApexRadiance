@@ -24,9 +24,23 @@ function Get-UntilCommand([string]$Field) {
     if (-not $script:UntilFields.ContainsKey($Field)) { throw "until: '$Field' is not one of $($script:UntilFields.Keys -join ', ')" }
     return $script:UntilFields[$Field]
 }
+# The camera of a camera_turn step: `yaw` degrees round the target of $Base, `pitch` degrees higher, `zoom` times the distance.
+function Get-TurnedCamera($Base, $Step) {
+    $x = [double]$Base.pos.x - $Base.target.x; $y = [double]$Base.pos.y - $Base.target.y; $z = [double]$Base.pos.z - $Base.target.z
+    $dist = [math]::Sqrt($x * $x + $y * $y + $z * $z)
+    if ($dist -lt 0.01) { throw 'camera_turn: the camera is on its target' }
+    $az = [math]::Atan2($x, $z) + [double]$Step.yaw * [math]::PI / 180
+    $el = [math]::Asin($y / $dist) + [double]$Step.pitch * [math]::PI / 180
+    $el = [math]::Max(0.05, [math]::Min(1.5, $el)) # above the ground, never straight down
+    if ($Step.zoom) { $dist *= [double]$Step.zoom }
+    $flat = $dist * [math]::Cos($el)
+    $to = @{ x = [double]$Base.target.x; y = [double]$Base.target.y; z = [double]$Base.target.z }
+    $at = { param($v) [math]::Round($v, 3) } # (the agent reads a number of 17 digits as none at all)
+    return @{ target = @{ x = & $at $to.x; y = & $at $to.y; z = & $at $to.z }; pos = @{ x = & $at ($to.x + $flat * [math]::Sin($az)); y = & $at ($to.y + $dist * [math]::Sin($el)); z = & $at ($to.z + $flat * [math]::Cos($az)) } }
+}
 function Format-Until($Until) { $p = @($Until.PSObject.Properties)[0]; return "$($p.Value) $($p.Name)" }
 # Every step run.ps1 knows.
-$script:KnownSteps = @('speed', 'wait', 'profile', 'camera', 'camera_pan', 'save', 'reload', 'camera_jumps', 'vfx_burst', 'mode', 'stop_repros', 'key', 'click', 'camera_orbit', 'lots', 'lights_on', 'lamp_drag', 'wait_file', 'camera_read', 'camera_goto', 'lamp_edit', 'track_record', 'track_play', 'input_record', 'input_play', 'clip_session', 'floor', 'memory', 'check_files', 'mouse_move', 'expect_pick', 'walk', 'rotate_lot')
+$script:KnownSteps = @('speed', 'wait', 'profile', 'camera', 'camera_pan', 'save', 'reload', 'camera_jumps', 'vfx_burst', 'mode', 'stop_repros', 'key', 'click', 'camera_orbit', 'lots', 'lights_on', 'lamp_drag', 'wait_file', 'camera_read', 'camera_goto', 'lamp_edit', 'track_record', 'track_play', 'input_record', 'input_play', 'clip_session', 'floor', 'memory', 'check_files', 'mouse_move', 'expect_pick', 'walk', 'rotate_lot', 'sleep', 'wait_ready', 'camera_saved', 'camera_turn', 'time', 'day_night', 'weather', 'settings', 'crash_icall')
 
 function ConvertTo-TomlLiteral($Value) {
     if ($Value -is [bool]) { if ($Value) { return 'true' } else { return 'false' } }
@@ -69,6 +83,8 @@ function Set-TomlOverrides([string]$Text, $Overrides) {
     if ($null -eq $Overrides) { return $Text }
     foreach ($table in $Overrides.PSObject.Properties) {
         foreach ($kv in $table.Value.PSObject.Properties) { $Text = Set-TomlValue $Text $table.Name $kv.Name $kv.Value }
+        # an empty table is a setting too: SkyLight's edits, none of them
+        if (-not @($table.Value.PSObject.Properties).Count -and $Text -notmatch ('(?m)^\s*\[\s*' + [regex]::Escape($table.Name) + '\s*\]')) { $Text = $Text.TrimEnd() + "`r`n`r`n[$($table.Name)]`r`n" }
     }
     return $Text
 }

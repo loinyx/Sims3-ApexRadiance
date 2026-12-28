@@ -53,7 +53,11 @@
 namespace ExtraHooks {
 VertexInputMark MarkVertexInput() { return {}; }
 void RestoreVertexInput(VertexInputMark) {}
+void UseVertexInputSetLast(IDirect3DVertexDeclaration9*&, DWORD&) {}
 } // namespace ExtraHooks
+namespace Platform {
+bool RemixBridge() { return false; } // (the harness never runs under the bridge)
+} // namespace Platform
 namespace D3D9Hooks {
 void SettleDeferredShaders(IDirect3DDevice9*) {} // (no lazy restore without the hooks)
 } // namespace D3D9Hooks
@@ -1141,6 +1145,37 @@ void BesideWallFloorCheck() {
         const float up[3] = {0, 1, 0}, wall[3] = {0, 0, -1}, onLine[3] = {1.5f, 1.0f, 0.01f}; // (an outside wall's texel on the line z = 0, its quadrant room 11's)
         Check(RtLampProxy::GroundUnderRoof(lot, 0, in, up) && !RtLampProxy::GroundUnderRoof(lot, 0, onLine, wall) && RtLampProxy::RoofedRoomAt(lot, 0, onLine) == 11,
               "GroundUnderRoof: the ground under a roofed room, never an outside wall's texel on its line");
+    }
+    // GroundDeepUnderRoof: which ground texels under a 4 x 4 tile roofed room take the wall test, at 1, 2 and 4 texels a tile. The terrain
+    // reads the map between its texels: no place outside the room reads one of them, and every other texel of the room is one of them
+    for (const int n : {1, 2, 4}) {
+        RtLampProxy::Lot lot;
+        RtLampProxy::Story st;
+        st.story = 0, st.w = 8, st.h = 8;
+        st.room.assign(4 * 64, 0), st.roofed.assign(64, 0);
+        for (int z = 2; z < 6; z++)
+            for (int x = 2; x < 6; x++) {
+                for (int q = 0; q < 4; q++) st.room[4 * (z * 8 + x) + q] = 11;
+                st.roofed[z * 8 + x] = 0xF;
+            }
+        lot.stories.push_back(st);
+        const float up[3] = {0, 1, 0}, step = 1.0f / static_cast<float>(n);
+        const auto deep = [&](int x, int z) {
+            const float p[3] = {(static_cast<float>(x) + 0.5f) * step, 0.0f, (static_cast<float>(z) + 0.5f) * step};
+            return RtLampProxy::GroundDeepUnderRoof(lot, 0, p, up, step);
+        };
+        int tested = 0, band = 0;
+        for (int z = 0; z < 8 * n; z++)
+            for (int x = 0; x < 8 * n; x++) tested += deep(x, z) ? 1 : 0;
+        for (float z = 1.03f; z < 7.0f; z += 0.0625f)
+            for (float x = 1.03f; x < 7.0f; x += 0.0625f) {
+                if (x > 2.0f && x < 6.0f && z > 2.0f && z < 6.0f) continue;
+                const int tx = static_cast<int>(std::floor(x / step - 0.5f)), tz = static_cast<int>(std::floor(z / step - 0.5f));
+                if (deep(tx, tz) || deep(tx + 1, tz) || deep(tx, tz + 1) || deep(tx + 1, tz + 1)) band++;
+            }
+        Check(tested == (4 * n - 2) * (4 * n - 2) && band == 0, std::format("GroundDeepUnderRoof, {} texels a tile: {} texels under the room take the wall test, {} places outside read one", n, tested, band));
+        for (auto& r : lot.stories[0].roofed) r = 0;
+        Check(!deep(4 * n, 4 * n), "GroundDeepUnderRoof: a roofless room's ground is the lot's");
     }
 }
 
@@ -4713,6 +4748,38 @@ static void StairSetChecks() {
     Check(!StairSet::wanted.load() && set.Tris() == 0 && set.Gen() == 0, "stair set: cleared with the lot");
 }
 
+// Rooms of two stories joined through a removed floor (RtLampProxy::JoinedRooms, in Build's mesh): a mezzanine's room over the room
+// below it, a stairwell none; and the lamps the space holds (PhysLampPick::SpaceRooms)
+static void JoinedRoomsChecks() {
+    constexpr int kW = 12, kH = 10, kT = kW * kH;
+    const auto lotOf = [&](int holeW, bool ids) {
+        RtLampProxy::Lot lot;
+        lot.stories.resize(2);
+        for (int s = 0; s < 2; s++) {
+            RtLampProxy::Story& st = lot.stories[s];
+            st.story = s, st.w = kW, st.h = kH, st.plane = 3.0f * s;
+            st.floorY.assign(kT, 3.0f * s), st.ceil.assign(kT, 3.0f * s + 3.0f), st.roofed.assign(kT, 0xF);
+            if (ids) st.room.assign(4 * kT, s ? 7 : 3);
+        }
+        lot.stories[1].placed.assign(kT, 0xF), lot.stories[1].removed.assign(kT, 0);
+        for (int z = 2; z < 6; z++)
+            for (int x = 2; x < 2 + holeW; x++) lot.stories[1].removed[z * kW + x] = 0xF, lot.stories[1].placed[z * kW + x] = 0;
+        return lot;
+    };
+    RtLampProxy::Mesh wide, stair, noIds, closed;
+    RtLampProxy::Build(lotOf(9, true), wide, true);
+    RtLampProxy::Build(lotOf(2, true), stair, true);
+    RtLampProxy::Build(lotOf(9, false), noIds, true);
+    RtLampProxy::Build(lotOf(9, true), closed, false);
+    Check(wide.joins.size() == 1 && wide.joins[0].story == 0 && wide.joins[0].below == 3 && wide.joins[0].above == 7, "joined rooms: a mezzanine's room and the one under it");
+    Check(stair.joins.empty() && noIds.joins.empty() && closed.joins.empty(), "joined rooms: a stairwell joins none, nor ids not read, nor a mesh without open tops");
+    RtLampProxy::Spaces sp;
+    sp.joins = wide.joins;
+    using PhysLampPick::SpaceRoom;
+    Check(PhysLampPick::SpaceRooms(&sp, 0, 3) == std::vector<SpaceRoom>{{0, 3}, {1, 7}} && PhysLampPick::SpaceRooms(&sp, 1, 7) == std::vector<SpaceRoom>{{1, 7}, {0, 3}},
+          "joined rooms: each of the two takes the other's lamps as its own");
+}
+
 long g_tileStep[2] = {}; // (TileDragBench: the lamps' cubes rendered a step, rows as before and rows for every lamp)
 // The kept shadow atlas while a lamp is dragged (GpuRoomLamps::PhysPasses's rows and passes, phys_tiles.h): a measured lot,
 // 21 lamps, room 0's maps on 3 stories drawing them all and 35 rooms' maps 3 to 9 each, every map drawn again at each step. The
@@ -5195,6 +5262,7 @@ int main(int argc, char** argv) {
         Check(all && a == b, "the occluders' lot: equality misses a field (a lot read again would keep a stale generation)");
     }
     StairSetChecks();
+    JoinedRoomsChecks();
     FloorGridTwinChecks();
     std::vector<std::string> worlds;
     int maxLamps = 12;

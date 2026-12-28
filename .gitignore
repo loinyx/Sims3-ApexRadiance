@@ -60,3 +60,6 @@ trace_targets.h
 # Machine-specific assistant notes (see AGENTS.md)
 CLAUDE.local.md
 AGENTS.local.md
+
+# Python
+__pycache__/

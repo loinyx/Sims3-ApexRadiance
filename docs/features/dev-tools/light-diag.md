@@ -2,7 +2,7 @@
 
 The lighting snapshot writes the game's CPU-side lighting state to a text file: every light object the game knows,
 every loaded lot lighting manager per story with its rooms and the lights in each room's list, the Level Light Share
-and indoor-story diagnostics, and the game's own lamp-formula constants. Players save it as **Lighting snapshot** on
+and indoor-story diagnostics, and the game's own lamp-formula constants. Players save it with **Save a snapshot** on
 the Report a problem page or with its shortcut; each snapshot goes to its own capture folder. Nothing on screen
 changes.
 
@@ -12,7 +12,7 @@ changes.
 |---|---|
 | Availability | Released in 2.5.0 as a player capture (Report a problem); always read-only. Openings of walls section: Released in 2.13.0 |
 | Default | Available whenever Night Lights is installed and the game addresses validate; no switch |
-| Menu | System > Report a problem > Save a capture > Lighting snapshot (Save). Developer > Lighting > Collect lighting evidence > Save light diagnostics |
+| Menu | Help > Report a problem > What went wrong? > A lamp or room is lit wrong. Developer > Lighting > Collect lighting evidence > Save light diagnostics |
 | Configuration | No feature table. Shortcut `[ui] diagnostics_key` in `ApexRadiance.toml` (see [ui.md](../../ui.md#shortcuts)) |
 | Source | [`features/light_diag.cpp`](../../../features/light_diag.cpp), [`features/light_diag.h`](../../../features/light_diag.h) |
 
@@ -34,7 +34,7 @@ why an enclosed plaza is dark (a room with 0 lights), and the cone of a spotligh
 
 | Control | Where | Effect |
 |---|---|---|
-| Lighting snapshot, Save | Report a problem > Save a capture | Requests a snapshot on the next frame (`LightDiag::RequestDump`) |
+| A lamp or room is lit wrong, Save a snapshot | Report a problem > What went wrong? | Requests a snapshot on the next frame (`LightDiag::RequestDump`) |
 | Shortcut (`[ui] diagnostics_key`; preset `B`, `5` or `F8`) | In game | Same request, edge-triggered through `Hotkeys::Take(Action::Diagnostics)` |
 | Include a screenshot (`[ui] capture_screenshot`, default true) | Report a problem | Adds `Screenshot.png` to the folder |
 | Save light diagnostics | Developer > Lighting > Collect lighting evidence | Same request; shows the shortcut beside it |

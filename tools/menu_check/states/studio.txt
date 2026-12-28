@@ -1,0 +1,26 @@
+# A point added (its row is the selected one), the parts of the sky, the page's menu and the point's color
+features on
+go studio
+window 960 0
+click Add a point
+hover Points
+expect Hour added
+check added
+click Sky · Horizon
+expect Glow around the sun
+check parts
+key esc
+clickat 906 84
+expect Put back everything by hour
+check menu
+key esc
+clickat 460 549
+expect Brightness
+check color
+key esc
+click Put back the style
+expect Put back?
+check ask
+frames 620
+window 420 0
+check narrow

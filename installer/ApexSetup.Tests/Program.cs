@@ -1,6 +1,7 @@
 // Offline check of the install engine on a fake Game\Bin and Documents folder in %TEMP% (no network, no real game).
 using ApexSetup;
 
+if (EngineBreakTests.AsChild()) return 0;
 var root = Path.Combine(Path.GetTempPath(), "ApexSetupTest-" + Guid.NewGuid().ToString("N")[..8]);
 var bin = Path.Combine(root, "The Sims 3", "Game", "Bin");
 var docs = Path.Combine(root, "Docs");
@@ -990,7 +991,7 @@ finally
     {
         Directory.CreateDirectory(Manifest.DirOf(b));
         File.WriteAllText(Path.Combine(b, "ApexRadiance.asi"), "apex");
-        File.WriteAllText(Path.Combine(b, "d3d9.dll"), "bridge");
+        File.WriteAllText(Path.Combine(b, "d3d9.dll"), "bridge remixapi_InitializeLibrary");
         File.WriteAllText(Path.Combine(Manifest.DirOf(b), "Options.ini.bak"), "options");
     }
     var m = new Manifest { OptionsBackup = Path.Combine(Manifest.DirOf(orig), "Options.ini.bak") };
@@ -1061,6 +1062,47 @@ finally
     Check(File.ReadAllText(self) == "new setup" && File.ReadAllText(self + ".old") == "old setup", "an update puts the new exe in place and keeps the old one as .old");
     SelfUpdate.CleanUp(self);
     Check(!File.Exists(self + ".old"), "the .old exe is removed at the next start");
+    // looked at all through the copy: the launcher's name never holds half a file (a power cut there would leave no launcher)
+    {
+        using (var big = File.Create(fresh)) big.SetLength(64L << 20);
+        var (stop, half) = (false, 0);
+        var watch = new Thread(() => { while (!Volatile.Read(ref stop)) if (new FileInfo(self) is { Exists: true, Length: not (9 or 64L << 20) }) half++; });
+        watch.Start();
+        SelfUpdate.Replace(fresh, self);
+        Volatile.Write(ref stop, true);
+        watch.Join();
+        Check(half == 0 && new FileInfo(self).Length == 64L << 20 && !File.Exists(self + ".part"), "an update is copied whole beside the exe before it takes its name");
+    }
+    // a read-only launcher: the exe renamed aside is still removed, and the next update still goes in
+    File.SetAttributes(self, FileAttributes.ReadOnly); File.WriteAllText(fresh, "newer setup");
+    SelfUpdate.Replace(fresh, self);
+    SelfUpdate.CleanUp(self);
+    var oldGone = !File.Exists(self + ".old");
+    File.WriteAllText(fresh, "newest setup");
+    SelfUpdate.Replace(fresh, self);
+    Check(oldGone && File.ReadAllText(self) == "newest setup", "a read-only launcher updates, and updates again");
+    // a new file an antivirus opens for a moment: waited for, on an update and on the first copy into the install folder
+    {
+        var local = Paths.LocalAppData;
+        Paths.LocalAppData = Path.Combine(dir, "Local");
+        void Held(string part, Action copy, string what)
+        {
+            var scan = new Thread(() =>
+            {
+                for (var until = Environment.TickCount64 + 8000; Environment.TickCount64 < until;)
+                    try { using var f = new FileStream(part, FileMode.Open, FileAccess.Read, FileShare.Read); Thread.Sleep(700); return; }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            });
+            scan.Start();
+            var done = true;
+            try { copy(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { done = false; }
+            scan.Join();
+            Check(done && !File.Exists(part), what);
+        }
+        Held(self + ".part", () => SelfUpdate.Replace(Environment.ProcessPath!, self), "an update an antivirus scans for a moment still goes in");
+        Held(Paths.InstalledExe + ".part", () => LauncherInstall.CopyIn(Environment.ProcessPath!), "an install an antivirus scans for a moment still goes in");
+        Paths.LocalAppData = local;
+    }
     var none = new Release("loinyx/Sims3-ApexRadiance", "v3.1.4", new[] { new Asset("ApexRadiance.asi", "x", null) });
     Check(await SelfUpdate.DownloadIfNewerAsync(none, self) is null, "a release without ApexRadianceSetup.exe offers no update");
     var unchecked_ = new Release("loinyx/Sims3-ApexRadiance", "v3.1.4", new[] { new Asset("ApexRadianceSetup.exe", "x", null) });
@@ -1399,7 +1441,7 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
         // second validation (Setup 1.2.6)
         {
             // a damaged setup.json: the rebuilt record is saved, so the second load still has it and removing puts the file back
-            File.WriteAllText(Path.Combine(abin, "d3d9.dll"), "bridge");
+            File.WriteAllText(Path.Combine(abin, "d3d9.dll"), "bridge remixapi_InitializeLibrary");
             Directory.CreateDirectory(Path.Combine(abin, ".trex"));
             File.WriteAllText(Path.Combine(Manifest.DirOf(abin), "d3d9.dll.bak"), "reshade");
             foreach (var f in new[] { "Options.ini.bak", "unknown.bin.bak" }) File.Delete(Path.Combine(Manifest.DirOf(abin), f));
@@ -1818,7 +1860,7 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
         Check(Session.Classify(0, 1L << 30, crashFile: true) == SessionEnd.Crash, "a crash file written during the session is a crash, whatever the exit code");
         var cdocs = Path.Combine(lr, "crashdocs");
         Directory.CreateDirectory(Path.Combine(cdocs, "Apex Radiance"));
-        var since = DateTime.Now;
+        var since = DateTime.Now.AddSeconds(-1); // (a file's time comes from a clock that ticks every 15 ms)
         File.WriteAllText(Path.Combine(cdocs, "xcpt old.txt"), "old");
         File.SetLastWriteTime(Path.Combine(cdocs, "xcpt old.txt"), since.AddHours(-1));
         File.WriteAllText(Path.Combine(cdocs, "Apex Radiance", "ApexRadiance_Crash.txt"), "old");
@@ -2034,15 +2076,35 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
             "the launcher's choices reach the administrator window once");
         Check(Elevation.Parse(["--maintain", @"C:\G\Bin", "--open", "components"]) == (@"C:\G\Bin", "components") && Elevation.Parse([]) == (null, null),
             "the administrator window opens on the game and screen it was given");
+        var noDetect = Environment.GetEnvironmentVariable("APEX_LAUNCHER_NO_DETECT");
+        Environment.SetEnvironmentVariable("APEX_LAUNCHER_NO_DETECT", "1");
+        try { Check(Elevation.StartMaintenance(Path.Combine(lr, "none.exe"), "*", "uninstall") is null, "a test run opens no administrator window: it would reach the player's games"); }
+        catch (Exception e) { Check(false, "a test run opens no administrator window: " + e.Message); }
+        finally { Environment.SetEnvironmentVariable("APEX_LAUNCHER_NO_DETECT", noDetect); }
+        var ownData = Environment.GetEnvironmentVariable("APEX_LAUNCHER_LOCALAPPDATA");
+        try
+        {
+            Environment.SetEnvironmentVariable("APEX_LAUNCHER_LOCALAPPDATA", lr);
+            var testRun = Paths.Machine;
+            Environment.SetEnvironmentVariable("APEX_LAUNCHER_LOCALAPPDATA", null);
+            Check(testRun.StartsWith(lr, StringComparison.OrdinalIgnoreCase)
+                && Paths.Machine == Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Apex Radiance Setup"),
+                "the drivers' records: a test run keeps its own, the player's stay where they were");
+        }
+        finally { Environment.SetEnvironmentVariable("APEX_LAUNCHER_LOCALAPPDATA", ownData); }
     }
     finally { try { Directory.Delete(lr, true); } catch (Exception) { } }
 }
 
 ModConflictsTests.Run(Check);
 InstallTests.Run(Check);
+CancelInstallTests.Run(Check);
+ChannelTests.Run(Check);
+DownloadTests.Run(Check);
 DesignTests.Run(Check);
 SendLogsTests.Run(Check);
 KitsTests.Run(Check);
+EngineBreakTests.Run(Check);
 ModMergeTests.Run(Check);
 ModMergeBreakTests.Run(Check);
 MergeDraftTests.Run(Check);
@@ -2057,6 +2119,7 @@ ModAddTests.Run(Check);
 ModAddBreakTests.Run(Check);
 ModHuntBreakTests.Run(Check);
 GalleryTests.Run(Check);
+SettingsTests.Run(Check);
 DefaultReplacementsTests.Run(Check);
 ModInspectTests.Run(Check);
 ModFindTests.Run(Check);

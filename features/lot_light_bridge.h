@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 struct IDirect3DBaseTexture9;
+struct IDirect3DVertexBuffer9;
 namespace LotLightBridge {
 void SetEnabled(bool on);
 void SetObjectShadowFix(bool on);
@@ -12,6 +13,11 @@ void SetNightLevel(float level); // the lamp terms' level, 0 = day, 1 = night (t
 void SetSkyLevel(float level);   // the sky's own level (NightLevel::Read): what follows the daylight and not the lamps
 void SetRigNightLevel(float level); // the light manager's level in its steps (the rigs' reach law, ObjectReachLawScale)
 void SetRoofFix(bool on, float strength);
+// render thread: a part of an instance buffer the game refills, from the copy of its writes where there is one (InstanceCopy), else with a lock that waits
+// for the GPU only when asked to. False: not read
+bool ReadInstances(IDirect3DVertexBuffer9* vb, unsigned off, unsigned n, bool wait, std::vector<unsigned char>& out);
+void ForgetSunShadowMap();         // render thread: the game rebuilt its render targets (SunShadows), the sun map seen is gone
+int LightMatrixLayout();          // render thread: the store's light matrix layout, 0 not known yet, 1 rows, 2 transposed (a shadowed bush draw says)
 void OnPresent();                  // render thread, every frame (refreshes the nearby lamp list for roofs)
 // Counts changes of outdoor lot lamps that change the terrain bake (a lamp of the bake added, removed or moved; a lamp
 // entering or leaving it: lit / enabled / intensity 0; its colour x intensity x range changed by more than 5 %), e.g. in

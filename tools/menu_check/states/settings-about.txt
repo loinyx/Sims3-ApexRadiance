@@ -1,0 +1,6 @@
+go settings-about
+window 960 0
+click Third-party licenses
+check licenses
+window 420 0
+check licenses-narrow

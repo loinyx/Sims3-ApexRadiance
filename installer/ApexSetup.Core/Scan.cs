@@ -208,8 +208,12 @@ public static class Scan
             : null;
         var wrong = ts3native is not null && (!g.ModernizationSupported || built is not null && built != g.Edition);
 
+        // (ts3fixes.package alone, kept for another game on this Documents folder, is not this one's: Repair would put ts3native here)
+        var fixes = File.Exists(Path.Combine(Packages(docs), "ts3fixes.package"))
+            && (ts3native is not null || !Engine.UsedByAnother(g, docs, o => FindAsi(o.Bin, "ts3native.asi") is not null));
+
         return new State(apex, layer, loader, loader == "d3d9.dll", FindAsi(bin, "Sims3SettingsSetter.asi") is not null, FindAsi(bin, "MonoPatcher.asi") is not null,
-            ts3native is not null, File.Exists(Path.Combine(Packages(docs), "ts3fixes.package")), wrong,
+            ts3native is not null, fixes, wrong,
             Engine.RestartHostOn(bin, docs), Manifest.Load(bin));
     }
 

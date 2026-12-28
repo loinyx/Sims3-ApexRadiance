@@ -30,7 +30,8 @@ the administrator's folders instead of the player's.
    `--maintain <Game\Bin> --open <screen> [--choices <file>]`.
 3. **The administrator copy** reads and deletes the plan, makes the change (with its restore point), and exits. Its
    window title says *Apex Launcher (administrator)*. The player's window hides while it runs, waits for it to exit, and
-   reads the game again.
+   reads the game and the settings again (Apex Radiance's channel can be changed there). A removal, *Uninstall everything*
+   or a restore the player already confirmed goes along in the plan (`do=`) and is done at once, without asking again.
 4. **Other plans.** Game settings (`GameSettingsPlan`) and the uninstall's game-folder part
    (`--maintain * --open uninstall` or `uninstall-keep`) run without a window and report back through their exit code.
    Turning NVIDIA Smooth Motion or AMD Fluid Motion Frames on or off always needs administrator rights.

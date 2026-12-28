@@ -7,8 +7,11 @@
 // from Present (ReportPending), outside any catch block.
 #include "crash_report.h"
 #include "gpu_trace.h"
+#include <windows.h>
 #include <atomic>
+#include <memory>
 #include <thread>
+#include <type_traits>
 #include <utility>
 
 namespace HookGuard {
@@ -76,6 +79,32 @@ template <class F> bool StartDetached(const char* where, F&& f) noexcept {
                 Note(where);
             }
         }).detach();
+        return true;
+    } catch (...) {
+        Note(where);
+        return false;
+    }
+}
+
+// The same on a thread of the system's pool, for short work asked for on the render thread: starting a thread of its own takes that one 0.3 to 1 ms
+template <class F> bool StartPooled(const char* where, F&& f) noexcept {
+    try {
+        struct Call {
+            const char* where;
+            std::decay_t<F> fn;
+            static void CALLBACK Run(PTP_CALLBACK_INSTANCE, void* p) noexcept { // (not a lambda: only MSVC gives one Windows' calling convention)
+                const std::unique_ptr<Call> c(static_cast<Call*>(p));
+                CrashReport::ThreadStart();
+                try {
+                    c->fn();
+                } catch (...) {
+                    Note(c->where);
+                }
+            }
+        };
+        auto call = std::make_unique<Call>(Call{where, std::forward<F>(f)});
+        if (!TrySubmitThreadpoolCallback(&Call::Run, call.get(), nullptr)) return false;
+        call.release(); // (its thread frees it)
         return true;
     } catch (...) {
         Note(where);

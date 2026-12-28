@@ -177,6 +177,15 @@ inline bool Read(uintptr_t lightMgr, float& level, bool smooth = false) {
     return true;
 }
 
+// The sun times the gate keeps while Build mode zeroes the sky's (the season's rise and set, in hours); false before any were kept
+inline bool KeptSunTimes(float& rise, float& set) {
+    AcquireSRWLockExclusive(&g_lock);
+    const bool ok = g_timesGate.have && std::isfinite(g_timesGate.rise) && std::isfinite(g_timesGate.set) && g_timesGate.set > g_timesGate.rise;
+    if (ok) rise = g_timesGate.rise, set = g_timesGate.set;
+    ReleaseSRWLockExclusive(&g_lock);
+    return ok;
+}
+
 // A world was left: both gates start again with the next world's sun times
 inline void ResetGates() {
     AcquireSRWLockExclusive(&g_lock);

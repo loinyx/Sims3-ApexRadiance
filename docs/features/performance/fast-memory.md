@@ -11,7 +11,7 @@ big blocks back to Windows in the background. Nothing the game allocates changes
 |---|---|
 | Availability | Released in 2.4.0; on by default since 2.5.5. Allocator trim and top-down large blocks: Released in 2.14.0 |
 | Default | On |
-| Menu | System > Performance > Memory handling > *Faster memory handling* |
+| Menu | Game > Performance > Memory > *Faster memory handling* |
 | Configuration | `[patches.FastMemory]` in `ApexRadiance.toml` |
 | Source | [`features/fast_memory.{h,cpp}`](../../../features/fast_memory.cpp), [`patches/performance_patches.cpp`](../../../patches/performance_patches.cpp) |
 

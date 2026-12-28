@@ -3,7 +3,7 @@
 The recorder captures up to 60 seconds of lighting activity while the player reproduces a problem. Every line carries
 its clock time and the lines are sorted together: the log, the room light solves, status changes of the lighting
 modules, every indoor object (furniture) whose drawing changes, every indoor room whose light changes, and Light Probe
-captures. Players start it as **Record a few seconds** on the Report a problem page or with its shortcut; each
+captures. Players start it with **Start recording** on the Report a problem page or with its shortcut; each
 recording goes to its own capture folder, with a `Wall seams.csv` of the wall light at the floor lines.
 
 ## Status
@@ -12,7 +12,7 @@ recording goes to its own capture folder, with a `Wall seams.csv` of the wall li
 |---|---|
 | Availability | Released in 2.5.0 as a player capture (Report a problem). `Wall seams.csv`: Released in 2.6.0. Light update trace (screen pixels, room solve ends, lamp edits, per-edit summary): Released in 2.7.0. Released in 3.0.0: up to 60 seconds, the 8 s settle before saving, `[camera]`, `[effect]`, `[ran]`, `[cube]` and `[settle]` lines, frame times in the CSV, a crash file copied only when recent. |
 | Default | Idle; no switch |
-| Menu | System > Report a problem > Save a capture > Record a few seconds (Start / Stop) |
+| Menu | Help > Report a problem > What went wrong? > It flickers, stutters or jumps |
 | Configuration | No feature table. Shortcut `[ui] recorder_key` in `ApexRadiance.toml` (see [ui.md](../../ui.md#shortcuts)) |
 | Source | [`features/recorder.cpp`](../../../features/recorder.cpp), [`features/recorder.h`](../../../features/recorder.h) |
 
@@ -34,7 +34,7 @@ settings as they were at the start.
 
 | Control | Where | Effect |
 |---|---|---|
-| Record a few seconds, Start / Stop | Report a problem > Save a capture | `Recorder::RequestToggle()`; disabled while loading, saving, probing or while another capture runs |
+| It flickers, stutters or jumps, Start recording / Stop | Report a problem > What went wrong? | `Recorder::RequestToggle()`; disabled while loading, saving, probing or while another capture runs |
 | Shortcut (`[ui] recorder_key`; preset `X`, `6` or `F6`) | In game | Same toggle (`Hotkeys::Take(Action::Recorder)`) |
 | Include a screenshot (`[ui] capture_screenshot`, default true) | Report a problem | Adds `Screenshot.png` to the folder |
 
@@ -94,7 +94,7 @@ then `==== ApexRadiance.toml at the start of the recording ====` and the setting
 | `[solve]` | Level Light Share solve journal | `S` ambient step done, `W` wall pass done, `Q` sent by Apex, `H` held by Apex, `I` / `F` invalidated, with the caller, LOD class, light counts, lot and camera story |
 | `[status]` | `Status()` every 100 ms, written when changed | Indoor light between stories (`LevelLightShare::Status`), Rooms at Night (`UnlitRooms::Status`), Faster Room Lighting (`RoomLightQueue::StatusText`), Indoor object maps (`RoomMapPadding::Status`), "Furniture (last 100 ms)" with the night level, "Stories shown (lot:story)" (a floor switch is a new line), "Rooms at Night sliders" (`UnlitRooms::SettingsText`), "Rooms keep their light" (`LampMarkFilter::Status`) |
 | `[furniture]` | `LotLightBridge` | Each room-mode object part (world position from the VS world rows + pixel shader) at its first draw and at every change of: the path (A = Apex's indoor-object shader, B = the game's shader turned by Rooms at Night, game = untouched), dark (the rig holds [NoLight] lights) and acting, the 4 rig lights as the game set them (N = [NoLight], F = fill, L = lamp, - = empty) with their colours, the vertex lights' sum, the ambient cube weight (game -> drawn), the blue kept, and for path A the room light map, its first directional map and the read scale. Cheap hashes decide when a line is written; a line identical to the part's last one is not written again (the state hash also covers values the line does not print) |
-| `[camera]` | `PostScene::RecentCameraViewProj`, written when changed | `plain` or `mirrored`, the near plane, the game's eye and the view-projection. With water in view the first scene draws are the reflection pass, so the recording tools ask for the plain camera (`WantCamera(on, true)`): after the frame's vote, scene draws are searched (at most 512 a frame, until one is found) for a `c40` block that is not mirrored and has the frame's near. The mirrored copy is used only when no plain block was seen, and then the file's `WARNING: the camera was the water reflection's mirrored copy` line still applies. The effects keep the voted camera (`CameraViewProj`) |
+| `[camera]` | `PostScene::RecentCameraViewProj`, written when changed | `plain` or `mirrored`, the near plane, the game's eye and the view-projection. With water in view the first scene draws are the reflection pass, so the recording tools ask for the plain camera (`WantCamera(on, true)`): after the frame's vote, scene draws are searched (at most 512 a frame, until one is found) for a `c40` block that is not mirrored and has the frame's near. Since 5.0.0 the game's own camera is read first and is never mirrored, so this search runs only when that camera is unreadable. The mirrored copy is used only when no plain block was seen, and then the file's `WARNING: the camera was the water reflection's mirrored copy` line still applies. The effects use the game's camera, else the voted one (`CameraViewProj`) |
 | `[looks]` | `TraceFrame` in `patches/looks_patch.cpp`, at each Present while Looks is on | What Looks did in a run of identical frames, with how many: the world pass (ran or not), the end of the frame (shaded the whole frame, interface left clean, skipped because it had no scene and no Clear, or not reached), the game's depth-writing draws, its draws on the screen and whether it cleared the screen when the frame ended, the world (active, in the world) and loading-window state, whether the back buffer was the same surface as the frame before, and the look's status. For a flicker: which frames were shaded and on what |
 | `[room]` | `LevelLightShare::TraceRooms` | Every indoor room of the loaded lots once at the start and again when its ambient (+0x110, the colour its walls take; +0x120), normalisation, solve state, LOD class (solving / shown), light count or shown story changes |
 | `[probe]` | `LightProbe` | Each capture with its reason, and `[probe] floor change (...): automatic captures in 1 s and 3 s` |
