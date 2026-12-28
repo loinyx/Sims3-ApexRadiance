@@ -241,7 +241,7 @@ def in_english(p):
 
 
 def text_size(p):
-    top = min((c.y0 for c in p.cards), default=200)
+    top = min((c.y0 for c in p.cards), default=240) # (a page without a card: under four lines of tabs)
     for t in p.texts:
         title = 17 <= t.size <= 23.6 and t.y0 < top # a title too narrow for its longest word is drawn smaller
         if not title and not near(t.size, TEXT_SIZES, 0.75):
