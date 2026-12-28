@@ -23,6 +23,7 @@ The features are described in [features/living-world.md](../features/living-worl
 | 2026-12-27 | 5.0.0 working tree | `menu_check`, both pages | 54 drawings and their states, 0 findings | Wine |
 | 2026-12-27 | 5.0.0 working tree | `tools/i18n_check` | OK, 4452 texts in every language | Wine |
 | 2026-12-27 | 5.0.0 working tree | Captured lot drawn again with this module and with TS3Plants3D 8.3, two views of a lawn with plants | Every pixel equal | Wine D3D9 |
+| 2026-12-27 | 5.0.0 working tree | The same lot in a storm, and with a tornado called | Rain, bent grass, puddles and leaves drawn; the funnel and its dust drawn after the siren | Wine D3D9 |
 
 ## In-game test plan
 

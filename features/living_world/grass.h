@@ -286,6 +286,7 @@ static DWORD g_layersAt = 0;
 static std::unordered_map<void*, int> g_lightOf;
 static bool LayersOf(IDirect3DDevice9* d, Layers& L) {
     IDirect3DPixelShader9* q = 0;
+    D3D9Hooks::SettleDeferredShaders(d);
     d->GetPixelShader(&q);
     if (!q) return false;
     Lock l;
@@ -349,6 +350,7 @@ static PieceKey PieceOf(IDirect3DDevice9* d, UINT start, UINT n) {
 }
 static int LightSide(IDirect3DDevice9* d) {
     IDirect3DPixelShader9* q = 0;
+    D3D9Hooks::SettleDeferredShaders(d);
     d->GetPixelShader(&q);
     if (!q) return 0;
     auto i = g_lightOf.find(q);
@@ -467,6 +469,7 @@ struct State { // everything touched is put back
     IDirect3DBaseTexture9 *tx[5] = {}, *tw[2] = {};
     bool vf;
     State(IDirect3DDevice9* d_) : d(d_) {
+        D3D9Hooks::SettleDeferredShaders(d);
         d->GetVertexShader(&vs);
         d->GetPixelShader(&ps);
         d->GetVertexDeclaration(&decl);

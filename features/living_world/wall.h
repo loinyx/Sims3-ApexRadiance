@@ -492,6 +492,7 @@ static void WallSeen(IDirect3DDevice9* d, INT base, UINT mi, UINT nv, UINT start
     d->GetRenderTarget(0, &p.rt);
     d->GetDepthStencilSurface(&p.ds);
     d->GetViewport(&p.vp);
+    D3D9Hooks::SettleDeferredShaders(d);
     d->GetVertexShader(&p.vs);
     d->GetVertexDeclaration(&p.decl);
     d->GetStreamSource(0, &p.vb, &p.of, &p.st);

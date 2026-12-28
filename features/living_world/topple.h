@@ -281,6 +281,7 @@ template <class F> static bool Topple(IDirect3DDevice9* d, F draw, HRESULT& hr) 
     const int first = DownIn(c, which);
     if (first < 0) return false;
     IDirect3DVertexShader9* s = 0;
+    D3D9Hooks::SettleDeferredShaders(d);
     d->GetVertexShader(&s);
     const int V = ViewOf(s);
     if (s) s->Release();

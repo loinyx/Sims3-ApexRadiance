@@ -31,6 +31,7 @@ static bool PuddleBegin(IDirect3DDevice9* d) {
     auto& g = g_pd;
     if (!(g_puddleOn > 0) || g.bad) return false;
     IDirect3DPixelShader9* p = 0;
+    D3D9Hooks::SettleDeferredShaders(d);
     d->GetPixelShader(&p);
     if (!p) return false;
     const int k = PuddleKind(p);
