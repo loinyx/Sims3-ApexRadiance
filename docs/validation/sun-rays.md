@@ -24,6 +24,9 @@ The feature is described in [features/sun-rays.md](../features/sun-rays.md). It 
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2026-12-25 | 5.0.0 working tree (a window moved in Build mode) | `sun_rays_test`, also with `SUN_RAYS_NIGHT=1` | 54 scenes, 606 checks, 0 failed, both ways. New: `moved` (a window moved by one and two squares, held off the walls, sold in the hand, bought, two squares wide) | Native D3D9 |
+| 2026-12-25 | 5.0.0 working tree (a window moved in Build mode) | `sun_windows_test`; `lighting_restart_test`; `roofed_openings_test` | OK, all checks, with moved windows and bays; 115 checks passed, with the lot read once after a drag; 1788 checks, 0 failures | None |
+| 2026-12-25 | 5.0.0 working tree, before the lamps and rooms waited for the drag to stop | `tools/ingame_runner` with `-Profiler Frames`, a window dragged for 12 s | A frame of the drag took 10.8 ms on average (36.3 ms before the change, 6.1 ms without Apex), with 66 frames over 25 ms. The waiting is not measured in the game yet | Native D3D9 |
 | 2026-12-24 | 5.0.0 working tree (bays, covered porches, basements, one light a window) | `sun_rays_test`, also with `SUN_RAYS_NIGHT=1` | 53 scenes, 578 checks, 0 failed, both ways. New: `bay` (its glass, seat and curtains), `porch` (no walls, half walls, whole walls), `cellar` (inner walls and the lamps down there) and, in `upstairs`, the light down the stairs to a cellar. With the porch rule, the basements or a bay's second plane taken out, that scene fails | Native D3D9, hidden window |
 | 2026-12-24 | 5.0.0 working tree (bays, covered porches, basements, one light a window) | `sun_windows_test`; `lighting_restart_test` | OK, all checks, with porches and galleries; 90 checks passed, with when the basement is read again | None |
 | 2026-12-24 | 5.0.0 working tree | `outdoor_delta_test` | 329 checks, 1 failure, the one named below | None |
@@ -80,9 +83,11 @@ On the 5.0.0 working tree, 2026-12-23 and 24, Steam 1.67.2, 3840 x 2160, one lar
 - No patch in the foundation or on the inside of a wall that is cut away.
 - By night, with the lamps on: their light on the deck, the plants and the ground outside the windows, none in the closed foundation, and
   no moonlight in a lit room. A lamp's new color, and lamps turned off and on, show outside as well.
+- A window dragged along a wall in Build mode, played by the maintainer on 2026-12-28: the light goes with it, with none left in its old place.
 
 ## Open checks
 
+- A window dragged in Build mode since the lamps and rooms wait for it to stop: the frame times, a bay that is dragged, and the lamps' light through the old and the new place after it is set down.
 - Bay windows, windows onto a covered porch, basement windows and the light down a basement's stairs: tested offline only, the test save has none.
 - *Soft glow* with the game's bloom on: the game draws it only when *Turn off bloom* is off in Apex Launcher.
 - Other houses, apartments and worlds, windows and curtains from the Store and from custom content, seasons and weather.

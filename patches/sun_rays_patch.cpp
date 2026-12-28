@@ -234,7 +234,8 @@ struct State {
     RtLampProxy::Mesh mesh; // the lot's walls, floors and roofs, for those lines
     std::vector<std::pair<int, int>> openRooms; // (storey, room) the rooms open to the storey above, sorted
     std::vector<std::pair<int, int>> airRooms;  // (storey, room) the covered porches, which stand open to the air (SunWindows::AirRooms), sorted
-    std::unordered_map<uint64_t, float> sight; // how much of a lamp a window sees past them
+    std::unordered_map<uint64_t, float> sight; // how much of a lamp a window sees past them,
+    std::unordered_map<uint64_t, float> sightWas; // and past the walls before those: it stands until the line is looked at again
     std::vector<uint32_t> sightSeen;
     uint32_t sightMark = 0;
     // the windows' shadow pictures
@@ -246,7 +247,7 @@ struct State {
     UINT lotWay[9] = {};         // where the walls of each way begin (WallWay), then the openings between a room and the open, shut, the same way; and the end
     bool openFloors = false;     // light from a storey can fall to the one below (a hole in a floor, a room two storeys high)
     int shownStory = INT_MAX;    // the storey the lot shows: the game hides the ones over it
-    float hiddenFrom = 1.0e9f;   // the height (world) of the lowest floor that is hidden
+    std::shared_ptr<const RtLampProxy::Lot> lot; // the lot as it was read last, with its storeys under the ground
     float lotAt[3] = {};
     IDirect3DVertexBuffer9* lotVb = nullptr;
     uint32_t meshGen = 0;
@@ -1332,7 +1333,10 @@ float LampInSight(const RtLampProxy::Lot& lot, const SunWindows::Row& r, const f
     for (int k = 0; k < 3; k++) cell[k] = static_cast<int>(std::lround(lamp[k] * 50.0f)); // (2 cm)
     const uint64_t key = ObjectShadows::HashOf(cell, sizeof cell, ObjectShadows::HashOf(&r, sizeof r));
     if (const auto it = g.sight.find(key); it != g.sight.end()) return it->second;
-    if (left <= 0) return g.litAgain = true, guess;
+    if (left <= 0) {
+        const auto was = g.sightWas.find(key);
+        return g.litAgain = true, was == g.sightWas.end() ? guess : was->second;
+    }
     left--;
     if (g.sight.size() > 4096) g.sight.clear();
     float L[3], p[3];
@@ -1489,6 +1493,8 @@ void RefreshMesh(const RtLampProxy::Lot& lot, uint32_t gen) {
     g.meshGen = gen;
     SafeRelease(g.lotVb);
     g.lotVerts.clear();
+    if (g.sightWas.size() > 4096) g.sightWas.clear();
+    for (const auto& [key, seen] : g.sight) g.sightWas[key] = seen;
     g.mesh = {}, g.sight.clear(), g.openRooms.clear(), g.airRooms.clear();
     if (!SunWindows::RigidLot(lot)) return;
     constexpr float kCorner[3] = {0.0f, 0.0f, 0.0f};
@@ -1645,6 +1651,7 @@ void DrawShadowPictures(IDirect3DDevice9* dev, const float sun[3], const float o
     static std::vector<const ObjectShadows::Caster*> objects, itself;
     std::optional<ObjectShadows::ReplayGuard> guard;
     int later = 6;
+    const bool moving = RtOutdoorLamps::WindowsMoving();
     for (int i = 0; i < g.rowCount; i++) {
         Slot& sl = g.slots[i];
         if (!want[i]) continue;
@@ -1657,6 +1664,7 @@ void DrawShadowPictures(IDirect3DDevice9* dev, const float sun[3], const float o
         float d2 = 0.0f;
         for (int k = 0; k < 3; k++) d2 += (sun[k] - sl.shadowDir[k]) * (sun[k] - sl.shadowDir[k]);
         if (sl.shadowOk && sl.shadowNotes == ObjectShadows::s.version && sl.shadowWins == WindowBars::Version() && sl.shadowWalls == g.meshGen && sl.shadowEnd == end && d2 < 1.0e-6f) continue; // (nothing noted came, went or moved: no search)
+        if (moving && sl.shadowOk && sl.shadowWalls != g.meshGen && sl.shadowEnd == end && d2 < 1.0e-5f && later-- <= 0) continue; // (a hole that wanders along a wall far off: the pictures of the windows that stay take turns)
         const bool same = sl.shadowOk && sl.shadowStills == ObjectShadows::s.stills && sl.shadowWins == WindowBars::Version() && sl.shadowWalls == g.meshGen && sl.shadowEnd == end, still = same && d2 < 1.0e-6f;
         sl.shadowStills = ObjectShadows::s.stills;
         sl.shadowNotes = ObjectShadows::s.version, sl.shadowWins = WindowBars::Version(), sl.shadowWalls = g.meshGen, sl.shadowEnd = end;
@@ -2094,8 +2102,9 @@ void ForgetLot() {
     PlaceRows({});
     g.picks.clear(), g.openings.clear(), g.openingSite.clear();
     g.lotGen = g.picksGen = g.meshGen = 0;
+    g.lot.reset();
     g.lotVerts.clear();
-    g.mesh = {}, g.sight.clear(), g.openRooms.clear(), g.airRooms.clear(), g.litLamps.clear();
+    g.mesh = {}, g.sight.clear(), g.sightWas.clear(), g.openRooms.clear(), g.airRooms.clear(), g.litLamps.clear();
     SafeRelease(g.lotVb);
 }
 void ReleaseDeviceObjects() {
@@ -2153,12 +2162,43 @@ void PlaceRows(const std::vector<Pick>& picks) {
     }
 }
 
-// Whether a window or a door stands in one of the active lot's openings
+// Whether a window or a door stands in one of the active lot's openings, and not in the wall beside it: a window moved on by a single square has its new
+// opening half a metre from where its middle was, along the wall or round the corner
 bool OfLot(const SunWindows::Row& w) {
     float c[3];
     MiddleOf(w, c);
-    const auto in = [&](const SunWindows::Row& r) { return Distance2(r.a, c) < 144.0f && SunWindows::InRow(r, c, 0.5f); };
+    const auto in = [&](const SunWindows::Row& r) {
+        const float along = r.u[0] * w.u[0] + r.u[2] * w.u[2];
+        return Distance2(r.a, c) < 144.0f && along * along > 0.64f * (r.u[0] * r.u[0] + r.u[2] * r.u[2]) * (w.u[0] * w.u[0] + w.u[2] * w.u[2]) && SunWindows::InRow(r, c, 0.3f);
+    };
     return std::any_of(g.openings.begin(), g.openings.end(), in) || std::any_of(WindowBars::g.sites.begin(), WindowBars::g.sites.end(), [&](const WindowBars::Site& s) { return in(s.row); });
+}
+
+// Whether a drawn window stands in a hole of the lot's walls, whatever kind of hole that is
+bool InHole(const RtLampProxy::Lot& lot, const WindowBars::Window& w) {
+    const SunWindows::Row r = WindowBars::InWall(w);
+    float c[3], e[3], p[3], q[3];
+    MiddleOf(r, c);
+    for (int k = 0; k < 3; k++) e[k] = c[k] + r.u[k];
+    RtLampProxy::ToLot(lot, c, p);
+    RtLampProxy::ToLot(lot, e, q);
+    const float ux = q[0] - p[0], uz = q[2] - p[2], ul = std::sqrt(ux * ux + uz * uz);
+    for (const RtLampProxy::Story& s : lot.stories)
+        for (const RtLampProxy::Edge& h : s.edges) {
+            if (!h.open && !h.kind) continue;
+            const float dx = h.x1 - h.x0, dz = h.z1 - h.z0, len = std::sqrt(dx * dx + dz * dz), rx = p[0] - h.x0, rz = p[2] - h.z0;
+            if (!(len > 0.0f) || p[1] < h.base || p[1] > h.base + 3.5f || std::fabs(rx * dz - rz * dx) > 0.5f * len || std::fabs(ux * dx + uz * dz) < 0.8f * ul * len) continue;
+            if (const float along = (rx * dx + rz * dz) / len; along > -0.3f && along < len + 0.3f) return true;
+        }
+    return false;
+}
+// Whether its middle lies in the active lot's square, in or off its walls
+bool OnLot(const RtLampProxy::Lot& lot, const WindowBars::Window& w) {
+    if (lot.stories.empty() || !SunWindows::RigidLot(lot)) return false;
+    float c[3], p[3];
+    MiddleOf(WindowBars::RowOf(w), c);
+    RtLampProxy::ToLot(lot, c, p);
+    return p[0] >= 0.0f && p[2] >= 0.0f && p[0] <= static_cast<float>(lot.stories.front().w) && p[2] <= static_cast<float>(lot.stories.front().h);
 }
 
 // Whether the camera of the last frame had this place well on the screen
@@ -2195,6 +2235,14 @@ void MergeRows(const RtLampProxy::Lot& lot) {
     };
     // what was drawn at a place, and is not any more though the camera looks at it from nearer than that: a window dragged along a wall leaves one at each stop
     const auto left = [&](size_t w) { return now - wins[w].seen > 500 && g.camKnown && Distance2(mid[w].data(), g.camPos) < 0.64f * wins[w].farSeen * wins[w].farSeen && InView(mid[w].data()); };
+    // a window the player holds off the walls lights nothing, though it is drawn there. (A new one: whether it is in the hand is known a moment later)
+    const bool hand = RtOutdoorLamps::WindowInHand();
+    const auto held = [&](size_t w) {
+        WindowBars::Window& win = WindowBars::g.windows[w];
+        if (!win.carried && !(hand && now - win.first <= WindowBars::kCarriedMs) && !(win.portal && now - win.first <= 500)) return false;
+        if (!OnLot(lot, win) || InHole(lot, win)) return false;
+        return win.carried |= hand, true;
+    };
     // what the lot says of a row, asked once for each lot
     struct Said {
         float side = 0.0f;
@@ -2242,7 +2290,7 @@ void MergeRows(const RtLampProxy::Lot& lot) {
     off.assign(wins.size(), 0);
     for (size_t w = 0; w < wins.size(); w++) {
         const SunWindows::Row rw = WindowBars::InWall(wins[w]);
-        off[w] = (left(w) && !ask(rw).ofLot) || useless(ask(rw).side, WindowBars::MeshOf(wins[w]).kind == WindowMask::Kind::Gap);
+        off[w] = (left(w) && !ask(rw).ofLot) || held(w) || useless(ask(rw).side, WindowBars::MeshOf(wins[w]).kind == WindowMask::Kind::Gap);
         for (size_t v = 0; v < wins.size() && !off[w] && now - wins[w].seen > 4000; v++) off[w] = v != w && gone(w, v) && twice(w, v) && !alike(w, v);
     }
     // a bare frame over a window with bars (one object set into another) is left out: both would add their light and fill the bars in. (Before the next step: the
@@ -2484,9 +2532,7 @@ std::shared_ptr<const RtLampProxy::Lot> RefreshOpenings() {
         for (Slot& sl : g.slots) sl.roofCover = std::min(sl.roofCover, 0.0f);
     g.wallGen = walls;
     RefreshMesh(*lot, walls);
-    g.hiddenFrom = 1.0e9f;
-    for (const RtLampProxy::Story& s : lot->stories)
-        if (s.story > g.shownStory && s.plane < 0.4f * RtLampProxy::kNoFloor) g.hiddenFrom = std::min(g.hiddenFrom, s.plane + g.lotAt[1]);
+    g.lot = lot;
     const bool newLot = gen != g.lotGen;
     const ULONGLONG now = GetTickCount64();
     if (newLot) {
@@ -2512,6 +2558,7 @@ std::shared_ptr<const RtLampProxy::Lot> RefreshOpenings() {
         LOG_INFO(std::format("{} {} glass panes and {} wall openings read (lot generation {}; the lot lists {} glass panes, {})", kLogName, g.paneCount, g.edgeCount, gen,
                              lot->panes.size(), SunWindows::RigidLot(*lot) ? "rigid" : "not rigid, so no panes are used"));
     }
+    WindowBars::LetGoMoved(now, RtOutdoorLamps::WindowsMoving(), [&](const WindowBars::Window& w) { return !OnLot(*lot, w) || InHole(*lot, w); });
     WindowBars::MakeRoom([&](const WindowBars::Window& w) { return now - w.seen <= 4000 || OfLot(WindowBars::InWall(w)); }); // (4 s: MergeRows' drawn lately)
     MergeRows(*lot);
     return lot;
@@ -2520,7 +2567,10 @@ std::shared_ptr<const RtLampProxy::Lot> RefreshOpenings() {
 // What was seen before but is not drawn now stands there still: on a storey the camera hides, or at a window (a curtain in a wall that is cut away). False for
 // what is gone
 bool StandsHidden(const float at[3]) {
-    if (at[1] > g.hiddenFrom - 0.05f) return true; // (a rug lies on its floor)
+    if (float p[3]; g.lot) {
+        RtLampProxy::ToLot(*g.lot, at, p);
+        if (WindowReach::OverShown(*g.lot, g.shownStory, p)) return true;
+    }
     const auto& wins = WindowBars::Windows();
     for (const Pick& p : g.picks) // (every window, with a slot or not; MergeRows has just renewed them)
         if (p.win >= 0 && (SunWindows::InRow(p.row, at, 0.4f) || SunWindows::InRow(SunWindows::Moved(p.row, p.wall), at, 0.4f)) && !WindowBars::DrawnNow(wins[p.win])) return true; // (a bay's curtain hangs in the wall)
@@ -3063,7 +3113,7 @@ class SunRaysPatch : public ApexPatch {
         D3D9Hooks::RegisterPresent(kLogName, [](D3D9Hooks::DeviceContext&, const RECT*, const RECT*, HWND, const RGNDATA*) {
             gGotSmat = false; // the matrices are read again in the next frame
             gSmatCN = 0;
-            WindowBars::NextFrame();
+            WindowBars::NextFrame(RtOutdoorLamps::WindowsMoving(), RtOutdoorLamps::WindowInHand());
             RelightForGlow();
             static bool inWorld = false;
             if (const bool now = WorldSession::InWorld(); now != inWorld) {

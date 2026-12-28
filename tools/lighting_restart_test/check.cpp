@@ -14,6 +14,7 @@
 #include <vector>
 #include "features/lighting_restart_policy.h"
 #include "features/rt_lamp_proxy.h"
+#include "features/window_follow.h"
 #define LOG_INFO(...) ((void)0)
 unsigned checks = 0;
 void Check(bool ok, const char* message) {
@@ -89,9 +90,14 @@ void Test() {
 }
 namespace ProxyCheck {
 using RtLampProxy::Lot;
-struct Proxy {uintptr_t tracker=0;uint32_t gen=0;Lot lot;};
+struct Proxy {uintptr_t tracker=0;uint32_t gen=0,walls=0;Lot lot;};
 std::mutex g_proxyMx;
-std::shared_ptr<const Proxy> g_proxy,g_proxyPanes;
+std::shared_ptr<const Proxy> g_proxy,g_proxySun;
+std::atomic<bool> g_followOn{false};
+std::atomic<unsigned long long> g_followAt{0};
+std::atomic<bool> g_followHand{false},g_followDrag{false};
+bool g_proxyPaneless=false,g_proxyPutOff=false;
+DWORD g_frame=0;
 std::string g_proxyWhy;
 uint64_t g_proxyGeo=0;
 long g_proxyGlass=0;
@@ -99,6 +105,7 @@ bool g_proxyPanesRead=false;
 ULONGLONG g_proxyPaneAt=0,now=100000;
 int g_proxyPaneTries=0;
 ULONGLONG GetTickCount64() {return now;}
+bool WindowDragged() {return g_followDrag&&now-g_followAt<500;}
 std::atomic<uint32_t> g_proxyEpoch{1},g_proxyGen{1};
 std::atomic<unsigned> c_proxyBuilds{0};
 bool resetDuringBuild=false, buildOk=true;
@@ -114,8 +121,20 @@ uint64_t BasementKey(uintptr_t) {return cellar?1+2*cellar+cellarWindow+100*cella
 uint64_t LotGeometryKey(const void*) {return 7+walls+1000*door;}
 bool PanesWanted() {return panesWanted;}
 long GlassChanges() {return glassChanges;}
-bool ExportLotProxy(uintptr_t,Lot& lot,std::string&) {
-    ++reads;lot.stories.resize(1);lot.stories[0].w=walls;if(made)lot.stories[0].edges.resize(1),lot.stories[0].edges[0].kind=door;if(panesWanted)lot.panes.resize(panes);
+uint32_t steps=0;     // the game's cut posts, and what they say of the lot
+WindowFollow::Openings open;
+uint32_t OpeningSteps() {return steps;}
+bool openingsRead=true;
+bool ReadOpenings(uintptr_t,WindowFollow::Openings& out) {
+    if(!openingsRead)return false;
+    out=open;
+    if(out.lights.empty())for(int i=0;i<panes;++i){WindowFollow::Light l;l.id=i+1,l.sized=true;l.pane.c[0]=0.5f,l.pane.c[1]=1.5f;out.lights.push_back(l);} // (the tests of the panes: as many lights, all in the one wall)
+    return true;
+}
+std::vector<RtLampProxy::Edge> windows; // the lot's edges, for the tests of a moved window
+bool ExportLotProxy(uintptr_t,Lot& lot,std::string&,bool=false) {
+    ++reads;if(!windows.empty()) {lot.stories.resize(1);lot.stories[0].edges=windows;for(const auto& l:open.lights)lot.panes.push_back(l.pane);return true;}
+    lot.stories.resize(1);lot.stories[0].w=walls;if(made)lot.stories[0].edges.resize(1),lot.stories[0].edges[0].kind=door,lot.stories[0].edges[0].x1=1,lot.stories[0].edges[0].open=true;if(panesWanted)lot.panes.resize(panes);
     if(panesWanted&&cellarWindow)lot.basements.resize(1),lot.basements[0].w=cellar,lot.groundRemoved.resize(cellarStairs);
     if(resetDuringBuild)g_proxyEpoch.fetch_add(1);return buildOk;
 }
@@ -132,12 +151,12 @@ void Test() {
     Check(!g_proxy && c_proxyBuilds==1,"failed rebuild never publishes a proxy");
 }
 // The window panes (Window Sunlight): the game makes a window's light after its wall
-size_t Panes() {return (g_proxyPanes?g_proxyPanes:g_proxy)->lot.panes.size();}
+size_t Panes() {return (g_proxySun?g_proxySun:g_proxy)->lot.panes.size();}
 void Seconds(int n) { // (as the light tree thread: a build when panes are due, and one for the lot of the frame)
     for(int i=0;i<n;++i) {now+=1000;BuildProxy(1,reinterpret_cast<void*>(1));}
 }
 void TestPanes() {
-    buildOk=true;g_proxy.reset();g_proxyPanes.reset();panesWanted=true;panes=4;Seconds(1);
+    buildOk=true;g_proxy.reset();g_proxySun.reset();panesWanted=true;panes=4;Seconds(1);
     Check(Panes()==4,"the panes come with the first read");
     int before=reads;Seconds(600);Check(reads==before,"an unchanged lot is not read again");
     walls=1;Seconds(1);const uint32_t lamps=g_proxy->gen;
@@ -148,19 +167,19 @@ void TestPanes() {
     Check(reads==before+1 && g_proxy->gen==lamps,"another lot's window costs one read");
     ++glassChanges;before=reads;now+=100;BuildProxy(1,reinterpret_cast<void*>(1));now+=100;BuildProxy(1,reinterpret_cast<void*>(1));
     Check(reads==before+1,"windows made one after another do not cost a read each");
-    const auto kindOf=[] {return (g_proxyPanes?g_proxyPanes:g_proxy)->lot.stories[0].edges[0].kind;};
+    const auto kindOf=[] {return (g_proxySun?g_proxySun:g_proxy)->lot.stories[0].edges[0].kind;};
     door=RtLampProxy::kDoorCut;Seconds(1);Check(g_proxy->gen==lamps && kindOf()==door,"a solid door built in a wall relights no lamp, and Sun Rays learns of it");
     door=0;Seconds(1);Check(g_proxy->gen==lamps && kindOf()==0,"nor does one taken out");
-    g_proxy.reset();g_proxyPanes.reset();g_proxyPaneTries=0;made=false;panes=4;Seconds(1);before=reads;
+    g_proxy.reset();g_proxySun.reset();g_proxyPaneTries=0;made=false;panes=4;Seconds(1);before=reads;
     now+=300;BuildProxy(1,reinterpret_cast<void*>(1));Check(reads==before+1,"a lot read before its walls is read again a quarter of a second later");
     made=true;now+=300;BuildProxy(1,reinterpret_cast<void*>(1));before=reads;Seconds(600);Check(reads==before,"and no more once its walls are there");
     // a basement: what changes down there is read within a second, once, and relights no lamp
-    const uint32_t up=g_proxy->gen;const auto basement=[] {const Lot& l=(g_proxyPanes?g_proxyPanes:g_proxy)->lot;return l.basements.empty()?0:l.basements[0].w;};
+    const uint32_t up=g_proxy->gen;const auto basement=[] {const Lot& l=(g_proxySun?g_proxySun:g_proxy)->lot;return l.basements.empty()?0:l.basements[0].w;};
     cellar=1;before=reads;Seconds(600);Check(reads==before+1&&!basement(),"a basement dug without a window is read once");
     cellarWindow=true;before=reads;Seconds(600);Check(reads==before+1&&basement()==1,"the first window in a basement is found");
     cellar=2;before=reads;Seconds(600);Check(reads==before+1&&basement()==2,"and a wall built down there");
     now+=100;BuildProxy(1,reinterpret_cast<void*>(1));now+=100;BuildProxy(1,reinterpret_cast<void*>(1));Check(reads==before+1,"which is looked at once a second");
-    const auto holes=[] {return (g_proxyPanes?g_proxyPanes:g_proxy)->lot.groundRemoved.size();};
+    const auto holes=[] {return (g_proxySun?g_proxySun:g_proxy)->lot.groundRemoved.size();};
     cellarStairs=true;before=reads;Seconds(600);Check(reads==before+1&&holes()==1,"and the hole over its stairs");cellarStairs=false;Seconds(2);
     cellarWindow=false;before=reads;Seconds(600);Check(reads==before+1&&!basement(),"and a window taken out of it");
     Check(g_proxy->gen==up,"none of it relights a lamp");cellar=0;Seconds(2);
@@ -169,7 +188,80 @@ void TestPanes() {
     walls=2;panes=7;++glassChanges;Seconds(1);panesWanted=true;Seconds(5);
     Check(Panes()==7,"panes changed while unwanted are read once they are wanted");
     walls=3;panes=0;Seconds(1);before=reads;Seconds(600);
+    if(reads-before<39||reads-before>40)std::printf("%d reads\n",reads-before);
     Check(reads-before>=39 && reads-before<=40,"a lot without panes is tried 40 times, then left alone");
+}
+// A window moved in Build mode: Sun Rays' lot follows it frame by frame, the lamps' lot stays until its rooms are lit again
+void TestMoved() {
+    using LevelLightShare::open;using LevelLightShare::windows;using LevelLightShare::steps;
+    g_proxy.reset();g_proxySun.reset();g_follow={};panesWanted=true;
+    const auto cell=[](int x,bool window) {RtLampProxy::Edge e;e.x0=static_cast<float>(x),e.x1=x+1.0f;e.open=window,e.glazed=window,e.kind=window?RtLampProxy::kWindowCut:0;return e;};
+    const auto at=[](float x,float z) {WindowFollow::Light l;l.id=5,l.sized=true;l.pane.c[0]=x,l.pane.c[1]=1.5f,l.pane.c[2]=z;l.pane.a1[0]=l.pane.a2[1]=1,l.pane.h1=l.pane.h2=0.4f;return l;};
+    const auto sun=[]() -> const Proxy& {return *(g_proxySun?g_proxySun:g_proxy);};
+    const auto lit=[&](int x) {return sun().lot.stories[0].edges[x].open;};
+    const auto frame=[] {now+=16;++g_frame;FollowWindows(1);};
+    windows={cell(0,true),cell(1,false),cell(2,false)};open={1,{},{at(0.5f,0)}};
+    BuildProxy(1,reinterpret_cast<void*>(1));
+    Check(lit(0)&&!g_proxySun&&sun().lot.panes.size()==1,"a window at rest");
+    const auto lamps=g_proxy;const uint32_t walls0=sun().walls;int before=reads;
+    for(int i=0;i<100;++i)frame();
+    Check(reads==before&&!g_followOn,"at rest nothing is read");
+    // one cell on: the add of the new cut and the close of the old one in one frame, the rooms still lit for the old walls
+    windows={cell(0,true),cell(1,true),cell(2,false)};open={2,{{0,0,0,1,0}},{at(1.5f,0)}};steps+=2;frame();
+    Check(!lit(0)&&lit(1)&&reads==before+1&&g_followOn,"the light is in the new place in that very frame, and in no other");
+    Check(g_proxy==lamps&&sun().walls!=walls0,"no lamp map follows it; the walls the sun sees do");
+    const uint32_t gen1=sun().gen,walls1=sun().walls;frame();
+    Check(sun().gen==gen1&&reads==before+1,"a frame in which it stays draws nothing again");
+    // the lamps' lot, for which every map is lit again, waits for it to stop
+    // (its room is lit once, while it still counts as dragged; no room is lit after it)
+    const auto due=[] {if(PanesDue())BuildProxy(1,reinterpret_cast<void*>(1));};
+    const int step=reads;g_proxyGeo=0;BuildProxy(1,reinterpret_cast<void*>(1));for(int i=0;i<30;++i) {frame();due();}
+    Check(reads==step&&g_proxy==lamps,"the lamps' lot is not read at each square of a drag");
+    for(int i=0;i<20;++i) {frame();due();}
+    Check(reads==step+1&&g_proxy!=lamps&&sun().gen==gen1,"but once the window stops, and the sun's stays as it is");
+    before=reads-1;
+    // off the walls, and round the room
+    open.closed.push_back({0,1,0,2,0});open.lights={at(1.5f,1.5f)};++steps;frame();
+    Check(!lit(0)&&!lit(1)&&sun().lot.panes.empty()&&reads==before+1,"held off the walls it lights nothing");
+    const uint32_t gen2=sun().gen;
+    for(int i=0;i<200;++i) {open.lights={at(1.5f+0.001f*i,1.6f)};frame();}
+    Check(sun().gen==gen2&&g_followOn&&sun().lot.panes.empty(),"and is watched as long as it is held, with nothing drawn again");
+    before=reads;for(int i=0;i<200;++i) {frame();BuildProxy(1,reinterpret_cast<void*>(1));}
+    Check(reads==before&&sun().gen==gen2,"nor is the lot read over and over for the only window it has");
+    // the rooms come round meanwhile: their walls still have both cuts
+    walls=0;g_proxyGeo=0;now+=1000;BuildProxy(1,reinterpret_cast<void*>(1));
+    Check(g_proxy!=lamps&&!lit(0)&&!lit(1)&&sun().gen==gen2,"rooms lit in the middle of the move do not bring the old places back");
+    // set down
+    windows={cell(0,true),cell(1,true),cell(2,true)};open.cuts=3,open.lights={at(2.5f,0)};++steps;frame();
+    Check(lit(2)&&!lit(0)&&!lit(1)&&sun().lot.panes.size()==1&&sun().walls!=walls1,"set down, it lights its last place alone");
+    const uint32_t gen3=sun().gen,walls3=sun().walls;
+    windows={cell(0,false),cell(1,false),cell(2,true)};open.closed.clear(),open.cuts=4;g_proxyGeo=0;now+=1000;BuildProxy(1,reinterpret_cast<void*>(1));
+    Check(sun().gen==gen3&&sun().walls==walls3&&g_proxy->lot.stories[0].edges[2].open&&!g_proxy->lot.stories[0].edges[0].open,"the rooms' own reading then says the same: nothing is drawn twice");
+    for(int i=0;i<200;++i)frame();
+    Check(!g_followOn,"a second later the watch is over");
+    before=reads;
+    // the camera closes it, and opens it again
+    open.closed={{0,2,0,3,0}};++steps;frame();frame();Check(lit(2)&&sun().gen==gen3,"a window the camera looks through keeps its light");
+    open.closed.clear();++steps;frame();Check(lit(2)&&sun().gen==gen3&&reads==before,"and when it is shown again");
+    // sold, and put back
+    open.closed={{0,2,0,3,0}};open.lights.clear();panes=0;++steps;frame();frame();frame();Check(!lit(2),"sold, its light goes with it");
+    open.closed.clear();open.lights={at(2.5f,0)};++steps;frame();Check(lit(2),"and comes back with it");
+    for(int i=0;i<200;++i)frame();
+    // the lot cannot be read any more in the middle of a drag: the lamps do not wait for its end for ever
+    ++steps;open.lights={at(2.4f,0)};frame();Check(WindowDragged(),"dragged");
+    LevelLightShare::openingsRead=false;frame();Check(!WindowDragged()&&!g_followHand,"a lot that cannot be read holds nothing up");
+    LevelLightShare::openingsRead=true;open.lights={at(2.5f,0)};for(int i=0;i<200;++i)frame();
+    // a new one from the catalogue, over the floor: no wall has a hole for it yet
+    const auto other=[&](float x,float z) {auto l=at(x,z);l.id=9;return l;};
+    Check(!g_followOn,"at rest again");const uint32_t gen4=sun().gen;
+    open.lights={at(2.5f,0),other(1.2f,1.4f)};for(int i=0;i<8;++i)frame();
+    Check(g_followOn&&sun().gen==gen4&&sun().lot.panes.size()==1,"a new window in the hand is known within a tenth of a second, and lights nothing");
+    open.lights={at(2.5f,0)};for(int i=0;i<200;++i)frame();
+    Check(!g_followOn&&sun().gen==gen4,"put away again, all is at rest");
+    open.lights={at(2.5f,0),other(1.2f,1.4f)};g_proxyGeo=0;now+=16;BuildProxy(1,reinterpret_cast<void*>(1));frame();
+    Check(g_followOn&&sun().lot.panes.size()==1,"nor does it when the lot is read before that");
+    g_proxy.reset(),g_proxySun.reset(),g_proxyEpoch.fetch_add(1);open.closed={{0,2,0,3,0}};++steps;frame();Check(!g_proxySun&&!g_followOn,"after a new world nothing of the old lot is followed");
+    windows.clear();open={};g_follow={};
 }
 }
 namespace Coordinator {
@@ -275,7 +367,7 @@ void Test() {
 }
 }
 int main() {
-    Rooms::Test();ProxyCheck::Test();ProxyCheck::TestPanes();Coordinator::Test();Fallback::Test();
+    Rooms::Test();ProxyCheck::Test();ProxyCheck::TestPanes();ProxyCheck::TestMoved();Coordinator::Test();Fallback::Test();
     LightingRestartPolicy::Run run;
     Check(run.Start(100),"idle restart starts");
     Check(!run.Start(200),"active restart coalesces clicks");

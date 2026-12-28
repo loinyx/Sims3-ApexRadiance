@@ -93,6 +93,11 @@ std::shared_ptr<const RtLampProxy::Spaces> KeptSpaces(uintptr_t tracker);
 // with the lot's matrix), and their generation (it changes when a lot is read again with other walls); null while none is built
 // or Instant is off. walls: the generation its walls are of (gen also counts new panes); shown: the story it shows now (left as it is when that cannot be read)
 std::shared_ptr<const RtLampProxy::Lot> ProxyLot(uint32_t& gen, uint32_t* walls = nullptr, int* shown = nullptr);
+// Any thread (Sun Rays): whether a window or a door of that lot is being moved, or was a moment ago (true too when the camera opens and closes walls)
+bool WindowsMoving();
+// Any thread: whether one is held off the walls (Sun Rays), and whether one that was there was moved a moment ago (what lights the rooms again waits for it to stop)
+bool WindowInHand();
+bool WindowDragged();
 // Any thread (GPU room lamps): a lamp of lot `lot` WorldLaw gives no law (a tube without a segment) whose evaluation is its colour (+0xE0) times a share its
 // colour does not change: a TubeLight (type 6, 0x006BFA70). colour: that colour now; geo: a signature of what the share reads
 // (intensity, the tube's ends and length, range): an edit that changes it is not a colour edit. False for any other light

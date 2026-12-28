@@ -123,6 +123,7 @@
 #include "opening_lamp_balance.h"
 #include "gpu_lamp_law.h"
 #include "window_light.h"
+#include "window_follow.h"
 #include "tester_toggles.h"
 #include "setup_lot_policy.h"
 #include "drag_lite.h"
@@ -3624,6 +3625,7 @@ constexpr int kCutLogPerLot = 10;
 constexpr long kCutDoorLogs = 400;
 std::atomic<long> g_cutDoorLogged{0};
 std::atomic<uint32_t> g_cutGen{1};
+std::atomic<uint32_t> g_cutSteps{0}; // the posts that opened or closed something, a window the camera hides too (OpeningSteps)
 std::atomic<long> g_cutPosts{0}, g_cutCloses{0}, g_cutUnread{0}, g_cutChecked{0}, g_cutIdDiffers{0};
 bool g_cutReady = false;
 std::vector<MemPatch::PatchLocation> g_cutPatches;
@@ -3744,7 +3746,9 @@ void NoteCutoutPostImpl(int add, const uintptr_t* siteEsp, uintptr_t frame, uint
             // the game posts a lot's cuts again when an object on it moves (a lamp dragged): the same cut changes nothing (no
             // new generation, no story sent to its solve)
             bool changed = !known;
-            if (cut && CutCloseHold::Cancel(g_cutHeld, r.postLot, story, k)) g_cutReopened.fetch_add(1, std::memory_order_relaxed);
+            bool step = cut && CutCloseHold::Cancel(g_cutHeld, r.postLot, story, k);
+            if (step) g_cutReopened.fetch_add(1, std::memory_order_relaxed);
+            if (cut && !g_cutHeld.empty()) CutCloseHold::Moved(g_cutHeld, r.postLot, r.obj, GetTickCount());
             if (!cut && s.edges.count(k) && s.edges[k].Window() && !s.edges[k].closed) g_cutWindowCloses.fetch_add(1, std::memory_order_relaxed);
             const auto was = s.edges.find(k);
             const int wasClosed = was != s.edges.end() && was->second.Window() ? was->second.closed : -1; // (-1: not a window)
@@ -3759,8 +3763,9 @@ void NoteCutoutPostImpl(int add, const uintptr_t* siteEsp, uintptr_t frame, uint
                                          cut ? "posted again" : "closed", !add ? "a remove post" : cut ? "an add post" : "an add post with an empty mask",
                                          cut ? (post ? "a new generation (the grid had left it out)" : "the mark cleared, no new generation")
                                              : wasClosed ? "already marked closed, nothing changed" : "marked closed, no new generation");
+            step = step || post || (cut ? wasClosed > 0 : wasClosed == 0);
             if (post == 1) changed = true;
-            else if (post == 2 && !CutCloseHold::NoteClose(g_cutHeld, r.postLot, story, k, GetTickCount())) {
+            else if (post == 2 && !CutCloseHold::NoteClose(g_cutHeld, r.postLot, story, k, GetTickCount(), r.obj)) {
                 s.edges.erase(k); // (the hold is full: closed at once)
                 changed = true;
             }
@@ -3772,6 +3777,7 @@ void NoteCutoutPostImpl(int add, const uintptr_t* siteEsp, uintptr_t frame, uint
                 else if (g_cutDirty.size() < 512) g_cutDirty.emplace_back(r.postLot, story, now);
             } else
                 g_cutRepeats.fetch_add(1, std::memory_order_relaxed);
+            if (step || changed) g_cutSteps.fetch_add(1, std::memory_order_relaxed);
         }
     }
     if (reject) g_cutUnread.fetch_add(1, std::memory_order_relaxed);
@@ -4638,10 +4644,10 @@ int ReadStoryWindowLights(uintptr_t tracker, int story, const Xform& xf, GlassLi
     }
     return n;
 }
-// (Sun Rays) Every sized window light (type 7) of a lot, all its stories, as an oriented pane in lot space (light tree thread): the position
-// +0x120, the axes +0x190 / +0x1B0 (unit, in the lot's rotation) and the half extents +0x210 / +0x214, kept under the same limits as
-// ReadStoryWindowLights. Each light once. POD only (SEH); a fault keeps what was read before it.
-int ReadLotPanes(uintptr_t tracker, const Xform& xf, RtLampProxy::GlassPane* out, uintptr_t* seen, int max) {
+// (Sun Rays) Every window light (types 7 and 8) of a lot, all its stories, in lot space (light tree thread): the position +0x120 and, of a type 7 whose size
+// passes the limits of ReadStoryWindowLights, its pane: the axes +0x190 / +0x1B0 (unit, in the lot's rotation) and the half extents +0x210 / +0x214. Each light
+// once. POD only (SEH); a fault keeps what was read before it.
+int ReadLotLights(uintptr_t tracker, const Xform& xf, WindowFollow::Light* out, int max) {
     int n = 0;
     __try {
         for (int level = -4; level <= 7 && n < max; level++) {
@@ -4651,25 +4657,29 @@ int ReadLotPanes(uintptr_t tracker, const Xform& xf, RtLampProxy::GlassPane* out
                 if (n >= max) return;
                 const uintptr_t light = *reinterpret_cast<const uintptr_t*>(entry + 0x24);
                 if (!light) return;
-                if (*reinterpret_cast<const int*>(light + 0xB0) != 7) return;
+                const int type = *reinterpret_cast<const int*>(light + 0xB0);
+                if (type != 7 && type != 8) return;
                 for (int i = 0; i < n; i++)
-                    if (seen[i] == light) return;
+                    if (out[i].id == light) return;
                 const float* pos = reinterpret_cast<const float*>(light + 0x120);
                 const float* a1 = reinterpret_cast<const float*>(light + 0x190);
                 const float* a2 = reinterpret_cast<const float*>(light + 0x1B0);
                 const float* he = reinterpret_cast<const float*>(light + 0x210);
-                RtLampProxy::GlassPane p;
+                WindowFollow::Light l;
+                RtLampProxy::GlassPane& p = l.pane;
                 ToLocal(xf, pos, p.c);
-                for (int k = 0; k < 3; k++) {
+                if (!ApexMath::IsFinite(p.c[0]) || !ApexMath::IsFinite(p.c[1]) || !ApexMath::IsFinite(p.c[2])) return;
+                l.id = light;
+                for (int k = 0; type == 7 && k < 3; k++) {
                     p.a1[k] = a1[0] * xf.r[0][k] + a1[1] * xf.r[1][k] + a1[2] * xf.r[2][k];
                     p.a2[k] = a2[0] * xf.r[0][k] + a2[1] * xf.r[1][k] + a2[2] * xf.r[2][k];
                 }
-                p.h1 = he[0], p.h2 = he[1];
+                if (type == 7) p.h1 = he[0], p.h2 = he[1];
                 const float n1 = p.a1[0] * p.a1[0] + p.a1[1] * p.a1[1] + p.a1[2] * p.a1[2], n2 = p.a2[0] * p.a2[0] + p.a2[1] * p.a2[1] + p.a2[2] * p.a2[2];
-                if (!ApexMath::IsFinite(p.c[0]) || !ApexMath::IsFinite(p.c[1]) || !ApexMath::IsFinite(p.c[2])) return;
-                if (!(p.h1 >= 0.02f && p.h1 <= 2.0f && p.h2 >= 0.02f && p.h2 <= 2.0f && n1 > 0.8f && n1 < 1.2f && n2 > 0.8f && n2 < 1.2f)) return;
-                seen[n] = light;
-                out[n++] = p;
+                l.sized = p.h1 >= 0.02f && p.h1 <= 2.0f && p.h2 >= 0.02f && p.h2 <= 2.0f && n1 > 0.8f && n1 < 1.2f && n2 > 0.8f && n2 < 1.2f;
+                if (!l.sized)
+                    for (int k = 0; k < 3; k++) p.a1[k] = p.a2[k] = p.h1 = p.h2 = 0.0f;
+                out[n++] = l;
             });
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -9327,7 +9337,7 @@ struct LampAt {
 };
 constexpr float kMoveMin = 0.10f; // m
 struct DepSig {
-    uint64_t all, shape;
+    uint64_t all, shape, lampsOnly; // lampsOnly: `all` without the window lights
     std::vector<LampAt> lamps; // sorted by light
 };
 std::unordered_map<DepKey, DepSig, DepHash> g_depSig; // last state sent on (under g_depsMx)
@@ -9347,10 +9357,16 @@ bool LampsMoved(const std::vector<LampAt>& was, const std::vector<LampAt>& now) 
     }
     return false;
 }
-// `shape` = which lamps the room has and its walls; the value hash = that plus every lamp field listed above
-uint64_t RoomLampSignature(uintptr_t tl, int room, uint64_t* shapeOut, std::vector<LampAt>* lampsOut) {
-    uint64_t h = 1469598103934665603ull, shape = h;
-    const auto mix = [&h](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
+// `shape` = which lamps the room has and its walls; the value hash = that plus every lamp field listed above; lampsOnly = the value hash without window lights.
+// An unlit window light is in none of them: no room takes it (GameTakesLight). The outside of a story holds the outer face of each of its windows that way, and
+// with it a window dragged in Build mode made every frame a lamp edit there, which lit the outside and the open rooms of all stories again (164 to 27 fps)
+uint64_t RoomLampSignature(uintptr_t tl, int room, uint64_t* shapeOut, std::vector<LampAt>* lampsOut, uint64_t* lampsOnlyOut = nullptr) {
+    uint64_t h = 1469598103934665603ull, shape = h, lampsOnly = h;
+    bool window = false;
+    const auto mix = [&](uint64_t v) {
+        h = (h ^ v) * 1099511628211ull;
+        if (!window) lampsOnly = (lampsOnly ^ v) * 1099511628211ull;
+    };
     const auto mixShape = [&](uint64_t v) {
         mix(v);
         shape = (shape ^ v) * 1099511628211ull;
@@ -9363,6 +9379,9 @@ uint64_t RoomLampSignature(uintptr_t tl, int room, uint64_t* shapeOut, std::vect
         if (*reinterpret_cast<const int*>(entry + 0x1C) != room) return;
         const uintptr_t light = *reinterpret_cast<const uintptr_t*>(entry + 0x24);
         if (!light) return;
+        const int type = *reinterpret_cast<const int*>(light + 0xB0);
+        window = type == 7 || type == 8;
+        if (window && !(*reinterpret_cast<const BYTE*>(light + 0x100) & 0x20)) return;
         mixShape(light);
         mix(*reinterpret_cast<const BYTE*>(light + 0x100) & 0x20);
         // enabled: a sold or deleted lot lamp stays registered, lit, disabled (07/10 snapshots): like a lamp removed
@@ -9375,13 +9394,13 @@ uint64_t RoomLampSignature(uintptr_t tl, int room, uint64_t* shapeOut, std::vect
         dwords(light + 0xE0, 3);
         dwords(light + 0x120, 3);
         dwords(light + 0x130, 1);
-        const int type = *reinterpret_cast<const int*>(light + 0xB0);
         if (type == 4 || type == 5) dwords(light + 0x170, 13);
-        if (type != 7 && type != 8 && lampsOut->size() < 4096) {
+        if (!window && lampsOut->size() < 4096) {
             const float* p = reinterpret_cast<const float*>(light + 0x120);
             lampsOut->push_back(LampAt{light, p[0], p[1], p[2], *reinterpret_cast<const float*>(light + 0x130)});
         }
     });
+    window = false;
     std::sort(lampsOut->begin(), lampsOut->end(), [](const LampAt& a, const LampAt& b) { return a.light < b.light; });
     void* mgr = *reinterpret_cast<void* const*>(tl);
     if (const BYTE* r = mgr ? static_cast<const BYTE*>(reinterpret_cast<RoomById_t>(kRoomById)(mgr, room)) : nullptr) {
@@ -9393,22 +9412,24 @@ uint64_t RoomLampSignature(uintptr_t tl, int room, uint64_t* shapeOut, std::vect
         }
     }
     *shapeOut = shape;
+    if (lampsOnlyOut) *lampsOnlyOut = lampsOnly;
     return h;
 }
 // Compares a room's lamps with the last send and records the new state: 0 = nothing changed, 1 = values only (switched,
 // dimmed, recoloured, turned, wobbling), 2 = sent at once, stopping a solve in progress (first sight, a lamp added or
 // deleted, a wall changed: the taking rooms' lists may point to a lamp being deleted), 3 = sent at once, a solve in progress
 // kept (the same lamps, one moved: every pointer stays valid and the solve reads where the lamp is). Caller holds g_depsMx.
-int LampChange(const DepKey& key, uintptr_t tl, std::vector<uintptr_t>* lightsOut = nullptr) {
-    uint64_t shape = 0;
+int LampChange(const DepKey& key, uintptr_t tl, std::vector<uintptr_t>* lightsOut = nullptr, bool* windowsOnly = nullptr) {
+    uint64_t shape = 0, lampsOnly = 0;
     std::vector<LampAt> lamps;
-    const uint64_t sig = RoomLampSignature(tl, key.room, &shape, &lamps);
+    const uint64_t sig = RoomLampSignature(tl, key.room, &shape, &lamps, &lampsOnly);
+    if (windowsOnly) *windowsOnly = false;
     if (lightsOut) // the room's lamps now (window lights left out, as in the signature's list)
         for (const LampAt& l : lamps) lightsOut->push_back(l.light);
     if (g_depSig.size() > 8192) g_depSig.clear();
     auto it = g_depSig.find(key);
     if (it == g_depSig.end()) {
-        g_depSig.emplace(key, DepSig{sig, shape, std::move(lamps)});
+        g_depSig.emplace(key, DepSig{sig, shape, lampsOnly, std::move(lamps)});
         return 2;
     }
     DepSig& s = it->second;
@@ -9424,8 +9445,10 @@ int LampChange(const DepKey& key, uintptr_t tl, std::vector<uintptr_t>* lightsOu
     if (!any) return 0;
     const bool reshaped = s.shape != shape;
     const bool moved = reshaped || LampsMoved(s.lamps, lamps);
+    if (windowsOnly) *windowsOnly = s.lampsOnly == lampsOnly;
     s.all = sig;
     s.shape = shape;
+    s.lampsOnly = lampsOnly;
     if (moved) {
         s.lamps = std::move(lamps); // else the positions of the last send stay: a slow drag adds up
         g_depShapeSends.fetch_add(1, std::memory_order_relaxed);
@@ -9577,7 +9600,8 @@ void AfterChangedWalk(BYTE* tl) {
             // and 2, dozens of gathers in a row in the F8, each resetting their lighting LOD to 0)
             std::vector<uintptr_t> lights;
             const bool seen = g_depSig.count(key) != 0; // a first sight (a lot entry registers every lamp) is no edit
-            int change = LampChange(key, reinterpret_cast<uintptr_t>(tl), &lights);
+            bool windowsOnly = false; // (a window of it moved, or the sky changed)
+            int change = LampChange(key, reinterpret_cast<uintptr_t>(tl), &lights, &windowsOnly);
             const bool moved = change == 3; // the same lamps, one moved (a drag): see g_litBy
             if (!change) {
                 if (ids[i] == 0) g_outdoorQuiet.fetch_add(1, std::memory_order_relaxed);
@@ -9615,7 +9639,7 @@ void AfterChangedWalk(BYTE* tl) {
                         SameStoryRoofed(mgrU, L + 1, ids[i], change, lights, nullptr, out);
             }
             // and the rooms with an opening into it (this story's; room 0 of the story below for a house on a foundation)
-            if (innerSrc) {
+            if (innerSrc && !windowsOnly) { // (they take its lamps alone: WalkInnerLamps)
                 const size_t before = out.size();
                 SameStoryInner(mgrL, mgrBelow, L, ids[i], change, out);
                 sameL.insert(sameL.end(), out.begin() + static_cast<std::ptrdiff_t>(before), out.end());
@@ -15194,6 +15218,7 @@ bool QueueRoomSafe(uintptr_t tracker, int level, int id, int urgentTier = -1) {
 // or arch placed or removed; a lot loading posts hundreds, so a story is sent once its posts are quiet for kCutQuietMs) or
 // whose walls were first drawn taller than a story or off their light base gather again (their grid is built again)
 constexpr DWORD kCutQuietMs = 250;
+constexpr DWORD kCutMovedMs = 600; // while a window is dragged along a wall: the rooms' own light waits for it to stop, the sun does not (window_follow.h)
 std::atomic<long> g_cutSends{0}, g_topSends{0};
 std::atomic<int> g_cutSendLogged{0};
 int SafeRooflessIds(uintptr_t tracker, int story, int* ids, int max) { // POD only (SEH)
@@ -15234,13 +15259,15 @@ void RequeueCutStories() {
                 }
                 if (!s->second.edges.erase(edge)) return;
                 s->second.gen = g_cutGen.fetch_add(1, std::memory_order_relaxed) + 1;
+                g_cutSteps.fetch_add(1, std::memory_order_relaxed);
                 const auto d = std::find_if(g_cutDirty.begin(), g_cutDirty.end(), [&](const auto& e) { return std::get<0>(e) == lot && std::get<1>(e) == story; });
                 if (d != g_cutDirty.end()) std::get<2>(*d) = now;
                 else if (g_cutDirty.size() < 512) g_cutDirty.emplace_back(lot, story, now);
             }), std::memory_order_relaxed);
         if (g_cutDirty.empty()) return;
+        const DWORD quiet = RtOutdoorLamps::WindowDragged() ? kCutMovedMs : kCutQuietMs;
         for (auto it = g_cutDirty.begin(); it != g_cutDirty.end();)
-            if (now - std::get<2>(*it) >= kCutQuietMs) {
+            if (now - std::get<2>(*it) >= quiet) {
                 due.emplace_back(std::get<0>(*it), std::get<1>(*it));
                 if (const auto z = std::find(g_cutRoomZero.begin(), g_cutRoomZero.end(), due.back()); z != g_cutRoomZero.end()) {
                     zero.push_back(due.back());
@@ -20842,7 +20869,36 @@ void NoteGpuEdit() { g_gpuEditAt.store(std::max<DWORD>(GetTickCount(), 1), std::
 bool RoomMapsFree() { return CheckMapSteps() && RoomMapsFreeTry(); }
 bool LockRoomMaps(void* room) { return room && CheckMapSteps() && LockRoomMapsTry(room); }
 bool FinishRoomMaps(void* room) { return room && CheckMapSteps() && FinishRoomMapsTry(room); }
-bool ExportLotProxy(uintptr_t tracker, RtLampProxy::Lot& out, std::string& why) {
+uint32_t OpeningSteps() { return g_cutSteps.load(std::memory_order_acquire); }
+bool ReadOpenings(uintptr_t tracker, WindowFollow::Openings& out) {
+    out = WindowFollow::Openings{};
+    Xform xf{};
+    uint64_t lot = 0;
+    int story = 0;
+    const uintptr_t mgr = tracker && ThreadId() == g_gatherThread.load(std::memory_order_relaxed) ? SafeStoryManager(tracker, 0) : 0;
+    if (!mgr || !ReadXform(mgr, xf) || !ReadMgrLotStory(mgr, lot, story)) return false;
+    lot = CutLotFor(mgr, lot).id;
+    {
+        const auto add = [&](int S, uint32_t key) {
+            const auto at = [&](int byte) { return static_cast<int>(static_cast<int8_t>(key >> 8 * byte & 0xFF)); };
+            out.closed.push_back({S, at(0), at(1), at(2), at(3)});
+        };
+        std::lock_guard<std::mutex> lk(g_cutMx);
+        if (lot)
+            for (auto it = g_cuts.lower_bound({lot, INT_MIN}); it != g_cuts.end() && it->first.first == lot; ++it) {
+                out.cuts += it->second.gen;
+                for (const auto& [key, rec] : it->second.edges)
+                    if (rec.Window() && rec.closed) add(it->first.second, key);
+            }
+        for (const CutCloseHold::Pending& p : g_cutHeld)
+            if (lot && p.lot == lot) add(p.story, p.edge);
+    }
+    out.lights.resize(kGlassLightsMax);
+    out.lights.resize(static_cast<size_t>(ReadLotLights(tracker, xf, out.lights.data(), kGlassLightsMax)));
+    std::sort(out.lights.begin(), out.lights.end(), [](const auto& a, const auto& b) { return a.id < b.id; });
+    return out.lights.size() < kGlassLightsMax; // (a list that is full may lack any of them, and a window without its light is taken for gone)
+}
+bool ExportLotProxy(uintptr_t tracker, RtLampProxy::Lot& out, std::string& why, bool openingsOnly) {
     out = RtLampProxy::Lot{};
     if (!tracker || !g_installed.load(std::memory_order_relaxed) || ThreadId() != g_gatherThread.load(std::memory_order_relaxed)) {
         why = "not on the light tree thread";
@@ -20908,11 +20964,12 @@ bool ExportLotProxy(uintptr_t tracker, RtLampProxy::Lot& out, std::string& why) 
     if (PanesWanted()) { // the lot's glass panes; none when they cannot be read, the wall openings stay
         Xform xf{};
         std::memcpy(xf.r, out.worldToLot, sizeof out.worldToLot);
-        std::vector<RtLampProxy::GlassPane> panes(kGlassLightsMax);
-        std::vector<uintptr_t> seen(kGlassLightsMax);
-        panes.resize(static_cast<size_t>(ReadLotPanes(tracker, xf, panes.data(), seen.data(), kGlassLightsMax)));
-        out.panes = std::move(panes);
-        g_glassCheckAt.clear(), g_gridMemo.clear();          // (the basement's windows are looked at now: nothing asks again until the next change)
+        std::vector<WindowFollow::Light> lights(kGlassLightsMax);
+        lights.resize(static_cast<size_t>(ReadLotLights(tracker, xf, lights.data(), kGlassLightsMax)));
+        std::sort(lights.begin(), lights.end(), [](const auto& a, const auto& b) { return a.id < b.id; }); // (as ReadOpenings)
+        for (const auto& l : lights)
+            if (l.sized) out.panes.push_back(l.pane);
+        if (!openingsOnly) g_glassCheckAt.clear(), g_gridMemo.clear(); // (the basement's windows are looked at now: nothing asks again until the next change)
         for (int S = -4; S < 0; S++) read(S, out.basements); // (one that cannot be read is left out)
         std::erase_if(out.basements, [](const RtLampProxy::Story& s) { return s.edges.empty(); });
         if (std::vector<uint8_t> placed; out.stories.front().story != 0) out.basements.clear();

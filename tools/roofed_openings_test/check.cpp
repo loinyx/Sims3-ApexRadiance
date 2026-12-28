@@ -1821,6 +1821,12 @@ void CutHoldChecks() {
     CutCloseHold::NoteClose(p, 1, 0, 9, 0xFFFFFF00u);
     CutCloseHold::Due(p, 0xFFFFFF00u + CutCloseHold::kHoldMs, apply); // (the tick count wraps)
     Check(applied == 2, "across the tick count's wrap");
+    // an arch of two cells moved on by one: the cell it left goes with the adds of its new place, the one it keeps stays
+    CutCloseHold::NoteClose(p, 1, 0, 20, 60000, 0xA0), CutCloseHold::NoteClose(p, 1, 0, 21, 60000, 0xA0), CutCloseHold::NoteClose(p, 1, 0, 30, 60000, 0xB0);
+    for (const uint32_t e : {22u, 21u}) CutCloseHold::Cancel(p, 1, 0, e), CutCloseHold::Moved(p, 1, 0xA0, 60001);
+    Check(p.size() == 2 && CutCloseHold::Due(p, 60002, apply) == 0, "a moved arch waits for the other posts of its move");
+    Check(CutCloseHold::Due(p, 60001 + CutCloseHold::kMovedMs, apply) == 1 && p.size() == 1 && p[0].edge == 30, "and leaves its old place then; another object's close waits on");
+    Check(CutCloseHold::Due(p, 60000 + CutCloseHold::kHoldMs, apply) == 1 && p.empty(), "for its whole hold");
     for (uint32_t e = 0; e < CutCloseHold::kMax; e++) CutCloseHold::NoteClose(p, 3, 0, e, 0);
     Check(!CutCloseHold::NoteClose(p, 3, 0, 99999, 0), "a full table closes at once (as before)");
 }

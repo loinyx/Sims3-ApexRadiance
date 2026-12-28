@@ -26,6 +26,7 @@ inline IDirect3DSurface9* depthSurface = nullptr;
 inline std::shared_ptr<const RtLampProxy::Lot> lot;
 inline uint32_t lotGen = 1;
 inline int shownStory = 9;
+inline bool moving = false; // the player has a window in hand
 inline float vp[4][4] = {};
 inline DWORD floorColour = 0;
 inline unsigned char root[0x400], mgr[0x400], sky[0xC00], world[0x100], weather[0xA00];
@@ -138,6 +139,8 @@ std::shared_ptr<const RtLampProxy::Lot> ProxyLot(uint32_t& gen, uint32_t* walls,
     if (walls) *walls = Game::lotGen;
     return Game::lot;
 }
+bool WindowsMoving() { return Game::moving; }
+bool WindowInHand() { return Game::moving; }
 bool OwnLotLaw(uintptr_t, GpuLampLaw::Lamp& l) { l = GpuLampLaw::Lamp{}, l.W = Game::lampPower; for (int i = 0; i < 3; i++) l.pos[i] = Game::lampAt[i], l.colour[i] = 1.0f; return Game::lampOn; }
 }
 namespace OutdoorDelta { void BasementLamps(std::vector<LotLamp>& v) { if (Game::lampOn && Game::lampStory < 0) v.push_back(LotLamp{}), v.back().light = 1, v.back().home = Game::lampRoom, v.back().story = Game::lampStory; }

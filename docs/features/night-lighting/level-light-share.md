@@ -823,8 +823,9 @@ half wall and the objects in them.
   sends the rooms that took the default shape once more, room 0 included. Before, some windows of a house let light through and
   others of the same kind did not, by the order in which their panes came in.
 - **Closes held** ([`cut_close_hold.h`](../../../features/cut_close_hold.h)): a cut closed again counts for lamp light
-  only after it stays closed for 2 s (`CutCloseHold::kHoldMs`, applied by `RequeueCutStories`); an add of the same edge
-  within that time cancels it. In game, camera turns made the game post a lot's cuts again (21 posts each, 3 times): its
+  only after it stays closed for 2 s (`CutCloseHold::kHoldMs`, applied by `RequeueCutStories`), or 50 ms after the same object was added in
+  another cell (`CutCloseHold::Moved`: a door or an arch that was moved); an add of the same edge
+  within that time cancels it. While a window is dragged a story's openings are sent once it has not moved for 0.6 s (`kCutMovedMs`). In game, camera turns made the game post a lot's cuts again (21 posts each, 3 times): its
   window cuts closed and opened again 0.18 to 0.67 s later. Each close took the windows out of the story's grid and a
   roofed room behind them gathered with 2 doors to the outside, then with 5, and its light depended on how the camera had
   moved (`[Openings] ... windows 3 -> 0` then `0 -> 3` in the log, a kitchen dark from one side and lit from the other).
@@ -1226,7 +1227,11 @@ along the wall, sqrt(1 - (d.T)^2) / |d.N| up it), at most 1 m. The share of the 
   and range are tracked per lamp at the last send (`LampAt`): a move counts beyond 10 cm, a range change beyond 2%. A new
   shape sends the takers at once and stops their solve; a value change sends them at once only if they were not sent for
   a value change in the last 1 s, without stopping a solve; later value changes wait for 300 ms of quiet, at most 1.5 s
-  (`kDepQuiet`, `kDepRecent`, `kDepMaxWait`; `g_depWait`, `FlushDepWaits`).
+  (`kDepQuiet`, `kDepRecent`, `kDepMaxWait`; `g_depWait`, `FlushDepWaits`). An unlit window light is left out of both: no
+  room takes it. The outside of each story holds the outer face of its windows as unlit lights, so a window dragged in
+  Build mode counted as a lamp added or removed outdoors in every frame, and the outside and the open rooms of all stories
+  were solved again for as long as it was held (164 frames a second without the mod, about 27 with it). A change in window
+  lights alone sends no room that takes this room's lamps through an inner door either: `WalkInnerLamps` leaves them out.
 - **Lot state** (`LotState`, every 2 s per lot on level 0): the lot's 8 story managers are compared (a rebuilt lot starts
   again: *lots rebuilt N*); when the number of stories with a known floor object grows or the opening count changes, or
   `g_indoorGen` moved (install, option, `OnWorldLive`), or the lot's floors were edited, the rooms near its openings (both

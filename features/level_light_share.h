@@ -11,6 +11,9 @@
 namespace RtLampProxy {
 struct Lot;
 }
+namespace WindowFollow {
+struct Openings;
+}
 namespace LevelLightShare {
 // The world's active lot (world manager +0x170 / +0x174, the household's lot); 0 when there is none (map view, Edit Town)
 // or the getter was not found. Any thread.
@@ -537,7 +540,12 @@ bool LockRoomMaps(void* room);
 bool FinishRoomMaps(void* room);
 // The lot's occluders from its story grids (every wall with its openings, the roofed quadrants, each story's placed floors),
 // lot space; false + why when a story's grid could not be built
-bool ExportLotProxy(uintptr_t tracker, RtLampProxy::Lot& out, std::string& why);
+// openingsOnly: for Sun Rays alone, while a window is moved: the rooms' own look at the window lights keeps its pace
+bool ExportLotProxy(uintptr_t tracker, RtLampProxy::Lot& out, std::string& why, bool openingsOnly = false);
+// (Sun Rays) What the game says of a lot's openings at this moment, before the rooms read them again (window_follow.h). OpeningSteps: any thread, another number
+// once an opening of any lot was cut or closed. ReadOpenings: light tree thread
+uint32_t OpeningSteps();
+bool ReadOpenings(uintptr_t tracker, WindowFollow::Openings& out);
 // (Sun Rays) What the walls, the cuts and the window lights of the stories under the ground are now: another number once one of them changes, 0 when there is
 // no such story. Light tree thread
 uint64_t BasementKey(uintptr_t tracker);

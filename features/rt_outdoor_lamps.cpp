@@ -25,6 +25,7 @@
 #include "platform.h"
 #include "rt_lamp_model.h"
 #include "rt_lamp_proxy.h"
+#include "window_follow.h"
 #include "stair_set.h"
 #include "rt_lamps_hlsl.h"
 #include "shader_cache.h"
@@ -434,6 +435,7 @@ uint64_t g_relitCount = 0;                             // maps relit so far (ren
 struct Proxy {
     uintptr_t tracker = 0;
     uint32_t gen = 0;
+    uint32_t walls = 0; // the generation its walls, floors and openings are of (Sun Rays: new panes alone redraw no wall)
     RtLampProxy::Lot lot;
 };
 std::mutex g_proxyMx;
@@ -445,7 +447,12 @@ ULONGLONG g_proxyPaneAt = 0;                  // (under g_proxyMx) when the lot 
 int g_proxyPaneTries = 0;
 long g_proxyGlass = 0;                        // (under g_proxyMx) LevelLightShare::GlassChanges when the lot was last read
 bool g_proxyPanesRead = false;                // (under g_proxyMx) its glass panes were read then (PanesWanted)
-std::shared_ptr<const Proxy> g_proxyPanes;    // (under g_proxyMx; Sun Rays) g_proxy's lot read again with other panes; its walls are g_proxy's, so no lamp map follows it
+bool g_proxyPaneless = false;                 // (under g_proxyMx) and there were none
+bool g_proxyPutOff = false;                   // (under g_proxyMx) a room was lit while a window was dragged: the lot is still to be read for it
+std::shared_ptr<const Proxy> g_proxySun;      // (under g_proxyMx; Sun Rays) the lot as Sun Rays sees it where that is another than g_proxy's: other panes, a window on the move. No lamp map follows it
+std::atomic<bool> g_followOn{false};           // (Sun Rays) a window of that lot is on the move (Following::on),
+std::atomic<ULONGLONG> g_followAt{0};         // as looked at last then: the light tree thread stops looking when the lot goes
+std::atomic<bool> g_followHand{false}, g_followDrag{false}; // it is held off the walls; it was moved a moment ago (WindowFollow::State)
 uint64_t g_proxyGeo = 0;                      // (under g_proxyMx) the geometry key g_proxy's lot was last read at (BuildProxy)
 
 // ---- coverage and lamp edits (render thread publishes, the light tree thread reads) ----
@@ -1959,12 +1966,17 @@ std::shared_ptr<const RtLampProxy::Lot> ProxyLot(uint32_t& gen, uint32_t* walls,
         gen = 0;
         return nullptr;
     }
-    const std::shared_ptr<const Proxy>& p = g_proxyPanes ? g_proxyPanes : g_proxy;
+    const std::shared_ptr<const Proxy>& p = g_proxySun ? g_proxySun : g_proxy;
     gen = p->gen;
-    if (walls) *walls = p->lot.basements.empty() && g_proxy->lot.basements.empty() ? g_proxy->gen : p->gen; // (walls under the ground change no lamp's generation)
+    if (walls) *walls = p->walls;
     if (int story = 0; shown && LevelLightShare::ShownStory(p->tracker, story)) *shown = story;
     return std::shared_ptr<const RtLampProxy::Lot>(p, &p->lot);
 }
+
+bool Followed(const std::atomic<bool>& what) { return what.load(std::memory_order_relaxed) && GetTickCount64() - g_followAt.load(std::memory_order_relaxed) < 500; }
+bool WindowsMoving() { return Followed(g_followOn); }
+bool WindowInHand() { return Followed(g_followHand); }
+bool WindowDragged() { return Followed(g_followDrag); }
 
 bool LowLampLift() { return TerrainBakeRule::LowLampLift(); }
 void SetLowLampLift(bool on) { TerrainBakeRule::g_lowLampLift.store(on, std::memory_order_relaxed); }
@@ -4010,7 +4022,7 @@ void OnPresent(IDirect3DDevice9* dev) {
         {
             std::lock_guard<std::mutex> lock(g_proxyMx);
             g_proxyEpoch.fetch_add(1, std::memory_order_relaxed);
-            g_proxy.reset(), g_proxyPanes.reset();
+            g_proxy.reset(), g_proxySun.reset();
             g_proxyWhy.clear();
         }
         g_proxyWanted.store(g_tracker);
@@ -4064,7 +4076,7 @@ void OnWorldChanged() {
     {
         std::lock_guard<std::mutex> lk(g_proxyMx);
         g_proxyEpoch.fetch_add(1, std::memory_order_relaxed);
-        g_proxy.reset(), g_proxyPanes.reset();
+        g_proxy.reset(), g_proxySun.reset();
         g_proxyWhy.clear();
     }
     {
@@ -4142,12 +4154,14 @@ uintptr_t TrackerOfRoom(const void* room, int& story, int& id, int& cls, uintptr
 constexpr ULONGLONG kPaneSoonMs = 250, kPaneSlowMs = 3000;
 bool PanesDue() {
     if (!g_proxy) return false;
+    if (g_proxyPutOff) return !WindowDragged();
     const bool wanted = LevelLightShare::PanesWanted();
     const ULONGLONG since = GetTickCount64() - g_proxyPaneAt;
     if (g_proxyGlass != LevelLightShare::GlassChanges() || (wanted && !g_proxyPanesRead)) return since >= kPaneSoonMs;
     if (!wanted || g_proxyPaneTries >= 40 || since < (g_proxyPaneTries < 12 ? kPaneSoonMs : kPaneSlowMs)) return false;
     const auto& stories = g_proxy->lot.stories;
-    return (g_proxyPanes ? g_proxyPanes : g_proxy)->lot.panes.empty() || std::all_of(stories.begin(), stories.end(), [](const auto& s) { return s.edges.empty(); });
+    // (Sun Rays' own lot is without the window in the player's hand, which may be the only one: it was read all the same)
+    return (g_proxyPaneless && (!g_proxySun || g_proxySun->lot.panes.empty())) || std::all_of(stories.begin(), stories.end(), [](const auto& s) { return s.edges.empty(); });
 }
 // The walls and windows under the ground are in no lamp's geometry key: they are looked at once a second while Sun Rays wants the panes (light tree thread)
 uintptr_t g_basementOf = 0; // the lot last read for it
@@ -4159,6 +4173,93 @@ bool BasementDue(uintptr_t tracker) {
     if (const ULONGLONG now = GetTickCount64(); !g_basementDue && now - g_basementAt >= 1000) g_basementAt = now, g_basementDue = LevelLightShare::BasementKey(tracker) != g_basementKey;
     return g_basementDue;
 }
+// ---- (light tree thread; Sun Rays) the lot while one of its windows is being moved (window_follow.h) ----
+struct Following {
+    uintptr_t tracker = 0;
+    uint32_t epoch = 0;
+    std::shared_ptr<const RtLampProxy::Lot> read; // the lot as the game's walls gave it last
+    WindowFollow::State state;
+    WindowFollow::Plan plan; // what Sun Rays' lot was made with
+    uint32_t steps = 0, cuts = 0;
+    bool on = false;    // something was moved less than kFollowMs ago
+    ULONGLONG at = 0, looked = 0;
+} g_follow;
+constexpr ULONGLONG kFollowMs = 1000;
+bool SunWalls(const RtLampProxy::Lot& a, const RtLampProxy::Lot& b) { return a == b && a.basements == b.basements && a.groundRemoved == b.groundRemoved; }
+// (under g_proxyMx) lamps: g_proxy's new lot, null: it stays. sun: Sun Rays' own, null: g_proxy's. What did not change keeps its generation, so nothing is
+// drawn again for it
+void SetProxies(const std::shared_ptr<Proxy>& lamps, const std::shared_ptr<Proxy>& sun) {
+    std::shared_ptr<const Proxy> was = g_proxySun ? g_proxySun : g_proxy;
+    if (lamps) {
+        if (was && was->tracker != lamps->tracker) was.reset();
+        lamps->gen = g_proxyGen.fetch_add(1) + 1;
+        lamps->walls = was && SunWalls(was->lot, lamps->lot) ? was->walls : lamps->gen;
+        g_proxy = lamps;
+    }
+    const RtLampProxy::Lot& now = sun ? sun->lot : g_proxy->lot;
+    if (was && SunWalls(was->lot, now) && RtLampProxy::SameForSun(was->lot, now)) {
+        g_proxySun = was == g_proxy ? nullptr : was;
+        return;
+    }
+    if (sun) sun->gen = g_proxyGen.fetch_add(1) + 1, sun->walls = was && SunWalls(was->lot, now) ? was->walls : SunWalls(g_proxy->lot, now) ? g_proxy->walls : sun->gen;
+    g_proxySun = sun;
+}
+// Sun Rays' lot from the one read last; null: the same
+std::shared_ptr<Proxy> SunLot(uintptr_t tracker, const WindowFollow::Openings& open, bool& changed) {
+    WindowFollow::Plan plan = WindowFollow::Step(g_follow.state, *g_follow.read, open.closed, open.lights, g_follow.on, GetTickCount64());
+    changed = !(plan == g_follow.plan);
+    g_follow.plan = std::move(plan);
+    if (g_follow.plan.gone.empty() && g_follow.plan.panes == g_follow.read->panes) return nullptr;
+    auto p = std::make_shared<Proxy>();
+    p->tracker = tracker, p->lot = *g_follow.read;
+    WindowFollow::Apply(p->lot, g_follow.plan);
+    return p;
+}
+// Once a frame while a window is moved, and for a second after: the light goes with it, seconds before the rooms' lamps are lit again for the new walls. At
+// rest it asks for one number, and ten times a second whether a new window is in the hand: one that was held at no wall yet has made no hole
+void FollowWindows(uintptr_t tracker) {
+    Following& f = g_follow;
+    const uint32_t steps = LevelLightShare::OpeningSteps(), epoch = g_proxyEpoch.load(std::memory_order_relaxed);
+    if (!f.read || f.tracker != tracker || f.epoch != epoch || !LevelLightShare::PanesWanted()) return g_followOn.store(false, std::memory_order_relaxed);
+    const ULONGLONG now = GetTickCount64();
+    if (f.steps != steps) f.steps = steps, f.on = true, f.at = now;
+    g_followOn.store(f.on, std::memory_order_relaxed);
+    g_followAt.store(now, std::memory_order_relaxed);
+    static DWORD frame = 0;
+    if ((!f.on && now - f.looked < 100) || frame == g_frame) return;
+    frame = g_frame;
+    WindowFollow::Openings open;
+    // (a lot that cannot be read: nothing is known to be dragged, and the lamps wait for it no longer)
+    const auto unread = [] { g_followHand.store(false, std::memory_order_relaxed), g_followDrag.store(false, std::memory_order_relaxed); };
+    if (!LevelLightShare::ReadOpenings(tracker, open)) return unread();
+    if (!f.on) {
+        f.looked = now;
+        if (!WindowFollow::NewInAir(f.state, *f.read, open.lights)) return;
+        f.on = true, f.at = now;
+        g_followOn.store(true, std::memory_order_relaxed);
+    }
+    bool read = false;
+    if (open.cuts != f.cuts) {
+        auto lot = std::make_shared<RtLampProxy::Lot>();
+        std::string why;
+        const uint32_t cuts = open.cuts;
+        if (!LevelLightShare::ExportLotProxy(tracker, *lot, why, true) || !LevelLightShare::ReadOpenings(tracker, open)) return unread();
+        f.cuts = cuts, f.read = std::move(lot), read = true;
+    }
+    bool changed = false;
+    std::shared_ptr<Proxy> sun = SunLot(tracker, open, changed);
+    if (changed) f.at = now;
+    else if (now - f.at > kFollowMs && !f.state.Busy(now)) f.on = false, sun = SunLot(tracker, open, changed); // (what stands now belongs there: a cell may have no light at rest)
+    g_followHand.store(f.on && f.state.InHand(now), std::memory_order_relaxed);
+    g_followDrag.store(f.on && f.state.Dragged(now), std::memory_order_relaxed);
+    if (!changed && !read) return;
+    auto p = sun;
+    if (!p) p = std::make_shared<Proxy>(), p->tracker = tracker, p->lot = *f.read;
+    std::lock_guard<std::mutex> lk(g_proxyMx);
+    if (epoch != g_proxyEpoch.load(std::memory_order_relaxed) || !g_proxy || g_proxy->tracker != tracker) return;
+    if (SunWalls(p->lot, g_proxy->lot) && RtLampProxy::SameForSun(p->lot, g_proxy->lot)) p.reset(); // (the lamps' lot has it all again)
+    SetProxies(nullptr, p);
+}
 // The lot's occluders (light tree thread): built when wanted or when its walls, floors or openings changed
 void BuildProxy(uintptr_t tracker, const void* room0) {
     const uint32_t epoch = g_proxyEpoch.load(std::memory_order_relaxed);
@@ -4168,7 +4269,12 @@ void BuildProxy(uintptr_t tracker, const void* room0) {
     {
         std::lock_guard<std::mutex> lk(g_proxyMx);
         const bool same = g_proxy && g_proxy->tracker == tracker;
+        if (same && WindowDragged()) { // (every map of the lot is relit for it: once the window stops, not at each square)
+            g_proxyPutOff |= !geo || g_proxyGeo != geo;
+            return;
+        }
         const bool due = same && PanesDue();
+        g_proxyPutOff = false;
         if (due || (same && below)) g_proxyPaneAt = GetTickCount64(), g_proxyPaneTries += due;
         else if (same && geo && g_proxyGeo == geo) return;
     }
@@ -4180,7 +4286,18 @@ void BuildProxy(uintptr_t tracker, const void* room0) {
     const bool wanted = LevelLightShare::PanesWanted();
     const uint64_t belowKey = wanted ? LevelLightShare::BasementKey(tracker) : 0; // (before the read as well)
     g_basementDue = false, g_basementAt = GetTickCount64();
+    WindowFollow::Openings open;
+    const bool seen = wanted && LevelLightShare::ReadOpenings(tracker, open);
+    const uint32_t cuts = open.cuts, steps = LevelLightShare::OpeningSteps();
     const bool ok = LevelLightShare::ExportLotProxy(tracker, p->lot, why);
+    std::shared_ptr<Proxy> sun;
+    if (ok && seen && LevelLightShare::ReadOpenings(tracker, open)) {
+        if (g_follow.tracker != tracker || g_follow.epoch != epoch) g_follow = {}, g_follow.tracker = tracker, g_follow.epoch = epoch, g_follow.steps = steps;
+        if (g_follow.read && !g_follow.on && WindowFollow::NewInAir(g_follow.state, p->lot, open.lights)) g_follow.on = true, g_follow.at = GetTickCount64(); // (it is not at rest there)
+        g_follow.read = std::make_shared<const RtLampProxy::Lot>(p->lot), g_follow.cuts = cuts;
+        bool changed = false;
+        sun = SunLot(tracker, open, changed);
+    }
     if (ok) g_basementKey = belowKey, g_basementOf = wanted ? tracker : 0;
     QueryPerformanceCounter(&b);
     std::lock_guard<std::mutex> lk(g_proxyMx);
@@ -4190,22 +4307,21 @@ void BuildProxy(uintptr_t tracker, const void* room0) {
         return;
     }
     g_proxyGlass = glass, g_proxyPanesRead = LevelLightShare::PanesWanted(); // (the panes not read: due once they are wanted)
+    g_proxyPaneless = p->lot.panes.empty();
     // (read again the same: the proxy kept, its generation too, so no map is relit nor tile rendered again for occluders that did
     // not change; its geometry key the new one)
     if (g_proxy && g_proxy->tracker == tracker && g_proxy->lot == p->lot) {
-        if (LevelLightShare::PanesWanted() && !RtLampProxy::SameForSun((g_proxyPanes ? g_proxyPanes : g_proxy)->lot, p->lot)) p->gen = g_proxyGen.fetch_add(1) + 1, g_proxyPanes = p;
+        if (LevelLightShare::PanesWanted()) SetProxies(nullptr, sun || RtLampProxy::SameForSun(g_proxy->lot, p->lot) ? sun : p);
         g_proxyGeo = geo;
         g_proxyWhy.clear();
         LOG_INFO(std::format("[RtOutdoorLamps] Occluders read again for tracker {:08X} in {:.2f} ms: the same as generation {}, kept (light tree thread)", tracker, Ms(a, b),
                              g_proxy->gen));
         return;
     }
-    p->gen = g_proxyGen.fetch_add(1) + 1;
     g_proxyPaneTries = 0;
     size_t edges = 0;
     for (const auto& s : p->lot.stories) edges += s.edges.size();
-    g_proxy = p;
-    g_proxyPanes.reset();
+    SetProxies(p, sun);
     g_proxyGeo = geo;
     g_proxyWhy.clear();
     c_proxyBuilds.fetch_add(1, std::memory_order_relaxed);
@@ -4335,6 +4451,7 @@ void AfterRoomUpdate(const void* tl) {
                 panes = PanesDue();
             }
             panes = panes || BasementDue(want);
+            if (have && have->tracker == want) HookGuard::Run("RtOutdoorLamps moved windows", [want] { FollowWindows(want); });
             if (!have || have->tracker != want || panes) HookGuard::Run("RtOutdoorLamps occluders", [want] { BuildProxy(want, LevelLightShare::Room0Of(want, 0)); });
         }
     }

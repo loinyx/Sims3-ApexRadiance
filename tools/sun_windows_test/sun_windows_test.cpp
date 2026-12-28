@@ -5,6 +5,7 @@
 #include "sun_windows.h"
 #include "window_mask.h"
 #include "window_reach.h"
+#include "window_follow.h"
 #include "window_light.h"
 #include <array>
 #include <cstdio>
@@ -55,7 +56,165 @@ static void Norm(float v[3]) {
     for (int i = 0; i < 3; i++) v[i] /= l;
 }
 
+// A window moved in Build mode (window_follow.h): a room of 4 x 4 m with windows in the cells (1,0) and (3,0) of its wall along x, and one wall along z
+static WindowFollow::Light PaneAt(uintptr_t id, float x, float z, bool alongX = true) {
+    WindowFollow::Light l;
+    l.id = id, l.sized = true;
+    l.pane.c[0] = x, l.pane.c[1] = 1.5f, l.pane.c[2] = z;
+    l.pane.a1[alongX ? 0 : 2] = 1.0f, l.pane.a2[1] = 1.0f, l.pane.h1 = 0.4f, l.pane.h2 = 0.6f;
+    return l;
+}
+static void OverlapChecks() {
+    using SunWindows::Overlap;
+    const auto at = [](float x, float z, float w, float y = 0.9f, float h = 1.2f) { return SunWindows::Row{{x, y, z}, {w, 0, 0}, {0, h, 0}}; };
+    CHECK(Overlap(at(3, 2, 1.8f), at(4, 2, 1.8f)) && Overlap(at(4, 2, 1.8f), at(3, 2, 1.8f))); // a window of two squares and its place one square on
+    CHECK(Overlap(at(3, 2, 2.8f), at(5, 2, 2.8f))); // one of three, two squares on
+    CHECK(!Overlap(at(3, 2, 0.9f), at(4, 2, 0.9f)) && !Overlap(at(3, 2, 1.1f), at(4, 2, 1.1f))); // two windows side by side do not overlap, nor by the width of their frames
+    CHECK(!Overlap(at(3, 2, 1.8f), at(3, 4, 1.8f))); // nor two in walls two squares apart
+    CHECK(!Overlap(at(3, 2, 1.8f), at(3, 2, 1.8f, 3.9f))); // nor two of two storeys
+    const SunWindows::Row side{{4, 0.9f, 2}, {0, 0, 1.8f}, {0, 1.2f, 0}};
+    CHECK(!Overlap(at(3, 2, 1.8f), side) && !Overlap(side, at(3, 2, 1.8f))); // nor two round a corner
+}
+// A bay stands out from its wall, and its light with it
+static void BayChecks() {
+    using namespace WindowFollow;
+    RtLampProxy::Lot lot;
+    lot.stories.resize(1);
+    lot.stories[0].w = lot.stories[0].h = 6;
+    for (int i = 0; i < 6; i++) {
+        RtLampProxy::Edge e;
+        e.x0 = static_cast<float>(i), e.x1 = static_cast<float>(i + 1), e.z0 = e.z1 = 2.0f;
+        lot.stories[0].edges.push_back(e);
+    }
+    const auto cut = [&](RtLampProxy::Lot& l, int x) { auto& e = l.stories[0].edges[static_cast<size_t>(x)]; e.open = true, e.glazed = 1, e.kind = RtLampProxy::kWindowCut; };
+    const Closed one{0, 1, 2, 2, 2}, three{0, 3, 2, 4, 2};
+    cut(lot, 1);
+    State s;
+    Plan p = Step(s, lot, {}, {PaneAt(7, 1.5f, 1.55f)}, false, 1000);
+    CHECK(p.gone.empty() && p.panes.size() == 1 && s.bays.size() == 1 && s.dark.empty());
+    p = Step(s, lot, {one}, {PaneAt(7, 1.5f, 1.55f)}, true, 1016); // the camera looks through its wall
+    CHECK(p.gone.empty() && p.panes.size() == 1 && !s.Busy(1016) && !s.InHand(1016) && !s.Dragged(1016));
+    p = Step(s, lot, {one}, {PaneAt(7, 2.5f, 4.5f)}, true, 1032); // taken out
+    CHECK(p.gone == std::vector<Closed>{one} && p.panes.empty() && s.InHand(1032) && s.Dragged(1032));
+    p = Step(s, lot, {one}, {PaneAt(7, 1.5f, 1.5f)}, true, 1048); // held before the place it had, whose hole is shut
+    CHECK(p.gone == std::vector<Closed>{one} && p.panes.empty() && s.InHand(1048));
+    RtLampProxy::Lot next = lot;
+    cut(next, 3);
+    p = Step(s, next, {one}, {PaneAt(7, 3.5f, 1.55f)}, true, 1064); // set in further on
+    CHECK(p.gone == std::vector<Closed>{one} && p.panes.size() == 1 && !s.InHand(1064) && !s.Busy(1064));
+    p = Step(s, next, {one, three}, {PaneAt(7, 3.5f, 1.55f)}, true, 1080); // and the camera turns to that wall at once
+    CHECK(p.gone == std::vector<Closed>{one} && p.panes.size() == 1);
+    CHECK(s.Dragged(1080) && !s.Dragged(1064 + kSettleMs));
+    p = Step(s, next, {one, three}, {PaneAt(7, 3.5f, 1.55f)}, false, 3000); // at rest, the rooms still lit for both holes: the old one stays shut
+    CHECK(p.panes.size() == 1 && std::find(p.gone.begin(), p.gone.end(), three) == p.gone.end());
+    // a plain window that is carried past an open one: the other one's light is there, so it is no bay
+    p = Step(s, next, {}, {PaneAt(7, 3.5f, 1.55f), PaneAt(9, 1.5f, 2.0f), PaneAt(11, 1.5f, 1.5f)}, true, 3016);
+    CHECK(p.panes.size() == 2 && s.InHand(3016));
+}
+static void FollowChecks() {
+    using namespace WindowFollow;
+    RtLampProxy::Lot lot;
+    RtLampProxy::Story st;
+    st.w = st.h = 4;
+    for (int i = 0; i < 4; i++) {
+        RtLampProxy::Edge e;
+        e.x0 = static_cast<float>(i), e.x1 = static_cast<float>(i + 1);
+        st.edges.push_back(e);
+        std::swap(e.x0, e.z0), std::swap(e.x1, e.z1);
+        st.edges.push_back(e);
+    }
+    const auto cut = [&](RtLampProxy::Lot& l, int x) { auto* e = EdgeAt(l, Closed{0, x, 0, x + 1, 0}); e->open = true, e->glazed = 1, e->kind = RtLampProxy::kWindowCut; };
+    lot.stories.push_back(st);
+    cut(lot, 1), cut(lot, 3);
+    const Closed first{0, 1, 0, 2, 0}, second{0, 2, 0, 3, 0};
+    const std::vector<Light> home = {PaneAt(10, 1.5f, 0.05f), PaneAt(20, 3.5f, 0.05f)};
+    const auto rested = [&] { State s; CHECK(Step(s, lot, {}, home, false, 1000).panes.size() == 2 && !s.Busy(1000)); return s; };
+
+    State s = rested(); // the camera looks through the wall: closed, its light stays
+    Plan p = Step(s, lot, {first}, home, true, 1016);
+    CHECK(p.gone.empty() && p.panes.size() == 2);
+    p = Step(s, lot, {first}, {home[1]}, true, 1032); // (its light out of the lists for a frame)
+    CHECK(p.gone.empty() && p.panes.size() == 2 && s.Busy(1032));
+    p = Step(s, lot, {first}, home, true, 1048);
+    CHECK(p.gone.empty() && p.panes.size() == 2 && !s.Busy(1048));
+
+    s = rested(); // moved to the next cell: the old one is gone in the very frame, before the lot is read again and after
+    std::vector<Light> now = {PaneAt(10, 2.5f, 0.05f), home[1]};
+    RtLampProxy::Lot next = lot;
+    cut(next, 2);
+    p = Step(s, next, {first}, now, true, 1016);
+    CHECK(p.gone == std::vector<Closed>{first} && p.panes.size() == 2);
+    RtLampProxy::Lot seen = next;
+    Apply(seen, p);
+    CHECK(!EdgeAt(seen, first)->open && EdgeAt(seen, first)->kind == 0 && EdgeAt(seen, second)->open && seen.panes.size() == 2);
+    p = Step(s, next, {first, second}, {PaneAt(10, 1.5f, 0.05f), home[1]}, true, 1032); // back again, its cut not posted yet
+    CHECK(p.gone == std::vector<Closed>{second});
+
+    s = rested(); // held off the walls: no light by it, nor by any place it was taken through between two frames
+    now[0] = PaneAt(10, 2.2f, 2.0f);
+    p = Step(s, next, {first, second}, now, true, 1016);
+    CHECK(p.gone.size() == 2 && p.panes.size() == 1 && s.Busy(1016));
+    for (uint64_t t = 1032; t < 31000; t += 1000) p = Step(s, next, {first, second}, now, true, t);
+    CHECK(p.panes.size() == 1 && s.Busy(31000)); // (the player thinks it over)
+
+    s = rested(); // sold
+    p = Step(s, lot, {first}, {home[1]}, true, 1016);
+    CHECK(p.gone.empty());
+    p = Step(s, lot, {first}, {home[1]}, true, 1032);
+    p = Step(s, lot, {first}, {home[1]}, true, 1048);
+    CHECK(p.gone == std::vector<Closed>{first} && p.panes.size() == 1 && !s.Busy(1048));
+
+    s = {}; // a window that has no light of its own is not gone by having none
+    CHECK(Step(s, lot, {}, {home[1]}, false, 1000).panes.size() == 1);
+    CHECK(Step(s, lot, {first}, {home[1]}, true, 1016).gone.empty());
+
+    s = rested(); // new glass that is no window: left out while it is carried, there once it stands
+    now = {home[0], home[1], PaneAt(30, 2.0f, 2.0f)};
+    CHECK(Step(s, lot, {}, now, true, 2000).panes.size() == 2);
+    now[2] = PaneAt(30, 2.0f, 2.5f);
+    CHECK(Step(s, lot, {}, now, true, 9000).panes.size() == 2 && Step(s, lot, {}, now, true, 18000).panes.size() == 2);
+    CHECK(Step(s, lot, {}, now, true, 19001).panes.size() == 3 && Step(s, lot, {}, now, true, 19017).panes.size() == 3);
+
+    RtLampProxy::Edge wide; // a pane of three cells is in each of them
+    wide.x0 = 0.0f, wide.x1 = 1.0f;
+    Light three = PaneAt(1, 1.5f, 0.05f);
+    three.pane.h1 = 1.4f;
+    CHECK(InCell(wide, three));
+    three.pane.h1 = 0.45f;
+    CHECK(!InCell(wide, three));
+    wide.base = 3.0f, three.pane.h1 = 1.4f;
+    CHECK(!InCell(wide, three)); // (the storey above)
+}
+// A room on the ground beside a house on a foundation: the storey above has its floor 1.3 m over the room's, but not over it
+static void OverShownChecks() {
+    RtLampProxy::Lot lot;
+    RtLampProxy::Story ground, up;
+    ground.w = up.w = 8, ground.h = up.h = 4;
+    ground.floorY.assign(32, RtLampProxy::kNoFloor), up.floorY = ground.floorY, up.placed.assign(32, 0);
+    up.story = 1, ground.plane = 0.0f, up.plane = 1.3f;
+    for (int z = 0; z < 4; z++)
+        for (int x = 0; x < 8; x++) {
+            if (x < 4) ground.floorY[z * 8 + x] = 0.0f;                                  // the room, under its roof
+            else up.floorY[z * 8 + x] = 1.3f, up.placed[z * 8 + x] = 15;                 // the house on its foundation
+        }
+    RtLampProxy::Edge w; // the room's outer wall, and the house's
+    w.x0 = 0, w.x1 = 0, w.z0 = 1, w.z1 = 2, w.kind = RtLampProxy::kWindowCut, w.open = true;
+    ground.edges.push_back(w);
+    w.x0 = w.x1 = 8, w.base = 1.3f;
+    up.edges.push_back(w);
+    lot.stories = {ground, up};
+    const auto over = [&](int shown, float x, float y, float z) { const float p[3] = {x, y, z}; return WindowReach::OverShown(lot, shown, p); };
+    CHECK(!over(0, 1.0f, 2.3f, 1.5f) && !over(0, -0.1f, 2.3f, 1.5f)); // the window's middle, over the plane of the storey above: it stands on the ground
+    CHECK(over(0, 6.0f, 1.31f, 1.5f) && over(0, 8.1f, 2.8f, 1.5f) && !over(1, 6.0f, 1.31f, 1.5f)); // what is in the house is hidden with its storey
+    CHECK(over(0, 1.0f, 3.2f, 1.5f) && !over(1, 1.0f, 3.2f, 1.5f)); // on the room's roof
+    CHECK(!over(0, 20.0f, 0.5f, 1.5f)); // out in the yard
+}
+
 int main() {
+    OverlapChecks();
+    BayChecks();
+    FollowChecks();
+    OverShownChecks();
     RtLampProxy::Lot lot; // identity lot matrix
     RtLampProxy::Story st;
     RtLampProxy::Edge e;

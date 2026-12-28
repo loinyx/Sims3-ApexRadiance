@@ -56,6 +56,27 @@ inline const RtLampProxy::Story* StoryOf(const RtLampProxy::Lot& lot, const floa
     return best;
 }
 
+// Whether a place (lot space) is on a storey over the one the camera shows: by the floor under it, else by the wall it is at. Its height alone does not tell: beside
+// a house on a foundation the ground, and all that stands on it, reaches over the floor of the storey above
+inline bool OverShown(const RtLampProxy::Lot& lot, int shown, const float p[3]) {
+    const int ix = static_cast<int>(std::floor(p[0])), iz = static_cast<int>(std::floor(p[2]));
+    const RtLampProxy::Story* on = nullptr;
+    float floorY = 0.0f, top = 0.0f;
+    for (const RtLampProxy::Story& s : lot.stories) {
+        if (ix < 0 || iz < 0 || ix >= s.w || iz >= s.h) continue;
+        const size_t t = static_cast<size_t>(iz) * s.w + ix;
+        const bool roofed = t < s.floorY.size() && s.floorY[t] < 0.5f * RtLampProxy::kNoFloor;
+        if (!roofed && !(t < s.placed.size() && s.placed[t])) continue;
+        const float y = RtLampProxy::FloorOf(s, ix, iz);
+        if (y > p[1] + 0.05f || (on && y <= floorY)) continue; // (a rug lies on its floor)
+        on = &s, floorY = y, top = y + 3.0f;
+    }
+    if (on) return on->story + std::max(0, static_cast<int>(std::ceil((p[1] - top - 0.05f) / 3.0f))) > shown; // (what stands on a roof is over it)
+    float base = 0.0f;
+    const RtLampProxy::Story* at = StoryOf(lot, p, p[1], base);
+    return (at ? at->story : 0) > shown;
+}
+
 // c: the window's middle, along: the unit direction of its width, in: the unit direction into the room (lot space, x and z). width: m
 inline void Map(const std::vector<Wall>& walls, const float c[2], const float along[2], const float in[2], float width, uint8_t out[kW * kH]) {
     // (a little off the half metres: a wall runs along whole metres or their diagonals, and no cell may lie on one)

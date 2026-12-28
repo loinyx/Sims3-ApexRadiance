@@ -15,6 +15,62 @@
             things[a].shown = false; put([](Soup& q) { Box(q, -0.95, 0, -0.15, 0.95, 2.3, 0.1); }, 4.0, 2.0, 0, 0); Game::lotGen++; settled(inside), Sleep(300), settled(inside);
             Check(share(inside, near1, 0.05f) == 0.0f, "a door that fills an arch where a window was lets nothing in");
         }
+        if (of({"moved"})) {
+            // a window dragged along its wall in Build mode, and held over the floor: each picture has the light of the place it is in, and of no other
+            const auto cells = [&](int at, int n = 1) { // the wall z = 2, a square at a time, with the window in the n from x = at (0: in none)
+                rooms([&](auto& t) { const RtLampProxy::Edge e = t.edges[0]; t.edges[1].open = false, t.edges[1].kind = 0;
+                    for (int x = 2; x < 6; x++) { RtLampProxy::Edge c = e; c.x0 = float(x), c.x1 = x + 1.0f, c.o.u0 = 0.0f, c.o.u1 = 1.0f; if (!at || x < at || x >= at + n) c.open = false, c.glazed = 0, c.kind = 0; if (x == 2) t.edges[0] = c; else t.edges.push_back(c); } });
+                if (!at) return;
+                auto l = std::make_shared<RtLampProxy::Lot>(*Game::lot); RtLampProxy::GlassPane q; q.c[0] = at + 0.5f * n, q.c[1] = 1.55f, q.c[2] = 2.0f, q.a1[0] = q.a2[1] = 1, q.h1 = 0.5f * n - 0.1f, q.h2 = 0.55f; l->panes.assign(1, q), Game::lot = l;
+            };
+            fresh(); cells(4);
+            const size_t f = put([](Soup& q) { Box(q, -0.5, 0.9, -0.09, -0.4, 2.2, 0.09); Box(q, 0.4, 0.9, -0.09, 0.5, 2.2, 0.09); Box(q, -0.4, 0.9, -0.09, 0.4, 1.0, 0.09); Box(q, -0.4, 2.1, -0.09, 0.4, 2.2, 0.09); Box(q, -0.4, 1.5, -0.05, 0.4, 1.6, 0.05); }, 4.5, 2.0, 0, 0);
+            const size_t p = put([](Soup& q) { const double a[3] = {-0.42, 0.95, 0}, u[3] = {0.84, 0, 0}, v[3] = {0, 1.2, 0}; Quad(q, a, u, v); }, 4.5, 2.0, 0, 0, true);
+            settled(inside), Sleep(300);
+            const auto look = [&](const Picture& with) { return LightAt(inside, near1, with, Shot(inside, false)); };
+            const auto carry = [&](double x, double z) { things[f].at = things[p].at = Place(x, 0, z, 0); };
+            const auto off = [&](const std::vector<float>& a, const std::vector<float>& b) { int n = 0; for (size_t i = 0; i < a.size(); i++) n += a[i] >= 0 && b[i] >= 0 && std::fabs(a[i] - b[i]) > 0.25f; return n; };
+            const auto lit = [](const std::vector<float>& a) { return int(std::count_if(a.begin(), a.end(), [](float v) { return v > 0.25f; })); };
+            const auto was = look(settled(inside)); Game::moving = true; int worst = 0, plain = 0, ghost = 0; std::vector<float> then = was;
+            for (const int x : {3, 4, 5, 3, 5, 4}) { // each step: the first pictures there, against the one of the window at rest
+                std::vector<std::vector<float>> first; carry(x + 0.5, 2.0), cells(x);
+                for (int i = 0; i < 6; i++) first.push_back(look(Shot(inside, true)));
+                Sleep(300); const auto rest = look(settled(inside)); Save(file("moved-" + std::to_string(x)), Shot(inside, true)); Check(g.picks.size() == 1, "one window gives light");
+                for (const auto& v : first) { (&v == &first[0] ? plain : worst) = std::max(&v == &first[0] ? plain : worst, off(v, rest)); int old = 0; for (size_t i = 0; i < v.size(); i++) old += v[i] > 0.1f && rest[i] >= 0 && rest[i] < 0.03f && then[i] > 0.25f; ghost = std::max(ghost, old); }
+                std::printf("%-14s to x = %d: %d places lit at rest; %d off in the first picture, %d after it, %d by the place it left\n", "moved", x, lit(rest), plain, worst, ghost); then = rest;
+                Check(lit(rest) > 60, "a window moved along its wall lets the sun in there");
+            }
+            carry(4.5, 2.0), cells(4), settled(inside), Sleep(300); Check(off(look(settled(inside)), was) == 0, "back where it was, it has the light it had"); Check(ghost == 0, "no light stays where a moved window was"); Check(plain <= lit(was) * 2 / 5 && worst <= lit(was) / 12, "its light is there in the first picture, and has its bars in the next");
+            carry(4.0, 5.0), cells(0); int held = 0; for (int i = 0; i < 80; i++) { const Picture with = Shot(inside, true); if (i % 8 == 0) held = std::max(held, lit(look(with))); Sleep(10); }
+            carry(4.6, 5.2); for (int i = 0; i < 80; i++) { const Picture with = Shot(inside, true); if (i % 8 == 0) held = std::max(held, lit(look(with))); Sleep(10); }
+            Check(held == 0, "a window held over the floor lets nothing in");
+            carry(4.5, 2.0), cells(4); Shot(inside, true); const auto back = look(Shot(inside, true)); Game::moving = false; settled(inside), Sleep(300); const auto rest = look(settled(inside));
+            std::printf("%-14s held: %d places lit; put back: %d off at once, %d a moment later\n", "moved", held, off(back, was), off(rest, was)); Check(off(rest, was) <= lit(was) / 12 && off(back, was) <= lit(was) / 12, "and put back, it has the light it had");
+            // carried about and sold there, then a new one from the catalogue: nobody tells at first that it is in the hand
+            const auto dark = [&](int n) { int most = 0; for (int i = 0; i < n; i++) { const Picture with = Shot(inside, true); if (i % 4 == 0) most = std::max(most, lit(look(with))); Sleep(10); } return most; };
+            Game::moving = true, cells(0); for (int i = 0; i < 12; i++) carry(3.0 + 0.2 * i, 4.0 + 0.1 * i), Shot(inside, true), Shot(inside, true);
+            things[f].shown = things[p].shown = false; Shot(inside, true); Game::moving = false; const int sold = dark(90); const size_t kept = WindowBars::Windows().size();
+            things[f].shown = things[p].shown = true, carry(3.4, 5.4); int fresh1 = dark(12); Game::moving = true; carry(3.6, 5.4), fresh1 = std::max(fresh1, dark(60)); carry(4.5, 2.0), cells(4); Shot(inside, true); const auto bought = look(Shot(inside, true)); Game::moving = false;
+            std::printf("%-14s sold in the hand: %d places lit after it, %zu windows known; bought: %d lit in the hand, %d off once set in\n", "moved", sold, kept, fresh1, off(bought, was));
+            Check(sold == 0 && kept == 0, "a window sold while it was held off the walls leaves no light where it was carried");
+            Check(fresh1 == 0 && off(bought, was) <= lit(was) / 12, "a new one lights nothing before it stands in a wall, and then all of its place");
+            // the walls told again (a cell further on): the windows that stay keep what they saw of the lamps until each line is looked at again
+            { settled(inside); int some = 12, none = 0; const float from[3] = {float(4.5 + kLotAt[0]), float(1.5 + kLotAt[1]), float(2.2 + kLotAt[2])}, at[3] = {float(4.0 + kLotAt[0]), float(2.0 + kLotAt[1]), float(4.5 + kLotAt[2])};
+                const auto lot = g.lot; const SunWindows::Row r = g.picks[0].row; const float saw = LampInSight(*lot, r, from, at, 0.25f, some); RefreshMesh(*lot, g.meshGen + 1000); const float says = LampInSight(*lot, r, from, at, 0.25f, none);
+                Check(saw != 0.25f && says == saw, "new walls do not make a lit window forget its lamps"); }
+            // two squares wide, on by one and back: its middle is in an opening of the lot in both places
+            fresh(); cells(3, 2);
+            const size_t wf = put([](Soup& q) { Box(q, -1.0, 0.9, -0.09, -0.9, 2.2, 0.09); Box(q, 0.9, 0.9, -0.09, 1.0, 2.2, 0.09); Box(q, -0.9, 0.9, -0.09, 0.9, 1.0, 0.09); Box(q, -0.9, 2.1, -0.09, 0.9, 2.2, 0.09); Box(q, -0.05, 1.0, -0.05, 0.05, 2.1, 0.05); }, 4.0, 2.0, 0, 0);
+            const size_t wp = put([](Soup& q) { const double a[3] = {-0.92, 0.95, 0}, u[3] = {1.84, 0, 0}, v[3] = {0, 1.2, 0}; Quad(q, a, u, v); }, 4.0, 2.0, 0, 0, true);
+            settled(inside), Sleep(300); const auto wide = look(settled(inside)); Game::moving = true; int stray = 0; size_t most = 0;
+            for (const int x : {4, 3, 4, 2, 3}) {
+                things[wf].at = things[wp].at = Place(x + 1.0, 0, 2.0, 0), cells(x, 2); std::vector<std::vector<float>> seen; Shot(inside, true); for (int i = 0; i < 4; i++) seen.push_back(look(Shot(inside, true))), most = std::max(most, g.picks.size());
+                const auto rest = look(settled(inside)); for (const auto& v : seen) { int n = 0; for (size_t i = 0; i < v.size(); i++) n += rest[i] >= 0 && rest[i] < 0.03f && v[i] > 0.1f; stray = std::max(stray, n); }
+            }
+            Game::moving = false; settled(inside), Sleep(300); const auto again = look(settled(inside));
+            std::printf("%-14s two squares wide: %d places lit where it is not, at most %zu windows give light; back in its place %d of %d off\n", "moved", stray, most, off(again, wide), lit(wide));
+            Check(lit(wide) > 60 && stray == 0 && most == 1 && off(again, wide) == 0, "a window two squares wide leaves nothing behind when it moves by one");
+        }
         if (of({"night"})) {
             fresh(); rooms([](auto&) {}); put(frame(-9, 0), 4.0, 2.0, 0, 0), put(pane, 4.0, 2.0, 0, 0, true); const size_t c = put(cloth, 4.0, 2.0, 0, 0);
             settled(inside), Sleep(300), settled(inside), things[c].shown = false, settled(down); const float day = share(down, near1, 0.2f);

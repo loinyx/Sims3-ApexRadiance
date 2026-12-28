@@ -648,6 +648,23 @@ inline bool GlowBox(const float vp[4][4], const Row& r, const float sun[3], floa
     return true;
 }
 
+// Whether a good part of one lies over the other, in one wall: a window two squares wide and the place it had before it was moved by one
+inline bool Overlap(const Row& a, const Row& b) {
+    const float uu = a.u[0] * a.u[0] + a.u[1] * a.u[1] + a.u[2] * a.u[2], vv = a.v[0] * a.v[0] + a.v[1] * a.v[1] + a.v[2] * a.v[2];
+    const float bu = b.u[0] * b.u[0] + b.u[1] * b.u[1] + b.u[2] * b.u[2], along = a.u[0] * b.u[0] + a.u[1] * b.u[1] + a.u[2] * b.u[2];
+    if (!(uu > 1e-6f) || !(vv > 1e-6f) || along * along < 0.9f * uu * bu) return false;
+    float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f}, away = 0.0f; // (in a's own widths and heights)
+    const float n[3] = {a.u[1] * a.v[2] - a.u[2] * a.v[1], a.u[2] * a.v[0] - a.u[0] * a.v[2], a.u[0] * a.v[1] - a.u[1] * a.v[0]};
+    for (int k = 0; k < 4; k++) {
+        float q[3];
+        for (int j = 0; j < 3; j++) q[j] = b.a[j] + (k & 1 ? b.u[j] : 0.0f) + (k & 2 ? b.v[j] : 0.0f) - a.a[j];
+        const float at[2] = {(q[0] * a.u[0] + q[1] * a.u[1] + q[2] * a.u[2]) / uu, (q[0] * a.v[0] + q[1] * a.v[1] + q[2] * a.v[2]) / vv};
+        for (int j = 0; j < 2; j++) lo[j] = std::min(lo[j], at[j]), hi[j] = std::max(hi[j], at[j]);
+        away += 0.25f * (q[0] * n[0] + q[1] * n[1] + q[2] * n[2]);
+    }
+    return std::min(hi[0], 1.0f) - std::max(lo[0], 0.0f) > 0.2f && std::min(hi[1], 1.0f) - std::max(lo[1], 0.0f) > 0.2f && std::fabs(away) < 0.5f * std::sqrt(uu * vv);
+}
+
 // Whether two openings are the same glass, read twice (a window's own mesh, the light its pane has in the game, the hole in the wall): half of one lies in the
 // other grown by 0.15 m, near its plane. Two panes side by side are two, whatever little stands between them
 inline bool SameGlass(const Row& a, const Row& b) {

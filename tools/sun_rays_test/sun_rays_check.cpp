@@ -181,7 +181,7 @@ int statesCompared = 0, statesChanged = 0;
 
 void Look(const Camera& cam, const Mat& vp) {
     Hooks::Present();
-    gGotSmat = false, gSmatCN = 0, WindowBars::NextFrame();
+    gGotSmat = false, gSmatCN = 0, WindowBars::NextFrame(Game::moving, Game::moving);
     const double L[3] = {lightNow[0], lightNow[1], lightNow[2]};
     // the game's sun shadow map: 15 m round what the camera looks at, the lot's roof and what stands outside
     double x[3], y[3]; const double up[3] = {0, 1, 0}; Cross(up, L, x); Unit(x); Cross(L, x, y);

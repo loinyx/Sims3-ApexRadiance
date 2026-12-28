@@ -182,6 +182,28 @@ their shadows.
 (`RtLampProxy::Lot::basements`, `WithBasements`), with the holes in the ground floor over their stairs, and so are the lamps down there
 (`OutdoorDelta::BasementLamps`). The walls and windows down there change no lamp's light, so they are looked at once a second (`BasementKey`).
 
+**A window moved in Build mode.** The lot's copy is made when a room is lit, and a cut that the game closes counts as open for 2 s more
+(`CutCloseHold`), because the camera closes windows with the same call as the player. Seen from this feature a moved window therefore
+stayed lit in every place it had been in, for up to 4 s. Now the feature has a copy of its own (`g_proxySun`), which follows the
+window ([`window_follow.h`](../../features/window_follow.h), `FollowWindows` in `rt_outdoor_lamps.cpp`): from the first post of a cut
+until a second after the last, the lot's window lights are read once a frame. They stand where the window is, and the camera takes none away.
+At rest they are read ten times a second (0.1 ms each), for a new window in the player's hand that was held at no wall yet.
+
+- A closed cut with no window light in its cell is gone in that frame. A light missing from the lists counts as there for 2 frames, and
+  a window that never had a light is left as the game says.
+- A bay stands out from its wall, and its light with it (up to 0.9 m): it belongs to the open cut behind it that has no light of its own.
+- A window held off the walls lights nothing, whether the lot tells of it or the game draws it. New glass that is no window
+  counts once it stood still for 10 s. What was read of a drawn window on its way is let go as soon as it is drawn there no more
+  (`WindowBars::LetGoMoved`), so one that is sold in the hand leaves nothing. With two squares and moved by one, a window's old middle is
+  still in an opening: its old place goes because the new one overlaps it.
+- The walls are read again only when a cut was added or taken away. The lamps' own copy, with every lamp map, and the rooms that are lit
+  again for a changed opening wait until the window has not moved for 0.6 s (`WindowDragged`). The shadow pictures of the other
+  windows take turns, six a frame.
+- The bars of a window that was moved are read in its first frame there (`WindowBars::NextFrame(placing)`), so one picture has the plain glass.
+
+What stands on a hidden story keeps its shadow. That is asked of the floor under it (`WindowReach::OverShown`), not of its height: beside a house on a
+foundation, all that stands on the ground reaches over the floor above, and the shadow of a window that was moved away stayed.
+
 **Edges.** Every edge is an S-curve (`SunWindows::Rim`) as wide as *Sunlight softness*, plus the sun's own width over the way from
 what casts it. The shadow test looks for something in the way at 12 points, then takes 16 smoothed ones over the width that
 distance gives.

@@ -115,6 +115,8 @@ struct Window {
     bool lot = false;     // it stands in an opening of the active lot,
     float wall = 0.0f;    // and that one's wall is this far from its glass, to the side cross(u, v) points to: a bay stands out from the wall by 0.4 m
     bool portal = false;  // its glass is the game's own for windows and doors
+    ULONGLONG first = 0;  // when a window was first read at its place,
+    bool carried = false; // and whether that was while the player held one off the walls: it may have been on its way
 };
 
 enum class Role : uint8_t { Solid, Glass, Clear }; // Clear: see-through, of another material
@@ -129,7 +131,8 @@ struct Piece {
 // An object drawn at one place
 struct Thing {
     float w[12] = {};
-    uint32_t born = 0, frame = 0; // counts of frames: first and last drawn
+    uint32_t born = 0, frame = 0; // counts of frames: first and last drawn,
+    uint32_t came = 0;            // and since when it was drawn in each
     bool waiting = false;         // a mesh of it is still to be read, or cannot be
     bool portal = false;
     uint64_t pane = 0;            // the glass that made it one, and since when it is not drawn though its place is on the screen
@@ -190,12 +193,14 @@ struct State {
     float eye[3] = {};
     int readsLeft = kReadsPerFrame;
     uint32_t version = 0; // another number each time the windows change
+    bool inHand = false;  // the player holds a window off the walls (NextFrame)
 };
 inline State g;
 
 inline const std::vector<Window>& Windows() { return g.windows; }
 // Once a frame: the camera the frame is drawn by
 inline void NoteCamera(const float vp[4][4], const float cam[3]) { std::memcpy(g.vp, vp, sizeof g.vp), g.vpKnown = true, std::memcpy(g.eye, cam, sizeof g.eye), g.eyeFrame = g.frame; }
+constexpr ULONGLONG kCarriedMs = 60000; // a window held off the walls for longer was put there
 // Whether the game has drawn it in the frame that goes on
 inline bool DrawnNow(const Window& w) {
     const auto t = g.things.find(w.place);
@@ -223,6 +228,45 @@ inline bool SceneTarget() { return g.sceneRt; }
 // be lost), the others leave the list until they are drawn again
 template <class Keep> inline void KeepWindows(Keep keep) {
     if (std::erase_if(g.windows, [&](const Window& w) { return !keep(w); })) g.version++;
+}
+// Once a frame: what was read of a window on its way goes as soon as it is drawn there no more, but for the place it was set in (ofLot: in an opening of the
+// lot, or another lot's). So does the place one was taken from that a new one overlaps: with two squares and moved by one, its middle is still in an opening.
+// moving: the player is moving one now; its new place is known by its glass in the first frame, before it is read
+template <class OfLot> inline void LetGoMoved(ULONGLONG now, bool moving, OfLot ofLot) {
+    bool any = false;
+    for (Window& w : g.windows) {
+        if (w.carried && now - w.first > kCarriedMs) w.carried = false;
+        any |= w.carried;
+    }
+    static std::vector<const Thing*> newly;
+    newly.clear();
+    if (moving)
+        for (const auto& [place, t] : g.things)
+            if (t.frame == g.frame && t.came == g.frame && t.pane) newly.push_back(&t);
+    if (!any && !moving) return;
+    const auto over = [&](const Window& w) {
+        const auto stood = g.things.find(w.place);
+        for (const Thing* t : newly) {
+            const std::vector<uint64_t>& own = g.shapes[w.mesh].meshes;
+            if (stood == g.things.end() || std::find(own.begin(), own.end(), t->pane) == own.end()) continue;
+            const float* a = stood->second.w;
+            const float* b = t->w;
+            SunWindows::Row on = RowOf(w);
+            bool turned = false;
+            for (int i = 0; i < 3; i++) {
+                on.a[i] += b[4 * i + 3] - a[4 * i + 3];
+                for (int k = 0; k < 3; k++) turned |= std::fabs(b[4 * i + k] - a[4 * i + k]) > 0.01f;
+            }
+            if (!turned && SunWindows::Overlap(on, RowOf(w))) return true;
+        }
+        return std::any_of(g.windows.begin(), g.windows.end(), [&](const Window& v) {
+            return moving && now - v.first < 2000 && v.portal == w.portal && v.place != w.place && DrawnNow(v) && SunWindows::Overlap(RowOf(v), RowOf(w));
+        });
+    };
+    std::vector<uint64_t> gone;
+    for (const Window& w : g.windows)
+        if (!DrawnNow(w) && ((w.carried && !ofLot(w)) || over(w))) gone.push_back(w.place);
+    if (!gone.empty()) KeepWindows([&](const Window& w) { return std::find(gone.begin(), gone.end(), w.place) == gone.end(); });
 }
 // The list is full: the windows `keep` turns down leave it
 template <class Keep> inline void MakeRoom(Keep keep) {
@@ -723,7 +767,9 @@ inline void Settle(uint64_t place, Thing& t, ULONGLONG now) {
         if (std::none_of(t.sites.begin(), t.sites.end(), [&](int i) { return SunWindows::SameGlass(RowOf(n), g.sites[i].row); })) return none();
         for (const int i : t.sites) g.siteIs[i] = 0;
     }
-    n.mesh = at, n.place = place, n.door = door, n.portal = t.portal, n.lot = !t.sites.empty(), n.others = others, n.read = now;
+    n.mesh = at, n.place = place, n.door = door, n.portal = t.portal, n.lot = !t.sites.empty(), n.others = others, n.read = n.first = now, n.carried = g.inHand;
+    for (const Window& w : g.windows)
+        if (w.place == place && w.first <= n.first) n.first = w.first, n.carried = w.carried;
     Seen(n, now);
     // what was read from fewer of its meshes goes, and then what was read of its finer and coarser models too: something was hung on it. So does all of it when
     // the camera has not moved since the other meshes were drawn: no change of the level of detail
@@ -784,11 +830,14 @@ inline void DropReplaced(ULONGLONG now) {
 }
 
 // Once a frame (Present)
-inline void NextFrame() {
+// placing: the player is moving a window, whose light is to have its bars where it is set in the wall and not a frame later (else what is new waits a frame: what
+// moves is new in every one)
+inline void NextFrame(bool placing = false, bool inHand = false) {
     const ULONGLONG now = GetTickCount64();
+    g.inHand = inHand;
     TakeShapes();
     for (auto& [place, t] : g.things)
-        if (t.frame == g.frame && t.born != g.frame && !t.waiting && !t.pieces.empty() ) Settle(place, t, now);
+        if (t.frame == g.frame && (t.born != g.frame || placing) && !t.waiting && !t.pieces.empty()) Settle(place, t, now);
     if (g.frame % 8 == 0) DropReplaced(now);
     if (g.frame % 120 == 0) { // (what a window was made of stays with it: made anew as the camera comes back, it would seem bought since)
         std::unordered_set<uint64_t> kept;
@@ -826,6 +875,7 @@ inline D3D9Hooks::HookAction OnDraw(D3D9Hooks::DeviceContext& ctx, D3DPRIMITIVET
         it->second.born = g.frame;
     }
     Thing& t = it->second;
+    if (t.frame + 1 != g.frame && t.frame != g.frame) t.came = g.frame;
     if (t.frame != g.frame) t.frame = g.frame, t.pieces.clear(), t.sum = 0, t.waiting = false;
     IDirect3DVertexBuffer9* vb = nullptr;
     UINT off = 0, stride = 0;

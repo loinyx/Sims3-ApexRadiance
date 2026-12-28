@@ -179,7 +179,7 @@
         Game::lot = own, Game::lotGen++; bare(false); settled(inside);
     }
     const auto of = [&](std::initializer_list<const char*> names) { return only.empty() || std::any_of(names.begin(), names.end(), [&](const char* n) { return only == n; }); };
-    if (only.rfind("b-", 0) == 0 || of({"glass", "arch", "curtain", "swap", "night", "neighbour", "basement", "awning", "raised", "lamps", "crowd", "moon", "long", "table", "cutaway", "pleat", "blind", "same", "afar", "late", "hidden", "cupboard", "cupboard2", "address", "coarse", "copies", "inset", "faces", "cutwall", "cellar", "porch", "upstairs", "stairwell", "claimed", "lampshade", "walker", "models", "flowers", "bay"})) {
+    if (only.rfind("b-", 0) == 0 || of({"glass", "arch", "curtain", "swap", "moved", "night", "neighbour", "basement", "awning", "raised", "lamps", "crowd", "moon", "long", "table", "cutaway", "pleat", "blind", "same", "afar", "late", "hidden", "cupboard", "cupboard2", "address", "coarse", "copies", "inset", "faces", "cutwall", "cellar", "porch", "upstairs", "stairwell", "claimed", "lampshade", "walker", "models", "flowers", "bay"})) {
         // windows, doors and arches as the game draws them: a frame, and glass by the game's own glass shader (here the pretend one, made known by hand)
         const auto known = [&] {
             for (IDirect3DVertexShader9* vs : {glassVs, glass2Vs}) {
