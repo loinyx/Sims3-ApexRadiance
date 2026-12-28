@@ -4293,6 +4293,120 @@ Use Instant (GPU)	tr_lighting.cpp:kEntries	Usar Instantâneo (GPU)	Usar Instant�
 Your graphics card could not draw the sunlight	tr_lighting.cpp:kEntries	A sua placa de vídeo não conseguiu desenhar a luz do sol	Tu tarjeta gráfica no pudo dibujar la luz del sol	Votre carte graphique n'a pas pu dessiner la lumière du soleil	
 This lot has no windows or glass doors	tr_lighting.cpp:kEntries	Este lote não tem janelas nem portas de vidro	Este solar no tiene ventanas ni puertas de cristal	Ce terrain n'a ni fenêtres ni portes vitrées	
 It is night in your game: sunlight comes back at dawn	tr_lighting.cpp:kEntries	É noite no seu jogo: a luz do sol volta ao amanhecer	Es de noche en tu partida: la luz del sol vuelve al amanecer	Il fait nuit dans votre partie : la lumière du soleil revient à l'aube	
+Plants & Grass	tr_lighting.cpp:kEntries	Plantas e grama	Plantas y césped	Plantes et pelouse	
+Storms & Tornadoes	tr_lighting.cpp:kEntries	Tempestades e tornados	Tormentas y tornados	Tempêtes et tornades	
+Real 3D plants and grass that sway in the breeze	tr_lighting.cpp:kEntries	Plantas e grama em 3D de verdade que balançam na brisa	Plantas y césped en 3D real que se mecen con la brisa	De vraies plantes et de l’herbe en 3D qui ondulent dans la brise	
+Heavy rain with wind, puddles and a rare tornado	tr_lighting.cpp:kEntries	Chuva forte com vento, poças e um raro tornado	Lluvia fuerte con viento, charcos y algún raro tornado	De fortes pluies avec du vent, des flaques et une rare tornade	
+Needs Plants & Grass	tr_lighting.cpp:kEntries	Precisa de Plantas e grama	Necesita Plantas y césped	Nécessite Plantes et pelouse	
+Turn on Plants & Grass	tr_lighting.cpp:kEntries	Ligar Plantas e grama	Activar Plantas y césped	Activer Plantes et pelouse	
+Plants & Grass turned on	tr_lighting.cpp:kEntries	Plantas e grama ligado	Plantas y césped activado	Plantes et pelouse activé	
+Needs the Seasons expansion: storms come with its heavy rain	tr_lighting.cpp:kEntries	Precisa da expansão Estações: as tempestades vêm com a chuva forte dela	Necesita la expansión Cuatro Estaciones: las tormentas llegan con su lluvia fuerte	Nécessite l’extension Saisons : les tempêtes arrivent avec ses fortes pluies	
+Rain puddles, branches and debris need 3D grass, on Plants & Grass	tr_lighting.cpp:kEntries	Poças, galhos e destroços precisam da Grama 3D, em Plantas e grama	Los charcos, ramas y restos necesitan Césped 3D, en Plantas y césped	Flaques, branches et débris nécessitent l’Herbe 3D, dans Plantes et pelouse	
+Trees, bushes and flowers	tr_lighting.cpp:kEntries	Árvores, arbustos e flores	Árboles, arbustos y flores	Arbres, buissons et fleurs	
+Lawns	tr_lighting.cpp:kEntries	Gramados	Céspedes	Pelouses	
+In a storm	tr_lighting.cpp:kEntries	Em uma tempestade	En una tormenta	Pendant une tempête	
+Tornado	tr_lighting.cpp:kEntries	Tornado	Tornado	Tornade	
+Damage	tr_lighting.cpp:kEntries	Danos	Daños	Dégâts	
+Your Sims	tr_lighting.cpp:kEntries	Seus Sims	Tus Sims	Vos Sims	
+3D plants	tr_lighting.cpp:kEntries	Plantas 3D	Plantas 3D	Plantes 3D	
+Leaves and flowers with real shapes; off keeps the game's flat ones	tr_lighting.cpp:kEntries	Folhas e flores com formas reais; desligado, ficam as planas do jogo	Hojas y flores con formas reales; desactivado, quedan las planas del juego	Feuilles et fleurs aux vraies formes ; désactivé, celles du jeu restent plates	
+Plant detail	tr_lighting.cpp:kEntries	Detalhe das plantas	Detalle de las plantas	Détail des plantes	
+How finely plants are shaped; Low is lighter on your PC	tr_lighting.cpp:kEntries	O capricho nas formas das plantas; Baixo pesa menos no PC	La finura de las formas de las plantas; Bajo exige menos al PC	La finesse des formes des plantes ; Bas ménage votre PC	
+Breeze	tr_lighting.cpp:kEntries	Brisa	Brisa	Brise	
+How much plants and grass sway; 0% is off	tr_lighting.cpp:kEntries	Quanto as plantas e a grama balançam; 0% desliga	Cuánto se mecen las plantas y el césped; 0% lo desactiva	À quel point plantes et herbe ondulent ; 0 % désactive	
+Full detail distance	tr_lighting.cpp:kEntries	Distância do detalhe total	Distancia de detalle completo	Distance de détail complet	
+How far away plants keep all their leaves	tr_lighting.cpp:kEntries	Até que distância as plantas mantêm todas as folhas	Hasta qué distancia conservan las plantas todas sus hojas	Jusqu’où les plantes gardent toutes leurs feuilles	
+Leaf layers	tr_lighting.cpp:kEntries	Camadas de folhas	Capas de hojas	Couches de feuilles	
+How full plants without a 3D shape look	tr_lighting.cpp:kEntries	O volume das plantas sem forma 3D	Lo frondosas que se ven las plantas sin forma 3D	L’épaisseur des plantes sans forme 3D	
+3D grass	tr_lighting.cpp:kEntries	Grama 3D	Césped 3D	Herbe 3D	
+Blades of grass on every lawn, in the lawn's own color	tr_lighting.cpp:kEntries	Folhas de grama em todo gramado, na cor dele	Briznas en cada césped, con su propio color	Des brins d’herbe sur chaque pelouse, de sa propre couleur	
+Grass height	tr_lighting.cpp:kEntries	Altura da grama	Altura del césped	Hauteur de l’herbe	
+How tall the blades grow	tr_lighting.cpp:kEntries	O tamanho que as folhas de grama atingem	Lo altas que crecen las briznas	La taille que prennent les brins	
+Grass density	tr_lighting.cpp:kEntries	Densidade da grama	Densidad del césped	Densité de l’herbe	
+How many blades grow; fewer are lighter on your PC	tr_lighting.cpp:kEntries	Quantas folhas nascem; menos pesam menos no PC	Cuántas briznas crecen; menos exigen menos al PC	Le nombre de brins ; moins il y en a, plus c’est léger pour le PC	
+Shade in the grass	tr_lighting.cpp:kEntries	Sombra na grama	Sombra en el césped	Ombre dans l’herbe	
+Darker near the ground, between the blades	tr_lighting.cpp:kEntries	Mais escuro perto do chão, entre as folhas	Más oscuro cerca del suelo, entre las briznas	Plus sombre près du sol, entre les brins	
+Worn paths	tr_lighting.cpp:kEntries	Trilhas pisadas	Senderos pisados	Chemins piétinés	
+Sims tread the grass down where they walk	tr_lighting.cpp:kEntries	Os Sims pisam a grama por onde andam	Los Sims aplastan el césped por donde caminan	Les Sims couchent l’herbe là où ils marchent	
+Path recovery time	tr_lighting.cpp:kEntries	Tempo de recuperação das trilhas	Recuperación de los senderos	Durée des chemins	
+How long trodden grass takes to stand up again	tr_lighting.cpp:kEntries	Quanto a grama pisada demora para se levantar	Lo que tarda el césped pisado en volver a levantarse	Le temps que met l’herbe couchée à se redresser	
+Storm wind	tr_lighting.cpp:kEntries	Vento da tempestade	Viento de la tormenta	Vent de tempête	
+How hard plants and rain are blown about; 0% is off	tr_lighting.cpp:kEntries	A força com que o vento joga plantas e chuva; 0% desliga	Con qué fuerza el viento agita plantas y lluvia; 0% lo desactiva	La force qui secoue plantes et pluie ; 0 % désactive	
+Real puddles	tr_lighting.cpp:kEntries	Poças reais	Charcos reales	Vraies flaques	
+Rain water gathers in the low spots of the ground	tr_lighting.cpp:kEntries	A água da chuva se junta nas partes baixas do chão	El agua de lluvia se junta en las zonas bajas del suelo	L’eau de pluie s’amasse dans les creux du sol	
+Flying leaves	tr_lighting.cpp:kEntries	Folhas ao vento	Hojas al viento	Feuilles au vent	
+Leaves the storm blows past the camera; 0% is off	tr_lighting.cpp:kEntries	Folhas que a tempestade sopra diante da câmera; 0% desliga	Hojas que la tormenta arrastra ante la cámara; 0% lo desactiva	Feuilles que la tempête emporte devant la caméra ; 0 % désactive	
+Broken branches	tr_lighting.cpp:kEntries	Galhos quebrados	Ramas rotas	Branches cassées	
+How often strong gusts bring one down; 0% is off	tr_lighting.cpp:kEntries	A frequência com que rajadas fortes derrubam um; 0% desliga	Cada cuánto las ráfagas fuertes derriban una; 0% lo desactiva	À quelle fréquence une rafale en fait tomber une ; 0 % désactive	
+Storm volume	tr_lighting.cpp:kEntries	Volume da tempestade	Volumen de la tormenta	Volume de la tempête	
+How loud falling trees, the siren and the tornado are; 0% is off	tr_lighting.cpp:kEntries	Volume das árvores caindo, da sirene e do tornado; 0% desliga	Volumen de los árboles al caer, la sirena y el tornado; 0% lo desactiva	Le son des arbres qui tombent, de la sirène et de la tornade ; 0 % désactive	
+Branches stay	tr_lighting.cpp:kEntries	Permanência dos galhos	Permanencia de las ramas	Durée des branches	
+Real minutes until fallen ones disappear after the rain	tr_lighting.cpp:kEntries	Minutos reais até os caídos sumirem depois da chuva	Minutos reales hasta que desaparecen las caídas tras la lluvia	Minutes réelles avant que celles au sol disparaissent après la pluie	
+{} min	tr_lighting.cpp:kEntries	{} min	{} min	{} min	{}
+Tornadoes	tr_lighting.cpp:kEntries	Tornados	Tornados	Tornades	
+Now and then, heavy rain brings one after a siren	tr_lighting.cpp:kEntries	De vez em quando, a chuva forte traz um depois de uma sirene	De vez en cuando, la lluvia fuerte trae uno tras una sirena	De temps en temps, une forte pluie en amène une après une sirène	
+Chance of a tornado	tr_lighting.cpp:kEntries	Chance de um tornado	Probabilidad de tornado	Risque de tornade	
+How likely each heavy rain is to bring one	tr_lighting.cpp:kEntries	A chance de cada chuva forte trazer um	Lo probable que es que cada lluvia fuerte traiga uno	La probabilité que chaque forte pluie en amène une	
+Tornado wind	tr_lighting.cpp:kEntries	Vento do tornado	Viento del tornado	Vent de la tornade	
+How hard plants and grass bend while it passes	tr_lighting.cpp:kEntries	O quanto plantas e grama se curvam quando ele passa	Cuánto se doblan plantas y césped mientras pasa	À quel point plantes et herbe plient à son passage	
+Next tornado	tr_lighting.cpp:kEntries	Próximo tornado	Próximo tornado	Prochaine tornade	
+Call a tornado	tr_lighting.cpp:kEntries	Chamar um tornado	Llamar un tornado	Appeler une tornade	
+One is here now	tr_lighting.cpp:kEntries	Há um aqui agora	Hay uno aquí ahora	Il y en a une en ce moment	
+One comes with the next heavy rain	tr_lighting.cpp:kEntries	Um vem com a próxima chuva forte	Vendrá uno con la próxima lluvia fuerte	Il en viendra une avec la prochaine forte pluie	
+Brings one with the next heavy rain, whatever the chance	tr_lighting.cpp:kEntries	Traz um com a próxima chuva forte, seja qual for a chance	Trae uno con la próxima lluvia fuerte, sea cual sea la probabilidad	En amène une à la prochaine forte pluie, quel que soit le risque	
+Tornado size	tr_lighting.cpp:kEntries	Tamanho do tornado	Tamaño del tornado	Taille de la tornade	
+How wide the funnel and its dust are	tr_lighting.cpp:kEntries	A largura do funil e da poeira dele	Lo anchos que son el embudo y su polvo	La largeur de l’entonnoir et de sa poussière	
+Tornado speed	tr_lighting.cpp:kEntries	Velocidade do tornado	Velocidad del tornado	Vitesse de la tornade	
+How fast the funnel crosses the neighborhood	tr_lighting.cpp:kEntries	A rapidez com que o funil cruza o bairro	Lo rápido que el embudo cruza el barrio	À quelle vitesse l’entonnoir traverse le quartier	
+Flying debris	tr_lighting.cpp:kEntries	Destroços no ar	Restos volando	Débris volants	
+Boards, shingles and leaves in the funnel; 0% is off	tr_lighting.cpp:kEntries	Tábuas, telhas e folhas no funil; 0% desliga	Tablas, tejas y hojas en el embudo; 0% lo desactiva	Planches, bardeaux et feuilles dans l’entonnoir ; 0 % désactive	
+Siren before it lands	tr_lighting.cpp:kEntries	Sirene antes da chegada	Sirena antes de que llegue	Sirène avant son arrivée	
+Real seconds your Sims have to take cover	tr_lighting.cpp:kEntries	Segundos reais que seus Sims têm para se abrigar	Segundos reales que tienen tus Sims para refugiarse	Secondes réelles laissées à vos Sims pour s’abriter	
+Days between tornadoes	tr_lighting.cpp:kEntries	Dias entre tornados	Días entre tornados	Jours entre deux tornades	
+Days of the game before another one can come	tr_lighting.cpp:kEntries	Dias do jogo até outro poder vir	Días del juego hasta que pueda venir otro	Jours du jeu avant qu’une autre puisse venir	
+Falling trees	tr_lighting.cpp:kEntries	Árvores que caem	Árboles que caen	Arbres qui tombent	
+A tornado tears trees out of the ground	tr_lighting.cpp:kEntries	Um tornado arranca árvores do chão	Un tornado arranca árboles del suelo	Une tornade arrache des arbres du sol	
+Damaged houses	tr_lighting.cpp:kEntries	Casas danificadas	Casas dañadas	Maisons endommagées	
+Roofs lose shingles and walls lose siding	tr_lighting.cpp:kEntries	Telhados perdem telhas e paredes perdem o revestimento	Los tejados pierden tejas y las paredes, su revestimiento	Les toits perdent des bardeaux, les murs leur bardage	
+Debris on the ground	tr_lighting.cpp:kEntries	Destroços no chão	Restos en el suelo	Débris au sol	
+How much a tornado leaves lying about; 0% is off	tr_lighting.cpp:kEntries	O quanto um tornado deixa espalhado; 0% desliga	Cuánto deja tirado un tornado; 0% lo desactiva	Ce qu’une tornade laisse traîner ; 0 % désactive	
+Storm damage	tr_lighting.cpp:kEntries	Danos da tempestade	Daños de la tormenta	Dégâts de la tempête	
+Stands fallen trees up again and mends every house at once	tr_lighting.cpp:kEntries	Levanta as árvores caídas e conserta todas as casas de uma vez	Levanta los árboles caídos y repara todas las casas a la vez	Redresse les arbres tombés et répare toutes les maisons d’un coup	
+Repair all	tr_lighting.cpp:kEntries	Consertar tudo	Reparar todo	Tout réparer	
+Nothing is damaged	tr_lighting.cpp:kEntries	Nada está danificado	No hay nada dañado	Rien n’est endommagé	
+Storm damage repaired	tr_lighting.cpp:kEntries	Danos da tempestade consertados	Daños de la tormenta reparados	Dégâts de la tempête réparés	
+Storm script	tr_lighting.cpp:kEntries	Script da tempestade	Script de la tormenta	Script de tempête	
+Add to the game	tr_lighting.cpp:kEntries	Adicionar ao jogo	Añadir al juego	Ajouter au jeu	
+Saved in the game's Mods folder; restart the game after adding it	tr_lighting.cpp:kEntries	Salvo na pasta Mods do jogo; reinicie o jogo depois de adicionar	Se guarda en la carpeta Mods del juego; reinicia el juego tras añadirlo	Enregistré dans le dossier Mods du jeu ; relancez le jeu ensuite	
+Added; it starts working when a save is loaded after a restart	tr_lighting.cpp:kEntries	Adicionado; começa a funcionar ao carregar um save depois de reiniciar	Añadido; empieza a funcionar al cargar una partida tras reiniciar	Ajouté ; il s’active au chargement d’une partie après un redémarrage	
+Working in your game	tr_lighting.cpp:kEntries	Funcionando no seu jogo	Funcionando en tu juego	Actif dans votre jeu	
+Storm script added; restart the game	tr_lighting.cpp:kEntries	Script da tempestade adicionado; reinicie o jogo	Script de la tormenta añadido; reinicia el juego	Script de tempête ajouté ; relancez le jeu	
+Could not write to the Mods folder	tr_lighting.cpp:kEntries	Não deu para gravar na pasta Mods	No se pudo escribir en la carpeta Mods	Impossible d’écrire dans le dossier Mods	
+The game has no Mods folder yet	tr_lighting.cpp:kEntries	O jogo ainda não tem uma pasta Mods	El juego aún no tiene carpeta Mods	Le jeu n’a pas encore de dossier Mods	
+Add the storm script first	tr_lighting.cpp:kEntries	Adicione o script da tempestade primeiro	Añade antes el script de la tormenta	Ajoutez d’abord le script de tempête	
+Sims react to tornadoes	tr_lighting.cpp:kEntries	Sims reagem a tornados	Los Sims reaccionan a tornados	Les Sims réagissent aux tornades	
+They hide indoors and get a moodlet; brave Sims enjoy it	tr_lighting.cpp:kEntries	Eles se escondem em casa e ganham um humorzinho; os corajosos adoram	Se esconden en casa y reciben un estado; los valientes disfrutan	Ils se cachent à l’intérieur et ont une humeur ; les courageux adorent	
+Lightning flickers the lights	tr_lighting.cpp:kEntries	Raios fazem as luzes piscarem	Los rayos hacen parpadear las luces	La foudre fait vaciller les lampes	
+TVs turn off too, and at times the power goes out	tr_lighting.cpp:kEntries	As TVs também desligam e, às vezes, falta luz	Las teles también se apagan y a veces se va la luz	Les télés s’éteignent aussi, et parfois le courant saute	
+Tornadoes cut the power	tr_lighting.cpp:kEntries	Tornados cortam a energia	Los tornados cortan la luz	Les tornades coupent le courant	
+It comes back after the cleanup, or some hours later	tr_lighting.cpp:kEntries	Ela volta depois da limpeza ou algumas horas mais tarde	Vuelve tras la limpieza o unas horas después	Il revient après le nettoyage, ou quelques heures plus tard	
+Cleanup crew price	tr_lighting.cpp:kEntries	Preço da equipe de limpeza	Precio del equipo de limpieza	Prix de l’équipe de nettoyage	
+What your household pays to have all damage put right	tr_lighting.cpp:kEntries	O que sua família paga para consertarem todos os danos	Lo que paga tu hogar por arreglar todos los daños	Ce que paie votre foyer pour que tout soit réparé	
+Clear air in rain	tr_lighting.cpp:kEntries	Ar limpo na chuva	Aire limpio con lluvia	Air clair sous la pluie	
+Rain and hail bring no fog	tr_lighting.cpp:kEntries	Chuva e granizo não trazem neblina	La lluvia y el granizo no traen niebla	Pluie et grêle n’amènent pas de brouillard	
+Camera shake	tr_lighting.cpp:kEntries	Tremor da câmera	Sacudida de la cámara	Secousse de la caméra	
+Felt when a tree strikes the ground	tr_lighting.cpp:kEntries	Sentido quando uma árvore bate no chão	Se nota cuando un árbol golpea el suelo	Ressentie quand un arbre heurte le sol	
+Plants & Grass and Storms & Tornadoes: contributed by @LoneCorp.	tr_lighting.cpp:kEntries	Plantas e grama e Tempestades e tornados: contribuição de @LoneCorp.	Plantas y césped y Tormentas y tornados: contribución de @LoneCorp.	Plantes et pelouse, Tempêtes et tornades : contribution de @LoneCorp.	
+Plants & Grass: 3D plants (off at first)	tr_lighting.cpp:kEntries	Plantas e grama: plantas 3D (começa desligado)	Plantas y césped: plantas 3D (al principio desactivado)	Plantes et pelouse : plantes 3D (désactivé au départ)	
+Plants & Grass: lawns with blades of grass	tr_lighting.cpp:kEntries	Plantas e grama: gramados com folhas de grama	Plantas y césped: céspedes con briznas	Plantes et pelouse : de vrais brins d’herbe	
+Storms & Tornadoes: wind, puddles, debris	tr_lighting.cpp:kEntries	Tempestades e tornados: vento, poças, destroços	Tormentas y tornados: viento, charcos, restos	Tempêtes et tornades : vent, flaques, débris	
+Storms & Tornadoes: a rare tornado	tr_lighting.cpp:kEntries	Tempestades e tornados: um raro tornado	Tormentas y tornados: algún raro tornado	Tempêtes et tornades : une rare tornade	
+Plants and lawns in 3D	tr_lighting.cpp:kEntries	Plantas e gramados em 3D	Plantas y céspedes en 3D	Plantes et pelouses en 3D	
+Storms with a rare tornado	tr_lighting.cpp:kEntries	Tempestades com um raro tornado	Tormentas con algún raro tornado	Tempêtes avec une rare tornade	
+3D plants, blades of grass, a breeze	tr_lighting.cpp:kEntries	Plantas 3D, folhas de grama, uma brisa	Plantas 3D, briznas, una brisa	Plantes 3D, brins d’herbe, une brise	
+Wind, puddles, falling trees	tr_lighting.cpp:kEntries	Vento, poças, árvores que caem	Viento, charcos, árboles que caen	Vent, flaques, arbres qui tombent	
+Trees, bushes and flowers get real 3D leaves that no longer turn with the camera, and lawns get blades of grass that sway in the breeze. Plants keep the game's light and shadows. Part of Apex Radiance. Credits: @loinyx	tr_lighting.cpp:kEntries	Árvores, arbustos e flores ganham folhas 3D de verdade, que não giram mais com a câmera, e os gramados ganham folhas de grama que balançam na brisa. As plantas mantêm a luz e as sombras do jogo. Parte do Apex Radiance. Créditos: @loinyx	Los árboles, arbustos y flores tienen hojas 3D reales que ya no giran con la cámara, y los céspedes, briznas que se mecen con la brisa. Las plantas conservan la luz y las sombras del juego. Parte de Apex Radiance. Créditos: @loinyx	Arbres, buissons et fleurs reçoivent de vraies feuilles 3D qui ne tournent plus avec la caméra, et les pelouses des brins d’herbe qui ondulent dans la brise. Les plantes gardent la lumière et les ombres du jeu. Fait partie d’Apex Radiance. Crédits : @loinyx	
+Heavy rain comes with wind, puddles and broken branches, and now and then with a tornado that tears out trees and damages roofs. Needs the Seasons expansion and Plants & Grass. Part of Apex Radiance. Credits: @loinyx	tr_lighting.cpp:kEntries	A chuva forte vem com vento, poças e galhos quebrados e, de vez em quando, com um tornado que arranca árvores e danifica telhados. Precisa da expansão Estações e de Plantas e grama. Parte do Apex Radiance. Créditos: @loinyx	La lluvia fuerte llega con viento, charcos y ramas rotas y, de vez en cuando, con un tornado que arranca árboles y daña tejados. Necesita la expansión Cuatro Estaciones y Plantas y césped. Parte de Apex Radiance. Créditos: @loinyx	Les fortes pluies amènent du vent, des flaques et des branches cassées, et parfois une tornade qui arrache des arbres et abîme les toits. Nécessite l’extension Saisons et Plantes et pelouse. Fait partie d’Apex Radiance. Crédits : @loinyx	
 S3SS limits FPS; disable its FPS limit and restart to use Apex's limiter	tr_features.cpp:kEntries	O S3SS limita os FPS; desative esse limite e reinicie para usar o limitador do Apex	S3SS limita los FPS; desactiva ese límite y reinicia para usar el limitador de Apex	S3SS limite les FPS ; désactivez cette limite et redémarrez pour utiliser celle d’Apex	
 Keep current	tr_features.cpp:kEntries	Preservar atual	Mantener actual	Conserver actuel	
 Changes apply when you restart the game	tr_features.cpp:kEntries	As mudanças entram em vigor ao reiniciar o jogo	Los cambios se aplican al reiniciar el juego	Les modifications prennent effet au redémarrage du jeu	

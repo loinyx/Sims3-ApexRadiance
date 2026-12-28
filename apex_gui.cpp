@@ -53,6 +53,8 @@
 #include "file_dialog.h"
 #include "overlay.h"
 #include "sun_rays.h"
+#include "living_world.h"
+#include "living_world_patch.h"
 #include "sun_shadows.h"
 #include "ui/i18n.h"
 #include "looks.h"
@@ -105,7 +107,7 @@ std::atomic<bool> g_oldStandalone{false}; // an older S3SSApex.asi is loaded too
 std::string g_oldStandaloneModule;        // under g_detailLock
 
 // Sidebar pages and the tabs of each page. The selected page and tabs are kept while the game runs (not saved).
-enum Page : int { PageOverview, PageLighting, PageWaterSnow, PageColor, PageAmbientOcclusion, PageDepthBlur, PageEdgeSmoothing, PagePerformance, PageDeveloper, PageSettings, PageReport, PageBanding, PageLotStreaming, PageProfiles, PageDisplay, PageCapture, PageShaders, PageWhatsNew, PageSkyLight, PageSunRays };
+enum Page : int { PageOverview, PageLighting, PageWaterSnow, PageColor, PageAmbientOcclusion, PageDepthBlur, PageEdgeSmoothing, PagePerformance, PageDeveloper, PageSettings, PageReport, PageBanding, PageLotStreaming, PageProfiles, PageDisplay, PageCapture, PageShaders, PageWhatsNew, PageSkyLight, PageSunRays, PagePlants, PageStorms };
 enum LightingTab : int { LightingLamps, LightingOutside, LightingInside, LightingFixes };
 enum SettingsTab : int { SettingsMenu, SettingsShortcuts, SettingsProfiles, SettingsCompatibility, SettingsAbout };
 int g_page = PageOverview;
@@ -140,6 +142,7 @@ const TourStop kTour[] = {
     {"sky-water", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Water)}, {"sky-night", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Night)},
     {"sky-lamps", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Lamps)}, {"sky-overall", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Overall)},
     {"shadows", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Shadows)}, {"window-sunlight", PageSunRays, nullptr, 0},
+    {"plants", PagePlants, nullptr, 0}, {"storms", PageStorms, nullptr, 0},
     {"color-overview", PageColor, &g_colorTab, Picture::TabOverview}, {"color-basic", PageColor, &g_colorTab, Picture::TabBasic},
     {"color-tones", PageColor, &g_colorTab, Picture::TabTones}, {"color-color", PageColor, &g_colorTab, Picture::TabColor},
     {"color-detail", PageColor, &g_colorTab, Picture::TabDetail}, {"color-filters", PageColor, &g_colorTab, Picture::TabFilters},
@@ -708,6 +711,7 @@ bool g_menuGameAaOn = false;
 
 constexpr const char* kOverviewMainPatches[] = {
     kNightLighting, "AmbientOcclusion", "SceneDither", "DepthBlur", "EdgeSmoothing", Looks::kPatchName, SunShadows::kName, SkyLight::kName, SunRays::kName,
+    LivingWorld::kPlantsName, LivingWorld::kStormsName,
 };
 
 constexpr const char* kOverviewPerformancePatches[] = {
@@ -848,6 +852,8 @@ APEX_PATCH_TILE(Edges, "EdgeSmoothing")
 APEX_PATCH_TILE(Shadows, SunShadows::kName)
 APEX_PATCH_TILE(Sky, SkyLight::kName)
 APEX_PATCH_TILE(WindowSun, SunRays::kName)
+APEX_PATCH_TILE(PlantsGrass, LivingWorld::kPlantsName)
+APEX_PATCH_TILE(StormsTornadoes, LivingWorld::kStormsName)
 #undef APEX_PATCH_TILE
 
 bool WaterSwitchable() { return !Loading(); }
@@ -886,6 +892,8 @@ std::string ShadersLookDetail() {
 constexpr const char* kSkySubtitle = "Sun, sky, weather, fog and nights";
 constexpr const char* kShadowsSubtitle = "How far and how soft the sun's shadows are";
 constexpr const char* kWindowSunSubtitle = "The sun shines in through windows and glass doors";
+constexpr const char* kPlantsSubtitle = "Real 3D plants and grass that sway in the breeze";
+constexpr const char* kStormsSubtitle = "Heavy rain with wind, puddles and a rare tornado";
 
 const OverviewTile* OverviewTiles(int& count) {
     // Each with its page's own subtitle. Display, Water & Snow and Capture have no switch (set = nullptr): Display shows its
@@ -895,6 +903,8 @@ const OverviewTile* OverviewTiles(int& count) {
         {"SkyLight", IconId::CloudSun, "Atmosphere", kSkySubtitle, PageSkyLight, &g_skyPage, SkyAt(SkyPage::Hub), SkyOn, SkySet, SkySwitchable, [] { return std::string(); }, true},
         {"Shadows", IconId::SunDim, "Shadows", kShadowsSubtitle, PageSkyLight, &g_skyPage, SkyAt(SkyPage::Shadows), ShadowsOn, ShadowsSet, ShadowsSwitchable, ShadowsDetail, true},
         {"WindowSunlight", IconId::WindowSun, "Window Sunlight", kWindowSunSubtitle, PageSunRays, nullptr, 0, WindowSunOn, WindowSunSet, WindowSunSwitchable, WindowSunDetail, true},
+        {"PlantsGrass", IconId::Sprout, "Plants & Grass", kPlantsSubtitle, PagePlants, nullptr, 0, PlantsGrassOn, PlantsGrassSet, PlantsGrassSwitchable, PlantsGrassDetail, true},
+        {"StormsTornadoes", IconId::Wind, "Storms & Tornadoes", kStormsSubtitle, PageStorms, nullptr, 0, StormsTornadoesOn, StormsTornadoesSet, StormsTornadoesSwitchable, StormsTornadoesDetail, true},
         {"Color", IconId::Palette, "Color", "How the game's picture looks", PageColor, nullptr, 0, ColorOn, ColorSet, AlwaysSwitchable, ColorDetail, true},
         {"Shaders", IconId::SwatchBook, "Shaders", "ReShade looks and shaders on the game's picture", PageShaders, nullptr, 0, ShadersOn, ShadersSet, ShadersSwitchable, ShadersLookDetail, true},
         {"Occlusion", IconId::Contrast, "Ambient Occlusion", "Soft shade where things meet", PageAmbientOcclusion, nullptr, 0, OcclusionOn, OcclusionSet, OcclusionSwitchable, OcclusionDetail, true},
@@ -1011,7 +1021,7 @@ void WakeApex() { if (ApexTurnedOff()) SetApexOff(false); }
 void HomeTiles() {
     struct Group { IconId icon; const char* title; std::initializer_list<const char*> ids; };
     static const Group kGroups[] = {
-        {IconId::Globe, "World", {"Lighting", "SkyLight", "Shadows", "WindowSunlight", "Water"}},
+        {IconId::Globe, "World", {"Lighting", "SkyLight", "Shadows", "WindowSunlight", "PlantsGrass", "StormsTornadoes", "Water"}},
         {IconId::Image, "Image", {"Color", "Shaders", "Occlusion", "Blur", "Edges", "Banding"}},
         {IconId::Gamepad2, "Game", {"Performance", "LotStreaming", "Display", "Capture"}},
     };
@@ -2140,6 +2150,72 @@ void WindowSunlightContent() {
 void WindowSunlightPage() {
     FeaturePageHeader(SunRays::kName, "Window Sunlight", kWindowSunSubtitle);
     WindowSunlightContent();
+}
+
+// ---- World > Plants & Grass ----
+
+constexpr CardRow kPlantRows[] = {
+    {"models", "3D plants", 0}, {"detail", "Plant detail", 0}, {"breeze", "Breeze", 0}, {"fullDetailDistance", "Full detail distance", 0}, {"leafLayers", "Leaf layers", 0},
+    {"grass", "3D grass", 1}, {"grassHeight", "Grass height", 1}, {"grassDensity", "Grass density", 1}, {"grassShade", "Shade in the grass", 1},
+    {"wornPaths", "Worn paths", 1}, {"pathTime", "Path recovery time", 1}};
+
+// The cards of a feature with several, each drawn by group: greyed with it, its switch a row of its own in the search
+void GroupCards(const char* name, IconId icon, const char* title, const char* subtitle, std::span<const RowCard> cards, std::span<const CardRow> rows, void (*draw)(int)) {
+    ApexPatch* patch = Find(name);
+    if (!patch) return;
+    const ApexUi::MarkDefaultsScope ticks("Default");
+    if (ApexUi::FilterActive()) FeatureCardWith(name, icon, title, subtitle, [](ApexPatch*) {}, false);
+    const bool on = patch->IsEnabled();
+    ApexUi::BeginGreyed(!on && !ApexUi::FilterActive(), FeatureWhy(patch, title));
+    RowCards(name, cards, rows, on, draw);
+    ApexUi::EndGreyed();
+}
+
+void PlantsContent() {
+    static constexpr RowCard kCards[] = {{"##Plants", IconId::Trees, "Trees, bushes and flowers"}, {"##Grass", IconId::LandPlot, "Lawns"}};
+    GroupCards(LivingWorld::kPlantsName, IconId::Sprout, "Plants & Grass", kPlantsSubtitle, kCards, kPlantRows,
+               [](int group) { LivingWorld::DrawPlantsGroup(Find(LivingWorld::kPlantsName), group); });
+}
+
+void PlantsPage() {
+    FeaturePageHeader(LivingWorld::kPlantsName, "Plants & Grass", kPlantsSubtitle);
+    PlantsContent();
+}
+
+// ---- World > Storms & Tornadoes ----
+
+// Why nothing shows while it is on: the first cause only, with its fix where there is one
+void StormsNote() {
+    const ApexPatch* patch = Find(LivingWorld::kStormsName);
+    ApexPatch* plants = Find(LivingWorld::kPlantsName);
+    if (!patch || !plants || !patch->IsEnabled() || ApexUi::FilterActive()) return;
+    if (!SkyLight::SeasonsInstalled()) ApexUi::IconNote(IconId::Info, "Needs the Seasons expansion: storms come with its heavy rain");
+    else if (!plants->IsEnabled()) TurnOnNote("Needs Plants & Grass", plants, "Turn on Plants & Grass", IconId::Sprout, "Plants & Grass turned on");
+    else if (!LivingWorld::Plants().grass) ApexUi::IconNote(IconId::Info, "Rain puddles, branches and debris need 3D grass, on Plants & Grass");
+    else return;
+    ApexUi::Gap(ApexUi::kSpace4);
+}
+
+constexpr CardRow kStormRows[] = {
+    {"stormWind", "Storm wind", 0}, {"puddles", "Real puddles", 0}, {"flyingLeaves", "Flying leaves", 0}, {"brokenBranches", "Broken branches", 0},
+    {"volume", "Storm volume", 0}, {"branchMinutes", "Branches stay", 0}, {"tornadoes", "Tornadoes", 1}, {"tornadoChance", "Chance of a tornado", 1},
+    {"tornadoWind", "Tornado wind", 1}, {"tornadoSize", "Tornado size", 1}, {"tornadoSpeed", "Tornado speed", 1}, {"flyingDebris", "Flying debris", 1},
+    {"sirenSeconds", "Siren before it lands", 1}, {"daysBetween", "Days between tornadoes", 1}, {"fallingTrees", "Falling trees", 2},
+    {"houseDamage", "Damaged houses", 2}, {"litter", "Debris on the ground", 2}, {"simsReact", "Sims react to tornadoes", 3},
+    {"lightningFlicker", "Lightning flickers the lights", 3}, {"powerCut", "Tornadoes cut the power", 3}, {"crewCost", "Cleanup crew price", 3},
+    {"clearRain", "Clear air in rain", 3}, {"cameraShake", "Camera shake", 3}};
+
+void StormsContent() {
+    StormsNote();
+    static constexpr RowCard kCards[] = {{"##Storms", IconId::CloudRain, "In a storm"}, {"##Tornado", IconId::TriangleAlert, "Tornado"},
+                                         {"##Damage", IconId::HousePlot, "Damage"}, {"##Script", IconId::Users, "Your Sims"}};
+    GroupCards(LivingWorld::kStormsName, IconId::Wind, "Storms & Tornadoes", kStormsSubtitle, kCards, kStormRows,
+               [](int group) { LivingWorld::DrawStormsGroup(Find(LivingWorld::kStormsName), group); });
+}
+
+void StormsPage() {
+    FeaturePageHeader(LivingWorld::kStormsName, "Storms & Tornadoes", kStormsSubtitle);
+    StormsContent();
 }
 
 // ---- System > Display ----
@@ -5682,6 +5758,7 @@ void AboutTab() {
                                  "Scene update safety, new Performance and Ambient Occlusion options, and RTX Remix bridge fixes: contributions by @rodneypantonial.",
                                  "Shaders and Capture: contributed by @ModestPixels.",
                                  "Window Sunlight: contributed by @LoneCorp.",
+                                 "Plants & Grass and Storms & Tornadoes: contributed by @LoneCorp.",
                                  "Thanks to @boringbones for testing every build."}) CreditLine(line);
         ApexUi::CardGroup("Techniques");
         for (const char* line : {"FXAA 3.11: Timothy Lottes (NVIDIA).",
@@ -5766,6 +5843,8 @@ const SearchPart* SearchParts(int& count) {
         {"Shadows", nullptr, PageSkyLight, &g_skyPage, SkyAt(SkyPage::Shadows), [] { SkyPartContent(SkyAt(SkyPage::Shadows)); }},
         {"Atmosphere", "Hour & weather studio", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Hours), [] { SkyPartContent(SkyAt(SkyPage::Hours)); }},
         {"Window Sunlight", nullptr, PageSunRays, nullptr, 0, WindowSunlightContent},
+        {"Plants & Grass", nullptr, PagePlants, nullptr, 0, PlantsContent},
+        {"Storms & Tornadoes", nullptr, PageStorms, nullptr, 0, StormsContent},
         {"Water & Snow", nullptr, PageWaterSnow, nullptr, 0, WaterSnowContent},
         {"Color", "Adjust", PageColor, &g_colorTab, Picture::TabOverview, ColorOverview},
         {"Color", "Adjust", PageColor, &g_colorTab, Picture::TabBasic, [] { PictureRows(Picture::TabBasic); }},
@@ -6317,6 +6396,8 @@ const std::vector<Workspace>& Workspaces() {
                 {SkyAt(SkyPage::Lamps), "Lamps", IconId::LampCeiling}, {SkyAt(SkyPage::Hours), "Hour & weather studio", IconId::Clock}}},
               {PageSkyLight, &g_skyPage, SkyAt(SkyPage::Shadows), IconId::SunDim, "Shadows"},
               {PageSunRays, nullptr, 0, IconId::WindowSun, "Window Sunlight"},
+              {PagePlants, nullptr, 0, IconId::Sprout, "Plants & Grass"},
+              {PageStorms, nullptr, 0, IconId::Wind, "Storms & Tornadoes"},
               {PageWaterSnow, nullptr, 0, IconId::WavesHorizontal, "Water & Snow"}}},
             {"Image", IconId::Image, "Image",
              {{PageColor, nullptr, 0, IconId::Palette, "Color", nullptr, &g_colorTab,
@@ -6994,6 +7075,8 @@ void DrawPage() {
     case PageLighting: LightingPage(); break;
     case PageWaterSnow: WaterSnowPage(); break;
     case PageSunRays: WindowSunlightPage(); break;
+    case PagePlants: PlantsPage(); break;
+    case PageStorms: StormsPage(); break;
     case PageSkyLight: SkyLightPage(); break;
     case PageColor: ColorPage(); break;
     case PageShaders: ShadersPage(); break;
@@ -8381,7 +8464,7 @@ void ToggleCompare() {
     };
     if (!g_comparing) {
         g_comparePaused.clear();
-        for (const char* name : {"NightTerrainRelight", kUpperFloors, "AmbientOcclusion", "SceneDither", "DepthBlur", "EdgeSmoothing", Looks::kPatchName, SunShadows::kName, SkyLight::kName, SunRays::kName})
+        for (const char* name : {"NightTerrainRelight", kUpperFloors, "AmbientOcclusion", "SceneDither", "DepthBlur", "EdgeSmoothing", Looks::kPatchName, SunShadows::kName, SkyLight::kName, SunRays::kName, LivingWorld::kPlantsName, LivingWorld::kStormsName})
             if (ApexPatch* p = Find(name); p && p->IsEnabled() && p->Uninstall()) g_comparePaused.push_back(p);
         PictureParams pp = Picture::Get().GetParams();
         g_comparePicture = pp.enabled;

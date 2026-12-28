@@ -16,6 +16,10 @@ constexpr const char* k500Added[] = {
     "Atmosphere: Night brightness, Day hours",
     "Window Sunlight: the sun comes in (off at first)",
     "Window Sunlight: light shafts, moon and lamps",
+    "Plants & Grass: 3D plants (off at first)",
+    "Plants & Grass: lawns with blades of grass",
+    "Storms & Tornadoes: wind, puddles, debris",
+    "Storms & Tornadoes: a rare tornado",
     "Shadows: Shadow length for a low sun",
     "Shadows: bushes cast shadows (off at first)",
     "Shadows: night shadows follow the moon",
@@ -51,16 +55,16 @@ constexpr const char* k500Fixed[] = {
     nullptr};
 
 constexpr const char* k500Highlights[] = {
-    "Longer, softer shadows", "Sunlight through your windows", "Nights you can tune", "Sims lit more naturally", "Steady light at dawn and dusk", nullptr};
+    "Longer, softer shadows", "Sunlight through your windows", "Plants and lawns in 3D", "Storms with a rare tornado", "Nights you can tune", "Sims lit more naturally", "Steady light at dawn and dusk", nullptr};
 
 constexpr const char* k500HighlightLines[] = {
-    "Shadow length, softer walls, bushes", "Sunlight on the floor, light shafts", "Night color, Moonlight, moon shadows",
+    "Shadow length, softer walls, bushes", "Sunlight on the floor, light shafts", "3D plants, blades of grass, a breeze", "Wind, puddles, falling trees", "Night color, Moonlight, moon shadows",
     "Natural Sim lighting, hair shadows", "No more flicker as day turns to night", nullptr};
 
-constexpr const char* k500HighlightIcons[] = {"sun-dim", "window-sun", "moon", "person-standing", "sunset", nullptr};
+constexpr const char* k500HighlightIcons[] = {"sun-dim", "window-sun", "sprout", "wind", "moon", "person-standing", "sunset", nullptr};
 
 constexpr const char* k500Targets[] = {
-    "shadows|Shadow length", "window-sunlight|Sunlight brightness", "sky-night|Night color", "lighting-lamps|Natural Sim lighting", "", nullptr};
+    "shadows|Shadow length", "window-sunlight|Sunlight brightness", "plants|3D plants", "storms|Storm wind", "sky-night|Night color", "lighting-lamps|Natural Sim lighting", "", nullptr};
 
 constexpr const char* k407Added[] = {
     "Performance: Fewer mouse picks when still and Frame deadline while moving, on by default",

@@ -354,6 +354,7 @@ registering in `Install` and unregistering in `Uninstall`.
 | SetPixelShader | | | | | Ambient Occlusion (Sim receiver test) | LotLightBridge | | |
 | SetVertexShader | | | | | | LotLightBridge | | |
 | CreatePixelShader / CreateVertexShader | | Frame Profiler counter (dev) | | | | | | Banding Fix (creates the game shader, then its copy; Skip) |
+| SetVertexShader, DrawIndexedPrimitive, DrawPrimitive, Present, CreateTexture | | Plants & Grass (at -900, after the profiler; Skip when it draws a plant itself) | | | | | | |
 | BeginScene | | | | | | | Frame Capture (dev) | |
 | CreateTexture / CreateRenderTarget | | Frame Profiler counter (dev) | | | | | | |
 | SetTexture, Set*ShaderConstantF, SetViewport | | | | | | | | |
@@ -398,6 +399,9 @@ cover:
   makes GetRenderTarget show the back buffer while the 16-bit target is bound. The binding itself is
   `D3D9Hooks::SetRenderTargetSubstitute`, applied after the SetRenderTarget callbacks and in
   `CallOriginalSetRenderTarget`. See [features/banding-fix.md](features/banding-fix.md#high-precision-scene).
+- **New vertex buffers** (single owner, Plants & Grass): `EnsureBufferHook(dev)` detours CreateVertexBuffer (26) when the feature
+  first turns on, with the same guard; `SetBufferMade(callback)` reports each new buffer, so what was read from one freed at
+  the same address is forgotten.
 - Post-scene effects draw with DrawPrimitiveUP. The registry does not hook it, so the effects never re-trigger the
   post-scene trigger; the DrawUP observer only reports them.
 
@@ -626,7 +630,7 @@ Every feature ("patch") derives from `ApexPatch` ([framework/patch_base.h](../fr
   a `gameCodeGroup` (for example `"NightLights"`, `"SplitLevel"`) whose addresses the signature scan found.
   `UnavailableReason()` gives "Not available on <version>[: missing <addresses>]".
 - **Registered features:** NightTerrainRelight (Night Lighting), SplitLevelGroundLight (Every-Story Ground Light),
-  EdgeSmoothing, DepthBlur, AmbientOcclusion, SunRays (Window Sunlight), SceneDither (Banding Fix), the Performance switches in
+  EdgeSmoothing, DepthBlur, AmbientOcclusion, SunRays (Window Sunlight), PlantsAndGrass, StormsAndTornadoes, SceneDither (Banding Fix), the Performance switches in
   `patches/performance_patches.cpp` (resource lookup cache, lookup misses, file list cache, wall shading while moving,
   lot lighting while moving, fast texture compression, fast cache compression, fast CAS sort, fast memory, scene node
   budget, object lookup index, room light queue) and FrameCapture (developer). Picture and the Frame Profiler are
