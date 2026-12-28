@@ -1,4 +1,4 @@
-// Storm damage: the script side of Storms & Tornadoes in Apex Radiance.  The graphics part tells it (through a small block of numbers it finds in memory) that
+// Storm damage: the script side of Storms in Apex Radiance.  The graphics part tells it (through a small block of numbers it finds in memory) that
 // a tree is falling and where; this part says how high the roofs are there, frightens the Sims, and lets the house suffer.
 using System;
 using System.Collections.Generic;

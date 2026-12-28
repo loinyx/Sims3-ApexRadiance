@@ -62,7 +62,6 @@ static void Breeze(IDirect3DDevice9* d, int K, float who, float strength, float 
     struct Row {
         float m[36];
     };
-    extern UINT WindNo();
     static std::unordered_map<Key, Row, Hash> known;
     static UINT no = 0;
     if (no != WindNo() || known.size() > 4000) {

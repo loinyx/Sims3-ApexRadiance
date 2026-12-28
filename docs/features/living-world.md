@@ -1,7 +1,7 @@
-# Plants & Grass and Storms & Tornadoes
+# Plants & Grass and Storms
 
 Plants & Grass gives trees, bushes, flowers and hedges real leaves and petals that stay in place when the camera turns, and
-gives lawns blades of grass that sway in the breeze and lie down where Sims walk. Storms & Tornadoes adds what heavy rain
+gives lawns blades of grass that sway in the breeze and lie down where Sims walk. Storms adds what heavy rain
 lacks: wind, water in the low spots, flying leaves, broken branches and, now and then, a tornado that tears out trees and
 damages roofs until a cleanup crew has been.
 
@@ -11,7 +11,7 @@ damages roofs until a cleanup crew has been.
 |---|---|
 | Availability | In development for 5.0.0 |
 | Default | Off, both |
-| Menu | World > Plants & Grass; World > Storms & Tornadoes |
+| Menu | World > Plants & Grass; World > Storms |
 | Configuration | `[patches.PlantsAndGrass]` and `[patches.StormsAndTornadoes]` in `ApexRadiance.toml` |
 | Source | [`features/living_world.cpp`](../../features/living_world.cpp), [`features/living_world/`](../../features/living_world), [`patches/living_world_patch.cpp`](../../patches/living_world_patch.cpp), [`storm_script/`](../../storm_script) |
 | Files | `ApexRadiance_Plants.bin` beside `ApexRadiance.asi`; optionally `LoneCorp_StormDamage.package` in the game's Mods folder |
@@ -58,7 +58,7 @@ Plants & Grass:
 | Worn paths | `wornPaths` | bool | true | | Sims tread the grass down |
 | Path recovery time | `pathTime` | float | 1.0 | 0.1 to 5 | How long trodden grass stays down |
 
-Storms & Tornadoes:
+Storms:
 
 | Menu label | TOML key | Type | Default | Range | Effect |
 |---|---|---|---|---|---|
@@ -92,7 +92,7 @@ that is already there is brought up to date as the game starts.
 
 ## Compatibility and interactions
 
-- Storms & Tornadoes needs the Seasons expansion, Plants & Grass and, for what lies on the ground, *3D grass*. The page says so.
+- Storms needs the Seasons expansion, Plants & Grass and, for what lies on the ground, *3D grass*. The page says so.
 - A plant is recognised only by its picture. Expansions, store content and worlds the player does not have are never looked
   for, and a model is read from the file when its plant is first drawn.
 - Custom content plants have no models here and keep the game's cards, held still.

@@ -1,6 +1,6 @@
 # Storm script
 
-The game side of [Storms & Tornadoes](../docs/features/living-world.md): Sims take cover, lights flicker, the power fails, and a
+The game side of [Storms](../docs/features/living-world.md): Sims take cover, lights flicker, the power fails, and a
 cleanup crew can be called. It finds the numbers Apex Radiance shares with it in memory and changes nothing without them.
 
 | File | Does |

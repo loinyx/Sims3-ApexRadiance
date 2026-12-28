@@ -1,4 +1,4 @@
-// Plants & Grass and Storms & Tornadoes (World): the two features' settings and rows. What they do is in features/living_world.cpp;
+// Plants & Grass and Storms (World): the two features' settings and rows. What they do is in features/living_world.cpp;
 // their pages and notes are in apex_gui.cpp. Every setting is read once a frame, so nothing is reinstalled when one changes.
 //
 // Part of Apex Radiance. Credits: @loinyx
@@ -148,7 +148,7 @@ class StormsPatch : public ApexPatch {
         lastError.clear();
         SwitchStorms(true);
         isEnabled = true;
-        LOG_INFO("[LivingWorld] Storms & Tornadoes installed");
+        LOG_INFO("[LivingWorld] Storms installed");
         return true;
     }
     bool Uninstall() override {
@@ -156,7 +156,7 @@ class StormsPatch : public ApexPatch {
         lastError.clear();
         SwitchStorms(false);
         isEnabled = false;
-        LOG_INFO("[LivingWorld] Storms & Tornadoes uninstalled");
+        LOG_INFO("[LivingWorld] Storms uninstalled");
         return true;
     }
     void Update() override { pendingReinstall = false; }
@@ -280,7 +280,7 @@ APEX_REGISTER_FEATURE(PlantsPatch, {.displayName = "Plants & Grass",
                                     .supportedVersions = VERSION_ALL,
                                     .technicalDetails = {"Swaps the plants' leaf cards for models read from ApexRadiance_Plants.bin, by the picture on them",
                                                          "Draws the grass once a frame, after the ground, from a map of the lawns' height and color"}});
-APEX_REGISTER_FEATURE(StormsPatch, {.displayName = "Storms & Tornadoes",
+APEX_REGISTER_FEATURE(StormsPatch, {.displayName = "Storms",
                                     .description = "Heavy rain comes with wind, puddles and broken branches, and now and then with a tornado that tears out trees and damages roofs. "
                                                    "Needs the Seasons expansion and Plants & Grass. Part of " APEX_PRODUCT_NAME ". Credits: @loinyx",
                                     .category = "Graphics",

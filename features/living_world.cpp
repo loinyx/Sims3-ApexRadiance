@@ -1,4 +1,4 @@
-// Plants & Grass and Storms & Tornadoes (docs/features/living-world.md)
+// Plants & Grass and Storms (docs/features/living-world.md)
 //
 // How it works:
 //  - Plants are known by the picture on them (a hash of its first level), so a plant of an expansion the player does not have, or one no model
@@ -106,6 +106,7 @@ constexpr float kTopTilt = 2.5f, kVary = 0.8f; // how much flatter the top card 
 #include "living_world/kinds.h"
 double g_windT = 0;                                                      // the wind's clock: runs faster in a storm
 float g_storm = 0, g_gust = 1, WINDX = .8f, WINDZ = .6f, g_wild = 0; // how much of a storm shows, its gusts, where the wind blows, a tornado's pull
+UINT WindNo(); // storm.h
 #include "living_world/wind.h"
 #include "living_world/models.h"
 #include "living_world/frond.h"

@@ -904,7 +904,7 @@ const OverviewTile* OverviewTiles(int& count) {
         {"Shadows", IconId::SunDim, "Shadows", kShadowsSubtitle, PageSkyLight, &g_skyPage, SkyAt(SkyPage::Shadows), ShadowsOn, ShadowsSet, ShadowsSwitchable, ShadowsDetail, true},
         {"WindowSunlight", IconId::WindowSun, "Window Sunlight", kWindowSunSubtitle, PageSunRays, nullptr, 0, WindowSunOn, WindowSunSet, WindowSunSwitchable, WindowSunDetail, true},
         {"PlantsGrass", IconId::Sprout, "Plants & Grass", kPlantsSubtitle, PagePlants, nullptr, 0, PlantsGrassOn, PlantsGrassSet, PlantsGrassSwitchable, PlantsGrassDetail, true},
-        {"StormsTornadoes", IconId::Wind, "Storms & Tornadoes", kStormsSubtitle, PageStorms, nullptr, 0, StormsTornadoesOn, StormsTornadoesSet, StormsTornadoesSwitchable, StormsTornadoesDetail, true},
+        {"StormsTornadoes", IconId::Wind, "Storms", kStormsSubtitle, PageStorms, nullptr, 0, StormsTornadoesOn, StormsTornadoesSet, StormsTornadoesSwitchable, StormsTornadoesDetail, true},
         {"Color", IconId::Palette, "Color", "How the game's picture looks", PageColor, nullptr, 0, ColorOn, ColorSet, AlwaysSwitchable, ColorDetail, true},
         {"Shaders", IconId::SwatchBook, "Shaders", "ReShade looks and shaders on the game's picture", PageShaders, nullptr, 0, ShadersOn, ShadersSet, ShadersSwitchable, ShadersLookDetail, true},
         {"Occlusion", IconId::Contrast, "Ambient Occlusion", "Soft shade where things meet", PageAmbientOcclusion, nullptr, 0, OcclusionOn, OcclusionSet, OcclusionSwitchable, OcclusionDetail, true},
@@ -2182,7 +2182,7 @@ void PlantsPage() {
     PlantsContent();
 }
 
-// ---- World > Storms & Tornadoes ----
+// ---- World > Storms ----
 
 // Why nothing shows while it is on: the first cause only, with its fix where there is one
 void StormsNote() {
@@ -2209,12 +2209,12 @@ void StormsContent() {
     StormsNote();
     static constexpr RowCard kCards[] = {{"##Storms", IconId::CloudRain, "In a storm"}, {"##Tornado", IconId::TriangleAlert, "Tornado"},
                                          {"##Damage", IconId::HousePlot, "Damage"}, {"##Script", IconId::Users, "Your Sims"}};
-    GroupCards(LivingWorld::kStormsName, IconId::Wind, "Storms & Tornadoes", kStormsSubtitle, kCards, kStormRows,
+    GroupCards(LivingWorld::kStormsName, IconId::Wind, "Storms", kStormsSubtitle, kCards, kStormRows,
                [](int group) { LivingWorld::DrawStormsGroup(Find(LivingWorld::kStormsName), group); });
 }
 
 void StormsPage() {
-    FeaturePageHeader(LivingWorld::kStormsName, "Storms & Tornadoes", kStormsSubtitle);
+    FeaturePageHeader(LivingWorld::kStormsName, "Storms", kStormsSubtitle);
     StormsContent();
 }
 
@@ -5758,7 +5758,7 @@ void AboutTab() {
                                  "Scene update safety, new Performance and Ambient Occlusion options, and RTX Remix bridge fixes: contributions by @rodneypantonial.",
                                  "Shaders and Capture: contributed by @ModestPixels.",
                                  "Window Sunlight: contributed by @LoneCorp.",
-                                 "Plants & Grass and Storms & Tornadoes: contributed by @LoneCorp.",
+                                 "Plants & Grass and Storms: contributed by @LoneCorp.",
                                  "Thanks to @boringbones for testing every build."}) CreditLine(line);
         ApexUi::CardGroup("Techniques");
         for (const char* line : {"FXAA 3.11: Timothy Lottes (NVIDIA).",
@@ -5844,7 +5844,7 @@ const SearchPart* SearchParts(int& count) {
         {"Atmosphere", "Hour & weather studio", PageSkyLight, &g_skyPage, SkyAt(SkyPage::Hours), [] { SkyPartContent(SkyAt(SkyPage::Hours)); }},
         {"Window Sunlight", nullptr, PageSunRays, nullptr, 0, WindowSunlightContent},
         {"Plants & Grass", nullptr, PagePlants, nullptr, 0, PlantsContent},
-        {"Storms & Tornadoes", nullptr, PageStorms, nullptr, 0, StormsContent},
+        {"Storms", nullptr, PageStorms, nullptr, 0, StormsContent},
         {"Water & Snow", nullptr, PageWaterSnow, nullptr, 0, WaterSnowContent},
         {"Color", "Adjust", PageColor, &g_colorTab, Picture::TabOverview, ColorOverview},
         {"Color", "Adjust", PageColor, &g_colorTab, Picture::TabBasic, [] { PictureRows(Picture::TabBasic); }},
@@ -6397,7 +6397,7 @@ const std::vector<Workspace>& Workspaces() {
               {PageSkyLight, &g_skyPage, SkyAt(SkyPage::Shadows), IconId::SunDim, "Shadows"},
               {PageSunRays, nullptr, 0, IconId::WindowSun, "Window Sunlight"},
               {PagePlants, nullptr, 0, IconId::Sprout, "Plants & Grass"},
-              {PageStorms, nullptr, 0, IconId::Wind, "Storms & Tornadoes"},
+              {PageStorms, nullptr, 0, IconId::Wind, "Storms"},
               {PageWaterSnow, nullptr, 0, IconId::WavesHorizontal, "Water & Snow"}}},
             {"Image", IconId::Image, "Image",
              {{PageColor, nullptr, 0, IconId::Palette, "Color", nullptr, &g_colorTab,

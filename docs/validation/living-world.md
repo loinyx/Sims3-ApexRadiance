@@ -1,4 +1,4 @@
-# Plants & Grass and Storms & Tornadoes: validation
+# Plants & Grass and Storms: validation
 
 The features are described in [features/living-world.md](../features/living-world.md). They must:
 
@@ -33,7 +33,7 @@ The features are described in [features/living-world.md](../features/living-worl
 3. Look at a lawn beside a road, a foundation and a pond. **Expected:** blades only on grass, in its color.
 4. Compare the frame rate on and off on a large lot, near and in map view.
 5. Lower the game's texture detail and restart. **Expected:** plants still have their models.
-6. Turn on Storms & Tornadoes in heavy rain. **Expected:** plants bend, puddles fill the low spots, leaves fly.
+6. Turn on Storms in heavy rain. **Expected:** plants bend, puddles fill the low spots, leaves fly.
 7. Press *Call a tornado* and wait for heavy rain. **Expected:** a siren, one funnel, fallen trees and torn roofs; after a save
    and a load they are still there; *Repair all* clears them.
 8. Add the storm script and restart the game. **Expected:** *Working in your game*; Sims take cover, the power fails, the phone

@@ -1,4 +1,4 @@
-# Plants & Grass and Storms & Tornadoes: history
+# Plants & Grass and Storms: history
 
 Chronological record of investigations and design decisions. Newest entries at the bottom. The current behaviour is
 described in [features/living-world.md](../features/living-world.md).

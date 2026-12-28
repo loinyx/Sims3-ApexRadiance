@@ -1,5 +1,5 @@
 #pragma once
-// Plants & Grass and Storms & Tornadoes (docs/features/living-world.md): modelled plants and grass blades in place of the game's flat cards, and the
+// Plants & Grass and Storms (docs/features/living-world.md): modelled plants and grass blades in place of the game's flat cards, and the
 // weather that goes with them. The two features (patches/living_world_patch.cpp) share this module: the storms use the plants' trees and wind.
 #include <string>
 
