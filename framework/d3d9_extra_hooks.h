@@ -74,6 +74,12 @@ void CountGetRenderTargetData(bool on);
 bool TakeGetRenderTargetData(DWORD& calls, LONGLONG& qpcTicks);
 #endif
 
+// Called with every vertex buffer the device makes, on the thread that asked for it (Plants & Grass: a buffer at an old address is another one).
+// Its detour (CreateVertexBuffer) is installed when a listener is first set; nullptr = none.
+using BufferMade = void (*)(IDirect3DVertexBuffer9* buffer);
+bool EnsureBufferHook(IDirect3DDevice9* device);
+void SetBufferMade(BufferMade fn);
+
 // The diagnostic trace's own detours (SetScissorRect, SetVertexDeclaration, SetFVF; D3D9Hooks::Trace), installed with
 // EnsureInstalled's on the first call and kept; until a trace is set they only cost an atomic load. The SetFVF and
 // SetVertexDeclaration detours always note which of the two was called last (installed at the first frame under the RTX

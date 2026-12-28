@@ -200,6 +200,8 @@
     <ClCompile Include="features\mkv_remux.cpp" />
     <ClCompile Include="features\video_mp4.cpp" />
     <ClCompile Include="features\looks_runner.cpp" />
+    <ClCompile Include="features\living_world.cpp" />
+    <ClCompile Include="patches\living_world_patch.cpp" />
     <ClCompile Include="features\looks_fx.cpp" />
     <ClCompile Include="features\looks_fx_catalog.cpp" />
     <ClCompile Include="features\looks_packs.cpp" />
@@ -471,6 +473,8 @@
     <ClInclude Include="features\room_map_dither.h" />
     <ClInclude Include="features\picture.h" />
     <ClInclude Include="features\looks_runner.h" />
+    <ClInclude Include="features\living_world.h" />
+    <ClInclude Include="patches\living_world_patch.h" />
     <ClInclude Include="features\looks_fx.h" />
     <ClInclude Include="features\looks_packs.h" />
     <ClInclude Include="features\looks_packs_index.h" />

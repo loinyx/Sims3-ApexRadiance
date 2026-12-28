@@ -44,6 +44,15 @@ std::atomic<BeforeDrawUP> g_beforeDrawUp{nullptr};
 std::atomic<DepthSubstitute> g_substitute{nullptr};
 std::atomic<DepthReport> g_report{nullptr};
 
+using CreateVertexBuffer_t = HRESULT(__stdcall*)(IDirect3DDevice9*, UINT, DWORD, DWORD, D3DPOOL, IDirect3DVertexBuffer9**, HANDLE*);
+CreateVertexBuffer_t oCreateVertexBuffer = nullptr;
+std::atomic<BufferMade> g_bufferMade{nullptr};
+HRESULT __stdcall HookedCreateVertexBuffer(IDirect3DDevice9* dev, UINT length, DWORD usage, DWORD fvf, D3DPOOL pool, IDirect3DVertexBuffer9** buffer, HANDLE* shared) {
+    const HRESULT hr = oCreateVertexBuffer(dev, length, usage, fvf, pool, buffer, shared);
+    if (const BufferMade made = g_bufferMade.load(); made && SUCCEEDED(hr) && buffer && *buffer) made(*buffer);
+    return hr;
+}
+
 std::atomic<bool> g_installed{false};
 std::atomic<bool> g_attempted{false};
 
@@ -356,6 +365,27 @@ bool EnsureInstalled(IDirect3DDevice9* dev) {
 }
 
 bool IsInstalled() { return g_installed.load(); }
+
+bool EnsureBufferHook(IDirect3DDevice9* dev) {
+    static std::atomic<bool> installed{false}, attempted{false};
+    if (installed.load()) return true;
+    if (!dev || attempted.exchange(true)) return false;
+    void** vt = *reinterpret_cast<void***>(dev);
+    for (int o : {16, 17, 23, 28, 34, 37, 39, 40, 41, 42, 43, 47, 65, 81, 82, 83, 84, 91, 92, 94, 106, 107, 109})
+        if (vt[26] == vt[o]) {
+            LOG_ERROR(std::format("[ExtraHooks] vtable[26] shares code with vtable[{}], not installing", o));
+            return false;
+        }
+    oCreateVertexBuffer = reinterpret_cast<CreateVertexBuffer_t>(vt[26]);
+    if (!DetourBatch::InstallHooks({{reinterpret_cast<void**>(&oCreateVertexBuffer), reinterpret_cast<void*>(HookedCreateVertexBuffer)}})) {
+        LOG_ERROR("[ExtraHooks] Failed to install the CreateVertexBuffer detour");
+        return false;
+    }
+    installed.store(true);
+    LOG_INFO("[ExtraHooks] Installed (CreateVertexBuffer)");
+    return true;
+}
+void SetBufferMade(BufferMade fn) { g_bufferMade.store(fn); }
 
 bool GameDrawSkipped(const void* caller, bool up) {
     const uint32_t dead = g_dead.load(std::memory_order_relaxed) & (up ? kDeadDecl : ~0u); // (an UP draw brings its own vertices and indices)
