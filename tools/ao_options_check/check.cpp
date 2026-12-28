@@ -27,6 +27,10 @@
 #include <string>
 #include <vector>
 
+// a laptop's graphics card, not the one in the processor: the times below are for the card the game uses
+extern "C" __declspec(dllexport) DWORD NvOptimusEnablement = 1;
+extern "C" __declspec(dllexport) DWORD AmdPowerXpressRequestHighPerformance = 1;
+
 namespace {
 
 int g_checks = 0, g_failures = 0;
@@ -273,6 +277,8 @@ struct Gpu {
         p.SwapEffect = D3DSWAPEFFECT_DISCARD;
         p.hDeviceWindow = window;
         p.BackBufferWidth = p.BackBufferHeight = 64;
+        D3DADAPTER_IDENTIFIER9 id{};
+        if (api && SUCCEEDED(api->GetAdapterIdentifier(D3DADAPTER_DEFAULT, 0, &id))) std::printf("Graphics card: %s\n", id.Description);
         if (api) api->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &p, &dev);
     }
     ~Gpu() {

@@ -114,6 +114,14 @@ step reads the pyramid bilinearly at the nearest level to its spacing minus 2 (p
 (far) at strength 0.5 to 0.8, blending between 20 and 40 m. XeGTAO falloff (full to 38.5% of the radius). Exact `acos`.
 Isolated pixels (leaf edges, thin rails) fade out. Off-screen samples count as sky.
 
+**The march's arithmetic.** With `c` the pixel's view position and `w0`, `ws` the 1/z of the pixel and of a sample, the
+vector to the sample times `ws` is `c (w0 - ws) + r D`, where `D` is the march's step per pixel at 1 m and constant along
+a slice. The horizon needs only dot products of it, and those follow from `w0 - ws`, `r dot(D, view)` and `r^2 D^2`: no
+view position is built per sample. The radius along the march is multiplied from step to step, and the point where a
+side leaves the screen is found once per slice. The arc of a horizon `h` is
+`(sin h (sin h cos n - cos h sin n) + h sin n) / 2`, equal to GTAO's `(cos n + 2 h sin n - cos(2h - n)) / 4`. The image
+is the same as with the vectors written out (offline check: at most 0.25 of a level apart, from the 16-bit target).
+
 **Fewer directions when far** (`zoomSlices`). A 1x1 pass picks the frame's tier (0, 1 or 2) from the 1/z at the screen
 centre (pyramid level 7, bilinear). Every pixel reads that tier and picks the same count, so every 4x4 block keeps one
 direction set and the box still cancels the interleave (a per-pixel count broke it and looked blotchy; see
@@ -176,7 +184,7 @@ slow drift (the offline check holds the camera exactly still).
 
 The option variants compile separately from the default pass (bit 0: reads the frame's tier, used by every option
 that needs the looped pass; bit 1: Smooth flat surfaces). Their 4-step march is a loop instead of unrolled, to stay
-within ps_3_0's 512 instruction slots (default 505 to 507, options 350 to 367). With every option off the AO pass is
+within ps_3_0's 512 instruction slots (default 435 to 437, options 356 to 372). With every option off the AO pass is
 the same bytecode as before.
 
 **Composite.** `v = 1 - saturate((1 - ao - 0.05) / 0.95)`, then per channel
@@ -205,6 +213,10 @@ device reset and rebuilt on the next frame.
 | Ultra | 12 | 4.1 to 4.5 ms |
 
 About 0.55 ms is fixed (copy and pyramid 0.26, blur 0.2, composite 0.09).
+
+The table is from before the march's arithmetic was shortened and was not measured again on that card. On a laptop RTX
+4070 at 2560x1600, clock held at 1500 MHz, the in-game timer went from 2.58 to 2.35 ms at Low, 3.94 to 3.46 ms at High
+and 5.47 to 4.75 ms at Ultra (all passes, default options, the old and the new shader in turn in the same paused view).
 
 The pass times itself with timestamp queries read a few frames later (every frame in a developer build, every 250 ms in
 a public one). The card shows the smoothed value, and while the pass runs the log gets

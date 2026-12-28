@@ -116,3 +116,21 @@ work on the GPU; times at 3840 x 2160 are noisy within about 10%):
 refinement also needs a still view with moving Sims and leaves, because its residual flicker at thin outlines is new
 compared with the deterministic pass. The default pass keeps its unrolled march until the loop is timed in game on
 native D3D9 and DXVK.
+
+## December 2026: the same march with less arithmetic
+
+**Context:** at Ultra the AO pass is about half of the graphics card's work for Apex Radiance's effects.
+
+**Finding** (`tools/ao_options_check`, laptop RTX 4070, 2560x1600, default options): the shader without its texture reads
+still took three quarters of its time, so the march was limited by arithmetic, not by the pyramid. Each sample built a
+view position, two vector lengths and a screen test. The horizon needs only dot products, which come from three scalars.
+
+- Dot products instead of vectors, the radius multiplied from step to step, the screen edge found once per slice and a
+  shorter form of the arc: the AO pass takes 13 to 19% less from Low to Ultra (5 to 9% at Very Low), the image stays within
+  0.25 of a level.
+- With the loop over the steps unrolled the option variants were no faster (0 to 4% slower at High and Ultra) and took
+  three times as long to compile, so they keep their loop.
+- `tools/ao_options_check` ran on the processor's own graphics on laptops with two cards. It now asks for the fast one
+  and prints its name.
+
+**Outcome:** kept, for every Quality and option. No setting changes.
