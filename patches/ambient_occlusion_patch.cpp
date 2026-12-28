@@ -259,7 +259,9 @@ float4 GtaoPS(float2 uv : TEXCOORD0) : COLOR0
     n /= nl;
     n = dot(n, c) > 0 ? -n : n;
     float iso = max(min(abs(zr - z), abs(zl - z)), min(abs(zd - z), abs(zu - z))) * w0;
-    float3 view = -normalize(c);
+    float il = rsqrt(dot(c, c));                                // 1 / |c|
+    float3 view = -c * il;
+    float nv = saturate(dot(n, view));
     float fz = saturate((z - cBlend.x) * cBlend.y);
     float Rl = lerp(cRad.y, cRad.z, fz), kl = lerp(cK.y, cK.z, fz);
     float rMax = min(Rl * cView.z * w0, cView.w);
@@ -271,8 +273,10 @@ float4 GtaoPS(float2 uv : TEXCOORD0) : COLOR0
 #ifdef OPTIONS
     b1 = frac(b1 + cTime.x), b2 = frac(b2 + cTime.y);           // still-camera accumulation: other directions each frame
 #endif
-    float2 fMul = float2(-1.0 / (0.615 * cRad.x), -1.0 / (0.615 * Rl));
+    float2 fMul = float2(-1.0 / (0.615 * cRad.x), -1.0 / (0.615 * Rl)) / il;
     const float fAdd = 0.385 / 0.615 + 1.0;
+    float rs = exp2(lg), thin = (cMarch.z - 1) * z * il * z * il;
+    float2 texel = 1.0 / cSize.zw;
     float2 om;
 #ifdef ZOOM
     // Slices by tier: one count for the whole frame (ZoomTierPS) or per 4x4 block (BlockSpreadPS). Every pixel of a
@@ -291,17 +295,25 @@ float4 GtaoPS(float2 uv : TEXCOORD0) : COLOR0
     float3 acc = 0;                                             // visibility contact, large, unoccluded
     [loop] for (int s = 0; s < slices; s++)
     {
-        float3 dir = float3(om.x, -om.y, 0);
-        float3 ortho = dir - view * dot(dir, view);
-        float3 axis = normalize(cross(ortho, view));
-        float3 projN = n - axis * dot(n, axis);
-        float projLen = length(projN);
-        float cosN = saturate(dot(projN, view) / max(projLen, 1e-6));
-        float sgn = dot(ortho, projN) >= 0 ? 1 : -1;
-        float nA = sgn * ACos(cosN), sn = sgn * sqrt(1 - cosN * cosN);
+        // the slice's plane holds the view vector and the march direction: the normal's parts along both (its part across
+        // the plane drops out)
+        float dv = om.x * view.x - om.y * view.y;
+        float no = (om.x * n.x - om.y * n.y - dv * nv) * rsqrt(1 - dv * dv);
+        float pl = nv * nv + no * no, rl = rsqrt(max(pl, 1e-12));
+        float projLen = pl * rl, cosN = min(nv * rl, 1), sn = no * rl;
+        float nA = (no >= 0 ? 1 : -1) * ACos(cosN);
         float4 low = float4(-sn, -sn, sn, sn);                  // (contact, large) side 0, (contact, large) side 1
         float4 hz = low;
-        float ph0 = frac(b2 + (2 * s) * 0.618034), ph1 = frac(b2 + (2 * s + 1) * 0.618034);
+        float2 ph = frac(b2 + float2(2 * s, 2 * s + 1) * 0.618034) * lg;
+        float2 r = cMarch.x * exp2(ph), lod = ph + lodAdd;
+        // where the march leaves the screen on each side (px): samples past it count as sky (no occlusion), like the lab
+        float2 a = (cSize.xy - pix) / om, b = -pix / om;
+        float2 far = max(a, b), back = -min(a, b);
+        float2 rOut = float2(min(far.x, far.y), min(back.x, back.y));
+        // The vector to a sample times the sample's 1/z is c (w0 - ws) + r D, D = the march's step per pixel at 1 m. All
+        // the horizon needs of it are dot products (here over |c|^2): from e = w0 - ws, rd = 2 r dot(D, view), r2 = r^2 D^2
+        float2 D = om * cPos.xy * il;
+        float2 rd = r * dot(D, view.xy) * float2(2, -2), r2 = r * r * dot(D, D);
 #ifdef OPTIONS
         [loop]
 #else
@@ -309,26 +321,24 @@ float4 GtaoPS(float2 uv : TEXCOORD0) : COLOR0
 #endif
         for (int j = 0; j < STEPS; j++)
         {
-            float2 lr = (j + float2(ph0, ph1)) * lg;
-            float2 r = cMarch.x * exp2(lr);
-            float4 sp = pix.xyxy + float4(om * r.x, -om * r.y);
-            float2 ws = float2(tex2Dlod(sZt, float4(sp.xy / cSize.zw, 0, lr.x + lodAdd)).r,
-                               tex2Dlod(sZt, float4(sp.zw / cSize.zw, 0, lr.y + lodAdd)).r);
-            // off-screen samples count as sky (no occlusion), like the lab
-            ws *= float2(all(sp.xy >= 0) && all(sp.xy < cSize.xy), all(sp.zw >= 0) && all(sp.zw < cSize.xy));
-            float3 d0 = PosF(sp.xy, 1.0 / max(ws.x, 1e-9)) - c, d1 = PosF(sp.zw, 1.0 / max(ws.y, 1e-9)) - c;
-            float2 cc = float2(dot(d0, view), dot(d1, view)) * rsqrt(max(float2(dot(d0, d0), dot(d1, d1)), 1e-12));
-            float2 dt = sqrt(float2(dot(d0.xy, d0.xy), dot(d1.xy, d1.xy)) + float2(d0.z * d0.z, d1.z * d1.z) * cMarch.z);
+            float4 sp = (pix.xyxy + float4(om * r.x, -om * r.y)) * texel.xyxy;
+            float2 ws = float2(tex2Dlod(sZt, float4(sp.xy, 0, lod.x)).r, tex2Dlod(sZt, float4(sp.zw, 0, lod.y)).r) * step(r, rOut);
+            float2 e = w0 - ws;
+            float2 d2 = e * (e - rd) + r2;                      // squared length
+            float2 t2 = d2 + thin * e * e;                      // the same with the depth part times (1 + thin)
+            float2 cc = (0.5 * rd - e) * rsqrt(d2);
+            float2 dt = t2 * rsqrt(t2 * ws * ws);               // in |c| (sky: infinite)
             float4 w = saturate(dt.xxyy * fMul.xyxy + fAdd);
             hz = max(hz, low + (cc.xxyy - low) * w);
+            r *= rs, rd *= rs, r2 *= rs * rs, lod += lg;
         }
-        // arcs for the 4 horizons: h0 = -acos(side 1), h1 = acos(side 0); cos(2h - n) by the double angle
+        // arcs for the 4 horizons: h0 = -acos(side 1), h1 = acos(side 0); (cos n + 2 h sin n - cos(2h - n)) / 4 =
+        // (sin h (sin h cos n - cos h sin n) + h sin n) / 2
         float4 hcs = hz.zwxy;                                   // (h0 contact, h0 large, h1 contact, h1 large) cosines
         float4 sg = float4(-1, -1, 1, 1);
         float4 h = sg * ACos4(hcs);
         float4 sh = sg * sqrt(saturate(1 - hcs * hcs));
-        float4 c2 = (2 * hcs * hcs - 1) * cosN + (2 * sh * hcs) * sn;
-        float4 arc = (cosN + 2 * h * sn - c2) * 0.25;
+        float4 arc = (sh * (sh * cosN - hcs * sn) + h * sn) * 0.5;
         acc += projLen * float3(arc.x + arc.z, arc.y + arc.w, cosN + nA * sn);
         om = float2(om.x * rot.x - om.y * rot.y, om.x * rot.y + om.y * rot.x);
     }
