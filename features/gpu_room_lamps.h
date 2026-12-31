@@ -81,6 +81,9 @@ bool EditPending(uintptr_t light);
 // was not relit since the edit (Real-time outdoor lamps relights such maps first, the floor first); (physical) a map whose drawn
 // lamps held or hold the lamp of a physical edit, not relit since
 bool ShowsEdit(uintptr_t mgr, int cls, int m);
+// Render thread, after Sig: the points x lamps x perPoint a relight of map m of that story manager and class draws for its kept rooms
+// (RelightBudget's units). changedOnly: its copy still holds their last draws, so only the rooms whose draws changed count
+double DrawUnits(uintptr_t mgr, int cls, int m, bool changedOnly, double perPoint);
 // ---- physical indoor lamps, stage 4: lamp edits without the room solves (OutdoorDelta::TakesLampEditPhys) ----
 // A physical kept map draws every lamp of the active lot with a GPU law whose reach meets its texels (OutdoorDelta::LotLamps,
 // phys_lamp_pick.h), so an edit relights exactly the maps its old or new reach meets.
