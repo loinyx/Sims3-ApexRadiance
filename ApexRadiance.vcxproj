@@ -374,6 +374,8 @@
     <ClInclude Include="features\rt_lamp_proxy.h" />
     <ClInclude Include="features\rt_lamp_blockers.h" />
     <ClInclude Include="features\phys_lamp_pick.h" />
+    <ClInclude Include="features\kept_copy.h" />
+    <ClInclude Include="features\relight_budget.h" />
     <ClInclude Include="features\phys_tiles.h" />
     <ClInclude Include="features\gpu_lamp_law.h" />
     <ClInclude Include="framework\high_alloc.h" />

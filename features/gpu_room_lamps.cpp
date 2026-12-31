@@ -9,6 +9,7 @@
 #include "level_light_share.h"
 #include "rt_lamp_model.h"
 #include "phys_lamp_pick.h"
+#include "kept_copy.h"
 #include "phys_tiles.h"
 #include "lamp_mark_filter.h"
 #include "drag_lite.h"
@@ -112,15 +113,9 @@ struct Entry {
     // (sharper floors, ComposeHi) the draw its sub-texels in the overlay were last drawn from (0: none there)
     uint64_t hiKey = 0;
 };
-// (ComposeOver) a rooms-only copy's entries as last drawn in full: their set, and whether no two of them write the same place
-struct CopyState {
-    uint64_t set = 0;
-    bool disjoint = false, valid = false;
-    uint64_t rules = 0;                     // (KeptRules) what every room's draw read beside its own inputs, at the last full draw
-    const IDirect3DTexture9* out = nullptr; // the copy drawn into
-};
-uint32_t g_roomsKept = 0, g_roomsDrawn = 0; // (TakeTileCost) rooms of full draws taken from the copy before room 0's compose, drawn
-std::map<std::tuple<uintptr_t, int, int>, CopyState> g_copies; // (mgr, cls, m)
+// (TakeTileCost) rooms of full draws taken from the copy before room 0's compose, drawn, and of those drawn with no input changed
+uint32_t g_roomsKept = 0, g_roomsDrawn = 0, g_roomsAgain = 0;
+std::map<std::tuple<uintptr_t, int, int>, KeptCopy::State> g_copies; // (mgr, cls, m) a copy's rooms as last drawn in full
 // (physical indoor lamps) the kept shadow atlas: a tile per lamp, kept while the lamp stays put and the occluders are the same.
 // Its tiles grow with the lamps the maps draw (phys_tiles.h: every lot lamp drawn while it exists, 4 at a time, up to
 // PhysTiles::kTiles = 120 in columns: 6 x 256 x 256 x (G16R16F + D24X8) = 3.1 MB a tile); a map with more than 16 lamps is drawn in
@@ -978,21 +973,34 @@ uint64_t KeptRules(const RtLampGpu::Params& p, const IDirect3DBaseTexture9* game
     Mix(k, f, sizeof f), Mix(k, b, sizeof b), Mix(k, &game, sizeof game), Mix(k, &w, sizeof w), Mix(k, &h, sizeof h);
     return k;
 }
-// The copy's entries now: the set its last full draw had, all physical (drawKey) and no two writing the same place, with the same
-// rules into the same copy: then a room whose draw inputs did not change holds its last draw at its places (a room's compose reads
-// only its own sum and the game's map, never the copy: its places come out as a full draw over the game's copy would leave them)
-bool SameCopy(uintptr_t mgr, int cls, int m, const IDirect3DTexture9* out, uint64_t rules) {
+// The map's entries now (rooms, solves), and whether all are physical (drawKey)
+uint64_t SetOf(uintptr_t mgr, int cls, int m, bool& allPhys) {
     uint64_t set = 1469598103934665603ull;
-    bool allPhys = true;
+    allPhys = true;
     for (const auto& [key, e] : g_entries)
         if (e.mgr == mgr && e.cls == cls && e.m == m) {
             const void* room = std::get<0>(key);
             Mix(set, &room, sizeof room), Mix(set, &e.version, sizeof e.version), Mix(set, &e.ok, sizeof e.ok);
             allPhys = allPhys && (!e.ok || e.physical);
         }
+    return set;
+}
+// Whether the copy's rooms with unchanged draw inputs hold their last draws there (kept_copy.h; a room solved again is a new entry,
+// with no draw yet). partial: drawn over as it is; else copied back over a new full draw
+bool SameCopy(uintptr_t mgr, int cls, int m, const IDirect3DTexture9* out, uint64_t rules, bool partial) {
     const auto it = g_copies.find({mgr, cls, m});
-    return it != g_copies.end() && it->second.valid && it->second.disjoint && it->second.set == set && allPhys && it->second.out == out &&
-           it->second.rules == rules;
+    if (it == g_copies.end() || !KeptCopy::Rooms(it->second, rules, out)) return false;
+    bool allPhys = true;
+    const uint64_t set = SetOf(mgr, cls, m, allPhys);
+    return allPhys && (!partial || KeptCopy::Partial(it->second, set, rules, out));
+}
+// The room's map m shows its solve `version` as drawn here (Drawn)
+void NoteDrawn(const void* room, uint32_t version, int m) {
+    std::lock_guard<std::mutex> lk(g_drawnMx);
+    auto& d = g_drawn[room];
+    if (d.first != version) d = {version, 0u};
+    d.second |= 1u << m;
+    g_drawnAny[room] |= 1u << m;
 }
 // (a room holding an edit's lamp is drawn: its draw marks the edit shown there)
 bool Unchanged(const Entry& e) { return e.ok && e.physical && e.drawnKey && e.drawnKey == e.drawKey && e.editHits.empty(); }
@@ -1003,7 +1011,7 @@ const std::vector<RtLampGpu::Block>& RunsOf(Entry& e) {
 } // namespace
 
 bool KeepsRooms(uintptr_t mgr, int cls, int m, const IDirect3DTexture9* out, const IDirect3DBaseTexture9* game, int w, int h, const RtLampGpu::Params& p) {
-    return SameCopy(mgr, cls, m, out, KeptRules(p, game, w, h)) && std::any_of(g_entries.begin(), g_entries.end(), [&](const auto& kv) {
+    return SameCopy(mgr, cls, m, out, KeptRules(p, game, w, h), false) && std::any_of(g_entries.begin(), g_entries.end(), [&](const auto& kv) {
                return kv.second.mgr == mgr && kv.second.cls == cls && kv.second.m == m && Unchanged(kv.second);
            });
 }
@@ -1011,19 +1019,23 @@ bool KeepsRooms(uintptr_t mgr, int cls, int m, const IDirect3DTexture9* out, con
 bool ComposeOver(IDirect3DDevice9* dev, RtLampGpu::Engine& eng, uintptr_t mgr, int cls, int m, IDirect3DBaseTexture9* game, IDirect3DTexture9* out, int w, int h,
                  const RtLampGpu::Params& p, bool partial, IDirect3DTexture9* before) {
     // a partial relight: only the rooms whose draw inputs changed (SameCopy). A full draw with `before` (the copy as it was before
-    // room 0's compose wrote over it, the game's map not written since): an unchanged room's places copied back from it
+    // room 0's compose wrote over it): an unchanged room's places copied back from it, those it leaves as the game's from the game's
+    // map as it is now
     const uint64_t rules = KeptRules(p, game, w, h);
-    const bool same = (partial || before) && SameCopy(mgr, cls, m, out, rules);
+    const bool same = (partial || before) && SameCopy(mgr, cls, m, out, rules, partial);
     if (partial && !same) return false;
-    CopyState& cs = g_copies[{mgr, cls, m}];
+    KeptCopy::State& cs = g_copies[{mgr, cls, m}];
     bool drewAll = true;
     for (auto& [key, e] : g_entries) {
         if (!e.ok || e.mgr != mgr || e.cls != cls || e.m != m) continue;
         if (partial && e.drawnKey == e.drawKey) continue; // (its places hold its last draw, from the same inputs)
         if (!partial && same && Unchanged(e)) {
             std::string err;
-            if (eng.CopyRects(dev, RunsOf(e), before, out, w, h, err)) {
+            RtLampGpu::KeptMapGpu restores; // (a view of its restores for CopyPlaces; not released)
+            restores.placesHi = e.gpu.restores, restores.nPlacesHi = e.gpu.nRestores;
+            if (eng.CopyRects(dev, RunsOf(e), before, out, w, h, err) && (!game || eng.CopyPlaces(dev, restores, game, out, w, h, err))) {
                 NoteCover(e.story, {});
+                NoteDrawn(std::get<0>(key), e.version, m);
                 g_roomsKept++;
                 continue;
             }
@@ -1060,7 +1072,7 @@ bool ComposeOver(IDirect3DDevice9* dev, RtLampGpu::Engine& eng, uintptr_t mgr, i
             drewAll = false;
             continue;
         }
-        if (!partial) g_roomsDrawn++;
+        if (!partial) g_roomsDrawn++, g_roomsAgain += e.physical && e.drawnKey && e.drawnKey == e.drawKey ? 1 : 0;
         if (e.physical) {
             NoteCover(e.story, {});
             LARGE_INTEGER c1{};
@@ -1082,13 +1094,7 @@ bool ComposeOver(IDirect3DDevice9* dev, RtLampGpu::Engine& eng, uintptr_t mgr, i
         }
         QueryPerformanceCounter(&e.relitAt);
         e.relitFrame = g_frame.load(std::memory_order_relaxed);
-        {
-            std::lock_guard<std::mutex> lk(g_drawnMx);
-            auto& d = g_drawn[room];
-            if (d.first != e.version) d = {e.version, 0u};
-            d.second |= 1u << m;
-            g_drawnAny[room] |= 1u << m;
-        }
+        NoteDrawn(room, e.version, m);
         // (a move's copy has none: no read-back stall; nor during a drag, its first relight after the drag checks it)
         if (!e.checked && !e.expect.empty() && OutdoorDelta::RoomProbe() && !PhysMoveRecent(DragLite::kStillMs)) {
             e.checked = true;
@@ -1098,15 +1104,14 @@ bool ComposeOver(IDirect3DDevice9* dev, RtLampGpu::Engine& eng, uintptr_t mgr, i
     }
     if (partial) return true;
     // (a full draw: the set it leaves, a room dropped by it out of it; the places checked again only for another set)
-    uint64_t now = 1469598103934665603ull;
-    std::vector<const std::vector<uint32_t>*> writes;
-    for (const auto& [key, e] : g_entries)
-        if (e.mgr == mgr && e.cls == cls && e.m == m) {
-            const void* room = std::get<0>(key);
-            Mix(now, &room, sizeof room), Mix(now, &e.version, sizeof e.version), Mix(now, &e.ok, sizeof e.ok);
-            if (e.ok) writes.push_back(&e.writes);
-        }
-    if (!cs.valid || cs.set != now) cs.disjoint = PhysLampPick::WritesDisjoint(w, h, writes);
+    bool allPhys = true;
+    const uint64_t now = SetOf(mgr, cls, m, allPhys);
+    if (!cs.valid || cs.set != now) {
+        std::vector<const std::vector<uint32_t>*> writes;
+        for (const auto& [key, e] : g_entries)
+            if (e.ok && e.mgr == mgr && e.cls == cls && e.m == m) writes.push_back(&e.writes);
+        cs.disjoint = PhysLampPick::WritesDisjoint(w, h, writes);
+    }
     cs.set = now, cs.valid = drewAll, cs.rules = rules, cs.out = out;
     return true;
 }
@@ -1226,6 +1231,27 @@ bool ShowsEdit(uintptr_t mgr, int cls, int m) {
                 return true;
     return false;
 }
+double DrawUnits(uintptr_t mgr, int cls, int m, bool changedOnly, double perPoint) {
+    const auto points = [](const RtLampGpu::PhysPoints& p) {
+        double n = 0;
+        for (const RtLampGpu::Block& b : p.rects) n += static_cast<double>(b.x1 - b.x0 + 1) * static_cast<double>(b.y1 - b.y0 + 1);
+        return n;
+    };
+    // (as SameCopy: no room is taken from a copy with a room missing, two on one place or one drawn from its kept parts)
+    if (changedOnly) {
+        const auto c = g_copies.find({mgr, cls, m});
+        SetOf(mgr, cls, m, changedOnly);
+        changedOnly = changedOnly && c != g_copies.end() && c->second.valid && c->second.disjoint;
+    }
+    double units = 0;
+    for (const auto& [key, e] : g_entries) {
+        if (!e.ok || e.mgr != mgr || e.cls != cls || e.m != m || (changedOnly && Unchanged(e))) continue;
+        if (e.physical) units += (points(e.gpu.phys) + points(e.gpu.physHi)) * static_cast<double>(std::max<size_t>(e.lamps.size(), 1)) * perPoint;
+        else
+            for (const auto& [first, count] : e.gpu.ranges) units += count;
+    }
+    return units;
+}
 bool Drawn(const void* room, uint32_t version, unsigned maps) {
     std::lock_guard<std::mutex> lk(g_drawnMx);
     const auto it = g_drawn.find(room);
@@ -1285,10 +1311,10 @@ void TakeRelightCost(int& maps, double& ms, double& worst) {
 std::string TakeTileCost() {
     const auto& w = g_tiles.why;
     std::string s = std::format("; lamps' shadow cubes rendered {} (moved {}, occluders changed {}, new or atlas made again {}, another lamp's tile taken {}), "
-                                "atlas of {} tiles grown {} times with its tiles kept, made again {} times; rooms in full draws of a map: {} drawn, {} unchanged "
-                                "taken from the copy",
-                                w[0] + w[1] + w[2] + w[3], w[0], w[1], w[2], w[3], g_tiles.rows, g_tileGrowths[0], g_tileGrowths[1], g_roomsDrawn, g_roomsKept);
-    std::fill(std::begin(g_tiles.why), std::end(g_tiles.why), 0u), g_tileGrowths[0] = g_tileGrowths[1] = 0, g_roomsDrawn = g_roomsKept = 0;
+                                "atlas of {} tiles grown {} times with its tiles kept, made again {} times; rooms in full draws of a map: {} drawn ({} of them "
+                                "with nothing changed), {} unchanged taken from the copy",
+                                w[0] + w[1] + w[2] + w[3], w[0], w[1], w[2], w[3], g_tiles.rows, g_tileGrowths[0], g_tileGrowths[1], g_roomsDrawn, g_roomsAgain, g_roomsKept);
+    std::fill(std::begin(g_tiles.why), std::end(g_tiles.why), 0u), g_tileGrowths[0] = g_tileGrowths[1] = 0, g_roomsDrawn = g_roomsAgain = g_roomsKept = 0;
     return s;
 }
 

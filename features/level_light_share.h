@@ -39,6 +39,8 @@ struct RestartProgress {
 bool BeginLightingRestart();
 RestartProgress LightingRestartProgress();
 void StopLightingRestart(); // stop dispatching; native solves already queued continue
+// Any thread: the story a lot shows now, the highest one the camera has not hidden; false when it cannot be read
+bool ShownStory(uintptr_t tracker, int& story);
 // Development tools (render thread): the story each loaded lot shows (low half of its id, story); returns the count
 int DisplayLevels(uint32_t* lots, int* stories, int max);
 // Development tools (F6 recorder, render thread): "[room]" lines for the indoor rooms whose ambient, state, class or light

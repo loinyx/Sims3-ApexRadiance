@@ -39,9 +39,9 @@ uint64_t Sig(IDirect3DDevice9* dev, uintptr_t mgr, int cls, int m);
 // fade and drag taps). partial (a rooms-only copy kept from its last draw, the game's map and the rules unchanged): only the rooms
 // whose draw inputs changed are drawn again; false when that cannot give what a full draw would (the caller then copies the
 // game's map and draws in full)
-// before (a full draw; null: none): the copy as it was before room 0's compose wrote over it (Engine::KeepCopy), the game's map not
-// written since its last draw: each room whose draw inputs did not change is copied back from it (its places as its last draw left
-// them, which a draw gives bit for bit: rt_lamps_test) instead of drawn
+// before (a full draw; null: none): the copy as it was before room 0's compose wrote over it (Engine::KeepCopy): each room
+// whose draw inputs did not change is copied back from it (its places as its last draw left them, which a draw gives bit for bit:
+// rt_lamps_test; those it leaves as the game's from the game's map now, which may have been written since) instead of drawn
 bool ComposeOver(IDirect3DDevice9* dev, RtLampGpu::Engine& eng, uintptr_t mgr, int cls, int m, IDirect3DBaseTexture9* game, IDirect3DTexture9* out, int w, int h,
                  const RtLampGpu::Params& p, bool partial = false, IDirect3DTexture9* before = nullptr);
 // Whether ComposeOver could take a room of that map from `before` (worth keeping the copy before room 0's compose)
@@ -81,6 +81,9 @@ bool EditPending(uintptr_t light);
 // was not relit since the edit (Real-time outdoor lamps relights such maps first, the floor first); (physical) a map whose drawn
 // lamps held or hold the lamp of a physical edit, not relit since
 bool ShowsEdit(uintptr_t mgr, int cls, int m);
+// Render thread, after Sig: the points x lamps x perPoint a relight of map m of that story manager and class draws for its kept rooms
+// (RelightBudget's units). changedOnly: its copy still holds their last draws, so only the rooms whose draws changed count
+double DrawUnits(uintptr_t mgr, int cls, int m, bool changedOnly, double perPoint);
 // ---- physical indoor lamps, stage 4: lamp edits without the room solves (OutdoorDelta::TakesLampEditPhys) ----
 // A physical kept map draws every lamp of the active lot with a GPU law whose reach meets its texels (OutdoorDelta::LotLamps,
 // phys_lamp_pick.h), so an edit relights exactly the maps its old or new reach meets.

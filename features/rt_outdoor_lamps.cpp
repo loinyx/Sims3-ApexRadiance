@@ -22,6 +22,7 @@
 #include "rt_lamp_gpu.h"
 #include "drag_lite.h"
 #include "gpu_room_lamps.h"
+#include "relight_budget.h"
 #include "platform.h"
 #include "rt_lamp_model.h"
 #include "rt_lamp_proxy.h"
@@ -109,10 +110,6 @@ std::atomic<long> g_lowLampLifted{0};
 // LevelLightShare::SetGpuNeighbourLots and OutdoorDelta::SetNeighbourLots hold)
 constexpr int kMaxNeighbours = 4;
 constexpr float kNeighbourReach = 20.0f; // m
-constexpr double kFrameCpuMs = 2.0;      // a frame's relight work stops starting maps past this (the rest next frame)
-constexpr double kEditFrameCpuMs = 8.0;  // (GPU room lamps) the maps of a lamp edit taken: relit in one frame up to this
-constexpr double kFrameGpuMs = 6.0;      // ... or past this much GPU time, each map's own as last timed (MapGpuMs), else its units x kMsPerUnit
-constexpr double kMsPerUnit = 2.0e-6;    // a unit: texel x lamp (outdoor: 7 exact, 1 dragged; physical: 7); about 2 ns of GPU each, tools/rt_lamps_test
 
 // The GPU relight follows the bake this build makes: the lamp's ball of Shadow softness (Penumbra::Radius), Smooth light
 // maps' soft light cut and map dither when they are on (no lamp shade shapes: the game's cones)
@@ -555,6 +552,8 @@ struct Slot {
     bool hiLogged = false; // its room-0 sharper floor's failure was logged
     bool hiOk = false;
     uint64_t hiRules = 0; // the rules the overlay's sub-texels were drawn with
+    uint64_t hiRoom0Sig = 0; // what hiRoom0 was drawn from (0: nothing drawn in it)
+    uint64_t hiRoom0Of = 0;  // the map's signature without its kept rooms then (the budget's units)
     IDirect3DVertexBuffer9 *vb = nullptr, *dyn = nullptr;
     IDirect3DVertexBuffer9* dynNext = nullptr; // the other floor mask buffer: a write fills the one the last draws did not read
     IDirect3DTexture9* preblur = nullptr;
@@ -575,7 +574,9 @@ struct Slot {
     int watch = -1;
     bool fast = false;              // relit with the dragged lamp's cheaper shadows (relit exactly once the drag ends)
     bool pendingWrite = false;      // the game wrote its map (a solve, an unlock) since it was relit
-    double gpuMs = 0.0;             // its relight's GPU time as last timed (ReadGpuTime; 0: not yet), the frame budget's estimate
+    RelightBudget::GpuTime gpu;     // its relights' GPU time as timed (ReadGpuTime), the frame budget's estimate
+    double timedUnits = 0.0;        // the units of its relight in the frame being timed
+    uint64_t urgentAt = 0;          // GetTickCount64 since when it waits to show a lamp edit (0: it does not)
     uint64_t relitTick = 0;         // GetTickCount64 of its last relight
     uint64_t lampsSig = 0, paramsSig = 0; // what its last relight took (the reasons logged)
     uint32_t meshGen = 0, relitVersion = 0;
@@ -723,6 +724,8 @@ std::vector<int> g_roundStories;
 struct Why {
     long first = 0, lamp = 0, base = 0, params = 0, occluders = 0, gameWrite = 0, exact = 0, build = 0, writeGap = 0;
     long partial = 0; // (rooms-only copies relit by their changed rooms alone)
+    long writeOnly = 0;             // of gameWrite: nothing else changed
+    long hiRoom0 = 0, hiKept = 0;   // room 0's sharper floor drawn, kept from its last draw
     long relights = 0;
     double frameMs = 0, frameMax = 0;
     double nbMs = 0, loopMs = 0; // of frameMs: the lots next to it, the relight loop (its checks of every map included)
@@ -730,10 +733,25 @@ struct Why {
     DWORD since = 0;
     long gpuFrames = 0, deferred = 0; // relight frames timed on the GPU; maps left to the next frame by the GPU budget
     double gpuMax = 0;
+    double gpuWhole = 0, gpuOwn = 0, gpuPlanned = 0; // the timed frames: from first to last, their maps' own, as planned by the budget
+    long gpuMaps = 0;
+    std::string gpuWorst; // (gpuMax) what that frame was
 };
 Why g_why;
+// the relight frame being timed: its maps, those of a lamp edit, their GPU time as planned
+struct TimedFrame {
+    int maps = 0, urgent = 0;
+    double planned = 0;
+};
+TimedFrame g_timed;
+RelightBudget::DeviceRate g_gpuRate;
+constexpr double kLongGpuMs = 25.0; // a relight frame longer than this on the GPU gets a line of its own
+int g_longGpuLines = 0;
 // (the relight's GPU parts, timed by timestamps between the parts in a frame whose queries are free; the Cost line)
-enum GpuPart { kGpRoom0, kGpOutdoor, kGpCompose, kGpCarry, kGpRooms, kGpHi, kGpOther, kGpParts };
+// kGpKept: room 0's kept lamps' parts. Of no map: kGpOther before a map (the first: since the relight's start), kGpEnd after the last
+enum GpuPart { kGpRoom0, kGpOutdoor, kGpCompose, kGpCarry, kGpRooms, kGpHi, kGpKept, kGpOther, kGpEnd, kGpParts };
+constexpr const char* kGpName[kGpParts] = {"room 0's physical lamps", "outdoor lamps", "room 0's compose", "room 0's compose (a room below's top row)", "kept rooms", "sharper floors",
+                                           "room 0's kept parts", "before a map", "after the last map"};
 double g_gpuPart[kGpParts] = {};
 constexpr int kMarks = 256;
 IDirect3DQuery9* g_qMark[kMarks] = {};
@@ -805,12 +823,13 @@ void ReleaseHi(Slot& s) {
     if (s.hi) s.hi->Release(), s.hi = nullptr;
     if (s.hiOver) s.hiOver->Release(), s.hiOver = nullptr;
     if (s.hiRoom0) s.hiRoom0->Release(), s.hiRoom0 = nullptr;
+    s.hiRoom0Sig = 0;
     s.hiOk = false;
 }
 void ReleaseHiPoints(Slot& s) {
     for (IDirect3DVertexBuffer9** vb : {&s.vbHi, &s.pvbHi, &s.placesHi})
         if (*vb) (*vb)->Release(), *vb = nullptr;
-    s.nHi = 0;
+    s.nHi = 0, s.hiRoom0Sig = 0;
 }
 void ReleaseSlot(Slot& s) {
     if (s.watch >= 0) g_watchTex[s.watch].store(nullptr), s.watch = -1;
@@ -2023,10 +2042,12 @@ void OnEndScene(IDirect3DDevice9* dev) {
             LOG_INFO(std::format("[RtOutdoorLamps] Cost over {:.0f} s: {:.3f} ms a frame on average (largest {:.2f} ms) on the render thread; {} relights, maps relit "
                                  "because: first {}, a lamp within reach changed {}, the kept base changed {}, the game wrote the map {}, exact after a drag {}, "
                                  "options {}, occluders {}; {} relights for repeated game writes moved later; {} story maps prepared ({:.1f} ms on a worker thread); "
-                                 "of a frame: the lots next to it {:.3f} ms, the maps' checks and relights {:.3f} ms; {} rooms-only relights drew only their changed rooms{}{}",
+                                 "of a frame: the lots next to it {:.3f} ms, the maps' checks and relights {:.3f} ms; {} rooms-only relights drew only their changed rooms; "
+                                 "{} relights for a game write alone; room 0's sharper floor drawn {} times, kept {}{}{}",
                                  (now - w.since) / 1000.0, w.frames ? w.frameMs / static_cast<double>(w.frames) : 0.0, w.frameMax, w.relights, w.first, w.lamp,
                                  w.base, w.gameWrite, w.exact, w.params, w.occluders, w.writeGap, w.build, g_buildMs,
                                  w.frames ? w.nbMs / static_cast<double>(w.frames) : 0.0, w.frames ? w.loopMs / static_cast<double>(w.frames) : 0.0, w.partial,
+                                 w.writeOnly, w.hiRoom0, w.hiKept,
                                  GpuParts(), g_inactive.empty() ? std::string() : " | inactive: " + g_inactive));
         }
         if (g_option.load(std::memory_order_relaxed) && g_inSum.frames) {
@@ -2051,10 +2072,11 @@ std::string GpuParts() {
     if (!w.gpuFrames) return std::format("; {} maps left to the next frame by the GPU budget", w.deferred);
     const double n = static_cast<double>(w.gpuFrames), * g = g_gpuPart;
     return std::format("; GPU of the relights ({} frames timed, largest {:.2f} ms), ms a timed frame: room 0's physical lamps {:.2f}, outdoor lamps and their cubes {:.2f}, "
-                       "room 0's compose {:.2f} (of maps carrying a room below's top row {:.2f}), kept rooms over it {:.2f}, sharper floors {:.2f}, other {:.2f}; "
+                       "room 0's compose {:.2f} (of maps carrying a room below's top row {:.2f}), kept rooms over it {:.2f}, sharper floors {:.2f}, room 0's kept parts {:.2f}, "
+                       "of no map: before one {:.2f}, after the last {:.2f}; {:.1f} maps a timed frame, {:.2f} ms planned, {:.2f} their own, {:.2f} in all; the largest: {}; "
                        "{} maps left to the next frame by the GPU budget",
                        w.gpuFrames, w.gpuMax, g[kGpRoom0] / n, g[kGpOutdoor] / n, (g[kGpCompose] + g[kGpCarry]) / n, g[kGpCarry] / n, g[kGpRooms] / n, g[kGpHi] / n,
-                       g[kGpOther] / n, w.deferred);
+                       g[kGpKept] / n, g[kGpOther] / n, g[kGpEnd] / n, static_cast<double>(w.gpuMaps) / n, w.gpuPlanned / n, w.gpuOwn / n, w.gpuWhole / n, w.gpuWorst, w.deferred);
 }
 
 void ReadGpuTime() {
@@ -2073,23 +2095,37 @@ void ReadGpuTime() {
     double part[kGpParts] = {};
     std::vector<std::pair<const void*, double>> perSlot;
     UINT64 prev = t0;
+    double longest = 0;
+    int longestPart = kGpEnd;
     for (int i = 0; i < marks; i++) {
         UINT64 t = 0;
         if (!g_qMark[i] || g_qMark[i]->GetData(&t, sizeof t, 0) != S_OK) return;
         const double d = ms(prev, t);
         prev = std::max(prev, t);
         part[g_markPart[i]] += d;
+        if (d > longest) longest = d, longestPart = g_markPart[i];
         if (const void* sl = g_markSlot[i]) {
             if (perSlot.empty() || perSlot.back().first != sl) perSlot.emplace_back(sl, 0.0);
             perSlot.back().second += d;
         }
     }
-    part[kGpOther] += ms(prev, t1);
+    const double tail = ms(prev, t1), whole = ms(t0, t1);
+    part[kGpEnd] += tail;
+    if (tail > longest) longest = tail, longestPart = kGpEnd;
     for (int k = 0; k < kGpParts; k++) g_gpuPart[k] += part[k];
-    g_why.gpuFrames++, g_why.gpuMax = std::max(g_why.gpuMax, ms(t0, t1));
+    double own = 0;
+    for (const auto& [sl, d] : perSlot) own += d;
+    g_why.gpuFrames++, g_why.gpuMaps += g_timed.maps, g_why.gpuWhole += whole, g_why.gpuOwn += own, g_why.gpuPlanned += g_timed.planned;
+    const bool longLine = whole >= kLongGpuMs && g_longGpuLines < 200;
+    if (whole > g_why.gpuMax || longLine) {
+        const std::string what = std::format("{} maps ({} of a lamp edit), {:.2f} ms planned, {:.2f} their own; the longest piece {:.2f} ms: {}", g_timed.maps, g_timed.urgent,
+                                             g_timed.planned, own, longest, kGpName[longestPart]);
+        if (longLine) g_longGpuLines++, LOG_INFO(std::format("[RtOutdoorLamps] A relight frame of {:.2f} ms on the GPU: {}", whole, what));
+        if (whole > g_why.gpuMax) g_why.gpuMax = whole, g_why.gpuWorst = what;
+    }
     for (const auto& [sl, d] : perSlot)
         for (const auto& sp : g_slots)
-            if (sp.get() == sl) sp->gpuMs = sp->gpuMs > 0.0 ? 0.5 * (sp->gpuMs + d) : d;
+            if (sp.get() == sl) sp->gpu.Add(d, sp->timedUnits), g_gpuRate.Add(d, sp->timedUnits);
 }
 
 void Frame(IDirect3DDevice9* dev) {
@@ -3081,8 +3117,8 @@ void Frame(IDirect3DDevice9* dev) {
     // while a lamp is dragged the maps are relit at every move with the cheaper shadows, as the ground outside the lot is
     // (a relight start every 200 ms left the lot's floors and walls up to that far behind the ground beside them; a relight
     // is 0.3-1.1 ms of CPU and under 1 ms of GPU in a recording of outdoor lamps; a drag the GPU takes draws every kept map, over
-    // 400,000 points and 29 ms of GPU a round on a 13-room lot before its dense quads); every frame's work stops past kFrameCpuMs or kFrameGpuMs
-    // (the maps left are relit the next frames)
+    // 400,000 points and 29 ms of GPU a round on a 13-room lot before its dense quads); every frame's work stops past its CPU or GPU
+    // budget (relight_budget.h; the maps left are relit the next frames)
     double gpuPlanned = 0, maskMs = 0, drawMs = 0, overMs = 0;
     double maskJobsMs = 0, maskShareMs = 0, maskLockMs = 0, maskFillMs = 0; // (the floor mask's parts)
     const size_t nSlots = g_slots.size();
@@ -3097,8 +3133,8 @@ void Frame(IDirect3DDevice9* dev) {
         for (size_t si = 0; si < nSlots; si++)
             if (Slot* sp = g_slots[(g_rr + si) % nSlots].get(); sp->masked.empty() == (pass < 2) && (sp->mgr != 0) == (pass % 2 == 1)) order.push_back(sp);
     // GPU room lamps (developer): each active-lot map's kept rooms and their lamps now; the maps whose kept rooms changed (a lamp
-    // edit the GPU took) or whose room-0 kept lamps hold a lamp of an edit not yet shown go first, and past the frame budget up
-    // to kEditFrameCpuMs, so an edit shows in all its maps in the round of its frame
+    // edit the GPU took) or whose room-0 kept lamps hold a lamp of an edit not yet shown go first, and past the frame's CPU budget
+    // up to kEditFrameCpuMs
     GpuRoomLamps::BeginFrame();
     g_lampNow.clear();
     std::unordered_map<const Slot*, uint64_t> roomsSigs;
@@ -3115,12 +3151,24 @@ void Frame(IDirect3DDevice9* dev) {
             std::any_of(sp->kLamps.begin(), sp->kLamps.end(), [](const KeptInfo& k) { return GpuRoomLamps::EditPending(k.light); }))
             edited.insert(sp.get());
     }
-    // the maps of an edit not yet shown there (a move's copy, a switch) before them, the floor first, and past every budget: a
-    // moved lamp's floor waited 6 rounds (260 ms) behind other rooms' new kept solves and the wall atlases (2026-11-02)
+    // the maps of an edit not yet shown there (a move's copy, a switch) before them, the story on show and its floor first
+    // (RelightBudget::Rank): a moved lamp's floor waited 6 rounds (260 ms) behind other rooms' new kept solves and the wall
+    // atlases (2026-11-02). Past every budget only on the story of a lamp being dragged: a switched lamp relit 49 rooms' maps in
+    // one frame, up to 108 ms of waiting for the GPU at its end
     std::unordered_set<const Slot*> urgent;
-    for (const auto& sp : g_slots)
-        if (!sp->mgr && sp->built && GpuRoomLamps::ShowsEdit(rns[sp->story].mgr, sp->cls, sp->m)) urgent.insert(sp.get());
-    const auto rank = [&](const Slot* sp) { return urgent.count(sp) ? (sp->m == 1 ? 0 : 1) : edited.count(sp) ? 2 : 3; };
+    const uint64_t rankNow = GetTickCount64();
+    for (const auto& sp : g_slots) {
+        const bool shows = !sp->mgr && sp->built && GpuRoomLamps::ShowsEdit(rns[sp->story].mgr, sp->cls, sp->m);
+        if (shows) urgent.insert(sp.get());
+        if (!shows) sp->urgentAt = 0;
+        else if (!sp->urgentAt) sp->urgentAt = rankNow;
+    }
+    int shownStory = -1;
+    if (urgent.empty() || !LevelLightShare::ShownStory(tracker, shownStory)) shownStory = -1; // (unread: every story alike)
+    const auto rank = [&](const Slot* sp) {
+        const bool u = urgent.count(sp) != 0;
+        return RelightBudget::Rank(u, edited.count(sp) != 0, u ? rankNow - sp->urgentAt : 0, shownStory < 0 || sp->story == shownStory, sp->m == 1);
+    };
     std::stable_sort(order.begin(), order.end(), [&](const Slot* a, const Slot* b) { return rank(a) < rank(b); });
     // (S6) the lot's registered lamps for the physical room-0 maps: copied once a frame, not once a map
     std::vector<OutdoorDelta::LotLamp> physLot;
@@ -3213,9 +3261,7 @@ void Frame(IDirect3DDevice9* dev) {
         Mix(sig, &params, 8), Mix(sig, &g_meshGen, 4), Mix(sig, &s.version, 4);
         if (!s.masked.empty()) Mix(sig, &sBakeSig, 8);
         for (const auto& l : mine) Mix(sig, &l, sizeof l);
-        // GPU room lamps (developer, gpu_room_lamps.h): the kept rooms drawn over this map and their lamps as they are now, and room
-        // 0's kept lamps' laws now (one moved, or a tube whose share changed: its law when kept, the light its solve gave)
-        Mix(sig, &roomsSig, sizeof roomsSig);
+        // room 0's kept lamps' laws now (one moved, or a tube whose share changed: its law when kept, the light its solve gave)
         // (physical) the wall response of the rooms its texels' spaces continue into: a solve of one relights it with them; the
         // rooms' ambients and own wall maps now (+0x110, the InteriorWall's c4: Rooms at Night and a lamp edit move it) for the draws (InRoomsNow)
         for (size_t r = 0; r < s.inRooms.size() && r < 4; r++) {
@@ -3324,6 +3370,9 @@ void Frame(IDirect3DDevice9* dev) {
             const size_t nq = s.qLights.size();
             Mix(sig, &nq, sizeof nq);
         }
+        const uint64_t room0Sig = sig; // (all of it but the rooms drawn over room 0)
+        // GPU room lamps (developer, gpu_room_lamps.h): the kept rooms drawn over this map and their lamps as they are now
+        Mix(sig, &roomsSig, sizeof roomsSig);
         // the under-floor share from a worker (exact, UnderShare's sums): once no lamp is dragged, and (14/10) while one is,
         // in place of the render thread's UnderDelta below (up to 152 ms of a drag's relight; 26.8 ms in one frame): the last
         // share is kept until the worker's arrives, and a share of an earlier bake is taken during a drag (it follows the drag
@@ -3392,20 +3441,30 @@ void Frame(IDirect3DDevice9* dev) {
         // the budget: the first map of a frame always goes; later ones while there is time and work left
         LARGE_INTEGER tn{};
         QueryPerformanceCounter(&tn);
-        // (GPU: the map's own time as last timed, else its texels x lamps; the lamp's own maps (an edit not shown there yet) always
-        // go, so the light under the cursor follows in the frame; the other maps of an edit past the CPU budget up to kEditFrameCpuMs,
-        // never past the GPU's: a drag the GPU takes drew 13 maps a frame in 98 ms of GPU, 9-12 fps)
+        // (GPU: the map's units x its ms a unit as timed; a dragged lamp's own story always goes, so the light under the cursor
+        // follows in the frame; the other maps of an edit past the CPU budget up to kEditFrameCpuMs, never past the GPU's: a drag
+        // the GPU takes drew 13 maps a frame in 98 ms of GPU, 9-12 fps)
+        const bool sameRules = s.relit && s.copy && s.fast == fast && s.paramsSig == params; // (else nothing is kept from its last relight)
+        const bool hiRoom0 = !s.mgr && s.m == 1 && s.pvb && s.vbHi && s.kRanges.empty() && OutdoorDelta::HiFloors() &&
+                             !(sameRules && s.hiRoom0Sig && s.hiRoom0Of == room0Sig);
         const double units = static_cast<double>(s.map.count) * static_cast<double>(std::max<size_t>(mine.size(), 1)) * (fast ? 1.0 : 7.0) +
-                             (s.pvb ? static_cast<double>(s.nPhys) * static_cast<double>(s.qLights.size()) * 7.0 : 0.0);
-        const double gpuEst = s.gpuMs > 0.0 ? s.gpuMs : units * kMsPerUnit;
-        const bool cpuFits = Ms(t0, tn) <= (urgent.count(sp) || edited.count(sp) ? kEditFrameCpuMs : kFrameCpuMs);
-        const bool mustGo = urgent.count(sp) && (dragStory < 0 || s.story == dragStory);
+                             (s.pvb ? static_cast<double>(s.nPhys) * static_cast<double>(s.qLights.size()) * 7.0 : 0.0) +
+                             // room 0's sharper floor when it is drawn again
+                             (hiRoom0 ? static_cast<double>(s.nHi) * static_cast<double>(s.qLights.size() + mine.size()) * (fast ? 1.0 : 7.0) : 0.0) +
+                             // its kept rooms (all of them again on a first relight or other rules), and a texel's copy and compose
+                             (s.mgr ? 0.0 : GpuRoomLamps::DrawUnits(rns[s.story].mgr, s.cls, s.m, sameRules, fast ? 1.0 : 7.0)) +
+                             static_cast<double>(s.map.w) * static_cast<double>(s.map.h) * (s.hi ? 6.0 : 1.0);
+        const double gpuEst = s.gpu.Est(units, g_gpuRate.msPerUnit);
         // a map of the active lot whose own lamps changed during a lamp edit (moved, switched) goes past the CPU budget, within the
         // GPU's: a story with room 0 alone (a roof with half walls) is never urgent nor edited, and the kept rooms over room 0 of the
         // stories below spent the budget on every drag frame, so its walls showed the lamp where it stood up to a second before
         const bool ownLampsChanged = !s.mgr && s.lampsSig && lampsSig != s.lampsSig && (dragStory >= 0 || !urgent.empty() || !edited.empty());
-        if (relit > 0 && !mustGo && (!(cpuFits || ownLampsChanged) || gpuPlanned + gpuEst > kFrameGpuMs)) {
-            if (cpuFits) g_why.deferred++;
+        RelightBudget::Ask ask;
+        ask.first = relit == 0, ask.urgent = urgent.count(sp) != 0, ask.edited = edited.count(sp) != 0, ask.ownLampsChanged = ownLampsChanged;
+        ask.dragged = dragStory >= 0 && s.story == dragStory;
+        ask.cpuMs = Ms(t0, tn), ask.plannedMs = gpuPlanned, ask.estMs = gpuEst;
+        if (!RelightBudget::Goes(ask)) {
+            if (RelightBudget::CpuFits(ask)) g_why.deferred++;
             left++; // (it keeps its last copy and stays dirty until its turn)
             continue;
         }
@@ -3422,6 +3481,7 @@ void Frame(IDirect3DDevice9* dev) {
             timing = !g_qPending && g_qDisjoint && g_qFreq && g_qBegin && g_qEnd;
             if (timing) g_qDisjoint->Issue(D3DISSUE_BEGIN), g_qBegin->Issue(D3DISSUE_END);
             g_marking = timing, g_marks = 0;
+            if (timing) g_timed = {};
             begun = true;
         }
         Mark(dev, kGpOther, nullptr); // (what came before this map)
@@ -3576,6 +3636,7 @@ void Frame(IDirect3DDevice9* dev) {
         QueryPerformanceCounter(&tm1);
         maskMs += Ms(tm0, tm1);
         if (maskWait) {
+            gpuPlanned -= gpuEst; // (nothing of it drawn: the next map may take its place)
             left++; // (relit once the worker's values arrive)
             continue;
         }
@@ -3660,7 +3721,7 @@ void Frame(IDirect3DDevice9* dev) {
         // (GPU room lamps) room 0's kept lamps added to the sum before the compose
         if (!roomsOnly && ok && s.kvb && !s.kRanges.empty())
             ok = g_eng->AddKeptParts(dev, s.kvb, s.kRanges, s.kLaws.data(), s.kOk.data(), s.thr, s.map.w, s.map.h, err, s.kX);
-        Mark(dev, kGpOther, sp);
+        Mark(dev, kGpKept, sp);
         p.keptX = (!roomsOnly && s.kvb && !s.kRanges.empty() && s.kX) || phys;
         p.physX = phys;
         // (rooms only) the copy as its last relight left it, the game's map not written since and the same rules: only the rooms
@@ -3680,10 +3741,11 @@ void Frame(IDirect3DDevice9* dev) {
         QueryPerformanceCounter(&to1);
         overMs += Ms(to0, to1);
         if (!partial) {
-            // (the copy as its last relight left it, the game's map not written since: the kept rooms whose draws did not change are
-            // copied back from it after room 0's compose instead of drawn again, GpuRoomLamps::ComposeOver)
+            // (the copy as its last relight left it: the kept rooms whose draws did not change are copied back from it after room 0's
+            // compose instead of drawn again, GpuRoomLamps::ComposeOver; after a write of the game's map too: most relights are for
+            // one, and a write of one room marks the whole story's map)
             IDirect3DTexture9* before = nullptr;
-            if (ok && !s.mgr && s.relit && !s.pendingWrite && GpuRoomLamps::KeepsRooms(rns[s.story].mgr, s.cls, s.m, s.copy, s.game, s.map.w, s.map.h, p)) {
+            if (ok && !s.mgr && s.relit && GpuRoomLamps::KeepsRooms(rns[s.story].mgr, s.cls, s.m, s.copy, s.game, s.map.w, s.map.h, p)) {
                 std::string kerr;
                 before = g_eng->KeepCopy(dev, s.copy, s.map.w, s.map.h, kerr);
             }
@@ -3731,7 +3793,8 @@ void Frame(IDirect3DDevice9* dev) {
                 const int rooms = GpuRoomLamps::ComposeHi(dev, *g_eng, rns[s.story].mgr, s.cls, s.m, s.copy, s.map.w, s.map.h, s.hiOver, fresh || s.hiRules != hiRules, s.hi, p);
                 s.hiRules = hiRules;
                 // room 0's own floor at that size too (physical, no kept parts: their points are the game's texels'): its sums at the
-                // sub-texels, composed into hiRoom0, its places copied over the upsampled copy
+                // sub-texels, composed into hiRoom0, its places copied over the upsampled copy. It reads nothing of the game's map
+                // nor of the other rooms: kept while what room 0 is relit with is the same
                 bool own = false;
                 if (rooms >= 0 && phys && s.vbHi && s.kRanges.empty() && make(s.hiRoom0)) {
                     RtLampGpu::Map hm;
@@ -3741,8 +3804,16 @@ void Frame(IDirect3DDevice9* dev) {
                     RtLampGpu::KeptMapGpu places;
                     places.placesHi = s.placesHi, places.nPlacesHi = s.nHi;
                     std::string e;
-                    own = physSums(hp, e) && outdoorSums(hm, e) && g_eng->Compose(dev, hm, nullptr, s.hiRoom0, p, e) &&
-                          g_eng->CopyPlaces(dev, places, s.hiRoom0, s.hi, w2, h2, e);
+                    uint64_t from = room0Sig;
+                    const bool fb[] = {p.mask, p.maskAllGpu, p.keptX, p.physX, p.inSoft};
+                    Mix(from, &hiRules, sizeof hiRules), Mix(from, &p.thr, sizeof p.thr), Mix(from, fb, sizeof fb);
+                    const bool held = s.hiRoom0Sig == from;
+                    if (!held) {
+                        s.hiRoom0Sig = 0;
+                        if (physSums(hp, e) && outdoorSums(hm, e) && g_eng->Compose(dev, hm, nullptr, s.hiRoom0, p, e)) s.hiRoom0Sig = from, s.hiRoom0Of = room0Sig;
+                    }
+                    (held ? g_why.hiKept : g_why.hiRoom0)++;
+                    own = s.hiRoom0Sig && g_eng->CopyPlaces(dev, places, s.hiRoom0, s.hi, w2, h2, e);
                     if (!own && !s.hiLogged)
                         s.hiLogged = true, LOG_INFO(std::format("[RtOutdoorLamps] Story {} floor map: room 0's sharper floor not drawn ({})", s.story, e));
                 }
@@ -3764,7 +3835,7 @@ void Frame(IDirect3DDevice9* dev) {
             if (s.relitVersion != s.version) g_why.base++;
             if (s.paramsSig != params) g_why.params++;
             if (s.meshGen != g_meshGen) g_why.occluders++;
-            if (s.pendingWrite) g_why.gameWrite++;
+            if (s.pendingWrite) g_why.gameWrite++, g_why.writeOnly += onlyWrite ? 1 : 0;
             if ((s.fast && !fast) || exactUnder) g_why.exact++;
         }
         s.lampsSig = lampsSig, s.paramsSig = params, s.meshGen = g_meshGen, s.relitVersion = s.version;
@@ -3774,6 +3845,8 @@ void Frame(IDirect3DDevice9* dev) {
         s.fast = fast;
         s.pendingWrite = false;
         s.relitTick = GetTickCount64();
+        s.urgentAt = 0;
+        if (timing) s.timedUnits = units, g_timed.maps++, g_timed.urgent += ask.urgent ? 1 : 0, g_timed.planned += gpuEst;
         relit++;
         LARGE_INTEGER td{};
         QueryPerformanceCounter(&td);
