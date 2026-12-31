@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
+#include "fast_math.h"
 #include "lamp_reach.h"
 
 namespace FoliageVertexLamps {
@@ -135,7 +136,7 @@ public:
     void Learn(uint32_t mesh, float scale, const float w[3]) {
         auto& v = m_cells[Cell(w)];
         for (Anchor& a : v)
-            if (a.mesh == mesh && std::fabs(a.scale - scale) < 1e-3f && Dist2(a.pos, w) < 0.05f * 0.05f) return;
+            if (a.mesh == mesh && ApexMath::Fabs(a.scale - scale) < 1e-3f && Dist2(a.pos, w) < 0.05f * 0.05f) return;
         if (m_count >= kMax) m_cells.clear(), m_count = 0;
         m_cells[Cell(w)].push_back({mesh, scale, {w[0], w[1], w[2]}});
         m_count++;
@@ -156,7 +157,7 @@ public:
                         const auto it = m_cells.find(Key(cx + x, cy + y, cz + z));
                         if (it == m_cells.end()) continue;
                         for (const Anchor& a : it->second) {
-                            if (a.mesh != mesh || std::fabs(a.scale - scales[i]) > 1e-3f) continue;
+                            if (a.mesh != mesh || ApexMath::Fabs(a.scale - scales[i]) > 1e-3f) continue;
                             const float q = Dist2(a.pos, w);
                             if (q < best) best = q, hit = &a;
                         }

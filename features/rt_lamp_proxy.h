@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <utility>
 #include <vector>
+#include "fast_math.h"
 #include "open_rooms_above.h"
 #include "wall_openings.h"
 
@@ -675,7 +676,7 @@ inline bool SegTri(const float o[3], const float d[3], const Tri& t, float tMin,
     const float e2[3] = {t.v[2][0] - t.v[0][0], t.v[2][1] - t.v[0][1], t.v[2][2] - t.v[0][2]};
     const float p[3] = {d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]};
     const float det = e1[0] * p[0] + e1[1] * p[1] + e1[2] * p[2];
-    if (std::fabs(det) < 1e-12f) return false;
+    if (ApexMath::Fabs(det) < 1e-12f) return false;
     const float inv = 1.0f / det;
     const float s[3] = {o[0] - t.v[0][0], o[1] - t.v[0][1], o[2] - t.v[0][2]};
     const float u = (s[0] * p[0] + s[1] * p[1] + s[2] * p[2]) * inv;
@@ -746,7 +747,7 @@ inline int FirstHit(const Mesh& m, const float a[3], const float b[3], float ski
         const float e2[3] = {t.v[2][0] - t.v[0][0], t.v[2][1] - t.v[0][1], t.v[2][2] - t.v[0][2]};
         const float p[3] = {d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]};
         const float det = e1[0] * p[0] + e1[1] * p[1] + e1[2] * p[2];
-        if (std::fabs(det) < 1e-12f) continue;
+        if (ApexMath::Fabs(det) < 1e-12f) continue;
         const float inv = 1.0f / det;
         const float sv[3] = {a[0] - t.v[0][0], a[1] - t.v[0][1], a[2] - t.v[0][2]};
         const float u = (sv[0] * p[0] + sv[1] * p[1] + sv[2] * p[2]) * inv;
