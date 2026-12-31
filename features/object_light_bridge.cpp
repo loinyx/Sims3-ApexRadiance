@@ -372,17 +372,26 @@ bool EmptyWaitingRoom(const BYTE* room) {
     }
 }
 
+// Before the game's gather (RoomGatherThunk): the gather already asks RigRoom (the lamp colour hooks), and a new rig at a
+// freed rig's address must not see that rig's room. The game has set the mode by now
+void NoteRigRoom(const BYTE* rig, const void* a) {
+    const uintptr_t key = reinterpret_cast<uintptr_t>(rig);
+    const void* const now = *reinterpret_cast<const int*>(rig + 0x1D4) == 0 && a ? static_cast<const BYTE*>(a) - 0x30 : nullptr;
+    std::lock_guard<std::mutex> lk(g_rigRoomMx);
+    if (!now) {
+        if (g_rigRoom.erase(key)) g_rigRoomGen.fetch_add(1, std::memory_order_release);
+        return;
+    }
+    if (g_rigRoom.size() > 16384) g_rigRoom.clear(), g_rigRoomGen.fetch_add(1, std::memory_order_release);
+    const void*& room = g_rigRoom[key];
+    if (room != now) room = now, g_rigRoomGen.fetch_add(1, std::memory_order_release);
+}
+
 // Apex's part after the game's gather (RoomGatherThunk)
 void AfterRoomGather(BYTE* rig, void* a, void* b, void* c, void* d) {
     const int mode = *reinterpret_cast<const int*>(rig + 0x1D4);
     if (mode == 0 && a) {
         const void* const now = static_cast<const BYTE*>(a) - 0x30;
-        {
-            std::lock_guard<std::mutex> lk(g_rigRoomMx);
-            if (g_rigRoom.size() > 16384) g_rigRoom.clear(), g_rigRoomGen.fetch_add(1, std::memory_order_release);
-            const void*& room = g_rigRoom[reinterpret_cast<uintptr_t>(rig)];
-            if (room != now) room = now, g_rigRoomGen.fetch_add(1, std::memory_order_release);
-        }
         if (EmptyWaitingRoom(static_cast<const BYTE*>(now))) {
             std::lock_guard<std::mutex> lk(g_emptyGatherMx);
             if (g_emptyGather.size() >= 4096) g_emptyGather.clear(); // (rooms freed between an invalidate and their gather)
@@ -397,6 +406,7 @@ void AfterRoomGather(BYTE* rig, void* a, void* b, void* c, void* d) {
 }
 
 void __fastcall RoomGatherThunk(BYTE* rig, void*, void* a, void* b, void* c, void* d) {
+    HookGuard::Run("ObjectLightBridge room gather", [=] { NoteRigRoom(rig, a); });
     reinterpret_cast<RoomGather_t>(kRoomGather)(rig, a, b, c, d);
     // 07/10, players' Runtime Error: Apex's part allocates (maps, sets); a C++ exception there is caught and that part stays
     // off (HookGuard), the game's gather has already run, once
@@ -1272,8 +1282,17 @@ bool RigBox(uintptr_t rig, float centre[3], float half[3]) {
     }
 }
 
+// An outdoor gather does not pass NoteRigRoom, so an entry can outlive its rig: only a room-mode rig has a room
+static bool RoomModeRig(uintptr_t rig) {
+    __try {
+        return *reinterpret_cast<const int*>(rig + 0x1D4) == 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 const void* RigRoom(uintptr_t rig) {
-    if (!rig) return nullptr;
+    if (!rig || !RoomModeRig(rig)) return nullptr;
     // (2.15.3) the last answer on this thread while g_rigRoom did not change (asked on every furniture draw at night; the
     // game draws a rig's parts one after another): no lock and no lookup
     thread_local uintptr_t t_rig = 0;
