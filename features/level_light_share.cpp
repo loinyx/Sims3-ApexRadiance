@@ -16639,9 +16639,9 @@ void OnWorldChanged() {
 // load screen: a lot may find its floors, openings and lamps then in any order, and its settle could fire before the
 // lot was complete (some lights failed only at the first load after starting the game; Night Lighting off and on fixed it).
 // One more round of the rooms near openings once the world is drawn (only those rooms, not the whole lots).
-// Development tools: the story each loaded lot shows (story 0 manager +0x284, the "cam" of the solve journal: it follows
-// the floor switches of the lot being played; +0x288 is set on more than one lot, so no single lot is picked here)
-bool DisplayLevelRaw(uintptr_t tracker, int& story) {
+// The story a lot shows (story 0 manager +0x284, the "cam" of the solve journal: it follows the floor switches of the lot
+// being played; +0x288 is set on more than one lot, so no single lot is picked here)
+bool ShownStory(uintptr_t tracker, int& story) {
     __try {
         const uintptr_t mgr = StoryManager(tracker, 0);
         if (!mgr) return false;
@@ -16673,7 +16673,7 @@ int DisplayLevels(uint32_t* lots, int* stories, int max) {
     int n = 0;
     for (int t = 0; t < count && n < max; t++) {
         int story = 0;
-        if (!DisplayLevelRaw(trackers[t], story)) continue;
+        if (!ShownStory(trackers[t], story)) continue;
         lots[n] = LotIdPart(trackers[t], 0x90);
         stories[n++] = story;
     }

@@ -829,8 +829,10 @@ No failure stops the GPU's light for good. Each case below used to last until a 
   draw it in`, 263 times in one test) and each step sent room 0 to the game's solve (12-15 ms of delta) and the lamp's own
   room to the game's path. Room 0's kept lamps are part of `BaseHash` (a solve that keeps another set of them over the same
   base is a new export; before, such a lamp was never uploaded). The maps of an edit not yet shown (`GpuRoomLamps::ShowsEdit`)
-  are relit first, the floor first, past every frame budget (a moved lamp's floor waited 6 rounds, 260 ms, behind other
-  rooms' new kept solves); a move's copy has no GPU self-check (its texels are not the game's; the read-back stalled the
+  are relit first, the story on show and its floor before the others (a moved lamp's floor waited 6 rounds, 260 ms, behind other
+  rooms' new kept solves). Only the maps of a dragged lamp's own story go past every frame budget; the others stop at 10 ms of GPU
+  a frame (`relight_budget.h`), so a switched lamp reaches the lot's maps over several frames (before, all in one, with up to
+  108 ms of waiting for the GPU in one recording), and one that waited 250 ms goes before the others; a move's copy has no GPU self-check (its texels are not the game's; the read-back stalled the
   frame). Room 0's own maps still show a move only once the drag ends (UNVERIFIED in game).
 - **Directional maps** (stage 4, verified with dumpbin on Steam 1.67.2): state 7 of the solve calls `FUN_006a3b80` on
   room+0x540, which calls `FUN_006a09f0` (this = room, the pass); it lays the samples into the vector `[0x01158AC8,
