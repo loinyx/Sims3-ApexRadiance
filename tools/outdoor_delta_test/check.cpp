@@ -25,6 +25,7 @@
 #include "features/rt_lamp_blockers.h"
 #include "features/object_legs.h"
 #include "features/phys_lamp_pick.h"
+#include "features/lamp_drop_dead.h"
 #include "features/terrain_lighting_policy.h"
 #include <string>
 // The dither offset of 2.12.4's Smooth light maps (RoomMapDither::Offset, interleaved gradient noise): 2.12.3 + RT has no
@@ -1470,6 +1471,11 @@ void PhysPickChecks() {
         CarryMissing(was, now, false, 2000, 1000, missing);
         ok = ok && now == std::vector<L>{{7, 1}} && missing.empty();
         Check(ok, "physical pick: a lamp the registry drops for a moment is carried for its grace, then gone; another lot carries none");
+        was = {{1, 1}, {2, 1}, {3, 2}};
+        const std::vector<uintptr_t> dead = DropDead(was, [](uintptr_t l) { return l != 2; }); // (2 destroyed)
+        now = {{1, 1}};
+        CarryMissing(was, now, true, 3000, 1000, missing);
+        Check(dead == std::vector<uintptr_t>{2} && now == std::vector<L>{{1, 1}, {3, 2}}, "physical pick: a destroyed lamp is dropped, not carried; a live missing one is");
     }
     { // a room-0 wall facing into a room of the story below opened to it is that room's (RtLampProxy::OverOpenBelow)
         RtLampProxy::Lot lot;

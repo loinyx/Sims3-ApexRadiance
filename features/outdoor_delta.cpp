@@ -34,6 +34,7 @@
 #include "room_lamp_move.h"
 #include "inner_retry.h"
 #include "phys_lamp_pick.h"
+#include "lamp_drop_dead.h"
 #include "recorder.h"
 #include "probe_neutral.h"
 #include "penumbra.h"
@@ -4451,6 +4452,15 @@ void RefreshLotLamps() {
     const DWORD now = GetTickCount();
     if (!g_lotLampsDirty.exchange(false) && now - g_lotLampsAt < kLotLampsMs) return;
     g_lotLampsAt = now;
+    { // (a deleted lamp leaves the snapshot even while its lot is inactive or the registry's grace would still carry it)
+        std::lock_guard<std::mutex> lk(g_lotLampsMx);
+        const std::vector<uintptr_t> dead = PhysLampPick::DropDead(g_lotLamps, LevelLightShare::LightLive);
+        if (!dead.empty()) {
+            for (const uintptr_t l : dead) g_lotMissing.erase(l), QueueBasisGone(l);
+            PhysLampPick::NoteGone(dead, {}, g_lotGone);
+            g_lotLampsVer++;
+        }
+    }
     const uintptr_t tracker = RtOutdoorLamps::ActiveTracker();
     // (a lot no longer lit at the high quality unregisters its lamps: 175 "left" at once in a log as the camera
     // moved off it, each rewriting the directional maps; the last snapshot stays until it is active again)
@@ -4461,6 +4471,7 @@ void RefreshLotLamps() {
     std::vector<LotLamp> out;
     out.reserve(reg.size());
     for (const LevelLightShare::RegisteredLight& r : reg) {
+        if (!LevelLightShare::LightLive(r.light)) continue; // (or the drop above and this pass alternate)
         LotLamp l;
         l.light = r.light, l.story = r.story, l.home = r.home, l.homeOutdoor = r.home <= 0;
         if (r.home > 0)

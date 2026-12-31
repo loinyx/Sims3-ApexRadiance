@@ -361,7 +361,8 @@ lamp's position, not on its colour or intensity.
      it is a batch of its own when it comes between two batches; inside a batch it still fails, and room 0 and the replica
      model stay strict.
    - Registry snapshot: a lot no longer lit at the high quality unregisters its lamps, and every lamp was taken as gone.
-     `RefreshLotLamps` keeps the last snapshot until the lot is active again.
+     `RefreshLotLamps` keeps the last snapshot until the lot is active again. A lamp whose light is destroyed
+     (`LevelLightShare::LightLive`) leaves the snapshot at every refresh, inactive lot and carry grace included.
    - Replay lists: the outdoor delta's replay points a room's light list at its one-lamp copy during a batch solve on the
      light tree thread. Real-time outdoor lamps' `ReadList` reads such a list as unreadable (`LevelLightShare::IsReplayList`),
      so the kept list stands in for that frame.

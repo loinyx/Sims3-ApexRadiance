@@ -86,3 +86,10 @@ removal both wait for `[LiveTable]` data.
 behind those windows came out 1/0.765 too bright. Reproduced with 300 spans ahead of the two real ones: 237 texels off the CPU count, none
 behind glass. *Outcome:* two nested loops, as `Occlude3D` has; 0 off, 840 texels behind glass, and the check stays in `rt_lamps_test`. The
 cache was regenerated. Rejected: struct padding in the signature hashes, as the lamp structs have none.
+
+### 2026-12-31: destroyed lamps kept in the registry snapshot
+
+*Context:* source and disassembly reading; not reproduced in game. *Finding:* the snapshot held a deleted lamp's light for the
+1000 ms carry, and without bound while its lot was not active (`RefreshLotLamps` returned before any update). *Outcome:* lamps
+failing `LevelLightShare::LightLive` are dropped before that return. A light freed between the test and a later read is still
+possible; those reads stay guarded.
