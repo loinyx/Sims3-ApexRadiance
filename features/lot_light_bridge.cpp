@@ -6790,7 +6790,7 @@ bool ObjectLampColourAtImpl(const void* light, const float* centre, float rgb[3]
 // directions only find the space of c0 (MatchLamps, both ways). ----
 struct FoliageCrown {
     float lo[3] = {}, hi[3] = {}; // the mesh's local box (positions / w), read once per mesh
-    int instances = 9;            // 1 + the largest instance index in the mesh (TEXCOORD3.w, a0.w = 3 x it)
+    int instances = 9;            // the plants the mesh has room for: slots, else 1 + the largest TEXCOORD3.w (a0.w = 3 x it)
     int slots = 0;                // the plants the mesh has room for, when its slot byte could be read (FoliageBatch::Slots)
     int drawn = 9;                // the plants of the current draw (not kept with the mesh); instances when it is unknown
     bool ok = false;
