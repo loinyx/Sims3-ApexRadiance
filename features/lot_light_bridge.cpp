@@ -7102,7 +7102,7 @@ bool FoliageVertexConstants(IDirect3DDevice9* dev, bool perVertex, std::vector<f
     }
     float eye[3]; // the origin of c0 (named eye below: the camera eye, or 0 for world positions)
     if (!FoliageOriginFound(eye)) {
-        VoteFoliageOrigin(c, count, mesh);
+        VoteFoliageOrigin(c, std::clamp(mesh.instances, 1, 9), mesh); // (every slot: what an earlier draw left is in the same space, and the drawn plants alone took minutes)
         return false;
     }
     // c[B .. B+81], then the colours that replace c54..c80 for the draw

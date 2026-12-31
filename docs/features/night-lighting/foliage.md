@@ -143,7 +143,8 @@ kept it.
 batch that is not full the game lowers only the primitive count: the vertex range stays, and the constants of the slots
 above keep what an earlier draw left there. The number of plants is worked out from the primitive count, the size of the
 index buffer and the slots of the mesh. Only those plants pick lamps, are learned as places and give a crown to the ground
-shade. When it cannot be worked out, every slot counts, as before. The log gives the plants drawn and the slots.
+shade. Only the question of which space the positions are in still looks at every slot: an earlier draw's are in the same
+space, and with the drawn plants alone the answer took minutes instead of a second. When the number cannot be worked out, every slot counts, as before. The log gives the plants drawn and the slots.
 
 **The camera the game drew with** (`FoliageVertexLamps::EyeAnchors`). The instance positions are relative to the eye the
 game built the frame with, while the eye Apex reads from the game's camera can differ from it while the camera moves (in
