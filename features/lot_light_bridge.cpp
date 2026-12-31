@@ -1,5 +1,6 @@
 #include "apex_util.h"
 #include "fast_math.h"
+#include "uncached_copy.h"
 #include "shader_lookup_cache.h"
 #include "shader_constant_pair.h"
 #include "world_lamp_policy.h"
@@ -2308,6 +2309,26 @@ bool Has(IDirect3DVertexBuffer9* vb, UINT off, UINT n) {
     ReleaseSRWLockShared(&g_srw);
     return held;
 }
+bool CopyUncached(__m128i* buf, const void* src, size_t n, const BYTE** out) { // (no C++ objects here: SEH)
+    __try {
+        *out = UncachedCopy::Copy(buf, src, n);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+// The n bytes a successful Read gave (p, locked): the copy's own as they are; a locked buffer's are copied out of its
+// write-combined memory in one pass and the buffer is unlocked. nullptr when they could not be read. Render thread; good
+// until the next Take.
+const BYTE* Take(IDirect3DVertexBuffer9* vb, const void* p, UINT n, bool locked) {
+    if (!locked) return static_cast<const BYTE*>(p);
+    static std::vector<__m128i> s_buf; // (its elements are 16-byte aligned; at most 1 MB: 4096 records of 256 bytes)
+    if (s_buf.size() < UncachedCopy::Blocks(n)) s_buf.resize(UncachedCopy::Blocks(n));
+    const BYTE* bytes = nullptr;
+    const bool ok = CopyUncached(s_buf.data(), p, n, &bytes);
+    vb->Unlock();
+    return ok ? bytes : nullptr;
+}
 } // namespace InstanceCopy
 
 // Every byte of an instance stream (FNV-1a, 32 bits at a time): a fence group's key with its mesh (NoteFenceGroup)
@@ -2388,8 +2409,8 @@ void NoteFenceGroup(IDirect3DDevice9* dev) {
         const bool nowait = busy && *busy < 3;
         bool pkLocked = false;
         const HRESULT hk = stride1 >= 12 && stride1 <= 256 ? InstanceCopy::Read(vb1, off1, count * stride1, &pk, D3DLOCK_READONLY | (nowait ? D3DLOCK_DONOTWAIT : 0), &pkLocked) : E_FAIL;
-        const bool hashed = SUCCEEDED(hk) && pk && HashInstanceBytes(static_cast<const BYTE*>(pk), count * stride1, key);
-        if (pk && pkLocked) vb1->Unlock();
+        const BYTE* records = SUCCEEDED(hk) && pk ? InstanceCopy::Take(vb1, pk, count * stride1, pkLocked) : nullptr;
+        const bool hashed = records && HashInstanceBytes(records, count * stride1, key);
         if (hashed) {
             if (busy) *busy = 0;
             if (g_fencePlaceKey.size() > 4096) g_fencePlaceKey.clear(), g_fencePlaceBusy.clear(), g_fencePlaceHashed.clear();
@@ -5872,12 +5893,12 @@ const GroupCentre* InstancedGroupCentre(IDirect3DDevice9* dev) {
         void* p = nullptr;
         bool pLocked = false;
         const HRESULT hr = InstanceCopy::Read(vb, off, count * stride, &p, D3DLOCK_READONLY | (nowait ? D3DLOCK_DONOTWAIT : 0), &pLocked);
+        const BYTE* records = SUCCEEDED(hr) && p ? InstanceCopy::Take(vb, p, count * stride, pLocked) : nullptr;
         uint64_t key = 0;
         if (nowait && hr == D3DERR_WASSTILLDRAWING) {
             ++*busy;
-            p = nullptr;
             if (last->second->ok) result = last->second;
-        } else if (SUCCEEDED(hr) && p && HashInstancePositions(static_cast<const BYTE*>(p), count, stride, key)) {
+        } else if (records && HashInstancePositions(records, count, stride, key)) {
             if (busy) *busy = 0;
             GroupCentre& g = g_groupCentres[key];
             if (!g.at) {
@@ -5885,14 +5906,13 @@ const GroupCentre* InstancedGroupCentre(IDirect3DDevice9* dev) {
                 if (++g_groupReads == 0) g_groupReads = 1;
                 g.read = g_groupReads;
                 g.all.resize(static_cast<size_t>(count) * 3);
-                g.ok = ReadInstancePositions(static_cast<const BYTE*>(p), count, stride, g, g.all.data());
+                g.ok = ReadInstancePositions(records, count, stride, g, g.all.data());
                 if (!g.ok) g.all.clear();
             }
             g_groupAtPlace[place] = &g;
             g_groupPlaceRead[place] = tick;
             if (g.ok) result = &g;
         }
-        if (p && pLocked) vb->Unlock();
     }
     vb->Release();
     return result;

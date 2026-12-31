@@ -258,6 +258,7 @@ failure; CI runs `Smoke` and `Lighting`.
 | `tools/mesh_occlusion_test/` | The mesh blockers' collector, BVH and replacement policy (`run.ps1 -OpaqueShader <ps.bin> -CutoutShader <ps.bin> -Standard` or `-Development`) |
 | `tools/opening_bounce_test/` | Bounce light through floor openings (`features/opening_bounce.h`, `run.ps1`) |
 | `tools/post_scene_test/` | Post-scene boundary on a native D3D9 device |
+| `tools/uncached_copy_test/` | The streaming copy of locked instance records (`features/uncached_copy.h`): bytes and keys against the memory itself for every start in a line and odd sizes, page ends, write-combined memory (`run.ps1`) |
 | `tools/refpack_test/` | Fast RefPack compressor against the game's decompressor and compressor |
 | `tools/report_check/` | Report a problem: capture storage, recorder, overlay clock and loading gate, menu rendering in four languages |
 | `tools/room_ambient_test/` | Room updater policy and Rooms at Night recovery (`run.ps1`) |
