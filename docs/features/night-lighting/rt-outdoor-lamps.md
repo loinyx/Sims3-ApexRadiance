@@ -82,6 +82,8 @@ The bake is kept, and the lamps the graphics card draws are taken out of it exac
    x its ms a unit as timed. The Cost line gives the planned, the maps' own and the whole GPU time of the timed frames, and a
    relight frame of 25 ms or more gets a line of its own. The time between the maps' own and the whole is of no map and its
    source is UNVERIFIED (work of another program or a wait between two submissions are candidates): the budget leaves it out.
+   Room 0's floor at the sharper size (`hiRoom0`) reads nothing of the game's map: a relight for a game write or for another
+   room keeps it while what room 0 is relit with (the map's signature without its kept rooms, and the rules) is the same.
 6. **Drags.** While a lamp keeps changing (within 300 ms of its last change) its maps are relit at every move with a
    cheaper shadow estimate (`AccFastPS`), as the ground past the lot follows it
    ([terrain relight](terrain-relight.md#dragged-lamps-on-the-gpu)); no map is uploaded, and the floor mask's under-floor

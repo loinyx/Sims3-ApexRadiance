@@ -1442,7 +1442,7 @@ bool Engine::Upsample(IDirect3DDevice9* dev, IDirect3DTexture9* src, IDirect3DTe
     PointSampler(dev, 0);
     return true;
 }
-bool Engine::CopyPlaces(IDirect3DDevice9* dev, const KeptMapGpu& k, IDirect3DTexture9* over, IDirect3DTexture9* dst, int w2, int h2, std::string& err) {
+bool Engine::CopyPlaces(IDirect3DDevice9* dev, const KeptMapGpu& k, IDirect3DBaseTexture9* over, IDirect3DTexture9* dst, int w2, int h2, std::string& err) {
     if (!k.placesHi || !k.nPlacesHi) return true;
     if (!ready_ || !over || !dst || w2 <= 0 || h2 <= 0) return err = "nothing to copy", false;
     if (!EnsureZeros(dev, k.nPlacesHi)) return err = "the zero stream could not be created", false;

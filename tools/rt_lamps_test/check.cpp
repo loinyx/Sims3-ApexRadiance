@@ -3932,10 +3932,12 @@ bool PhysKeptCheck() {
             bool okK = other && full && !runs.empty();
             g_dev->BeginScene();
             if (okK && eng.Begin(g_dev)) {
+                RtLampGpu::KeptMapGpu restores; // (as ComposeOver: the game's map, `other` here, written since)
+                restores.placesHi = g.restores, restores.nPlacesHi = g.nRestores;
                 IDirect3DTexture9* before = eng.KeepCopy(g_dev, out, w, h, err); // (out: the full draw over the game's map, `got`)
                 okK = before && eng.CopyTexture(g_dev, other, out, w, h, err) && eng.CopyRects(g_dev, runs, before, out, w, h, err) &&
-                      eng.CopyTexture(g_dev, other, full, w, h, err) &&
-                      eng.RelightKeptPhys(g_dev, g, lamps.data(), tiles.data(), reinterpret_cast<const float (*)[3]>(world.data()), nL, rooms, prm, game, full, w, h, err);
+                      eng.CopyPlaces(g_dev, restores, other, out, w, h, err) && eng.CopyTexture(g_dev, other, full, w, h, err) &&
+                      eng.RelightKeptPhys(g_dev, g, lamps.data(), tiles.data(), reinterpret_cast<const float (*)[3]>(world.data()), nL, rooms, prm, other, full, w, h, err);
                 eng.End(g_dev);
             } else
                 okK = false;

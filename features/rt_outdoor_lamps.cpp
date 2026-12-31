@@ -552,6 +552,7 @@ struct Slot {
     bool hiLogged = false; // its room-0 sharper floor's failure was logged
     bool hiOk = false;
     uint64_t hiRules = 0; // the rules the overlay's sub-texels were drawn with
+    uint64_t hiRoom0Sig = 0; // what hiRoom0 was drawn from (0: nothing drawn in it)
     IDirect3DVertexBuffer9 *vb = nullptr, *dyn = nullptr;
     IDirect3DVertexBuffer9* dynNext = nullptr; // the other floor mask buffer: a write fills the one the last draws did not read
     IDirect3DTexture9* preblur = nullptr;
@@ -722,6 +723,8 @@ std::vector<int> g_roundStories;
 struct Why {
     long first = 0, lamp = 0, base = 0, params = 0, occluders = 0, gameWrite = 0, exact = 0, build = 0, writeGap = 0;
     long partial = 0; // (rooms-only copies relit by their changed rooms alone)
+    long writeOnly = 0;             // of gameWrite: nothing else changed
+    long hiRoom0 = 0, hiKept = 0;   // room 0's sharper floor drawn, kept from its last draw
     long relights = 0;
     double frameMs = 0, frameMax = 0;
     double nbMs = 0, loopMs = 0; // of frameMs: the lots next to it, the relight loop (its checks of every map included)
@@ -819,12 +822,13 @@ void ReleaseHi(Slot& s) {
     if (s.hi) s.hi->Release(), s.hi = nullptr;
     if (s.hiOver) s.hiOver->Release(), s.hiOver = nullptr;
     if (s.hiRoom0) s.hiRoom0->Release(), s.hiRoom0 = nullptr;
+    s.hiRoom0Sig = 0;
     s.hiOk = false;
 }
 void ReleaseHiPoints(Slot& s) {
     for (IDirect3DVertexBuffer9** vb : {&s.vbHi, &s.pvbHi, &s.placesHi})
         if (*vb) (*vb)->Release(), *vb = nullptr;
-    s.nHi = 0;
+    s.nHi = 0, s.hiRoom0Sig = 0;
 }
 void ReleaseSlot(Slot& s) {
     if (s.watch >= 0) g_watchTex[s.watch].store(nullptr), s.watch = -1;
@@ -2037,10 +2041,12 @@ void OnEndScene(IDirect3DDevice9* dev) {
             LOG_INFO(std::format("[RtOutdoorLamps] Cost over {:.0f} s: {:.3f} ms a frame on average (largest {:.2f} ms) on the render thread; {} relights, maps relit "
                                  "because: first {}, a lamp within reach changed {}, the kept base changed {}, the game wrote the map {}, exact after a drag {}, "
                                  "options {}, occluders {}; {} relights for repeated game writes moved later; {} story maps prepared ({:.1f} ms on a worker thread); "
-                                 "of a frame: the lots next to it {:.3f} ms, the maps' checks and relights {:.3f} ms; {} rooms-only relights drew only their changed rooms{}{}",
+                                 "of a frame: the lots next to it {:.3f} ms, the maps' checks and relights {:.3f} ms; {} rooms-only relights drew only their changed rooms; "
+                                 "{} relights for a game write alone; room 0's sharper floor drawn {} times, kept {}{}{}",
                                  (now - w.since) / 1000.0, w.frames ? w.frameMs / static_cast<double>(w.frames) : 0.0, w.frameMax, w.relights, w.first, w.lamp,
                                  w.base, w.gameWrite, w.exact, w.params, w.occluders, w.writeGap, w.build, g_buildMs,
                                  w.frames ? w.nbMs / static_cast<double>(w.frames) : 0.0, w.frames ? w.loopMs / static_cast<double>(w.frames) : 0.0, w.partial,
+                                 w.writeOnly, w.hiRoom0, w.hiKept,
                                  GpuParts(), g_inactive.empty() ? std::string() : " | inactive: " + g_inactive));
         }
         if (g_option.load(std::memory_order_relaxed) && g_inSum.frames) {
@@ -3254,9 +3260,7 @@ void Frame(IDirect3DDevice9* dev) {
         Mix(sig, &params, 8), Mix(sig, &g_meshGen, 4), Mix(sig, &s.version, 4);
         if (!s.masked.empty()) Mix(sig, &sBakeSig, 8);
         for (const auto& l : mine) Mix(sig, &l, sizeof l);
-        // GPU room lamps (developer, gpu_room_lamps.h): the kept rooms drawn over this map and their lamps as they are now, and room
-        // 0's kept lamps' laws now (one moved, or a tube whose share changed: its law when kept, the light its solve gave)
-        Mix(sig, &roomsSig, sizeof roomsSig);
+        // room 0's kept lamps' laws now (one moved, or a tube whose share changed: its law when kept, the light its solve gave)
         // (physical) the wall response of the rooms its texels' spaces continue into: a solve of one relights it with them; the
         // rooms' ambients and own wall maps now (+0x110, the InteriorWall's c4: Rooms at Night and a lamp edit move it) for the draws (InRoomsNow)
         for (size_t r = 0; r < s.inRooms.size() && r < 4; r++) {
@@ -3365,6 +3369,9 @@ void Frame(IDirect3DDevice9* dev) {
             const size_t nq = s.qLights.size();
             Mix(sig, &nq, sizeof nq);
         }
+        const uint64_t room0Sig = sig; // (all of it but the rooms drawn over room 0)
+        // GPU room lamps (developer, gpu_room_lamps.h): the kept rooms drawn over this map and their lamps as they are now
+        Mix(sig, &roomsSig, sizeof roomsSig);
         // the under-floor share from a worker (exact, UnderShare's sums): once no lamp is dragged, and (14/10) while one is,
         // in place of the render thread's UnderDelta below (up to 152 ms of a drag's relight; 26.8 ms in one frame): the last
         // share is kept until the worker's arrives, and a share of an earlier bake is taken during a drag (it follows the drag
@@ -3438,8 +3445,8 @@ void Frame(IDirect3DDevice9* dev) {
         // the GPU takes drew 13 maps a frame in 98 ms of GPU, 9-12 fps)
         const double units = static_cast<double>(s.map.count) * static_cast<double>(std::max<size_t>(mine.size(), 1)) * (fast ? 1.0 : 7.0) +
                              (s.pvb ? static_cast<double>(s.nPhys) * static_cast<double>(s.qLights.size()) * 7.0 : 0.0) +
-                             // its kept rooms (all of them again after a game write or a first relight), and a texel's copy and compose
-                             (s.mgr ? 0.0 : GpuRoomLamps::DrawUnits(rns[s.story].mgr, s.cls, s.m, s.relit && s.copy && !s.pendingWrite, fast ? 1.0 : 7.0)) +
+                             // its kept rooms (all of them again on a first relight), and a texel's copy and compose
+                             (s.mgr ? 0.0 : GpuRoomLamps::DrawUnits(rns[s.story].mgr, s.cls, s.m, s.relit && s.copy, fast ? 1.0 : 7.0)) +
                              static_cast<double>(s.map.w) * static_cast<double>(s.map.h) * (s.hi ? 6.0 : 1.0);
         const double gpuEst = s.gpu.Est(units, g_gpuRate.msPerUnit);
         // a map of the active lot whose own lamps changed during a lamp edit (moved, switched) goes past the CPU budget, within the
@@ -3728,10 +3735,11 @@ void Frame(IDirect3DDevice9* dev) {
         QueryPerformanceCounter(&to1);
         overMs += Ms(to0, to1);
         if (!partial) {
-            // (the copy as its last relight left it, the game's map not written since: the kept rooms whose draws did not change are
-            // copied back from it after room 0's compose instead of drawn again, GpuRoomLamps::ComposeOver)
+            // (the copy as its last relight left it: the kept rooms whose draws did not change are copied back from it after room 0's
+            // compose instead of drawn again, GpuRoomLamps::ComposeOver; after a write of the game's map too: most relights are for
+            // one, and a write of one room marks the whole story's map)
             IDirect3DTexture9* before = nullptr;
-            if (ok && !s.mgr && s.relit && !s.pendingWrite && GpuRoomLamps::KeepsRooms(rns[s.story].mgr, s.cls, s.m, s.copy, s.game, s.map.w, s.map.h, p)) {
+            if (ok && !s.mgr && s.relit && GpuRoomLamps::KeepsRooms(rns[s.story].mgr, s.cls, s.m, s.copy, s.game, s.map.w, s.map.h, p)) {
                 std::string kerr;
                 before = g_eng->KeepCopy(dev, s.copy, s.map.w, s.map.h, kerr);
             }
@@ -3779,7 +3787,8 @@ void Frame(IDirect3DDevice9* dev) {
                 const int rooms = GpuRoomLamps::ComposeHi(dev, *g_eng, rns[s.story].mgr, s.cls, s.m, s.copy, s.map.w, s.map.h, s.hiOver, fresh || s.hiRules != hiRules, s.hi, p);
                 s.hiRules = hiRules;
                 // room 0's own floor at that size too (physical, no kept parts: their points are the game's texels'): its sums at the
-                // sub-texels, composed into hiRoom0, its places copied over the upsampled copy
+                // sub-texels, composed into hiRoom0, its places copied over the upsampled copy. It reads nothing of the game's map
+                // nor of the other rooms: kept while what room 0 is relit with is the same
                 bool own = false;
                 if (rooms >= 0 && phys && s.vbHi && s.kRanges.empty() && make(s.hiRoom0)) {
                     RtLampGpu::Map hm;
@@ -3789,8 +3798,16 @@ void Frame(IDirect3DDevice9* dev) {
                     RtLampGpu::KeptMapGpu places;
                     places.placesHi = s.placesHi, places.nPlacesHi = s.nHi;
                     std::string e;
-                    own = physSums(hp, e) && outdoorSums(hm, e) && g_eng->Compose(dev, hm, nullptr, s.hiRoom0, p, e) &&
-                          g_eng->CopyPlaces(dev, places, s.hiRoom0, s.hi, w2, h2, e);
+                    uint64_t from = room0Sig;
+                    const bool fb[] = {p.mask, p.maskAllGpu, p.keptX, p.physX, p.inSoft};
+                    Mix(from, &hiRules, sizeof hiRules), Mix(from, &p.thr, sizeof p.thr), Mix(from, fb, sizeof fb);
+                    const bool held = s.hiRoom0Sig == from;
+                    if (!held) {
+                        s.hiRoom0Sig = 0;
+                        if (physSums(hp, e) && outdoorSums(hm, e) && g_eng->Compose(dev, hm, nullptr, s.hiRoom0, p, e)) s.hiRoom0Sig = from;
+                    }
+                    (held ? g_why.hiKept : g_why.hiRoom0)++;
+                    own = s.hiRoom0Sig && g_eng->CopyPlaces(dev, places, s.hiRoom0, s.hi, w2, h2, e);
                     if (!own && !s.hiLogged)
                         s.hiLogged = true, LOG_INFO(std::format("[RtOutdoorLamps] Story {} floor map: room 0's sharper floor not drawn ({})", s.story, e));
                 }
@@ -3812,7 +3829,7 @@ void Frame(IDirect3DDevice9* dev) {
             if (s.relitVersion != s.version) g_why.base++;
             if (s.paramsSig != params) g_why.params++;
             if (s.meshGen != g_meshGen) g_why.occluders++;
-            if (s.pendingWrite) g_why.gameWrite++;
+            if (s.pendingWrite) g_why.gameWrite++, g_why.writeOnly += onlyWrite ? 1 : 0;
             if ((s.fast && !fast) || exactUnder) g_why.exact++;
         }
         s.lampsSig = lampsSig, s.paramsSig = params, s.meshGen = g_meshGen, s.relitVersion = s.version;

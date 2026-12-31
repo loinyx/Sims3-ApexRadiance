@@ -761,6 +761,13 @@ No failure stops the GPU's light for good. Each case below used to last until a 
 - **Maps without room-0 texels**: a slot with no room-0 texel (`used` false) of the active lot takes the game's own map
   (`OwnMap`), a copy (`CopyTexture` of the game's map), then `ComposeOver`, while `GpuRoomLamps::Sig` has rooms for it; its
   copy goes when none is left.
+- **A full relight draws the rooms that changed** (`kept_copy.h`): most relights are for a write of the game's map, and a story
+  has one map, so each room solved wrote it for all its neighbours and all were drawn again. A room whose draw inputs
+  (`Entry::drawKey`) are those of its last draw into the copy is copied back from the copy as it was before room 0's compose; the
+  places it leaves as the game's (its restores) come from the game's map as it is now. All are drawn when the copy, the rules or
+  the model changed, or when two rooms of its last draw wrote the same place; a room solved again is a new entry and is drawn.
+  Checked offline against full draws (`tools/kept_copy_test`); the GPU time it saves is UNVERIFIED in game. The Cost line gives the
+  rooms drawn, those of them drawn with nothing changed, and those copied.
 - **Area lights**: `WorldLaw` reads +0x170, +0x190, +0x180, +0x1A0 and +0x1A4 for types 9 and 10 (`ReadLamp`, `ToLaw`,
   `GpuLampLaw::AreaShape`, after the reach).
 - **TubeLights**: `RtOutdoorLamps::WorldLaw` reads +0x170 and +0x1A0 for type 6 (`ReadLamp`, `ToLaw`, `GpuLampLaw::TubeShape`);

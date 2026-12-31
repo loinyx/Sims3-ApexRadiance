@@ -345,7 +345,7 @@ class Engine {
                            const float* amb);
     // (sharper floors) src's bilinear upsample into dst (w2 x h2); k's sub-texels' places (placesHi) copied from over into dst
     bool Upsample(IDirect3DDevice9* dev, IDirect3DTexture9* src, IDirect3DTexture9* dst, int w2, int h2, std::string& err);
-    bool CopyPlaces(IDirect3DDevice9* dev, const KeptMapGpu& k, IDirect3DTexture9* over, IDirect3DTexture9* dst, int w2, int h2, std::string& err);
+    bool CopyPlaces(IDirect3DDevice9* dev, const KeptMapGpu& k, IDirect3DBaseTexture9* over, IDirect3DTexture9* dst, int w2, int h2, std::string& err);
     // Physical indoor lamps over room 0 (Real-time outdoor lamps' map m, before its Accumulate, which then takes first = false):
     // the lamps added to the sum as RelightKeptPhys adds them (m's points as phys points: one per place of the map), and into the
     // second sum (cleared when first; AccPhysXPS) the floor mask's "all" and "vis" of masked texels and the exit lamps' light of
