@@ -236,6 +236,7 @@ failure; CI runs `Smoke` and `Lighting`.
 | `tools/basis_test/` | Smooth room light patches (`PatchBasisSmooth`, `PatchIndoorBasis`) on captured shaders, with disassembly |
 | `tools/cas_sort_test/` | Fast CAS triangle sort against the translation of `0x005D1960` |
 | `tools/developer_mode_check/` | Developer-mode persistence and profile handling (`prepare.py` builds the fixture) |
+| `tools/foliage_batch_test/` | Plants of an instanced foliage draw from its primitive count, lists and strips, against the game's own arithmetic (`run.ps1`) |
 | `tools/foliage_vertex_test/` | Per-vertex foliage lamps on the captured foliage and trunk vertex shaders against a CPU reference (`run.ps1 -Shader <vs.bin> -Trunk <vs.bin>`, native D3D9) |
 | `tools/game_alloc_categories_test/` | The development flavour's game allocation category tables under concurrency (`run.ps1`) |
 | `tools/crt_math_test/` | CRT math replaced in hot code: `Pow2` against `std::ldexp` over every half value, `ApexMath::Hypot` against `std::hypot` over random pairs (`run.ps1`) |
