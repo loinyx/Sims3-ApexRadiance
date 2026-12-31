@@ -1,0 +1,495 @@
+0022: one light lock per state setter (NVIDIA's dxvk-remix f99c7ddf3, bridge part, with SetFVF and SetVertexDeclaration done by hand after 0012). The device lock and the channel lock are a recursive spin-then-wait lock instead of a CRT recursive mutex, and the setters no longer take the device lock twice.
+Applies after 0001-0021 on NVIDIAGameWorks/dxvk-remix f35b86a (bridge/ only).
+diff --git a/bridge/src/client/d3d9_device.cpp b/bridge/src/client/d3d9_device.cpp
+index 76f6489..9b109a1 100644
+--- a/bridge/src/client/d3d9_device.cpp
++++ b/bridge/src/client/d3d9_device.cpp
+@@ -1412,9 +1412,6 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetTransform(D3DTRANSFORMSTATETYPE St
+       } else {
+         m_state.transforms[idx] = *pMatrix;
+       }
+-    }
+-    {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetTransform, [&](SentState& s) { return s.transform(State, *pMatrix); })) {
+         return S_OK;
+       }
+@@ -1516,9 +1513,6 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetViewport(CONST D3DVIEWPORT9* pView
+       } else {
+         m_state.viewport = *pViewport;
+       }
+-    }
+-    {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetViewport, [&](SentState& s) { return s.viewport(*pViewport); })) {
+         return S_OK;
+       }
+@@ -1565,9 +1559,6 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetMaterial(CONST D3DMATERIAL9* pMate
+       } else {
+         m_state.material = *pMaterial;
+       }
+-    }
+-    {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetMaterial, [&](SentState& s) { return s.material(*pMaterial); })) {
+         return S_OK;
+       }
+@@ -1753,9 +1744,6 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetRenderState(D3DRENDERSTATETYPE Sta
+       } else {
+         m_state.renderStates[State] = Value;
+       }
+-    }
+-    {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetRenderState, [&](SentState& s) { return s.renderState(State, Value); })) {
+         return S_OK;
+       }
+@@ -2172,6 +2160,7 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetTexture(DWORD Stage, IDirect3DBase
+ 
+   D3DRESOURCETYPE type = D3DRTYPE_FORCE_DWORD;
+ 
++  UID currentUID = 0;
+   {
+     BRIDGE_DEVICE_LOCKGUARD();
+     if (pTexture != nullptr) {
+@@ -2211,10 +2200,6 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetTexture(DWORD Stage, IDirect3DBase
+       m_state.textures[idx] = std::move(objectRef);
+       m_state.textureTypes[idx] = type;
+     }
+-  }
+-  UID currentUID = 0;
+-  {
+-    BRIDGE_DEVICE_LOCKGUARD();
+     if (!mustSend(Commands::IDirect3DDevice9Ex_SetTexture,
+                   [&](SentState& s) { return s.texture(Stage, (uint32_t) pD3DObject); })) {
+       return S_OK;
+@@ -2315,9 +2300,6 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetTextureStageState(DWORD Stage, D3D
+       } else {
+         m_state.textureStageStates[stageIdx][typeIdx] = Value;
+       }
+-    }
+-    {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetTextureStageState,
+                     [&](SentState& s) { return s.textureStageState(Stage, (uint32_t) Type, Value); })) {
+         return S_OK;
+@@ -2371,9 +2353,6 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetSamplerState(DWORD Sampler, D3DSAM
+       } else {
+         m_state.samplerStates[samplerIdx][typeIdx] = Value;
+       }
+-    }
+-    {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetSamplerState,
+                     [&](SentState& s) { return s.samplerState(Sampler, (uint32_t) Type, Value); })) {
+         return S_OK;
+@@ -2480,9 +2459,6 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetScissorRect(CONST RECT* pRect) {
+       } else {
+         m_state.scissorRect = *pRect;
+       }
+-    }
+-    {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetScissorRect, [&](SentState& s) { return s.scissor(*pRect); })) {
+         return S_OK;
+       }
+@@ -2751,9 +2727,6 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetVertexDeclaration(IDirect3DVertexD
+       if (m_stateRecording) {
+         m_stateRecording->m_dirtyFlags.vertexDecl = true;
+       }
+-    }
+-    {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetVertexDeclaration,
+                     [&](SentState& s) { return s.vertexDeclaration((uint32_t) id); })) {
+         return S_OK;
+@@ -2805,9 +2778,6 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetFVF(DWORD FVF) {
+           m_stateRecording->m_dirtyFlags.vertexDecl = true;
+         }
+       }
+-    }
+-    {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetFVF, [&](SentState& s) { return s.fvf(FVF); })) {
+         return S_OK;
+       }
+@@ -2904,9 +2874,6 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetVertexShader(IDirect3DVertexShader
+       } else {
+         m_state.vertexShader = MakeD3DAutoPtr(pLssVertexShader);
+       }
+-    }
+-    {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetVertexShader, [&](SentState& s) { return s.vertexShader(id); })) {
+         return S_OK;
+       }
+@@ -2951,6 +2918,7 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetVertexShaderConstantF(UINT StartRe
+   }
+ 
+   HRESULT hresult = D3DERR_INVALIDCALL;
++  UID currentUID = 0;
+   {
+     BRIDGE_DEVICE_LOCKGUARD();
+     hresult =
+@@ -2960,14 +2928,13 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetVertexShaderConstantF(UINT StartRe
+         StartRegister,
+         pConstantData,
+         Vector4fCount);
+-  }
+-  if (SUCCEEDED(hresult)) {
++    if (FAILED(hresult)) {
++      return hresult;
++    }
+     uint32_t start = StartRegister;
+     uint32_t count = Vector4fCount;
+     const float* pData = pConstantData;
+-    UID currentUID = 0;
+     {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetVertexShaderConstantF,
+                     [&](SentState& s) { return s.vsConstantsF(start, pData, count); })) {
+         return hresult;
+@@ -2978,9 +2945,8 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetVertexShaderConstantF(UINT StartRe
+                      count,
+                      count * 4 * sizeof(float), currentUID);
+     }
+-    WAIT_FOR_OPTIONAL_SERVER_RESPONSE("SetVertexShaderConstantF()", D3DERR_INVALIDCALL, currentUID);
+   }
+-  return hresult;
++  WAIT_FOR_OPTIONAL_SERVER_RESPONSE("SetVertexShaderConstantF()", D3DERR_INVALIDCALL, currentUID);
+ }
+ 
+ template<bool EnableSync>
+@@ -3015,6 +2981,7 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetVertexShaderConstantI(UINT StartRe
+   }
+ 
+   HRESULT hresult = D3DERR_INVALIDCALL;
++  UID currentUID = 0;
+   {
+     BRIDGE_DEVICE_LOCKGUARD();
+     hresult = setShaderConstants<
+@@ -3023,14 +2990,13 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetVertexShaderConstantI(UINT StartRe
+         StartRegister,
+         pConstantData,
+         Vector4iCount);
+-  }
+-  if (SUCCEEDED(hresult)) {
++    if (FAILED(hresult)) {
++      return hresult;
++    }
+     uint32_t start = StartRegister;
+     uint32_t count = Vector4iCount;
+     const int* pData = pConstantData;
+-    UID currentUID = 0;
+     {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetVertexShaderConstantI,
+                     [&](SentState& s) { return s.vsConstantsI(start, pData, count); })) {
+         return hresult;
+@@ -3041,9 +3007,8 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetVertexShaderConstantI(UINT StartRe
+                      count,
+                      count * 4 * sizeof(UINT), currentUID);
+     }
+-    WAIT_FOR_OPTIONAL_SERVER_RESPONSE("SetVertexShaderConstantI()", D3DERR_INVALIDCALL, currentUID);
+   }
+-  return hresult;
++  WAIT_FOR_OPTIONAL_SERVER_RESPONSE("SetVertexShaderConstantI()", D3DERR_INVALIDCALL, currentUID);
+ }
+ 
+ template<bool EnableSync>
+@@ -3079,6 +3044,7 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetVertexShaderConstantB(UINT StartRe
+   }
+ 
+   HRESULT hresult = D3DERR_INVALIDCALL;
++  UID currentUID = 0;
+   {
+     BRIDGE_DEVICE_LOCKGUARD();
+     hresult = setShaderConstants<
+@@ -3087,15 +3053,13 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetVertexShaderConstantB(UINT StartRe
+         StartRegister,
+         pConstantData,
+         BoolCount);
+-  }
+-
+-  if (SUCCEEDED(hresult)) {
++    if (FAILED(hresult)) {
++      return hresult;
++    }
+     uint32_t start = StartRegister;
+     uint32_t count = BoolCount;
+     const BOOL* pData = pConstantData;
+-    UID currentUID = 0;
+     {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetVertexShaderConstantB,
+                     [&](SentState& s) { return s.vsConstantsB(start, pData, count); })) {
+         return hresult;
+@@ -3106,9 +3070,8 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetVertexShaderConstantB(UINT StartRe
+                      count,
+                      count * sizeof(BOOL), currentUID);
+     }
+-    WAIT_FOR_OPTIONAL_SERVER_RESPONSE("SetVertexShaderConstantB()", D3DERR_INVALIDCALL, currentUID);
+   }
+-  return hresult;
++  WAIT_FOR_OPTIONAL_SERVER_RESPONSE("SetVertexShaderConstantB()", D3DERR_INVALIDCALL, currentUID);
+ }
+ 
+ template<bool EnableSync>
+@@ -3158,9 +3121,6 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetStreamSource(UINT StreamNumber, ID
+           m_state.streamStrides[StreamNumber] = Stride;
+         }
+       }
+-    }
+-    {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetStreamSource,
+                     [&](SentState& s) { return s.streamSource(StreamNumber, (uint32_t) id, OffsetInBytes, Stride); })) {
+         return S_OK;
+@@ -3209,9 +3169,6 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetStreamSourceFreq(UINT StreamNumber
+       } else {
+         m_state.streamFreqs[StreamNumber] = Divider;
+       }
+-    }
+-    {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetStreamSourceFreq,
+                     [&](SentState& s) { return s.streamSourceFreq(StreamNumber, Divider); })) {
+         return S_OK;
+@@ -3254,9 +3211,6 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetIndices(IDirect3DIndexBuffer9* pIn
+       } else {
+         m_state.indices = MakeD3DAutoPtr(pLssIndexData);
+       }
+-    }
+-    {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetIndices, [&](SentState& s) { return s.indices((uint32_t) id); })) {
+         return S_OK;
+       }
+@@ -3349,6 +3303,7 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetPixelShader(IDirect3DPixelShader9*
+   LogFunctionCall();
+   Direct3DPixelShader9_LSS* pLssPixelShader = bridge_cast<Direct3DPixelShader9_LSS*>(pShader);
+   const auto id = (pLssPixelShader) ? (uint32_t) pLssPixelShader->getId() : 0;
++  UID currentUID = 0;
+   {
+     BRIDGE_DEVICE_LOCKGUARD();
+     if (m_stateRecording) {
+@@ -3357,10 +3312,6 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetPixelShader(IDirect3DPixelShader9*
+     } else {
+       m_state.pixelShader = MakeD3DAutoPtr(pLssPixelShader);
+     }
+-  }
+-  UID currentUID = 0;
+-  {
+-    BRIDGE_DEVICE_LOCKGUARD();
+     if (!mustSend(Commands::IDirect3DDevice9Ex_SetPixelShader, [&](SentState& s) { return s.pixelShader(id); })) {
+       return S_OK;
+     }
+@@ -3401,18 +3352,17 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetPixelShaderConstantF(UINT StartReg
+   }
+ 
+   HRESULT hresult = D3DERR_INVALIDCALL;
++  UID currentUID = 0;
+   {
+     BRIDGE_DEVICE_LOCKGUARD();
+     hresult = setShaderConstants<ShaderType::Pixel, ConstantType::Float>(StartRegister, pConstantData, Vector4fCount);
+-  }
+-
+-  if (SUCCEEDED(hresult)) {
++    if (FAILED(hresult)) {
++      return hresult;
++    }
+     uint32_t start = StartRegister;
+     uint32_t count = Vector4fCount;
+     const float* pData = pConstantData;
+-    UID currentUID = 0;
+     {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetPixelShaderConstantF,
+                     [&](SentState& s) { return s.psConstantsF(start, pData, count); })) {
+         return hresult;
+@@ -3423,9 +3373,8 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetPixelShaderConstantF(UINT StartReg
+                      count,
+                      count * 4 * sizeof(float), currentUID);
+     }
+-    WAIT_FOR_OPTIONAL_SERVER_RESPONSE("SetPixelShaderConstantF()", D3DERR_INVALIDCALL, currentUID);
+   }
+-  return hresult;
++  WAIT_FOR_OPTIONAL_SERVER_RESPONSE("SetPixelShaderConstantF()", D3DERR_INVALIDCALL, currentUID);
+ }
+ 
+ template<bool EnableSync>
+@@ -3455,17 +3404,17 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetPixelShaderConstantI(UINT StartReg
+   }
+ 
+   HRESULT hresult = D3DERR_INVALIDCALL;
++  UID currentUID = 0;
+   {
+     BRIDGE_DEVICE_LOCKGUARD();
+     hresult = setShaderConstants<ShaderType::Pixel, ConstantType::Int>(StartRegister, pConstantData, Vector4iCount);
+-  }
+-  if (SUCCEEDED(hresult)) {
++    if (FAILED(hresult)) {
++      return hresult;
++    }
+     uint32_t start = StartRegister;
+     uint32_t count = Vector4iCount;
+     const int* pData = pConstantData;
+-    UID currentUID = 0;
+     {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetPixelShaderConstantI,
+                     [&](SentState& s) { return s.psConstantsI(start, pData, count); })) {
+         return hresult;
+@@ -3476,9 +3425,8 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetPixelShaderConstantI(UINT StartReg
+                      count,
+                      count * 4 * sizeof(UINT), currentUID);
+     }
+-    WAIT_FOR_OPTIONAL_SERVER_RESPONSE("SetPixelShaderConstantI()", D3DERR_INVALIDCALL, currentUID);
+   }
+-  return hresult;
++  WAIT_FOR_OPTIONAL_SERVER_RESPONSE("SetPixelShaderConstantI()", D3DERR_INVALIDCALL, currentUID);
+ }
+ 
+ template<bool EnableSync>
+@@ -3503,17 +3451,17 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetPixelShaderConstantB(UINT StartReg
+   }
+ 
+   HRESULT hresult = D3DERR_INVALIDCALL;
++  UID currentUID = 0;
+   {
+     BRIDGE_DEVICE_LOCKGUARD();
+     hresult = setShaderConstants<ShaderType::Pixel, ConstantType::Bool>(StartRegister, pConstantData, BoolCount);
+-  }
+-  if (SUCCEEDED(hresult)) {
++    if (FAILED(hresult)) {
++      return hresult;
++    }
+     uint32_t start = StartRegister;
+     uint32_t count = BoolCount;
+     const BOOL* pData = pConstantData;
+-    UID currentUID = 0;
+     {
+-      BRIDGE_DEVICE_LOCKGUARD();
+       if (!mustSend(Commands::IDirect3DDevice9Ex_SetPixelShaderConstantB,
+                     [&](SentState& s) { return s.psConstantsB(start, pData, count); })) {
+         return hresult;
+@@ -3524,9 +3472,8 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::SetPixelShaderConstantB(UINT StartReg
+                      count,
+                      count * sizeof(BOOL), currentUID);
+     }
+-    WAIT_FOR_OPTIONAL_SERVER_RESPONSE("SetPixelShaderConstantB()", D3DERR_INVALIDCALL, currentUID);
+   }
+-  return hresult;
++  WAIT_FOR_OPTIONAL_SERVER_RESPONSE("SetPixelShaderConstantB()", D3DERR_INVALIDCALL, currentUID);
+ }
+ 
+ template<bool EnableSync>
+diff --git a/bridge/src/client/d3d9_device.h b/bridge/src/client/d3d9_device.h
+index df90d5f..16ac1c0 100644
+--- a/bridge/src/client/d3d9_device.h
++++ b/bridge/src/client/d3d9_device.h
+@@ -32,9 +32,7 @@ template<bool EnableSync>
+ class Direct3DDevice9Ex_LSS: public BaseDirect3DDevice9Ex_LSS {
+ 
+ #ifdef WITH_MULTITHREADED_DEVICE
+-  // Using a std::recursive_mutex at the moment. On a 3GHz Threadripper system measured
+-  // ~22ns for lock/unlock sequence with no contention.
+-  typedef std::conditional_t<EnableSync, std::recursive_mutex, bridge_util::nop_sync> LockType;
++  typedef std::conditional_t<EnableSync, bridge_util::LightMutex, bridge_util::nop_sync> LockType;
+ 
+   // TODO: The lock is global because currently the bridge and the transport queues
+   // are NOT thread-safe.This mutex can be made device-local or completely removed
+diff --git a/bridge/src/util/util_ipcchannel.h b/bridge/src/util/util_ipcchannel.h
+index d8bc146..b702f88 100644
+--- a/bridge/src/util/util_ipcchannel.h
++++ b/bridge/src/util/util_ipcchannel.h
+@@ -25,6 +25,7 @@
+ 
+ #include "util_atomiccircularqueue.h"
+ #include "util_circularbuffer.h"
++#include "util_scopedlock.h"
+ #include "util_semaphore.h"
+ #include "util_sharedmemory.h"
+ 
+@@ -116,7 +117,7 @@ public:
+   std::atomic<bool>* const           pbCmdInProgress;
+   const HANDLE                       hCmdDataAvailable;
+   const HANDLE                       hCmdSpaceAvailable;
+-  mutable std::mutex                 m_mutex;
++  mutable bridge_util::LightMutex    m_mutex;
+ 
+   // Extra storage needed for data queue synchronization params
+   static constexpr size_t kReservedSpace = align<size_t>(sizeof(*serverDataPos) + sizeof(*clientDataExpectedPos), 64);
+diff --git a/bridge/src/util/util_scopedlock.h b/bridge/src/util/util_scopedlock.h
+index 64a34d8..25cb602 100644
+--- a/bridge/src/util/util_scopedlock.h
++++ b/bridge/src/util/util_scopedlock.h
+@@ -25,6 +25,11 @@
+ #include "util_common.h"
+ 
+ #include <assert.h>
++#include <atomic>
++#include <windows.h>
++
++// WaitOnAddress, WakeByAddressSingle
++#pragma comment(lib, "Synchronization.lib")
+ 
+ namespace bridge_util {
+ 
+@@ -98,6 +103,56 @@ namespace bridge_util {
+     }
+   };
+ 
++  /*
++   * Recursive mutex for short sections that are rarely contended.
++   * Locking and unlocking are one atomic operation each when no other thread waits.
++   * std::mutex and std::recursive_mutex add SRW lock bookkeeping to every call.
++   * A waiting thread sleeps in WaitOnAddress.
++   */
++  class LightMutex {
++  public:
++    void lock() {
++      const DWORD threadId = GetCurrentThreadId();
++      if (m_owner.load(std::memory_order_relaxed) == threadId) {
++        m_count++;
++        return;
++      }
++      uint32_t state = kFree;
++      if (!m_state.compare_exchange_strong(state, kLocked, std::memory_order_acquire)) {
++        // A thread that waited takes the lock as contended, so its unlock wakes the next waiter.
++        while (m_state.exchange(kContended, std::memory_order_acquire) != kFree) {
++          state = kContended;
++          WaitOnAddress(&m_state, &state, sizeof(state), INFINITE);
++        }
++      }
++      m_owner.store(threadId, std::memory_order_relaxed);
++      m_count = 1;
++    }
++
++    void unlock() {
++      if (--m_count > 0) {
++        return;
++      }
++      m_owner.store(0, std::memory_order_relaxed);
++      if (m_state.exchange(kFree, std::memory_order_release) == kContended) {
++        WakeByAddressSingle(&m_state);
++      }
++    }
++
++  private:
++    static constexpr uint32_t kFree = 0;
++    static constexpr uint32_t kLocked = 1;
++    // Locked, and other threads may sleep on it.
++    static constexpr uint32_t kContended = 2;
++
++    std::atomic<uint32_t> m_state { kFree };
++    // Only the owner writes its own id, and clears it before unlocking.
++    // So a thread reads its own id here only while it owns the mutex.
++    std::atomic<DWORD> m_owner { 0 };
++    // Only the owner uses it.
++    uint32_t m_count = 0;
++  };
++
+ #define SCOPED_LOCK(pObj, DirectLock) \
+   ScopedLock<std::remove_pointer<decltype(pObj)>::type, DirectLock> _(pObj)
+ 

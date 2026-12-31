@@ -169,3 +169,18 @@ practice two worlds per game process.
 **Outcome:** patches 0018 to 0021. A readback waits at the lock, the idle pass works in steps of 0.25 ms, creates wait only for
 something the server has not accepted before, and the shaders of the last sessions are created with the device. The bridge keeps a
 shader by its content for the whole session, so creating and releasing it early is enough.
+
+### 2026-12-31: the client's own work on the game's thread
+
+**Context:** a stack sampler on the game's main thread, 10 minutes in Bridgeport, 120 Hz limit, the same save each time.
+
+**Findings:**
+
+- Without its waits, the client (patches 0001-0021) took 12.2 % and 12.1 % of the main thread in two runs. Locking was the largest single part.
+- With patch 0022 and the ring position copy of 0023 it took 8.5 %, with all of 0022 and 0023 6.8 % (one run each).
+- The time per frame did not change measurably in these runs: they were at the frame limit or waited for the server.
+- A first draft let the server keep its copy of the ring position too. A rewind sets the server's writer back but leaves that copy
+  too high, so the overwrite check of the replies would have been too loose. Only the client keeps one now.
+
+**Outcome:** patches 0022 and 0023. The game's device is not thread-safe (`NON thread-safe` in the log), so sharing one lock between
+the device and the channel would gain nothing here and was left out.

@@ -36,6 +36,8 @@ Patches. Each applies after the ones before it. "Internal" is the name the #40 r
 | 0019 | | the pass that frees idle copies (0003, 0008) takes at most 0.25 ms of a Present and goes on in the next; the CRC32C of a freed copy is made with `perfLogIntervalFrames` only | always |
 | 0020 | | `client.lateCreates`: creating a texture, vertex or index buffer, depth surface or state block waits for the server only for the first object of a kind it has accepted; a refused first one still fails at the call | on, with `serverCmdQueueSize` above 16 (conf: 256) |
 | 0021 | | `client.shaderWarmup`: the shaders of the last sessions are created again with the device, so that DXVK compiles them during loading and not at their first draw; listed shaders, repeated vertex declarations and small volume textures do not wait for the server's answer (with 0020) | on, with `server.useVanillaDxvk` |
+| 0022 | | one light recursive lock per state setter instead of two CRT mutexes (NVIDIA's dxvk-remix f99c7ddf3) | always |
+| 0023 | | draws travel as the last record of the state packet before them, float shader constants are compared before they are copied, the client re-reads the server's ring position only when it needs room. **Client and server must be from the same build.** | draws with `client.batchState`, constants with `client.dropRedundantState`, the rest always |
 
 The TS3-only options patch the game's code in memory only when the bytes there match TS3W 1.67. Otherwise they change
 nothing.
