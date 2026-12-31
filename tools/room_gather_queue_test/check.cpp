@@ -87,6 +87,18 @@ int main() {
         assert(m.state == 2 && m.gathers == 2);
         assert(m.pending.contains(9) == bool(mask & 1) && m.changed.contains(7) == bool(mask & 2));
     }
+    // The same send from inside the gather, held until the next update: the key stays and the room gathers again.
+    {
+        Model m; m.pending.insert(0); m.NativeUpdate(!RoomGatherQueue::MustWait(true, true, 2));
+        assert(m.state == 2 && m.gathers == 1 && !m.pending.contains(0));
+        m.state = 1; m.countdown = 5; m.pending.insert(0); // the held send, before the next update
+        for (int n = 0; n < 5; ++n) m.NativeUpdate();
+        assert(m.state == 2 && m.gathers == 2);
+        for (int state = 0; state <= 5; ++state) for (bool deferrable : {false, true}) {
+            assert(RoomGatherQueue::MustWait(true, deferrable, state));
+            assert(RoomGatherQueue::MustWait(false, deferrable, state) == (deferrable && state == 3));
+        }
+    }
     unsigned inserts = 0;
     for (int state = 0; state <= 5; ++state)
         for (unsigned countdown : {0u, 1u, 5u})

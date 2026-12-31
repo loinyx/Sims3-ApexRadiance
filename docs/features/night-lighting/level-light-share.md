@@ -89,6 +89,10 @@ edges and steady indoor light).
 
 Before each native room update, an active, lit outdoor room 0 waiting for a gather regains its missing pending entry when its key is absent from both the changed and pending sets. The native countdown, light collection and complete solve remain unchanged. This prevents thumbnail generation from waiting forever after leaving Build or Buy mode. It runs with the existing story-light update hook and has no separate setting.
 
+A room sent again from inside a gather waits for the next room update (`RoomGatherQueue::MustWait`, the list of
+`FlushDeferred`). Sent at once, a room lost its pending entry when its own gather ended, and a lot being loaded waited for
+it for good. See [Room light maps](../../engine/room-light-maps.md#outdoor-gather-readiness).
+
 ## Settings
 
 | Menu label | TOML key | Type | Default | Range | Effect |
