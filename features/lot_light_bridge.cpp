@@ -42,6 +42,7 @@
 #include "stair_set.h"
 #include "dev_switches.h"
 #include "foliage_canopy.h"
+#include "foliage_batch.h"
 #include "foliage_vertex_lamps.h"
 #include "lot_lighting_motion.h"
 #include "memory_patch.h"
@@ -1463,6 +1464,8 @@ std::unordered_map<uint64_t, uint8_t> g_fenceBusy; // draw_reads_nowait: busy an
 std::unordered_map<uint64_t, std::array<float, 7>> g_meshBoxes;
 std::atomic<long> g_fenceGroupReads{0}, g_fenceWalls{0};
 UINT g_curDipBase = 0, g_curDipMin = 0, g_curDipNum = 0; // the current DrawIndexedPrimitive's vertex range (0 vertices: DrawPrimitive)
+UINT g_curDipStart = 0, g_curDipPrims = 0;                // its first index and primitive count
+bool g_curDipStrip = false, g_curDipList = false;         // its type: a triangle strip, a triangle list
 // The fence walls in a world box
 // (15/10) an 8 m grid of the fence walls, made again only when a group changed (each lot's check walked every group)
 uint32_t g_fenceGen = 1, g_fenceGridGen = 0;
@@ -6787,10 +6790,13 @@ bool ObjectLampColourAtImpl(const void* light, const float* centre, float rgb[3]
 // directions only find the space of c0 (MatchLamps, both ways). ----
 struct FoliageCrown {
     float lo[3] = {}, hi[3] = {}; // the mesh's local box (positions / w), read once per mesh
-    int instances = 9;            // 1 + the largest instance index in the mesh (TEXCOORD3.w, a0.w = 3 x it)
+    int instances = 9;            // the plants the mesh has room for: slots, else 1 + the largest TEXCOORD3.w (a0.w = 3 x it)
+    int slots = 0;                // the plants the mesh has room for, when its slot byte could be read (FoliageBatch::Slots)
+    int drawn = 9;                // the plants of the current draw (not kept with the mesh); instances when it is unknown
     bool ok = false;
 };
 std::unordered_map<uint64_t, FoliageCrown> g_foliageMeshes;
+uint64_t g_foliageSlotsRead = 0, g_foliageSlotsDrawn = 0; // slots of the meshes of the draws, and the plants drawn (log)
 struct FoliageInstance { // world space, so a moving camera reuses it; the colour terms are recomputed every draw
     float centre[3] = {}, rx = 0, ry = 0;
     size_t lamp[3] = {SIZE_MAX, SIZE_MAX, SIZE_MAX}; // the matched g_allLamps entry of each lit slot (finding the origin of c0)
@@ -6832,11 +6838,13 @@ bool FoliageMeshBox(IDirect3DDevice9* dev, FoliageCrown& out) {
     bool pos = false, idx = false;
     WORD idxOff = 0;
     BYTE idxType = 0;
+    int slotByte = -1; // the offset of the slot in an UBYTE4 (TEXCOORD5 when the layout has one, else TEXCOORD3)
     if (SUCCEEDED(decl->GetDeclaration(el, &n)))
         for (UINT i = 0; i < n && el[i].Stream != 0xFF; i++) {
             if (el[i].Stream != 0) continue;
             if (el[i].Usage == D3DDECLUSAGE_POSITION && el[i].UsageIndex == 0) L.posOff = el[i].Offset, L.posType = el[i].Type, pos = true;
             if (el[i].Usage == D3DDECLUSAGE_TEXCOORD && el[i].UsageIndex == 3) idxOff = el[i].Offset, idxType = el[i].Type, idx = true;
+            if (el[i].Usage == D3DDECLUSAGE_TEXCOORD && el[i].Type == D3DDECLTYPE_UBYTE4 && (el[i].UsageIndex == 5 || (el[i].UsageIndex == 3 && slotByte < 0))) slotByte = el[i].Offset + 3;
         }
     decl->Release();
     if (!pos) return false;
@@ -6866,12 +6874,25 @@ bool FoliageMeshBox(IDirect3DDevice9* dev, FoliageCrown& out) {
                 }
                 if (top >= 0.0f && top < 9.0f) c.instances = static_cast<int>(top + 0.5f) + 1;
             }
+            if (c.ok && slotByte >= 0 && static_cast<UINT>(slotByte) < stride) {
+                c.slots = FoliageBatch::Slots(static_cast<const BYTE*>(p), count, stride, static_cast<UINT>(slotByte));
+                if (c.slots) c.instances = c.slots;
+            }
         }
         if (p) vb->Unlock();
         it = g_foliageMeshes.emplace(key, c).first;
     }
     vb->Release();
     out = it->second;
+    out.drawn = out.instances;
+    IDirect3DIndexBuffer9* ib = nullptr;
+    if (out.ok && out.slots && (g_curDipStrip || g_curDipList) && SUCCEEDED(dev->GetIndices(&ib)) && ib) {
+        D3DINDEXBUFFER_DESC id{};
+        if (SUCCEEDED(ib->GetDesc(&id)))
+            if (const int n = FoliageBatch::Drawn(g_curDipStrip, g_curDipStart, g_curDipPrims, id.Size / (id.Format == D3DFMT_INDEX32 ? 4 : 2), out.slots)) out.drawn = n;
+        ib->Release();
+    }
+    if (out.ok) g_foliageSlotsRead += static_cast<uint32_t>(out.instances), g_foliageSlotsDrawn += static_cast<uint32_t>(out.drawn);
     return out.ok;
 }
 
@@ -7073,7 +7094,7 @@ bool FoliageVertexConstants(IDirect3DDevice9* dev, bool perVertex, std::vector<f
         const FolStepTimer timer(0);
         if (!FoliageMeshBox(dev, mesh)) return false;
     }
-    const int count = std::clamp(mesh.instances, 1, 9);
+    const int count = std::clamp(mesh.drawn, 1, 9); // (the slots above hold what an earlier draw left)
     float c[81][4];
     {
         const FolStepTimer timer(1);
@@ -7081,7 +7102,7 @@ bool FoliageVertexConstants(IDirect3DDevice9* dev, bool perVertex, std::vector<f
     }
     float eye[3]; // the origin of c0 (named eye below: the camera eye, or 0 for world positions)
     if (!FoliageOriginFound(eye)) {
-        VoteFoliageOrigin(c, count, mesh);
+        VoteFoliageOrigin(c, std::clamp(mesh.instances, 1, 9), mesh); // (every slot: what an earlier draw left is in the same space, and the drawn plants alone took minutes)
         return false;
     }
     // c[B .. B+81], then the colours that replace c54..c80 for the draw
@@ -10757,9 +10778,9 @@ template <typename DrawFn> D3D9Hooks::HookAction OnDrawTracked(IDirect3DDevice9*
         static DWORD s_logged = 0;
         if (const DWORD now = GetTickCount(); now - s_logged > 30000) {
             s_logged = now;
-            LOG_INFO(std::format("[Foliage] Per-vertex lamps: {} draws, {} kept the old path; instances by their own lamps: {} with none, {} with 1, {} with 2, {} with 3 "
+            LOG_INFO(std::format("[Foliage] Per-vertex lamps: {} draws, {} kept the old path; {} plants drawn in {} slots; instances by their own lamps: {} with none, {} with 1, {} with 2, {} with 3 "
                                  "({} without a crown shape); lamps left out by walls: {}; crowns for the ground shade: {}; camera drift corrected: up to {:.2f} m (places learned {}); tree draws with the sun shadow: {}; picks made again: {} changed the light, {} kept it",
-                                 g_foliageVertexDrawn.load(), g_foliageVertexRefused.load(), g_foliageOwned[0].load(), g_foliageOwned[1].load(), g_foliageOwned[2].load(),
+                                 g_foliageVertexDrawn.load(), g_foliageVertexRefused.load(), g_foliageSlotsDrawn, g_foliageSlotsRead, g_foliageOwned[0].load(), g_foliageOwned[1].load(), g_foliageOwned[2].load(),
                                  g_foliageOwned[3].load(), g_foliageNoShape.load(), g_foliageWallOut.load(), g_crownCount.load(), g_eyeDriftMax.exchange(0.0f), g_eyeAnchors.Count(), g_treeShadowDrawn.load(), g_foliageRepickChanged.load(), g_foliageRepickSame.load()));
         }
     }
@@ -11711,6 +11732,8 @@ void UpdateHooks() {
                 try {
                     g_curPrims = prims;
                     g_curDipBase = static_cast<UINT>(bvi), g_curDipMin = minV, g_curDipNum = numV;
+                    g_curDipStart = start, g_curDipPrims = prims;
+                    g_curDipStrip = type == D3DPT_TRIANGLESTRIP, g_curDipList = type == D3DPT_TRIANGLELIST;
                     NoteSolidMesh(ctx.device,type,bvi,minV,numV,start,prims,g_curVsIsInstanced);
                     IDirect3DVertexShader9* const terrainUv = TerrainUvVs(ctx.device);
                     const D3D9Hooks::HookAction r = OnDraw(ctx.device, [&]() {
