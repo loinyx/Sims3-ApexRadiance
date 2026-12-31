@@ -1,0 +1,106 @@
+0019: a Present frees idle copies (client.freeIdleManagedCopiesSec, freeIdleBufferCopiesSec) for at most 0.25 ms and the next one goes on: all copies of a busy second went idle together and took 3-17 ms of one frame. The checksum of a freed copy was three quarters of that time, so it is made with perfLogIntervalFrames set only.
+Applies after 0001-0018 on NVIDIAGameWorks/dxvk-remix f35b86a (bridge/ only).
+diff --git a/bridge/src/client/d3d9_surface.cpp b/bridge/src/client/d3d9_surface.cpp
+--- a/bridge/src/client/d3d9_surface.cpp
++++ b/bridge/src/client/d3d9_surface.cpp
+@@ -225,17 +225,23 @@ void Direct3DSurface9_LSS::freeIdleManagedCopies(uint32_t idleMs, const BaseDire
+     return;
+   }
+   lastPassMs = nowMs;
++  bridge_util::perf::IdleFreeBudget budget;
+   for (auto it = s_managedCopies.begin(); it != s_managedCopies.end();) {
+     Direct3DSurface9_LSS* const s = *it;
+     // Only the presenting device's own surfaces: two devices created without D3DCREATE_MULTITHREADED share no lock, so
+     // another device may be inside a lock of its own surface.
+     if (s->m_pDevice == pDevice && s->m_shadow && s->m_lockInfoQueue.empty() && nowMs - s->m_lastLockMs >= idleMs) {
+-      s->m_freedCrc = crcOf(s->m_shadow.get(), bridge_util::calcTotalSizeOfRect(s->m_desc.Width, s->m_desc.Height, s->m_desc.Format));
++      s->m_freedCrc = bridge_util::perf::enabled()
++        ? crcOf(s->m_shadow.get(), bridge_util::calcTotalSizeOfRect(s->m_desc.Width, s->m_desc.Height, s->m_desc.Format)) : 0;
+       s->releaseCopy();
+       s->m_copyFreed = true;
+       bridge_util::perf::g_pool[16] += bridge_util::calcTotalSizeOfRect(s->m_desc.Width, s->m_desc.Height, s->m_desc.Format);
+       bridge_util::perf::g_pool[19]++;
+       it = s_managedCopies.erase(it);
++      if (budget.spent()) {
++        lastPassMs = 0;  // the next Present goes on
++        break;
++      }
+     } else {
+       ++it;
+     }
+@@ -288,7 +294,7 @@ bool Direct3DSurface9_LSS::fetchCopy(size_t surfaceSize) {
+     }
+     memcpy(m_shadow.get(), pData, std::min(pulled, surfaceSize));
+     whole = pulled >= surfaceSize;
+-    if (whole && crcOf(m_shadow.get(), surfaceSize) != m_freedCrc) {
++    if (whole && m_freedCrc != 0 && crcOf(m_shadow.get(), surfaceSize) != m_freedCrc) {
+       static uint32_t s_crcMismatches = 0;
+       if (++s_crcMismatches <= 20) {
+         Logger::err(format_string("[Direct3DSurface9_LSS] fetched copy of surface [%p] (%ux%u fmt %u) differs from the freed one; "
+diff --git a/bridge/src/client/lockable_buffer.h b/bridge/src/client/lockable_buffer.h
+--- a/bridge/src/client/lockable_buffer.h
++++ b/bridge/src/client/lockable_buffer.h
+@@ -145,7 +145,7 @@ class LockableBuffer: public Direct3DResource9_LSS<T> {
+       pulled = DeviceBridge::get_data(&pData);
+       memcpy(m_shadow.get(), pData, std::min<size_t>(pulled, m_desc.Size));
+       whole = pulled >= m_desc.Size;
+-      ok = whole && crcOf(m_shadow.get(), m_desc.Size) == m_freedCrc;
++      ok = whole && (m_freedCrc == 0 || crcOf(m_shadow.get(), m_desc.Size) == m_freedCrc);
+     }
+     DeviceBridge::consumeResponse();
+     if (!ok) {
+@@ -247,13 +247,14 @@ public:
+       return;
+     }
+     lastPassMs = nowMs;
++    bridge_util::perf::IdleFreeBudget budget;
+     for (auto it = s_idle.begin(); it != s_idle.end();) {
+       LockableBuffer* const b = *it;
+       // Only the presenting device's own buffers: two devices created without D3DCREATE_MULTITHREADED share no lock, so
+       // another device may be inside a lock of its own buffer.
+       if (b->m_pDevice == pDevice && b->m_shadow && b->m_lockInfos.empty() &&
+           nowMs - b->m_lastLockMs >= uint64_t(idleSec) * 1000) {
+-        b->m_freedCrc = crcOf(b->m_shadow.get(), b->m_desc.Size);
++        b->m_freedCrc = bridge_util::perf::enabled() ? crcOf(b->m_shadow.get(), b->m_desc.Size) : 0;
+         b->noteCopyGone();
+         b->m_shadow.reset();
+         b->m_copyFreed = true;
+@@ -261,6 +262,10 @@ public:
+         bridge_util::perf::g_pool[20] += b->m_desc.Size;
+         bridge_util::perf::g_pool[23]++;
+         it = s_idle.erase(it);
++        if (budget.spent()) {
++          lastPassMs = 0;  // the next Present goes on
++          break;
++        }
+       } else {
+         ++it;
+       }
+diff --git a/bridge/src/util/util_perfcounters.h b/bridge/src/util/util_perfcounters.h
+--- a/bridge/src/util/util_perfcounters.h
++++ b/bridge/src/util/util_perfcounters.h
+@@ -22,6 +22,7 @@
+ #pragma once
+ 
+ #include <atomic>
++#include <chrono>
+ #include <cstdint>
+ 
+ // Counters of the device bridge, logged every perfLogIntervalFrames frames when that option is set.
+@@ -46,6 +47,16 @@ namespace bridge_util {
+       return g_intervalFrames.load(std::memory_order_relaxed);
+     }
+ 
++    // How long one Present may free idle copies (client.freeIdleManagedCopiesSec / freeIdleBufferCopiesSec). All copies of a
++    // busy second go idle together: freed in one Present they took 3-17 ms of that frame. The checksum of a freed copy only
++    // serves a log line, and was three quarters of that time, so it is made with the perf log on.
++    struct IdleFreeBudget {
++      const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
++      bool spent() const {
++        return std::chrono::steady_clock::now() - start >= std::chrono::microseconds(250);
++      }
++    };
++
+     void init(uint32_t intervalFrames);
+ 
+     int64_t now();

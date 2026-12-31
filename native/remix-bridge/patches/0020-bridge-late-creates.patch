@@ -1,0 +1,627 @@
+0020: CreateTexture, CreateVertexBuffer, CreateIndexBuffer, CreateDepthStencilSurface and CreateStateBlock wait for the server's answer only for the first object of a kind (for a texture: usage, format, pool, mips, block alignment). Later ones of a kind the server accepted return at once, and their answers are read in passing (client.lateCreates, on). A refused texture still fails at the call, as sendCreateFunctionServerResponses = False does not. Needs serverCmdQueueSize above 16 (conf: 256), with the default of 10 every create waits. Test: test_late_create_device.
+Applies after 0001-0019 on NVIDIAGameWorks/dxvk-remix f35b86a (bridge/ only).
+diff --git a/bridge/src/client/client_options.h b/bridge/src/client/client_options.h
+--- a/bridge/src/client/client_options.h
++++ b/bridge/src/client/client_options.h
+@@ -117,6 +117,15 @@ namespace ClientOptions {
+     return on;
+   }
+ 
++  // CreateTexture, CreateVertexBuffer, CreateIndexBuffer, CreateDepthStencilSurface and CreateStateBlock wait for the server's
++  // answer only for the first object of a kind (usage, format, pool and such): the server works through every queued command
++  // before it answers. Later ones of a kind that was accepted return at once and their answers are read in passing. Needs
++  // serverCmdQueueSize above 16.
++  static bool getLateCreates() {
++    static const bool on = bridge_util::Config::getOption<bool>("client.lateCreates", true);
++    return on;
++  }
++
+   // If set, the space for data for dynamic buffer updates will be preallocated on data channel
+   // and redundant copy will be avioded. However, because D3D applications are not obliged
+   // to write the entire locked region this optimization is NOT considered safe and may
+diff --git a/bridge/src/client/d3d9_device.cpp b/bridge/src/client/d3d9_device.cpp
+--- a/bridge/src/client/d3d9_device.cpp
++++ b/bridge/src/client/d3d9_device.cpp
+@@ -20,6 +20,8 @@
+  * DEALINGS IN THE SOFTWARE.
+  */
+ #include "pch.h"
++#include <array>
++#include <set>
+ #include "d3d9_device.h"
+ #include "d3d9_lss.h"
+ #include "d3d9_util.h"
+@@ -612,6 +614,38 @@ void Direct3DDevice9Ex_LSS<EnableSync>::GetGammaRamp(UINT iSwapChain, D3DGAMMARA
+   }
+ }
+ 
++// client.lateCreates: the first object of a kind waits for the server's answer, later ones of a kind it accepted do not.
++// State blocks too: an overlay that makes one every frame (Dear ImGui's D3D9 renderer does) made the game wait for every
++// queued command, up to 14 ms when the server was behind.
++template<size_t N>
++class LateKinds {
++public:
++  bool late(const std::array<uint32_t, N>& kind) {
++    if (!ClientOptions::getLateCreates() || !GlobalOptions::getSendCreateFunctionServerResponses()) {
++      return false;
++    }
++    {
++      std::lock_guard<std::mutex> lock(m_lock);
++      if (m_accepted.count(kind) == 0) {
++        return false;
++      }
++    }
++    return DeviceBridge::roomForLateCreate();
++  }
++
++  HRESULT answered(const std::array<uint32_t, N>& kind, const HRESULT hr) {
++    if (SUCCEEDED(hr)) {
++      std::lock_guard<std::mutex> lock(m_lock);
++      m_accepted.insert(kind);
++    }
++    return hr;
++  }
++
++private:
++  std::mutex m_lock;
++  std::set<std::array<uint32_t, N>> m_accepted;
++};
++
+ template<bool EnableSync>
+ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::CreateTexture(UINT Width, UINT Height, UINT Levels, DWORD Usage, D3DFORMAT Format, D3DPOOL Pool, IDirect3DTexture9** ppTexture, HANDLE* pSharedHandle) {
+   ZoneScoped;
+@@ -628,6 +662,13 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::CreateTexture(UINT Width, UINT Height
+     Levels = CalculateNumMipLevels(Width, Height);
+   }
+ 
++  static LateKinds<4> s_kinds;
++  static std::atomic<uint32_t> s_late { 0 }, s_waited { 0 };
++  const std::array<uint32_t, 4> kind { Usage, uint32_t(Format), uint32_t(Pool), (((Width | Height) & 3) ? 1u : 0u) | (Levels > 1 ? 2u : 0u) };
++  // What the server can refuse for the size alone always waits.
++  const bool sizeFits = Width - 1 < 4096 && Height - 1 < 4096 && Levels - 1 < 13 && (std::max(Width, Height) >> (Levels - 1)) != 0;
++  const bool late = sizeFits && s_kinds.late(kind);
++
+   UID currentUID = 0;
+   {
+     const TEXTURE_DESC desc { Width, Height, 1, Levels, Usage, Format, Pool };
+@@ -636,10 +677,30 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::CreateTexture(UINT Width, UINT Height
+     {
+       ClientMessage c(Commands::IDirect3DDevice9Ex_CreateTexture, getId());
+       currentUID = c.get_uid();
++      if (late) {
++        DeviceBridge::addLateCreate(currentUID);
++      }
+       c.send_many(Width, Height, Levels, Usage, Format, Pool, (uint32_t) pLssTexture->getId());
+     }
+   }
+-  WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreateTexture()", D3DERR_INVALIDCALL, currentUID);
++  if (late) {
++    if (++s_late % 1000 == 0 && bridge_util::perf::enabled()) {
++      Logger::info(format_string("Late creates: %u textures did not wait, %u waited.", s_late.load(), s_waited.load()));
++    }
++    return D3D_OK;
++  }
++  ++s_waited;
++  const HRESULT hr = [&]() -> HRESULT {
++    WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreateTexture()", D3DERR_INVALIDCALL, currentUID);
++  }();
++  if (FAILED(hr)) {
++    static std::atomic<uint32_t> s_refused { 0 };
++    if (++s_refused <= 20) {
++      Logger::warn(format_string("CreateTexture %ux%u levels %u usage 0x%x format %u pool %u refused by the server: 0x%08x.", Width,
++                                 Height, Levels, Usage, uint32_t(Format), uint32_t(Pool), (uint32_t) hr));
++    }
++  }
++  return sizeFits ? s_kinds.answered(kind, hr) : hr;
+ }
+ 
+ template<bool EnableSync>
+@@ -715,6 +776,9 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::CreateVertexBuffer(UINT Length, DWORD
+   }
+ 
+   const D3DVERTEXBUFFER_DESC desc { D3DFMT_VERTEXDATA, D3DRTYPE_VERTEXBUFFER, Usage, Pool, Length, FVF };
++  static LateKinds<2> s_kinds;
++  const std::array<uint32_t, 2> kind { Usage, uint32_t(Pool) };
++  const bool late = s_kinds.late(kind);
+   UID currentUID = 0;
+   {
+     auto* const pLssVertexBuffer = trackWrapper(new Direct3DVertexBuffer9_LSS(this, desc));
+@@ -722,10 +786,18 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::CreateVertexBuffer(UINT Length, DWORD
+     {
+       ClientMessage c(Commands::IDirect3DDevice9Ex_CreateVertexBuffer, getId());
+       currentUID = c.get_uid();
++      if (late) {
++        DeviceBridge::addLateCreate(currentUID);
++      }
+       c.send_many(Length, Usage, FVF, Pool, (uint32_t) pLssVertexBuffer->getId());
+     }
+   }
+-  WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreateVertexBuffer()", D3DERR_INVALIDCALL, currentUID);
++  if (late) {
++    return D3D_OK;
++  }
++  return s_kinds.answered(kind, [&]() -> HRESULT {
++    WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreateVertexBuffer()", D3DERR_INVALIDCALL, currentUID);
++  }());
+ }
+ 
+ template<bool EnableSync>
+@@ -743,6 +815,9 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::CreateIndexBuffer(UINT Length, DWORD
+   }
+ 
+   const D3DINDEXBUFFER_DESC desc { Format, D3DRTYPE_INDEXBUFFER, Usage, Pool, Length };
++  static LateKinds<3> s_kinds;
++  const std::array<uint32_t, 3> kind { Usage, uint32_t(Format), uint32_t(Pool) };
++  const bool late = s_kinds.late(kind);
+   UID currentUID = 0;
+   {
+     auto* const pLssIndexBuffer = trackWrapper(new Direct3DIndexBuffer9_LSS(this, desc));
+@@ -750,10 +825,18 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::CreateIndexBuffer(UINT Length, DWORD
+     {
+       ClientMessage c(Commands::IDirect3DDevice9Ex_CreateIndexBuffer, getId());
+       currentUID = c.get_uid();
++      if (late) {
++        DeviceBridge::addLateCreate(currentUID);
++      }
+       c.send_many(Length, Usage, Format, Pool, (uint32_t) pLssIndexBuffer->getId());
+     }
+   }
+-  WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreateIndexBuffer()", D3DERR_INVALIDCALL, currentUID);
++  if (late) {
++    return D3D_OK;
++  }
++  return s_kinds.answered(kind, [&]() -> HRESULT {
++    WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreateIndexBuffer()", D3DERR_INVALIDCALL, currentUID);
++  }());
+ }
+ 
+ template<bool EnableSync>
+@@ -802,6 +885,9 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::CreateDepthStencilSurface(UINT Width,
+     return D3DERR_INVALIDCALL;
+   }
+ 
++  static LateKinds<3> s_kinds;
++  const std::array<uint32_t, 3> kind { uint32_t(Format), uint32_t(MultiSample), MultisampleQuality };
++  const bool late = s_kinds.late(kind);
+   UID currentUID = 0;
+   {
+     D3DSURFACE_DESC desc;
+@@ -820,10 +906,18 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::CreateDepthStencilSurface(UINT Width,
+     {
+       ClientMessage c(Commands::IDirect3DDevice9Ex_CreateDepthStencilSurface, getId());
+       currentUID = c.get_uid();
++      if (late) {
++        DeviceBridge::addLateCreate(currentUID);
++      }
+       c.send_many(Width, Height, Format, MultiSample, MultisampleQuality, Discard, pLssSurface->getId());
+     }
+   }
+-  WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreateDepthStencilSurface()", D3DERR_INVALIDCALL, currentUID);
++  if (late) {
++    return D3D_OK;
++  }
++  return s_kinds.answered(kind, [&]() -> HRESULT {
++    WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreateDepthStencilSurface()", D3DERR_INVALIDCALL, currentUID);
++  }());
+ }
+ 
+ template<bool EnableSync>
+@@ -1870,6 +1964,9 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::CreateStateBlock(D3DSTATEBLOCKTYPE Ty
+     return D3DERR_INVALIDCALL;
+   }
+ 
++  static LateKinds<1> s_kinds;
++  const std::array<uint32_t, 1> kind { uint32_t(Type) };
++  const bool late = s_kinds.late(kind);
+   UID currentUID = 0;
+   {
+     
+@@ -1885,10 +1982,18 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::CreateStateBlock(D3DSTATEBLOCKTYPE Ty
+     {
+       ClientMessage c(Commands::IDirect3DDevice9Ex_CreateStateBlock, getId());
+       currentUID = c.get_uid();
++      if (late) {
++        DeviceBridge::addLateCreate(currentUID);
++      }
+       c.send_many(Type, (uint32_t) pLssSB->getId());
+     }
+   }
+-  WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreateStateBlock()", D3DERR_INVALIDCALL, currentUID);
++  if (late) {
++    return D3D_OK;
++  }
++  return s_kinds.answered(kind, [&]() -> HRESULT {
++    WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreateStateBlock()", D3DERR_INVALIDCALL, currentUID);
++  }());
+ }
+ 
+ template<bool EnableSync>
+diff --git a/bridge/src/client/d3d9_surface.cpp b/bridge/src/client/d3d9_surface.cpp
+--- a/bridge/src/client/d3d9_surface.cpp
++++ b/bridge/src/client/d3d9_surface.cpp
+@@ -170,7 +170,8 @@ HRESULT Direct3DSurface9_LSS::finishLateReadback(bool wait) {
+     Result result;
+     const Header header = commands->peek(result, 10);
+     if (result == Result::Success) {
+-      if (header.command != Commands::Bridge_Response || !takeLateReadback(header.pHandle)) {
++      if (header.command != Commands::Bridge_Response ||
++          (!takeLateReadback(header.pHandle) && !DeviceBridge::takeLateCreate(header.pHandle))) {
+         Sleep(0);  // the answer of another thread's wait comes first
+       }
+     } else if (timeoutMs != 0 && GetTickCount64() > limitMs && !GlobalOptions::getInfiniteRetries()) {
+@@ -181,7 +182,7 @@ HRESULT Direct3DSurface9_LSS::finishLateReadback(bool wait) {
+   }
+   s_waited += waited;
+   s_waitTicks += waited ? bridge_util::perf::now() - t0 : 0;
+-  if (++s_locks % 500 == 0) {
++  if (++s_locks % 500 == 0 && bridge_util::perf::enabled()) {
+     LARGE_INTEGER f;
+     QueryPerformanceFrequency(&f);
+     Logger::info(format_string("Late readbacks: %u locked, %u had to wait, %lld ms in all.", s_locks, s_waited,
+diff --git a/bridge/src/util/util_bridgecommand.cpp b/bridge/src/util/util_bridgecommand.cpp
+--- a/bridge/src/util/util_bridgecommand.cpp
++++ b/bridge/src/util/util_bridgecommand.cpp
+@@ -195,7 +195,7 @@ DECL_BRIDGE_FUNC(bridge_util::Result, waitForCommand, const Commands::D3D9Comman
+     {
+       if (header.command == Commands::Bridge_Response) {
+         const LateResponseFn late = lateResponse().load(std::memory_order_acquire);
+-        if (late != nullptr && late(header.pHandle)) {
++        if ((late != nullptr && late(header.pHandle)) || takeLateCreate(header.pHandle)) {
+           break;
+         }
+         void (*drain)() = nullptr;
+diff --git a/bridge/src/util/util_bridgecommand.h b/bridge/src/util/util_bridgecommand.h
+--- a/bridge/src/util/util_bridgecommand.h
++++ b/bridge/src/util/util_bridgecommand.h
+@@ -21,6 +21,8 @@
+  */
+ #pragma once
+ 
++#include <algorithm>
++#include <deque>
+ #include <mutex>
+ #include <unordered_map>
+ 
+@@ -212,6 +214,59 @@ public:
+     return s_lateResponse;
+   }
+ 
++  // Answers of creates that nobody waits for (client.lateCreates). They come in command order, so whoever finds one at the
++  // head of the queue reads it.
++  struct LateCreates {
++    std::mutex lock;
++    std::deque<UID> uids;
++    UID taken[16] = {};
++    uint32_t takenAt = 0;
++  };
++  static LateCreates& lateCreates() {
++    static LateCreates s_late;
++    return s_late;
++  }
++
++  // Call while the command is being written, so that the order here is the order of the commands.
++  static void addLateCreate(const UID uid) {
++    auto& late = lateCreates();
++    std::lock_guard<std::mutex> lock(late.lock);
++    late.uids.push_back(uid);
++  }
++
++  static bool takeLateCreate(const UID uid) {
++    auto& late = lateCreates();
++    std::lock_guard<std::mutex> lock(late.lock);
++    if (late.uids.empty() || late.uids.front() != uid) {
++      // Two threads can see the same header at the head; the second one comes here after it is gone.
++      return std::find(std::begin(late.taken), std::end(late.taken), uid) != std::end(late.taken);
++    }
++    late.uids.pop_front();
++    late.taken[late.takenAt++ % std::size(late.taken)] = uid;
++    const HRESULT hr = (HRESULT) get_data();
++    consumeResponse();
++    if (FAILED(hr)) {
++      Logger::err(format_string("A create that the game was told had succeeded failed on the server: 0x%08x.", (uint32_t) hr));
++    }
++    return true;
++  }
++
++  // Reads the answers that are there, without waiting. false = as many are still on the way as the server's reply queue
++  // holds beside the late readbacks (8) and an answer somebody waits for; the server would stop at a full queue.
++  static bool roomForLateCreate() {
++    const auto& commands = getReaderChannel().commands;
++    while (gbBridgeRunning && !commands->isEmpty()) {
++      bridge_util::Result result;
++      const Header header = commands->peek(result, 1);
++      if (result != bridge_util::Result::Success || header.command != Commands::Bridge_Response || !takeLateCreate(header.pHandle)) {
++        break;
++      }
++    }
++    auto& late = lateCreates();
++    std::lock_guard<std::mutex> lock(late.lock);
++    return late.uids.size() + 16 < GlobalOptions::getServerCmdQueueSize();
++  }
++
+   static bridge_util::Result waitForCommand(const Commands::D3D9Command& command = Commands::Bridge_Any,
+                                             DWORD overrideTimeoutMS = 0,
+                                             std::atomic<bool>* const pbEarlyOutSignal = nullptr, bool verifyUID = false, UID uidToVerify=0);
+diff --git a/bridge/test/rtx/unit/meson.build b/bridge/test/rtx/unit/meson.build
+--- a/bridge/test/rtx/unit/meson.build
++++ b/bridge/test/rtx/unit/meson.build
+@@ -84,7 +84,7 @@ endif
+ 
+ # Remix API Bridge App Tests
+ # Each x86 app runs against the client and server from a regular bridge build in _output.
+-bridge_app_tests = [ 'remix_api_init_order', 'remix_api_device_registration', 'sent_state_device', 'query_event_device', 'shared_heap_upload_device', 'device_refcount_device', 'idle_copy_device', 'late_readback_device' ]
++bridge_app_tests = [ 'remix_api_init_order', 'remix_api_device_registration', 'sent_state_device', 'query_event_device', 'shared_heap_upload_device', 'device_refcount_device', 'idle_copy_device', 'late_readback_device', 'late_create_device' ]
+ if (cpu_family == 'x86')
+ foreach name : bridge_app_tests
+   tests += executable(
+diff --git a/bridge/test/rtx/unit/test_late_create_device.cpp b/bridge/test/rtx/unit/test_late_create_device.cpp
+new file mode 100644
+--- /dev/null
++++ b/bridge/test/rtx/unit/test_late_create_device.cpp
+@@ -0,0 +1,266 @@
++// client.lateCreates through the built bridge pair: CreateTexture waits for the server only for the first texture of a kind.
++// Checks that a refused texture still fails at the call, before and after accepted ones, and that textures created without
++// waiting hold what was written to them, with answers read by later creates, by other waits, or left over at a Reset.
++// The same for state blocks, vertex and index buffers and depth surfaces: their contents are checked by what the server draws.
++// Run with serverCmdQueueSize 256 (creates do not wait) and without it (they wait, as before): both must pass.
++
++#include <algorithm>
++#include <cstdio>
++#include <stdexcept>
++#include <vector>
++
++#include <wrl/client.h>
++
++#include "test_remix_api_bridge_app.h"
++
++using Microsoft::WRL::ComPtr;
++using namespace bridge_app_test;
++
++namespace {
++  constexpr UINT kSize = 64;
++
++  void check(const HRESULT result, const char* pCall) {
++    if (FAILED(result)) {
++      std::printf("FAILED: %s returned 0x%08lX.\n", pCall, static_cast<unsigned long>(result));
++      throw std::runtime_error(pCall);
++    }
++  }
++
++  void expect(const bool condition, const char* pWhat) {
++    std::printf("%s: %s\n", condition ? "ok" : "FAILED", pWhat);
++    if (!condition) {
++      throw std::runtime_error(pWhat);
++    }
++  }
++
++  bool holds(IDirect3DSurface9* pSurface, const D3DCOLOR color, const DWORD flags = 0) {
++    D3DLOCKED_RECT rect = {};
++    check(pSurface->LockRect(&rect, nullptr, flags), "LockRect");
++    bool same = true;
++    for (UINT y = 0; y < kSize && same; y++) {
++      const auto* const pRow = reinterpret_cast<const D3DCOLOR*>(static_cast<const uint8_t*>(rect.pBits) + size_t(y) * rect.Pitch);
++      for (UINT x = 0; x < kSize && same; x++) {
++        same = pRow[x] == color;
++      }
++    }
++    check(pSurface->UnlockRect(), "UnlockRect");
++    return same;
++  }
++}
++
++int main() {
++  std::setvbuf(stdout, nullptr, _IONBF, 0);
++  std::printf("TEST: late creates through the bridge\n");
++  WNDCLASSW windowClass = {};
++  windowClass.lpfnWndProc = DefWindowProcW;
++  windowClass.hInstance = GetModuleHandleW(nullptr);
++  windowClass.lpszClassName = L"BridgeLateCreateTest";
++  RegisterClassW(&windowClass);
++  const HWND hWnd = CreateWindowExW(0, windowClass.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 64, 64, nullptr, nullptr,
++                                    windowClass.hInstance, nullptr);
++  if (hWnd == nullptr) {
++    return 1;
++  }
++  bool passed = false;
++  try {
++    const HMODULE hClient = loadBridgeClient();
++    if (hClient == nullptr) {
++      throw std::runtime_error("loadBridgeClient");
++    }
++    const auto pfnCreate = reinterpret_cast<PFN_Direct3DCreate9>(GetProcAddress(hClient, "Direct3DCreate9"));
++    ComPtr<IDirect3D9> pD3D;
++    pD3D.Attach(pfnCreate != nullptr ? pfnCreate(D3D_SDK_VERSION) : nullptr);
++    if (pD3D == nullptr) {
++      throw std::runtime_error("Direct3DCreate9");
++    }
++    D3DPRESENT_PARAMETERS present = {};
++    present.Windowed = TRUE;
++    present.SwapEffect = D3DSWAPEFFECT_DISCARD;
++    present.BackBufferFormat = D3DFMT_UNKNOWN;
++    present.BackBufferWidth = present.BackBufferHeight = 64;
++    present.hDeviceWindow = hWnd;
++    ComPtr<IDirect3DDevice9> pDevice;
++    // As the game: no D3DCREATE_MULTITHREADED.
++    check(pD3D->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hWnd, D3DCREATE_SOFTWARE_VERTEXPROCESSING, &present, &pDevice), "CreateDevice");
++    LARGE_INTEGER f;
++    QueryPerformanceFrequency(&f);
++    const auto color = [](const UINT i) { return D3DCOLOR(0xff000000u | (i + 1) * 0x0a1b0cu); };
++    const auto create = [&](const UINT size, const UINT levels, const DWORD usage, const D3DFORMAT format, const D3DPOOL pool,
++                            ComPtr<IDirect3DTexture9>& pTexture) {
++      return pDevice->CreateTexture(size, size, levels, usage, format, pool, pTexture.ReleaseAndGetAddressOf(), nullptr);
++    };
++    ComPtr<IDirect3DTexture9> pRefused;
++    const auto refused = [&] {
++      return FAILED(create(kSize, 1, D3DUSAGE_RENDERTARGET, D3DFMT_DXT5, D3DPOOL_DEFAULT, pRefused)) &&
++             FAILED(create(kSize, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, pRefused));
++    };
++    expect(refused() && refused(), "refused textures fail at the call");
++
++    ComPtr<IDirect3DSurface9> pLoadA, pLoadB, pCopy;
++    check(pDevice->CreateRenderTarget(2048, 2048, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &pLoadA, nullptr), "CreateRenderTarget");
++    check(pDevice->CreateRenderTarget(1024, 1024, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &pLoadB, nullptr), "CreateRenderTarget");
++    check(pDevice->CreateOffscreenPlainSurface(kSize, kSize, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &pCopy, nullptr), "CreateOffscreenPlainSurface");
++    const auto load = [&](const UINT count) {
++      for (UINT i = 0; i < count; i++) {
++        check(pDevice->StretchRect(pLoadA.Get(), nullptr, pLoadB.Get(), nullptr, D3DTEXF_LINEAR), "StretchRect");
++        check(pDevice->StretchRect(pLoadB.Get(), nullptr, pLoadA.Get(), nullptr, D3DTEXF_LINEAR), "StretchRect");
++      }
++    };
++
++    // The game's case: textures made while the server is behind.
++    std::vector<ComPtr<IDirect3DTexture9>> targets(600);
++    check(create(kSize, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, targets[0]), "CreateTexture");
++    load(1000);
++    LARGE_INTEGER t0, t1;
++    QueryPerformanceCounter(&t0);
++    for (UINT i = 1; i < 100; i++) {
++      check(create(kSize, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, targets[i]), "CreateTexture");
++    }
++    QueryPerformanceCounter(&t1);
++    std::printf("99 textures behind a busy server: %.2f ms\n", double(t1.QuadPart - t0.QuadPart) * 1000.0 / double(f.QuadPart));
++    // More than the reply queue holds.
++    for (UINT i = 100; i < targets.size(); i++) {
++      check(create(kSize, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, targets[i]), "CreateTexture");
++    }
++    expect(refused(), "refused textures fail at the call with others on the way");
++    const auto surfaceOf = [&](IDirect3DTexture9* pTexture) {
++      ComPtr<IDirect3DSurface9> pSurface;
++      check(pTexture->GetSurfaceLevel(0, &pSurface), "GetSurfaceLevel");
++      return pSurface;
++    };
++    for (UINT i = 0; i < targets.size(); i++) {
++      check(pDevice->ColorFill(surfaceOf(targets[i].Get()).Get(), nullptr, color(i)), "ColorFill");
++    }
++    bool all = true;
++    for (UINT i = 0; i < targets.size() && all; i++) {
++      check(pDevice->GetRenderTargetData(surfaceOf(targets[i].Get()).Get(), pCopy.Get()), "GetRenderTargetData");
++      all = holds(pCopy.Get(), color(i));
++    }
++    expect(all, "600 render targets hold their own colour");
++
++    // Written right after the create, with a readback on the way in between.
++    all = true;
++    for (UINT i = 0; i < 300 && all; i++) {
++      ComPtr<IDirect3DTexture9> pStaging, pTexture;
++      check(pDevice->GetRenderTargetData(surfaceOf(targets[i].Get()).Get(), pCopy.Get()), "GetRenderTargetData");
++      check(create(kSize, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, pStaging), "CreateTexture");
++      check(create(kSize, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, pTexture), "CreateTexture");
++      D3DLOCKED_RECT rect = {};
++      check(pStaging->LockRect(0, &rect, nullptr, 0), "LockRect");
++      for (UINT y = 0; y < kSize; y++) {
++        std::fill_n(reinterpret_cast<D3DCOLOR*>(static_cast<uint8_t*>(rect.pBits) + size_t(y) * rect.Pitch), kSize, color(i + 1000));
++      }
++      check(pStaging->UnlockRect(0), "UnlockRect");
++      all = holds(pCopy.Get(), color(i));
++      check(pDevice->UpdateTexture(pStaging.Get(), pTexture.Get()), "UpdateTexture");
++      check(pDevice->GetRenderTargetData(surfaceOf(pTexture.Get()).Get(), pCopy.Get()), "GetRenderTargetData");
++      all = all && holds(pCopy.Get(), color(i + 1000));
++    }
++    expect(all, "300 textures written right after the create");
++
++    // An overlay's case: a state block every frame while the server is behind.
++    const auto block = [&](ComPtr<IDirect3DStateBlock9>& pBlock) {
++      check(pDevice->CreateStateBlock(D3DSBT_ALL, pBlock.ReleaseAndGetAddressOf()), "CreateStateBlock");
++    };
++    ComPtr<IDirect3DStateBlock9> pBlock;
++    block(pBlock);
++    load(1000);
++    QueryPerformanceCounter(&t0);
++    for (UINT i = 1; i < 100; i++) {
++      block(pBlock);
++    }
++    QueryPerformanceCounter(&t1);
++    std::printf("99 state blocks behind a busy server: %.2f ms\n", double(t1.QuadPart - t0.QuadPart) * 1000.0 / double(f.QuadPart));
++
++    struct Vertex {
++      float x, y, z, rhw;
++      D3DCOLOR color;
++    };
++    const DWORD fvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE;
++    const auto target = surfaceOf(targets[0].Get());
++    ComPtr<IDirect3DSurface9> pBack;
++    check(pDevice->GetRenderTarget(0, &pBack), "GetRenderTarget");
++    all = true;
++    for (UINT i = 0; i < 300 && all; i++) {
++      // The block holds a scissor of the left half, so the second clear leaves the right half as it was.
++      ComPtr<IDirect3DSurface9> pDepth;
++      ComPtr<IDirect3DVertexBuffer9> pVertices;
++      ComPtr<IDirect3DIndexBuffer9> pIndices;
++      check(pDevice->SetRenderTarget(0, target.Get()), "SetRenderTarget");
++      check(pDevice->CreateDepthStencilSurface(kSize, kSize, D3DFMT_D24S8, D3DMULTISAMPLE_NONE, 0, FALSE, &pDepth, nullptr), "CreateDepthStencilSurface");
++      check(pDevice->SetDepthStencilSurface(pDepth.Get()), "SetDepthStencilSurface");
++      const RECT left = { 0, 0, kSize / 2, kSize };
++      check(pDevice->SetScissorRect(&left), "SetScissorRect");
++      check(pDevice->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE), "SetRenderState");
++      block(pBlock);
++      check(pDevice->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE), "SetRenderState");
++      check(pDevice->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, color(i), 0.5f, 0), "Clear");
++      check(pBlock->Apply(), "Apply");
++      check(pDevice->Clear(0, nullptr, D3DCLEAR_TARGET, color(i + 1), 1.0f, 0), "Clear");
++      check(pDevice->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE), "SetRenderState");
++      check(pDevice->GetRenderTargetData(target.Get(), pCopy.Get()), "GetRenderTargetData");
++      D3DLOCKED_RECT rect = {};
++      check(pCopy->LockRect(&rect, nullptr, D3DLOCK_READONLY), "LockRect");
++      const auto* const pRow = static_cast<const D3DCOLOR*>(rect.pBits);
++      all = pRow[0] == color(i + 1) && pRow[kSize / 2 - 1] == color(i + 1) && pRow[kSize / 2] == color(i) && pRow[kSize - 1] == color(i);
++      check(pCopy->UnlockRect(), "UnlockRect");
++      if (!all) {
++        break;
++      }
++      // A quad out of new buffers, in front of the depth of 0.5.
++      check(pDevice->CreateVertexBuffer(4 * sizeof(Vertex), D3DUSAGE_WRITEONLY, fvf, D3DPOOL_MANAGED, &pVertices, nullptr), "CreateVertexBuffer");
++      check(pDevice->CreateIndexBuffer(6 * sizeof(uint16_t), D3DUSAGE_WRITEONLY, D3DFMT_INDEX16, D3DPOOL_MANAGED, &pIndices, nullptr), "CreateIndexBuffer");
++      Vertex* pVertex = nullptr;
++      check(pVertices->Lock(0, 0, reinterpret_cast<void**>(&pVertex), 0), "Lock");
++      for (UINT v = 0; v < 4; v++) {
++        pVertex[v] = { (v & 1 ? float(kSize) : 0.0f) - 0.5f, (v & 2 ? float(kSize) : 0.0f) - 0.5f, 0.25f, 1.0f, color(i + 2000) };
++      }
++      check(pVertices->Unlock(), "Unlock");
++      uint16_t* pIndex = nullptr;
++      check(pIndices->Lock(0, 0, reinterpret_cast<void**>(&pIndex), 0), "Lock");
++      const uint16_t order[] = { 0, 1, 2, 2, 1, 3 };
++      std::copy(std::begin(order), std::end(order), pIndex);
++      check(pIndices->Unlock(), "Unlock");
++      check(pDevice->SetRenderState(D3DRS_LIGHTING, FALSE), "SetRenderState");
++      check(pDevice->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE), "SetRenderState");
++      check(pDevice->SetFVF(fvf), "SetFVF");
++      check(pDevice->SetStreamSource(0, pVertices.Get(), 0, sizeof(Vertex)), "SetStreamSource");
++      check(pDevice->SetIndices(pIndices.Get()), "SetIndices");
++      check(pDevice->BeginScene(), "BeginScene");
++      check(pDevice->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, 4, 0, 2), "DrawIndexedPrimitive");
++      check(pDevice->EndScene(), "EndScene");
++      check(pDevice->GetRenderTargetData(target.Get(), pCopy.Get()), "GetRenderTargetData");
++      all = holds(pCopy.Get(), color(i + 2000), D3DLOCK_READONLY);
++      check(pDevice->SetStreamSource(0, nullptr, 0, 0), "SetStreamSource");
++      check(pDevice->SetIndices(nullptr), "SetIndices");
++      check(pDevice->SetDepthStencilSurface(nullptr), "SetDepthStencilSurface");
++      check(pDevice->SetRenderTarget(0, pBack.Get()), "SetRenderTarget");
++    }
++    expect(all, "300 state blocks, depth surfaces, vertex and index buffers used right after the create");
++    pBlock.Reset();
++    pBack.Reset();
++
++    // Every mip count and block formats, and one released before its answer came.
++    ComPtr<IDirect3DTexture9> pOther;
++    for (UINT levels = 0; levels <= 7; levels++) {
++      check(create(kSize, levels, 0, D3DFMT_DXT5, D3DPOOL_MANAGED, pOther), "CreateTexture");
++      check(create(kSize, levels, 0, D3DFMT_DXT1, D3DPOOL_MANAGED, pOther), "CreateTexture");
++    }
++    pOther.Reset();
++    load(100);
++    for (auto& pTarget : targets) {
++      pTarget.Reset();
++    }
++    check(create(kSize, 1, 0, D3DFMT_DXT5, D3DPOOL_MANAGED, pOther), "CreateTexture");
++    pLoadA.Reset();
++    pLoadB.Reset();  // a Reset needs every default pool resource gone
++    check(pDevice->Reset(&present), "Reset");  // waits for its own answer, past the one on the way
++    expect(refused(), "refused textures fail at the call after a Reset");
++    passed = true;
++  } catch (const std::exception& error) {
++    std::printf("FAILED: %s\n", error.what());
++  }
++  DestroyWindow(hWnd);
++  std::printf(passed ? "PASSED\n" : "FAILED\n");
++  return passed ? 0 : 1;
++}

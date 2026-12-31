@@ -1,0 +1,661 @@
+0021: the shaders of the last sessions are created again as soon as there is a device, so that DXVK has compiled them before the game draws with them (client.shaderWarmup, on, with server.useVanillaDxvk only). The first draw with a shader made just before waited 60 to 100 ms for its compile. The list is %LOCALAPPDATA%\dxvk-remix-bridge\<game>.shaders; a shader that no session created for 8 sessions leaves it. A shader in the list, a repeated vertex declaration and a small volume texture of a kind the server accepted no longer wait for the answer either (client.lateCreates, patch 0020). Test: test_shader_warmup_device.
+Applies after 0001-0020 on NVIDIAGameWorks/dxvk-remix f35b86a (bridge/ only).
+diff --git a/bridge/src/client/client_options.h b/bridge/src/client/client_options.h
+index 45fd849f..38872bc3 100644
+--- a/bridge/src/client/client_options.h
++++ b/bridge/src/client/client_options.h
+@@ -117,15 +117,24 @@ namespace ClientOptions {
+     return on;
+   }
+ 
+-  // CreateTexture, CreateVertexBuffer, CreateIndexBuffer, CreateDepthStencilSurface and CreateStateBlock wait for the server's
+-  // answer only for the first object of a kind (usage, format, pool and such): the server works through every queued command
+-  // before it answers. Later ones of a kind that was accepted return at once and their answers are read in passing. Needs
+-  // serverCmdQueueSize above 16.
++  // CreateTexture, CreateVolumeTexture, CreateVertexBuffer, CreateIndexBuffer, CreateDepthStencilSurface and CreateStateBlock
++  // wait for the server's answer only for the first object of a kind (usage, format, pool and such), CreateVertexDeclaration
++  // only for new elements and CreateVertexShader and CreatePixelShader only for a shader that shader_warmup.h does not know:
++  // the server works through every queued command before it answers. The others return at once and their answers are read in
++  // passing. Needs serverCmdQueueSize above 16.
+   static bool getLateCreates() {
+     static const bool on = bridge_util::Config::getOption<bool>("client.lateCreates", true);
+     return on;
+   }
+ 
++  // The shaders of the last sessions are created again with the device, so that DXVK has compiled them before the game draws with
++  // them (shader_warmup.h). The Remix runtime does not compile ahead, so only with useVanillaDxvk.
++  static bool getShaderWarmup() {
++    static const bool on = bridge_util::Config::getOption<bool>("client.shaderWarmup", true) &&
++                           bridge_util::Config::getOption<bool>("server.useVanillaDxvk", false);
++    return on;
++  }
++
+   // If set, the space for data for dynamic buffer updates will be preallocated on data channel
+   // and redundant copy will be avioded. However, because D3D applications are not obliged
+   // to write the entire locked region this optimization is NOT considered safe and may
+diff --git a/bridge/src/client/d3d9_device.cpp b/bridge/src/client/d3d9_device.cpp
+index 7d4aae0c..76f6489e 100644
+--- a/bridge/src/client/d3d9_device.cpp
++++ b/bridge/src/client/d3d9_device.cpp
+@@ -36,6 +36,7 @@
+ #include "d3d9_vertexbuffer.h"
+ #include "d3d9_vertexdeclaration.h"
+ #include "d3d9_vertexshader.h"
++#include "shader_warmup.h"
+ #include "d3d9_volumetexture.h"
+ #include "shadow_map.h"
+ #include "client_options.h"
+@@ -617,11 +618,15 @@ void Direct3DDevice9Ex_LSS<EnableSync>::GetGammaRamp(UINT iSwapChain, D3DGAMMARA
+ // client.lateCreates: the first object of a kind waits for the server's answer, later ones of a kind it accepted do not.
+ // State blocks too: an overlay that makes one every frame (Dear ImGui's D3D9 renderer does) made the game wait for every
+ // queued command, up to 14 ms when the server was behind.
++static bool createsLate() {
++  return ClientOptions::getLateCreates() && GlobalOptions::getSendCreateFunctionServerResponses();
++}
++
+ template<size_t N>
+ class LateKinds {
+ public:
+   bool late(const std::array<uint32_t, N>& kind) {
+-    if (!ClientOptions::getLateCreates() || !GlobalOptions::getSendCreateFunctionServerResponses()) {
++    if (!createsLate()) {
+       return false;
+     }
+     {
+@@ -718,6 +723,11 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::CreateVolumeTexture(UINT Width, UINT
+     Levels = CalculateNumMipLevels(Width, Height, Depth);
+   }
+ 
++  static LateKinds<4> s_kinds;
++  const std::array<uint32_t, 4> kind { Usage, uint32_t(Format), uint32_t(Pool), (((Width | Height) & 3) ? 1u : 0u) | (Levels > 1 ? 2u : 0u) };
++  const bool sizeFits = Width - 1 < 256 && Height - 1 < 256 && Depth - 1 < 256 && Levels - 1 < 9 && (std::max({ Width, Height, Depth }) >> (Levels - 1)) != 0;
++  const bool late = sizeFits && s_kinds.late(kind);
++
+   UID currentUID = 0;
+   {
+     const TEXTURE_DESC desc { Width, Height, Depth, Levels, Usage, Format, Pool };
+@@ -726,10 +736,19 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::CreateVolumeTexture(UINT Width, UINT
+     {
+       ClientMessage c(Commands::IDirect3DDevice9Ex_CreateVolumeTexture, getId());
+       currentUID = c.get_uid();
++      if (late) {
++        DeviceBridge::addLateCreate(currentUID);
++      }
+       c.send_many(Width, Height, Depth, Levels, Usage, Format, Pool, (uint32_t) pLssVolumeTexture->getId());
+     }
+   }
+-  WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreateVolumeTexture()", D3DERR_INVALIDCALL, currentUID);
++  if (late) {
++    return D3D_OK;
++  }
++  const HRESULT hr = [&]() -> HRESULT {
++    WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreateVolumeTexture()", D3DERR_INVALIDCALL, currentUID);
++  }();
++  return sizeFits ? s_kinds.answered(kind, hr) : hr;
+ }
+ 
+ template<bool EnableSync>
+@@ -2668,28 +2687,50 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::CreateVertexDeclaration(CONST D3DVERT
+   if (pVertexElements == nullptr || ppDecl == nullptr) {
+     return D3DERR_INVALIDCALL;
+   }
++  size_t numElem = 1; // We add one so we send the end marker as well
++  const auto pStart = pVertexElements;
++  const auto* pVtxElemItr = pVertexElements;
++  while (pVtxElemItr->Stream != 0xFF) {
++    numElem++;
++    pVtxElemItr++;
++  }
++  // The same elements as before are taken again.
++  static std::mutex s_lock;
++  static std::set<std::vector<uint8_t>> s_accepted;
++  const auto* const pBytes = reinterpret_cast<const uint8_t*>(pStart);
++  const std::vector<uint8_t> elements(pBytes, pBytes + sizeof(D3DVERTEXELEMENT9) * numElem);
++  const bool late = createsLate() && [&] {
++    std::lock_guard<std::mutex> lock(s_lock);
++    return s_accepted.count(elements) != 0;
++  }() && DeviceBridge::roomForLateCreate();
++
+   UID currentUID = 0;
+   {
+     auto* const pLssVtxDecl = trackWrapper(new Direct3DVertexDeclaration9_LSS(this, pVertexElements));
+     (*ppDecl) = pLssVtxDecl;
+ 
+-    size_t numElem = 1; // We add one so we send the end marker as well
+-    const auto pStart = pVertexElements;
+-    const auto* pVtxElemItr = pVertexElements;
+-    while (pVtxElemItr->Stream != 0xFF) {
+-      numElem++;
+-      pVtxElemItr++;
+-    }
+-
+     {
+       ClientMessage c(Commands::IDirect3DDevice9Ex_CreateVertexDeclaration, getId());
+       currentUID = c.get_uid();
++      if (late) {
++        DeviceBridge::addLateCreate(currentUID);
++      }
+       c.send_data(numElem);
+       c.send_data(sizeof(D3DVERTEXELEMENT9) * numElem, (void*) pStart);
+       c.send_data((uint32_t) pLssVtxDecl->getId());
+     }
+   }
+-  WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreateVertexDeclaration()", D3DERR_INVALIDCALL, currentUID);
++  if (late) {
++    return D3D_OK;
++  }
++  const HRESULT hr = [&]() -> HRESULT {
++    WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreateVertexDeclaration()", D3DERR_INVALIDCALL, currentUID);
++  }();
++  if (SUCCEEDED(hr)) {
++    std::lock_guard<std::mutex> lock(s_lock);
++    s_accepted.insert(elements);
++  }
++  return hr;
+ }
+ 
+ template<bool EnableSync>
+@@ -2820,16 +2861,29 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::CreateVertexShader(CONST DWORD* pFunc
+   uint32_t dataSize = 0;
+   pLssVertexShader->GetFunction(nullptr, &dataSize);
+ 
++  const bool late = ShaderWarmup::known(false, pFunction, dataSize) && createsLate() && DeviceBridge::roomForLateCreate();
+   UID currentUID = 0;
+   {
+     ClientMessage c(Commands::IDirect3DDevice9Ex_CreateVertexShader, getId());
+     currentUID = c.get_uid();
++    if (late) {
++      DeviceBridge::addLateCreate(currentUID);
++    }
+     c.send_data((uint32_t) pLssVertexShader->getId());
+     c.send_data(dataSize);
+     c.send_data(dataSize, (void*) pFunction);
+     
+   }
+-  WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreateVertexShader()", D3DERR_INVALIDCALL, currentUID);
++  if (late) {
++    return D3D_OK;
++  }
++  const HRESULT hr = [&]() -> HRESULT {
++    WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreateVertexShader()", D3DERR_INVALIDCALL, currentUID);
++  }();
++  if (SUCCEEDED(hr)) {
++    ShaderWarmup::add(false, pFunction, dataSize);
++  }
++  return hr;
+ }
+ 
+ template<bool EnableSync>
+@@ -3265,15 +3319,28 @@ HRESULT Direct3DDevice9Ex_LSS<EnableSync>::CreatePixelShader(CONST DWORD* pFunct
+   uint32_t dataSize = 0;
+   pLssPixelShader->GetFunction(nullptr, &dataSize);
+ 
++  const bool late = ShaderWarmup::known(true, pFunction, dataSize) && createsLate() && DeviceBridge::roomForLateCreate();
+   UID currentUID = 0;
+   {
+     ClientMessage c(Commands::IDirect3DDevice9Ex_CreatePixelShader, getId());
+     currentUID = c.get_uid();
++    if (late) {
++      DeviceBridge::addLateCreate(currentUID);
++    }
+     c.send_data((uint32_t) pLssPixelShader->getId());
+     c.send_data(dataSize);
+     c.send_data(dataSize, (void*) pFunction);
+   }
+-  WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreatePixelShader()", D3DERR_INVALIDCALL, currentUID);
++  if (late) {
++    return D3D_OK;
++  }
++  const HRESULT hr = [&]() -> HRESULT {
++    WAIT_FOR_OPTIONAL_CREATE_FUNCTION_SERVER_RESPONSE("CreatePixelShader()", D3DERR_INVALIDCALL, currentUID);
++  }();
++  if (SUCCEEDED(hr)) {
++    ShaderWarmup::add(true, pFunction, dataSize);
++  }
++  return hr;
+ }
+ 
+ template<bool EnableSync>
+diff --git a/bridge/src/client/d3d9_module.cpp b/bridge/src/client/d3d9_module.cpp
+index f6847987..1dbd7f12 100644
+--- a/bridge/src/client/d3d9_module.cpp
++++ b/bridge/src/client/d3d9_module.cpp
+@@ -24,6 +24,7 @@
+ #include "d3d9_device.h"
+ #include "d3d9_swapchain.h"
+ #include "remix_state.h"
++#include "shader_warmup.h"
+ 
+ #include "util_bridge_assert.h"
+ #include "util_modulecommand.h"
+@@ -451,6 +452,7 @@ HRESULT Direct3D9Ex_LSS::CreateDevice(
+   const D3DDEVICE_CREATION_PARAMETERS createParams { Adapter, DeviceType, hFocusWindow, BehaviorFlags };
+   auto [hresult, pLssDevice] = createDevice(false, this, createParams, *pPresentationParameters, nullptr);
+   if (SUCCEEDED(hresult)) {
++    ShaderWarmup::createAll(pLssDevice);
+     (*ppReturnedDeviceInterface) = pLssDevice;
+   }
+   return hresult;
+@@ -571,6 +573,7 @@ HRESULT Direct3D9Ex_LSS::CreateDeviceEx(
+   const D3DDEVICE_CREATION_PARAMETERS createParams { Adapter, DeviceType, hFocusWindow, BehaviorFlags };
+   auto [hresult, pLssDevice] = createDevice(true, this, createParams, *pPresentationParameters, pFullscreenDisplayMode);
+   if (SUCCEEDED(hresult)) {
++    ShaderWarmup::createAll(pLssDevice);
+     (*ppReturnedDeviceInterface) = pLssDevice;
+   }
+   return hresult;
+diff --git a/bridge/src/client/meson.build b/bridge/src/client/meson.build
+index a382d43c..2e772a52 100644
+--- a/bridge/src/client/meson.build
++++ b/bridge/src/client/meson.build
+@@ -45,6 +45,7 @@ d3d9_src = files([
+   'd3d9_vertexbuffer.cpp',
+   'd3d9_vertexdeclaration.cpp',
+   'd3d9_vertexshader.cpp',
++  'shader_warmup.cpp',
+   'd3d9_volume.cpp',
+   'd3d9_volumetexture.cpp',
+   'di_hook.cpp',
+@@ -78,6 +79,7 @@ d3d9_header = files([
+   'd3d9_vertexbuffer.h',
+   'd3d9_vertexdeclaration.h',
+   'd3d9_vertexshader.h',
++  'shader_warmup.h',
+   'd3d9_volume.h',
+   'd3d9_volumetexture.h',
+   'swapchain_map.h',
+diff --git a/bridge/src/client/shader_warmup.cpp b/bridge/src/client/shader_warmup.cpp
+new file mode 100644
+index 00000000..03b9e54a
+--- /dev/null
++++ b/bridge/src/client/shader_warmup.cpp
+@@ -0,0 +1,212 @@
++/*
++ * Copyright (c) 2026, NVIDIA CORPORATION. All rights reserved.
++ *
++ * Permission is hereby granted, free of charge, to any person obtaining a
++ * copy of this software and associated documentation files (the "Software"),
++ * to deal in the Software without restriction, including without limitation
++ * the rights to use, copy, modify, merge, publish, distribute, sublicense,
++ * and/or sell copies of the Software, and to permit persons to whom the
++ * Software is furnished to do so, subject to the following conditions:
++ *
++ * The above copyright notice and this permission notice shall be included in
++ * all copies or substantial portions of the Software.
++ *
++ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++ * THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++ * DEALINGS IN THE SOFTWARE.
++ */
++#include "pch.h"
++#include "shader_warmup.h"
++#include "client_options.h"
++
++#include "log/log.h"
++#include "util_process.h"
++
++#include <filesystem>
++#include <fstream>
++#include <iterator>
++#include <mutex>
++#include <unordered_map>
++#include <vector>
++
++using namespace bridge_util;
++
++namespace ShaderWarmup {
++namespace {
++
++  // The file: kMagic, then for each shader a Record and its code.
++  constexpr uint32_t kMagic = 0x31575342;       // "BSW1"
++  constexpr uint32_t kPixel = 0x80000000;
++  constexpr uint32_t kMaxAge = 8;               // sessions without use
++  constexpr uint32_t kMaxBytes = 1u << 20;      // of one shader
++  constexpr uint32_t kMaxFileBytes = 64u << 20;
++
++  struct Record {
++    uint64_t hash;   // of the code
++    uint32_t age;    // sessions since the game created it last
++    uint32_t size;   // bytes of code, kPixel for a pixel shader
++  };
++  static_assert(sizeof(Record) == 16);
++
++  std::mutex s_lock;
++  HANDLE s_file = INVALID_HANDLE_VALUE;         // held for the whole session: a second game at the same time goes without
++  uint32_t s_end = 0;                           // of the file
++  std::unordered_map<uint64_t, uint32_t> s_at;  // hash -> where its record is, 0 once this session used it
++  thread_local bool s_creating = false;
++
++  uint64_t hashOf(bool pixel, const void* pCode, uint32_t bytes) {
++    uint64_t h = pixel ? 0x9E3779B97F4A7C15ull : 0xCBF29CE484222325ull;
++    const auto* p = static_cast<const uint32_t*>(pCode);
++    for (uint32_t i = 0; i < bytes / 4; ++i) {
++      h = (h ^ p[i]) * 0x100000001B3ull;
++      h ^= h >> 32;
++    }
++    return h;
++  }
++
++  bool writeAt(uint32_t at, const void* pData, uint32_t bytes) {
++    OVERLAPPED o = {};
++    o.Offset = at;
++    DWORD done = 0;
++    return WriteFile(s_file, pData, bytes, &done, &o) && done == bytes;
++  }
++
++  std::vector<uint8_t> readFile(const std::filesystem::path& path) {
++    std::ifstream in(path, std::ios::binary);
++    return { std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
++  }
++
++  // Calls f(record, code) for every whole shader; a damaged one ends the walk.
++  template<typename F>
++  void walk(const std::vector<uint8_t>& data, F&& f) {
++    if (data.size() < sizeof(kMagic) || *reinterpret_cast<const uint32_t*>(data.data()) != kMagic) {
++      return;
++    }
++    for (size_t at = sizeof(kMagic); at + sizeof(Record) <= data.size();) {
++      Record r;
++      memcpy(&r, &data[at], sizeof(r));
++      const uint32_t bytes = r.size & ~kPixel;
++      const uint8_t* pCode = data.data() + at + sizeof(r);
++      if (bytes < 8 || bytes % 4 || bytes > kMaxBytes || bytes > data.size() - at - sizeof(r) ||
++          hashOf((r.size & kPixel) != 0, pCode, bytes) != r.hash) {
++        return;
++      }
++      f(r, pCode);
++      at += sizeof(r) + bytes;
++    }
++  }
++
++  std::filesystem::path filePath() {
++    const wchar_t* pLocal = _wgetenv(L"LOCALAPPDATA");
++    wchar_t exe[MAX_PATH] = {};
++    if (pLocal == nullptr || pLocal[0] == 0 || GetModuleFileNameW(nullptr, exe, MAX_PATH - 1) == 0) {
++      return {};
++    }
++    return std::filesystem::path(pLocal) / L"dxvk-remix-bridge" / (std::filesystem::path(exe).stem().wstring() + L".shaders");
++  }
++
++  // Once a session: every shader gets a session older, those too old and a damaged end are left out.
++  void open(const std::filesystem::path& path) {
++    std::error_code ec;
++    std::filesystem::create_directories(path.parent_path(), ec);
++    std::vector<uint8_t> kept(sizeof(kMagic));
++    memcpy(kept.data(), &kMagic, sizeof(kMagic));
++    // The old file is opened for writing first, so that a game already running with it is found here.
++    s_file = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
++    if (s_file == INVALID_HANDLE_VALUE) {
++      return;
++    }
++    walk(readFile(path), [&](Record r, const uint8_t* pCode) {
++      if (++r.age > kMaxAge || !s_at.emplace(r.hash, (uint32_t) kept.size()).second) {
++        return;
++      }
++      const auto* pRecord = reinterpret_cast<const uint8_t*>(&r);
++      kept.insert(kept.end(), pRecord, pRecord + sizeof(r));
++      kept.insert(kept.end(), pCode, pCode + (r.size & ~kPixel));
++    });
++    s_end = (uint32_t) kept.size();
++    // A process ended in the middle of this leaves a shorter list at worst: walk stops at the first shader that is not whole.
++    if (!writeAt(0, kept.data(), s_end) || SetFilePointer(s_file, s_end, nullptr, FILE_BEGIN) == INVALID_SET_FILE_POINTER || !SetEndOfFile(s_file)) {
++      CloseHandle(s_file);
++      s_file = INVALID_HANDLE_VALUE;
++      s_at.clear();
++    }
++  }
++}
++
++  void createAll(IDirect3DDevice9* pDevice) {
++    if (!ClientOptions::getShaderWarmup()) {
++      return;
++    }
++    const auto path = filePath();
++    if (path.empty()) {
++      return;
++    }
++    {
++      std::lock_guard<std::mutex> lock(s_lock);
++      if (s_file == INVALID_HANDLE_VALUE) {
++        open(path);
++      }
++      if (s_file == INVALID_HANDLE_VALUE) {
++        return;
++      }
++    }
++    const DWORD t0 = GetTickCount();
++    uint32_t count = 0, refused = 0;
++    s_creating = true;
++    walk(readFile(path), [&](const Record& r, const uint8_t* pCode) {
++      IUnknown* pShader = nullptr;
++      const HRESULT hr = (r.size & kPixel) != 0
++        ? pDevice->CreatePixelShader((const DWORD*) pCode, (IDirect3DPixelShader9**) &pShader)
++        : pDevice->CreateVertexShader((const DWORD*) pCode, (IDirect3DVertexShader9**) &pShader);
++      if (SUCCEEDED(hr) && pShader != nullptr) {
++        pShader->Release();
++        ++count;
++      } else {
++        s_at.erase(r.hash); // it leaves the file when it is too old
++        ++refused;
++      }
++    });
++    s_creating = false;
++    Logger::info(format_string("Shader warm-up: %u shaders of the last sessions created in %u ms, %u refused.", count, GetTickCount() - t0, refused));
++  }
++
++  bool known(bool pixel, const void* pCode, uint32_t bytes) {
++    if (s_creating || s_file == INVALID_HANDLE_VALUE) {
++      return false;
++    }
++    std::lock_guard<std::mutex> lock(s_lock);
++    const auto it = s_at.find(hashOf(pixel, pCode, bytes));
++    if (it == s_at.end()) {
++      return false;
++    }
++    if (it->second != 0) {
++      const uint32_t age = 0;
++      writeAt(it->second + offsetof(Record, age), &age, sizeof(age));
++      it->second = 0;
++    }
++    return true;
++  }
++
++  void add(bool pixel, const void* pCode, uint32_t bytes) {
++    if (s_creating || s_file == INVALID_HANDLE_VALUE || bytes < 8 || bytes % 4 || bytes > kMaxBytes) {
++      return;
++    }
++    const Record r = { hashOf(pixel, pCode, bytes), 0, bytes | (pixel ? kPixel : 0) };
++    std::lock_guard<std::mutex> lock(s_lock);
++    if (s_at.count(r.hash) != 0 || s_end + sizeof(r) + bytes > kMaxFileBytes) {
++      return;
++    }
++    std::vector<uint8_t> data(sizeof(r) + bytes);
++    memcpy(data.data(), &r, sizeof(r));
++    memcpy(data.data() + sizeof(r), pCode, bytes);
++    if (writeAt(s_end, data.data(), (uint32_t) data.size())) {
++      s_end += (uint32_t) data.size();
++      s_at.emplace(r.hash, 0);
++    }
++  }
++}
+diff --git a/bridge/src/client/shader_warmup.h b/bridge/src/client/shader_warmup.h
+new file mode 100644
+index 00000000..a767e052
+--- /dev/null
++++ b/bridge/src/client/shader_warmup.h
+@@ -0,0 +1,39 @@
++/*
++ * Copyright (c) 2026, NVIDIA CORPORATION. All rights reserved.
++ *
++ * Permission is hereby granted, free of charge, to any person obtaining a
++ * copy of this software and associated documentation files (the "Software"),
++ * to deal in the Software without restriction, including without limitation
++ * the rights to use, copy, modify, merge, publish, distribute, sublicense,
++ * and/or sell copies of the Software, and to permit persons to whom the
++ * Software is furnished to do so, subject to the following conditions:
++ *
++ * The above copyright notice and this permission notice shall be included in
++ * all copies or substantial portions of the Software.
++ *
++ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++ * THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++ * DEALINGS IN THE SOFTWARE.
++ */
++#pragma once
++
++#include <d3d9.h>
++
++#include <cstdint>
++
++// The shaders of the last sessions are created again as soon as there is a device. DXVK compiles a shader in the background from
++// its creation on and keeps it by its content while the device lives, but the first draw with a shader created just before waits
++// for that compile: 60 to 100 ms in the middle of play. The shaders are kept in
++// %LOCALAPPDATA%\dxvk-remix-bridge\<game>.shaders; one that no session used for a while leaves it.
++namespace ShaderWarmup {
++  // After the device was created: creates and releases every shader in the file.
++  void createAll(IDirect3DDevice9* pDevice);
++  // Whether the server took this shader before, in this session or an earlier one: its create needs no answer.
++  bool known(bool pixel, const void* pCode, uint32_t bytes);
++  // A new shader that the server took.
++  void add(bool pixel, const void* pCode, uint32_t bytes);
++}
+diff --git a/bridge/test/rtx/unit/test_shader_warmup_device.cpp b/bridge/test/rtx/unit/test_shader_warmup_device.cpp
+new file mode 100644
+index 00000000..30086d34
+--- /dev/null
++++ b/bridge/test/rtx/unit/test_shader_warmup_device.cpp
+@@ -0,0 +1,126 @@
++// client.shaderWarmup through the built bridge pair: draws one pixel with each of <first>..<last> of a family of small pixel
++// shaders, so each has to reach the server, warmed up or not. The run script (t/run_warm.sh) reads the client's log and the file.
++// Usage: test_shader_warmup_device <first> <last> [ms to stay]
++
++#include <algorithm>
++#include <cstdio>
++#include <cstdlib>
++#include <stdexcept>
++
++#include <wrl/client.h>
++
++#include "test_remix_api_bridge_app.h"
++
++using Microsoft::WRL::ComPtr;
++using namespace bridge_app_test;
++
++namespace {
++  void check(const HRESULT result, const char* pCall) {
++    if (FAILED(result)) {
++      std::printf("FAILED: %s returned 0x%08lX.\n", pCall, static_cast<unsigned long>(result));
++      throw std::runtime_error(pCall);
++    }
++  }
++}
++
++int main(int argc, char** argv) {
++  std::setvbuf(stdout, nullptr, _IONBF, 0);
++  const int first = argc > 2 ? std::atoi(argv[1]) : 0, last = argc > 2 ? std::atoi(argv[2]) : 2;
++  WNDCLASSW windowClass = {};
++  windowClass.lpfnWndProc = DefWindowProcW;
++  windowClass.hInstance = GetModuleHandleW(nullptr);
++  windowClass.lpszClassName = L"BridgeShaderWarmupTest";
++  RegisterClassW(&windowClass);
++  const HWND hWnd = CreateWindowExW(0, windowClass.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 64, 64, nullptr, nullptr, windowClass.hInstance, nullptr);
++  try {
++    const HMODULE hClient = hWnd != nullptr ? loadBridgeClient() : nullptr;
++    const auto pfnCreate = hClient != nullptr ? reinterpret_cast<PFN_Direct3DCreate9>(GetProcAddress(hClient, "Direct3DCreate9")) : nullptr;
++    ComPtr<IDirect3D9> pD3D;
++    pD3D.Attach(pfnCreate != nullptr ? pfnCreate(D3D_SDK_VERSION) : nullptr);
++    if (pD3D == nullptr) {
++      throw std::runtime_error("Direct3DCreate9");
++    }
++    D3DPRESENT_PARAMETERS present = {};
++    present.Windowed = TRUE;
++    present.SwapEffect = D3DSWAPEFFECT_DISCARD;
++    present.BackBufferFormat = D3DFMT_X8R8G8B8;
++    present.BackBufferWidth = present.BackBufferHeight = 64;
++    present.hDeviceWindow = hWnd;
++    ComPtr<IDirect3DDevice9> pDevice;
++    check(pD3D->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hWnd, D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_MULTITHREADED, &present, &pDevice), "CreateDevice");
++    ComPtr<IDirect3DSurface9> pTarget, pCopy;
++    check(pDevice->CreateRenderTarget(8, 8, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &pTarget, nullptr), "CreateRenderTarget");
++    check(pDevice->CreateOffscreenPlainSurface(8, 8, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &pCopy, nullptr), "CreateOffscreenPlainSurface");
++    // The second of a kind does not wait for the server: used like the first.
++    const D3DVERTEXELEMENT9 elements[] = { { 0, 0, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITIONT, 0 }, D3DDECL_END() };
++    ComPtr<IDirect3DVertexDeclaration9> pDecls[2];
++    ComPtr<IDirect3DVolumeTexture9> pVolumes[2];
++    for (int i = 0; i < 2; i++) {
++      check(pDevice->CreateVertexDeclaration(elements, &pDecls[i]), "CreateVertexDeclaration");
++      check(pDevice->CreateVolumeTexture(8, 8, 8, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &pVolumes[i], nullptr), "CreateVolumeTexture");
++      D3DLOCKED_BOX box = {};
++      check(pVolumes[i]->LockBox(0, &box, nullptr, 0), "LockBox");
++      for (int z = 0; z < 8; z++) {
++        for (int y = 0; y < 8; y++) {
++          DWORD* pRow = reinterpret_cast<DWORD*>(static_cast<BYTE*>(box.pBits) + z * box.SlicePitch + y * box.RowPitch);
++          std::fill(pRow, pRow + 8, i != 0 ? 0xFF00FF00 : 0xFFFF0000);
++        }
++      }
++      check(pVolumes[i]->UnlockBox(0), "UnlockBox");
++    }
++    const float quad[] = { 0, 0, 0, 1, 8, 0, 0, 1, 0, 8, 0, 1, 8, 8, 0, 1 };
++    for (int i = first; i <= last; i++) {
++      // ps_2_0; def c0, i / 255, 0, 1, 1; mov oC0, c0
++      union { float f; DWORD d; } red;
++      red.f = i / 255.0f;
++      const DWORD code[] = { 0xFFFF0200, 0x05000051, 0xA00F0000, red.d, 0x00000000, 0x3F800000, 0x3F800000, 0x02000001, 0x800F0800, 0xA0E40000, 0x0000FFFF };
++      ComPtr<IDirect3DPixelShader9> pShader;
++      check(pDevice->CreatePixelShader(code, &pShader), "CreatePixelShader");
++      check(pDevice->SetRenderTarget(0, pTarget.Get()), "SetRenderTarget");
++      check(pDevice->SetPixelShader(pShader.Get()), "SetPixelShader");
++      check(pDevice->SetVertexDeclaration(pDecls[i & 1].Get()), "SetVertexDeclaration");
++      check(pDevice->BeginScene(), "BeginScene");
++      check(pDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, 16), "DrawPrimitiveUP");
++      check(pDevice->EndScene(), "EndScene");
++      check(pDevice->GetRenderTargetData(pTarget.Get(), pCopy.Get()), "GetRenderTargetData");
++      D3DLOCKED_RECT rect = {};
++      check(pCopy->LockRect(&rect, nullptr, D3DLOCK_READONLY), "LockRect");
++      const DWORD got = static_cast<const DWORD*>(rect.pBits)[2], want = 0xFF0000FF | static_cast<DWORD>(i) << 16;
++      check(pCopy->UnlockRect(), "UnlockRect");
++      if (got != want) {
++        std::printf("FAILED: shader %d drew %08lX, expected %08lX\n", i, got, want);
++        throw std::runtime_error("colour");
++      }
++    }
++    std::printf("ok: shaders %d to %d draw their colour\n", first, last);
++    // The volume made without waiting holds what was written to it: ps_2_0; dcl t0.xyz; dcl_volume s0; texld r0, t0, s0; mov oC0, r0
++    const DWORD volumeCode[] = { 0xFFFF0200, 0x0200001F, 0x80000000, 0xB0070000, 0x0200001F, 0xA0000000, 0xA00F0800,
++                                 0x03000042, 0x800F0000, 0xB0E40000, 0xA0E40800, 0x02000001, 0x800F0800, 0x80E40000, 0x0000FFFF };
++    ComPtr<IDirect3DPixelShader9> pVolumeShader;
++    check(pDevice->CreatePixelShader(volumeCode, &pVolumeShader), "CreatePixelShader (volume)");
++    check(pDevice->SetPixelShader(pVolumeShader.Get()), "SetPixelShader");
++    check(pDevice->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1 | D3DFVF_TEXCOORDSIZE3(0)), "SetFVF");
++    const float textured[] = { 0, 0, 0, 1, 0, 0, 0, 8, 0, 0, 1, 1, 0, 0, 0, 8, 0, 1, 0, 1, 0, 8, 8, 0, 1, 1, 1, 0 };
++    for (int i = 0; i < 2; i++) {
++      check(pDevice->SetTexture(0, pVolumes[i].Get()), "SetTexture");
++      check(pDevice->BeginScene(), "BeginScene");
++      check(pDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, textured, 28), "DrawPrimitiveUP");
++      check(pDevice->EndScene(), "EndScene");
++      check(pDevice->GetRenderTargetData(pTarget.Get(), pCopy.Get()), "GetRenderTargetData");
++      D3DLOCKED_RECT rect = {};
++      check(pCopy->LockRect(&rect, nullptr, D3DLOCK_READONLY), "LockRect");
++      const DWORD got = static_cast<const DWORD*>(rect.pBits)[2], want = i != 0 ? 0xFF00FF00 : 0xFFFF0000;
++      check(pCopy->UnlockRect(), "UnlockRect");
++      if (got != want) {
++        std::printf("FAILED: volume %d drew %08lX, expected %08lX\n", i, got, want);
++        throw std::runtime_error("volume");
++      }
++    }
++    std::printf("ok: both volumes draw their colour\n");
++    Sleep(argc > 3 ? std::atoi(argv[3]) : 0);
++  } catch (const std::exception& e) {
++    std::printf("FAILED: %s\n", e.what());
++    return 1;
++  }
++  return 0;
++}
