@@ -18012,7 +18012,7 @@ bool ReadStoryBase(uintptr_t mgr, float& base) {
 bool LampHome(uintptr_t tracker, uintptr_t light, int& story, int& room, bool& on) {
     int id = -1;
     float y = 0.0f;
-    if (!light || !ReadLampHomeRaw(light, id, y, on) || id < 0 || id > 65535 || !ApexMath::IsFinite(y)) return false;
+    if (!LightLive(light) || !ReadLampHomeRaw(light, id, y, on) || id < 0 || id > 65535 || !ApexMath::IsFinite(y)) return false;
     int best = INT_MIN;
     float bestBase = -1e30f;
     for (int S = -4; S <= 7; S++) {

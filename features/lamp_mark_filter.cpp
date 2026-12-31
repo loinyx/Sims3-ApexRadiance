@@ -107,7 +107,12 @@ std::unordered_map<Key, LampState, KeyHash> g_sig; // (tree level, light) -> the
 // stories (05/10, F8: nothing sent its lot again, and the rooms that gathered while the game registered it missed it)
 // A lot rebuilt on entry gives every story a new tree level: the same story number is no move (it counted as a lamp edit,
 // with the edit hold and a whole-lot resend, at every lot entry)
-std::unordered_map<uintptr_t, std::pair<uintptr_t, int>> g_lampStory; // light -> {tree level, its story} (under g_mx)
+struct LampStory {
+    uintptr_t tl = 0;
+    int story = 0;
+    uintptr_t tracker = 0; // kept by value: a rebuilt lot's old tree level is freed
+};
+std::unordered_map<uintptr_t, LampStory> g_lampStory; // light -> the story it last marked (under g_mx)
 std::atomic<long> g_rebuiltNotMoved{0}; // first marks on a rebuilt tree level of the same story, not taken as moves
 
 // A lamp switched on or off, or moved (the lighting is refreshed then too, kept cheap): a switch waits 120 ms; a move still waits 200 ms after its last change (a drag:
@@ -738,8 +743,8 @@ bool MarkDecideImpl(uintptr_t tl, int room, uintptr_t entry, uintptr_t light) {
                 fresh = true;
                 const auto s = g_lampStory.find(light);
                 const uintptr_t tracker = TrackerOf(tl);
-                if (s != g_lampStory.end() && s->second.first != tl && tracker && TrackerOf(s->second.first) == tracker) {
-                    relocated = s->second.second != StoryOfTl(tl);
+                if (s != g_lampStory.end() && s->second.tl != tl && tracker && s->second.tracker == tracker) {
+                    relocated = s->second.story != StoryOfTl(tl);
                     rebuilt = !relocated;
                     if (rebuilt) g_rebuiltNotMoved.fetch_add(1, std::memory_order_relaxed);
                 }
@@ -756,7 +761,7 @@ bool MarkDecideImpl(uintptr_t tl, int room, uintptr_t entry, uintptr_t light) {
                 st.entry = entry;
                 g_sig.insert_or_assign(Key{tl, light}, st);
                 if (g_lampStory.size() > 65536) g_lampStory.clear();
-                g_lampStory[light] = {tl, StoryOfTl(tl)};
+                g_lampStory[light] = {tl, StoryOfTl(tl), TrackerOf(tl)};
             }
             g_first.fetch_add(1, std::memory_order_relaxed);
             g_physFirst.fetch_add(1, std::memory_order_relaxed);
@@ -798,9 +803,9 @@ bool MarkDecideImpl(uintptr_t tl, int room, uintptr_t entry, uintptr_t light) {
                 auto& story = g_lampStory[light];
                 const uintptr_t tracker = TrackerOf(tl);
                 const int storyNo = StoryOfTl(tl);
-                const bool rebuilt = story.first && story.first != tl && tracker && TrackerOf(story.first) == tracker;
-                if (rebuilt && story.second == storyNo) g_rebuiltNotMoved.fetch_add(1, std::memory_order_relaxed);
-                if (rebuilt && story.second != storyNo) {
+                const bool rebuilt = story.tl && story.tl != tl && tracker && story.tracker == tracker;
+                if (rebuilt && story.story == storyNo) g_rebuiltNotMoved.fetch_add(1, std::memory_order_relaxed);
+                if (rebuilt && story.story != storyNo) {
                     if (g_lotDue.size() > 1024) g_lotDue.clear();
                     LotDue& pending = g_lotDue[tracker];
                     const DWORD tick = GetTickCount();
@@ -814,7 +819,7 @@ bool MarkDecideImpl(uintptr_t tl, int room, uintptr_t entry, uintptr_t light) {
                     g_lampEvents.fetch_add(1, std::memory_order_relaxed);
                     NoteEditNow(tick); // a player's edit too: the edit hold covers the stories it leaves and enters
                 }
-                story = {tl, storyNo};
+                story = {tl, storyNo, tracker};
             }
             return true;
         }

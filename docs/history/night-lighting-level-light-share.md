@@ -1072,3 +1072,9 @@ sharing, plus Apex's own sends of the rooms near openings. The picture wait itse
 **Outcome:** no change. The extra time is mostly the cost of the shared light itself; removing a duplicate send (the
 loading send folded into the settle for a rebuilt lot) is the only candidate left in the seconds range, and it can
 change which pass a room's final light comes from.
+
+### 2026-12-31: freed addresses read by the lamp marks
+
+*Context:* source and disassembly reading; not reproduced in game. *Finding:* `LampMarkFilter` read the tracker through a lamp's
+previous tree level, which a lot rebuild frees, and `LampHome` read a queued lamp deleted before its lot refresh ran. *Outcome:* the
+tracker is kept by value; `LampHome` refuses a light failing `LightLive`, so a switched lamp's rooms follow its mark's story and room.
