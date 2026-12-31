@@ -510,7 +510,7 @@ and light map show the new light only when its solve ends (0.1 to 0.5 s, or late
   set them: PS c0..c7 (directions and colours) and the vertex lights (VS `vl - 4 .. vl + 3`), keyed by rig and vertex-light
   register (`g_rigSnaps`, render thread).
 - During a switch, when the rig's room (`ObjectLightBridge::RigRoom`: the room of the rig's last gather, `a - 0x30` in
-  `RoomGatherThunk`) still awaits its new light (`RoomLightQueue::AwaitingSwitchLight`: the room has lamp-edit urgency
+  `RoomGatherThunk`, stored before the game's gather and only answered while the rig is room-mode) still awaits its new light (`RoomLightQueue::AwaitingSwitchLight`: the room has lamp-edit urgency
   and none of its solves ended since the switch began, from the solve ends `FinalizeHook` reports), and the snapshot was
   taken at most 2 s before the switch, the part is drawn with the snapshot (the game's own draw is made there and its
   constants put back). Once the room's solve ends, or the switch is 1.5 s old, the part takes the game's lights again.

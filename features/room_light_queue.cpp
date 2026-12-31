@@ -205,11 +205,11 @@ std::atomic<bool> g_quickPending{false};
 constexpr DWORD kQuickHoldMs = 1500;
 std::atomic<bool> g_refining{false}; // read by the lot lighting budget too (LotLightingMotion)
 // Its class-0 solve is shown: its solve's end was seen (NoteSolveEnd), or without those, "shown" +0x100 is 0 after it
-// ("class 2/0" in the recorder) or the room finished; a room gone counts as shown
+// ("class 2/0" in the recorder) or the room finished; without those, a room gone counts as shown
 bool QuickSolved(const BYTE* room) {
+    if (g_endsSeen.load(std::memory_order_relaxed)) return false; // before the read: the room may be freed
     __try {
         const int state = *reinterpret_cast<const int*>(room + 0xF0);
-        if (g_endsSeen.load(std::memory_order_relaxed)) return false;
         return state == 4 || state == 5 || *reinterpret_cast<const int*>(room + 0x100) == 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return true; // gone

@@ -196,7 +196,8 @@ edits never take it.
 - A quick-pass room takes the wall mode, pass switches and light threshold of the class it will be refined to, so the
   quick light looks like its refinement ([room-light-maps.md](../../engine/room-light-maps.md), per-class switches).
 - A room counts as shown at the first solve end after the quick pass set it to 0 (`RoomLightQueue::NoteSolveEnd`, from
-  `FinalizeHook`, the solve's step 8, `0x006A0E00` called at `0x006A3E65`; without that hook, when `+0x100` reads 0). A
+  `FinalizeHook`, the solve's step 8, `0x006A0E00` called at `0x006A3E65`; without that hook, when `+0x100` reads 0, and a freed
+  room counts as shown; with it the pending rooms are not read again). A
   room is set to 0 at most 3 times per burst; after 3 s the burst counts as refining.
 - Once every room of the burst shows its quick light, the extra solving for the burst drops from 12 ms to 4 ms a frame
   and the lot lighting budget is held at 6 ms ([lot-lighting-motion.md](lot-lighting-motion.md)), so the frame rate
