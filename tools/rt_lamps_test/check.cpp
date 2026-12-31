@@ -3922,6 +3922,14 @@ bool PhysKeptCheck() {
                 for (int y = b.y0; y <= b.y1; y++)
                     for (int x = b.x0; x <= b.x1; x++) at.push_back(static_cast<uint32_t>(y) << 16 | static_cast<uint32_t>(x));
             const std::vector<RtLampGpu::Block> runs = RtLampGpu::RunsOf(at);
+            // (this scene's room leaves no place as the game's: every 7th of its places here)
+            RtLampGpu::KeptMapData dr = dk;
+            for (size_t i = 0; i < at.size(); i += 7) {
+                RtLampGpu::TexelVertex t{};
+                t.x = static_cast<float>(at[i] & 0xFFFFu), t.y = static_cast<float>(at[i] >> 16), t.mask[0] = t.x, t.mask[1] = t.y;
+                dr.restores.push_back(t);
+            }
+            RtLampGpu::KeptMapGpu gr;
             std::vector<uint32_t> otherPx(static_cast<size_t>(w) * h);
             std::mt19937 orng(77u + static_cast<unsigned>(m));
             for (uint32_t& v : otherPx) v = static_cast<uint32_t>(orng());
@@ -3929,15 +3937,17 @@ bool PhysKeptCheck() {
             RtLampGpu::Engine::MakePreblur(g_dev, w, h, otherPx.data(), &other);
             g_dev->CreateTexture(w, h, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &full, nullptr);
             std::vector<uint32_t> a, b;
-            bool okK = other && full && !runs.empty();
+            bool okK = other && full && !runs.empty() && RtLampGpu::Engine::UploadKept(g_dev, dr, gr) && gr.nRestores > 0;
             g_dev->BeginScene();
             if (okK && eng.Begin(g_dev)) {
                 RtLampGpu::KeptMapGpu restores; // (as ComposeOver: the game's map, `other` here, written since)
-                restores.placesHi = g.restores, restores.nPlacesHi = g.nRestores;
-                IDirect3DTexture9* before = eng.KeepCopy(g_dev, out, w, h, err); // (out: the full draw over the game's map, `got`)
+                restores.placesHi = gr.restores, restores.nPlacesHi = gr.nRestores;
+                okK = eng.CopyTexture(g_dev, game, out, w, h, err) &&
+                      eng.RelightKeptPhys(g_dev, gr, lamps.data(), tiles.data(), reinterpret_cast<const float (*)[3]>(world.data()), nL, rooms, prm, game, out, w, h, err);
+                IDirect3DTexture9* before = okK ? eng.KeepCopy(g_dev, out, w, h, err) : nullptr; // (out: the full draw over the game's map)
                 okK = before && eng.CopyTexture(g_dev, other, out, w, h, err) && eng.CopyRects(g_dev, runs, before, out, w, h, err) &&
                       eng.CopyPlaces(g_dev, restores, other, out, w, h, err) && eng.CopyTexture(g_dev, other, full, w, h, err) &&
-                      eng.RelightKeptPhys(g_dev, g, lamps.data(), tiles.data(), reinterpret_cast<const float (*)[3]>(world.data()), nL, rooms, prm, other, full, w, h, err);
+                      eng.RelightKeptPhys(g_dev, gr, lamps.data(), tiles.data(), reinterpret_cast<const float (*)[3]>(world.data()), nL, rooms, prm, other, full, w, h, err);
                 eng.End(g_dev);
             } else
                 okK = false;
@@ -3949,7 +3959,8 @@ bool PhysKeptCheck() {
             std::printf("  %s: room 0's compose under the room, the room's %zu runs (%ld texels) copied back against drawn again: %ld of %zu texels differ bit for bit "
                         "(%ld left as the map under it)\n",
                         m == 1 ? "floor" : "blurred wall atlas", runs.size(), roomTexels, differ, a.size(), fromOther);
-            Check(okK && differ == 0 && roomTexels > 0 && (fromOther > 0 || roomTexels == w * h), "physical: a room copied back from the copy before room 0's compose is not its draw: " + err);
+            Check(okK && differ == 0 && fromOther >= static_cast<long>(dr.restores.size()), "physical: a room copied back from the copy before room 0's compose is not its draw: " + err);
+            gr.Release();
             if (other) other->Release();
             if (full) full->Release();
             ok = ok && okK;

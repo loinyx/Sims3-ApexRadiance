@@ -553,6 +553,7 @@ struct Slot {
     bool hiOk = false;
     uint64_t hiRules = 0; // the rules the overlay's sub-texels were drawn with
     uint64_t hiRoom0Sig = 0; // what hiRoom0 was drawn from (0: nothing drawn in it)
+    uint64_t hiRoom0Of = 0;  // the map's signature without its kept rooms then (the budget's units)
     IDirect3DVertexBuffer9 *vb = nullptr, *dyn = nullptr;
     IDirect3DVertexBuffer9* dynNext = nullptr; // the other floor mask buffer: a write fills the one the last draws did not read
     IDirect3DTexture9* preblur = nullptr;
@@ -3443,10 +3444,15 @@ void Frame(IDirect3DDevice9* dev) {
         // (GPU: the map's units x its ms a unit as timed; a dragged lamp's own story always goes, so the light under the cursor
         // follows in the frame; the other maps of an edit past the CPU budget up to kEditFrameCpuMs, never past the GPU's: a drag
         // the GPU takes drew 13 maps a frame in 98 ms of GPU, 9-12 fps)
+        const bool sameRules = s.relit && s.copy && s.fast == fast && s.paramsSig == params; // (else nothing is kept from its last relight)
+        const bool hiRoom0 = !s.mgr && s.m == 1 && s.pvb && s.vbHi && s.kRanges.empty() && OutdoorDelta::HiFloors() &&
+                             !(sameRules && s.hiRoom0Sig && s.hiRoom0Of == room0Sig);
         const double units = static_cast<double>(s.map.count) * static_cast<double>(std::max<size_t>(mine.size(), 1)) * (fast ? 1.0 : 7.0) +
                              (s.pvb ? static_cast<double>(s.nPhys) * static_cast<double>(s.qLights.size()) * 7.0 : 0.0) +
-                             // its kept rooms (all of them again on a first relight), and a texel's copy and compose
-                             (s.mgr ? 0.0 : GpuRoomLamps::DrawUnits(rns[s.story].mgr, s.cls, s.m, s.relit && s.copy, fast ? 1.0 : 7.0)) +
+                             // room 0's sharper floor when it is drawn again
+                             (hiRoom0 ? static_cast<double>(s.nHi) * static_cast<double>(s.qLights.size() + mine.size()) * (fast ? 1.0 : 7.0) : 0.0) +
+                             // its kept rooms (all of them again on a first relight or other rules), and a texel's copy and compose
+                             (s.mgr ? 0.0 : GpuRoomLamps::DrawUnits(rns[s.story].mgr, s.cls, s.m, sameRules, fast ? 1.0 : 7.0)) +
                              static_cast<double>(s.map.w) * static_cast<double>(s.map.h) * (s.hi ? 6.0 : 1.0);
         const double gpuEst = s.gpu.Est(units, g_gpuRate.msPerUnit);
         // a map of the active lot whose own lamps changed during a lamp edit (moved, switched) goes past the CPU budget, within the
@@ -3804,7 +3810,7 @@ void Frame(IDirect3DDevice9* dev) {
                     const bool held = s.hiRoom0Sig == from;
                     if (!held) {
                         s.hiRoom0Sig = 0;
-                        if (physSums(hp, e) && outdoorSums(hm, e) && g_eng->Compose(dev, hm, nullptr, s.hiRoom0, p, e)) s.hiRoom0Sig = from;
+                        if (physSums(hp, e) && outdoorSums(hm, e) && g_eng->Compose(dev, hm, nullptr, s.hiRoom0, p, e)) s.hiRoom0Sig = from, s.hiRoom0Of = room0Sig;
                     }
                     (held ? g_why.hiKept : g_why.hiRoom0)++;
                     own = s.hiRoom0Sig && g_eng->CopyPlaces(dev, places, s.hiRoom0, s.hi, w2, h2, e);

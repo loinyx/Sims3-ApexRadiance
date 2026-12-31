@@ -1237,9 +1237,15 @@ double DrawUnits(uintptr_t mgr, int cls, int m, bool changedOnly, double perPoin
         for (const RtLampGpu::Block& b : p.rects) n += static_cast<double>(b.x1 - b.x0 + 1) * static_cast<double>(b.y1 - b.y0 + 1);
         return n;
     };
+    // (as SameCopy: no room is taken from a copy with a room missing, two on one place or one drawn from its kept parts)
+    if (changedOnly) {
+        const auto c = g_copies.find({mgr, cls, m});
+        SetOf(mgr, cls, m, changedOnly);
+        changedOnly = changedOnly && c != g_copies.end() && c->second.valid && c->second.disjoint;
+    }
     double units = 0;
     for (const auto& [key, e] : g_entries) {
-        if (!e.ok || e.mgr != mgr || e.cls != cls || e.m != m || (changedOnly && e.drawnKey && e.drawnKey == e.drawKey)) continue;
+        if (!e.ok || e.mgr != mgr || e.cls != cls || e.m != m || (changedOnly && Unchanged(e))) continue;
         if (e.physical) units += (points(e.gpu.phys) + points(e.gpu.physHi)) * static_cast<double>(std::max<size_t>(e.lamps.size(), 1)) * perPoint;
         else
             for (const auto& [first, count] : e.gpu.ranges) units += count;
