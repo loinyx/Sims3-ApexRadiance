@@ -530,7 +530,8 @@ size_t ListSize(const BYTE* room) {
     return e >= b ? (e - b) / 4 : 0;
 }
 
-// Rooms sent while the game was solving them (state 3, the one current room): sent once that solve is over
+// Rooms sent while the game was solving them (state 3, the one current room): sent once that solve is over. And rooms sent
+// from inside a gather: sent at the next room update (RoomGatherQueue::MustWait)
 struct DeferredRoom {
     uintptr_t tracker;
     int level, id;
@@ -543,6 +544,7 @@ bool RoofedOpeningsOn(); // below (after OpeningsOn): "Outdoor light through ope
 void ClearYardCaches(); // below: the story grids and room outlines of a world that is gone (light tree thread)
 std::mutex g_deferredMx;
 std::vector<DeferredRoom> g_deferred;
+thread_local BYTE* t_gatherRoom = nullptr; // the room whose gather runs Apex's shares on this thread (OutdoorGather)
 std::atomic<long> g_deferredCount{0};
 std::atomic<DWORD> g_relightAllAt{0}; // a whole-world relight is due at this tick (0 = none)
 std::mutex g_relightWhyMx;
@@ -784,7 +786,9 @@ bool QueueRoom(uintptr_t tracker, int level, int id, bool defer = false, int urg
     }
     // Only for requeues after a setting or ambient change (defer = true), and only while the room update runs FlushDeferred:
     // a room whose lamp list lost a lamp must stop its solve now (its list may point to the lamp being deleted).
-    if (defer && g_installed.load(std::memory_order_relaxed) && g_indoorReady && *reinterpret_cast<const int*>(room + 0xF0) == 3) {
+    // From inside a gather every room waits for the next room update (RoomGatherQueue::MustWait).
+    if (g_installed.load(std::memory_order_relaxed) && g_indoorReady &&
+        RoomGatherQueue::MustWait(t_gatherRoom != nullptr, defer, *reinterpret_cast<const int*>(room + 0xF0))) {
         std::lock_guard<std::mutex> lk(g_deferredMx);
         const auto existing = std::find_if(g_deferred.begin(), g_deferred.end(), [&](const DeferredRoom& d) { return d.tracker == tracker && d.level == level && d.id == id; });
         const bool known = existing != g_deferred.end();
@@ -6045,7 +6049,6 @@ void ForgetRoofed(uintptr_t key, uintptr_t mgr, int id, const YardBox* box, uint
     PublishRoofedPart(key, nullptr);
 }
 std::unordered_map<uint64_t, std::pair<int, uint64_t>> g_roofedLogged; // gather thread: (story manager, room) -> (lamps, door sig) when last logged
-BYTE* g_roofedGathering = nullptr; // gather thread: the room whose gather is running (RequeueRoofedDoors leaves it alone)
 void DrainWarmStories();             // below
 void ShareRoofedOpenings(BYTE* treeLevel, BYTE* room) {
     const int id = *reinterpret_cast<const int*>(room + 0xC);
@@ -6065,9 +6068,7 @@ void ShareRoofedOpenings(BYTE* treeLevel, BYTE* room) {
         return;
     }
     g_gatherThread = ThreadId();
-    g_roofedGathering = room;
     DrainWarmStories(); // the stories whose openings changed (RequeueRoofedDoors), before this room's grid
-    g_roofedGathering = nullptr;
     NoteLotManagers(tracker); // MgrTracker for the render thread's sends (and a grid's retries, NoteGridReadiness)
     // no opening noted on this story: no door (and no grid built for nothing)
     uint64_t mgrLot = 0;
@@ -6330,7 +6331,7 @@ int RequeueRoofedDoors(uintptr_t tracker, int S) {
             if (r.id == id) was = r.sig;
         if (sig == was) continue;
         void* room = reinterpret_cast<RoomById_t>(kRoomById)(reinterpret_cast<void*>(mgr), id);
-        if (!room || room == g_roofedGathering) continue;
+        if (!room || room == t_gatherRoom) continue;
         if (QueueRoom(tracker, S, id, true)) queued++;
     }
     g_roofedDoorSends.fetch_add(queued, std::memory_order_relaxed);
@@ -6462,7 +6463,6 @@ bool StoryHasCuts(uintptr_t mgr, int story) {
     return cl.id && CopyStoryCuts(cl.id, story, nullptr);
 }
 std::unordered_map<uint64_t, std::pair<int, uint64_t>> g_innerLogged; // gather thread: (story manager, room) -> (lamps, openings sig) when last logged
-BYTE* g_innerGathering = nullptr; // gather thread: the room whose gather is running (RequeueInnerDoors leaves it alone)
 struct InnerTake {
     uintptr_t light = 0;
     int from = 0;         // its room
@@ -6783,9 +6783,7 @@ void ShareInnerLamps(BYTE* treeLevel, BYTE* room) {
         return;
     }
     g_gatherThread = ThreadId();
-    g_innerGathering = room;
     DrainWarmStories(); // the stories whose openings changed (RequeueInnerDoors), before this room's grid
-    g_innerGathering = nullptr;
     NoteLotManagers(tracker);
     InnerRec note{rmgr, id};
     std::vector<InnerTake> take;
@@ -6971,7 +6969,7 @@ int RequeueInnerDoors(uintptr_t tracker, int S) {
     int queued = 0;
     const auto send = [&](int story, uintptr_t m, int id) {
         void* rm = reinterpret_cast<RoomById_t>(kRoomById)(reinterpret_cast<void*>(m), id);
-        if (rm && rm != g_innerGathering && QueueRoom(tracker, story, id, true)) queued++;
+        if (rm && rm != t_gatherRoom && QueueRoom(tracker, story, id, true)) queued++;
     };
     for (int id : ids) {
         std::vector<InnerDoor> doors;
@@ -9615,6 +9613,7 @@ void __fastcall OutdoorGather(BYTE* treeLevel, void*, BYTE* room) {
     reinterpret_cast<AddWorldLights_t>(kAddWorldLights)(treeLevel, room);
     t_gatherLot = 0;
     if (!g_installed.load(std::memory_order_relaxed) || !room) return;
+    t_gatherRoom = room;
     __try {
         if (const int n = DropDisabledLotLights(room)) g_disabledDropped.fetch_add(n, std::memory_order_relaxed);
         if (me && g_xlotSafe.load(std::memory_order_relaxed)) TakeCrossLotLamps(treeLevel, room, me);
@@ -9638,6 +9637,7 @@ void __fastcall OutdoorGather(BYTE* treeLevel, void*, BYTE* room) {
         t_captureGather = false;
         g_faults.fetch_add(1, std::memory_order_relaxed);
     }
+    t_gatherRoom = nullptr;
 }
 
 // ---- walls of the lamp's floor ----

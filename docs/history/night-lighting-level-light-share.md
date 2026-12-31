@@ -1072,3 +1072,17 @@ sharing, plus Apex's own sends of the rooms near openings. The picture wait itse
 **Outcome:** no change. The extra time is mostly the cost of the shared light itself; removing a duplicate send (the
 loading send folded into the settle for a rebuilt lot) is the only candidate left in the seconds range, and it can
 change which pass a room's final light comes from.
+
+### 2026-12-31: A room lost by its own gather
+
+**Report:** *Play* on a household of Isla Paradiso kept "Loading..." up for good, at the 9th load of a loop with 4.3.18.
+
+**Cause:** the memory of the hung game showed one room light (story 0, room 12) in state 1 with its whole countdown and
+without an entry in either set of its story; the other 28 rooms were solved. The game's update gathers inside its walk of
+the pending set and erases the entry when the gather returns, and `QueueRoom` put the room back into that set from inside
+the room's own gather. `RequeueInnerDoors` knew the gathering room only when `ShareInnerLamps` drained the changed
+stories, not when one of the other three shares did. The outdoor entries `RestoreOutdoor` puts back (18 in the same run)
+are the same loss at room 0.
+
+**Outcome:** `OutdoorGather` notes the gathering room for all its shares, and every send from inside a gather waits for
+the next room update. Twelve loads of the same loop ended, with no outdoor entry to restore.

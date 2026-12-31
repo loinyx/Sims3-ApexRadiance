@@ -474,6 +474,13 @@ solve).
 
 A room in state 1 needs a key in the tree level pending set at `+0x28`. The update calls `0x0069EB00`, decrements `room+0x168`, and gathers when the countdown reaches zero. Without that key, updates cannot advance the room. Lot-thumbnail readiness requires `room+0x104 == 2` where the level tests do not exempt the room; ordinary lot-load readiness only excludes state 4. A loaded lot can therefore still have a blocked thumbnail.
 
+The gather runs inside the walk of that set (`0x006C74D5`..`0x006C753E`): `0x0069EB00` returns true, `0x006C7010` gathers,
+and only then `0x00AE1200` erases the room's entry. A room put back to state 1 from inside its own gather keeps the old
+entry, so an insert adds nothing, and the erase takes the entry away. The room then stays in state 1 with its whole
+countdown. A lot's first load waits in stage 20 until no room has `room+0x104 == 4`, so a room that loses its entry before
+its first solve keeps that lot loading for good; *Play* on a household of the lot never ends (`World.WaitForLot`). The
+game's own way to send a room, `0x006C7160`, writes to the changed set at `+8`, which the next update walks.
+
 ## See also
 
 - [Terrain and light bake](terrain-and-light-bake.md).

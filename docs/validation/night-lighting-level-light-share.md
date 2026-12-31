@@ -433,6 +433,9 @@ topology mutation inside a point is not reproduced. This release does not promis
   away, no texel stairs on the floor; *Shadow softness* at 2 cm gives the earlier edges, at 50 cm wide soft edges; no light
   in a closed room's corners; moving the slider lights again only the rooms with openings or yards (the `[Openings] Shadow
   softness` line) (offline: `tools/roofed_openings_test`, 115 checks).
+- A lot's first load ends (stage 20): *Play* on a household again and again. A room of the lot left in state 1 with its
+  whole countdown and without its entry in the story's pending set is the fault; for room 0 the log shows it as
+  `[RoomGatherQueue] Restored a missing outdoor gather entry` (offline: `tools/room_gather_queue_test`).
 - Openings on lots streamed in late: the `[YardGrid] ... rebuilt with N wall edges and M openings` line for
   `B1280029950F0CA0` and a door found for its roofed rooms; the cuts looked up under the story manager's id on
   `7975270033346670`.
