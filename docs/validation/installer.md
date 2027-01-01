@@ -33,6 +33,7 @@ controls past the window's edge at several window sizes. Build commands are in [
 
 | Date | Commit | Harness | Result | Backend |
 |---|---|---|---|---|
+| 2027-01-01 | Launcher 2.6.7 with the Worlds screen (the same `-worldFile` start as `c7c4a599`) | A new game started from a world's card, by hand | The game opens in the chosen world without the main menu | Windows 11, Steam 1.67.2 |
 | 2026-12-05 | `90eaab46` | `installer/ApexSetup.Tests` | All passed in 4 of 5 runs; one run had a single failure that did not repeat, from antivirus interference with temporary files | none |
 | 2026-12-05 | `90eaab46` | UI Release build (`installer/ApexSetup`) | 0 errors, no new warnings | none |
 | 2026-12-05 | `90eaab46` | Read-only harness on a real Mods folder | No false duplicate script warnings (the MonoPatcher, CC-object and Tiny UI Fix NRaas cases are gone); the Tiny UI Fix check silent (same MVIDs); a repair would leave one MonoPatcher copy | Windows 11 |
@@ -98,6 +99,9 @@ controls past the window's edge at several window sizes. Build commands are in [
 - A video recorded by Apex (`.mp4`) shows Windows' own frame with a play mark and plays in the viewer.
 
 ## Open checks
+
+- [Worlds](../features/launcher/worlds.md): a new game started from a world's card on the EA app edition. The offline tests
+  cover its command line.
 
 - 4.3.6 (Apex Launcher 2.5.5): not seen on screen or in game: the new duplicate script and Tiny UI Fix warnings,
   the `+N` count on a Mods row, a row mark cleared by ignoring Health's card, and *MonoPatcher's package is not in the

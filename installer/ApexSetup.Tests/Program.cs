@@ -1805,6 +1805,34 @@ catch (Exception e) { Console.WriteLine("info this PC: Vulkan driver not asked: 
         Check(worlds.Select(w => w.Name).Order().SequenceEqual(["Appaloosa Plains", "Champs Les Sims", "Isla Paradiso", "My Town", "Riverview", "Sunset Valley"])
             && worlds.Single(w => w.Name == "Riverview").Kind == WorldKind.Store && worlds.Single(w => w.Name == "My Town").Kind == WorldKind.Custom
             && worlds.Single(w => w.Name == "Isla Paradiso") is { Kind: WorldKind.Expansion, Pack: "IP" }, "worlds: base, pack, store and custom worlds, test worlds left out");
+        // a holiday destination and the game's other closed types say so in the file; a name found twice is one world
+        static byte[] WorldOfType(uint type) // (a package with one resource: WorldType after a 2-byte version and the 4-byte name)
+        {
+            using var ms = new MemoryStream();
+            var o = new BinaryWriter(ms);
+            o.Write(0x46504244u); o.Write(2u); o.Write(new byte[0x24 - 8]); o.Write(1u); o.Write(0u); o.Write(36u); o.Write(new byte[0x40 - 0x30]); o.Write(106u); o.Write(new byte[96 - 0x44]);
+            o.Write((ushort)1); o.Write(7u); o.Write(type);
+            o.Write(0u); o.Write(0x296A6258u); o.Write(0u); o.Write(0u); o.Write(1u); o.Write(96u); o.Write(10u | 0x80000000); o.Write(10u); o.Write((ushort)0); o.Write((ushort)1);
+            return ms.ToArray();
+        }
+        var own = Path.Combine(ldocs, "InstalledWorlds");
+        foreach (var (name, type) in new[] { ("Town_One _.world", 0u), ("Resort.world", 1u), ("City.world", 2u), ("Campus.world", 3u), ("Tomorrow.world", 4u) })
+            File.WriteAllBytes(Path.Combine(own, name), WorldOfType(type));
+        File.WriteAllText(Path.Combine(own, "sunset valley.world"), "w");
+        File.WriteAllText(Path.Combine(own, "My Town.world.disabled"), "w");
+        File.WriteAllText(Path.Combine(lroot, "GameData", "Shared", "NonPackaged", "Worlds", "Bridgeport.world"), "w");
+        worlds = Worlds.List(lg, ldocs);
+        Check(Worlds.TypeOf(Path.Combine(own, "Resort.world")) == 1 && Worlds.TypeOf(Path.Combine(own, "My Town.world")) is null
+            && worlds.Where(w => w.Path.StartsWith(own)).Select(w => w.File).Order(StringComparer.Ordinal).SequenceEqual(["City.world", "My Town.world", "Riverview.world", "Town_One _.world"])
+            && worlds.Any(w => w.Name == "Town_One") && worlds.Single(w => w.Name == "Sunset Valley").Kind == WorldKind.BaseGame && worlds.Single(w => w.Name == "Bridgeport") is { Kind: WorldKind.Expansion, Pack: "LN" },
+            "worlds: destinations, universities and the future left out, a name once, a pack's world known in the game's folder");
+        foreach (var f in new[] { @"A.sims3\My Town_0x0859db3c.nhd", @"A.sims3\China_0x0859db3d.nhd", @"B.sims3\MyTown_0x0859db3e.nhd", @"B.sims3.backup\My Town_0x0859db3c.nhd" })
+        { Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(ldocs, "Saves", f))!); File.WriteAllText(Path.Combine(ldocs, "Saves", f), "n"); }
+        Check(Worlds.SavesIn(ldocs) is var inWorld && inWorld[Worlds.SaveKey("My Town")] == 2 && inWorld[Worlds.SaveKey("China")] == 1, "worlds: saves counted in each world");
+        foreach (var d in new[] { "A.sims3", "B.sims3", "B.sims3.backup" }) Directory.Delete(Path.Combine(ldocs, "Saves", d), true);
+        Check(Launch.Args(Launch.ForWorld("My Town .world")) == "-worldFile:\"My Town .world\"" && Launch.Args("My Town.world") == "-worldFile:\"My Town.world.sims3\""
+            && Launch.WorldOf("My Town.world") is null && Launch.WorldOf(null) is null && Launch.WorldOf(Launch.ForWorld("A'B [1].world")) == "A'B [1].world"
+            && Launch.EaParams(Launch.ForWorld("Bridgeport.world"), "S-1") == "-worldFile:Bridgeport.world\" -editInGameMode:true -apexDirect -apexSession:S-1", "worlds: a new game's command line, Steam and EA app");
         Expansions.RegistryDir = _ => null;
 
         // the session's end and when to offer starting again

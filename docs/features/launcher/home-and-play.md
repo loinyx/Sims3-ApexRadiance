@@ -56,7 +56,8 @@ menus after the main menu has loaded.
    - Automatic backups set to *Before playing* run ([Saves and backups](saves-and-backups.md#automatic-backups)), Game
      settings choices waiting for the game's `Options.ini` are applied, and the game starts.
 7. **Start** (`Launch.Start`). The launcher starts the game's exe (`TS3W.exe` or `TS3.exe`, `Game.ExePath`) itself, as
-   the player, with `Game\Bin` as the working folder. A save's Play adds `-worldFile:"<name>.sims3"`. For the Steam
+   the player, with `Game\Bin` as the working folder. A save's Play adds `-worldFile:"<name>.sims3"`,
+   a world's `-worldFile:"<name>.world"` ([Worlds](worlds.md)). For the Steam
    edition it sets `SteamAppId=47890`. When the exe asks for administrator rights (Win32 error 740), it starts through
    the shell instead.
    The EA app edition goes through the EA app instead: its `TS3.exe` started by anyone else asks the EA app to start the

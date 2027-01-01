@@ -501,12 +501,12 @@ public sealed partial class MainWindow
         return s;
     }
 
-    const double PlaySize = 44;
+    internal const double PlaySize = 44;
 
     // a save's round Play in its card's corner, a dark green circle. Under the pointer anywhere on the card, or with the
     // keyboard on it, the accent rises inside like a liquid (a turning rounded square, larger than the circle) and the triangle
     // turns dark; leaving, it goes back down. Without a wait when Windows' animation effects are off.
-    static (FrameworkElement Corner, Action<bool> Over) PlayCorner(Button play)
+    internal static (FrameworkElement Corner, Action<bool> Over) PlayCorner(Button play)
     {
         const float size = (float)PlaySize, wave = 100, empty = 48, full = -22;
         var none = Res("ApexClearBrush");

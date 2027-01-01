@@ -385,6 +385,12 @@ public static partial class Strings
         // Apex Launcher: Worlds and Saves
         ["Worlds"] = "Mundos",
         ["{0} worlds you can start a new game in"] = "{0} mundos onde você pode começar um jogo novo",
+        ["Search worlds"] = "Buscar mundos",
+        ["Play starts a new game there, without the main menu."] = "Jogar começa um jogo novo nesse mundo, sem passar pelo menu principal.",
+        ["No favourites yet. Point at a world and choose its star."] = "Nenhum favorito ainda. Aponte para um mundo e escolha a estrela dele.",
+        ["No worlds here."] = "Nenhum mundo aqui.",
+        ["Remove from favourites"] = "Remover dos favoritos",
+        ["{0} is no longer in its folder."] = "{0} não está mais na pasta.",
         ["The Sims 3"] = "The Sims 3",
         ["From your expansions"] = "Das suas expansões",
         ["From the store"] = "Da loja",
