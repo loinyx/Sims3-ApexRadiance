@@ -43,7 +43,7 @@ None. The favourites, the chosen kind and the order are kept between starts.
 
 ## Limitations
 
-- Starting a world in the running game is unverified on both editions; the command line is covered by the offline tests.
+- Starting a world on the EA app edition is unverified in game; its command line is covered by the offline tests.
 - A world that needs a pack or store content the player lacks is listed; the game decides whether it opens.
 
 ## Technical reference
