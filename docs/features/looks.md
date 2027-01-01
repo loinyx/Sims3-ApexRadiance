@@ -53,7 +53,8 @@ first here). Its `timeout` starts again when the look changes or the effect come
    so menus, panels and loading screens keep their own colours; with it off they run at the end of the frame, like
    GShade, over the interface too. Both give the world the same colours ([Technical reference](#technical-reference)).
    With it off every shader runs there in the list's order, depth shaders with the scene's depth, as ReShade runs a
-   preset; with it on, shaders that read depth run at the scene boundary, before the interface.
+   preset; with it on, shaders that read depth run at the scene boundary, before the interface. A single shader can be
+   kept off the interface while the others cover it (its ⋯ menu): it then runs where it would with the switch on.
 5. Holding the card's eye, the picture-compare key (B) or the menu's eye in the Color header skips the look for as
    long as it is held; *Compare with the game* turns it off with the other Apex effects, and so do *Turn off Apex* and
    all effects' switch on Home (both turn it back on with the rest).
@@ -92,7 +93,7 @@ the status, the last frame's run, skipped shaders, Reload and the GPU memory.
 Shaders folder*, *Check again*: compiles the folder again, then "All shaders found" or "<n> still missing" under the
 list). One row per shader of the run list, in run order: a chevron, the name (changed dot while its values differ from
 the .ini) over one short description, a ⋯ menu, the switch; the drag grip on the left moves it in the run order (Esc while it is held puts the order back). The ⋯
-menu, titled with the shader's name, has *Move up* and *Move down* (the same as the grip, for the keyboard), *Put back the look's values* (while they differ) and *Remove from the look*. A removed shader leaves the list at once and stops running, with the
+menu, titled with the shader's name, has *Move up* and *Move down* (the same as the grip, for the keyboard), *Put back the look's values* (while they differ), *Keep off the interface* or *Put on the interface*, and *Remove from the look*. A shader kept off the interface while others cover it says "Not on the interface" in its row's description. *Put on the interface* while *Interface without shaders* is on turns that switch off and keeps the look's other shaders off the interface. A removed shader leaves the list at once and stops running, with the
 undo toast "<name> removed"; removals one after another join that toast ("<a> and <b> removed", "<n> shaders removed",
 6 s, one Undo for all; `ApexUi::ReportChange`'s group). It leaves the file at the next save; until then *Add shaders*
 lists it first under "Removed from this look", its name over "Leaves the look when you save" and *Restore* (`RemovedRow`; only a set changes, so the list is never
@@ -394,6 +395,7 @@ The earlier ports came from GShade's copies, which differ from the authors' code
 | Look | `preset` | string | empty (none chosen) | `looks:` or `gshade:` reference | The look that runs; an older `apex:` one (a removed built-in look) loads as none. An older absolute `presetPath` becomes `gshade:` under GShade's folder, `looks:` under Looks\, else `looks:<file name>`; an older empty one, `gshade:[Amelie] Serene 2.0.ini` |
 | Strength | `mix` | float | 100% | 0 to 100% | How much of the look is blended over the game |
 | Interface without shaders | `onUi` (inverted) | bool | on (`onUi` false) | | Off: menus, the game's panels and loading screens get the look too |
+| A shader's ⋯ menu > Keep off the interface / Put on the interface | `uiUnder` | array of lower-case `tech@file.fx` | empty | at most 256 read | Shaders that leave the interface alone while `onUi` is true; the same in every look, not written to the look's file. A preset without the key leaves the list as it is |
 | Advanced > Order | `beforeColor` | bool | off (After Apex Color) | | Runs the look before Apex's Color instead of after it |
 | An open shader > On Sims' hair | `hair` (technique = amount, per look; only what differs from the file) | float | The look's own (`ApexHair=`), 100% without one | 0 to 100% | How much of that shader Sims' hair takes; 0% leaves the hair as before it (Compatibility, below) |
 | Advanced > ReShade Effect Shader Toggler | `restConfig` | bool | off | | Runs shaders where a `ReshadeEffectShaderToggler.ini` says (Compatibility, below). The note under it says how many groups it read |
@@ -480,7 +482,9 @@ the copy gets a numbered name, which the look then does not use); names with a f
 - A definition change that adds or removes uniforms puts that shader's edited values back to the .ini's.
 - Downloaded packs compile for the picture's size like the player's files. The check cache knows only a file's own
   size and time: a pack's changed `.fxh` alone shows in "<x> of <y> run here" after *Check again*.
-- *Reset all settings* resets the switch, Strength, Interface without shaders and Order; the chosen look and its edits stay.
+- *Reset all settings* resets the switch, Strength, Interface without shaders and Order; the chosen look, its edits and the shaders kept off the interface stay.
+- Shaders kept off the interface run before the ones that cover it, whatever the list's order: a sharpen at the end of the
+  list, kept off, works on the picture before the shaders above it that cover the interface.
 - With *Interface without shaders* on, the look starts with the world: the main menu and the load screens stay as the
   game draws them. With it off every frame is shaded, as in ReShade: Looks keeps a copy of the picture under the look
   (one render target the size of the screen) and puts it back before the game draws over the shaded picture without a

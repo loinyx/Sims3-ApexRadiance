@@ -3277,6 +3277,13 @@ Needs Ambient Occlusion on: it finds where Sims' hair is	tr_image.cpp:kEntries	P
 This graphics card cannot find Sims' hair (no MIN blending of float targets)	tr_image.cpp:kEntries	Esta placa de vídeo não consegue encontrar o cabelo dos Sims (sem mistura MIN em alvos de ponto flutuante)	Esta tarjeta gráfica no puede encontrar el pelo de los Sims (sin mezcla MIN en destinos de coma flotante)	Cette carte graphique ne peut pas trouver les cheveux des Sims (pas de mélange MIN sur des cibles flottantes)	
 Interface without shaders	tr_image.cpp:kEntries	Interface sem shaders	Interfaz sin shaders	Interface sans shaders	
 Menus, the game's panels and loading screens keep their own colors	tr_image.cpp:kEntries	Menus, painéis do jogo e telas de carregamento mantêm as próprias cores	Los menús, los paneles del juego y las pantallas de carga mantienen sus colores	Les menus, les panneaux du jeu et les écrans de chargement gardent leurs couleurs	
+Keep off the interface	tr_image.cpp:kEntries	Manter fora da interface	Mantener fuera de la interfaz	Garder hors de l'interface	
+Put on the interface	tr_image.cpp:kEntries	Aplicar na interface	Aplicar a la interfaz	Appliquer à l'interface	
+Not on the interface	tr_image.cpp:kEntries	Fora da interface	Fuera de la interfaz	Hors de l'interface	
+{} kept off the interface	tr_image.cpp:kEntries	{}: fora da interface	{}: fuera de la interfaz	{} : hors de l'interface	{}
+{} put on the interface	tr_image.cpp:kEntries	{}: aplicado na interface	{}: aplicado a la interfaz	{} : appliqué à l'interface	{}
+Draw on the interface	tr_image.cpp:kEntries	Aplicar também à interface	Aplicar también a la interfaz	Appliquer aussi à l'interface	
+The game's menus and panels get this filter too, not only the world	tr_image.cpp:kEntries	Os menus e painéis do jogo também recebem este filtro, não só o mundo	Los menús y paneles del juego también reciben este filtro, no solo el mundo	Les menus et panneaux du jeu reçoivent aussi ce filtre, pas seulement le monde	
 After Apex Color	tr_image.cpp:kEntries	Depois da Cor do Apex	Después del Color de Apex	Après la Couleur d'Apex	
 Before Apex Color	tr_image.cpp:kEntries	Antes da Cor do Apex	Antes del Color de Apex	Avant la Couleur d'Apex	
 Order	tr_image.cpp:kEntries	Ordem	Orden	Ordre	

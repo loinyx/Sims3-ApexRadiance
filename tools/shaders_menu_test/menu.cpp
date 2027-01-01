@@ -62,6 +62,7 @@ const State kStates[] = {
     { "look-bare-add", 0, 0, false, false, false, 0, 0, 0, false, false, false, 0, "##AddShaders", 4 },
     { "installed-bare", 0, 1, false, false, false, 0, 0, 0, false, false, false, 0, nullptr, 4 },
     { "installed-downloading", 0, 1, false, false, false, 1, 0, 0, false, false, false, 0, nullptr, 0 },
+    { "look-interface", 0, 0, false, false, false, 0, 0, 0, false, false, false, 0, nullptr, 5 },
 };
 
 struct Run { ImRect r; std::string text; };
@@ -278,6 +279,7 @@ int main(int argc, char** argv)
     VioletTheme::LoadFonts(io);
     g_looksPatch = Fixture::StartLooks();
     if (!Fixture::SaveRoundTrip()) return 1;
+    if (!Fixture::InterfaceChoice()) return 1;
     kPublicBuild = false; // I18n notes missing translations only in developer mode
     {
         // self-check: a frame with each fault must give each finding

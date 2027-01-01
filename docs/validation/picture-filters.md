@@ -6,8 +6,8 @@ The feature is described in [features/picture-filters.md](../features/picture-fi
 - Add no banding: the grade is re-quantised with a fixed dither below one 8-bit step, the same every frame.
 - Restore every device state it touches, and survive a device reset.
 - Never save Picture as off because of the compare shortcut.
-- Run each filter only while its switch is on and its amount is not 0, never over the interface, and only in a drawn
-  world.
+- Run each filter only while its switch is on and its amount is not 0, over the interface only with its *Draw on the
+  interface* switch, and only in a drawn world.
 
 ## Automated tests
 
@@ -56,7 +56,9 @@ real game session, driver memory attribution and an FPS gain remain unverified.
     depth" and no effect.
 13. LUT: open the LUTs folder from the card, copy a 1024x32 PNG strip, pick it. **Expected:** the card shows its size
     and the look applies; a strip of another shape shows why it was refused.
-14. Main menu and a load screen with filters on. **Expected:** the game's own picture until the world is drawn.
+14. Black and white with *Draw on the interface* on, then off. **Expected:** on, the game's panels turn grey as the world
+    does and the Apex menu keeps its colours; off, the panels have their colours back.
+15. Main menu and a load screen with filters on. **Expected:** the game's own picture until the world is drawn.
 
 ## Confirmed in game
 

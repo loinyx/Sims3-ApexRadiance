@@ -15,6 +15,7 @@ enum CaptureTab : int { CaptureShots, CaptureVideo };
 int g_captureTab = CaptureShots;
 bool g_takeShot = false;
 bool g_menuGameAaOn = false;
+bool g_placesShown = false; // (no places column beside the page: its tabs show)
 struct PictureParams { bool enabled = false, lut = false; std::string lutFile; };
 ApexPatch* g_looksPatch = nullptr;
 bool g_fixtureTwin = false; // the twin state: Apex's Ambient Occlusion on (any switched-on patch stands in) and a LUT on
@@ -24,4 +25,6 @@ ApexPatch* Find(const char* name)
     return g_fixtureTwin && !std::strcmp(name, "AmbientOcclusion") ? g_looksPatch : nullptr;
 }
 bool Loading() { return false; }
+bool Comparing() { return false; }
+std::string CompareLine() { return {}; }
 #include "pages.inc"

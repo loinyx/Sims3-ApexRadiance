@@ -174,6 +174,7 @@ HRESULT STDMETHODCALLTYPE Hooked_EndScene(IDirect3DDevice9* dev) {
             // Picture consumes frameReady, so the normal call below will not grade twice.
             HookGuard::Run("Picture at EndScene", pictureEndScene);
         }
+        HookGuard::Run("Picture over the interface", [dev] { Picture::Get().OverInterface(dev); });
         RenderCallbacks::Fire(RenderCallbacks::filteredSceneBeforeOverlay, dev);
         // once per frame (the Present hook clears the flag), at an EndScene on the back buffer: an off-screen pass that
         // ended its scene first (a reflection, a Sim's portrait) took the menu into its texture, and the menu blinked off on

@@ -218,6 +218,8 @@ void LooksState(bool compiling, bool edited, bool offer, int batch, bool twin)
     g.defs.clear();
     g.extra.clear();
     g.runOrder.clear();
+    g.onUi = false;
+    g.uiUnder.clear();
     g.iniOrder.clear();
     for (int s : { 0, 3, 7 }) g.iniOrder.push_back({ Looks::Shader(s).technique, Looks::Shader(s).file, s });
     g.iniOrder.push_back({ "Everything", "Everything.fx", Looks::kUserShaderBase });
@@ -279,6 +281,54 @@ void EdgeState(int edge)
         RebuildOrder();
     }
     else if (edge == 4) g_fxMessage.clear(); // nothing installed: the look as LooksState left it
+    else if (edge == 5) // the look covers the interface, two shaders kept off it
+    {
+        g.onUi = true;
+        for (size_t i : { (size_t)0, (size_t)3 }) g.uiUnder.insert(Lower(EntryKey(g.order[i])));
+    }
+}
+
+bool InterfaceChoice()
+{
+    bool ok = true;
+    auto check = [&](bool c, const char* what) { if (!c) { printf("interface choice: FAIL %s\n", what); ok = false; } };
+    // the look as its file has it: 0 to 2 built in (no depth), 3 reads depth, 4 missing
+    LooksState(false, false, false, 0);
+    g.removed.clear(); g.extra.clear(); g.off.clear();
+    RebuildOrder();
+    check(g.order.size() == 5 && !Dirty(), "the look starts as its file has it");
+    check(Looks::Shader(g.order[3].shader).needsDepth && !Looks::Shader(g.order[0].shader).needsDepth && !Looks::Shader(g.order[2].shader).needsDepth, "the fixture's depth shader is the fourth");
+    auto where = [&](int a, int b, int c, int d) { return WhereOf(0) == a && WhereOf(1) == b && WhereOf(2) == c && WhereOf(3) == d; };
+    check(where(kBoundary, kBoundary, kBoundary, kBoundary) && WhereOf(4) == kWorld, "interface without shaders: before the interface, as before this choice");
+    g.onUi = true;
+    check(where(kEndOfFrame, kEndOfFrame, kEndOfFrame, kEndOfFrame), "none kept off: the whole look at the end of the frame, as before this choice");
+    SetOnUi(0, false);
+    check(OffUi(0) && !OffUi(2) && where(kWorld, kEndOfFrame, kEndOfFrame, kEndOfFrame), "one kept off runs on the world, the others stay; a depth shader over the interface does not pull it");
+    SetOnUi(3, false);
+    check(where(kBoundary, kEndOfFrame, kEndOfFrame, kBoundary), "a depth shader kept off runs at the scene boundary, after the kept-off one listed before it");
+    check(g.uiUnder.size() == 2 && !Dirty(), "the choice is no change to the look's file");
+    // saved and read back, in any letter case; a table without the key (an older preset) keeps the choice
+    toml::table t;
+    g_patch->SaveToToml(t);
+    const auto kept = g.uiUnder;
+    g.uiUnder.clear();
+    LooksPatch::LoadLookKeys(t);
+    check(g.uiUnder == kept && kept.size() == 2, "saved and read back");
+    toml::table upper;
+    upper.insert("uiUnder", toml::array{ "LEVELS@Levels.FX" });
+    LooksPatch::LoadLookKeys(upper);
+    check(g.uiUnder.size() == 1 && g.uiUnder.count("levels@levels.fx"), "names are read in any letter case");
+    toml::table older;
+    older.insert("extra", toml::array{});
+    LooksPatch::LoadLookKeys(older);
+    check(g.uiUnder.size() == 1, "an older preset leaves the choice as it is");
+    SetOnUi(0, true); SetOnUi(3, true);
+    // put on the interface while the switch keeps all off: only that one
+    LooksState(false, false, false, 0);
+    SetOnUi(2, true);
+    check(g.onUi && !OffUi(2) && OffUi(0) && OffUi(1) && OffUi(3) && OffUi(5), "put on the interface while all are off it: only that one");
+    LooksState(false, false, false, 0);
+    return ok;
 }
 
 bool SaveRoundTrip()
