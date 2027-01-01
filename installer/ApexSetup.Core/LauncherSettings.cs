@@ -28,6 +28,10 @@ public sealed class LauncherSettings
     public string Mode { get; set; } = "system";          // "system" (as Windows), "dark" or "light"
     public DateTime? SessionDismissed { get; set; }      // the start of the last session whose "closed on its own" note was closed on Home
     public string RelayUrl { get; set; } = "";            // the Send logs relay; empty = RelayClient.DefaultBaseUrl
+    public List<string> WorldFavourites { get; set; } = new();             // the Worlds screen: favourites by file name,
+    public Dictionary<string, DateTime> WorldsPlayed { get; set; } = new(); // when a new game was last started in each,
+    public string WorldPlace { get; set; } = "all";                        // what it lists (MainWindow.WorldPlaces)
+    public string WorldSort { get; set; } = "name";                        // and in which order: "name", "added" or "played"
     public bool NavCompact { get; set; }                // the side pane kept to its icons (the toggle at its top)
 
     // the game options chosen before the game ever wrote Options.ini, by its Documents folder: set once the game has made it

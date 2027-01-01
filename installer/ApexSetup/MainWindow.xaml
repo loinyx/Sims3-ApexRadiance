@@ -175,7 +175,7 @@
                 <NavigationViewItem x:Name="NavComponents" Content="Components" Tag="2" />
                 <NavigationViewItem Content="Game settings" Tag="16" />
                 <NavigationViewItem Content="Mods" Tag="9" />
-                <NavigationViewItem Content="Worlds" Tag="10" Visibility="Collapsed" />
+                <NavigationViewItem Content="Worlds" Tag="10" />
                 <NavigationViewItem Content="Saves" Tag="11" />
                 <NavigationViewItem Content="Gallery" Tag="15" />
                 <NavigationViewItem x:Name="NavHealth" Content="Health" Tag="12">
@@ -608,7 +608,20 @@
 
                         <!-- 8..14 the launcher's own screens, filled in code (MainWindow.Launcher.cs) -->
                         <StackPanel x:Name="ScreenHome" Spacing="16" Visibility="Collapsed" />
-                        <StackPanel x:Name="ScreenWorlds" Spacing="16" Visibility="Collapsed" />
+                        <StackPanel x:Name="ScreenWorlds" Spacing="16" Visibility="Collapsed">
+                            <StackPanel.Resources>
+                                <DataTemplate x:Key="WorldTemplate"><local:WorldCard /></DataTemplate>
+                                <!-- the same again: changing from one to the other makes every card anew (light and dark) -->
+                                <DataTemplate x:Key="WorldTemplateAnew"><local:WorldCard /></DataTemplate>
+                            </StackPanel.Resources>
+                            <StackPanel x:Name="WorldsHost" Tag="dyn" Spacing="16" />
+                            <ItemsRepeater x:Name="WorldCards" Margin="0,4,0,16" SizeChanged="OnWorldCardsSized">
+                                <ItemsRepeater.Layout>
+                                    <UniformGridLayout x:Name="WorldLayout" MinItemWidth="240" MinItemHeight="226" MinColumnSpacing="16" MinRowSpacing="16" ItemsStretch="Fill" />
+                                </ItemsRepeater.Layout>
+                            </ItemsRepeater>
+                            <StackPanel x:Name="WorldsEmpty" Tag="dyn" Visibility="Collapsed" />
+                        </StackPanel>
                         <StackPanel x:Name="ScreenSaves" Spacing="16" Visibility="Collapsed">
                             <StackPanel x:Name="SavesHost" Tag="dyn" Spacing="18" />
                         </StackPanel>

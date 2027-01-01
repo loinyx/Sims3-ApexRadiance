@@ -99,6 +99,9 @@ controls past the window's edge at several window sizes. Build commands are in [
 
 ## Open checks
 
+- [Worlds](../features/launcher/worlds.md): a new game started from a world's card, in the running game, on the Steam and the
+  EA app edition. The offline tests cover the list and both command lines.
+
 - 4.3.6 (Apex Launcher 2.5.5): not seen on screen or in game: the new duplicate script and Tiny UI Fix warnings,
   the `+N` count on a Mods row, a row mark cleared by ignoring Health's card, and *MonoPatcher's package is not in the
   Mods folder*. That the game loads one copy when the launcher keeps the player's MonoPatcher or `ts3fixes` package is

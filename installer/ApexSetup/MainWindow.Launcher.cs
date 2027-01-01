@@ -281,7 +281,7 @@ public sealed partial class MainWindow
             if (r == ContentDialogResult.Primary) { Show(HealthScreen); return; }
             if (r != ContentDialogResult.Secondary) return;
         }
-        if (!await ExperienceFirst(save)) return;
+        if (!await ExperienceFirst(Launch.WorldOf(save) is null ? save : null)) return;
         await StartGameAsync(g, save);
     }
 
@@ -304,7 +304,7 @@ public sealed partial class MainWindow
         // the launcher installs loads it that early; another loader may load it too late, and the save would start paused)
         var apexVersion = Scan.Loaders(g.Bin).Contains("wininet.dll", StringComparer.OrdinalIgnoreCase) ? _state?.ApexVersion : null;
         var id = Launch.NewSessionId();
-        App.Event("Play", $"session {id}, {g.Edition} copy, {(save is null ? "no save chosen" : "save " + save)}, Apex Radiance {_state?.ApexVersion ?? "not installed"}");
+        App.Event("Play", $"session {id}, {g.Edition} copy, {(save is null ? "no save chosen" : Launch.WorldOf(save) is { } into ? "new game in " + into : "save " + save)}, Apex Radiance {_state?.ApexVersion ?? "not installed"}");
         var docs = Docs;
         _ = Task.Run(() => SendLogsMods.Write(Paths.Data, docs, SendLogsMods.AtPlay)); // (the mods this session starts with, for Send logs after a crash)
         try { p = await Task.Run(() => Launch.Start(g, save, apexVersion, id, docs.Length > 0 ? Launch.BridgeLogDir(docs) : null)); }
@@ -312,6 +312,7 @@ public sealed partial class MainWindow
         _busy = false;
         var session = _session = new Session(p, Docs, id);
         App.Event("Play", $"session {id} started, pid {session.Pid}");
+        if (Launch.WorldOf(save) is { } started) WorldStarted(started);
         _running = true;
         if (_settings.HideWhilePlaying) { TrayShow(T("Apex Launcher · The Sims 3 is running")); AppWindow.Hide(); }
         RefreshAll();
@@ -343,7 +344,7 @@ public sealed partial class MainWindow
                 low ? T("Starting again frees the memory. The game opens where you saved.") : T("Your last save is safe. You can open it again and go on from there."),
                 T("Open this save again"));
             // (the save played, unless the player saved another one during the session; with its own experience again)
-            var reopen = Saves.Newest(Docs) is { } last && (save is null || last.LastPlayed >= info.Started) ? last.Name : save;
+            var reopen = Saves.Newest(Docs) is { } last && (save is null || last.LastPlayed >= info.Started) ? last.Name : Launch.WorldOf(save) is null ? save : null; // (a new game that was never saved: nothing to open again)
             if (again && reopen is not null)
             {
                 _xpPlay = SaveExperiences.Of(reopen) is { Empty: false, Off: false } x ? (reopen, null, x) : null;
@@ -473,55 +474,6 @@ public sealed partial class MainWindow
         {
             if (_step != to && !_busy && to >= Home) Show(to);
         });
-    }
-
-    // ---------- Worlds ----------
-
-    void BuildWorlds()
-    {
-        var host = ScreenWorlds;
-        host.Children.Clear();
-        var head = (StackPanel)Col(Heading(T("Worlds")));
-        if (_game is not { } g) { host.Children.Add(Muted(T("Choose the game first."))); return; }
-        var worlds = Worlds.List(g, Docs);
-        head.Children.Add(Muted(T("{0} worlds you can start a new game in", worlds.Count)));
-        host.Children.Add(head);
-        foreach (var (kind, label) in new[] { (WorldKind.BaseGame, T("The Sims 3")), (WorldKind.Expansion, T("From your expansions")), (WorldKind.Store, T("From the store")), (WorldKind.Custom, T("Custom worlds")) })
-        {
-            var list = worlds.Where(w => w.Kind == kind).ToList();
-            if (list.Count == 0) continue;
-            host.Children.Add(new TextBlock { Text = label, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
-            var wrap = new CardGrid { MinItemWidth = 240 };
-            var installed = Expansions.Installed(g);
-            foreach (var w in list)
-            {
-                var card = new Border { Style = (Style)Application.Current.Resources["ApexCard"], Padding = new Thickness(0), CornerRadius = new CornerRadius(12) };
-                var col = new StackPanel();
-                var pic = new Grid { Height = 150, Background = Res("ApexPillBrush"), CornerRadius = new CornerRadius(12, 12, 0, 0) };
-                pic.SizeChanged += (_, e) => { var h = Math.Round(e.NewSize.Width * 0.56); if (Math.Abs(pic.Height - h) > 1) pic.Height = h; }; // (the picture keeps its shape as the card widens)
-                var world = w;
-                var packOf = w.Pack is { } wp ? Expansions.All.First(p => p.Short == wp) : null;
-                var smallBadge = packOf is null ? null : PackBadge(packOf, installed.FirstOrDefault(x => x.Pack == packOf).Dir, 28);
-                if (smallBadge is not null) smallBadge.Visibility = Visibility.Collapsed;
-                _ = Task.Run(() => Worlds.Picture(world)).ContinueWith(async t =>
-                {
-                    if (await SaveCard.ImageOf(t.Result) is { } img) { pic.Children.Add(new Image { Source = img, Stretch = Stretch.UniformToFill }); if (smallBadge is not null) smallBadge.Visibility = Visibility.Visible; }
-                    // a world without its own picture: its pack's icon, large, never a lot's picture
-                    else if (packOf is not null) { var big = PackBadge(packOf, installed.FirstOrDefault(x => x.Pack == packOf).Dir, 72); big.HorizontalAlignment = HorizontalAlignment.Center; big.VerticalAlignment = VerticalAlignment.Center; pic.Children.Add(big); }
-                    else pic.Children.Add(new LucideIcon { Kind = "globe", Size = 28, Stroke = Res("ApexIconMutedBrush"), StrokeWidth = 1.75 });
-                }, TaskScheduler.FromCurrentSynchronizationContext());
-                col.Children.Add(pic);
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Padding = new Thickness(14, 10, 14, 12) };
-                var pack = w.Pack is { } sh ? Expansions.All.First(p => p.Short == sh) : null;
-                if (pack is not null && smallBadge is not null) row.Children.Add(smallBadge);
-                row.Children.Add(Col(Strong(w.Name), Muted(pack?.Name ?? label)));
-                col.Children.Add(row);
-                card.Child = col;
-                wrap.Children.Add(card);
-            }
-            host.Children.Add(wrap);
-        }
-        host.Children.Add(Muted(T("Custom worlds go in Documents\\Electronic Arts\\The Sims 3\\InstalledWorlds. Removing one never touches saves made in it.")));
     }
 
     // ---------- Health ----------

@@ -79,7 +79,7 @@ public sealed record SaveInfo(string World, IReadOnlyList<string> Worlds, string
         return info;
     }
 
-    static string WorldOf(string nhd) => Regex.Replace(Path.GetFileNameWithoutExtension(nhd), "_0x[0-9a-fA-F]{8}$", "");
+    internal static string WorldOf(string nhd) => Regex.Replace(Path.GetFileNameWithoutExtension(nhd), "_0x[0-9a-fA-F]{8}$", "");
 
     // The save's own household picture (PNG bytes): the one Meta.data names, looked for in the world being played first.
     // A world keeps a picture of every household in it, so the first one found is often another family's; that one is

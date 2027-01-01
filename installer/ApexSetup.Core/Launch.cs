@@ -15,10 +15,16 @@ public static class Launch
     public static string NewSessionId() => FormattableString.Invariant($"S-{DateTime.Now:yyyyMMdd-HHmmss}-{Random.Shared.Next(0x10000):X4}");
     static string WithSession(string args, string? session) => session is null ? args : (args + " -apexSession:" + session).TrimStart();
 
+    // A new game in a world goes through Play as "world:<file>.world" (a save's name never has a colon in it): the same
+    // switch with a .world file starts a new game there. WorldOf: that file's name, null for a save.
+    public static string ForWorld(string file) => "world:" + file;
+    public static string? WorldOf(string? save) => save is not null && save.StartsWith("world:", StringComparison.Ordinal) ? save["world:".Length..] : null;
+
     public static string Args(string? save)
     {
         if (save is null) return "";
         if (save.Contains('"')) throw new ArgumentException("A save name with a quote cannot be passed to the game.");
+        if (WorldOf(save) is { } world) return $"-worldFile:\"{world}\"";
         var name = save.EndsWith(".sims3", StringComparison.OrdinalIgnoreCase) ? save : save + ".sims3";
         return $"-worldFile:\"{name}\"";
     }

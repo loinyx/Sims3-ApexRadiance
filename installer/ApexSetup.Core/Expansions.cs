@@ -149,15 +149,25 @@ public static class Expansions
 }
 
 public enum WorldKind { BaseGame, Expansion, Store, Custom }
-public sealed record World(string Name, WorldKind Kind, string? Pack, string Path);
+public sealed record World(string Name, WorldKind Kind, string? Pack, string Path)
+{
+    public string File => System.IO.Path.GetFileName(Path); // the name the game is given, exactly as it is on the disk
+    public DateTime Added { get; init; }
+}
 
 // The worlds a new game can start in: the base game's and each pack's (GameData\Shared\NonPackaged\Worlds\*.world), and
-// those installed from the store or by the player (Documents\...\InstalledWorlds\*.world).
+// those installed from the store or by the player (Documents\...\InstalledWorlds\*.world). Left out, as in the game's own
+// New Game list: holiday destinations, universities and the future (WorldType).
 public static class Worlds
 {
     // EA's store worlds, as their .world files are named (others in InstalledWorlds count as custom)
     static readonly string[] Store = ["Riverview", "Barnacle Bay", "Hidden Springs", "Lunar Lakes", "Lucky Palms", "Sunlit Tides",
         "Monte Vista", "Aurora Skies", "Dragon Valley", "Midnight Hollow", "Roaring Heights"];
+    // the packs' own worlds (by name too: a copy of one can stand in the base game's folder)
+    static readonly Dictionary<string, string> OfPack = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Twinbrook"] = "AM", ["Bridgeport"] = "LN", ["AppaloosaPlains"] = "PT", ["Starlight Shores"] = "SH", ["Moonlight Falls"] = "SN", ["IslaParadiso"] = "IP",
+    };
 
     // A world's own picture, as the game's world chooser shows it (0x0668F635, else 0x8F78F74B in store worlds). The
     // destinations (World Adventures' three, Sims University, Oasis Landing) have none in their .world: their pack's
@@ -193,27 +203,64 @@ public static class Worlds
     // a pack's own test or helper worlds shipped beside the playable ones
     static bool Hidden(string name) => name.Contains('_') || name.EndsWith("Test", StringComparison.OrdinalIgnoreCase);
 
+    // The type a .world file gives itself (WorldType: 0 a neighbourhood, 1 a holiday destination, 2 downtown, 3 a university,
+    // 4 the future), null when the file cannot be read. Kept until the file changes.
+    const uint InfoType = 0x296A6258;
+    static readonly Dictionary<string, (long Size, DateTime Written, uint? Type)> Types = new(StringComparer.OrdinalIgnoreCase);
+    public static uint? TypeOf(string path)
+    {
+        try
+        {
+            var f = new FileInfo(path);
+            lock (Types) if (Types.TryGetValue(path, out var known) && known.Size == f.Length && known.Written == f.LastWriteTimeUtc) return known.Type;
+            uint? type = null;
+            using (var s = Dbpf.OpenShared(path))
+                if (Dbpf.Index(s) is { Count: > 0 } index) // (after a 2-byte version and the 4-byte world name)
+                    type = index.FirstOrDefault(e => e.Type == InfoType) is { Size: > 0 } e && Dbpf.Read(s, e, 1 << 16) is { Length: >= 10 } b ? BitConverter.ToUInt32(b, 6) : 0;
+            lock (Types) Types[path] = (f.Length, f.LastWriteTimeUtc, type);
+            return type;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    // A file name found twice is one world: the game is given the name, not the folder.
     public static List<World> List(Game g, string docs)
     {
         var list = new List<World>();
-        void Add(string dir, WorldKind kind, string? pack)
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string dir, string? pack)
         {
-            var w = Path.Combine(dir, "GameData", "Shared", "NonPackaged", "Worlds");
-            if (!Directory.Exists(w)) return;
-            foreach (var f in Directory.EnumerateFiles(w, "*.world"))
-                if (Path.GetFileNameWithoutExtension(f) is var n && !Hidden(n)) list.Add(new World(Pretty(n), kind, pack, f));
-        }
-        Add(g.Root, WorldKind.BaseGame, null);
-        foreach (var (p, dir) in Expansions.Installed(g)) Add(dir, WorldKind.Expansion, p.Short);
-        var installed = Path.Combine(docs, "InstalledWorlds");
-        if (Directory.Exists(installed))
-            foreach (var f in Directory.EnumerateFiles(installed, "*.world"))
+            if (!Directory.Exists(dir)) return;
+            foreach (var f in Directory.EnumerateFiles(dir, "*.world").Where(f => f.EndsWith(".world", StringComparison.OrdinalIgnoreCase)))
             {
-                var n = Pretty(Path.GetFileNameWithoutExtension(f));
-                list.Add(new World(n, Store.Any(s => s.Equals(n, StringComparison.OrdinalIgnoreCase)) ? WorldKind.Store : WorldKind.Custom, null, f));
+                var n = Path.GetFileNameWithoutExtension(f);
+                if (TypeOf(f) is { } type ? type is 1 or 3 or 4 : Hidden(n)) continue;
+                if (!names.Add(Path.GetFileName(f))) continue;
+                var from = pack ?? OfPack.GetValueOrDefault(n);
+                var kind = from is not null ? WorldKind.Expansion : n.Equals("Sunset Valley", StringComparison.OrdinalIgnoreCase) ? WorldKind.BaseGame
+                    : Store.Contains(n.Trim(), StringComparer.OrdinalIgnoreCase) ? WorldKind.Store : WorldKind.Custom;
+                list.Add(new World(Pretty(n.Trim(' ', '_')), kind, from, f) { Added = File.GetCreationTime(f) });
             }
+        }
+        static string Inside(string root) => Path.Combine(root, "GameData", "Shared", "NonPackaged", "Worlds");
+        foreach (var (p, dir) in Expansions.Installed(g)) Add(Inside(dir), p.Short);
+        Add(Inside(g.Root), null);
+        Add(Path.Combine(docs, "InstalledWorlds"), null);
         return list;
     }
+
+    // how many saves are in each world, by SaveKey: a save folder holds a "<world>_0x12345678.nhd" for every world in it
+    public static Dictionary<string, int> SavesIn(string docs)
+    {
+        var n = new Dictionary<string, int>();
+        var dir = Path.Combine(docs, "Saves");
+        if (!Directory.Exists(dir)) return n;
+        foreach (var save in Directory.EnumerateDirectories(dir, "*.sims3").Where(d => d.EndsWith(".sims3", StringComparison.OrdinalIgnoreCase)))
+            foreach (var key in Directory.EnumerateFiles(save, "*.nhd").Select(f => SaveKey(SaveInfo.WorldOf(f))).Distinct())
+                n[key] = n.GetValueOrDefault(key) + 1;
+        return n;
+    }
+    public static string SaveKey(string world) => world.Replace(" ", "").ToUpperInvariant();
 
     // "IslaParadiso" → "Isla Paradiso", "AppaloosaPlains" → "Appaloosa Plains"; World Adventures' destinations by name
     public static string Pretty(string file) => file switch

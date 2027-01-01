@@ -36,6 +36,7 @@ a copy or can be undone. The sidebar holds these screens, in this order:
 | Components | [Components, install and update](../installer.md): Apex Radiance, the renderer, the ASI loader and the mods it works with; restore points; Repair or remove |
 | Game settings | [Game settings](game-settings.md): options the game keeps in `GraphicsRules.sgr`, `Sims3.ini` and `Options.ini` |
 | Mods | [Mods](mods.md): the list, details, adding files, profiles; [Mod tools](mod-tools.md): Find custom content, Find a problem mod, game caches, Merge; [Load order and conflicts](load-order-and-conflicts.md) |
+| Worlds | [Worlds](worlds.md): every world a new game can start in, each with its own Play |
 | Saves | [Saves and backups](saves-and-backups.md): saves, cleaning, backups made by hand or automatically |
 | Gallery | [Gallery and scrapbook](gallery.md): pictures and videos from Apex Radiance and the game |
 | Health | [Health](health.md): one tile per area, fixes, ignored notices, the stability timeline |
@@ -70,8 +71,6 @@ Updates, Appearance, General) and [Saves and backups](saves-and-backups.md#setti
 
 ## Limitations
 
-- The *Worlds* screen is in the code (`Worlds.cs`) but its sidebar entry is hidden
-  (`Visibility="Collapsed"` in `MainWindow.xaml`); nothing in the code shows it.
 - Behaviour on a real install that is not yet confirmed is listed under *Open checks* on the
   [validation page](../../validation/installer.md#open-checks).
 
