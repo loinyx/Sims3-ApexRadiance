@@ -137,6 +137,7 @@ struct State
     std::set<std::string> off; // techniques switched off here (still in the list: the .ini's or added here)
     std::map<std::string, float> hair; // technique -> how much of it Sims' hair takes, moved here (features/sim_mask.h)
     std::set<std::string> on;  // techniques the look's file keeps listed but off (ApexOff=), switched on here
+    std::set<std::string> uiUnder; // lower-case "tech@file.fx" kept off the game's interface while onUi shades it (every look)
     std::set<std::string> removed; // lower-case "tech@file.fx" taken out here: listed with Restore until the look is saved
     std::map<std::string, std::vector<float>> tweaks; // technique -> 4 floats per param
     std::map<std::string, std::map<std::string, std::string>> defs; // lower-case .fx name -> definition -> value edited here
@@ -172,6 +173,8 @@ std::string EntryKey(const Looks::PresetEntry& e) { return e.technique + "@" + e
 bool InIni(const std::string& key) { return g.iniKeys.count(Lower(key)) != 0; }
 bool Runnable(size_t i) { return i < g.order.size() && g.order[i].shader >= 0; }
 bool IsRemoved(size_t i) { return g.removed.count(Lower(EntryKey(g.order[i]))) != 0; }
+// The shader leaves the game's interface alone: "Interface without shaders" is on, or this one was kept off it
+bool OffUi(size_t i) { return !g.onUi || (!g.uiUnder.empty() && g.uiUnder.count(Lower(EntryKey(g.order[i]))) != 0); }
 bool OffInFile(size_t i) { return g.iniOff.count(Lower(EntryKey(g.order[i]))) != 0; }
 // How much of a shader Sims' hair takes, as the file has it and as it runs (1 = all of it, exactly)
 float FileHair(const std::string& technique) { const auto it = g.iniHair.find(technique); return it != g.iniHair.end() ? it->second : 1.0f; }
@@ -562,20 +565,21 @@ void PartWhy(std::string_view s) // appended in place: no allocation once the li
 //                     curve (what "World and menus" and ReShade see), so they get it applied and their result is written
 //                     back through its inverse (Frame::gameCurve)
 //  2 end of frame     the whole look when "World and menus" (HUD included, like ReShade), depth shaders with the scene's
-//                     depth once its boundary has passed this frame
+//                     depth once its boundary has passed this frame; the shaders kept off the interface (uiUnder) run at 0
+//                     or 1 instead, as when "World only", so before the ones that cover it
 // Outside a world only point 2 runs.
 enum Where { kBoundary = 0, kWorld = 1, kEndOfFrame = 2 };
 int WhereOf(size_t i)
 {
     // "World and menus": every shader at the end of the frame in the list's order, depth ones with the scene's depth, as
     // ReShade runs a preset at Present (a depth shader pulled the look under the UI, so the UI option seemed to do nothing)
-    if (g.onUi) return kEndOfFrame;
+    if (!OffUi(i)) return kEndOfFrame;
     auto depthAt = [](size_t j) { return Runnable(j) && Looks::Shader(g.order[j].shader).needsDepth; };
     if (depthAt(i)) return kBoundary;
     // a shader listed before a depth shader runs before it, as in ReShade (the list's order): at the boundary too, else the
     // depth shader ran first (a tonemap listed before MXAO shaded MXAO's result instead of the other way round)
     for (size_t j = i + 1; j < g.order.size(); ++j)
-        if (depthAt(j) && !IsOff(j)) return kBoundary;
+        if (depthAt(j) && !IsOff(j) && OffUi(j)) return kBoundary;
     return kWorld;
 }
 bool g_ranThisFrame = false;      // end-of-frame part done
@@ -782,7 +786,7 @@ void Effect(IDirect3DDevice9* dev)
     g_mode = g_curve > 0.0f ? "at the scene boundary, under the game's colour curve" : "at the scene boundary";
     EffectImpl(dev, false, 1u << kBoundary);
     g_curve = 0.0f;
-    if (g.onUi || g_worldDone) return;
+    if ((g.onUi && g.uiUnder.empty()) || g_worldDone) return;
     if (PostScene::BoundaryOnDraw()) { g_worldPending = g_boundaryDraw = true; return; } // decided at that draw (OnDraw)
     World(dev, !PostScene::ColourTilesStarted());
 }
@@ -836,6 +840,7 @@ void AtEndScene(IDirect3DDevice9* dev)
         if (g_shadedOn == bb) UnshadeBackBuffer(dev); // nothing drew on it since it was shaded: shade the game's picture, not the look
         // still marked: the swap chain hands out another back buffer each frame; or the look could not be taken off: the rule below
         const bool leftOn = std::exchange(g_shadedOn, nullptr) != nullptr;
+        if (g_worldPending && !g_rest.on) World(dev, false); // (no interface drew: the shaders kept off it, part of the picture under the look)
         kept = !std::exchange(g_lookLeftOn, false) && !leftOn && KeepRaw(dev, bb);
     }
     if (g_rest.on)
@@ -1039,7 +1044,7 @@ void EffectImpl(IDirect3DDevice9* dev, bool atEndScene, unsigned mask, int restG
     for (size_t i = 0; i < g.order.size(); ++i)
     {
         if (!Runnable(i) || IsOff(i)) continue;
-        if (!inPart(i)) { if (atEndScene && restGroup == kRestNone) ++keptOffUi; continue; } // depth shaders: world only, never over the UI
+        if (!inPart(i)) { if (atEndScene && restGroup == kRestNone) ++keptOffUi; continue; } // world only, never over the UI
         const float hair = HairOf(g.order[i].technique);
         steps.push_back({ g.order[i].shader, ValuesFor(i), hair });
         anySkipHair |= hair < 1.0f;
@@ -1122,7 +1127,7 @@ void EffectImpl(IDirect3DDevice9* dev, bool atEndScene, unsigned mask, int restG
             {
                 std::string s = std::format("drawing {} on {}x{} (format {}), depth {}: {} shaders, {}, mix {:.0f}%",
                     g_mode, rd.Width, rd.Height, (int)rd.Format, depth ? std::string("yes") : "no (" + noDepthWhy + ")", steps.size(), drew ? "drew" : "nothing drawn", g.mix * 100.0f);
-                if (keptOffUi) s += std::format("; {} kept off the UI (depth{})", keptOffUi, g_boundaryThisFrame ? ", run on the world before it" : "");
+                if (keptOffUi) s += std::format("; {} kept off the UI{}", keptOffUi, g_boundaryThisFrame ? " (run on the world before it)" : "");
                 if (!skipped.empty()) { s += "; skipped:"; for (auto& sk : skipped) s += " " + sk; }
                 lastLine[slot] = std::move(s);
                 lastKey[slot] = k;
@@ -1207,6 +1212,20 @@ void RemoveEntry(size_t i, bool removed)
 {
     if (removed) g.removed.insert(Lower(EntryKey(g.order[i])));
     else g.removed.erase(Lower(EntryKey(g.order[i])));
+}
+
+// One shader on or off the game's interface. Put on it while "Interface without shaders" keeps them all off: that switch
+// goes off and the look's others stay off the interface, so only this one is added.
+void SetOnUi(size_t i, bool on)
+{
+    if (on && !g.onUi)
+    {
+        g.onUi = true;
+        for (const auto& e : g.order) if (g.uiUnder.size() < kMaxListEntries) g.uiUnder.insert(Lower(EntryKey(e)));
+    }
+    const std::string key = Lower(EntryKey(g.order[i]));
+    if (on) g.uiUnder.erase(key);
+    else if (g.uiUnder.size() < kMaxListEntries) g.uiUnder.insert(key);
 }
 
 // Changes to the run list asked for by a row are applied after the whole list is drawn: a row keeps references
@@ -2843,7 +2862,8 @@ bool ShaderRow(size_t i)
     Looks::Twin twin;
     const bool doubled = g.active && g_twin && !IsOff(i) && g_twin(label, twin, false);
     if (doubled) ApexUi::SetNextRowWarning();
-    const std::string description = doubled ? twin.note : RowDescription(e.shader);
+    const std::string description = doubled ? twin.note
+                                 : g.onUi && OffUi(i) ? I18n::Tr("Not on the interface") + std::string(kDot) + RowDescription(e.shader) : RowDescription(e.shader);
     {
         // the grip (drag to reorder) on the left; the doubled effect's button, the switch and the chevron on the right
         const ApexUi::ControlSizeScope size(ApexUi::ControlSize::Compact); // (the values keep their own size)
@@ -2883,6 +2903,13 @@ bool ShaderRow(size_t i)
                         ApexUi::ReportChange("Shader order changed");
                         ImGui::CloseCurrentPopup();
                     }
+                if (const bool offUi = OffUi(i); ApexUi::ActionMenuItem(offUi ? "Put on the interface" : "Keep off the interface", IconId::AppWindow))
+                {
+                    SetOnUi(i, offUi);
+                    ApexUi::ReportChange(I18n::Trf(offUi ? "{} put on the interface" : "{} kept off the interface", label).c_str());
+                    changed = true;
+                    ImGui::CloseCurrentPopup();
+                }
                 if (ApexUi::ActionMenuItem("Remove from the look", IconId::Trash2))
                 {
                     RemoveEntry(i, true); // only a set changes: this row and the list stay valid for the rest of the frame
@@ -3693,7 +3720,9 @@ public:
         ApexPatch::SaveToToml(table);
         for (const char* old : { "presetPath", "useTweaks", "protectUi" }) table.erase(old); // keys of older builds
         table.insert_or_assign("preset", g.preset);
-        toml::array off, on, removed, extra, runOrder;
+        toml::array off, on, removed, extra, runOrder, uiUnder;
+        for (auto& t : g.uiUnder) uiUnder.push_back(t);
+        table.insert_or_assign("uiUnder", std::move(uiUnder));
         for (auto& t : g.off) off.push_back(t);
         for (auto& t : g.on) on.push_back(t);
         for (auto& t : g.removed) removed.push_back(t);
@@ -3750,6 +3779,7 @@ public:
         if (table["on"].as_array()) { g.on.clear(); any |= strings("on", [](const std::string& s) { g.on.insert(s); }); }
         if (table["removed"].as_array()) { g.removed.clear(); any |= strings("removed", [](const std::string& s) { g.removed.insert(Lower(s)); }); }
         else if (table["off"].as_array()) { g.removed.clear(); g.on.clear(); } // a preset saved by an older build: its list as it was
+        if (table["uiUnder"].as_array()) { g.uiUnder.clear(); any |= strings("uiUnder", [](const std::string& s) { g.uiUnder.insert(Lower(s)); }); }
         if (table["extra"].as_array()) { g.extra.clear(); any |= strings("extra", [](const std::string& s) { g.extra.push_back(s); }); }
         if (table["runOrder"].as_array()) { g.runOrder.clear(); any |= strings("runOrder", [](const std::string& s) { g.runOrder.push_back(s); }); }
         if (const toml::table* t = table["hair"].as_table())

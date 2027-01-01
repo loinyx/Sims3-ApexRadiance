@@ -58,6 +58,12 @@ that is off costs nothing. The filters add up: any number can be on at once, in 
 reference*). Filters that look around the pixel (prism, sharpening, CRT, 3DFX) read the scene copy, so a button or a
 panel is never pulled into the world. They apply only while the Picture card is on.
 
+**Draw on the interface.** Each filter and the LUT has this switch, off by default. A filter with it on leaves the scene
+pass and runs in a second pass of the same shader over the finished frame, before the Apex overlay: the game's menus and
+panels get it, the Apex menu does not. Every filter runs in one of the two passes, so nothing is applied to the world
+twice. The second pass runs only while such a filter is on, in a drawn world and after the scene pass. Emphasize has no
+such switch: it works by distance, which the interface does not have.
+
 ## LUTs
 
 Color > LUTs has its own switch and a single file selector, Amount control, reset action, folder button and About LUTs
@@ -163,6 +169,9 @@ disables the 24 filter branches (not the LUT).
 | Detail | `detail_enabled` | true | Clarity and vignette |
 | Filters | `filters_enabled` | true | All filter branches, retaining individual switches and parameters |
 
+The filters that cover the interface are listed by their TOML key in `on_interface`, an array in
+`[qol.picture.filters]` (empty by default; unknown names are ignored).
+
 Group keys absent from older files default to true, preserving their existing appearance. The per-filter
 shortcuts of 2.11.0 to 2.12.1 (`filter_shortcuts`) moved to presets ([presets.md](presets.md#shortcuts)): a preset
 that saves only Color reproduces one filter, and a key switches the whole look. Older `filter_shortcuts` tables
@@ -209,6 +218,8 @@ While the master switch is off, the group switches display off and are disabled;
 
 ## Limitations
 
+- Filters drawn on the interface run after every filter of the scene pass, whatever the fixed order says, and the GPU
+  cost in the title line leaves their pass out.
 - No scene copy, no separation: frames with fewer than 20 depth-tested back-buffer draws are graded as a whole. Outside
   a loaded world (main menu, loading screens) the pass is idle, and loading frames are skipped until shader
   precompilation completes.
@@ -237,10 +248,11 @@ While the master switch is off, the group switches display off and are disabled;
    `copyAfterStrip`).
 3. If the overlay is visible and a capture screenshot is pending: `Picture::OnEndScene` now (it consumes `frameReady`,
    so the later call does not grade twice).
-4. `RenderCallbacks::filteredSceneBeforeOverlay`.
-5. The Apex overlay.
-6. `Picture::OnEndScene`: the pass.
-7. Device reset: `Picture::BeforeReset` releases resources and forgets RT0 and the back buffer.
+4. `Picture::OverInterface`: the filters drawn on the interface.
+5. `RenderCallbacks::filteredSceneBeforeOverlay`.
+6. The Apex overlay.
+7. `Picture::OnEndScene`: the pass.
+8. Device reset: `Picture::BeforeReset` releases resources and forgets RT0 and the back buffer.
 
 **Hooks** (registry name `"Picture"`, registered at the first pass while on, removed while off): Present and
 SetRenderTarget at `Priority::First`; DIP and DP at priority 10 (after the post-scene trigger, before `Early` = 25 and

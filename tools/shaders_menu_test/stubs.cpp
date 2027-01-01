@@ -17,6 +17,8 @@
 #include "game_addresses.h"
 #include "sim_mask.h"
 #include "platform.h"
+#include "d3d9_bootstrap.h"
+#include "recorder.h"
 
 // (the hooks and the Sim mask the Shaders page reaches; none runs here)
 namespace SimMask { void Want(bool) {} View Current() { return {}; } const char* Unavailable() { return nullptr; } }
@@ -59,6 +61,9 @@ namespace ExtraHooks {
 HRESULT RawSetDepthStencilSurface(IDirect3DDevice9*, IDirect3DSurface9*) { return S_OK; }
 HRESULT RawGetDepthStencilSurface(IDirect3DDevice9*, IDirect3DSurface9**) { return S_OK; }
 void UseVertexInputSetLast(IDirect3DVertexDeclaration9*&, DWORD&) {}
+void AddClearListener(BeforeClear) {}
+void AddStretchRectListener(BeforeStretchRect) {}
+HRESULT RawStretchRect(IDirect3DDevice9*, IDirect3DSurface9*, const RECT*, IDirect3DSurface9*, const RECT*, D3DTEXTUREFILTERTYPE) { return S_OK; }
 }
 namespace PostScene {
 void Add(int, Effect, bool) {}
@@ -73,7 +78,10 @@ float ColourCurveLastFrame() { return 0.0f; }
 void SetBeforeColourPass(Effect) {}
 bool BoundaryOnDraw() { return false; }
 }
+namespace ApexD3D { bool InEndScene() { return false; } }
+namespace Recorder { bool Active() { return false; } void Note(const std::string&) {} }
 namespace DepthShare {
+std::string Status() { return {}; }
 IDirect3DTexture9* Texture() { return nullptr; }
 IDirect3DSurface9* Surface() { return nullptr; }
 bool InternalPass() { return false; }
@@ -99,7 +107,7 @@ ApexConfig::UiSettings g_ui;
 namespace ApexConfig {
 UiSettings GetUi() { return g_ui; }
 void SetUi(const UiSettings& u) { g_ui = u; }
-bool ReadRoot(toml::table&) { return true; }
+bool ReadRoot(toml::table&, bool*) { return true; }
 void RequestSave() {}
 bool ParseKeyChord(const std::string&, KeyChord&) { return false; }
 std::string KeyChordText(const KeyChord& k) { return std::string(k.ctrl ? "Ctrl+" : "") + (k.shift ? "Shift+" : "") + (k.alt ? "Alt+" : "") + (k.vk == VK_MENU ? std::string("Alt") : "F" + std::to_string(k.vk - VK_F1 + 1)); }

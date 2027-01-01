@@ -1025,6 +1025,9 @@ void OnGameDraw(D3D9Hooks::DeviceContext& ctx, bool isStripOfTwo) {
 // a scene copy with the final frame failed: the game redraws the whole picture from a reduced copy after its UI (137 times
 // a frame in a capture), so every pixel read as UI and no setting showed.
 bool g_atBoundary = false, g_boundaryDone = false;
+// Filters with Draw on the interface leave the scene pass and run in a second pass of the same shader over the finished
+// frame, the game's UI included (Picture::OverInterface). A filter runs in one of the two passes, never in both.
+bool g_overInterface = false, g_interfaceDone = false;
 void BoundaryEffect(IDirect3DDevice9* dev) {
     if (g_boundaryDone) return; // once a frame (a boundary without the shared depth may come before a later one with it)
     g_atBoundary = true;
@@ -1034,6 +1037,7 @@ void BoundaryEffect(IDirect3DDevice9* dev) {
 
 void OnFrameBoundary(IDirect3DDevice9* dev) {
     g_boundaryDone = false;
+    g_interfaceDone = false;
     IDirect3DSurface9* s = nullptr;
     if (SUCCEEDED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &s)) && s) {
         gpu.backBuffer = s;
@@ -1344,6 +1348,8 @@ const FilterBoolKey kToggleFilters[] = {
     {"daltonize", &PictureParams::daltonize},
  };
 static_assert(std::size(kToggleFilters) == PictureParams::kFilterCount);
+// Emphasize works by distance, which the interface does not have
+bool CanCoverInterface(const FilterBoolKey& f) { return f.field != &PictureParams::emphasize; }
 const FilterFloatKey kFilterFloats[] = {
     {"technicolor1_amount", &PictureParams::tech1Amount}, {"technicolor1_cyan", &PictureParams::tech1Cyan},
     {"technicolor1_saturation", &PictureParams::tech1Saturation}, {"technicolor2_amount", &PictureParams::tech2Amount},
@@ -1560,6 +1566,20 @@ static PictureParams Effective(const PictureParams& q) {
     return e;
 }
 
+// The effective settings of one pass: the scene pass without the filters set to draw on the interface, or only those
+static PictureParams ForPass(const PictureParams& raw, bool overInterface) {
+    PictureParams q = raw;
+    if (overInterface) q.basicEnabled = q.tonesEnabled = q.colorEnabled = q.detailEnabled = false; // (in the picture already)
+    q = Effective(q);
+    for (size_t i = 0; i < std::size(kToggleFilters); i++)
+        if ((raw.onInterface[i] && CanCoverInterface(kToggleFilters[i])) != overInterface) q.*kToggleFilters[i].field = false;
+    return q;
+}
+
+static bool AnyFilterOn(const PictureParams& q) {
+    return q.enabled && std::any_of(std::begin(kToggleFilters), std::end(kToggleFilters), [&](const FilterBoolKey& f) { return q.*f.field; });
+}
+
 void Picture::BeforeOverlay(IDirect3DDevice9* dev) {
     // the frame ended on the scene (no game UI after it): the copy is the scene as it is now
     if (Effective(GetParams()).enabled && dev && gpu.frameReady && gpu.sceneDraws >= kMinSceneDraws &&
@@ -1594,9 +1614,23 @@ static void LogGates(IDirect3DDevice9* dev, int skip) {
     }
 }
 
+void Picture::OverInterface(IDirect3DDevice9* dev) {
+    if (!dev || g_interfaceDone || !AnyFilterOn(ForPass(GetParams(), true))) return;
+    OnEndScene(dev); // a frame without the scene boundary: the masked scene pass comes first (else this returns at once)
+    // the scene pass has run this frame, in a drawn world; an off-screen EndScene is left to the target check below
+    if (gpu.frameReady || !gpu.ready || !WorldSession::InWorld()) return;
+    gpu.frameReady = true;
+    g_overInterface = true;
+    OnEndScene(dev);
+    g_overInterface = false;
+    g_interfaceDone = !gpu.frameReady;
+    gpu.frameReady = false;
+}
+
 void Picture::OnEndScene(IDirect3DDevice9* dev) {
-    const PictureParams raw = GetParams(), q = Effective(raw);
-    if (!g_atBoundary && raw.enabled) LogGates(dev, m_skip.load());
+    const PictureParams raw = GetParams(), q = ForPass(raw, g_overInterface);
+    const bool wholeFrame = g_atBoundary || g_overInterface; // no UI mask: nothing of the UI is drawn yet, or it is meant to be covered
+    if (!wholeFrame && raw.enabled) LogGates(dev, m_skip.load());
     if (!dev || !q.enabled) {
         m_gpuMs = -1.0f;
         RequestDepth(false);
@@ -1613,11 +1647,11 @@ void Picture::OnEndScene(IDirect3DDevice9* dev) {
     }
     if (!ShaderCache::PrecompileComplete()) return; // keep loading frames moving while bytecode compiles
     RegisterHooks(dev);
-    if (!g_atBoundary && g_boundaryDone) return; // already applied on the finished scene this frame
+    if (!wholeFrame && g_boundaryDone) return; // already applied on the finished scene this frame
     // The end-of-frame fallback never filters without a scene copy (at some angles Color went over the game's
     // UI while Ambient Occlusion never did): with too few scene draws for the boundary, AO skips the frame, but this pass
     // filtered the whole picture, the UI included. Now Color skips that frame too.
-    if (!g_atBoundary && !gpu.sceneCopied) return;
+    if (!wholeFrame && !gpu.sceneCopied) return;
     const unsigned long long now = GetTickCount64();
     if (dev != m_lastDevice) { // the game has two devices (a tiny one first): which one the frames end on
         if (m_lastDevice && m_deviceChanges++ < 10)
@@ -1672,8 +1706,10 @@ void Picture::OnEndScene(IDirect3DDevice9* dev) {
     m_skip.store(kSkipNone);
     m_lastApplied.store(now);
     if (gpu.sceneCopied) m_lastSceneCopy.store(now);
-    m_passes++;
-    if (gpu.sceneCopied) m_passesWithScene++;
+    if (!g_overInterface) {
+        m_passes++;
+        if (gpu.sceneCopied) m_passesWithScene++;
+    }
     if (now - m_lastStatus >= 60000) {
         if (m_lastStatus)
             LOG_INFO(std::format("[Picture] Last minute: {} passes, {} with the scene copy; {}x{} format {} on device {:#x}; pass check: {}; settings: {}", m_passes,
@@ -1699,7 +1735,7 @@ void Picture::OnEndScene(IDirect3DDevice9* dev) {
 
     ReadTimings(m_gpuMs);
     const int qi = gpu.qNext;
-    const bool timed = !gpu.qIssued[qi] && gpu.qDisjoint[qi] && gpu.qBegin[qi] && gpu.qEnd[qi] && gpu.qFreq[qi] && GpuTiming::Due(GetTickCount64(),gpu.nextTiming,kPublicBuild);
+    const bool timed = !g_overInterface && !gpu.qIssued[qi] && gpu.qDisjoint[qi] && gpu.qBegin[qi] && gpu.qEnd[qi] && gpu.qFreq[qi] && GpuTiming::Due(GetTickCount64(),gpu.nextTiming,kPublicBuild);
     if (timed) {
         gpu.qDisjoint[qi]->Issue(D3DISSUE_BEGIN);
         gpu.qBegin[qi]->Issue(D3DISSUE_END);
@@ -1728,7 +1764,7 @@ void Picture::OnEndScene(IDirect3DDevice9* dev) {
     }
     const bool fLut = on(q.lut, q.lutAmount) && gpu.lutTex && gpu.lutSize > 0;
     // Emphasize reads the scene depth: requested only while it is on
-    RequestDepth(wantEmph);
+    if (!g_overInterface) RequestDepth(wantEmph); // (the scene pass has said what this frame needs)
     // the depth copied with the scene (the live one has the Sim portrait's cleared square by now); else the live one
     IDirect3DTexture9* depth = wantEmph && depthUsable ? (gpu.depthCopied && gpu.depthTex && !g_atBoundary ? gpu.depthTex : DepthShare::Texture()) : nullptr;
     const float camNear = PostScene::CameraNear(), camA = PostScene::CameraDepthA();
@@ -1737,7 +1773,7 @@ void Picture::OnEndScene(IDirect3DDevice9* dev) {
     // reduced to 1/2, 1/4 and 1/8 through 2x2 boxes
     const bool clarity = std::fabs(q.clarity) > 0.001f;
     if (clarity || fGlow || fHal || fDream || fTilt || fHdr || fAuto) {
-        IDirect3DSurface9* src = (gpu.sceneCopied && !g_atBoundary) ? gpu.sceneSurf : gpu.frameSurf; // on the finished scene: the frame itself
+        IDirect3DSurface9* src = (gpu.sceneCopied && !wholeFrame) ? gpu.sceneSurf : gpu.frameSurf; // on the finished scene: the frame itself
         for (int i = 0; i < Gpu::kChain; i++) {
             dev->StretchRect(src, nullptr, gpu.chainSurf[i], nullptr, D3DTEXF_LINEAR);
             src = gpu.chainSurf[i];
@@ -1806,7 +1842,7 @@ void Picture::OnEndScene(IDirect3DDevice9* dev) {
         dev->SetSamplerState(s, D3DSAMP_SRGBTEXTURE, 0);
     }
     dev->SetTexture(0, gpu.frameTex);
-    dev->SetTexture(1, gpu.sceneCopied ? gpu.sceneTex : gpu.frameTex);
+    dev->SetTexture(1, gpu.sceneCopied && !g_overInterface ? gpu.sceneTex : gpu.frameTex);
     dev->SetTexture(2, gpu.chainTex[Gpu::kChain - 1]);
     dev->SetTexture(3, fEmph ? depth : nullptr);
     dev->SetTexture(4, gpu.chainTex[0]);
@@ -1818,7 +1854,7 @@ void Picture::OnEndScene(IDirect3DDevice9* dev) {
         QueryPerformanceCounter(&now);
         QueryPerformanceFrequency(&freq);
         const double dt = gpu.lastPass.QuadPart ? std::clamp(static_cast<double>(now.QuadPart - gpu.lastPass.QuadPart) / static_cast<double>(freq.QuadPart), 0.0, 0.5) : 0.0;
-        gpu.lastPass = now;
+        if (fAuto || !g_overInterface) gpu.lastPass = now; // (the pass that adapts keeps its own frame time)
         if (fAuto && !gpu.adaptPs && !gpu.adaptTried) {
             gpu.adaptTried = true;
             std::string msg;
@@ -1885,7 +1921,7 @@ void Picture::OnEndScene(IDirect3DDevice9* dev) {
     auto mix = [&](int i) { return std::clamp(q.mixer[i], 0.0f, 2.0f); };
     const float W = static_cast<float>(gpu.width), H = static_cast<float>(gpu.height);
     const float c[kConsts][4] = {
-        {std::clamp(q.saturation, 0.0f, 2.0f), (gpu.sceneCopied && !g_atBoundary) ? 1.0f : 0.0f, q.compare ? 1.0f : 0.0f, 0},
+        {std::clamp(q.saturation, 0.0f, 2.0f), (gpu.sceneCopied && !wholeFrame) ? 1.0f : 0.0f, q.compare ? 1.0f : 0.0f, 0},
         {1.0f / W, 1.0f / H, W, H},
         {std::exp2(std::clamp(q.exposure, -3.0f, 3.0f)), std::clamp(q.contrast, 0.5f, 1.8f), std::clamp(q.blacks, -1.0f, 1.0f) * 0.02f, 0},
         {wbR / wbL, wbG / wbL, wbB / wbL, 0},
@@ -2123,6 +2159,10 @@ void Picture::ParamsToToml(const PictureParams& q, toml::table& qolTable) {
             ft.insert(k.key, std::move(a));
         }
         ft.insert("lut_file", q.lutFile);
+        toml::array over;
+        for (size_t i = 0; i < std::size(kToggleFilters); i++)
+            if (q.onInterface[i]) over.push_back(kToggleFilters[i].key);
+        ft.insert("on_interface", std::move(over));
         pt.insert("filters", std::move(ft));
     }
     qolTable.insert_or_assign("picture", std::move(pt));
@@ -2177,6 +2217,10 @@ bool Picture::ParamsFromToml(const toml::table& qolTable, PictureParams& out) {
         const toml::table& x = *ft;
         for (const auto& k : kFilterBools) q.*k.field = x[k.key].value_or(q.*k.field);
         if (auto s = x["lut_file"].value<std::string>()) q.lutFile = *s;
+        if (const toml::array* over = x["on_interface"].as_array())
+            for (const auto& name : *over)
+                for (size_t i = 0; i < std::size(kToggleFilters); i++)
+                    if (name.value_or(std::string_view{}) == kToggleFilters[i].key) q.onInterface[i] = CanCoverInterface(kToggleFilters[i]);
         for (const auto& k : kFilterFloats) q.*k.field = finiteFloat(x[k.key].value_or(static_cast<double>(q.*k.field)), q.*k.field);
         for (const auto& k : kFilterArrays)
             if (auto a = x[k.key].as_array())
@@ -2416,6 +2460,12 @@ void Picture::RenderFiltersUI(bool lutOnly) {
         ApexUi::GalleryHeading(kFamilyIcons[index], kFamilies[index]);
         familyVisible=ApexUi::BeginCard(kFamilies[index]); familyOpen=true;
     };
+    // the first row of a filter's controls: whether it covers the game's interface too
+    auto interfaceRow = [&](const bool* on) {
+        for (size_t i = 0; i < std::size(kToggleFilters); i++)
+            if (on == &(q.*kToggleFilters[i].field) && CanCoverInterface(kToggleFilters[i]))
+                toggle("Draw on the interface", &q.onInterface[i], "The game's menus and panels get this filter too, not only the world", false);
+    };
     const char* cardName = ""; // the card whose controls are being drawn, for resetFilter's toast
     auto card = [&](const char* id, IconId icon, const char* name, const char* what, bool* on, auto&& controls) {
         if(lutOnly != (on==&q.lut)) return;
@@ -2454,7 +2504,7 @@ void Picture::RenderFiltersUI(bool lutOnly) {
                 ApexUi::PopWhyGreyed();
                 ApexUi::CardDivider();
                 ApexUi::BeginGreyed(!q.enabled || !groupEnabled, filtersWhy);
-                controls();
+                interfaceRow(on); controls();
                 ApexUi::EndGreyed();
             }
             ApexUi::EndCard();
@@ -2467,13 +2517,13 @@ void Picture::RenderFiltersUI(bool lutOnly) {
             ApexUi::PushWhyGreyed(filtersWhy);
             if(ApexUi::CardHeader(icon,name,what,nullptr,on,q.enabled && groupEnabled)) changed=save=true;
             ApexUi::BeginNeeds(q.enabled && groupEnabled && *on,name); // (Color or the filters off: that first)
-            controls(); ApexUi::EndGreyed(); ApexUi::PopWhyGreyed(); ImGui::PopID(); return;
+            interfaceRow(on); controls(); ApexUi::EndGreyed(); ApexUi::PopWhyGreyed(); ImGui::PopID(); return;
         }
         if(lutOnly) {
             if(ApexUi::CardHeader(icon,name,what,nullptr,on)) {if(*on) q.enabled=true; changed=save=true;}
             ApexUi::CardDivider();
             ApexUi::BeginNeeds(q.enabled,"Color"); // (the LUT folder and the file are usable before the LUT is on)
-            controls();
+            interfaceRow(on); controls();
             ApexUi::EndGreyed();
             ImGui::PopID();
             return;

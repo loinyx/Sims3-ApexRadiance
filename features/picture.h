@@ -119,6 +119,9 @@ struct PictureParams {
     float fxAmount = 1.0f, fxDepth = 0.5f, fxScanlines = 0.3f, fxDither = 0.6f, fxPixelWidth = 0.3f, fxGamma = 1.0f;
     bool crt = false;                         // old TV: curved glass, phosphor mask, scanlines
     float crtAmount = 1.0f, crtCurvature = 0.3f, crtMask = 0.4f, crtScanlines = 0.4f, crtEdges = 0.4f;
+
+    // Draw on the interface: the filters that cover the game's menus and panels too, in kToggleFilters' order (picture.cpp)
+    bool onInterface[kFilterCount] = {};
 };
 
 class Picture {
@@ -134,6 +137,8 @@ class Picture {
     // End of the frame, before the Apex overlay: when the frame ended on the scene (no game UI after it), the scene copy
     // is taken now.
     void BeforeOverlay(IDirect3DDevice9* dev);
+    // End of the frame, before the Apex overlay: the filters set to draw on the interface, over the finished frame.
+    void OverInterface(IDirect3DDevice9* dev);
     // End of the frame, after the Apex overlay (inside the game's EndScene): the filter pass, once per frame.
     void OnEndScene(IDirect3DDevice9* dev);
 

@@ -27,6 +27,8 @@ Note CurrentNote() { return {}; }
 bool HideGameUiForVideo(bool) { return true; }
 void Notify(const std::string&, int, NoteKind) {}
 bool ScreenshotPending() { return false; }
+void HoldWhileWriting(const std::filesystem::path&) {}
+void DoneWriting(const std::filesystem::path&, bool) {}
 } // namespace Captures
 
 namespace Fixture {

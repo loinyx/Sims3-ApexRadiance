@@ -212,6 +212,7 @@ inline constexpr std::pair<std::string_view, IconId> kRowIcons[] = {
     {"Shaders on or off", IconId::Power},
     {"Compare without Color", IconId::Columns2},
     {"Interface without shaders", IconId::AppWindow},
+    {"Draw on the interface", IconId::AppWindow},
     {"Faster room lighting", IconId::Lamp},
     {"Spread lot lighting while moving", IconId::LandPlot},
     {"Wall shading waits while moving", IconId::BrickWall},
